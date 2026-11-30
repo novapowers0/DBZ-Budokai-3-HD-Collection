@@ -426,6 +426,10 @@ const char* g_vigia_fase = nullptr;   // fase armada (nullptr = desarmado)
 uint32_t g_vigia_gen = 0;
 
 void VigiaVolcar(const char* fase, int seg) {
+#ifndef _WIN32
+  (void)fase; (void)seg;   // el volcado usa dbghelp (solo Windows); en Linux/macOS el vigilante no hace nada
+  return;
+#else
   CreateDirectoryA("logs", nullptr);
   char ruta[MAX_PATH];
   snprintf(ruta, sizeof(ruta), "logs\\arranque_lento_%lu_%s_%ds.dmp", GetCurrentProcessId(), fase, seg);
@@ -436,6 +440,7 @@ void VigiaVolcar(const char* fase, int seg) {
                     nullptr, nullptr);
   CloseHandle(f);
   REXLOG_WARN("dbz3 arranque: fase '{}' parada {} s; pilas en {}", fase, seg, ruta);
+#endif
 }
 
 void VigiaArmar(const char* fase) {
@@ -470,7 +475,9 @@ void PhaseLog(const char* name) {
   const std::string_view n = name;
   if (n == "OnPreSetup" || n == "OnPreLaunchModule") {
     VigiaArmar(name);
+#ifdef _WIN32
     if (n == "OnPreSetup" && std::getenv("DBZ3_TEST_VIGIA")) Sleep(12000);   // prueba del vigilante (pruebas.py --env)
+#endif
   } else if (n == "OnCreateDialogs" || n == "OnPostLaunchModule") {
     std::lock_guard<std::mutex> lk(g_vigia_mutex);
     if (g_vigia_fase) {
