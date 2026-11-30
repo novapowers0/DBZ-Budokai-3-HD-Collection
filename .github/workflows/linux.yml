@@ -113,8 +113,8 @@ jobs:
           ./linux_env_real
 
       - name: Test thread exit unwinding with the packaged libc++ layout (#61/#19/#55)
-      # informative: it must not block the package; the result tells whether the libgcc_s-first layout holds
-      continue-on-error: true
+        # informative: it must not block the package; the result tells whether the libgcc_s-first layout holds
+        continue-on-error: true
         run: |
           mkdir -p unwind_test
           clang++-18 -std=c++20 -stdlib=libc++ -pthread tests/linux_unwind_test.cpp -o unwind_test/t
