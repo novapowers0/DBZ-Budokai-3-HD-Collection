@@ -47,12 +47,17 @@ struct Malla {
     V3 p[3];
     ImVec2 uv[3];
     int tex = 0;
-    uint32_t b1_flags = 0;   // AMO PAL, solamente cuando material_b1
+    uint32_t b1_flags = 0;   // AMO PAL: material_b1 o gs_b2_bolas (datos del rasterizador CPU)
     uint64_t b1_alpha = 0x44;
+    uint32_t b1_clamp = 0;   // CLAMP_1 de la parte: WMS bits 0-1, WMT bits 2-3 (0/3 repetir, 1/2 sujetar)
     V3 b1_centro;
     float b1_radio = 0;
     int parte = 0;            // EU 0x306C30 Stage_SetUvAnim: parte del #AMO para asociar su canal #MTA
     bool trans = false;      // vtype con el bit alto (barrera del aro, sombra): translucida
+    uint32_t gs_alpha = 0;   // G1572: registro ALPHA_1 de la parte (#AMO +0x60; 0x48 = aditivo Cs*As+Cd)
+    bool suma = false;       // G1572: pintar con mezcla aditiva (lo decide quien usa la malla a partir de gs_alpha)
+    float mat_a = 1.0f;      // G1572: alfa del material de la parte (#AMO +0x3C, RGBA en float desde +0x30)
+    ImU32 gs_b2_color = IM_COL32_WHITE;  // constante RGBA del pase Bolas EU1397C0 (si no hay RGBA por vertice)
     uint8_t hueso[3] = {};   // hueso de cada vertice (para animar; ver Esqueleto)
     // color de cada vertice (vtype & 2: RGBA en floats 0..1 tras la normal), solo si se pidio en LeerAmo (frente R2: la
     // escena del deseo de B2 lo usa para el cielo oscuro y las nubes translucidas); si no, el de siempre
@@ -103,6 +108,7 @@ struct Esqueleto {
     V3 normal;   // y su normal (bytes 16..27 de la entrada de 32 B)
   };
   std::vector<int> padre;
+  std::vector<uint32_t> banderas;           // G1572: eje +0x30 del hueso (0x4000/0x8000 = cartel en Y hacia la camara, FUN_00140e60)
   std::vector<M34> local, inv_mundo;
   Malla crudo;
   V3 centro;                                // lo que quito Centrar en x/z
@@ -123,6 +129,10 @@ struct Anim {
   // Medido en PCSX2 (23/10, instancia gp-0x7028, bancos CMN 931): B2 aplica los giros de las pistas ABSOLUTOS (el hueso sin pista
   // conserva el reposo) y la posicion de la pista sustituye; `absoluta` con `relativa` = piel de B2 pero claves absolutas.
   bool absoluta = false;
+  // H1572 #22: tercera pista del #AMM (bandera 0x10: giro, posicion, ESCALA; claves cuadro + xyz). LeerAnim siempre la lee;
+  // Locales solo la aplica con `escala` (de momento solo las Bolas de Shenron, CMN 328/9: brillos x4..x6).
+  std::vector<std::vector<std::array<float, 4>>> esc;
+  bool escala = false;
   explicit operator bool() const { return cuadros > 0 && !ang.empty(); }
 };
 using AnimIW = Anim;
@@ -158,7 +168,7 @@ Giro LeerGiro(const std::vector<uint8_t>& amm);
 // piel_rampas: mascara de los indices de rampa (u32(parte+0x0C)) de las partes de piel (RampasPiel); por defecto la 3
 // (Goku del mapa de IW)
 bool LeerAmo(const std::vector<uint8_t>& amo, int variante, Malla& out, Esqueleto* esq = nullptr, bool colores = false,
-             bool material = false, uint32_t piel_rampas = 1u << 3, bool material_b1 = false);
+             bool material = false, uint32_t piel_rampas = 1u << 3, bool material_b1 = false, bool gs_b2_bolas = false);
 // Rampas de piel de un #AMT de IW: las texturas rampa (bandera 0x80000000) azuladas (media B - R >= 40); auditoria10/E
 uint32_t RampasPiel(const std::vector<uint8_t>& amt);
 // Animacion `anim` de un #AMM de PS2 para un esqueleto de `huesos` huesos (mismo orden).
@@ -175,7 +185,8 @@ void Centrar(Malla& m);
 // bandera 0x80000000 a 255. La escena de Shenron de B2 lo pone en false: sus texturas de efecto llevan el alfa real (el
 // agujero de las Bolas deja ver las estrellas rojas de dentro). F7, 10/11.
 Modelo CargarSuelto(const std::vector<uint8_t>& amo, const std::vector<uint8_t>& amt, bool animable = false,
-                    bool colores = false, bool material = false, bool opaca_sin_alfa = true, bool material_b1 = false);
+                    bool colores = false, bool material = false, bool opaca_sin_alfa = true, bool material_b1 = false,
+                    bool gs_b2_bolas = false);
 Modelo CargarDeAfs(pasarela::AfsPs2& afs, size_t amo, size_t amt, bool animable = false);
 // Hijos `amo` y `amt` de un #AMB (y el #AMM de giro en amo + 1).
 Modelo CargarModelo(const std::vector<uint8_t>& amb, uint32_t amo, uint32_t amt, int variante);
@@ -311,6 +322,7 @@ class Escena {
     ImTextureID tex{};
     ImU32 col = IM_COL32_WHITE;
     bool vcol = false;   // con color por vertice (Malla::Tri::con_color)
+    bool suma = false;   // G1572: mezcla aditiva (Malla::Tri::suma)
     ImU32 cols[3] = {};
     float k = 0;   // px por unidad: mas pequeno = mas lejos
     bool prof = false;   // R15: con prueba de profundidad (vertices empaquetados, textura de Tex::prof)

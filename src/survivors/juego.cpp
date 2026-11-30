@@ -1431,6 +1431,7 @@ void Juego::DispararKit_(AtaqueJefe a, float dano) {
       RayosKit_(a, ang, &n);
       for (int r = 0; r < n; ++r)
         if (Efecto2D* e = nuevo(Forma::Rayo, k.dur)) {
+          e->skc_jefe = int16_t(CartaJefe(a));
           e->golpea = false, e->x2 = jefe.x + std::cos(ang[r]) * kLargoRayo, e->y2 = jefe.y + std::sin(ang[r]) * kLargoRayo, e->ancho = k.ancho, e->radio = kLargoRayo;
         }
       jefe.estado = EstadoJefe::Kit, jefe.t = 0;

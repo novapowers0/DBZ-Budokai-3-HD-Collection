@@ -1,0 +1,17 @@
+{
+ "clave": "n_collar_broly",
+ "raza": "namek",
+ "zona": "cuello",
+ "indice": 2,
+ "nombre_es": "Collar de oro de Broly",
+ "nombre_en": "Broly gold collar",
+ "nativa": {
+  "fid": 119,
+  "draws": [
+   5
+  ],
+  "ancla": "CHEST"
+ },
+ "quita": {},
+ "licencia": "Receta: la malla y la textura salen del juego del jugador"
+}

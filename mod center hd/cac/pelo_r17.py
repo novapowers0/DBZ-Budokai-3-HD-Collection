@@ -53,13 +53,16 @@ def aplicar(vh, amb, ficha, afs):
         fids.add(268)
     entradas = {k: bytes(afs.entry(k)) for k in fids}
     ssj_nativa = bool(ficha.get('_ssj_nativa'))
-    data, quitados, insertados, ventanas, slot = _montar(vh, bytes(amb), raw, id_, nivel, tuple(sorted(entradas.items())), ssj_nativa)
+    corregir_cejas = nivel == 3 and vh._cejas_ssj3_activo(ficha)
+    ssj3_nativa = bool(ficha.get('_ssj3_nativa')) and not int(ficha.get('rostro', 0))
+    data, quitados, insertados, ventanas, slot = _montar(
+        vh, bytes(amb), raw, id_, nivel, tuple(sorted(entradas.items())), ssj_nativa, corregir_cejas, ssj3_nativa)
     return data, dict(receta=id_, forma=nivel, fid=fid, quitados=quitados, insertados=insertados,
                       atlas=slot, ventanas={'total': ventanas, 'tope': 3261})
 
 
 @lru_cache(maxsize=4)
-def _montar(vh, amb, raw, id_, nivel, entradas, ssj_nativa=False):
+def _montar(vh, amb, raw, id_, nivel, entradas, ssj_nativa=False, corregir_cejas=False, ssj3_nativa=False):
     import injertar_pelo as ip
     from pelo_nativos03 import atlas03
     import texture_b3 as tb
@@ -90,11 +93,12 @@ def _montar(vh, amb, raw, id_, nivel, entradas, ssj_nativa=False):
     ocupadas = ip._tex_usadas(amb)
     ocupadas.update(vh.ATLAS_PELO_RESERVADAS)
     faciales = {}
-    if nivel and (not ssj_nativa or nivel == 3):
-        # En un cuerpo SSJ nativo (266/267/417/391) los ojos ya son turquesa: repintar el iris
-        # degradaba >50 % de los pixeles azules. En SSJ3 nativo solo se ocultan las cejas.
+    if nivel and (not ssj_nativa or (nivel == 3 and not (corregir_cejas and ssj3_nativa))):
+        # En un cuerpo SSJ1/2 nativo (266/267/417/391) los ojos ya son turquesa: repintar el iris
+        # degradaba >50 % de los pixeles azules. En SSJ3 nativo real (Goku 268+) la cara ya no tiene cejas.
         faciales = vh.texturas_rostro(amb, iris_rgb=None if ssj_nativa else vh.SSJ_OJOS,
-                                     ceja_rgb=None if nivel == 3 else vh.SSJ_CEJAS, sin_cejas=nivel == 3)
+                                     ceja_rgb=None if nivel == 3 else vh.SSJ_CEJAS, sin_cejas=nivel == 3,
+                                     corregir_cejas=corregir_cejas)
         if not faciales:
             raise ValueError('sin texturas de rostro SSJ')
         ocupadas.update(faciales)

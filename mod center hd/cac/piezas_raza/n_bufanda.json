@@ -1,0 +1,17 @@
+{
+ "clave": "n_bufanda",
+ "raza": "namek",
+ "zona": "cuello",
+ "indice": 1,
+ "nombre_es": "Bufanda de Piccolo",
+ "nombre_en": "Piccolo scarf",
+ "nativa": {
+  "fid": 351,
+  "draws": [
+   0
+  ],
+  "ancla": "CHEST"
+ },
+ "quita": {},
+ "licencia": "Receta: la malla y la textura salen del juego del jugador"
+}

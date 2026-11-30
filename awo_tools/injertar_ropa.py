@@ -268,7 +268,8 @@ def injertar_ropa_multi(amb, model, piezas, presupuesto=WINDOW_BUDGET):
         nl /= np.maximum(np.linalg.norm(nl, axis=1), 1e-9)[:, None]
         prepared.append({"host": host, "loc": loc, "nrm": nl, "uv": Uu, "slots": slots,
                          "tris": tris_local, "rgba": pieza["rgba"], "zona": pieza.get("zona", "?"),
-                         "placement": pieza.get("placement", {}), "rampa_gris": pieza.get("rampa_gris", False),
+                          "placement": pieza.get("placement", {}), "rampa_gris": pieza.get("rampa_gris", False),
+                         "rampa": pieza.get("rampa"),
                          "tex_destino": tex_dest, "prim_destino": prim_dest, "rigido": rigido,
                          "uv_remap": pieza.get("uv_remap") or {}})
 
@@ -357,6 +358,8 @@ def injertar_ropa_multi(amb, model, piezas, presupuesto=WINDOW_BUDGET):
         tex = mat["tex"] if p["tex_destino"] is None else int(p["tex_destino"])
         if tex != mat["tex"]:
             dt2.set_material(mi, tex=tex)   # el anfitrion pasa a dibujar con la textura nueva
+        if p["rampa"] is not None and p["rampa"] != mat["shader"]:
+            dt2.set_material(mi, ramp=int(p["rampa"]))
         if tex in escritas:
             wh = escritas[tex]
         else:

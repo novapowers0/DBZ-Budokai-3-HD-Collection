@@ -51,7 +51,8 @@ struct ModInfo {
 bool FixNestedMod(const std::string& mod_name);
 
 // List mod folders under the mods root. Enabled mods first, then disabled.
-// `check_problems` = false skips ModInfo::problems: the game side (roster, stages, campaigns)
+// `check_problems` = false fills only name, enabled, manifest and made_for (no type, file_count or
+// problems): the game side only needs which mods are on. It skips ModInfo::problems because the game side (roster, stages, campaigns)
 // never shows them, and the texture size check opens every image of a pack (12345 PNG of an
 // HD pack just installed = ~70 s with the antivirus checking each one).
 std::vector<ModInfo> ListMods(bool check_problems = true);

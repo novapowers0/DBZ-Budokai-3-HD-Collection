@@ -138,14 +138,14 @@ std::vector<std::array<float,N>> Claves(const Bytes& b, size_t off, int cuadros)
   return out;
 }
 struct LuzClip { int cuadros=0; std::vector<std::array<float,4>> dir,rgb; };
-std::array<LuzClip,14> LeerLuz(const Bytes& aml) {
-  Exigir(U32(aml,0)==0x4c4d4123 && U32(aml,16)==14,"#AML 1909");
+std::vector<LuzClip> LeerLuz(const Bytes& aml) {
+  Exigir(U32(aml,0)==0x4c4d4123 && U32(aml,16)>=1 && U32(aml,16)<=64,"#AML");
   const size_t tabla=U32(aml,20);
-  std::array<LuzClip,14> out;
+  std::vector<LuzClip> out(U32(aml,16));
   for (size_t c=0;c<out.size();++c) {
     const size_t fila=tabla+16*c, pistas=U32(aml,fila+12);
     const uint32_t nf=U32(aml,fila+8);
-    Exigir(U32(aml,fila)==10 && nf==2,"tipo de luz PAL 1910");
+    if (U32(aml,fila)!=10 || nf!=2) { out[c].cuadros=0; continue; }  // otros tipos de luz: no usados por el reproductor
     auto& l=out[c]; l.cuadros=int(nf);
     l.dir=Claves<4>(aml,U32(aml,pistas),l.cuadros);
     l.rgb=Claves<4>(aml,U32(aml,pistas+4),l.cuadros);
@@ -155,7 +155,7 @@ std::array<LuzClip,14> LeerLuz(const Bytes& aml) {
 
 #include "escena_b1_raster.inl"
 
-struct Toma { double t; cinematica::Paso paso; };
+struct Toma { double t; cinematica::Paso paso; int clip = 0; };
 ps2::Camara Camara(const Toma& toma, double u, ImVec2 centro, ImVec2 mitad) {
   const auto& p = toma.paso;
   const float f = float(std::clamp(u-toma.t, 0., double(p.cuadros-1)));
@@ -194,14 +194,84 @@ struct Clip {
   ps2::Anim ps;
 };
 struct MallaActor {
-  bool hd = false;
+  bool hd = false, cielo = false;
   ps2::Modelo m;
   std::vector<std::string> huesos_ps2;
   int cabeza=-1, cara=-1;
   std::vector<std::pair<size_t,ps2::M34>> pelo;
   std::array<int,6> faldon{-1,-1,-1,-1,-1,-1};
   std::vector<std::vector<std::pair<float,int>>> rampa;
+  // 0x38 (b1.c FUN_001576d0): variantes de un nodo (FACE/LHAND/RHAND...): el #AMG k lleva `Lnn_NODO`; el valor del selector
+  // (nn, hex) dibuja ese #AMG en lugar de las partes L00 del hueso base. Sus triangulos van al final de esq->crudo.
+  struct Nodo { std::string nombre; int hueso; };
+  struct Var { int nodo, id; size_t a, b; };
+  std::vector<Nodo> nodos;
+  std::vector<Var> var;
+  size_t base_n=0;
 };
+bool SinRefJuez() { const char* v=std::getenv("DBZ3_B1_JUEZ_SIN_0X38"); return v && *v && *v!='0'; }   // el juez compara con un Blender sin 0x38 ni sombras
+bool ParseL(const std::string& s, int& id, std::string& nodo) {   // "..._L12_FACE" -> 0x12, "FACE"
+  auto hex=[](char c) { return c>='0'&&c<='9' ? c-'0' : c>='A'&&c<='F' ? c-'A'+10 : -1; };
+  for (size_t i=0;i+5<=s.size();++i)
+    if (s[i]=='_'&&s[i+1]=='L'&&s[i+4]=='_'&&hex(s[i+2])>=0&&hex(s[i+3])>=0) {
+      id=hex(s[i+2])*16+hex(s[i+3]); nodo=s.substr(i+5); return !nodo.empty();
+    }
+  return false;
+}
+void CargarVariantes(const Bytes& amo, MallaActor& d) {
+  auto& sk=*d.m.esq;
+  d.base_n=sk.crudo.tris.size();
+  if (amo.size()<0x40 || SinRefJuez()) return;   // el juez compara con un Blender que no aplica 0x38
+  for (size_t b=0;b<d.huesos_ps2.size();++b) {
+    int id; std::string n;
+    if (ParseL(d.huesos_ps2[b],id,n) && id==0) d.nodos.push_back({n,int(b)});
+  }
+  if (d.nodos.empty()) return;
+  std::vector<ps2::M34> w(sk.padre.size());
+  for (size_t b=0;b<w.size();++b) w[b]=sk.padre[b]<0 ? sk.local[b] : w[size_t(sk.padre[b])]*sk.local[b];
+  const uint32_t namg=U32(amo.data()+24), amgs=U32(amo.data()+28);
+  const size_t fin=std::min<size_t>(U32(amo.data()+36),amo.size());
+  auto at=[&](uint32_t k)->size_t { return k<namg && amgs+4*size_t(k)+4<=amo.size() ? size_t(U32(amo.data()+amgs+4*size_t(k))) : fin; };
+  for (uint32_t k=1;k<namg && k<64;++k) {
+    const size_t e=k+1<namg ? at(k+1) : fin;
+    if (e<32 || e>amo.size() || at(k)+64>e) continue;
+    const auto* s=reinterpret_cast<const char*>(amo.data()+e-32);
+    int id; std::string n;
+    if (!ParseL(std::string(s,std::find(s,s+32,' ')),id,n)) continue;
+    const auto it=std::find_if(d.nodos.begin(),d.nodos.end(),[&](const auto& x){return x.nombre==n;});
+    if (it==d.nodos.end()) continue;
+    ps2::Malla alt;
+    if (!ps2::LeerAmo(amo,int(k),alt,nullptr,true,false,0,true)) continue;
+    const auto& wb=w[size_t(it->hueso)];
+    const size_t a=sk.crudo.tris.size();
+    for (auto tr:alt.tris) {
+      for (int j=0;j<3;++j) { tr.p[j]=wb.por(tr.p[j]); tr.n[j]=wb.gira(tr.n[j]); tr.hueso[j]=uint8_t(it->hueso); }
+      tr.b1_centro=wb.por(tr.b1_centro);
+      sk.crudo.tris.push_back(tr);
+    }
+    d.var.push_back({int(it-d.nodos.begin()),id,a,sk.crudo.tris.size()});
+  }
+}
+// Quita de la malla posada las partes L00 de los nodos con variante elegida y las variantes no elegidas.
+void FiltrarVariantes(const MallaActor& m, const std::map<std::string,int>& sel, const ps2::Malla& in, ps2::Malla& out) {
+  std::vector<int> v(m.nodos.size(),0);
+  std::vector<bool> con(m.nodos.size(),false);
+  for (size_t n=0;n<v.size();++n) if (const auto it=sel.find(m.nodos[n].nombre); it!=sel.end()) v[n]=it->second;
+  for (const auto& x:m.var) if (x.id==v[size_t(x.nodo)]) con[size_t(x.nodo)]=true;
+  out.tris.clear();
+  size_t vi=0;
+  for (size_t i=0;i<in.tris.size();++i) {
+    const auto& tr=in.tris[i];
+    if (i<m.base_n) {
+      bool oculto=false;
+      for (size_t n=0;n<v.size();++n) if (con[n] && tr.hueso[0]==m.nodos[n].hueso) oculto=true;
+      if (!oculto) out.tris.push_back(tr);
+      continue;
+    }
+    while (vi<m.var.size() && m.var[vi].b<=i) ++vi;
+    if (vi<m.var.size() && i>=m.var[vi].a && m.var[vi].id==v[size_t(m.var[vi].nodo)]) out.tris.push_back(tr);
+  }
+}
 std::vector<std::string> Nombres(const Bytes& b, size_t n, size_t o) {
   Exigir(n > 0 && n <= 255 && o <= b.size() && n*32 <= b.size()-o,"nombres AMO/AMM");
   std::vector<std::string> out;
@@ -234,9 +304,9 @@ struct Partes {
   std::vector<std::vector<std::pair<int,int>>> nodo;
 };
 Partes LeerPartes(const Bytes& amp, int clip, int cuadros, const std::vector<std::string>& huesos) {
-  Exigir(U32(amp,0)==0x504d4123 && U32(amp,16)==1 && clip==0,"banco #AMP 1910");
-  const size_t fila=U32(amp,20), pistas=U32(amp,fila+12), n=U32(amp,24);
-  Exigir(U32(amp,fila)==1 && U32(amp,fila+8)==uint32_t(cuadros),"clip #AMP 1910");
+  Exigir(U32(amp,0)==0x504d4123 && clip>=0 && uint32_t(clip)<U32(amp,16),"banco #AMP");
+  const size_t fila=size_t(U32(amp,20))+16*size_t(clip), pistas=U32(amp,fila+12), n=U32(amp,24);
+  Exigir(U32(amp,fila)==1 && U32(amp,fila+8)==uint32_t(cuadros),"clip #AMP");
   const auto nombres=Nombres(amp,n,U32(amp,28));
   Partes out{cuadros,{}};
   out.nodo.resize(huesos.size());
@@ -252,12 +322,12 @@ Partes LeerPartes(const Bytes& amp, int clip, int cuadros, const std::vector<std
     auto& dest=out.nodo[b];
     for (size_t k=0;k<nc;++k) {
       const int f=S16(amp,p+12+4*k), v=S16(amp,p+14+4*k);
-      Exigir(f>=0 && f<cuadros && (dest.empty() || f>dest.back().first) && (v==-1 || v==0),"selector #AMP");
+      Exigir(f>=0 && f<cuadros && (dest.empty() || f>dest.back().first) && v>=-1,"selector #AMP");
       dest.emplace_back(f,v);
     }
     ++leidas;
   }
-  Exigir(leidas>0,"#AMP sin nodos vinculados");
+  (void)leidas;  // sin nodos vinculados: todas las partes quedan visibles
   return out;
 }
 bool ParteVisible(const Partes& p, size_t hueso, float f) {
@@ -343,25 +413,44 @@ struct Actor {
   bool dibujo = false, dibujo_b = false;
   const Partes* partes = nullptr;
   double inicio_partes = 0;
+  std::map<std::string,int> sel;   // 0x38: valor de cada nodo
+  float sombra_r=0; bool sombra_on=false;   // 0x3c/0x3e: disco de sombra (radio del objeto procedural, encendido)
+  int vueltas = 1;   // 1: una vez; >1 o -1 (infinitas): el clip se repite
+  float Cuadro(double u) const {
+    if (!clip) return 0.f;
+    const double n=clip->cuadros, x=std::max(0.,u-inicio);
+    if (vueltas==1) return float(std::min(x,n-1));
+    if (vueltas>1 && x>=n*vueltas) return float(n-1);
+    return float(std::fmod(x,n));
+  }
 };
 enum Tipo { Dibujo, DibujoB, Anim, Liberar, SubImagen, SubVisible, SubPos, Voz, Corte,
-            Luz, Ambiente, Niebla, NieblaRGB, NieblaDensidad, NieblaDistancia, AnimPartes };
-struct Evento { double t; Tipo tipo; int slot = 0, v = 0; const Clip* clip = nullptr; ImVec2 xy{}; Punto rgb{}; const Partes* partes = nullptr; };
+            Luz, Ambiente, Niebla, NieblaRGB, NieblaDensidad, NieblaDistancia, AnimPartes, Velo, FundidoVelo, CambioModelo, SelectorNodo, SombraObj, SombraDib, DesplUV };
+struct Evento { double t; Tipo tipo; int slot = 0, v = 0; const Clip* clip = nullptr; ImVec2 xy{}; Punto rgb{}; const Partes* partes = nullptr; std::shared_ptr<MallaActor> modelo; std::string nodo; };
 
 struct Player {
   std::vector<Toma> tomas;
-  std::array<Actor,26> actores;
+  std::array<Actor,32> actores;
+  int escena = 1910;
+  std::map<std::pair<int,int>,std::shared_ptr<MallaActor>> versiones;   // modelo+textura de cada ranura segun el momento (carga_modelo/carga_textura)
   std::map<std::tuple<int,int,int>, Clip> clips;
   std::vector<Evento> eventos;
   std::vector<int16_t> pcm;
-  std::array<std::array<LuzClip,14>,2> luces;
+  std::array<std::vector<LuzClip>,2> luces;
   std::array<int,2> luz_actual{-1,-1};
   std::array<double,2> inicio_luz{};
   std::map<std::tuple<int,int,int>,Partes> partes;
   ps2::Escena::Entorno entorno;
-  ps2::Malla filtrada;
+  ps2::Malla filtrada, variantes;
   size_t idx = 0, toma = 0;
   bool subtitular = false;
+  // 0xa1 (FUN_0015d8c0 -> FUN_0013d230): velo RGBA a pantalla completa, UN cuadro; el guion lo reenvia cada cuadro (1,2 u).
+  // 0xa5 (FUN_0015d910/0015d980): velo que se apaga en n cuadros con alfa (k/(k+1))^3, k = n-1..0.
+  Punto velo_rgb{}, fundido_rgb{};
+  float velo_a = 0;
+  double velo_desde = 0, velo_hasta = -1, fundido_t = -1;
+  int fundido_n = 0;
+  double desp_t = -1; float desp_du = 0, desp_dv = 0; int desp_n = 0;   // desplazamiento_uv (b1.c FUN_0015ee80/FUN_0015ef10)
   int subtitulo = -1;
   ImVec2 pos_sub{};
   double fin = 0, salida = 0, fade = 0;
@@ -369,6 +458,10 @@ struct Player {
   ps2::Tex cuadro_3d;
   Imagen cuadro_cpu;
   double ultimo_cuadro=-1;
+  // TRG1-F2-PANO: ancho pedido del buffer 3D (640 = PAL; el juego lo sube segun la ventana, ver Pintar). Solo se ensancha el
+  // campo horizontal (mismo foco por pixel = misma FOV vertical); un corte con huecos de escenario en los bordes vuelve a 640 + pilares.
+  int ancho=640, ancho_visto=640;
+  std::vector<uint8_t> tomas_pilar;   // por toma: 1 = vuelve a 640 con pilares (se registra una vez)
   std::vector<Imagen> subs;
   std::vector<ps2::Tex> subs_tex;
   ps2::Malla posa;
@@ -457,7 +550,7 @@ struct Player {
       switch (e.tipo) {
         case Dibujo: a.dibujo = e.v != 0; break;
         case DibujoB: a.dibujo_b = e.v != 0; break;
-        case Anim: a.clip = e.clip; a.inicio = e.t; break;
+        case Anim: a.clip = e.clip; a.inicio = e.t - e.xy.x; a.vueltas = e.v; break;
         case Liberar: a.dibujo = a.dibujo_b = false; a.clip = nullptr; a.partes = nullptr; break;
         case SubImagen: subtitulo = e.v; break;
         case SubVisible: subtitular = e.v != 0; break;
@@ -476,6 +569,13 @@ struct Player {
         case NieblaDensidad: entorno.densidad={e.xy.x,e.xy.y}; break;
         case NieblaDistancia: entorno.distancia={e.xy.x,e.xy.y}; break;
         case AnimPartes: a.partes=e.partes; a.inicio_partes=e.t; break;
+        case CambioModelo: a.modelo=e.modelo; a.clip=nullptr; a.partes=nullptr; break;
+        case SelectorNodo: a.sel[e.nodo]=e.v; break;
+        case SombraObj: a.sombra_r=e.xy.x; break;
+        case SombraDib: a.sombra_on=e.v!=0; break;
+        case Velo: velo_rgb=e.rgb; velo_a=e.xy.x; velo_desde=e.t; velo_hasta=e.t+1.2; break;
+        case DesplUV: desp_t=e.t; desp_du=e.xy.x; desp_dv=e.xy.y; desp_n=e.v; break;
+        case FundidoVelo: fundido_t=e.t; fundido_n=e.v; fundido_rgb=e.rgb; break;
       }
     }
     for (size_t i=0;i<luces.size();++i) if (luz_actual[i]>=0) {
@@ -488,7 +588,7 @@ struct Player {
 
   void PosarHD(const Actor& a,double u) {
     const auto& m=*a.modelo;
-    const float f=a.clip ? float(std::clamp(u-a.inicio,0.,double(a.clip->cuadros-1))) : 0.f;
+    const float f=a.Cuadro(u);
     const auto& sk = *m.m.esq;
     const auto* local = a.clip ? a.clip->hd.data()+size_t(f)*sk.padre.size() : sk.local.data();
     mundo.resize(sk.padre.size());
@@ -519,12 +619,62 @@ struct Player {
     }
   }
 
+  void Velar(const Punto& c,float a) {
+    if (!(a>0.f)) return;
+    a=std::min(a,1.f);
+    for (auto& px:dibujo.rgba) {
+      uint32_t o=px&0xff000000u;
+      for (int ch=0;ch<3;++ch) {
+        const float d=float(px>>(8*ch)&255);
+        o|=uint32_t(std::clamp(std::lround(c[ch]*255.f*a+d*(1.f-a)),0l,255l))<<(8*ch);
+      }
+      px=o;
+    }
+  }
+  void AplicarVelos(double u) {
+    if (u>=velo_desde && u<velo_hasta) Velar(velo_rgb,velo_a);
+    if (fundido_n>0 && u>=fundido_t) {
+      const int k=fundido_n-1-int(std::floor((u-fundido_t)/1.2));
+      if (k>=0) { const float q=float(k)/float(k+1); Velar(fundido_rgb,q*q*q); }
+    }
+  }
+
+  // 0x3c/0x3d/0x3e (b1.c FUN_00156e40 + FUN_00140690): volumen de estencil en forma de cono (radio R en el hueso WAIST,
+  // punta 100 por debajo) que oscurece lo que cae dentro; medido en PCSX2 (28/11): disco translucido en el suelo bajo el
+  // actor, de ~0,5 x R de radio, sin oscurecer el cuerpo, fondo x0,70. ponytail: centro = media xz de la malla, suelo = su y minima.
+  struct SombraPos { float cx, cz, y, r; };
+  template<class V> void AnotarSombra(const Actor& a,const ps2::Malla& m,V& out) {
+    const char* on=std::getenv("DBZ3_B1_SOMBRA");   // APAGADA salvo DBZ3_B1_SOMBRA=1: la derivacion del codigo aun no explica la captura (TRASPASO B1TR-7)
+    if (!(on && *on=='1') || !(a.sombra_r>0.f) || m.tris.empty() || SinRefJuez()) return;
+    double sx=0,sz=0; size_t n=0; float y=1e9f;
+    for (const auto& tr:m.tris) for (int j=0;j<3;++j) { sx+=tr.p[j].x; sz+=tr.p[j].z; ++n; y=std::min(y,tr.p[j].y); }
+    out.push_back({float(sx/n),float(sz/n),y,a.sombra_r*.5f});
+  }
+  template<class V> void PintarSombras(const ps2::Camara& c,const V& sombras) {
+    const float fy=c.Foco(), fx=fy*c.foco_x/c.foco_y;
+    for (int py=0;py<raster::H;++py) for (int px=0;px<dibujo.W;++px) {
+      const size_t off=size_t(py)*dibujo.W+px;
+      const float inv=dibujo.profundidad[off];
+      if (!(inv>0.f)) continue;
+      const float d=1.f/inv;
+      const float v[3]={(px+.5f-dibujo.W*.5f)*d/fx-c.m[12],(raster::H*.5f-py-.5f)*d/fy-c.m[13],-d-c.m[14]};
+      const float x=c.m[0]*v[0]+c.m[1]*v[1]+c.m[2]*v[2], y=c.m[4]*v[0]+c.m[5]*v[1]+c.m[6]*v[2], z=c.m[8]*v[0]+c.m[9]*v[1]+c.m[10]*v[2];
+      for (const auto& s:sombras) {
+        if (y>s.y+.4f || std::hypot(x-s.cx,z-s.cz)>s.r) continue;
+        uint32_t o=dibujo.rgba[off]&0xff000000u;
+        for (int ch=0;ch<3;++ch) o|=uint32_t(float(dibujo.rgba[off]>>(8*ch)&255)*.70f+.5f)<<(8*ch);
+        dibujo.rgba[off]=o;
+        break;
+      }
+    }
+  }
+
   bool Render3D(double u) {
     auto cam=Camara(tomas[toma],u,{320,224},{320,224});
     if (u<tomas.front().t || !cam.ok) return false;
     // Keep the authored #AMC eye/target/roll. A tighter B1 lens can cut the
     // larger HD face; derive the minimum wider lens from the posed face.
-    if ((toma==8 || toma==11) && actores[10].dibujo) {
+    if (escena==1910 && (toma==8 || toma==11) && actores[10].dibujo && actores[10].modelo && actores[10].modelo->hd) {
       const auto& a=actores[10];
       PosarHD(a,u);
       float tangente=std::tan(cam.fov*.5f);
@@ -540,97 +690,132 @@ struct Player {
       }
       cam.fov=std::min(3.054326f,2.f*std::atan(tangente));
     }
-      dibujo.Empezar();
+      const bool pano=ancho>raster::W && !(size_t(toma)<tomas_pilar.size() && tomas_pilar[size_t(toma)]);
+      dibujo.Empezar(pano?ancho:raster::W);
+      dibujo.desp_u=dibujo.desp_v=0.f;
+      if (desp_t>=0 && desp_n>0 && !SinRefJuez()) {   // el juez no lo aplica: el Blender de referencia no desplaza UV. ponytail: un solo desplazamiento global (el ultimo evento), no uno por hilo/actor
+        const int n=std::min(desp_n,int(std::floor((u-desp_t)/1.2))+1);
+        auto fr=[](float x){ return x-std::floor(x); };
+        dibujo.desp_u=fr(n*desp_du); dibujo.desp_v=fr(n*desp_dv);
+      }
       auto e = entorno;
+      struct Sombra { float cx,cz,y,r; };
+      std::vector<Sombra> sombras;
       for (size_t slot=0;slot<actores.size();++slot) {
         const auto& a=actores[slot];
-        if (!a.dibujo && !a.dibujo_b) continue;
-        e.fondo=slot==4;  // SKY00; no dejar que el promedio de sus triangulos tape los actores
+        if ((!a.dibujo && !a.dibujo_b) || !a.modelo) continue;
+        e.fondo=a.modelo->cielo || (escena==1910 && slot==4);  // SKY00; no dejar que el promedio de sus triangulos tape los actores
         e.sin_luz=e.fondo;
         const auto& m = *a.modelo;
-        const float f = a.clip ? float(std::clamp(std::min(u,fin)-a.inicio,0.,double(a.clip->cuadros-1))) : 0.f;
+        const float f = a.Cuadro(std::min(u,fin));
         if (m.hd) {
           PosarHD(a,u);
           dibujo.Poner(cam,posa,m.m.tex,e,true);
+          if (a.sombra_on) AnotarSombra(a,posa,sombras);
         } else {
           const auto& sk = *m.m.esq;
           if (a.clip) ps2::Posar(sk,a.clip->ps,f/60.f,posa);
-          const auto& malla=a.clip ? posa : sk.crudo;
+          const ps2::Malla* malla=a.clip ? &posa : &sk.crudo;
+          if (!m.var.empty()) { FiltrarVariantes(m,a.sel,*malla,variantes); malla=&variantes; }
+          if (a.sombra_on) AnotarSombra(a,*malla,sombras);
           if (a.partes) {
             const float reloj_partes=float(std::clamp(u-a.inicio_partes,0.,double(a.partes->cuadros-1)));
-            FiltrarPartes(*a.partes,reloj_partes,malla,filtrada);
+            FiltrarPartes(*a.partes,reloj_partes,*malla,filtrada);
             dibujo.Poner(cam,filtrada,m.m.tex,e);
-          } else dibujo.Poner(cam,malla,m.m.tex,e);
+          } else dibujo.Poner(cam,*malla,m.m.tex,e);
         }
       }
     dibujo.Pintar(entorno);
+    if (pano && !dibujo.orden.empty()) {   // huecos en las bandas laterales = el original nunca dibujo ahi (el escenario no llega)
+      const int lado=(dibujo.W-raster::W)/2;
+      size_t huecos=0;
+      for (int y=0;y<raster::H;++y) for (int x=0;x<dibujo.W;++x)
+        if ((x<lado || x>=dibujo.W-lado) && !dibujo.cubierto[size_t(y)*dibujo.W+x]) ++huecos;
+      if (huecos*200>size_t(2*lado)*raster::H) {   // > 0,5 % de las bandas
+        if (tomas_pilar.size()<tomas.size()) tomas_pilar.resize(tomas.size(),0);
+        tomas_pilar[size_t(toma)]=1;
+        REXLOG_INFO("dbz3 B1 {}: toma {} con huecos en los bordes panoramicos ({} px): pilares en esa toma",escena,toma,huecos);
+        return Render3D(u);
+      }
+    }
+    if (!sombras.empty()) PintarSombras(cam,sombras);
+    AplicarVelos(u);
     return true;
   }
 
   void Pintar(ImDrawList* fg, double u, ImVec2 pantalla) {
     Avanzar(u);
-    const float s=std::min(pantalla.x/640.f,pantalla.y/448.f);
-    const ImVec2 c(pantalla.x*.5f,pantalla.y*.5f), h(320*s,224*s);
-    const ImVec2 p0(c.x-h.x,c.y-h.y), p1(c.x+h.x,c.y+h.y);
     fg->AddRectFilled({},pantalla,IM_COL32_BLACK);
     const double f=std::floor(std::min(u,fin));
+    if (ancho!=ancho_visto) { ancho_visto=ancho; ultimo_cuadro=-1; }   // la ventana cambio de forma: se redibuja
     if (f!=ultimo_cuadro && Render3D(std::min(u,fin))) {
-      cuadro_cpu.rgba.resize(raster::W*raster::H*4);
+      cuadro_cpu.w=dibujo.W; cuadro_cpu.h=raster::H;
+      cuadro_cpu.rgba.resize(size_t(dibujo.W)*raster::H*4);
       std::memcpy(cuadro_cpu.rgba.data(),dibujo.rgba.data(),cuadro_cpu.rgba.size());
       if (auto tx=ps2::Crear(cuadro_cpu,false)) {
         cuadro_3d=std::move(tx);
         ultimo_cuadro=f;
       }
     }
-    if (cuadro_3d) fg->AddImage(cuadro_3d.id(),p0,p1);
+    // la imagen se escala por la altura (o el ancho si la ventana es mas estrecha); el 2D va aparte y no depende de esto
+    const float s=std::min(pantalla.x/float(cuadro_cpu.w),pantalla.y/448.f);
+    const ImVec2 c(pantalla.x*.5f,pantalla.y*.5f), h(float(cuadro_cpu.w)*.5f*s,224*s);
+    if (cuadro_3d) fg->AddImage(cuadro_3d.id(),{c.x-h.x,c.y-h.y},{c.x+h.x,c.y+h.y});
   }
 };
 }  // namespace
 
-std::vector<Imagen> CargarSubtitulos(const std::filesystem::path& iso,int idioma) {
+std::vector<Imagen> CargarSubtitulos(const std::filesystem::path& iso,int idioma,int amb=1909,int hijo=58,int n=8) {
   for (const char* banco:{BancoPal(idioma),BancoPal(1)}) {
     AfsPs2 afs;
     if (!afs.Abrir(iso,banco)) continue;
-    const auto amt=HijoAmb(afs.Entrada(1909),58);
-    if (CuantasAmt(amt)<8) continue;
+    const auto amt=HijoAmb(afs.Entrada(amb),hijo);
+    if (CuantasAmt(amt)<n) continue;
     std::vector<Imagen> imgs;
-    for(int i=0;i<8;++i) imgs.push_back(TexturaAmt(amt,i));
+    for(int i=0;i<n;++i) imgs.push_back(TexturaAmt(amt,i));
     if (std::all_of(imgs.begin(),imgs.end(),[](const Imagen& im){return bool(im);})) return imgs;
   }
   return {};
 }
 
-std::shared_ptr<Player> Cargar(const std::filesystem::path& dir, const std::filesystem::path& iso,int idioma) {
+std::shared_ptr<Player> Cargar(const std::filesystem::path& dir, const std::filesystem::path& iso,int idioma,const char* nombre_toml="escena_1910.toml") {
 #if !REX_PLATFORM_WIN32
   (void)dir; (void)iso; (void)idioma;
   return {};
 #else
   try {
-    const auto datos = Leer(dir,"escena_1910.toml",2 << 20);
+    const auto datos = Leer(dir,nombre_toml,8 << 20);
     const auto doc = toml::parse(std::string_view(reinterpret_cast<const char*>(datos.data()),datos.size()));
-    I(doc,"schema",1,1); I(doc,"spx",1910,1910); I(doc,"amb",1909,1909);
+    I(doc,"schema",1,1);
+    const int spx=I(doc,"spx",1900,2000), ambn=I(doc,"amb",1900,2000);
+    const int amc_amb=int(doc["amc_amb"].value_or(ambn)), amc_hijo=int(doc["amc_hijo"].value_or(55)), sub_amb=int(doc["sub_amb"].value_or(ambn)), sub_hijo=int(doc["sub_hijo"].value_or(58)), sub_n=int(doc["sub_count"].value_or(8));
+    std::array<int,2> luz_hijo{56,57}, luz_amb{ambn,ambn};
+    if (const auto* lh=doc["luz_hijos"].as_array(); lh && lh->size()==2) for (int i=0;i<2;++i) luz_hijo[i]=int((*lh)[i].value_or(0));
+    if (const auto* la=doc["luz_amb"].as_array(); la && la->size()==2) for (int i=0;i<2;++i) luz_amb[i]=int((*la)[i].value_or(ambn));
     I(doc,"units_per_second",60,60);
     const auto size = doc["iso_size"].value_exact<int64_t>();
     Exigir(size && *size > 0 && uint64_t(*size) == std::filesystem::file_size(iso), "copia PAL diferente de la cache");
     auto p = std::make_shared<Player>();
-    p->subs=CargarSubtitulos(iso,idioma);
-    Exigir(p->subs.size()==8,"subtitulos PAL");
-    p->fin = D(doc,"duration_units",1,6000);
+    p->escena=spx;
+    p->subs=CargarSubtitulos(iso,idioma,sub_amb,sub_hijo,sub_n);
+    Exigir(int(p->subs.size())==sub_n,"subtitulos PAL");
+    p->fin = D(doc,"duration_units",1,30000);
     AfsPs2 banco;
-    Exigir(banco.Abrir(iso,"DATA_EN.AFS"),"banco de recursos AMB 1909");
-    const auto amb=banco.Entrada(1909);
-    const auto amc=HijoAmb(amb,55);
-    Exigir(U32(amc,0)==0x434d4123 && U32(amc,16)==14,"#AMC 1909");
-    p->luces[0]=LeerLuz(HijoAmb(amb,56));
-    p->luces[1]=LeerLuz(HijoAmb(amb,57));
-    for (const auto& n : Lista(doc,"camaras",14,14)) {
+    Exigir(banco.Abrir(iso,"DATA_EN.AFS"),"banco de recursos AMB");
+    const auto amb=banco.Entrada(ambn);
+    const auto amc=HijoAmb(amc_amb==ambn ? amb : banco.Entrada(amc_amb),amc_hijo);
+    Exigir(U32(amc,0)==0x434d4123 && U32(amc,16)>=1,"#AMC");
+    p->luces[0]=LeerLuz(HijoAmb(luz_amb[0]==ambn ? amb : banco.Entrada(luz_amb[0]),luz_hijo[0]));
+    p->luces[1]=LeerLuz(HijoAmb(luz_amb[1]==ambn ? amb : banco.Entrada(luz_amb[1]),luz_hijo[1]));
+    for (const auto& n : Lista(doc,"camaras",64,1)) {
       const auto& t = Tabla(n);
-      const int clip=I(t,"clip",int(p->tomas.size()),int(p->tomas.size()));
+      const int clip=I(t,"clip",0,int(U32(amc,16))-1);
       Toma s{D(t,"t",0,p->fin),{}};
+      s.clip=clip;
       Exigir(p->tomas.empty() || s.t > p->tomas.back().t,"orden de camaras");
       auto& paso = s.paso;
       paso.estilo_b1 = true;
-      paso.cuadros = I(t,"frames",1,4096);
+      paso.cuadros = I(t,"frames",1,100000);
       const size_t fila=size_t(U32(amc,20))+16*clip;
       Exigir(U32(amc,fila)&0x10,"FOV #AMC");
       Exigir(U32(amc,fila+8)==uint32_t(paso.cuadros),"duracion #AMC");
@@ -645,15 +830,16 @@ std::shared_ptr<Player> Cargar(const std::filesystem::path& dir, const std::file
 
     // Las 8 ranuras de personaje HD apuntan a 6 mallas compartidas. Las otras
     // llevan la geometria original (Roshi, escenario y atrezo).
-    constexpr int hd[] = {264,352,264,246,360,352,327,110};
     std::map<int,std::shared_ptr<MallaActor>> modelos_hd;
-    for (const auto& n : Lista(doc,"actores",25,25)) {
+    for (const auto& n : Lista(doc,"actores",600,1)) {
       const auto& t = Tabla(n);
-      const int slot = I(t,"slot",0,25);
+      const int slot = I(t,"slot",0,31);
       auto& a = p->actores[slot];
-      Exigir(!a.modelo && slot != 23,"ranura duplicada o desconocida");
-      if (slot >= 6 && slot <= 13) {
-        const int bin = I(t,"hd_bin",hd[slot-6],hd[slot-6]);
+      const bool versionado = bool(t["ver"]);
+      std::shared_ptr<MallaActor>& dest = versionado ? p->versiones[{slot,I(t,"ver",0,10000)}] : a.modelo;
+      Exigir(!dest,"ranura duplicada");
+      if (t["hd_bin"]) {
+        const int bin = I(t,"hd_bin",1,100000);
         const auto nombre = "sk_"+std::to_string(bin)+".sk";
         Exigir(t["hd_skin"].value_or(std::string()) == nombre,"modelo HD incorrecto");
         auto& m = modelos_hd[bin];
@@ -661,30 +847,41 @@ std::shared_ptr<Player> Cargar(const std::filesystem::path& dir, const std::file
           m = std::make_shared<MallaActor>(); m->hd = true;
           std::vector<std::string> nombres;
           Exigir(nave::LeerFigura1910(dir/nombre,m->m,m->rampa,nombres),"HMS3 no legible");
-          if (slot==10) {
+          if (bin==360) {
             PrepararPelo(*m,nombres);   // GEM2: quitado el prestamo de la textura de pelo de Goku (264): Raditz queda gris, el original es negro
           }
         }
-        a.modelo = m;
+        dest = m;
       } else {
-        a.modelo = std::make_shared<MallaActor>();
+        dest = std::make_shared<MallaActor>();
         const auto amo = Leer(dir,t["model"].value_or(std::string()));
-        const auto amt = Leer(dir,t["texture"].value_or(std::string()));
-        auto& m = a.modelo->m;
+        const Bytes amt = t["texture"] ? Leer(dir,t["texture"].value_or(std::string())) : Bytes{};
+        auto& m = dest->m;
         m=ps2::CargarSuelto(amo,amt,true,true,false,false,true);
         Exigir(m.esq && m.malla && m.esq->crudo && m.esq->padre.size() == m.esq->inv_mundo.size(),"AMO/AMT no legible");
+        // Sin textura en el guion: solo se dibuja si ninguna parte la pide (b1.c FUN_00145c60: vtype&0x20 = TME, &4 = UV).
+        // Con TME=0 el GS pinta color de vertice x material (WHITEBACK, velos negros PEFT3103 de 1974, nucleos PEFT*_CORE).
+        if (amt.empty() && std::any_of(m.esq->crudo.tris.begin(),m.esq->crudo.tris.end(),[](const auto& tr){ return (tr.b1_flags&0x24)!=0; })) {
+          dest.reset();
+          continue;
+        }
         for (size_t b=0;b<m.esq->padre.size();++b)
           Exigir(m.esq->padre[b] >= -1 && m.esq->padre[b] < int(b),"jerarquia AMO");
-        a.modelo->huesos_ps2=Nombres(amo,m.esq->padre.size(),U32(amo.data()+36));
+        dest->huesos_ps2=Nombres(amo,m.esq->padre.size(),U32(amo.data()+36));
+        CargarVariantes(amo,*dest);
+        dest->cielo=dest->huesos_ps2[0].rfind("SKY",0)==0;
         m.esq->centro = {};  // mantener el origen del guion, no recentrar como los modelos de combate
       }
     }
 
-    for (const auto& n : Lista(doc,"retarget",26,26)) {
+    std::array<std::shared_ptr<MallaActor>,32> actual;   // modelo vigente de cada ranura mientras se leen los eventos
+    for (size_t i=0;i<actual.size();++i) actual[i]=p->actores[i].modelo;
+    if (doc["retarget"].is_array()) for (const auto& n : *doc["retarget"].as_array()) {
       const auto& t = Tabla(n);
-      const int a = I(t,"actor",6,13), b = I(t,"bank",0,255), c = I(t,"source_clip",0,255);
-      I(t,"hd_bin",hd[a-6],hd[a-6]);
-      const int nf = I(t,"frames",1,4096), nb = I(t,"bones",1,256);
+      const int a = I(t,"actor",0,31), b = I(t,"bank",0,255), c = I(t,"source_clip",0,255);
+      I(t,"hd_bin",1,100000);
+      Exigir(bool(p->actores[a].modelo),"retarget sin actor");
+      const int nf = I(t,"frames",1,100000), nb = I(t,"bones",1,256);
       Exigir(size_t(nb) == p->actores[a].modelo->m.esq->padre.size(),"esqueleto/clip HD");
       auto bytes = Leer(dir,t["matrices"].value_or(std::string()));
       Exigir(bytes.size() == 12+size_t(nf)*nb*48 && !std::memcmp(bytes.data(),"B1M1",4) &&
@@ -702,15 +899,15 @@ std::shared_ptr<Player> Cargar(const std::filesystem::path& dir, const std::file
     }
 
     std::map<std::pair<int,int>,std::string> bancos, bancos_amp;
-    for (const auto& n : Lista(doc,"clips",64)) {
+    for (const auto& n : Lista(doc,"clips",2000)) {
       const auto& t = Tabla(n);
       const auto formato=t["kind"].value_or(std::string());
       if (formato != "amm" && formato != "amp") continue;
-      (formato=="amm" ? bancos : bancos_amp).emplace(std::make_pair(I(t,"actor",0,25),I(t,"bank",0,255)),t["file"].value_or(std::string()));
+      (formato=="amm" ? bancos : bancos_amp).emplace(std::make_pair(I(t,"actor",0,31),I(t,"bank",0,255)),t["file"].value_or(std::string()));
     }
     int lineas=0, fin_eventos=0, cortes=0;
     std::vector<Evento> voces;
-    struct HiloSpx { double fin=0; int actor=-1; bool dib=false, dib_b=false, sub=false; };
+    struct HiloSpx { double fin=0; int actor=-1, actor_b=-1; bool dib=false, dib_b=false, sub=false; };
     std::map<int,HiloSpx> hilos;
     auto rgb=[](const toml::table& t) {
       Punto out{};
@@ -721,7 +918,7 @@ std::shared_ptr<Player> Cargar(const std::filesystem::path& dir, const std::file
       }
       return out;
     };
-    for (const auto& n : Lista(doc,"eventos",1024)) {
+    for (const auto& n : Lista(doc,"eventos",100000)) {
       const auto& t = Tabla(n);
       const auto tipo = t["tipo"].value_or(std::string());
       Evento ev{D(t,"t",0,p->fin),Dibujo};
@@ -729,68 +926,96 @@ std::shared_ptr<Player> Cargar(const std::filesystem::path& dir, const std::file
       h.fin = std::max(h.fin, ev.t);
       if (tipo == "espera") h.fin = std::max(h.fin, ev.t + double(t["unidades"].value_or(0.0)));
       else if (tipo == "texto_fundido") h.fin = std::max(h.fin, ev.t + double(t["cuadros"].value_or(0.0)));
-      if (tipo == "actor_dibujo" || tipo == "actor_dibujo_b" || tipo == "liberar_actor" || tipo == "animacion") {
-        ev.slot=I(t,"actor",0,25);
-        const auto& a=p->actores[ev.slot];
-        Exigir(bool(a.modelo),"actor sin modelo");
+      if (tipo == "actor_dibujo" || tipo == "actor_dibujo_b" || tipo == "liberar_actor" || tipo == "animacion" || tipo == "animacion_segmento") {
+        ev.slot=I(t,"actor",0,31);
+        if (!actual[ev.slot]) continue;  // actor sin recurso en este guion: nada que dibujar
         if (tipo == "liberar_actor") ev.tipo=Liberar;
-        else if (tipo == "animacion") {
+        else if (tipo == "animacion" || tipo == "animacion_segmento") {
+          const bool seg=tipo == "animacion_segmento";   // 0x39: cuadros desde..hasta de un clip, a velocidad normal
           ev.tipo=Anim;
-          const int b=I(t,"banco",0,255), c=I(t,"clip",0,255), nf=I(t,"largo",1,4096);
-          I(t,"vueltas",1,1);
+          const int b=I(t,"banco",0,255), c=I(t,"clip",0,255), nf=seg ? 1 : I(t,"largo",1,100000);
+          ev.v=seg ? 1 : I(t,"vueltas",-1,100000);
+          if (seg) ev.xy.x=float(D(t,"desde",0,100000));
           const auto k=std::make_tuple(ev.slot,b,c);
           auto it=p->clips.find(k);
-          if (it == p->clips.end() && !a.modelo->hd) {
+          if (it == p->clips.end() && !actual[ev.slot]->hd) {
             Clip clip;
             const auto d=Leer(dir,bancos.at({ev.slot,b}));
-            clip.ps=LeerClipPS(d,c,a.modelo->huesos_ps2);
+            clip.ps=LeerClipPS(d,c,actual[ev.slot]->huesos_ps2);
             clip.cuadros=clip.ps.cuadros;
             it=p->clips.emplace(k,std::move(clip)).first;
           }
-          Exigir(it != p->clips.end() && it->second.cuadros == nf,"duracion de clip");
+          Exigir(it != p->clips.end() && (seg || it->second.cuadros == nf),"duracion de clip");
           ev.clip=&it->second;
         } else {
           ev.tipo=tipo == "actor_dibujo" ? Dibujo : DibujoB;
-          ev.v=I(t,"activo",0,1);
+          ev.v=I(t,"activo",0,9)!=0;
         }
       } else if (tipo == "texto_imagen" || tipo == "texto_visible" || tipo == "texto_posicion") {
-        if (I(t,"sprite",0,1) != 0) continue;
+        if (I(t,"sprite",0,1000) != 0) continue;
         if (tipo == "texto_imagen") {
-          ev.tipo=SubImagen; ev.v=I(t,"imagen",lineas,lineas); ++lineas;
+          ev.tipo=SubImagen; ev.v=I(t,"imagen",0,sub_n-1); ++lineas;
         } else if (tipo == "texto_visible") {
-          ev.tipo=SubVisible; ev.v=I(t,"activo",0,1);
+          ev.tipo=SubVisible; ev.v=I(t,"activo",0,9)!=0;
         } else {
           ev.tipo=SubPos; ev.xy={float(D(t,"x",0,640)),float(D(t,"y",0,448))};
         }
       } else if (tipo == "camara") {
-        ev.tipo=Corte; ev.v=I(t,"clip",cortes,cortes);
+        if (I(t,"canal",0,9)!=0) continue;   // camaras secundarias (canal 1-2): solo la 0 es la vista principal
+        ev.tipo=Corte; ev.v=cortes;
         Exigir(cortes<int(p->tomas.size()) && p->tomas[cortes].t==ev.t &&
-               p->tomas[cortes].paso.cuadros==I(t,"largo",1,4096),"corte SPX/#AMC");
+               p->tomas[cortes].paso.cuadros==I(t,"largo",1,100000) && I(t,"clip",0,255)==p->tomas[cortes].clip,"corte SPX/#AMC");
         ++cortes;
       } else if (tipo == "voz") {
-        ev.tipo=Voz; ev.v=I(t,"adx_jp",699,705); ev.slot=I(t,"canal",1,2);
+        ev.tipo=Voz; ev.v=I(t,"adx_jp",0,5000); ev.slot=I(t,"canal",0,9);
         ev.rgb[0]=float(D(t,"segundos",0,30));
         voces.push_back(ev);
         continue; // insertar usando el indice de muestra real, una vez leido el ADX
       } else if (tipo == "luz") {
-        ev.tipo=Luz; ev.slot=I(t,"canal",0,1); ev.v=I(t,"clip",0,13);
-        I(t,"vueltas",1,1);
+        if (I(t,"canal",0,9)>1) continue;
+        ev.tipo=Luz; ev.slot=I(t,"canal",0,1); ev.v=I(t,"clip",0,63);
+        if (ev.v>=int(p->luces[ev.slot].size()) || p->luces[ev.slot][ev.v].cuadros==0) continue;
       } else if (tipo == "color_global" || tipo == "niebla_color") {
         ev.tipo=tipo == "color_global" ? Ambiente : NieblaRGB; ev.rgb=rgb(t);
       } else if (tipo == "niebla") {
         ev.tipo=Niebla; ev.v=I(t,"activa",0,1);
       } else if (tipo == "niebla_distancia") {
-        ev.tipo=NieblaDistancia; ev.xy={float(D(t,"cerca",0,65535)),float(D(t,"lejos",0,65535))};
-        Exigir(ev.xy.x<ev.xy.y,"distancias de niebla");
+        ev.tipo=NieblaDistancia; ev.xy={float(D(t,"cerca",-1e6,1e9)),float(D(t,"lejos",-1e6,1e9))};
+        if (!(ev.xy.x<ev.xy.y)) continue;   // distancias sin sentido: se ignoran
       } else if (tipo == "niebla_densidad") {
         ev.tipo=NieblaDensidad; ev.xy={float(D(t,"a",0,255)),float(D(t,"b",0,255))};
       } else if (tipo == "animacion_amp") {
-        ev.tipo=AnimPartes; ev.slot=I(t,"actor",19,21);
-        const int b=I(t,"banco",0,0), c=I(t,"clip",0,0), nf=I(t,"largo",1,4096);
-        I(t,"vueltas",1,1);
+        ev.tipo=AnimPartes; ev.slot=I(t,"actor",0,31);
+        const int b=I(t,"banco",0,255), c=I(t,"clip",0,255), nf=I(t,"largo",1,100000);
+        if (!actual[ev.slot] || actual[ev.slot]->hd) continue;
         auto [it,nuevo]=p->partes.try_emplace({ev.slot,b,c});
-        if (nuevo) it->second=LeerPartes(Leer(dir,bancos_amp.at({ev.slot,b})),c,nf,p->actores[ev.slot].modelo->huesos_ps2);
+        if (nuevo) it->second=LeerPartes(Leer(dir,bancos_amp.at({ev.slot,b})),c,nf,actual[ev.slot]->huesos_ps2);
         ev.partes=&it->second;
+      } else if (tipo == "modelo_actor") {
+        ev.slot=I(t,"actor",0,31);
+        const auto it=p->versiones.find({ev.slot,I(t,"ver",0,10000)});
+        if (it==p->versiones.end()) continue;   // version sin recurso legible: la ranura queda sin dibujo
+        ev.tipo=CambioModelo; ev.modelo=it->second; actual[ev.slot]=it->second;
+      } else if (tipo == "objeto_procedural" || tipo == "actor_dibujo_c") {
+        if (!t["actor"]) continue;
+        ev.slot=I(t,"actor",0,31);
+        if (tipo == "objeto_procedural") {
+          const auto* pa=t["parametros"].as_array();
+          if (I(t,"forma",0,100)!=1 || !pa || pa->empty()) continue;   // solo el cono (forma 1)
+          ev.tipo=SombraObj; ev.xy={float((*pa)[0].value_or(0.)),0.f};
+        } else { ev.tipo=SombraDib; ev.v=I(t,"activo",0,9)!=0; }
+      } else if (tipo == "selector_nodo") {
+        ev.tipo=SelectorNodo; ev.slot=I(t,"actor",0,31); ev.v=I(t,"valor",-1000000,1000000); ev.nodo=t["nodo"].value_or(std::string());
+        if (ev.nodo.empty()) continue;
+      } else if (tipo == "velo_rgba") {
+        const auto* a=t["rgba"].as_array();
+        Exigir(a && a->size()==4,"velo rgba");
+        ev.tipo=Velo; ev.rgb={float((*a)[0].value_or(0.)),float((*a)[1].value_or(0.)),float((*a)[2].value_or(0.))};
+        ev.xy={float((*a)[3].value_or(0.)),0.f};
+      } else if (tipo == "desplazamiento_uv") {
+        ev.tipo=DesplUV; ev.xy={float(D(t,"du",-100,100)),float(D(t,"dv",-100,100))}; ev.v=I(t,"cuadros",0,100000);
+      } else if (tipo == "fundido_velo") {
+        ev.tipo=FundidoVelo; ev.v=I(t,"cuadros_pal",1,1000); ev.rgb=rgb(t);
       } else if (tipo == "fin_escena") {
         Exigir(std::abs(ev.t-p->fin) < 0.01,"fin de escena");
         p->fade=I(t,"fundido",1,120); ++fin_eventos;
@@ -800,8 +1025,9 @@ std::shared_ptr<Player> Cargar(const std::filesystem::path& dir, const std::file
         const int v = int(t["vueltas"].value_or(1));
         const int l = int(t["largo"].value_or(0));
         h.fin = v < 0 ? p->fin : std::max(h.fin, ev.t + double(l) * v);
-      } else if (ev.tipo == Dibujo) { h.actor = ev.slot; h.dib = ev.v != 0; }
-      else if (ev.tipo == DibujoB) { h.actor = ev.slot; h.dib_b = ev.v != 0; }
+        if (tipo == "animacion_segmento") h.fin = std::max(h.fin, ev.t + D(t,"hasta",0,100000) + 1 - (D(t,"desde",0,100000) - 1.2));   // 0x39 espera lo que dura el tramo
+      } else if (ev.tipo == Dibujo) { h.actor = ev.slot; h.dib = ev.v != 0 && I(t,"activo",0,9) != 2; }   // activo 2 (1960, escenario): no se apaga con el hilo
+      else if (ev.tipo == DibujoB) { h.actor_b = ev.slot; h.dib_b = ev.v != 0; }
       else if (ev.tipo == Liberar) { h.dib = h.dib_b = false; }
       else if (ev.tipo == SubVisible) { h.sub = ev.v != 0; }
       p->eventos.push_back(ev);
@@ -811,37 +1037,39 @@ std::shared_ptr<Player> Cargar(const std::filesystem::path& dir, const std::file
       for (const auto& s : p->tomas) if (std::abs(h.fin - s.t) <= 1.0) h.fin = s.t;
       if (h.fin >= p->fin) continue;
       if (h.dib && h.actor >= 0) p->eventos.push_back({h.fin, Dibujo, h.actor, 0});
-      if (h.dib_b && h.actor >= 0) p->eventos.push_back({h.fin, DibujoB, h.actor, 0});
+      if (h.dib_b && h.actor_b >= 0) p->eventos.push_back({h.fin, DibujoB, h.actor_b, 0});
       if (h.sub) p->eventos.push_back({h.fin, SubVisible, 0, 0});
     }
-    Exigir(lineas==8 && fin_eventos==1 && p->clips.size()==40 && p->partes.size()==3 &&
-           cortes==14 && voces.size()==7,"inventario incompleto");
+    // Contadores derivados de los datos (antes fijos a 1910: 8 lineas, 14 cortes, 40 clips, 3 partes, 7 voces).
+    Exigir(fin_eventos==1 && cortes==int(p->tomas.size()) &&
+           cortes>0,"inventario incompleto");
 
     // Una sola pista mono: las pausas son muestras cero, no temporizadores.
     // La voz final continua durante el fundido. El dispositivo da el reloj
     // de TODAS las pistas, incluido el primer plano, aun con FPS irregulares.
     AfsPs2 afs;
     Exigir(afs.Abrir(iso,"ADX_JP.AFS"),"banco ADX_JP.AFS");
-    size_t ultimo=0;
-    int entrada=699;
-    for (const auto& n : Lista(doc,"voces",7,7)) {
+    size_t ultimo=0, nvoz=0;
+    for (const auto& n : Lista(doc,"voces",voces.size(),voces.size())) {
       const auto& t=Tabla(n);
-      I(t,"entry",entrada,entrada); I(t,"sample_rate",int(kHz),int(kHz));
+      const int entrada=I(t,"entry",0,5000); I(t,"sample_rate",int(kHz),int(kHz));
       const int count=I(t,"samples",1,int(kHz*30));
       const auto start=size_t(std::llround(D(t,"t",0,p->fin)*kHz/kRate));
-      Exigir(start >= ultimo && std::abs(D(t,"seconds",0,30)*kHz-count) <= kHz/kRate,"reloj ADX");
-      auto ev=voces.at(size_t(entrada-699));
+      Exigir(std::abs(D(t,"seconds",0,30)*kHz-count) <= kHz/kRate,"reloj ADX");
+      auto ev=voces.at(nvoz++);
       Exigir(ev.v==entrada && ev.slot==I(t,"channel",1,2) &&
              std::abs(ev.t-double(start)*kRate/kHz)<=0.5*kRate/kHz+1e-6 &&
              std::abs(ev.rgb[0]*kHz-count)<=kHz/kRate,"voz SPX/ADX");
       ev.t=double(start)*kRate/kHz;
       ev.rgb[0]=float(double(start+count)*kRate/kHz);
       p->eventos.push_back(ev);
-      auto samples=LeerVoz1910(afs,entrada++,int(kHz),count);
+      auto samples=LeerVoz1910(afs,entrada,int(kHz),count);
       Exigir(samples.size() == size_t(count),"muestras ADX no coinciden");
-      p->pcm.resize(start);
-      p->pcm.insert(p->pcm.end(),samples.begin(),samples.end());
-      ultimo=p->pcm.size();
+      // Las voces de los dos canales pueden solaparse en otras escenas: se mezclan (suma saturada) en una pista.
+      if (p->pcm.size()<start+samples.size()) p->pcm.resize(start+samples.size());
+      for (size_t k=0;k<samples.size();++k)
+        p->pcm[start+k]=int16_t(std::clamp(int(p->pcm[start+k])+int(samples[k]),-32768,32767));
+      ultimo=std::max(ultimo,start+samples.size());
     }
     p->pcm.resize(std::max(ultimo,size_t(std::ceil((p->fin+p->fade)*kHz/kRate))));
     p->salida=double(p->pcm.size())*kRate/kHz;

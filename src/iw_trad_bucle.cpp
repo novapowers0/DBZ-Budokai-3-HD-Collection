@@ -44,8 +44,15 @@
 #include "pasarela.h"
 #include "iw_gs.h"
 #include "ps2_modelo.h"
+#include "launcher/settings.h"
+#include <SDL3/SDL.h>
+#ifdef _WIN32
+#include <Windows.h>
+#include <Xinput.h>
+#endif
 
 REXCVAR_DECLARE(bool, dbz3_iw_r23_eventos);   // IW-06: definido en iw_mini_disparo.cpp
+namespace dbz3::iwmini { bool Eventos7DbOriginal(); }
 
 namespace dbz3::iwtrad {
 namespace {
@@ -67,8 +74,10 @@ uint32_t U(uint32_t eu) {
       {0x49CBA8, 0x49C398}, {0x49CD68, 0x49C548}, {0x49CD70, 0x49C550}, {0x49CD8C, 0x49C56C},
       {0x49CDC8, 0x49C5A8}, {0x49CDF8, 0x49C5D8}, {0x49CE7C, 0x49C660}, {0x49CE94, 0x49C678},
       {0x49CEBC, 0x49C6A0}, {0x4A3DF0, 0x4A35F0}, {0x4AD0C4, 0x4AC8C4}, {0x4ADE84, 0x4AD684},
-      {0x5C0DC4, 0x5C05C4}, {0x5C0DC8, 0x5C05C8}, {0x5C1490, 0x5C0C90}, {0x5D9184, 0x5D8984},
-      {0x5D9F00, 0x5D9700}, {0x4DB2CC, 0x4DAACC}};   // 0x4DB2CC: lw de RAMSwitch_Background-1 (0x1E10D0) en los dos ELF
+      {0x5C0DC4, 0x5C05C4}, {0x5C0DC8, 0x5C05C8}, {0x5C1490, 0x5C0C90}, {0x5C1534, 0x5C0D34}, {0x5D9184, 0x5D8984},
+      {0x5D9F00, 0x5D9700}, {0x4DB2CC, 0x4DAACC},
+      // F1572 IW #9: poses y CHRFADE de 7DB (iw_eu_usa_tabla.md, ventana unica / ref 6/6)
+      {0x2EF640, 0x2EF430}, {0x49CE90, 0x49C674}};   // 0x4DB2CC: lw de RAMSwitch_Background-1 (0x1E10D0) en los dos ELF
   for (const auto& [a, b] : k) if (a == eu) return b;
   REXLOG_ERROR("dbz3 iwtrad: direccion EU 0x{:X} sin pareja USA", eu);
   return eu;
@@ -158,6 +167,11 @@ struct Estado {
   std::multimap<uint64_t, std::pair<uint32_t, uint32_t>> escribe;    // vblank -> (direccion, valor)
   uint16_t pad_actual = 0;
   int voz_intro7[2] = {-1,-1};
+  EstadoBot::Vista18B vista18b;
+  bool fx32_ee = false;
+  uint32_t objeto_fx = 0;
+  uint64_t campo_fx32 = ~uint64_t(0);
+  std::vector<EstadoBot::Modelo933> fx32;
   // IOP
   std::map<uint32_t, uint32_t> sid;
   uint32_t iop_libre = 0x100000, sig_id = 1, snd_buf = 0;
@@ -166,7 +180,44 @@ struct Estado {
 };
 
 std::atomic<uint64_t> g_vb_control{~0ull};   // R23 IW-7 (pruebas): vblank del primer control del original
+std::atomic<bool> g_pausa_iw{false}, g_inv_vuelo{false}, g_reinicio_vuelo{false};
+std::mutex g_vib_disparo_mu;
+std::vector<int> g_vib_disparo;
+
+// El estado sintetico NOP del SDK siempre responde para el usuario 0. La
+// presencia fisica se consulta aparte, sin confundir un teclado con un pad.
+bool PadFisico0() {
+#ifdef _WIN32
+  if (settings::InputBackend() == "xinput") {
+    static const auto estado = []() -> decltype(&XInputGetState) {
+      for (auto nombre : {L"xinput1_4.dll", L"xinput9_1_0.dll"})
+        if (HMODULE m = LoadLibraryExW(nombre, nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32))
+          if (auto p = GetProcAddress(m, "XInputGetState")) return reinterpret_cast<decltype(&XInputGetState)>(p);
+      return nullptr;
+    }();
+    XINPUT_STATE st{};
+    return estado && estado(0, &st) == ERROR_SUCCESS;
+  }
+#endif
+  if (!SDL_WasInit(SDL_INIT_GAMEPAD)) return false;
+  int n = 0;
+  const auto* pads = SDL_GetGamepads(&n);
+  bool conectado = false;
+  for (int i = 0; i < n; ++i) {
+    const int jugador = SDL_GetGamepadPlayerIndexForID(pads[i]);
+    if (jugador == 0 || (jugador < 0 && i == 0)) { conectado = true; break; }
+  }
+  SDL_free(const_cast<SDL_JoystickID*>(pads));
+  return conectado;
+}
 std::atomic<uint32_t> g_clave{0x7D5};   // TRAD/6: minijuego que escribe el arranque (indice = clave - 0x7D0 + (clave >= 0x7D4))
+struct SeleccionIW {
+  uint32_t clave = 0x7D5;
+  uint16_t dificultad = 0xFFFF, personaje = 0;   // sin ficha: conservar los valores del guion de arranque
+  bool operator==(const SeleccionIW&) const = default;
+};
+std::atomic<SeleccionIW> g_seleccion_pedida{SeleccionIW{}};
+SeleccionIW g_seleccion_bucle;   // congelada mientras un hilo posee el Bucle
 
 // R23 BOCA-02: cola de MinigameMouthAnimations del original (hilo del interprete -> Tick de anim_iw)
 std::mutex g_boca_mu;
@@ -200,6 +251,14 @@ const PalabraWs kWsIwUsa[] = {{0x1363C4, 0x3c010041, 0x3c1b3f40}, {0x1363D4, 0x3
 
 struct Bucle : Estado {
   Ee e;
+  SeleccionIW seleccion;
+  bool inyectar_ficha = false;
+  uint8_t rx = 0x80, ry = 0x80;
+  bool fisico_visto = false;
+  int pad_estado = 6;
+  uint64_t pad_prueba_desde = ~uint64_t(0);
+  bool reglas_nb006 = false, carga_nb006 = false;
+  uint32_t cuenta_nb006 = 0;
   bool b2 = false;                                                  // B2-TRAD: el ELF es el de Budokai 2 PAL (IniciarB2)
   int fase_b2 = 0;
   bool fase_b2_cargada = false;
@@ -886,6 +945,14 @@ struct Bucle : Estado {
 
   // Reloj.vblank: entrega lo pendiente sin que pase el tiempo; si no hay nada, un vblank.
   void Vblank() {
+    if (inyectar_ficha && n == kEscribeVb()) {
+      // 2FA200 -> 2ABA20: descriptor 5C0DC0, dificultad +C, personaje +10.
+      // Usar la misma frontera que indice/clave sin pisar los campos vecinos.
+      const uint32_t base = U(0x5C0DC4) - 4;
+      e.W16(base + 0xC, seleccion.dificultad);
+      e.W16(base + 0x10, seleccion.personaje);
+      inyectar_ficha = false;
+    }
     for (auto it = escribe.begin(); it != escribe.end();)              // explora.py ESCRIBE: al entrar con n == vblank
       if (it->first == n) { e.W32(it->second.first, it->second.second); it = escribe.erase(it); } else ++it;
     auto pend = std::move(pendientes); pendientes.clear();
@@ -1095,11 +1162,19 @@ struct Bucle : Estado {
       std::string x; std::getline(s, x, ',');
       if (auto p = x.find(':'); p != std::string::npos) guion[std::stoull(x.substr(0, p))] = uint16_t(std::stoul(x.substr(p + 1), nullptr, 16));
     }
-    for (std::istringstream s(lee("DBZ3_IWTRAD_ESCRIBE", ([] { char q[64]; const uint32_t k = g_clave.load(); std::snprintf(q, sizeof q, "%llu:%x:%x,%llu:%x:%x", kEscribeVb(), U(0x5C0DC4), k - 0x7D0 + (k >= 0x7D4 ? 1 : 0), kEscribeVb(), U(0x5C0DC8), k); static std::string s; s = q; return s.c_str(); })())); s.good();) {
-      std::string x; std::getline(s, x, ',');
-      const auto p = x.find(':'), q = x.find(':', p + 1);
-      if (p != std::string::npos && q != std::string::npos)
-        escribe.insert({std::stoull(x.substr(0, p)), {uint32_t(std::stoul(x.substr(p + 1, q - p - 1), nullptr, 16)), uint32_t(std::stoul(x.substr(q + 1), nullptr, 16))}});
+    seleccion = g_seleccion_bucle;
+    if (const char* manual = std::getenv("DBZ3_IWTRAD_ESCRIBE"); manual && *manual) {
+      for (std::istringstream s(manual); s.good();) {
+        std::string x; std::getline(s, x, ',');
+        const auto p = x.find(':'), q = x.find(':', p + 1);
+        if (p != std::string::npos && q != std::string::npos)
+          escribe.insert({std::stoull(x.substr(0, p)), {uint32_t(std::stoul(x.substr(p + 1, q - p - 1), nullptr, 16)), uint32_t(std::stoul(x.substr(q + 1), nullptr, 16))}});
+      }
+    } else {
+      const uint32_t k = seleccion.clave;
+      escribe.emplace(kEscribeVb(), std::pair{U(0x5C0DC4), k - 0x7D0 + (k >= 0x7D4 ? 1 : 0)});
+      escribe.emplace(kEscribeVb(), std::pair{U(0x5C0DC8), k});
+      inyectar_ficha = seleccion.dificultad != 0xFFFF;
     }
     hasta = std::stoull(lee("DBZ3_IWTRAD_HASTA", g_usa ? kHastaUsa : "4600"));
     for (std::istringstream s(lee("DBZ3_IWTRAD_GUARDA", "")); s.good();) {   // pruebas: 'vblank=ruta;...' como oraculo --guardar
@@ -1107,6 +1182,13 @@ struct Bucle : Estado {
       if (auto p = x.find('='); p != std::string::npos) guardas[std::stoull(x.substr(0, p))] = x.substr(p + 1);
     }
     PuentesElf();
+    if (seleccion.clave == 0x7D4 && !g_usa && std::getenv("DBZ3_TEST_IW_HUECOS")) {
+      e.observadores[0x37D1D0] = [](Ee& c) {  // Mg_AllocContexts, antes de fijar Gohan/Piccolo
+        const uint32_t d = c.R32(0x49CBA4);
+        if (d == 0x5C0DC0)
+          REXLOG_INFO("dbz3 iw NB006 descriptor: clave {:X} dificultad {} personaje {}", c.R32(d + 8), c.R16(d + 0xC), c.R16(d + 0x10));
+      };
+    }
     // Previo pasa hasta por referencia: al detectar el JAL que abre 876/0,
     // completa este campo y cede en la frontera normal del planificador.
     // R23 BOCA-02: la boca de los minijuegos la arranca el original (Char_PlayAttackVoiceAndMouth*, Minigame_PlayEventVoice...)
@@ -1127,6 +1209,24 @@ struct Bucle : Estado {
     const char* hasta_manual = std::getenv("DBZ3_IWTRAD_HASTA");
     const bool arranque_fiel = anim7db::Solicitada(g_clave.load(), V2_7DB()) && !(hasta_manual && *hasta_manual);
     const bool eventos = REXCVAR_GET(dbz3_iw_r23_eventos);
+    if (seleccion.clave == 0x7D6 || seleccion.clave == 0x7E0) {
+      e.observadores[g_usa ? 0x33DCB0 : 0x33E1B0] = [this](Ee&) {
+        if (n < hasta) return;
+        g_reinicio_vuelo = true;
+        REXLOG_INFO("dbz3 iw vuelo: Viewer_RestartMinigame 0x33E1B0 vblank {}", n);
+      };
+    }
+    if (seleccion.clave == 0x7DE) {
+      e.observadores[U(0x2EFA10)] = [this](Ee& c) {
+        if (n < hasta) return;
+        const uint32_t ret = uint32_t(c.r[31]);
+        if (g_usa ? (ret != 0x30A770 && ret != 0x30A824) : (ret != 0x30A99C && ret != 0x30AA50)) return;
+        const int motor = int(c.r[4] & 0xFF), dur = int(c.r[5] & 0xFF), lapso = int(c.r[6] & 0xFFFF);
+        if (lapso != 40 || !((motor == 1 && dur == 32) || (motor == 128 && dur == 16))) return;
+        std::lock_guard lk(g_vib_disparo_mu);
+        if (g_vib_disparo.size() < 16) g_vib_disparo.push_back(motor | (dur << 8) | (lapso << 16));
+      };
+    }
     if (arranque_fiel || eventos) {
       e.observadores[U(0x2ED8F0)] = [this, arranque_fiel, eventos](Ee& c) {
         if (arranque_fiel && n < hasta && c.r[31] == (g_usa ? 0x3550F8u : 0x354EC8u) &&
@@ -1138,7 +1238,78 @@ struct Bucle : Estado {
       };
     }
     if (eventos) {
-      e.observadores[U(0x2EFA10)] = [](Ee& c) { PonerEvBot('V', int((c.r[4] & 0xFF) | ((c.r[5] & 0xFF) << 8) | ((c.r[6] & 0xFFFF) << 16))); };
+      if (seleccion.clave != 0x7DE)
+        e.observadores[U(0x2EFA10)] = [](Ee& c) { PonerEvBot('V', int((c.r[4] & 0xFF) | ((c.r[5] & 0xFF) << 8) | ((c.r[6] & 0xFFFF) << 16))); };
+      // F1572 IW #9: en 7DB quien recibe el golpe del choque (s_UTL_CHRFADE 0x2EF640) sale del ELF traducido, como su camara
+      // y sus poses (estas por sondeo de +0xCBC en LeerBotDirecto: las tablas saltan sin pasar por Char_EnterPose*).
+      if (g_clave.load() == 0x7DB) {
+        // PAL: 26 de la tabla de despacho es 933/32, NO el 26 del paquete.
+        // Dejar que el EE inicialice, actualice y elimine las particulas.
+        fx32_ee = !g_usa && iwmini::Eventos7DbOriginal();
+        if (fx32_ee) {
+          e.observadores[0x1F06A0] = [this](Ee& c) { objeto_fx = uint32_t(c.r[4]); };
+          e.observadores[0x2716E0] = [this](Ee& c) {
+            const auto ram = [](uint32_t a, uint32_t bytes) { return a >= 0x100000 && a <= Ee::kRam - bytes; };
+            const uint32_t inst = uint32_t(c.r[4]);
+            const uint32_t recursos = c.R32(0x49CDA8);
+            if (!ram(inst, 0x48) || !ram(recursos, 0x84) || !ram(objeto_fx, 0x94) ||
+                c.R32(inst + 0x10) != c.R32(objeto_fx + 0x10)) return;
+            const uint32_t ame = c.R32(recursos + 0x80), nodo = c.R32(inst + 0x14);
+            if (!ram(ame, 0x700) || nodo < ame || nodo > ame + 0x700 - 0xC0 ||
+                c.R32(nodo + 4) != 0x20004) return;
+            if (campo_fx32 != n) { campo_fx32 = n; fx32.clear(); }
+            const uint32_t flags = c.R32(nodo + 8), mezcla = c.R32(nodo + 0xB0);
+            if (mezcla >= 8) return;
+            EstadoBot::Modelo933 m;
+            m.modelo = c.R32(nodo + 0x5C);
+            m.alpha = c.R32(0x472480 + 8 * mezcla);
+            m.profundidad = (flags & 0x1000000) != 0;
+            m.dir_x = c.Rf(objeto_fx + 0x70);
+            if (!(std::abs(std::abs(m.dir_x) - 1.0f) < .001f)) return;
+            for (int i = 0; i < 3; ++i) m.origen[i] = c.Rf(objeto_fx + 0x60 + 4*i);
+            const uint32_t tinte = c.R32(0x49CB3C);
+            uint32_t p = c.R32(inst + 0x3C);
+            for (int i = 0; i < 256 && fx32.size() < 256 && p != inst + 0x44 && ram(p, 0x78); ++i) {
+              if (!(c.R32(p + 0xC) & 1)) {
+                m.uv[0] = c.Rf(p + 0x70);   // F3-7DB: UV de la particula (2716E0 -> iRam004c4e38/78)
+                m.uv[1] = c.Rf(p + 0x74);
+                for (int k = 0; k < 4; ++k) {
+                  m.q[k] = c.Rf(p + 0x30 + 4*k);
+                  m.rgba[k] = c.Rf(p + 0x60 + 4*k) * (ram(tinte, 16) ? c.Rf(tinte + 4*k) : 1.f);
+                  if (k == 3) break;
+                  m.pos[k] = c.Rf(p + 0x10 + 4*k);
+                  m.escala[k] = c.Rf(p + 0x50 + 4*k);
+                }
+                fx32.push_back(m);
+              }
+              p = c.R32(p);
+            }
+          };
+        }
+        e.observadores[U(0x2EF640)] = [](Ee& c) {
+          PonerEvBot('F', c.R32(uint32_t(c.r[4])) == c.R32(U(0x49CE90)) ? 1 : 0);
+        };
+        // 2ED690/2ED480 presenta los parametros a 126F50 antes de que
+        // Camera_UpdateByMode avance el AMC. No reconstruir el reloj por wall-time.
+        e.observadores[0x126F50] = [this](Ee& c) {
+          const uint32_t cam = c.R32(U(0x49CD6C));
+          const uint32_t p = uint32_t(c.r[5]);
+          if (cam < 0x100000 || cam > Ee::kRam - 0x184 || p != cam + 0x80 ||
+              uint32_t(c.r[4]) != c.R32(U(0x49CA70)) + 0x10) return;
+          vista18b = {};
+          if (c.R32(cam + 0x180) != 0 || c.R32(cam + 0x160) != 0x18B) return;
+          const float f = c.Rf(cam + 0x168), a = c.Rf(p + 0x34), r = c.Rf(p + 0x30);
+          if (!(f >= 0.f && f <= c.Rf(cam + 0x16C) && a >= 0.08726647f && a <= 3.0543263f) || !std::isfinite(r)) return;
+          EstadoBot::Vista18B muestra;
+          for (uint32_t i = 0; i < 3; ++i) {
+            muestra.ojo[i] = c.Rf(p + 4*i);
+            muestra.objetivo[i] = c.Rf(p + 0x10 + 4*i);
+            if (!std::isfinite(muestra.ojo[i]) || !std::isfinite(muestra.objetivo[i])) return;
+          }
+          muestra.cuadro = f; muestra.fov = a; muestra.roll = r;
+          vista18b = muestra;
+        };
+      }
     }
     if (g_clave.load() == 0x7E1)
       e.observadores[U(0x2E9AF0)] = [this](Ee&) { ++entradas[0x2E9AF0]; }; // Results_ComputeTotalsAndRewards, sin alterar el ELF
@@ -1620,12 +1791,22 @@ struct Bucle : Estado {
     auto v0 = [](Ee& c, int64_t v) { c.r[2] = uint64_t(v); };
     e.puentes[0x10EB18] = [this, v0](Ee& c) {                       // scePadRead: 32 bytes, botones activos a nivel bajo
       const uint32_t puerto = uint32_t(c.r[4]), datos = uint32_t(c.r[6]);
+      if (!b2 && !puerto && !pad_estado) { v0(c, 0); return; }
       const uint16_t b = uint16_t(puerto == 0 ? ~Pad() : 0xFFFF);
-      const uint8_t bs[8] = {0x00, 0x73, uint8_t(b & 0xFF), uint8_t(b >> 8), 0x80, 0x80, 0x80, 0x80};
+      uint8_t bs[8] = {0x00, 0x73, uint8_t(b & 0xFF), uint8_t(b >> 8), 0x80, 0x80, 0x80, 0x80};
+      if (puerto == 0 && elf && !b2 && n >= hasta) {
+        bs[4] = rx; bs[5] = ry;
+        if (const char* ej = std::getenv("DBZ3_IWTRAD_EJES"); ej && *ej) {   // diagnostico: mismo paquete libpad
+          const uint32_t v = uint32_t(std::strtoul(ej, nullptr, 16));
+          for (unsigned i = 0; i < 4; ++i) bs[4 + i] = uint8_t(v >> (8 * i));
+        }
+      }
       for (uint32_t i = 0; i < 32; ++i) c.W8(datos + i, i < 8 ? bs[i] : 0);
       v0(c, 32);
     };
-    e.puentes[0x10EB90] = [v0](Ee& c) { v0(c, uint32_t(c.r[4]) == 0 ? 6 : 0); };          // scePadGetState
+    e.puentes[0x10EB90] = [this, v0](Ee& c) {
+      v0(c, uint32_t(c.r[4]) == 0 && uint32_t(c.r[5]) == 0 ? (b2 ? 6 : pad_estado) : 0);
+    };  // scePadGetState
     e.puentes[0x10EFB8] = [v0](Ee& c) {                                                     // scePadInfoMode
       const uint32_t puerto = uint32_t(c.r[4]), term = uint32_t(c.r[6]);
       const int64_t offs = int64_t(c.r[7]);
@@ -1822,8 +2003,6 @@ void CrearPanel() {
 // TRAD/5d: el arranque (Iniciar + menus del ELF hasta `hasta`) va en un hilo aparte; nadie mas toca el Bucle mientras
 // g_previo == 1; el hilo de arranque consume DMA sin publicar dibujo. 0 sin empezar, 1 corriendo, 2 acabado.
 std::atomic<int> g_previo{0};
-uint32_t g_clave_bucle = 0x7D5;   // solo el hilo del juego; el trabajador usa g_clave congelada durante su arranque
-std::atomic<uint32_t> g_clave_pedida{0x7D5};
 
 bool CuadroBucleDirecto(uint16_t botones);
 bool LeerBotDirecto(uint32_t clave, EstadoBot& s);
@@ -1894,11 +2073,13 @@ void Previo() {
   g_previo = 2;
 }
 
+static void AplicarSeleccion();
+
 bool Precalentar() {
   if (!Activo()) return false;
   // La ficha puede cambiar de minijuego mientras el mapa termina el arranque anterior.
   // Consumir la seleccion pendiente tambien aqui, sin esperar al primer cuadro jugable.
-  PonerClave(g_clave_pedida.load());
+  AplicarSeleccion();
   int esperado = 0;
   if (!g_previo.compare_exchange_strong(esperado, 1)) return true;
   if (B().listo || B().roto) { g_previo = 2; return true; }
@@ -1907,30 +2088,56 @@ bool Precalentar() {
   return true;
 }
 
-void PonerClave(uint32_t clave) {
-  if (!Activo()) return;
-  g_clave_pedida = clave;   // no perder la seleccion aunque el mapa siga precalentando otra mision
-  if (clave == g_clave_bucle || g_previo.load() == 1) return;
+static void AplicarSeleccion() {
+  const auto ficha = g_seleccion_pedida.load();
+  if (ficha == g_seleccion_bucle || g_previo.load() == 1) return;
   TerminarPasoIW();
   g_paralelo = false;
-  g_clave = clave;
-  g_clave_bucle = clave;
-  Hueco() = std::make_unique<Bucle>();   // otro minijuego = otro arranque (6 s); g_previo a 0 lo relanza Precalentar
+  g_pausa_iw = g_inv_vuelo = g_reinicio_vuelo = false;
+  g_clave = ficha.clave;
+  g_seleccion_bucle = ficha;
+  Hueco() = std::make_unique<Bucle>();   // una foto anterior no sirve con otros ajustes
   Global() = Traductor{};
   GlobalDma() = Dma{};
   { std::lock_guard<std::mutex> lk(g_mu); g_dibujo.reset(); }
   g_previo = 0;
-  REXLOG_INFO("dbz3 iwtrad: nueva clave {:X}: el original arranca otra vez", clave);
+  REXLOG_INFO("dbz3 iwtrad: nueva clave {:X}: el original arranca otra vez (dificultad {}, personaje {})",
+              ficha.clave, ficha.dificultad, ficha.personaje);
+}
+
+void PonerClave(uint32_t clave) {
+  if (!Activo()) return;
+  if (g_seleccion_pedida.load().clave != clave) g_seleccion_pedida = SeleccionIW{clave};
+  AplicarSeleccion();
+}
+
+void PonerSeleccion(uint32_t clave, int dificultad, int personaje) {
+  if (!Activo() || clave < 0x7D0 || clave > 0x7E1 || personaje < 0 || personaje > 0xFFFF) return;
+  g_seleccion_pedida = SeleccionIW{clave, uint16_t(std::clamp(dificultad, 0, 5)), uint16_t(personaje)};
+  AplicarSeleccion();
 }
 
 void NuevaEntrada() {
   TerminarPasoIW();
   g_paralelo = false;
+  g_pausa_iw = g_inv_vuelo = g_reinicio_vuelo = false;
+  { std::lock_guard lk(g_vib_disparo_mu); g_vib_disparo.clear(); }
+  AplicarSeleccion();
   if (g_previo.load() != 2) return;               // aun arrancando (o sin empezar): la ronda ya sera nueva
   auto& b = B();
   if (b.roto || !b.listo || !b.foto || b.n == b.foto->est.n) return;
   const uint64_t n = b.n;
-  if (b.Restaurar()) REXLOG_INFO("dbz3 iwtrad: entrada nueva en {:X}: el original vuelve al vblank {} (estaba en el {})", g_clave_bucle, b.n, n);
+  if (b.Restaurar()) REXLOG_INFO("dbz3 iwtrad: entrada nueva en {:X}: el original vuelve al vblank {} (estaba en el {})", g_seleccion_bucle.clave, b.n, n);
+}
+
+bool PausaIW() { return g_pausa_iw.load(); }
+bool VueloInvertidoIW() { return g_inv_vuelo.load(); }
+bool RecogerReinicioVueloIW() { return g_reinicio_vuelo.exchange(false); }
+std::vector<int> RecogerVibracionDisparoIW() {
+  std::lock_guard lk(g_vib_disparo_mu);
+  std::vector<int> r;
+  r.swap(g_vib_disparo);
+  return r;
 }
 
 bool Arrancando() {
@@ -1950,6 +2157,75 @@ bool LeerD5(EstadoD5& s, uint32_t pw) {
   s.n = int(b.e.R32(w + 0xB8)); s.cuenta = int(b.e.R32(w + 0x5C)); s.total = b.e.Rf(w + 0x44); s.rango = b.e.R8(w + 0x88);
   s.w80 = b.e.R8(w + 0x80);
   s.juicio = int(b.e.R32(w + 0xB4));
+  // NB007: EU 294D60/2ED8F0, clip 352 de la ranura 0 durante la
+  // presentacion hablada. Leer el mismo controlador que usa Camera_CopyMatricesToState.
+  s.plano_intro = {};
+  if (pw == 0x49CBA8 && s.fase == 0 && b.e.R32(w + 0xC) == 2) {
+    const uint32_t cam = b.e.R32(U(0x49CD6C));
+    if (cam >= 0x100000 && cam <= Ee::kRam - 0x184 &&
+        b.e.R32(cam + 0x180) == 0 && b.e.R32(cam + 0x160) == 0x352) {
+      EstadoD5::PlanoIntro p;
+      p.cuadro = b.e.Rf(cam + 0x168);
+      p.duracion = b.e.Rf(cam + 0x16C) + 1.0f;
+      p.fov = b.e.Rf(cam + 0xB4);
+      p.roll = b.e.Rf(cam + 0xB0);
+      bool valido = p.cuadro >= 0 && p.cuadro < p.duracion && p.fov >= 0.08726647f &&
+                    p.fov <= 3.0543263f && std::isfinite(p.roll);
+      float dist2 = 0;
+      for (uint32_t i = 0; i < 3; ++i) {
+        p.ojo[i] = b.e.Rf(cam + 0x80 + 4 * i);
+        p.objetivo[i] = b.e.Rf(cam + 0x90 + 4 * i);
+        const float d = p.ojo[i] - p.objetivo[i];
+        dist2 += d * d;
+        valido = valido && std::isfinite(p.ojo[i]) && std::isfinite(p.objetivo[i]);
+      }
+      const uint32_t gestor = b.e.R32(U(0x49CA70));
+      if (gestor >= 0x100000 && gestor <= Ee::kRam - 0x1500) {
+        const uint32_t actor = gestor + 0x800;
+        if (b.e.R32(actor + 0xB60) == 0x30C && b.e.R16(actor + 0xCBC) == 0) {
+          const float f = b.e.Rf(actor + 0xC68);
+          bool cuerpo = std::isfinite(f) && f >= 0.f;
+          for (uint32_t i = 0; i < 3; ++i) {
+            p.posicion[i] = b.e.Rf(actor + 0x40 + 4*i);
+            cuerpo &= std::isfinite(p.posicion[i]);
+          }
+          if (cuerpo) p.cuadro_cuerpo = f;
+          if (cuerpo && !g_usa && boca::Activo()) {
+            // EU 206EE0: selector AMK y pose/cuadro AMM del hablante,
+            // tras mezclar; 25FA90 asocia sus nueve roles por nombre.
+            const uint32_t a = actor + 0x640;
+            const auto ram = [](uint32_t x, uint32_t bytes) { return x >= 0x100000 && x <= Ee::kRam - bytes; };
+            const uint32_t h = b.e.R32(a + 0x540);
+            if (ram(h, 0x7C)) {
+              const uint32_t m = b.e.R32(h + 0x20);
+              if (ram(m, 0x470)) {
+                const uint32_t huesos = b.e.R32(m + 0x45C);
+                auto& labios = p.boca_iw;
+                labios.id = b.e.R32(a + 0x660);
+                labios.reloj = b.e.Rf(a + 0x664);
+                labios.pose = int(b.e.R16(m + 0x41C));
+                labios.cuadro = b.e.Rf(m + 0x424);
+                labios.visema = labios.id == ~0u ? 0 : int(b.e.R8(h + 0x6F));
+                labios.variante = labios.id == ~0u ? 0 : int(b.e.R8(h + 0x6D));
+                labios.clave = labios.id == ~0u ? -1 : int(b.e.R32(h + 0x70));
+                if (labios.pose >= 0 && labios.pose < 12 && labios.visema < 6 && labios.variante < 2 &&
+                    ram(huesos, 8 * 0x80)) {
+                  for (unsigned i = 0; i < labios.locales.size(); ++i) {
+                    const int j = int16_t(b.e.R16(h + 2*i));
+                    if (j < 0 || j >= 8) continue;
+                    for (unsigned k = 0; k < labios.locales[i].size(); ++k)
+                      labios.locales[i][k] = b.e.R32(huesos + 0x80*j + 4*k);
+                    labios.mascara |= 1u << i;
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+      if (valido && dist2 > 1e-6f) s.plano_intro = p;
+    }
+  }
   const uint32_t ui = b.e.R32(U(0x49CD8C));
   for (int i = 0; i < 10; ++i) {
     s.seq[i] = b.e.R8(q + 0x28 + uint32_t(i));
@@ -1981,6 +2257,8 @@ bool LeerBotDirecto(uint32_t clave, EstadoBot& s) {
   }
   s.activo = int(b.e.R32(pw + 0x2E0)); s.choques = int(b.e.R32(pw + 0x48));
   if (clave == 0x7DB) {
+    s.fx32_ee = b.fx32_ee;
+    if (b.campo_fx32 == b.n || (b.n > 0 && b.campo_fx32 == b.n - 1)) s.fx32 = b.fx32;
     if (anim7db::escena.load() && (s.fase == 0 || (s.fase == 1 && s.sub == 0))) {
       s.campo_intro7db = b.n;
       s.paso_anim7db = int(b.e.R32(pw + 0x10));
@@ -1992,10 +2270,19 @@ bool LeerBotDirecto(uint32_t clave, EstadoBot& s) {
       std::copy_n(b.voz_intro7, 2, s.lineas7db);
     }
     s.paso_apertura = s.fase == 0 ? int(b.e.R32(pw + 0x10)) : -1;
+    const uint32_t cam = b.e.R32(U(0x49CD6C));
+    if (s.sub == 3 && b.vista18b.cuadro >= 0.f && ok(cam) &&
+        b.e.R32(cam + 0x180) == 0 && b.e.R32(cam + 0x160) == 0x18B) {
+      s.vista18b = b.vista18b;
+      for (int r = 0; r < 2; ++r) {
+        const uint32_t a = act + (r ? 0x28D0u : 0x800u);
+        s.codigo7db[r] = int(b.e.R32(a + 0xB60));
+        s.cuadro7db[r] = b.e.Rf(a + 0xC68);
+      }
+    }
     if (anim7db::Habilitada()) {
       s.cam_intro = -1;
       const bool ready_inicial = s.fase == 1 && s.sub == 0 && !b.e.R8(pw + 0x15);
-      const uint32_t cam = b.e.R32(U(0x49CD6C));
       if ((s.fase == 0 || ready_inicial) && cam >= 0x100000 && cam <= Ee::kRam - 0x184) {
         const auto slot = b.e.R32(cam + 0x180), id = b.e.R32(cam + 0x160);
         const float f = b.e.Rf(cam + 0x168);
@@ -2006,6 +2293,14 @@ bool LeerBotDirecto(uint32_t clave, EstadoBot& s) {
           s.cuadro_intro = f;
         }
       }
+    }
+    for (int r = 0; r < 2; ++r) {   // F1572 IW #9: las tablas de poses saltan entre estados sin pasar por Char_EnterPose*
+      const uint32_t a = act + (r ? 0x28D0u : 0x800u);
+      s.pose[r] = b.e.R16(a + 0xCBC);
+      s.reentra[r] = b.e.R16(a + 0xCC0) | (b.e.R16(a + 0xCBE) << 16);
+      // Trunks: la entrada 0x11 de 0x49AD90 (0x35AB30, rayo con el remolino 0x22) escribe 0x12 en +0xCBC, como la 0x12
+      // (barrido de las 53+50 entradas en el ELF: es la unica). Se distingue por el anterior: 0x10 o 0x18, no 0x12.
+      if (r == 1 && s.pose[r] == 0x12 && b.e.R16(a + 0xCBE) != 0x12) s.pose[r] = 0x11;
     }
     const uint32_t choque = b.e.R32(U(0x49CE94));
     if (!ok(choque)) return false;
@@ -2044,7 +2339,7 @@ bool LeerBotDirecto(uint32_t clave, EstadoBot& s) {
 }
 
 bool Leer19Directo(Estado19& s) {
-  if (g_previo.load() != 2 || g_clave_bucle != 0x7E1) return false;
+  if (g_previo.load() != 2 || g_seleccion_bucle.clave != 0x7E1) return false;
   auto& b = B();
   if (b.roto || !b.listo || !b.elf || b.n < b.hasta) return false;
   auto ok = [](uint32_t a, uint32_t tam) { return a >= 0x100000 && a <= Ee::kRam - tam; };
@@ -2135,7 +2430,7 @@ bool CuadroBucle(uint16_t botones) {
       n = 0; total = maximo = 0;
     }
   }
-  PonerClave(g_clave_pedida.load());
+  AplicarSeleccion();
   auto& b = B();
   const uint32_t clave = g_clave.load();
   static const bool sin_trabajador = std::getenv("DBZ3_TEST_IW_SIN_TRABAJADOR") != nullptr;
@@ -2173,7 +2468,7 @@ bool CuadroBucle(uint16_t botones) {
 bool CuadroBucleDirecto(uint16_t botones) {
   if (!Activo()) return false;
   if (g_previo.load() == 1) return true;   // el trabajador posee el Bucle hasta publicar su fin
-  if (!g_lista_pendiente) PonerClave(g_clave_pedida.load());   // trabajador: clave congelada hasta recoger el paso
+  if (!g_lista_pendiente) AplicarSeleccion();   // trabajador: ficha congelada hasta recoger el paso
   auto& b = B();
   if (!b.listo) {                                   // TRAD/5d: el arranque va en segundo plano (Precalentar)
     Precalentar();
@@ -2192,12 +2487,31 @@ bool CuadroBucleDirecto(uint16_t botones) {
     return false;
   }
   if (const char* f = std::getenv("DBZ3_IWTRAD_BOTONES"); f && *f) botones = uint16_t(std::strtoul(f, nullptr, 16));
-  if (const char* ej = std::getenv("DBZ3_IWTRAD_EJES"); ej && *ej) {   // PAQ_6/17.C: palanca cruda del piloto
-    const uint32_t v = uint32_t(std::strtoul(ej, nullptr, 16));
-    b.e.W32(U(0x4ADE84), v);
+  if (b.elf && g_clave.load() == 0x7D4) {
+    // XInput: +Y arriba; libpad: +Y abajo. El EE (14BAA0) calcula sus propios flancos.
+    b.rx = uint8_t((32768 + iwmini::PalancaDerechaX()) / 256);
+    b.ry = uint8_t(std::min(255, (32768 - iwmini::PalancaDerechaY()) / 256));
   }
   b.botones = botones;
   if (b.elf) {                                                      // TRAD/5: hilos del ELF; rapido hasta `hasta`, luego PAL
+    if (b.n >= b.hasta) {
+      const bool fisico = PadFisico0();
+      b.fisico_visto |= fisico;
+      bool perdido = b.fisico_visto && !fisico;
+      // Prueba: ventana de desconexion de N vblanks empezando tras el control.
+      static const char* prueba = std::getenv("DBZ3_TEST_IW_PAD_LOSS");
+      const auto inicio = g_vb_control.load();
+      if (prueba && inicio != ~0ull) {
+        if (b.pad_prueba_desde == ~0ull) b.pad_prueba_desde = inicio + 30;
+        const auto dur = std::clamp(std::atoi(prueba), 1, 600);
+        perdido |= b.n >= b.pad_prueba_desde && b.n < b.pad_prueba_desde + uint64_t(dur);
+      }
+      const int estado = perdido ? 0 : 6;
+      if (b.pad_estado != estado) {
+        b.pad_estado = estado;
+        REXLOG_INFO("dbz3 iw libpad: puerto 0 estado {} vblank {}", estado, b.n);
+      }
+    }
     uint64_t obj;
     if (b.n < b.hasta) { obj = std::min<uint64_t>(b.n + 150, b.hasta); b.n0 = obj; b.reloj = 0; }
     else { b.reloj += g_usa ? 1.0 : 50.0 / 60.0; obj = b.n0 + uint64_t(b.reloj); }   // USA: NTSC, 60 vblanks/s
@@ -2207,8 +2521,30 @@ bool CuadroBucleDirecto(uint16_t botones) {
     const uint64_t instr_antes = b.e.n, envios_antes = GlobalDma().envios, dma_antes = b.cuadros;
     if (!b.Planificar(obj)) {
       REXLOG_WARN("dbz3 iwtrad: el arranque desde el ELF se para en el vblank {}: {}", b.n, b.e.error());
+      if (g_pausa_iw.exchange(false) && g_clave.load() == 0x7D4) pasarela::PausarVocesNB006(false);
       b.roto = true;
       return false;
+    }
+    if (b.n != n_antes && g_clave.load() == 0x7D4 && !g_usa && std::getenv("DBZ3_TEST_IW_HUECOS")) {
+      const uint32_t w = b.e.R32(0x49CEBC), m = b.e.R32(0x49CED4);
+      if (w >= 0x100000 && w < Ee::kRam - 0x364 && m >= 0x100000 && m < Ee::kRam - 0xA0) {
+        const uint32_t dif = b.e.R32(w + 0x18);
+        if (!b.reglas_nb006 && b.e.R32(w + 4) == 1 && dif < 6 && b.e.R32(m + 0xC)) {
+          // 378B20 compara este objetivo efectivo con el contador de la palanca.
+          REXLOG_INFO("dbz3 iw NB006 reglas: dificultad {} objetivo Masenko {}", dif, b.e.R32(m + 0xC + dif * 4));
+          b.reglas_nb006 = true;
+        }
+        const bool carga = b.e.R32(w + 4) == 1 && b.e.R32(w + 8) == 3 && b.e.R8(w + 0x2D0) != 0 && !b.e.R32(m);
+        const uint32_t cuenta = b.e.R32(m + 8);
+        if (carga && (!b.carga_nb006 || cuenta != b.cuenta_nb006)) {
+          const uint32_t q = b.e.R32(0x49CD70);
+          if (q >= 0x100000 && q < Ee::kRam - 0x114)
+            REXLOG_INFO("dbz3 iw NB006 QTE: vblank {} RX {:02X} RY {:02X} flanco {:04X} 2EE790 boton {} cuenta {}",
+                        b.n, b.e.R8(0x4ADE84), b.e.R8(0x4ADE85), b.e.R16(0x4ADF2E), int32_t(b.e.R32(q + 8)), cuenta);
+        }
+        b.carga_nb006 = carga;
+        b.cuenta_nb006 = cuenta;
+      }
     }
     // RITMO (R16): lo que cuesta este cuadro del original traducido (interprete + traduccion DMA + pintado del cuadro).
     if (const char* r = std::getenv("DBZ3_IW_RITMO"); r && *r) {
@@ -2237,6 +2573,15 @@ bool CuadroBucleDirecto(uint16_t botones) {
       static int control_ant = -1;
       const uint32_t cfg = b.e.R32(U(0x49CBA4));
       const int control = cfg >= 0x100000 && cfg < Ee::kRam - 0x100 ? int((b.e.R32(cfg + 0x8C) >> 1) & 1) : -1;
+      const bool pausa = control != -1 && (b.e.R32(cfg + 0x8C) & 1);
+      if (g_pausa_iw.exchange(pausa) != pausa) {
+        REXLOG_INFO("dbz3 iw pausa: ELF {} vblank {} pad {}", pausa ? "abierta" : "cerrada", b.n, b.pad_estado);
+        if (g_clave.load() == 0x7D4) pasarela::PausarVocesNB006(pausa);
+      }
+      if (g_clave.load() == 0x7D6 || g_clave.load() == 0x7E0) {
+        const bool inv = (b.e.R8(U(0x5C1534)) & 1) != 0;
+        if (g_inv_vuelo.exchange(inv) != inv) REXLOG_INFO("dbz3 iw vuelo: inversion ELF {}", inv);
+      }
       if (control != control_ant) {
         if (control == 1 && control_ant == 0 && g_vb_control == ~0ull) g_vb_control = b.n;
         REXLOG_INFO("dbz3 iwtrad: control del original {} en el vblank {} cuadro {} (clave {:X})", control, b.n, b.cuadro_dma, g_clave.load());

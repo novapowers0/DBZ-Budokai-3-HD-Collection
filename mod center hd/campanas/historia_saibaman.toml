@@ -1,0 +1,84 @@
+# La historia recortada del Saibaman en Dragon Universe. El juego trae su casilla (36) en la rueda y, sin usar,
+# su historia entera en todos los idiomas: Krilin le perdona la vida en la Tierra, viaja escondido a Namek y se
+# enfrenta a Recoome, al capitan Ginyu y a Freezer (data_usi 502-508, eventos del mapa 1293-1298) con sus combates
+# (#BPC 785-787). Todo el texto son paginas del juego con su traduccion y su voz (adx_usa 2100-2157 y 3028-3042, una por pagina
+# y en su orden: las escenas sobrantes del juego apuntaban a otras).
+# Montar: python campana.py montar campanas/historia_saibaman.toml
+[campana]
+nombre = "Historia del Saibaman (Dragon Universe)"
+mod = "historia_saibaman"
+descripcion = "Recupera la historia recortada del Saibaman: elige al Saibaman en Dragon Universe."
+
+[rueda]
+personajes = [42]
+
+[historia]
+codigo = 5136                 # saga de Namek, casilla 36
+casilla_compartida = true     # la casilla 36 tambien es del Heroe: escenas aparte (si el Heroe 36 esta activo, manda el)
+intro_de = "102.0"            # objetos del mapa de Namek de la introduccion de Goku
+empieza_en = 102             # el juego empieza la casilla 36 en la saga 0 (intro 100): se empieza en la de Namek
+altura_mapa = 600
+fondo = 1411
+fondo_dialogo = 1536          # Namek
+final = { contenedor = 1728, codigo = 1, entrada = 39, fondo = "heroe" }
+combates = { codigo = 5536, contenedor = 2147, plantilla = 709 }
+dialogos = { codigo = 5936, contenedor = 1674 }
+
+[[panel_limpio]]
+cmn = 1411
+filas = 17
+
+# 1. Contra Recoome (503/504)
+[[capitulo]]
+salida = [4918, -4416, 600]
+imagen = 1390                 # imagen del juego: las capsulas saiyan llegan a la Tierra
+paginas = ["502.11", "502.12", "502.13", "504.5", "504.6", "504.7"]
+voz = [2111, 2112, 2113, 2122, 2123, 2124]
+llegada_paginas = ["1296.0"]  # Recoome: "Huh? What's this? A Saibaman?"
+retrato_llegada = 1462
+llegada_voz = [3028]
+combate = 785
+rival = 21
+escenario = 7                 # Namek
+retratos = [1462, 1491]
+retratos_dialogo = [1491, 1462]
+dialogo_paginas = ["503.0", "503.1", "503.2"]
+dialogo_voz = [2114, 2115, 2116]
+victoria_paginas = ["504.0", "504.1", "504.2", "504.4"]
+victoria_voz = [2117, 2118, 2119, 2121]
+mapa_voz = [3031]
+mapa_paginas = ["1297.0"]     # Ginyu: "Recoome and the others should have finished those weaklings by now..."
+retrato_mapa = 1461
+marca = [1, 2, 4918, 67, -4916, 1000]
+
+# 2. Contra el capitan Ginyu (505/506)
+[[capitulo]]
+combate = 786
+rival = 20
+escenario = 7
+retratos = [1461, 1491]
+dialogo_paginas = ["505.0", "505.1"]
+dialogo_voz = [2125, 2126]
+victoria_paginas = ["506.1", "506.2", "506.4", "506.5", "506.6", "506.7", "506.9", "506.10"]
+victoria_voz = [2128, 2129, 2131, 2132, 2133, 2134, 2136, 2137]
+mapa_voz = [3037]
+mapa_paginas = ["1298.0"]     # Freezer: "These Namekians are all so stupid."
+retrato_mapa = 1463
+marca = [1, 2, 5010, 20, -5399, 1000]
+
+# 3. Contra Freezer (507/508): el Saibaman se lanza sobre el y se autodestruye
+[[capitulo]]
+combate = 787
+rival = 27
+escenario = 7
+retratos = [1463, 1491]
+dialogo_paginas = ["507.0", "507.1"]
+dialogo_voz = [2143, 2144]
+victoria_paginas = ["508.0", "508.2", "508.3", "508.4", "508.5", "508.6", "508.7"]
+victoria_voz = [2145, 2147, 2148, 2149, 2150, 2151, 2152]
+marca = [1, 2, 5517, 39, -5053, 1000]
+
+# Final: la narracion del juego que cierra la historia
+[[capitulo]]
+paginas = ["506.11", "506.12", "506.13", "506.14", "506.15"]
+# sin voz: el final del juego no admite locucion (con ella se cerraba al llegar al final)

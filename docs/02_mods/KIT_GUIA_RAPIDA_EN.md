@@ -41,6 +41,7 @@ Gives an existing fighter a new look.
 5. Read the marks: ✓ fine, ⚠ it will use another form's model, ✕ missing, stays as it is.
 6. Press **Next**, type a name and save.
 7. Press **Build and try**.
+8. In the game the new costume is not a new box: on the select screen, with the cursor on the character, press left/right to change costume; yours is the last one (after the ones you have unlocked).
 
 ![Change costume](img/kit/real_02_traje.png)
 

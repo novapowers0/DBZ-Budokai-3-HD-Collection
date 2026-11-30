@@ -29,6 +29,7 @@
 #include <map>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <string>
 #include <thread>
 
@@ -51,6 +52,7 @@ extern "C" {
 #include "launcher/launcher_state.h"
 #include "launcher/settings.h"
 #include "mods.h"
+#include "pasarela_iw.h"
 #include "video_sfd_channels.h"
 
 namespace dbz3::video {
@@ -58,7 +60,6 @@ namespace {
 
 constexpr size_t kColaMax = 30;     // fotogramas RGBA decodificados por delante (~1 s, 27 MB)
 constexpr size_t kColaArranque = 12;   // empieza a sonar con 0,4 s de video listo
-constexpr float kAltoPs2 = 448.0f;  // alto de la pantalla de PS2 para la que estan hechos los subtitulos
 
 int64_t AhoraUs() {
   return std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now().time_since_epoch())
@@ -77,7 +78,7 @@ struct Bloque {
 };
 
 struct Linea {
-  double desde = 0, hasta = 0;
+  int inicio = 0, duracion = 0, unidad = 30;
   int imagen = -1;
 };
 // Bloque CRITAG de los subtitulos (canal `canal`): clave de 8 B + longitud en 7 cifras hex + NUL + valor. Las claves
@@ -85,7 +86,7 @@ struct Linea {
 std::vector<Linea> LeerCritag(const std::string& bf, int canal) {
   std::vector<Linea> out;
   int ch = -1;
-  double unidad = 1.0 / 30;
+  int unidad = 30;
   for (size_t i = bf.find("CRITAGS"); i != std::string::npos && i + 16 <= bf.size();) {
     const std::string clave = bf.substr(i, 8).c_str();
     char* fin = nullptr;
@@ -102,10 +103,10 @@ std::vector<Linea> LeerCritag(const std::string& bf, int canal) {
     const int v = std::atoi(valor.c_str());
     if (clave == "CHNO") ch = v;
     if (ch != canal) continue;
-    if (clave == "TUNIT" && v > 0) unidad = 1.0 / v;
+    if (clave == "TUNIT" && v > 0) unidad = v;
     if (out.empty()) continue;
-    if (clave == "INTIME") out.back().desde = v * unidad;
-    if (clave == "DURTIME") out.back().hasta = out.back().desde + v * unidad;
+    if (clave == "INTIME") out.back().inicio = v, out.back().unidad = unidad;
+    if (clave == "DURTIME") out.back().duracion = v;
     if (clave == "CONTENT") out.back().imagen = v;
   }
   return out;
@@ -472,12 +473,8 @@ void Trabajar(std::shared_ptr<Sesion> s) {
       if (!critag) {   // primer paquete de audio o video: el CRITAG ya esta entero
         critag = true;
         std::vector<Linea> v = LeerCritag(bf, s->canal_subtitulos);
-        // Los SFD USA pueden no llevar los canales europeos 3..6: si el idioma
-        // elegido no aparece en este vídeo, conservar el subtítulo inglés del canal 2.
-        if (v.empty() && s->canal_subtitulos != 2) {
-          v = LeerCritag(bf, 2);
-          if (!v.empty()) s->canal_subtitulos = 2;
-        }
+        // El par banco/canal se elige antes de abrir el SFD. Cambiar solo
+        // el canal aqui podria mostrar indices de otro banco.
         REXLOG_INFO("dbz3 video: {}: {} lineas de subtitulo en el CRITAG (canal {}), {} imagenes",
                     s->ruta.filename().string(), v.size(), s->canal_subtitulos, s->imagenes.size());
         std::lock_guard<std::mutex> lk(s->mu);
@@ -576,6 +573,7 @@ class Panel : public rex::ui::ImGuiDialog {
       sesion_ = s.get();
       for (auto& t : tex_) t.reset();
       sub_tex_.clear();
+      sub_traza_.reset();
       antes_ = true;   // un boton que ya estaba pulsado no salta
       sel_antes_ = true;
       n_tex_ = 0, ms_tex_ = 0, ms_tex_max_ = 0;
@@ -641,34 +639,41 @@ class Panel : public rex::ui::ImGuiDialog {
     if (vw > W) vw = W, vh = W / aspecto;
     const ImVec2 p0((W - vw) * 0.5f, (H - vh) * 0.5f);
     if (tex_[uno_]) dl->AddImage(reinterpret_cast<ImTextureID>(tex_[uno_].get()), p0, ImVec2(p0.x + vw, p0.y + vh));
-    // subtitulos: como Movie_DrawFrameAndSubtitle (EU 0x338C10): UNA sola imagen (la que devuelve el reproductor),
-    // centrada y con su borde inferior a 5 px del fondo de la pantalla (fRam0049c830 - 5). ponytail: alto de pantalla
-    // 448 (NTSC) para la escala.
-    float y = p0.y + vh - 5 * (vh / kAltoPs2);
-    bool dibujada = false;
+    // Sofdec (EU 0x18BDA8): solo cuenta el ultimo evento iniciado, aunque haya caducado.
+    const Linea* activa = nullptr;
     for (const Linea& l : s->lineas) {
-      if (dibujada) break;
-      if (t < l.desde || t >= l.hasta || l.imagen < 0 || l.imagen >= int(s->imagenes.size())) continue;
-      const pasarela::Imagen& im = s->imagenes[size_t(l.imagen)];
-      if (!im) continue;
-      auto& tx = sub_tex_[l.imagen];
-      if (!tx)
-        if (auto* dr = dbz3::launcher::PreviewDrawer())
-          tx = dr->CreateTexture(uint32_t(im.w), uint32_t(im.h), rex::ui::ImmediateTextureFilter::kLinear, false,
-                                 im.rgba.data());
-      if (!tx) continue;
-      const float e = vh / kAltoPs2, sw = im.w * e, sh = im.h * e;
-      y -= sh;
-      dibujada = true;
-      dl->AddImage(reinterpret_cast<ImTextureID>(tx.get()), ImVec2(p0.x + (vw - sw) * 0.5f, y),
-                   ImVec2(p0.x + (vw + sw) * 0.5f, y + sh));
+      if (t < double(l.inicio) / l.unidad) break;
+      activa = &l;
     }
+    if (!activa || t >= (double(activa->inicio) + activa->duracion) / activa->unidad ||
+        activa->imagen < 0 || activa->imagen >= int(s->imagenes.size())) return;
+    const pasarela::Imagen& im = s->imagenes[size_t(activa->imagen)];
+    if (!im) return;
+    auto& tx = sub_tex_[activa->imagen];
+    if (!tx)
+      if (auto* dr = dbz3::launcher::PreviewDrawer())
+        tx = dr->CreateTexture(uint32_t(im.w), uint32_t(im.h), rex::ui::ImmediateTextureFilter::kLinear, false,
+                               im.rgba.data());
+    if (!tx) return;
+    // Movie_DrawFrameAndSubtitle (EU 0x338C10): 600x450 logicos y borde y=443.
+    const ImVec2 a(p0.x + std::trunc(300.f - im.w * 0.5f) * vw / 600.f,
+                   p0.y + (443.f - im.h) * vh / 450.f);
+    const ImVec2 b(p0.x + std::trunc(300.f + im.w * 0.5f) * vw / 600.f,
+                   p0.y + 443.f * vh / 450.f);
+    if (static const bool traza = std::getenv("DBZ3_TEST_IW_SUBTITULOS") != nullptr;
+        traza && (!sub_traza_ || *sub_traza_ != activa->imagen)) {
+      sub_traza_ = activa->imagen;
+      REXLOG_INFO("dbz3 video: subtitulo {} canal={} imagen={} t={:.3f} rect={:.2f},{:.2f},{:.2f},{:.2f} amt={}x{}",
+                  s->ruta.filename().string(), s->canal_subtitulos, activa->imagen, t, a.x, a.y, b.x, b.y, im.w, im.h);
+    }
+    dl->AddImage(reinterpret_cast<ImTextureID>(tx.get()), a, b);
   }
 
  private:
   const Sesion* sesion_ = nullptr;
   std::unique_ptr<rex::ui::ImmediateTexture> tex_[3];
   std::map<int, std::unique_ptr<rex::ui::ImmediateTexture>> sub_tex_;   // por imagen, mientras dura el video
+  std::optional<int> sub_traza_;
   int uno_ = 0, n_tex_ = 0;
   double ms_tex_ = 0, ms_tex_max_ = 0;
   bool antes_ = true;
@@ -705,6 +710,9 @@ struct Prueba {
       std::error_code ec;
       while (!std::filesystem::exists("dbz3_video.req", ec))
         std::this_thread::sleep_for(std::chrono::milliseconds(200));
+      // El arnes puede montar el .req antes del arranque: dejar pasar las teclas del arranque nativo.
+      if (const char* espera = std::getenv("DBZ3_TEST_VIDEO_ESPERA_MS"))
+        std::this_thread::sleep_for(std::chrono::milliseconds(std::clamp(std::atoi(espera), 0, 60000)));
       std::filesystem::rename("dbz3_video.req", "dbz3_video.req.usado", ec);
       int v = kFinalIW;
       while (v >= 0 && nombre != kVideosIW[v]) --v;
@@ -780,20 +788,38 @@ bool Pausado() {
   std::lock_guard<std::mutex> lk(s->mu);
   return s->pausado;
 }
+bool ReproducirEscenaIW(int video, const std::filesystem::path& ruta, const std::filesystem::path& fuente_iw) {
+  std::error_code ec;
+  if (video < 0 || video > kFinalIW || ruta.empty() || !std::filesystem::is_regular_file(ruta, ec)) return false;
+  if (video == kFinalIW) return Reproducir(ruta);  // ENDING no contiene SUBTITLE
+
+  // La fuente del banco es la del ELF, no la carpeta donde quedo el SFD (puede ser la cache de una ISO).
+  // SLUS_218.42: Opciones 0x2D4F68 fija idioma 1 y Movie_OpenContext 0x338ED0 lo copia sin excepcion FD08A.
+  // El CRITAG USA si contiene los canales europeos, pero DATA_USA solo tiene las imagenes inglesas.
+  constexpr size_t kElfIwUsaBytes = 3784752;
+  constexpr const char* kBancos[] = {nullptr, nullptr, nullptr, "DATA_FRA.AFS", "DATA_GER.AFS",
+                                     "DATA_ITA.AFS", "DATA_SPN.AFS"};
+  const int elegido = CanalSubtitulosIW(dbz3::settings::Language());
+  pasarela::AfsPs2 afs;
+  const char* banco = kBancos[elegido];
+  const bool localizado = banco && afs.Abrir(fuente_iw, banco);   // estos nombres no usan el fallback de Abrir
+  const bool usa = !localizado && pasarela::LeerElf(fuente_iw).size() == kElfIwUsaBytes;
+  const int canal = usa ? 1 : (video == 8 || !localizado ? 2 : elegido);
+  std::vector<pasarela::Imagen> subtitulos;
+  if (!localizado) banco = usa ? "DATA_USA.AFS" : "DATA_ENG.AFS";
+  if (localizado || afs.Abrir(fuente_iw, banco)) {
+    const std::vector<uint8_t> amt = afs.Entrada(size_t(77 + video));
+    for (int j = 0, n = pasarela::CuantasAmt(amt); j < n; ++j) subtitulos.push_back(pasarela::TexturaAmt(amt, j));
+  }
+  if (std::getenv("DBZ3_TEST_IW_SUBTITULOS"))
+    REXLOG_INFO("dbz3 video: G7 {} banco={} entrada={} canal={} imagenes={} fuente={}", ruta.filename().string(),
+                banco, 77 + video, canal, subtitulos.size(), fuente_iw.string());
+  return Reproducir(ruta, std::move(subtitulos), canal);
+}
 bool ReproducirIW(int video) {
   if (video < 0 || video > kFinalIW) return false;
   const std::filesystem::path iw = pasarela::BuscarIW();
-  std::vector<pasarela::Imagen> subs;
-  if (video < kFinalIW) {   // subtitulos: DATA_USA 77 + video (tabla del ELF USA 0x4827B0)
-    pasarela::AfsPs2 usa;
-    if (usa.Abrir(iw, "DATA_USA.AFS")) {
-      const std::vector<uint8_t> amt = usa.Entrada(size_t(77 + video));
-      for (int j = 0, n = pasarela::CuantasAmt(amt); j < n; ++j) subs.push_back(pasarela::TexturaAmt(amt, j));
-    }
-  }
-  // Movie_OpenContext (EU 0x3393B0): con el video 8 (FD08A) el canal de subtitulos se fuerza a 2.
-  const int canal = video == 8 ? 2 : CanalSubtitulosIW(dbz3::settings::Language());
-  return Reproducir(iw / "USR" / (std::string(kVideosIW[video]) + ".SFD"), std::move(subs), canal);
+  return ReproducirEscenaIW(video, iw / "USR" / (std::string(kVideosIW[video]) + ".SFD"), iw);
 }
 
 }  // namespace dbz3::video
@@ -808,5 +834,6 @@ void Saltar() {}
 bool Pausar(bool) { return false; }
 bool Pausado() { return false; }
 bool ReproducirIW(int) { return false; }
+bool ReproducirEscenaIW(int, const std::filesystem::path&, const std::filesystem::path&) { return false; }
 }  // namespace dbz3::video
 #endif

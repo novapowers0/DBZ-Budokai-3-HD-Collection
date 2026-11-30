@@ -576,6 +576,9 @@ bool IsTexturePackMod(const std::string& mod_dir);
 // File stem named like a pack texture (<hash16>_<W>x<H>_<format>).
 bool IsTexturePackFileName(const std::string& stem);
 void RefreshTexturePacks();
+// Las dos mitades: buscar los packs (recorre mods/, se puede hacer en otro hilo) y fijar la lista (hilo de la interfaz).
+std::string DetectTexturePacks();
+void ApplyTexturePacks(const std::string& list);
 
 // Mute the mix while the game window is in the background (SDK
 // `dbz3_mute_unfocused`, read by the audio callback). Standard emulator

@@ -463,6 +463,34 @@ def assign(lengths, pool, seed=0):
     return out
 
 
+def _en_disco(clave, make):
+    """int16 de `make()` recordado en disco (hermana de PACKETS_DIR: voces16/); `clave` = bytes que lo determinan.
+    Mismos bytes con y sin cache (se guarda el int16 crudo)."""
+    if not PACKETS_DIR:
+        return make()
+    path = os.path.join(os.path.dirname(PACKETS_DIR), "voces16", _packets_tag() + "-" + hashlib.sha1(clave).hexdigest())
+    try:
+        with open(path, "rb") as fh:
+            return np.frombuffer(fh.read(), "<i2").copy()
+    except OSError:
+        pass
+    x = make()
+    try:
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        tmp = "%s.%d.tmp" % (path, os.getpid())
+        with open(tmp, "wb") as fh:
+            fh.write(np.asarray(x, "<i2").tobytes())
+        os.replace(tmp, path)
+    except OSError:
+        pass
+    return x
+
+
+def _adx16(b):
+    """ADX -> int16 a 16 kHz, con cache en disco por contenido del ADX."""
+    return _en_disco(b"adx" + bytes(b), lambda: resample(*adx_decode(b)))
+
+
 def iw_pool(iw, who, lang):
     """Grabaciones (sin repetir) de un personaje de Infinite World a 16 kHz."""
     seen, pool = set(), []
@@ -470,8 +498,7 @@ def iw_pool(iw, who, lang):
         if v < 0 or v in seen:
             continue
         seen.add(v)
-        x, r = adx_decode(iw.adx(lang, v))
-        pool.append(resample(x, r))
+        pool.append(_adx16(iw.adx(lang, v)))
     return pool
 
 
@@ -486,7 +513,7 @@ def t3_pool(spec, lang, t3=None):
     """
     import voces  # noqa: PLC0415  (evita el ciclo: voces importa gritos solo dentro de funciones)
     t3 = t3 or voces.T3Voices()
-    return [resample(x, r) for x, r in (adx_decode(t3.adx(i)) for i in t3.clips(spec, lang))]
+    return [_adx16(t3.adx(i)) for i in t3.clips(spec, lang)]
 
 
 def t3_prueba():
@@ -512,8 +539,12 @@ def wav_pool(folder, rms=7000.0):
         with wave.open(f, "rb") as w:
             if w.getsampwidth() != 2:
                 continue
-            x = np.frombuffer(w.readframes(w.getnframes()), "<i2").reshape(-1, w.getnchannels()).mean(axis=1)
-            pool.append(resample(x.astype(np.int16), w.getframerate()))
+        st = os.stat(f)
+        def _leer(f=f):
+            with wave.open(f, "rb") as w:
+                x = np.frombuffer(w.readframes(w.getnframes()), "<i2").reshape(-1, w.getnchannels()).mean(axis=1)
+                return resample(x.astype(np.int16), w.getframerate())
+        pool.append(_en_disco(("wav|%s|%d|%d|%d" % (os.path.abspath(f), st.st_size, st.st_mtime_ns, RATE)).encode(), _leer))
     if not pool:
         raise ValueError("sin .wav de 16 bits en %s" % folder)
     return norm_pool(pool, rms)
@@ -537,6 +568,20 @@ if __name__ == "__main__":
     snr = 10 * np.log10(np.sum(sig.astype(float) ** 2) / np.sum((sig.astype(float) - back) ** 2))
     assert len(back) == len(sig) and snr > 20, snr
     print("gritos.py: RXADPC ida y vuelta OK (%d muestras, SNR %.1f dB)" % (len(back), snr))
+    # cache en disco de voces: mismos bytes sin cache, con cache vacia y con cache llena
+    import tempfile  # noqa: PLC0415
+    import wave  # noqa: PLC0415
+    with tempfile.TemporaryDirectory() as td:
+        with wave.open(os.path.join(td, "a.wav"), "wb") as w:
+            w.setnchannels(2), w.setsampwidth(2), w.setframerate(22050)
+            w.writeframes(np.repeat(sig[:, None], 2, 1).astype("<i2").tobytes())
+        PACKETS_DIR = None
+        sin = wav_pool(td, rms=1e9)
+        PACKETS_DIR = os.path.join(td, "c", "gritos")
+        vacia, llena = wav_pool(td, rms=1e9), wav_pool(td, rms=1e9)
+        assert os.listdir(os.path.join(td, "c", "voces16")) and all(
+            a.tobytes() == b.tobytes() == c.tobytes() for a, b, c in zip(sin, vacia, llena)), "cache de voces distinta"
+        print("gritos.py: cache de voces OK (%d bytes iguales con y sin cache)" % sum(len(a) * 2 for a in sin))
     # SQ: un hueco vacio del donante (0x00) se enciende al llenarlo; los demas no se tocan
     ent = lambda on, i: bytes.fromhex("10000000") + bytes((on, 0x40, 0xE8, 3)) + bytes(8) + bytes((0, 0x90, 0, i)) + bytes(4)
     sq = sq_enable(ent(0, 0) + ent(0, 1), [sig, None])

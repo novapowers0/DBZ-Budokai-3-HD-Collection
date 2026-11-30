@@ -208,7 +208,8 @@ def regiones_info(hd_bin):
 
 
 def recolor_regiones(hd_bin, regiones):
-    """Recolorea por region. `regiones` = [{textura: N | "todas", tono: grados (giro), sat: factor, val: factor}].
+    """Recolorea por region. `regiones` = [{textura: N | "todas", tono: grados (giro), sat: factor, val: factor}]; opcionales
+    `rango` = [desde, hasta] (grados del tono original: solo esos pixeles) y `caja` = [x0, y0, x1, y1] (fracciones de la textura), `tono_fijo` = grados (destino absoluto en vez de giro).
     El tono solo gira los pixeles con saturacion >= 0,15 (lo gris no cambia, como retint_modelo); sat y val multiplican.
     El alfa no se toca (en B3 elige la banda del sombreado toon). -> (bin, texturas cambiadas)."""
     from PIL import Image  # noqa: PLC0415
@@ -221,11 +222,24 @@ def recolor_regiones(hd_bin, regiones):
         dds = bytes(b[o:o + dl])
         img = np.array(Image.open(io.BytesIO(dds)).convert("RGBA"))
         hsv = np.array(Image.fromarray(img[..., :3]).convert("HSV")).astype(np.float32)
+        orig = hsv.copy()      # los rangos miran el color ORIGINAL (una region no recoge lo que otra ya giro)
         for x in r:
-            vivo = hsv[..., 1] >= 0.15 * 255
-            hsv[..., 0] = np.where(vivo, (hsv[..., 0] + float(x.get("tono", 0)) / 360.0 * 256) % 256, hsv[..., 0])
-            hsv[..., 1] = np.clip(hsv[..., 1] * float(x.get("sat", 1.0)), 0, 255)
-            hsv[..., 2] = np.clip(hsv[..., 2] * float(x.get("val", 1.0)), 0, 255)
+            vivo = (orig if "rango" in x else hsv)[..., 1] >= 0.15 * 255
+            if "rango" in x:   # solo los pixeles vivos cuyo tono (grados) cae en [desde, hasta] (admite dar la vuelta: [330, 20])
+                h = orig[..., 0] / 256.0 * 360.0
+                a, z = (float(v) for v in x["rango"])
+                vivo &= ((h >= a) & (h <= z)) if a <= z else ((h >= a) | (h <= z))
+            if "caja" in x:    # solo dentro del rectangulo [x0, y0, x1, y1] (fracciones 0..1 de la textura): una prenda de una textura compartida
+                x0, y0, x1, y1 = (float(v) for v in x["caja"])
+                hh, ww = vivo.shape
+                yy, xx = np.mgrid[0:hh, 0:ww]
+                vivo &= (xx >= x0 * ww) & (xx < x1 * ww) & (yy >= y0 * hh) & (yy < y1 * hh)
+            if "tono_fijo" in x:   # tono destino absoluto (grados): todas las formas acaban en el mismo color aunque partan de otro
+                hsv[..., 0] = np.where(vivo, float(x["tono_fijo"]) % 360 / 360.0 * 256, hsv[..., 0])
+            else:
+                hsv[..., 0] = np.where(vivo, (hsv[..., 0] + float(x.get("tono", 0)) / 360.0 * 256) % 256, hsv[..., 0])
+            hsv[..., 1] = np.where(vivo | ("rango" not in x and "caja" not in x), np.clip(hsv[..., 1] * float(x.get("sat", 1.0)), 0, 255), hsv[..., 1])
+            hsv[..., 2] = np.where(vivo | ("rango" not in x and "caja" not in x), np.clip(hsv[..., 2] * float(x.get("val", 1.0)), 0, 255), hsv[..., 2])
         rgb = np.array(Image.fromarray(hsv.astype(np.uint8), "HSV").convert("RGB"))
         data = dds[:128] + encode_dxt3(np.concatenate([rgb, img[..., 3:]], -1))
         if len(data) <= dl:

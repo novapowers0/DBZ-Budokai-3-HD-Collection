@@ -41,6 +41,7 @@ Para dar otro aspecto a un luchador que ya existe.
 5. Mira las marcas: ✓ está bien, ⚠ usará el de otra forma, ✕ falta y se queda como está.
 6. Pulsa **Siguiente**, pon un nombre y guarda.
 7. Pulsa **Montar y probar**.
+8. En el juego, el traje nuevo no es una casilla nueva: en la selección, con el cursor sobre el personaje, pulsa izquierda/derecha para pasar de traje; el tuyo va el último (tras los que ya tengas desbloqueados).
 
 ![Cambiar traje](img/kit/real_02_traje.png)
 

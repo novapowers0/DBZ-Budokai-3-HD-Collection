@@ -14,6 +14,7 @@ import collections
 import json
 import os
 import sys
+import time
 from pathlib import Path
 
 PROY = Path(os.path.expanduser("~")) / ".claude" / "projects" / "C--Users-javie-Desktop-PROYECTOS-IA-DBZ-Budokai-3-HD-Collection"
@@ -54,6 +55,10 @@ def leer(f, desde="", hasta="9999"):
          "herr_chars": collections.Counter(), "imagenes": 0, "primero": "", "ultimo": ""}
     vistos, nombre_de = set(), {}
     try:
+        # un transcrito no se escribe despues de su fecha de modificacion: si es de antes de `desde` (con 1 dia de
+        # margen por la zona horaria; los timestamps van en UTC) ninguna linea cae en el rango
+        if desde and time.strftime("%Y-%m-%d", time.localtime(os.path.getmtime(f) + 86400)) < desde:
+            return None
         lineas = open(f, encoding="utf-8", errors="replace")
     except OSError:
         return None

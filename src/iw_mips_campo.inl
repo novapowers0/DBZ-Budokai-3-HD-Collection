@@ -85,8 +85,8 @@ REXCVAR_DEFINE_BOOL(dbz3_iw_7d0_original, true, "DBZ3/IW",
                     "IW MSNMW (0x7D0/7D2/7D9/7DF): recogida, bola oculta, contadores y meta con la logica original del ELF (en pruebas; requiere dbz3_iw_logica_original)");
 REXCVAR_DEFINE_BOOL(dbz3_iw_campo_aislado, false, "DBZ3/IW",
                     "Prueba: imagen EE propia para s_SPACE, sin pisar la IA de Bubbles o Piccolo; no certifica el minijuego completo");
-REXCVAR_DEFINE_BOOL(dbz3_iw_7d1_original, false, "DBZ3/IW",
-                    "IW 0x7D1 Capturar a Bubbles: reloj, cartel START, avisos, agarre y fallo con la logica original del ELF EU (en pruebas)");
+REXCVAR_DEFINE_BOOL(dbz3_iw_7d1_original, true, "DBZ3/IW",
+                    "IW 0x7D1 Capturar a Bubbles: reloj, cartel START, avisos, agarre y fallo con la logica original del ELF");
 
 namespace dbz3::iwmips::bubbles {
 namespace {
@@ -243,11 +243,15 @@ bool CampoMsn(const campo::Entrada& in, campo::Salida& out, uint32_t& semilla) {
   if (!REXCVAR_GET(dbz3_iw_7d0_original) || in.itm == nullptr || in.itm_n < 0x650) return false;
   Estado* const compartido = Listo();
   if (!compartido) return false;
-  Estado* const st = REXCVAR_GET(dbz3_iw_campo_aislado) ? EspejoCampo() : compartido;
+  // En 7D1 corren en la misma partida los objetos, el agarre y la CPU.
+  // s_SPACE debe conservar G entre campos aunque el agarre use el otro espejo.
+  const bool campo71 = in.indice == 1 && REXCVAR_GET(dbz3_iw_7d1_original) && REXCVAR_GET(dbz3_iw_logica_original);
+  Estado* const st = (campo71 || REXCVAR_GET(dbz3_iw_campo_aislado)) ? EspejoCampo() : compartido;
   if (!st) return false;
   const DirC& d = EsUsaC() ? kUsaC : kEuC;
   Ee& e = st->ee;
   const bool log = st->log || std::getenv("DBZ3_TEST_IWMINI") != nullptr;
+  const bool rng7dd = in.indice == 14;  // s_SPACE llama a Memory (0x127CA0) al recoger aros en 7DD.
   out = campo::Salida{};
   const Dueno antes = st->dueno;
   Ambito amb(*st, kDCampo);
@@ -290,7 +294,7 @@ bool CampoMsn(const campo::Entrada& in, campo::Salida& out, uint32_t& semilla) {
       V0(c, dst);
     });
   }
-  e.W32(kSemilla, semilla);
+  if (!rng7dd || !in.inicio) e.W32(kSemilla, semilla);
   const Cronometro cr(e);
   bool ok = true;
   if (in.inicio) {
@@ -298,6 +302,7 @@ bool CampoMsn(const campo::Entrada& in, campo::Salida& out, uint32_t& semilla) {
     // despues (Sprite_DestroyTree EU 0x1B8BD0 salia de la RAM al coger el 4.o aro de 0x7D9 en la serie). Cada campo
     // empieza de los datos limpios del ELF; si el espejo lo dejo 0x7D1 original en esta misma partida, se respeta.
     if (antes != kD7D1 && !st->limpia.empty()) e.Bytes(kTexto1, st->limpia.data(), st->limpia.size());
+    if (rng7dd) e.W32(kSemilla, semilla);
     e.Cero(kGC, 0x2000); e.Cero(kMgrC, 0xA000); e.Cero(kObjsC, 0x1000); e.Cero(kCamC, 0x1000); e.Cero(kGridC, 0x1000);
     e.Cero(kCtxPC, 0x1000); e.Cero(kItmC, 0x2000);
     const uint32_t n = std::min<uint32_t>(in.itm_n, 0x2000);
@@ -348,7 +353,13 @@ bool CampoMsn(const campo::Entrada& in, campo::Salida& out, uint32_t& semilla) {
     st->dueno = kNadie;
     return false;
   }
-  // la semilla del port no se toca: los efectos mudos del original gastan numeros al azar que aqui no se hacen
+  // Solo 7DD devuelve al RNG comun las tiradas ejecutadas por el ELF. No inventar las de los efectos mudos.
+  if (rng7dd) {
+    const uint32_t nueva = e.R32(kSemilla);
+    if (log && (in.inicio || nueva != semilla))
+      REXLOG_INFO("dbz3 iwmips campo7dd rng t={} seed_in={:08X} seed_out={:08X}", in.t, semilla, nueva);
+    semilla = nueva;
+  }
   for (uint32_t i = 0; i < sizeof out.g; ++i) out.g[i] = e.R8(kGC + campo::kBase + i);
   if (plan && (log || in.inicio))   // PAQ_1: planificador del 0x7D2 medido contra el oraculo
     REXLOG_INFO("dbz3 iwmips campo plan: arena={:X}..{:X} tareas={} idx={}", kArenaC, g_arena_c, e.R32(d.ctx + 0x8), in.indice);

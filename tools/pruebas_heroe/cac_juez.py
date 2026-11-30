@@ -9,7 +9,11 @@
       sobre su propio cuerpo debe dar >= 0,97 (si no, el montaje deforma algo).
 Solo lee el AFS del jugador (us/data_cmn.afs); no escribe en el juego."""
 import argparse
+import ast
+import hashlib
+import json
 import os
+import re
 import sys
 import tempfile
 from pathlib import Path
@@ -58,7 +62,7 @@ def inventario(juego=None):
     return "\n".join(out) + "\n", malos
 
 
-def _vistas(model, size, ctr=None, esc=None):
+def _vistas(model, size, ctr=None, esc=None, angulos=VISTAS):
     import model_render as mr
     import vista_heroe as vh
     pose = vh.pose_de(model)
@@ -69,7 +73,7 @@ def _vistas(model, size, ctr=None, esc=None):
         ctr = (lo + hi) / 2
         esc = size * 0.9 / max(hi[1] - lo[1], np.linalg.norm([hi[0] - lo[0], hi[2] - lo[2]]), 1e-6)
     imgs = [mr.render(model, (size, size), mr.rot_x(6.0) @ mr.rot_y(y), ctr, esc, pose=pose, outline=1.4, ss=2)
-            for y in VISTAS]
+            for y in angulos]
     return imgs, ctr, esc
 
 
@@ -146,6 +150,66 @@ def tiras(ficha_txt, juego, salida, size=180):
     return len(draws)
 
 
+def prueba_pelo_en_juego(fid, creador, combate, niveles):
+    """Comprueba procedencia, tomas distintas y PKG; la calidad se juzga en la lámina.
+
+    No se aplica IoU contra el pelo del anfitrión: cambiar la silueta es intencionado.
+    """
+    res = {'fid': fid, 'creador': str(creador), 'combate': str(combate), 'pruebas': [], 'sha256_png': {}}
+    cl = (creador / 'dbz3.log').read_text(encoding='utf-8', errors='replace')
+    bl = (combate / 'dbz3.log').read_text(encoding='utf-8', errors='replace')
+    montaje = (combate / 'vista_heroe/montaje.log').read_text(encoding='utf-8', errors='replace')
+    transiciones = {int(n) for n in re.findall(r'formas: prueba: sube a la forma (\d+)', bl)}
+    datos = ast.literal_eval(montaje.strip().split('vista_heroe: exportar: ', 1)[1])
+    ventanas = []
+    for variante in [datos, *datos['montaje_formas'].values()]:
+        capas = variante.get('capas', [])
+        pelos = [c for c in capas if isinstance(c, dict) and c.get('parte') == 'pelo']
+        assert len(pelos) == 1 and pelos[0]['accesorio'] == fid, 'falta el pelo o hay dos capas activas'
+        assert any(c.get('ocultos_bajo_capas') or c.get('recortados_bajo_capas') for c in capas if isinstance(c, dict)), 'no consta recorte del anfitrión'
+        ventanas.append(pelos[0]['ventanas'])
+    vistas = re.findall(rf'vista de la ficha (f_[\da-f]+): .*capa1={fid}:0\b', cl)
+    # Las ejecuciones con caché pueden cargar directamente la única ficha personalizada.
+    assert re.search(rf'(?:vista de la ficha |ficha es ).*capa1={fid}:0\b', cl), 'no consta la ficha con el FID'
+    claves = set(re.findall(r'vista previa 3D (f_[\da-f]+) cargada', cl))
+    assert (set(vistas) & claves if vistas else len(claves) == 1), 'no consta que el creador dibuje la ficha personalizada'
+    assert 'FALLO' not in montaje and max(ventanas) <= 3261, montaje
+    assert set(range(1, niveles + 1)) <= transiciones, 'faltan transiciones'
+    assert re.search(rf'tope en la forma {niveles} de \d+', bl), 'no se alcanzó el tope'
+    return dict(res, ventanas_max=max(ventanas), transiciones=sorted(transiciones), revision_visual='requerida')
+
+
+def pelo_en_juego(fid, creador, combate, salida, niveles, vista_creador=None):
+    res = prueba_pelo_en_juego(fid, creador, combate, niveles)
+    cl = (creador / 'dbz3.log').read_text(encoding='utf-8', errors='replace')
+    bl = (combate / 'dbz3.log').read_text(encoding='utf-8', errors='replace')
+    assert all(f'vista previa: {v} view' in cl for v in ('Right', 'Back', 'Left')), 'faltan giros en el creador'
+    assert 'cine: vitrina empieza' in bl, 'falta la vitrina'
+    figura = Image.new('RGB', (1600, 1140), (33, 41, 56))
+    d = ImageDraw.Draw(figura)
+    d.text((14, 10), f'CaC | Pelo nativo FID {fid} sobre Goku, traje 1 | Capturas a 0,5×', fill='white')
+    for carpeta, nombres, y, nombre_fila in (
+            (creador, (vista_creador,) if vista_creador else ('frente', 'derecha', 'espalda', 'izquierda'), 46, 'Creador'),
+            (combate, tuple(f'pelo_vista_{i}' for i in range(4)), 306, 'Combate base, cuartos de vuelta'),
+            (combate, ('i1572_ultima',), 568, 'Combate, última transformación')):
+        d.text((14, y - 17), nombre_fila, fill=(255, 218, 139))
+        huellas = set()
+        for i, nombre in enumerate(nombres):
+            p = carpeta / (nombre + '.png')
+            with Image.open(p) as img:
+                im = img.convert('RGB')
+            h = hashlib.sha256(im.tobytes()).hexdigest()
+            assert h not in huellas and any(a < b for a, b in im.getextrema()), f'toma repetida o vacía: {p}'
+            huellas.add(h)
+            res['sha256_png'][nombre] = hashlib.sha256(p.read_bytes()).hexdigest()
+            im.thumbnail((399, 239) if len(nombres) > 1 else (800, 239) if carpeta == creador else (1000, 560), Image.Resampling.LANCZOS)
+            figura.paste(im, (i * 400, y))
+    res.update(pruebas=['vista previa, cuatro tomas de combate distintas y tope de formas'])
+    figura.crop((0, 0, 1600, 1030)).save(salida)
+    Path(salida).with_suffix('.json').write_text(json.dumps(res, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
+    print('PASS técnico (no sustituye el veredicto visual):', salida)
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--inventario", action="store_true")
@@ -155,7 +219,16 @@ def main():
     ap.add_argument("--juego", default=r"D:\DBZ3HD\smoke_e")
     ap.add_argument("--salida", default=None)
     ap.add_argument("--minimo", type=float, default=0.97, help="IoU minima por vista para dar PASS")
+    ap.add_argument('--pelo-en-juego', nargs=4, metavar=('FID', 'CREADOR', 'COMBATE', 'NIVELES'))
+    ap.add_argument('--vista-creador', choices=('frente', 'derecha', 'espalda', 'izquierda'),
+                    help='en la lámina, incluir sólo una vista ya estabilizada del creador')
     a = ap.parse_args()
+    if a.pelo_en_juego:
+        if not a.salida:
+            ap.error('--pelo-en-juego requiere --salida PNG')
+        fid, creador, combate, niveles = a.pelo_en_juego
+        pelo_en_juego(int(fid), Path(creador), Path(combate), a.salida, int(niveles), a.vista_creador)
+        return 0
     if a.referencia_ficha is not None and not a.lamina:
         ap.error("--referencia-ficha requiere --lamina")
     if a.inventario:

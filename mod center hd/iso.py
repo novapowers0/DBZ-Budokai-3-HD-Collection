@@ -109,6 +109,7 @@ GAME_SKIP = {"b1": "shin"}
 SERIES = {
     "b1": ("sles_512.33",),
     "b2": ("sles_518.39",),
+    "b2_jp": ("slps_253.30",),  # DATA_CMN con indices distintos; busqueda exclusiva por serie
     "b3": ("slus_209.98",),     # Budokai 3 USA (original y Greatest Hits): ps2_b3.py, voces.b3_block, afs_pair
     "iw": ("slus_218.42", "sles_553.47"),
 }
@@ -144,13 +145,13 @@ def serial_of_path(p):
             elf = Iso(p).boot_elf()
         else:
             return None
-    except (OSError, ValueError, KeyError):
+    except (OSError, ValueError, KeyError, struct.error):
         return None
     return os.path.basename(elf).lower() if elf else None
 
 
 def game_of_serial(serial):
-    """Juego ('b1'/'b2'/'iw') de una serie conocida, o None si no esta en la tabla (otra region)."""
+    """Clave de juego de una serie conocida, o None si no esta en la tabla."""
     for game, series in SERIES.items():
         if serial in series:
             return game
@@ -176,7 +177,7 @@ def find_game(game, root=None, carpetas=False):
     """Copia de un juego de origen en ps2_games (o None), por patron y no por el nombre exacto.
     Prioridad (B-03): '.ruta' elegido por el jugador > carpeta extraida > ISO; dentro de cada grupo, nombre
     alfabetico sin distinguir mayusculas. Vale cualquier region y se descartan las copias cuya serie conocida es
-    de otro juego (B-02). Mismo criterio que pasarela::BuscarJuego/BuscarIW (src/pasarela_b1.cpp).
+    de otro juego (B-02). 'b2_jp' se busca por serie, sin exigir un nombre de fichero.
     `carpetas=False` conserva el contrato de las herramientas que solo leen ISO/.ruta; las que leen carpetas
     extraidas (voces.py/importar.py para IW) pasan carpetas=True."""
     import glob  # noqa: PLC0415
@@ -188,7 +189,8 @@ def find_game(game, root=None, carpetas=False):
         es_carpeta = carpetas and os.path.isdir(p)
         if not (es_carpeta or low.endswith((".iso", ".ruta"))):   # .ISO (Linux)
             continue
-        if not re.search(GAME_RE[game], low) or (GAME_SKIP.get(game) and GAME_SKIP[game] in low):
+        skip = GAME_SKIP.get(game)
+        if game != "b2_jp" and (not re.search(GAME_RE[game], low) or (skip and skip in low)):
             # PSP con otro nombre ("ULUS-10234.iso", "DBZ_AR.iso"): por su contenido (#57, 30/10)
             if not (game in ("sb1", "sb2") and low.endswith(".iso") and "shin" not in low and psp_game(p) == game):
                 continue
@@ -196,7 +198,7 @@ def find_game(game, root=None, carpetas=False):
         if not dest:
             continue
         otro = game_of_serial(serial_of_path(dest))
-        if otro and otro != game:
+        if otro != game and (otro is not None or game == "b2_jp"):
             continue
         prioridad = 0 if low.endswith(".ruta") else 1 if os.path.isdir(dest) else 2
         hits.append((prioridad, low, dest))

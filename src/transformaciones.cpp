@@ -59,7 +59,7 @@ std::array<int, 2> g_preload{-1, -1};
 // Lee el estado de una transformacion y, si toca, precarga la forma siguiente. Solo lectura salvo la
 // precarga (cvar) y sus liberaciones; se llama al primer paso de cada luchador en el fotograma.
 void FormWatch(PPCContext& ctx, uint8_t* base, uint32_t x) {
-  const bool trace = REXCVAR_GET(dbz3_forma_traza) || std::getenv("DBZ3_TEST_FORMAS") != nullptr;
+  const bool trace = REXCVAR_GET(dbz3_forma_traza) || [] { static const bool v = std::getenv("DBZ3_TEST_FORMAS") != nullptr; return v; }();
   const bool preload = REXCVAR_GET(dbz3_forma_precarga);
   if (!trace && !preload) return;
   const uint32_t mgr = REX_LOAD_U32(kMgr);
@@ -351,7 +351,7 @@ DBZ3_HOOK(sub_82112260, dbz3eu_sub_82112360) {
   orig(ctx, base);
   GrantForms(base, x);
   // PRUEBAS TAG02: todas las formas permitidas sin depender de la capsula unica (solo copias de prueba).
-  if (std::getenv("DBZ3_TEST_FORMAS_FORCE")) {
+  if ([] { static const bool v = std::getenv("DBZ3_TEST_FORMAS_FORCE") != nullptr; return v; }()) {
     for (uint32_t f = 1; f < 8; ++f) REX_STORE_U8(x + 8156 + f, 1);
   }
   // Super Saiyan del Modo Heroe (25/10): el heroe propio sube a las formas que ha despertado (heroe::SsjNivel, por

@@ -2,6 +2,7 @@
 // Port en C++ de tools/iw_mips/ee.py (codigo propio). Misma semantica: el oraculo Python es la referencia.
 // No usa ni copia Unicorn, PS2Recomp ni PCSX2 (GPL). El codigo que se ejecuta se lee del ELF del jugador.
 #include "iw_mips.h"
+#include "iw_bubbles_pose.h"
 #include "iw_vu_rapida.h"
 
 #include <algorithm>
@@ -30,11 +31,11 @@ REXCVAR_DEFINE_BOOL(dbz3_iw_logica_original, true, "DBZ3/IW",
 // 7/11 tarde: ENCENDIDO de serie con OK del usuario (studies 5/ENTREGAS/IW_FASE1.md). Arreglado el giro de Piccolo
 // (+0x50 al empezar el cuadro y la tarea antes de la Update): atrapa a un jugador quieto 9/9 como el original (9/9 en
 // PCSX2), tardando de media ~2x mas; en el exe 3913/3913 ticks iguales al espejo. Apagado = el Piccolo propio del port.
-// 7/11 21h: de serie APAGADO por decision del usuario (tarda el doble que el original).
-REXCVAR_DEFINE_BOOL(dbz3_iw_7dd_original, false, "DBZ3/IW",
-                    "IW 0x7DD: Piccolo con su CPU original del ELF (en pruebas; requiere dbz3_iw_logica_original)");
-REXCVAR_DEFINE_BOOL(dbz3_iw_7dd_captura_original, false, "DBZ3/IW",
-                    "IW 0x7DD: tarea y estado de captura originales (en pruebas; requiere CPU original e integracion del host)");
+// D1572_7DD: encendidos tras validar CPU y captura juntas con s_SPACE, sin el ajuste de aislamiento de campo.
+REXCVAR_DEFINE_BOOL(dbz3_iw_7dd_original, true, "DBZ3/IW",
+                    "IW 0x7DD: Piccolo con su CPU original del ELF (requiere dbz3_iw_logica_original)");
+REXCVAR_DEFINE_BOOL(dbz3_iw_7dd_captura_original, true, "DBZ3/IW",
+                    "IW 0x7DD: tarea y estado de captura originales (requiere la CPU original de Piccolo)");
 // T2B (7/11): piloto de la familia de botones. Apagado de serie hasta que el usuario lo pruebe.
 REXCVAR_DEFINE_BOOL(dbz3_iw_7dc_original, true, "DBZ3/IW",
                     "IW 0x7DC (NB014): carriles, juicio, vida y rango con la logica original del ELF (en pruebas; requiere dbz3_iw_logica_original)");
@@ -1810,8 +1811,8 @@ uint32_t Largo7DD(uint32_t c) {
 
 // Raiz animada de Piccolo (= tools/iw_mips/raiz7dd.py; la prueba `persecucion.py juego` exige las mismas operaciones).
 // Animations2 0x207180 mezcla cada campo el hueso vivo hacia el clip; Char_UpdateRootAndBones 0x2F5DA0 lo vuelca en +0x40
-// segun +0x18E8; CameraLocation/Char_UpdateBoneTransforms ponen el ancla +0x640 = +0x40 + giro * hueso. Solo cuenta la
-// posicion del hueso 1 (PIC_WAIST, modelo+0x40C): cada hueso se mezcla por separado.
+// segun +0x18E8; CameraLocation/Char_UpdateBoneTransforms ponen el ancla +0x640 = +0x40 + giro * hueso.
+// MgChar_IsTargetInFront tambien lee la orientacion de PIC_WAIST, ademas del ancla.
 namespace raiz7dd {
 struct Vivo {
   bool ok = false;
@@ -1852,12 +1853,9 @@ void Clip(const persecucion::RaizDatos& r, uint32_t codigo) {
     return;
   }
 }
-// Posicion del hueso WAIST del clip en `cuadro` (= poses::Banco::Muestrear, curva de posicion).
-void Muestra(const persecucion::RaizDatos& r, float cuadro, float out[3]) {
-  out[0] = out[1] = out[2] = 0.f;
-  if (g.almacen < 0 || g.almacen > 4) return;
-  const auto& a = r.amm[g.almacen];
-  if (a.size() < 0x20 || g.indice >= U(a, 16)) return;
+// Un solo localizador de pista AMM para traslacion y giro de WAIST.
+size_t Pista(const std::vector<uint8_t>& a, unsigned clip, bool giro) {
+  if (a.size() < 0x20 || clip >= U(a, 16)) return 0;
   int hueso = -1;
   for (uint32_t j = 0; j < U(a, 24) && hueso < 0; ++j) {
     const size_t p = U(a, 28) + 32 * size_t(j);
@@ -1866,13 +1864,21 @@ void Muestra(const persecucion::RaizDatos& r, float cuadro, float out[3]) {
     const size_t s = n.find('_');
     if ((s == std::string::npos ? n : n.substr(s + 1)) == "WAIST") hueso = int(j);
   }
-  if (hueso < 0) return;
-  const size_t desc = U(a, 20) + 16 * size_t(g.indice);
+  if (hueso < 0) return 0;
+  const size_t desc = U(a, 20) + 16 * size_t(clip);
   const uint32_t flags = U(a, desc), off = U(a, desc + 12), pistas = (flags & 16) ? 3 : 2;
-  const uint32_t p = U(a, off + 4 * (pistas * uint32_t(hueso) + ((flags & 1) ? 1 : 0)));
-  if (!p) return;
+  if (giro && !(flags & 1)) return 0;
+  return U(a, size_t(off) + 4 * (pistas * size_t(hueso) + (!giro && (flags & 1) ? 1 : 0)));
+}
+// Posicion del hueso WAIST del clip en `cuadro` (= poses::Banco::Muestrear, curva de posicion).
+void Muestra(const persecucion::RaizDatos& r, float cuadro, float out[3]) {
+  out[0] = out[1] = out[2] = 0.f;
+  if (g.almacen < 0 || g.almacen > 4) return;
+  const auto& a = r.amm[g.almacen];
+  const size_t p = Pista(a, g.indice, false);
+  if (!p || p > a.size() || a.size() - p < 12) return;
   const uint32_t n = U(a, p + 8);
-  if (!n) return;
+  if (!n || n > (a.size() - p - 12) / 16) return;
   auto t = [&](uint32_t i) { return U(a, p + 12 + 16 * size_t(i)); };
   uint32_t ia = 0;
   while (ia + 1 < n && float(t(ia + 1)) <= cuadro) ++ia;
@@ -1888,6 +1894,46 @@ void Muestra(const persecucion::RaizDatos& r, float cuadro, float out[3]) {
     out[i] = Trunc(double(va) + (double(vb) - va) * k);
   }
 }
+// Giro en el cuadro del clip, igual que el banco cintura de persecucion.py/raiz7dd.py.
+// Usa las claves y LUT del disco. No cambia el frente del actor ni su raiz; solo la matriz leida por la IA.
+bool Cintura(const persecucion::RaizDatos& r, float cuadro, float out[16]) {
+  namespace ps = iwbubbles::poses;
+  if (g.almacen < 0 || g.almacen > 4 || r.lut.size() != 16385 || !std::isfinite(cuadro)) return false;
+  const auto& a = r.amm[g.almacen];
+  const size_t p = Pista(a, g.indice, true);
+  if (!p || p > a.size() || a.size() - p < 12) return false;
+  const uint32_t n = U(a, p + 8);
+  if (!n || n > (a.size() - p - 12) / 8) return false;
+  const ps::Bytes b{a};
+  auto clave = [&](uint32_t i) { return p + 12 + 8 * size_t(i); };
+  auto t = [&](uint32_t i) { return double(b.Leer<uint16_t>(clave(i))); };
+  uint32_t ia = 0;
+  while (ia + 1 < n && t(ia + 1) <= cuadro) ++ia;
+  const uint32_t ib = std::min(ia + 1, n - 1);
+  auto qa = ps::GiroClave(b, clave(ia), r.lut);
+  const double delta = t(ib) - t(ia);
+  const double k = delta > 0 ? std::clamp((double(cuadro) - t(ia)) / delta, 0.0, 1.0) : 0.0;
+  if (k > 0) {
+    auto qb = ps::GiroClave(b, clave(ib), r.lut);
+    double dot = 0;
+    for (size_t i = 0; i < 4; ++i) dot += double(qa[i]) * qb[i];
+    double v[4], n2 = 0;
+    for (size_t i = 0; i < 4; ++i) {
+      v[i] = double(qa[i]) + (double(dot < 0 ? -qb[i] : qb[i]) - qa[i]) * k;
+      n2 += v[i] * v[i];
+    }
+    if (!(n2 > 0) || !std::isfinite(n2)) return false;
+    const double norma = std::sqrt(n2);
+    for (size_t i = 0; i < 4; ++i) qa[i] = float(v[i] / norma);
+  }
+  // Construir la matriz con la misma precision intermedia que el banco (bits en el limite del producto escalar).
+  const double x = qa.x, y = qa.y, z = qa.z, w = qa.w;
+  const float m[16] = {float(1-2*(y*y+z*z)), float(2*(x*y+z*w)), float(2*(x*z-y*w)), 0,
+    float(2*(x*y-z*w)), float(1-2*(x*x+z*z)), float(2*(y*z+x*w)), 0,
+    float(2*(x*z+y*w)), float(2*(y*z-x*w)), float(1-2*(x*x+y*y)), 0, g.v[0], g.v[1], g.v[2], 1};
+  std::copy(std::begin(m), std::end(m), out);
+  return true;
+}
 // Giro de la matriz del actor (derecha (fz,0,-fx), arriba, frente (fx,0,fz)) sobre v; sin fusionar operaciones.
 void Girar(float fx, float fz, const float v[3], float d[3]) {
   const float a = v[0] * fz, b = v[2] * fx, c = -v[0] * fx, e = v[2] * fz;
@@ -1895,9 +1941,15 @@ void Girar(float fx, float fz, const float v[3], float d[3]) {
 }
 }  // namespace raiz7dd
 
-bool Activa7DD() {
-  return REXCVAR_GET(dbz3_iw_7dd_original) && Listo() != nullptr;
+Estado* Espejo7DD() {
+  if (!REXCVAR_GET(dbz3_iw_7dd_original) || !REXCVAR_GET(dbz3_iw_logica_original)) return nullptr;
+  // En PS2 s_SPACE guarda los objetos en *49CDE8 y Piccolo usa el work del actor 1 (objetos + 0x260).
+  // Los adaptadores publican sus propias bases de gestor/objetos/contexto: no pueden alternar sobre un unico Ee.
+  static Estado* const st = Iniciar();
+  return st;
 }
+
+bool Activa7DD() { return Espejo7DD() != nullptr; }
 
 bool ActivaObjetivo7DD() {
   return REXCVAR_GET(dbz3_iw_7dd_captura_original) && Activa7DD();
@@ -1979,6 +2031,12 @@ bool Objetivo7DD(const persecucion::EntradaObjetivo& in, persecucion::SalidaObje
   out.capturado = out.jugador == 9;
   st->objetivo_listo = true; st->objetivo_t = in.t;
   semilla = e.R32(kSemilla);
+  // Evidencia del disparador original (EU 0x2A6260). El juez distingue captura de tiempo/vida.
+  if (out.creada && (st->log || std::getenv("DBZ3_TEST_IWMINI"))) {
+    const bool contacto = in.distancia_ctx <= 8.f && in.piccolo != 11 && in.piccolo < 18;
+    REXLOG_INFO("dbz3 iwmips objetivo7dd creado t={} contacto={} tiempo_agotado={} sin_vida={} npc={} distancia={}",
+                in.t, contacto, float(in.limite) <= in.tiempo, in.vida <= 0.f, in.piccolo, in.distancia_ctx);
+  }
   if (anterior != 9 && out.capturado)
     REXLOG_INFO("dbz3 iwmips captura7dd jugador=9 autoridad=original t={} region={} distribucion=pendiente",
                 in.t, usa ? "USA" : "EU");
@@ -1986,8 +2044,8 @@ bool Objetivo7DD(const persecucion::EntradaObjetivo& in, persecucion::SalidaObje
 }
 
 bool Tick7DD(const persecucion::Entrada& in, persecucion::Salida& out, uint32_t& semilla) {
-  if (!REXCVAR_GET(dbz3_iw_7dd_original) || !in.rayo || !in.barrido) return false;
-  Estado* const st = Listo();
+  if (!in.rayo || !in.barrido) return false;
+  Estado* const st = Espejo7DD();
   if (!st) return false;
   Ee& e = st->ee;
   const bool log = st->log || std::getenv("DBZ3_TEST_IWMINI") != nullptr;
@@ -1997,11 +2055,9 @@ bool Tick7DD(const persecucion::Entrada& in, persecucion::Salida& out, uint32_t&
   bool sin_puente = false;
   // Puentes propios (los de Bubbles miran su Entrada/Salida): se ponen y se quitan en cada llamada (Ambito).
   Ambito amb(*st, kD7DD);
-  // El espejo guarda a Piccolo entre campos: si otro minijuego uso el invitado desde la ultima llamada (no deberia
-  // pasar en una partida), el estado guardado ya no vale y este campo usa el port en vez de seguir con datos pisados.
   if (!in.inicio && !amb.continua) {
-    st->dueno = kNadie;  // hasta la proxima partida (inicio)
-    REXLOG_WARN("dbz3 iwmips persecucion: el espejo lo uso otro minijuego (t={}); este campo usa el port", in.t);
+    st->dueno = kNadie;
+    REXLOG_WARN("dbz3 iwmips persecucion: espejo propio sin continuidad (t={}); este campo usa el port", in.t);
     return false;
   }
   // Rayo y barrido -> el #WCF del campo (Choque(); el rayo pasa los 16 bits bajos de la mascara).
@@ -2075,6 +2131,11 @@ bool Tick7DD(const persecucion::Entrada& in, persecucion::Salida& out, uint32_t&
   const uint32_t semilla_in = semilla;
   const Cronometro cr(e);
   bool ok = true;
+  if (in.inicio) {
+    // s_SPACE ya no limpia esta imagen al empezar la partida. Restaurar los datos antes de importar el RNG comun.
+    if (!st->limpia.empty()) e.Bytes(kTexto1, st->limpia.data(), st->limpia.size());
+    if (log) REXLOG_INFO("dbz3 iwmips persecucion espejo=propio t={}", in.t);
+  }
   e.W32(kSemilla, semilla);
   if (in.inicio) {  // = persecucion.py Espejo.preparar() + la entrada del estado 13 (en el aire)
     e.Cero(kMgr, 0x9000); e.Cero(kObjs, 0x800); e.Cero(kCtx, 0x40); e.Cero(kTareas, 0x100); e.Cero(kMgw, 0x300);
@@ -2086,8 +2147,7 @@ bool Tick7DD(const persecucion::Entrada& in, persecucion::Salida& out, uint32_t&
     e.W32(kBub + 0xB78, kModelo); e.W32(kModelo + 0x408, kMats); e.W32(kModelo + 0x46C, kModelo + 0x600);
     e.W32(kModelo + 0x614, kModelo + 0x700); e.W32(kBub + 0xB7C, kHueso7DD); e.W16(kHueso7DD, 1);
     e.W32(kMgw + 0x1E0, kColCtx); e.W32(kBub + 0xBB8, kParamsPic);
-    // Hueso 1 de Piccolo (MgChar_IsTargetInFront): pose fija = identidad subida 1 en y. El original lleva la pose
-    // animada; en las 380 muestras del dorado decide igual (persecucion.py puentes, v3).
+    // Hueso 1 de Piccolo: identidad inicial antes de disponer de una clave de giro.
     for (uint32_t i = 0; i < 16; ++i) e.W32(kMats + 0x40 + 4 * i, (i % 5 == 0 || i == 13) ? 0x3F800000u : 0u);
     // Instancia de animacion (actor+0x640) como Bubbles: autopuntero, descriptor a cero, velocidad 1, sin mezclas.
     e.W32(kBub + 0xBC0, kBub); e.W32(kBub + 0xB64, kClip); e.Wf(kBub + 0xAC4, 1.f); e.Wf(kBub + 0x18D8, 1.f);
@@ -2119,6 +2179,12 @@ bool Tick7DD(const persecucion::Entrada& in, persecucion::Salida& out, uint32_t&
   const uint32_t mat[16] = {fz, 0, fx ^ 0x80000000u, 0, 0, 0x3F800000u, 0, 0, fx, 0, fz, 0,
                             e.R32(kBub + 0x40), e.R32(kBub + 0x44), e.R32(kBub + 0x48), 0x3F800000u};
   for (uint32_t i = 0; i < 16; ++i) e.W32(kBub + 4 * i, mat[i]);
+  // EU 0x35F480 usa la matriz de hueso *B7C (WAIST), no solo el frente del actor.
+  // Publicar antes de la decision con el +C68 que dejo el campo anterior.
+  float cintura[16];
+  const bool cintura_ok = rdat && rz::g.ok && rz::Cintura(*rdat, e.Rf(kBub + 0xC68), cintura);
+  if (cintura_ok)
+    for (uint32_t i = 0; i < 16; ++i) e.Wf(kMats + 0x40 + 4 * i, cintura[i]);
   for (int i = 0; i < 3; ++i) {
     e.Wf(kBub + 0x770 + 4 * i, p770[i]);
     e.Wf(kJug + 0x40 + 4 * i, in.jug40[i]); e.Wf(kJug + 0x640 + 4 * i, in.jug640[i]);
@@ -2167,6 +2233,7 @@ bool Tick7DD(const persecucion::Entrada& in, persecucion::Salida& out, uint32_t&
   if (ok && rz::g.ok) { ancla(e); raiz(e, kBub, kW1); }
   const double us = cr.Us();
   if (!ok || sin_puente) {
+    st->dueno = kNadie;
     REXLOG_WARN("dbz3 iwmips persecucion: {} (t={}); este campo usa el port", ok ? "colision sin puente" : e.error(), in.t);
     return false;
   }
@@ -2194,9 +2261,9 @@ bool Tick7DD(const persecucion::Entrada& in, persecucion::Salida& out, uint32_t&
     std::string eje;
     Hx(eje, in.cam_fx); Hx(eje, in.cam_fz); eje.pop_back();
     REXLOG_INFO("dbz3 iwmips persecucion t={} ini={} seed_in={:08X} seed_out={:08X} in={} col={} out={} ev={} instr={} us={:.1f} "
-                "media_us={:.2f} max_us={:.1f} cam7dd={}",
+                 "media_us={:.2f} max_us={:.1f} cam7dd={} waist7dd={}",
                 in.t, int(in.inicio), semilla_in, semilla, a, col.empty() ? "-" : col, b, Lista(ev), e.n - cr.n0, us,
-                st->us_total / double(st->llamadas), st->us_max, eje);
+                 st->us_total / double(st->llamadas), st->us_max, eje, int(cintura_ok));
   }
   return true;
 }

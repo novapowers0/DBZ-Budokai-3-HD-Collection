@@ -1,0 +1,104 @@
+{
+ "clave": "n_vendas",
+ "raza": "namek",
+ "zona": "brazos",
+ "indice": 3,
+ "nombre_es": "Vendas de guerrero",
+ "nombre_en": "Warrior wraps",
+ "nativa": {
+  "fid": 350,
+  "huesos": [
+   "RARM2"
+  ],
+  "cajas": [
+   {
+    "hueso": "RARM2",
+    "min": [
+     1.9,
+     -9,
+     -9
+    ],
+    "max": [
+     2.7,
+     9,
+     9
+    ]
+   }
+  ],
+  "ancla": "RARM2",
+  "simetrico": true,
+  "copias": [
+   {
+    "desplaza": [
+     0.0,
+     0,
+     0
+    ],
+    "escala": [
+     1,
+     1.0,
+     1.0
+    ],
+    "pivote": [
+     -2.3,
+     0,
+     0
+    ]
+   },
+   {
+    "desplaza": [
+     0.62,
+     0,
+     0
+    ],
+    "escala": [
+     1,
+     1.06,
+     1.06
+    ],
+    "pivote": [
+     -2.3,
+     0,
+     0
+    ]
+   },
+   {
+    "desplaza": [
+     1.24,
+     0,
+     0
+    ],
+    "escala": [
+     1,
+     1.12,
+     1.12
+    ],
+    "pivote": [
+     -2.3,
+     0,
+     0
+    ]
+   },
+   {
+    "desplaza": [
+     1.8599999999999999,
+     0,
+     0
+    ],
+    "escala": [
+     1,
+     1.18,
+     1.18
+    ],
+    "pivote": [
+     -2.3,
+     0,
+     0
+    ]
+   }
+  ]
+ },
+ "quita": {},
+ "diseno": "propio: remodelado parametrico de una parte nativa",
+ "licencia": "Receta + deformacion propias; la malla y la textura salen del juego del jugador"
+}

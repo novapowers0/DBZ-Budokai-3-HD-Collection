@@ -1,0 +1,18 @@
+{
+ "clave": "f_hombreras_ginyu",
+ "raza": "freezer",
+ "zona": "hombros",
+ "indice": 2,
+ "nombre_es": "Hombreras de la Fuerza Ginyu",
+ "nombre_en": "Ginyu Force pauldrons",
+ "nativa": {
+  "fid": 366,
+  "huesos": [
+   "LSPAT",
+   "RSPAT"
+  ],
+  "ancla": "CHEST"
+ },
+ "quita": {},
+ "licencia": "Receta: la malla y la textura salen del juego del jugador"
+}

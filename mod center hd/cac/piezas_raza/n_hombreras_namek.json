@@ -1,0 +1,23 @@
+{
+ "clave": "n_hombreras_namek",
+ "raza": "namek",
+ "zona": "torso",
+ "indice": 1,
+ "nombre_es": "Hombreras de Namek",
+ "nombre_en": "Namek pauldrons",
+ "nativa": {
+  "fid": 427,
+  "huesos": [
+   "LSPAT",
+   "RSPAT"
+  ],
+  "ancla": "CHEST"
+ },
+ "quita": {
+  "huesos": [
+   "LSPAT",
+   "RSPAT"
+  ]
+ },
+ "licencia": "Receta: la malla y la textura salen del juego del jugador"
+}

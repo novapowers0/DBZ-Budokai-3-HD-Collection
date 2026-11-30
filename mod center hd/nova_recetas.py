@@ -7,7 +7,8 @@
   python nova_recetas.py prueba                            (sin juego: comprueba las recetas contra las ISO del jugador)
 
 Datos medidos (ELF de Budokai 2, tabla de personajes VA 0x389540, 712 B; +0xF4 modelos: filas = trajes x formas):
-  FREEZA 140,141 | 142,143 | 144,141 = (normal, Mecha) | rojo (el "Kuriza" del jugador) | M de Majin
+  FREEZA 140,141 | 142,143 | 144,141 = (normal, Mecha) | rojo | M de Majin
+  KURIZA (SLPS-25330) 267,268 = primera forma, forma final
   CELL 124 | 125 | 126 = normal | azul | M de Majin; el tablero pide el traje 2 con T2 +7 = 2 (fases 5 y 6)
   YAMHAN 282,311,308,316 | 283,312,309,317 = Ten, Yamcha, fusion fallida (delgado, XYHS), Yamhan (XYMH)
   GOTAN (GOKOU/SATAN) 171,263,185 | 172,264,186 = Goku, Satan, Gotan (XGTA; el catalogo lo llamaba Gogeta por error)
@@ -33,8 +34,8 @@ BU_PAQUETES = {"nova_bu_vegeta": ("XBVG", "BU VEGETA", 7, 120, 6), "nova_bu_cell
 
 RECETAS = {
     "nova_kuriza": {"nombre": ("Traje de Kuriza para Freezer", "Kuriza costume for Frieza"), "pide": ["b2"],
-                    "desc": ("El traje rojo de Freezer de Budokai 2 (modelo original, con el sombreado de B3).",
-                             "Frieza's red Budokai 2 costume (original model, with B3 shading).")},
+                    "desc": ("Usa el Kuriza japonés auténtico si tienes DBZ 2 (SLPS-25330); si no, el traje rojo de Freezer.",
+                             "Uses the authentic Japanese Kuriza if you have DBZ 2 (SLPS-25330); otherwise, Frieza's red costume.")},
     "nova_majin": {"nombre": ("Freezer y Cell con la M de Majin", "Frieza and Cell with the Majin M"), "pide": ["b2"],
                    "desc": ("Modelos de Budokai 3 con la M en la frente; el tablero de Budokai 2 los usa cuando toca.",
                             "Budokai 3 models with the M on the forehead; the Budokai 2 board uses them when due.")},
@@ -55,6 +56,8 @@ NOMBRE_JUEGO = {"b1": ("Budokai 1", "Budokai 1"), "b2": ("Budokai 2", "Budokai 2
 
 def falta(rid):
     import iso  # noqa: PLC0415
+    if rid == "nova_kuriza" and iso.find_game("b2_jp"):
+        return []
     return [g for g in RECETAS[rid]["pide"] if not iso.find_game(g)]
 
 
@@ -91,6 +94,22 @@ def escribe_traje(d, personaje, nombre, modelos):
 
 # ---------------------------------------------------------------- trajes con modelos de B1/B2 tal cual
 def kuriza(a):
+    import iso  # noqa: PLC0415
+    jp = iso.find_game("b2_jp")
+    if jp:
+        import importar  # noqa: PLC0415
+        cmn = importar.AfsFile(jp, "/USR/DATA_CMN.AFS")
+        with cmn.f:
+            base = _con_huesos_de(a, cmn.entry(267), 181)
+            final = _con_huesos_de(a, cmn.entry(268), 184)
+        d = escribe_mod(a.mods, "nova_kuriza", RECETAS["nova_kuriza"]["nombre"][0])
+        for nombre, modelo in (("kuriza_base.bin", base), ("kuriza_final.bin", final)):
+            with open(os.path.join(d, "modelos", nombre), "wb") as f:
+                f.write(modelo)
+        # B3: forma 1-3, final y 100%, Mecha (sin equivalente en B2 JP).
+        escribe_traje(d, 27, "Kuriza", ["modelos/kuriza_base.bin"] * 3
+                      + ["modelos/kuriza_final.bin"] * 2 + ["juego:186"])
+        return
     cmn = b2_cmn()
     d = escribe_mod(a.mods, "nova_kuriza", RECETAS["nova_kuriza"]["nombre"][0])
     open(os.path.join(d, "modelos", "kuriza.amb"), "wb").write(cmn.entry(142))

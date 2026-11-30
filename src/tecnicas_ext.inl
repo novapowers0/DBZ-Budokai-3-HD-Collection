@@ -526,3 +526,18 @@ DBZ3_HOOK_EU(sub_821266A8) {
     }
   }
 }
+
+// C1572 (#75): la camara del luchador prestado (forma 4 de la ficha 68/72: Tien, Mr. Satan) trae menos clips que la ficha, y el juego
+// pide clips de la ficha (p. ej. 31/32 con 16/19 disponibles: sub_82082468 caia en el ultimo y la camara miraba a otro lado). Los clips
+// estan en la camara de otra forma guardada del banco (palabra 1 del bloque = #ACC; +16 = cuenta): se devuelve esa si tiene el clip,
+// 0 si no hay ninguna (el guardia usa entonces el ultimo clip).
+uint32_t CamaraConClip(uint8_t* base, uint32_t clip) {
+  for (size_t k = 0; k < 2; ++k)
+    for (auto& b : g_banks[k])
+      for (size_t f = 0; f < kMaxForm; ++f) {
+        if (!b.cam_ok[f]) continue;
+        const uint32_t acc = (uint32_t(b.cam[f][4]) << 24) | (uint32_t(b.cam[f][5]) << 16) | (uint32_t(b.cam[f][6]) << 8) | b.cam[f][7];
+        if (acc > 0x1000 && clip < REX_LOAD_U32(acc + 16)) return acc;
+      }
+  return 0;
+}

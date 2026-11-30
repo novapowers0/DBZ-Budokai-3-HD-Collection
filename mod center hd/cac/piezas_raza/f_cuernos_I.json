@@ -1,0 +1,65 @@
+{
+ "clave": "f_cuernos_I",
+ "raza": "freezer",
+ "zona": "cuernos",
+ "indice": 1,
+ "nombre_es": "Cuernos de primera forma",
+ "nombre_en": "First-form horns",
+ "nativa": {
+  "fid": 181,
+  "huesos": [
+   "HEAD"
+  ],
+  "ancla": "HEAD",
+  "cajas": [
+   {
+    "hueso": "HEAD",
+    "min": [
+     -1.45,
+     -9,
+     -9
+    ],
+    "max": [
+     1.45,
+     9,
+     9
+    ],
+    "fuera": true
+   }
+  ],
+  "region": "hueso"
+ },
+ "quita": {
+  "volumenes": [
+   {
+    "hueso": "HEAD",
+    "centro": [
+     2.9,
+     1.9,
+     -0.2
+    ],
+    "radio": [
+     1.9,
+     2.0,
+     1.7
+    ],
+    "solo_hueso": false
+   },
+   {
+    "hueso": "HEAD",
+    "centro": [
+     -2.9,
+     1.9,
+     -0.2
+    ],
+    "radio": [
+     1.9,
+     2.0,
+     1.7
+    ],
+    "solo_hueso": false
+   }
+  ]
+ },
+ "licencia": "Receta: la malla y la textura salen del juego del jugador"
+}

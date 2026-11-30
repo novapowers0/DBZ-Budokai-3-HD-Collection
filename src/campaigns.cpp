@@ -366,7 +366,11 @@ DBZ3_HOOK(sub_82156F30, dbz3eu_sub_82156EF0) {
     for (const auto& [ids, codes] : dbz3::campaigns::g_story_codes) {
       const auto st = codes.find(code);
       if (st == codes.end()) continue;
+      const auto& vs = dbz3::campaigns::g_virtual_slots;
+      const bool del_heroe = std::find(vs.begin(), vs.end(), int(slot)) != vs.end();
       for (int id : ids) {
+        // casilla del Heroe: solo valen los codigos de la campana que la declara virtual (id < 0), no los de la rueda
+        if (del_heroe && id >= 0) continue;
         if (dbz3::campaigns::WheelSlot(base, id) == slot) cont = st->second;
       }
     }
@@ -431,7 +435,11 @@ REX_HOOK_RAW(sub_82156DC8) {
     ctx.r3.u64 = (it->second << 16) | slot;
     // C4: "Continuar" tras cerrar una saga: la introduccion es la de la saga SIGUIENTE segun el progreso del heroe (ficha):
     // sig = saga + 1 (1-based); las 3 primeras usan 102/104/106 del juego y las demas las virtuales 14001+ (campana.py)
-    if (slot < 38) {
+    // la saga siguiente segun la ficha solo vale para el Heroe; una historia de la rueda ([intro_casilla] sin casilla virtual,
+    // p. ej. el Saibaman en Namek) empieza siempre en la suya y el juego sigue sus sagas
+    const auto& vs = dbz3::campaigns::g_virtual_slots;
+    const bool del_heroe = dbz3::campaigns::g_slot_fighter.count(slot) || std::find(vs.begin(), vs.end(), int(slot)) != vs.end();
+    if (slot < 38 && del_heroe) {
       // PRUEBA (DBZ3_TEST_DU_SAGA=4): fija la saga 1-based de la intro sin jugar las anteriores (sondas de C8/DS9).
       const char* ts = std::getenv("DBZ3_TEST_DU_SAGA");
       const bool rutas = dbz3::heroe::Rutas() && !ts;   // rutas: el tramo elegido (si el anterior acabo, se elige ahora)
@@ -517,6 +525,12 @@ DBZ3_HOOK(sub_8217AD68, dbz3eu_sub_8217AD20) {
     uint64_t extra = 0;
     for (int id : dbz3::campaigns::g_wheel_ids) {
       const uint32_t slot = REX_LOAD_U16(dbz3::GuestAddr(0x82020668, 0x82020670) + uint32_t(id) * 2);
+      // casilla virtual de un Heroe activo (35-37): es suya (luchador, guardado y sagas); la historia de la rueda no sale
+      const auto& vs = dbz3::campaigns::g_virtual_slots;
+      if (std::find(vs.begin(), vs.end(), int(slot)) != vs.end()) {
+        REXLOG_WARN("dbz3 campanas: la casilla {} es del Heroe (casillas_virtuales): la historia del ID {} no sale en la rueda", slot, id);
+        continue;
+      }
       if (slot < 38) extra |= 1ull << slot;
     }
     REX_STORE_U64(obj + 32, kDuMask | extra);
@@ -966,7 +980,9 @@ struct MapLook {
 bool OwnerCovers(uint8_t* base, uint32_t word, uint32_t slot) {
   const auto o = g_word_owner.find(word);
   if (o == g_word_owner.end() || o->second >= g_story_codes.size()) return true;
+  const bool del_heroe = std::find(g_virtual_slots.begin(), g_virtual_slots.end(), int(slot)) != g_virtual_slots.end();
   for (int e : g_story_codes[o->second].first) {
+    if (del_heroe && e >= 0) continue;   // casilla del Heroe: el aspecto de una historia de la rueda no cuenta
     if (WheelSlot(base, e) == slot) return true;
   }
   return false;

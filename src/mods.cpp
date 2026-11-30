@@ -263,13 +263,13 @@ void CheckProblems(const std::filesystem::path& dir, ModInfo& info) {
   // Pack de texturas: nombres que el juego no reconoce y tamanos que el runtime descarta (no son
   // un multiplo entero del original, igual en ancho y alto, o pasan de 16384; texture_cache.cpp y
   // dbz3_texture_pack.cpp del SDK).
-  int pack = 0, bad_name = 0, bad_sizes = 0;
-  std::string bad_size;
-  // Abrir cada imagen es lo caro: un pack recien instalado (12345 PNG) tardaba ~70 s con el
-  // antivirus revisando cada fichero, con el launcher congelado. Como mucho 2 s por mod; la
-  // siguiente lista vuelve a empezar con esas ya en cache y llega mas lejos.
-  // ponytail: tope por tiempo, no por fichero; hilo aparte si algun dia hace falta el 100% al abrir.
-  const auto size_deadline = std::chrono::steady_clock::now() + std::chrono::seconds(2);
+  // Primera pasada: solo la lista de imagenes (barata, sin abrirlas) y su firma (cuantas, bytes, fecha
+  // mas nueva). Si la firma coincide con la de una revision completa anterior, se reutiliza: cada relectura
+  // de la lista (JUGAR, tras cada tarea del kit) gastaba los 2 s del tope abriendo las mismas imagenes.
+  struct Img { std::filesystem::path path; uint32_t w0, h0; };
+  std::vector<Img> imgs;
+  int pack = 0, bad_name = 0;
+  uint64_t firma_bytes = 0, firma_fecha = 0;
   for (auto [it_4, iec_4] = std::pair{std::filesystem::recursive_directory_iterator(
            dir, std::filesystem::directory_options::skip_permission_denied, ec), std::error_code{}}; !iec_4 && it_4 != std::filesystem::recursive_directory_iterator(); it_4.increment(iec_4)) {
     const auto& e = *it_4;
@@ -277,7 +277,7 @@ void CheckProblems(const std::filesystem::path& dir, ModInfo& info) {
     std::string ext = rex::path_to_utf8(e.path().extension());   // .string() lanza con nombres no ANSI
     std::transform(ext.begin(), ext.end(), ext.begin(), [](unsigned char c) { return char(std::tolower(c)); });
     if (ext != ".png" && ext != ".dds") continue;
-    uint32_t w0, h0, w, h;
+    uint32_t w0, h0;
     const std::string stem = rex::path_to_utf8(e.path().stem());
     std::string label = stem;
     std::transform(label.begin(), label.end(), label.begin(),
@@ -285,14 +285,50 @@ void CheckProblems(const std::filesystem::path& dir, ModInfo& info) {
     if (label == "preview" || label == "cover" || label == "icon") continue;
     if (!PackStem(stem, w0, h0)) { ++bad_name; continue; }
     ++pack;
-    if (std::chrono::steady_clock::now() < size_deadline && ImageSize(e.path(), w, h) &&
-        (w % w0 || h % h0 || w / w0 != h / h0 || w / w0 < 1 || w > 16384 || h > 16384)) {
-      // con la carpeta: el usuario tiene que poder encontrarlo dentro del pack
-      if (!bad_sizes++) bad_size = rex::path_to_utf8(e.path().lexically_relative(dir));
+    std::error_code fe;
+    firma_bytes += e.file_size(fe);
+    firma_fecha = std::max<uint64_t>(firma_fecha, uint64_t(e.last_write_time(fe).time_since_epoch().count()));
+    imgs.push_back({e.path(), w0, h0});
+  }
+  struct Revisado { int pack; uint64_t bytes, fecha; std::string bad_size; };
+  static std::mutex cache_mu;
+  static std::map<std::string, Revisado> cache;   // carpeta del mod -> ultima revision completa
+  const std::string clave = rex::path_to_utf8(dir);
+  std::string bad_size;
+  bool hecho = false;
+  {
+    std::lock_guard<std::mutex> lk(cache_mu);
+    auto it = cache.find(clave);
+    if (it != cache.end() && it->second.pack == pack && it->second.bytes == firma_bytes &&
+        it->second.fecha == firma_fecha) {
+      bad_size = it->second.bad_size;
+      hecho = true;
+    }
+  }
+  if (!hecho) {
+    // Abrir cada imagen es lo caro: un pack recien instalado (12345 PNG) tardaba ~70 s con el
+    // antivirus revisando cada fichero, con el launcher congelado. Como mucho 2 s por mod; la
+    // siguiente lista vuelve a empezar con esas ya en cache y llega mas lejos.
+    // ponytail: tope por tiempo, no por fichero; hilo aparte si algun dia hace falta el 100% al abrir.
+    const auto size_deadline = std::chrono::steady_clock::now() + std::chrono::seconds(2);
+    int bad_sizes = 0;
+    bool completo = true;
+    for (const Img& im : imgs) {
+      if (std::chrono::steady_clock::now() >= size_deadline) { completo = false; break; }
+      uint32_t w, h;
+      if (ImageSize(im.path, w, h) &&
+          (w % im.w0 || h % im.h0 || w / im.w0 != h / im.h0 || w / im.w0 < 1 || w > 16384 || h > 16384)) {
+        // con la carpeta: el usuario tiene que poder encontrarlo dentro del pack
+        if (!bad_sizes++) bad_size = rex::path_to_utf8(im.path.lexically_relative(dir));
+      }
+    }
+    if (bad_sizes > 1) bad_size += " (+" + std::to_string(bad_sizes - 1) + ")";
+    if (completo) {
+      std::lock_guard<std::mutex> lk(cache_mu);
+      cache[clave] = {pack, firma_bytes, firma_fecha, bad_size};
     }
   }
   if (pack && bad_name) info.problems.emplace_back(ModInfo::kBadTextureName, std::to_string(bad_name));
-  if (bad_sizes > 1) bad_size += " (+" + std::to_string(bad_sizes - 1) + ")";
   if (!bad_size.empty()) info.problems.emplace_back(ModInfo::kBadTextureSize, bad_size);
 }
 
@@ -538,8 +574,12 @@ std::vector<ModInfo> ListMods(bool check_problems) {
         info.made_for = linea;
       }
     }
-    InferTypeAndCount(mod_entry.path(), info);
-    if (check_problems) CheckProblems(mod_entry.path(), info);
+    // Los llamadores de ListMods(false) solo leen nombre y activo: sin el recorrido recursivo de cada
+    // mod (10 llamadas entre JUGAR y el menu, 120-180 ms cada una con un pack HD).
+    if (check_problems) {
+      InferTypeAndCount(mod_entry.path(), info);
+      CheckProblems(mod_entry.path(), info);
+    }
     result.push_back(std::move(info));
     } catch (const std::exception& ex) {
       REXLOG_WARN("dbz3: mod '{}' skipped while listing: {}", rex::path_to_utf8(mod_entry.path()), ex.what());

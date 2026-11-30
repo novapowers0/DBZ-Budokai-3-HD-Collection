@@ -171,11 +171,15 @@ void ConfigureQuickMenu(rex::ui::QuickMenuConfig& menu, std::function<void()> op
              "The resolution the game draws at. Higher is sharper but needs a faster GPU.")));
     image.items.push_back(Choice(
         T::T("Escalado", "Upscaler"), "dbz3_present_effect",
+#if REX_PLATFORM_WIN32
         {{"bilinear", T::T("Basico", "Basic")},
          {"cas", "AMD CAS"},
          {"fsr", "AMD FSR"},
          {"fsr3", "AMD FSR 3 (beta)"},
          {"dlss", "NVIDIA DLSS (beta)"}},
+#else
+        {{"bilinear", T::T("Basico", "Basic")}},  // #82: Linux build only has bilinear
+#endif
         T::T("Cómo se adapta la imagen a tu pantalla. FSR es el más nítido y CAS solo afila. FSR 3 y DLSS (beta) "
              "suavizan más los bordes; DLSS solo en gráficas NVIDIA RTX.",
              "How the picture fits your screen. FSR is the sharpest and CAS only sharpens. FSR 3 and DLSS (beta) "

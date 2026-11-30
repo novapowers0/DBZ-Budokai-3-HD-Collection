@@ -519,7 +519,7 @@ bool DibujarRetratoCac2(ImDrawList* dl, const S::Area& q, bool lista, const char
     if (!lista_antes) REXLOG_INFO("dbz3 heroe: CAC2 retrato dibujado {} pose {} giro {}", clave, h.foto_pose, h.foto_yaw);
     return true;
   }
-  const std::string trabajo = "ut_" + clave;
+  const std::string trabajo = "rt_" + clave;   // F4: no "ut_": compartiria el "ultimo pedido" con la malla del heroe y la saltaria
   if (ahora >= sondeo) {
     sondeo = ahora + 0.25;
     std::error_code ec;

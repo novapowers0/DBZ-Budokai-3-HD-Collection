@@ -1,0 +1,65 @@
+{
+ "clave": "f_cuernos_II",
+ "raza": "freezer",
+ "zona": "cuernos",
+ "indice": 2,
+ "nombre_es": "Cuernos de segunda forma",
+ "nombre_en": "Second-form horns",
+ "nativa": {
+  "fid": 182,
+  "huesos": [
+   "HEAD"
+  ],
+  "ancla": "HEAD",
+  "cajas": [
+   {
+    "hueso": "HEAD",
+    "min": [
+     -1.45,
+     -9,
+     -9
+    ],
+    "max": [
+     1.45,
+     9,
+     9
+    ],
+    "fuera": true
+   }
+  ],
+  "region": "hueso"
+ },
+ "quita": {
+  "volumenes": [
+   {
+    "hueso": "HEAD",
+    "centro": [
+     2.9,
+     1.9,
+     -0.2
+    ],
+    "radio": [
+     1.9,
+     2.0,
+     1.7
+    ],
+    "solo_hueso": false
+   },
+   {
+    "hueso": "HEAD",
+    "centro": [
+     -2.9,
+     1.9,
+     -0.2
+    ],
+    "radio": [
+     1.9,
+     2.0,
+     1.7
+    ],
+    "solo_hueso": false
+   }
+  ]
+ },
+ "licencia": "Receta: la malla y la textura salen del juego del jugador"
+}

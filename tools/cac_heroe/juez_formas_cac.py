@@ -117,16 +117,89 @@ def _medir_pelo_rgb(vh, amb_bytes: bytes, montaje_pelo: Any = None) -> dict[str,
     }
 
 
-def _medir_cara_ssj(vh, amb_bytes: bytes) -> dict[str, Any]:
-    """Mide pixeles de iris azul/turquesa y cejas (oscuras Y rubias) sobre las texturas faciales."""
+def _contar_mats_ceja_sin_piel(vh, amb_bytes: bytes) -> int:
+    """Cuenta materiales de ceja separados (en AWG0 y variantes *_FACE) sin rampa de piel (causan barras blancas)."""
+    if not amb_bytes or not hasattr(vh, "mr"):
+        return 0
+    m0 = vh.mr.Model(amb_bytes)
+    if not hasattr(m0, "variants") or not hasattr(m0, "mats"):
+        return 0
+    n0 = len(m0.tex)
+    vmap = {k: name for name, k in m0.variants().items()}
+    awgs = [0] + [k for k, name in sorted(vmap.items()) if "FACE" in name]
+    malos = 0
+    for k in awgs:
+        mk = m0 if k == 0 else vh.mr.Model(amb_bytes, awg=k)
+        by_mat: dict[int, list[int]] = {}
+        for i in range(len(mk.tris)):
+            if k > 0 or "FACE" in vh._clave_tri(mk, i):
+                by_mat.setdefault(mk.tri_mat[i], []).append(i)
+        if len(by_mat) < 2:
+            continue
+        skin_mi, skin_cnt = None, -1
+        for mi, tis in by_mat.items():
+            sh = mk.mats[mi]["shader"]
+            if sh != 0xFFFFFFFF and sh < n0 and len(tis) > skin_cnt:
+                rt = np.asarray(m0.tex[sh], np.float32)
+                if float(rt[0, -1, :3].max()) > 0.05:
+                    skin_mi, skin_cnt = mi, len(tis)
+        if skin_mi is None:
+            continue
+        skin_sh = mk.mats[skin_mi]["shader"]
+        for mi, tis in by_mat.items():
+            if mi == skin_mi:
+                continue
+            mat = mk.mats[mi]
+            if float(mat["diffuse"].min()) < 0.85 or not (4 <= len(tis) <= 48 and len(tis) < skin_cnt // 2):
+                continue
+            sh = mat["shader"]
+            if sh == skin_sh:
+                continue
+            if sh == 0xFFFFFFFF or (sh < n0 and float(np.asarray(m0.tex[sh], np.float32)[0, -1, :3].max()) <= 0.05):
+                malos += 1
+    return malos
+
+
+def _nucleos_iris(azul, tinta, opaco):
+    """Pupilas oscuras dentro de la envolvente de cada iris azul, aunque el párpado abra su aro."""
+    from scipy import ndimage
+    from scipy.spatial import ConvexHull, Delaunay, QhullError
+
+    etiquetas, _ = ndimage.label(azul & opaco, np.ones((3, 3), bool))
+    pupila = np.zeros_like(azul)
+    for k, sl in enumerate(ndimage.find_objects(etiquetas), 1):
+        pts = np.argwhere(etiquetas[sl] == k)
+        if len(pts) < 10 or np.min(np.ptp(pts, axis=0)) < 2:
+            continue
+        candidatos = np.argwhere((tinta & opaco)[sl])
+        if not len(candidatos):
+            continue
+        try:
+            hull = Delaunay(pts[ConvexHull(pts).vertices])
+        except QhullError:
+            continue
+        dentro = candidatos[hull.find_simplex(candidatos) >= 0]
+        pupila[sl][tuple(dentro.T)] = True
+    return pupila
+
+
+def _medir_cara_ssj(vh, amb_bytes: bytes, todas_expresiones: bool = False) -> dict[str, Any]:
+    """Mide pixeles de iris azul/turquesa, cejas (oscuras, rubias y lila) y materiales sin rampa de piel."""
     from scipy import ndimage
     m = vh.mr.Model(amb_bytes)
     n0 = len(m.tex)
     P, _ = m.posed(vh.pose_de(m))
     muestras = vh._muestras_cara(m, P, n0, {})
+    if todas_expresiones and hasattr(m, "variants"):
+        for lab in sorted(l for l in m.variants() if "FACE" in l):
+            hm = vh.mr.Model(amb_bytes)
+            if hm.use_variant(lab):
+                Ph, _ = hm.posed(vh.pose_de(hm))
+                muestras = vh._muestras_cara(hm, Ph, n0, muestras)
     azules_total = 0
     cejas_oscuras_total = 0
     cejas_rubias_total = 0
+    cejas_rubias_tex_total = 0
     por_tex = {}
     for ti, mu in sorted(muestras.items()):
         tex = np.asarray(m.tex[ti], np.float32)
@@ -136,17 +209,28 @@ def _medir_cara_ssj(vh, amb_bytes: bytes) -> dict[str, Any]:
         for (y, x), (_xx, _yy, zz) in mu.items():
             if zz > 0.1:
                 cara[y, x] = True
-        # Iris azul/turquesa SSJ (tanto nativo B3 ~ (0.15..0.45, 0.55..0.90, 0.55..0.95) como SSJ_OJOS (0.2, 0.62, 0.7))
         azul = cara & (img[..., 2] >= 0.38) & (img[..., 1] >= 0.35) & ((img[..., 2] - img[..., 0]) >= 0.14) & ((img[..., 1] - img[..., 0]) >= 0.10)
         n_azul = int(azul.sum())
         azules_total += n_azul
 
-        # Detectar ojos (esclerotica gris claro) para localizar la banda de cejas justo encima
         bl = (img.min(2) > 0.72) & (np.ptp(img, 2) < 0.08) & (img.max(2) < 0.985) & cara
         et, n = ndimage.label(bl)
         tam = ndimage.sum(np.ones_like(et), et, range(1, n + 1)) if n else np.zeros(0)
-        ojos = [k + 1 for k in np.flatnonzero(tam >= max(40, 0.0015 * wid * hgt))]
-        # Banda de cejas por encima de los ojos abiertos
+        max_ojo = int(0.035 * wid * hgt)
+        if n and tam.max() > max_ojo:
+            bl_a = bl & (tex[..., 3] > 0.5)
+            if int(bl_a.sum()) >= 50:
+                bl = bl_a
+                et, n = ndimage.label(bl)
+                tam = ndimage.sum(np.ones_like(et), et, range(1, n + 1)) if n else np.zeros(0)
+        ojos = [int(k + 1) for k in np.flatnonzero((tam >= max(40, 0.0015 * wid * hgt)) & (tam <= max_ojo))]
+        if not ojos and hgt >= 64:
+            bl_a = bl & (tex[..., 3] > 0.5)
+            et_a, n_a = ndimage.label(bl_a)
+            tam_a = ndimage.sum(np.ones_like(et_a), et_a, range(1, n_a + 1)) if n_a else np.zeros(0)
+            ojos = [int(k + 1) for k in np.flatnonzero((tam_a >= 32) & (tam_a <= max_ojo))]
+            if ojos:
+                bl, et, n, tam = bl_a, et_a, n_a, tam_a
         banda = np.zeros((hgt, wid), bool)
         L = max(1, wid // 128)
         for k in ojos:
@@ -154,7 +238,7 @@ def _medir_cara_ssj(vh, amb_bytes: bytes) -> dict[str, Any]:
             if len(yy) < 3:
                 continue
             x0, x1, y0, y1 = int(xx.min()), int(xx.max()), int(yy.min()), int(yy.max())
-            hmax = int(1.3 * (y1 - y0)) + 4
+            hmax = max(int(1.3 * (y1 - y0)) + 4, int(0.14 * hgt))
             marg = int(0.25 * (x1 - x0)) + 1
             for x in range(max(0, x0 - marg), min(wid, x1 + marg + 1)):
                 col_y = yy[xx == x]
@@ -164,21 +248,51 @@ def _medir_cara_ssj(vh, amb_bytes: bytes) -> dict[str, Any]:
                 if hi > lo:
                     banda[lo:hi, x] = True
         banda &= cara & ~bl
-        # Pixeles de ceja oscuros (relleno negro grueso) y rubios/amarillos (relleno SSJ nativo)
-        dk = banda & (img.max(2) < 0.35)
+        tinta = cara & (img.max(2) < 0.35)
+        nucleo_iris = _nucleos_iris(azul, tinta, tex[..., 3] > 0.5)
+        dk = banda & tinta & ~nucleo_iris
+        # En placas con el borde lateral del ojo vertical (Vegeta), la
+        # banda rectangular corta el lado y lo cuenta como un trazo aislado.
+        # Solo descartar una recta de un texel que continúa hasta un tramo
+        # horizontal de la misma tinta por debajo de la banda.
+        bordes, _ = ndimage.label(dk)
+        for k, sl in enumerate(ndimage.find_objects(bordes), 1):
+            sy, sx = sl
+            if sx.stop - sx.start != 1:
+                continue
+            x = sx.start
+            y = sy.stop
+            while y < hgt and tinta[y, x] and not banda[y, x]:
+                if y > sy.start + 2 and ((x >= 2 and tinta[y, x-2:x].all()) or
+                                          (x + 2 < wid and tinta[y, x+1:x+3].all())):
+                    dk[sl] &= bordes[sl] != k
+                    break
+                y += 1
         rub = banda & (img[..., 0] >= 0.62) & (img[..., 1] >= 0.48) & ((img[..., 0] - img[..., 2]) >= 0.22)
-        # Exigir manchas reales (>= 8 px conectados) para no contar lineas de arruga de 1px
         ed, nd_ = ndimage.label(dk)
         n_osc = sum(int((ed == k).sum()) for k in range(1, nd_ + 1) if int((ed == k).sum()) >= 12)
         er, nr_ = ndimage.label(rub)
         n_rub = sum(int((er == k).sum()) for k in range(1, nr_ + 1) if int((er == k).sum()) >= 10)
+        # Cejas rubias en TODA la mitad izquierda de la textura facial (captura expresiones con ojos cerrados abajo).
+        # Excluir texturas sobrescritas por un atlas de pelo dorado (>5% amarillo o sin fondo blanco de piel).
+        rub_all = (img[..., 0] >= 0.62) & (img[..., 1] >= 0.48) & ((img[..., 0] - img[..., 2]) >= 0.22)
+        if float((img.min(2) > 0.90).mean()) > 0.35 and float(rub_all.mean()) < 0.05:
+            gx = np.broadcast_to(np.arange(wid)[None, :], (hgt, wid))
+            rub_t = rub_all & (gx < int(0.70 * wid))
+            ert, nrt = ndimage.label(rub_t)
+            n_rub_tex = sum(int((ert == k).sum()) for k in range(1, nrt + 1) if int((ert == k).sum()) >= 15)
+        else:
+            n_rub_tex = 0
         cejas_oscuras_total += n_osc
         cejas_rubias_total += n_rub
-        por_tex[ti] = {"azul": n_azul, "ceja_osc": n_osc, "ceja_rubia": n_rub}
+        cejas_rubias_tex_total += n_rub_tex
+        por_tex[ti] = {"azul": n_azul, "ceja_osc": n_osc, "ceja_rubia": n_rub, "ceja_rubia_tex": n_rub_tex}
     return {
         "azules": azules_total,
         "cejas_oscuras": cejas_oscuras_total,
         "cejas_rubias": cejas_rubias_total,
+        "cejas_rubias_tex": cejas_rubias_tex_total,
+        "mats_ceja_sin_piel": _contar_mats_ceja_sin_piel(vh, amb_bytes),
         "por_tex": por_tex,
     }
 
@@ -270,12 +384,18 @@ def evaluar_matriz(raiz: Path, rapido: bool = False, cejas_on: bool = False) -> 
                     ojos_ok = False
                     motivos.append(f"ojos nativos Trunks SSJ3 erosionados por sin_cejas: {mc['azules']} (<175 de 198)")
 
-                # Regla 3: SSJ3 SIN cejas (ni oscuras ni rubias!)
+                # Regla 3: SSJ3 SIN cejas (ni oscuras, ni rubias en ninguna expresion, ni material de ceja sin rampa de piel)
                 cejas_ok = True
                 if lvl == 3:
-                    if mc["cejas_oscuras"] >= 20 or mc["cejas_rubias"] >= 20:
+                    mc_all = _medir_cara_ssj(vh, datos_k, todas_expresiones=True)
+                    mc["todas_cejas_rubias_tex"] = mc_all["cejas_rubias_tex"]
+                    mc["mats_ceja_sin_piel"] = mc_all["mats_ceja_sin_piel"]
+                    if mc["cejas_oscuras"] >= 20 or mc["cejas_rubias"] >= 20 or mc_all["cejas_rubias_tex"] >= 20:
                         cejas_ok = False
-                        motivos.append(f"SSJ3 conserva cejas visibles: oscuras={mc['cejas_oscuras']} px, rubias={mc['cejas_rubias']} px")
+                        motivos.append(f"SSJ3 conserva cejas visibles: oscuras={mc['cejas_oscuras']} px, rubias={mc['cejas_rubias']} px, rubias_tex={mc_all['cejas_rubias_tex']} px")
+                    if mc_all["mats_ceja_sin_piel"] > 0:
+                        cejas_ok = False
+                        motivos.append(f"SSJ3 conserva {mc_all['mats_ceja_sin_piel']} materiales de ceja sin rampa de piel (barras blancas)")
 
                 # Regla 4: presupuesto de ventanas
                 _, tope, exc = vh.tope_info(r.get("montaje_formas", {}).get(forma_idx, {}))

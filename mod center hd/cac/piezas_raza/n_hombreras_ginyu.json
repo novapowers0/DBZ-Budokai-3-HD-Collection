@@ -1,0 +1,23 @@
+{
+ "clave": "n_hombreras_ginyu",
+ "raza": "namek",
+ "zona": "torso",
+ "indice": 2,
+ "nombre_es": "Hombreras de la Fuerza Ginyu",
+ "nombre_en": "Ginyu Force pauldrons",
+ "nativa": {
+  "fid": 366,
+  "huesos": [
+   "LSPAT",
+   "RSPAT"
+  ],
+  "ancla": "CHEST"
+ },
+ "quita": {
+  "huesos": [
+   "LSPAT",
+   "RSPAT"
+  ]
+ },
+ "licencia": "Receta: la malla y la textura salen del juego del jugador"
+}

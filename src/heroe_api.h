@@ -9,6 +9,8 @@
 #include <utility>
 #include <vector>
 
+namespace dbz3::cac { struct Heroe; }
+
 namespace dbz3::heroe {
 
 // --- aspecto (Create) ---
@@ -32,6 +34,7 @@ std::vector<std::pair<int, int>> CombatesDeSaga(int saga);   // (rival, escenari
 bool Materiales17();
 bool PeloCac2();
 std::string ArgsFicha(int id, int traje, bool local = true);   // texto de vista_heroe.py --ficha
+std::string ArgsFicha(const cac::Heroe& h, int id, int traje, bool local);
 bool FichaNativa();                         // sin colores/pelo/logo/scouter: el modelo del juego tal cual
 int FichaNumero();                          // 1..N (mods/heroe_fichaN)
 int TrajeCombate(int* estado);

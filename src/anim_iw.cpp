@@ -50,14 +50,21 @@
 REXCVAR_DEFINE_BOOL(dbz3_lim_iw_claves, true, "DBZ3/Dev",
                     "R23 LIM: admite hasta 8192 claves por pista en clips importados de IW");
 
-REXCVAR_DEFINE_BOOL(dbz3_iw_mezcla_entrada_vuelo_original, false, "DBZ3/IW",
-                    "IW vuelo: la primera pose del visor (0x320..0x330) entra sin mezcla, como el original (EU 0x341770) (pruebas)");
+// B2IW 26/11: ON de serie. EU 0x341770 FlyingMinigameCharacterHeightPosition (iw_sles55347.c:431985-432020) llama a
+// CharModel_SetAnimBlend(1.0, 0, ...) = peso 1 y tasa 0 (corte) para 0x32B/0x322/800 salvo desde 0x330 (0, 1/15);
+// NIWJ 7D6/7E0 en juego sin errores con el ajuste.
+REXCVAR_DEFINE_BOOL(dbz3_iw_mezcla_entrada_vuelo_original, true, "DBZ3/IW",
+                    "IW vuelo: la primera pose del visor (0x320..0x330) entra sin mezcla, como el original (EU 0x341770)");
 // RESCATE IW-F10 (12/11): la 0x7BC de Videl (930; Satan 926 igual) dura 200 cuadros como su clip 0x5AA y su cadera
 // se aparta (-1,58; -0,46; -1,92) u: el clip la sigue (PINE, dorado iw_0x7E1: jr (-0,18; 9,10; 0,10) -> (-1,76; 8,64;
 // -1,82)). Cerrarla dejaba a Videl 2,5 u mas cerca del ojo y la camara acababa en su pelo.
 REXCVAR_DEFINE_BOOL(dbz3_iw_7e1_raiz_original, true,  // 12/11 encendido de serie (HOJA_DECISIONES_0800 A)
     "DBZ3/IW",
                     "IW 0x7E1: la pose 0x7BC conserva el desplazamiento de su cadera como el original (clip 0x5AA) (pruebas)");
+
+namespace dbz3::iwmini {
+float CuadroCuerpoIntroD5(uint32_t x, uint32_t codigo);
+}
 
 namespace dbz3::anim {
 namespace {
@@ -138,6 +145,7 @@ constexpr Extra kExtras[] = {{0x11D, 204}, {0x51, 922},  {0x53, 922},  {0x118, 9
                              // 30/10: golpe de Namek: estados 0x27/0x28/0x29 (EU 0x29CC90, 0x29CA70, 0x29C840)
                              {0x43, 915, 0x843}, {0x44, 915, 0x844}, {0x45, 915, 0x845}, {0x46, 915, 0x846}, {0x47, 915, 0x847},
                               {0x29, 915, kSubir},   // salto del estado 0x13 (segundo salto)
+                              {0xC8, 915, 0x8C8}, {0xC9, 915, 0x8C9},  // 7D1: agarres 1C/1D (EU 29F1C0/29EDD0)
                               {0xCA, 915, 0x8CA},   // EU29E9A0: resbalon al pisar el platano, 60 cuadros
                              // 30/10: indice 1 (Kaio), su maquina propia; EU 0x2A4BC0..0x2A1760 con (+4) == 1
                              {0xFA, 915, kKaioReady}, {0xFB, 915, kKaioReposo}, {0xFC, 915, kKaioReposo2}, {0xFE, 915, kKaioAndar},
@@ -748,7 +756,7 @@ uint32_t CuadrosMezcla(uint32_t de, uint32_t a) {
 //    el port no reproduce ese autómata de estados (cambia codigos a mano) y por eso los deja fundidos: es lo que hacen
 //    las llamadas de pose directas (PoseTurn/PoseBank/StateFlyUpdate3), que son las que corresponden a un cambio de codigo.
 bool CorteMezcla(uint32_t de, uint32_t a) {
-  if (std::getenv("DBZ3_MEZCLA_FORZADA")) return false;   // prueba: fundir aunque IW corte
+  if ([] { static const bool v = std::getenv("DBZ3_MEZCLA_FORZADA") != nullptr; return v; }()) return false;   // prueba: fundir aunque IW corte
   if (de == 0x330) return false;                          // de 0x330 siempre hay rampa (1/15)
   if (de >= kQteBase || a >= kQteBase) return true;       // poses de los minijuegos: corte
   // PUL-IW-ANIM (dbz3_iw_mezcla_entrada_vuelo_original): de los 38 CharModel_SetAnimBlend del visor (EU 0x33EB30-0x341770)
@@ -896,7 +904,7 @@ bool HablarIW(uint8_t* base,uint32_t x,uint32_t cmn,int clip,bool japones,bool i
 }
 void DispararEvento(uint8_t* base,uint32_t x,uint32_t codigo,const Anim::Evento& ev) {
   static const bool log = std::getenv("DBZ3_IW_EVENTOS_LOG") != nullptr;
-  if (std::getenv("DBZ3_IW_EVENTOS_OFF")) return;
+  if ([] { static const bool v = std::getenv("DBZ3_IW_EVENTOS_OFF") != nullptr; return v; }()) return;
   const Anim* an = AnimDe(codigo);
   const uint32_t cmn = an ? an->cmn : 0;
   const bool japones = REX_LOAD_U8(dbz3::GA(0x824BA110) + 0x2C0C9) == 0;
@@ -1334,7 +1342,7 @@ void AvanzarEventos(PPCContext& ctx,uint8_t* base,uint32_t x,uint32_t codigo,flo
   }
   {
     std::lock_guard<std::mutex> lk(g_ap_mu);auto& actor=g_ap_actores[x];
-    if(std::getenv("DBZ3_IW_EVENTOS_OFF")){actor.externo.Reiniciar();actor.pendientes5.clear();}
+    if([] { static const bool v = std::getenv("DBZ3_IW_EVENTOS_OFF") != nullptr; return v; }()){actor.externo.Reiniciar();actor.pendientes5.clear();}
     else {
       if(vuelta)actor.externo.valor244=0;
       actor.externo.Actualizar(lote);
@@ -2340,7 +2348,7 @@ void Tick(PPCContext& ctx, uint8_t* base) {
       continue;
     }
     // de una animacion de IW (la que se ve) a otra: primero la transicion (no en el scatto, que va por cuadros)
-    if (ahora != codigo && ahora == (l.puesto & 0xFFF) && l.modo != kModoScatto && !std::getenv("DBZ3_SIN_MEZCLA")) {
+    if (ahora != codigo && ahora == (l.puesto & 0xFFF) && l.modo != kModoScatto && ![] { static const bool v = std::getenv("DBZ3_SIN_MEZCLA") != nullptr; return v; }()) {
       if (CorteMezcla(ahora, codigo)) {   // 06: IW cambia esta animacion sin rampa (ver CorteMezcla)
         Arrancar(ctx, base, l.x, codigo, false);
         armaB(codigo);
@@ -2510,7 +2518,8 @@ void AjustarReloj(PPCContext& ctx, uint8_t* base, uint32_t A, float antes) {
     float& reloj = l.reloj[cuerpo];
     // Avance real del motor (hacia delante): se adopta. Si no avanzo (congelado, codigo pisado o vuelta a 0), se
     // lleva con nuestro reloj: +1 por llamada (una por cuerpo y cuadro de juego).
-    const float intro = anim7db::ParaCuerpo(l.x, des);
+    const float d5 = iwmini::CuadroCuerpoIntroD5(l.x, des);
+    const float intro = d5 >= 0.f ? d5 : anim7db::ParaCuerpo(l.x, des);
     if (intro >= 0.f && l.modo == kModoPose) reloj = std::min(intro, float(total - 1));
     else if (l.modo == kModoPose && (l.sujetar || l.tope)) {
       // sub_820FA4B8 suma DESPUES de Tick: dur-1 -> dur -> 0 (0x820FA5C8).

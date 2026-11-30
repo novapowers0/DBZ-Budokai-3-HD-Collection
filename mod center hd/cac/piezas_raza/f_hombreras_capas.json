@@ -1,0 +1,50 @@
+{
+ "clave": "f_hombreras_capas",
+ "raza": "freezer",
+ "zona": "hombros",
+ "indice": 4,
+ "nombre_es": "Hombreras dobles",
+ "nombre_en": "Double pauldrons",
+ "nativa": {
+  "fid": 181,
+  "huesos": [
+   "LSPAT",
+   "RSPAT"
+  ],
+  "ancla": "CHEST",
+  "copias": [
+   {
+    "escala": [
+     1.05,
+     1.05,
+     1.05
+    ],
+    "pivote": [
+     0,
+     1.8,
+     0
+    ]
+   },
+   {
+    "escala": [
+     0.92,
+     0.85,
+     1.0
+    ],
+    "pivote": [
+     0,
+     1.8,
+     0
+    ],
+    "desplaza": [
+     0,
+     -0.5,
+     0
+    ]
+   }
+  ]
+ },
+ "quita": {},
+ "diseno": "propio: remodelado parametrico de una parte nativa",
+ "licencia": "Receta + deformacion propias; la malla y la textura salen del juego del jugador"
+}

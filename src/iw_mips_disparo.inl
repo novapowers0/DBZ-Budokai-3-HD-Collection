@@ -152,8 +152,9 @@ int PremioDisparo(unsigned clave, int dif, int rango) {
     REXLOG_INFO("dbz3 iwdisparo: premio ELF sin lectura: pedido {:X}/{}/{} leido {:X}/{}/{} premio {}", clave, dif, rango, p.clave, p.dif, p.rango, p.premio);
     return -1;
   }
+  const Estado* const st = Listo();
   REXLOG_INFO("dbz3 iwdisparo: {:X} rango/premio desde ELF ({}) rango={} premio={} dif={}", clave,
-              clave == 0x7D7 ? "0x3496B0" : "0x324C50", rango, p.premio, dif);
+              !st ? "sin region" : st->ee.HashTexto() == kHashUsa ? "USA" : "PAL", rango, p.premio, dif);
   return p.premio;
 }
 

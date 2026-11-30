@@ -1,0 +1,23 @@
+{
+ "clave": "n_turbante",
+ "raza": "namek",
+ "zona": "tocado",
+ "indice": 1,
+ "nombre_es": "Turbante de Piccolo",
+ "nombre_en": "Piccolo turban",
+ "nativa": {
+  "fid": 352,
+  "huesos": [
+   "TA"
+  ],
+  "ancla": "HEAD"
+ },
+ "quita": {
+  "huesos": [
+   "LHAIR",
+   "RHAIR",
+   "TA"
+  ]
+ },
+ "licencia": "Receta: la malla y la textura salen del juego del jugador"
+}

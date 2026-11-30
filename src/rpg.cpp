@@ -2236,6 +2236,10 @@ float DibujarCuadro(ImDrawList* dl, const S::Area& a, float t, uint16_t p, const
   const Caja cajas[] = {{r.jugador, cl, y1, sf1 == r.jugador}, {r.bots[0], cl, y2, sf1 == r.bots[0]},
                         {r.bots[1], cr, y1, r.finalista == r.bots[1]}, {r.bots[2], cr, y2, r.finalista == r.bots[2]}};
   const ImU32 oro = IM_COL32(255, 210, 90, 255), gris = IM_COL32(200, 200, 200, 160);
+  // F4 (MODOS-07 resto): los cuatro nombres al mismo tamano (el mas ajustado manda); antes "Great Saiyaman" se encogia solo.
+  float tam_nombre = D::kSmall * a.s;
+  if (M::ModoPulido())
+    for (const Caja& c : cajas) tam_nombre = std::min(tam_nombre, S::MenuTextFitSize(D::kSmall * a.s, M::Nombre(c.id).c_str(), (hw * 2 - 110) * a.s));
   for (const Caja& c : cajas) {
     const bool izq = c.x < D::kCx;
     const ImVec2 p0 = a.At(c.x - hw, c.y - 40), p1 = a.At(c.x + hw, c.y + 40);
@@ -2243,7 +2247,7 @@ float DibujarCuadro(ImDrawList* dl, const S::Area& a, float t, uint16_t p, const
     // la cara dentro de la linea del marco (alto 46 de los 80 del marco)
     const float cx = hw - D::kLine - 34;   // (-28 rozaba la linea: 20261016-032857_hub_test_r6_pantallas\b_torneo)
     Cara(dl, a, c.id, izq ? c.x - cx : c.x + cx, c.y, 46);
-    S::MenuText(dl, a.At(c.x + (izq ? 30 : -30), c.y), D::kSmall * a.s, M::Nombre(c.id).c_str(), c.gana, false,
+    S::MenuText(dl, a.At(c.x + (izq ? 30 : -30), c.y), tam_nombre, M::Nombre(c.id).c_str(), c.gana, false,
                 (hw * 2 - 110) * a.s);
     const float xe = izq ? c.x + hw : c.x - hw, xm = izq ? xl : xr;
     dl->AddLine(a.At(xe, c.y), a.At(xm, c.y), c.gana ? oro : gris, 4 * a.s);

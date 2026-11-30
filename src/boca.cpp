@@ -20,8 +20,11 @@
 #include <mutex>
 
 REXCVAR_DEFINE_BOOL(dbz3_boca, false, "DBZ3/Mods",
-                    "Boca con la voz (R23): IW y demas modos arrancan la boca nativa de B3 con la pista #AMK del "
-                    "original; las poses son las LIPS del personaje (pruebas)");
+                    "Boca con la voz (pruebas): reloj y poses de IW en la intro PAL 7D5; boca nativa en los demas modos");
+
+namespace dbz3::iwmini {
+bool BocaIntroD5(uint32_t x, boca::CampoIW& b);
+}
 
 namespace dbz3::boca {
 namespace {
@@ -80,6 +83,8 @@ bool Activo() {
 
 bool Hablar(uint8_t* base, uint32_t x, const std::vector<uint8_t>& amk, int clip, bool ignorar_pausa, bool intro7db) {
   if ((!Activo() && !(intro7db && anim7db::escena.load())) || clip < 0 || clip > 0xFFFF || !Valido(x)) return false;
+  CampoIW campo;
+  if (!intro7db && iwmini::BocaIntroD5(x, campo)) return (campo.id & 0xFFFFu) == uint32_t(clip);
   const uint32_t a = x + kAnimObj;
   if (REX_LOAD_U8(a + kCongelado)) return false;   // como sub_820FA750: congelado no arranca
   const uint32_t hablante = REX_LOAD_U32(a + kHablante), cuerpo = REX_LOAD_U32(a + kCuerpo);
@@ -98,16 +103,58 @@ bool Hablar(uint8_t* base, uint32_t x, const std::vector<uint8_t>& amk, int clip
 
 int VisemaActual(uint8_t* base, uint32_t x, int* variante) {
   if (!Valido(x)) return -1;
+  CampoIW campo;
+  if (iwmini::BocaIntroD5(x, campo)) {
+    if (variante) *variante = campo.variante;
+    return campo.visema;
+  }
   const uint32_t a = x + kAnimObj, hablante = REX_LOAD_U32(a + kHablante);
   if (!Valido(hablante) || int32_t(REX_LOAD_U32(a + kId)) < 0) return -1;
   if (variante) *variante = int8_t(REX_LOAD_U8(hablante + 0x20 + 0x4D));
   return int8_t(REX_LOAD_U8(hablante + 0x20 + 0x4F));
 }
 
+bool Hablar(uint8_t* base, uint32_t a, const CampoIW& campo) {
+  const uint32_t cuerpo = REX_LOAD_U32(a + kCuerpo);
+  if (!Valido(cuerpo)) return false;
+  const uint32_t modelo = REX_LOAD_U32(cuerpo + 0x4C);
+  if (!Valido(modelo)) return false;
+  const uint32_t huesos = REX_LOAD_U32(modelo + 0x45C);
+  if (!Valido(huesos)) return false;
+  unsigned n = 0;
+  for (unsigned i = 0; i < campo.locales.size(); ++i) {
+    if (!(campo.mascara & (1u << i))) continue;
+    const int j = int16_t(REX_LOAD_U16(cuerpo + 0x30 + 2*i));
+    if (j < 0 || j >= 256) continue;
+    // Las dos tablas de roles se resuelven por nombre en cada motor.
+    // Copiar solo la transformacion local (matriz, quaternion, T y S), no flags.
+    for (unsigned k = 0; k < campo.locales[i].size(); ++k)
+      REX_STORE_U32(huesos + 0x80*j + 4*k, campo.locales[i][k]);
+    ++n;
+  }
+  if (n && std::getenv("DBZ3_TEST_IW_BOCA_PLANO")) {
+    static uint32_t id = 0;
+    static int pose = -1;
+    if (id != campo.id || pose != campo.pose) {
+      id = campo.id;
+      pose = campo.pose;
+      REXLOG_INFO("dbz3 pend19: boca IW aplicada {:X} reloj {:.3f} visema {} variante {} pose {} cuadro {:.1f} huesos {}",
+                  id, campo.reloj, campo.visema, campo.variante, pose, campo.cuadro, n);
+    }
+  }
+  return n != 0;
+}
+
 }  // namespace dbz3::boca
 
 namespace dbz3::boca {
 namespace {
+struct AplicacionIW {
+  uint32_t a = 0, cuerpo = 0;
+  CampoIW campo;
+};
+thread_local const AplicacionIW* g_aplicacion_iw = nullptr;
+
 // PM-33: observa los actores nativos, tambien fuera del gestor de dos luchadores.
 // El original conserva el clip, banco 0, azar, reloj y copia de huesos.
 bool RegistroNativo() {
@@ -161,8 +208,20 @@ DBZ3_HOOK(sub_820FA750, dbz3eu_sub_820FA850) {
 // Animacion del cuerpo: tras evaluar la clave y copiar hablante -> cuerpo.
 DBZ3_HOOK(sub_820FAF40, dbz3eu_sub_820FB040) {
   using namespace dbz3::boca;
-  if (!RegistroNativo()) return orig(ctx, base);
   const uint32_t a = ctx.r3.u32;
+  if (Activo() && Valido(a)) {
+    AplicacionIW iw;
+    if (dbz3::iwmini::BocaIntroD5(a - kAnimObj, iw.campo)) {
+      iw.a = a;
+      iw.cuerpo = REX_LOAD_U32(a + kCuerpo);
+      const auto* anterior = g_aplicacion_iw;
+      g_aplicacion_iw = &iw;
+      orig(ctx, base);
+      g_aplicacion_iw = anterior;
+      return;
+    }
+  }
+  if (!RegistroNativo()) return orig(ctx, base);
   orig(ctx, base);
   if (!Valido(a)) return;   // repaso dsREV: r3 = 0 leia direcciones bajas
   auto* v = BuscarVoz(a);
@@ -186,4 +245,13 @@ DBZ3_HOOK(sub_820FAF40, dbz3eu_sub_820FB040) {
   v->pose = pose;
   REXLOG_INFO("dbz3 boca04: pose serie={} actor={:08X} clip={} cuadro={:.3f} visema={} variante={} pose={}",
               v->serie, a, v->id & 0xFFFFu, cuadro, visema, variante, pose);
+}
+
+// Sustituir la copia hablante -> cuerpo SOLO en esta evaluacion de NB007,
+// antes de que sub_8208D380 recomponga el esqueleto para el skinning.
+DBZ3_HOOK(sub_82136FD0, dbz3eu_sub_821370D8) {
+  using namespace dbz3::boca;
+  if (const auto* iw = g_aplicacion_iw; iw && ctx.r4.u32 == iw->cuerpo && ctx.r5.u32 == 0 &&
+      Hablar(base, iw->a, iw->campo)) return;
+  orig(ctx, base);
 }

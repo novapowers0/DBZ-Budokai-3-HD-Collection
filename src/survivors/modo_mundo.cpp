@@ -27,8 +27,9 @@ REXCVAR_DEFINE_BOOL(dbz3_survivors_ia, true, "DBZ3/Mods",
     .lifecycle(rex::cvar::Lifecycle::kHotReload);
 REXCVAR_DEFINE_BOOL(dbz3_survivors_jefes_dos_fases, true, "DBZ3/Mods",
                     "Survivors: dos fases, con las formas inicial y final de cada jefe");
-REXCVAR_DEFINE_BOOL(dbz3_survivors_fx_jefe_nativo, false, "DBZ3/Mods",
-                    "Survivors: cuerpo y punta de los rayos de jefe por el motor B3 US");
+REXCVAR_DEFINE_BOOL(dbz3_survivors_fx_jefe_nativo, true, "DBZ3/Mods",
+                    "Survivors: cuerpo y punta de los rayos de jefe por el motor B3 US")
+    .lifecycle(rex::cvar::Lifecycle::kHotReload);
 REXCVAR_DEFINE_BOOL(dbz3_survivors_jefes_v2, true, "DBZ3/Mods",
                     "Dragon Budokai Survivors: jefes con su kit de B3 y 2 fases, minijefes en los minutos 5 y 10, jefe a las 12:00 y eventos con aviso")
     .lifecycle(rex::cvar::Lifecycle::kHotReload);
@@ -604,6 +605,8 @@ void Modo::Mundo(ImDrawList* dl, float W, float H) {
     if (!(hay_forma && Pintar3D(pj_, cam, mf, mf.fid, p.x, p.y, kAlto * g_escj, gj))) Pintar3D(pj_, cam, mp, dp.fid, p.x, p.y, kAlto * g_escj, gj);   // sin el modelo de la forma, el de siempre
   }
   const Jefe& b = j.jefe;
+  Modelo modelo_fx_jefe{};
+  float alto_fx_jefe=0.0f;
   if (b.estado != EstadoJefe::Ausente) {
     const DefJefe& dj = j.DJ();
     const ImVec2 pb = v.P(b.x, b.y);
@@ -624,13 +627,15 @@ void Modo::Mundo(ImDrawList* dl, float W, float H) {
         pasarela::nave::EstadoFiguraB3(m.b3, m.forma, m.fid);
       }
     const Modelo mj = ModeloJefe(dj, fase_dib, v2, j.config.jefes_dos_fases);
-    Pintar3D(jefe_, cam, mj, mj.fid, b.x, b.y, kAlto * esj, std::atan2(b.dx, -b.dy));
+    modelo_fx_jefe=mj; alto_fx_jefe=kAlto*esj;
+    Pintar3D(jefe_, cam, mj, mj.fid, b.x, b.y, alto_fx_jefe, std::atan2(b.dx, -b.dy));
   }
   // Efectos propios detras del luchador para que siga visible; los hostiles conservan su orden.
   tf = Reloj::now();
   pase_rayo_ = 1;
   std::vector<fxreal::Pedido> fx_pedidos;
   std::vector<uint64_t> fx_dibujados;
+  std::vector<fxreal::Cuadro> fx_leidos;
   if(fxreal::Activo()) {
     const int b3j=B3Jugador();
     const int bsp_j=b3j>=0 && b3j<64 ? fxreal::kBspB3[b3j] : -1;
@@ -650,11 +655,12 @@ void Modo::Mundo(ImDrawList* dl, float W, float H) {
       return c.ok;
     };
     atlas(504);
-    const auto anclar_rayo=[&](fxreal::Pedido& p,const Efecto2D& e,int id,int bsp,int codigo) {
+    float escala_fx_jefe=-1.0f;
+    const auto anclar_rayo=[&](fxreal::Pedido& p,const Efecto2D& e,int id,int bsp,int codigo,float escala_fija=0.f) {
       const float dx=e.x2-e.x, dy=e.y2-e.y, l=std::hypot(dx,dy);
       p.b3=id; p.bsp=bsp; p.cst_codigo=codigo; p.repetir=true;
       p.x=e.x2; p.y=e.y2; p.giro=std::atan2(dx,-dy);
-      p.escala=std::clamp(e.ancho*.1f,.015f,.1f);
+      p.escala=escala_fija>0.f ? escala_fija : std::clamp(e.ancho*.1f,.015f,.1f);
       p.largo_rayo=(l-std::min(kManos,l*.5f))/p.escala;
     };
     const auto poner=[&](fxreal::Pedido p) {
@@ -679,16 +685,23 @@ void Modo::Mundo(ImDrawList* dl, float W, float H) {
           const char* val=std::getenv("DBZ3_TEST_SURVIVORS_FX_JEFE");
           return val && std::strcmp(val,"1")==0;
         }();
+        // FXJ-08: en furia (furia_vel>1) jefe.t deja EstadoJefe::Kit ~30 % antes de que expire e.vida;
+        // conservar el rayo nativo mientras el efecto siga vivo y el jefe no haya muerto/transformado.
         if(!(prueba_jefe || REXCVAR_GET(dbz3_survivors_fx_jefe_nativo)) || !combate_ || !j.config.jefes_v2 || e.def!=255 ||
-           e.forma!=Forma::Rayo || b.estado!=EstadoJefe::Kit || fondo_b3_[1]!=B3Jefe())continue;
-        const int carta=CartaJefe(b.ataque);
+           e.forma!=Forma::Rayo || !(e.vida>0) || b.estado==EstadoJefe::Ausente || b.estado==EstadoJefe::Muerto ||
+           b.estado==EstadoJefe::Transforma || fondo_b3_[1]!=B3Jefe())continue;
+        const int carta=e.skc_jefe;
         const int portador=carta==117 ? 33 : carta==100 ? 27 : carta==134 ? 38 : -1;
         if(portador<0 || portador!=fondo_b3_[1])continue;
         const int id=fondo_b3_[1], bsp=fxreal::kBspB3[id];
         if(!atlas(bsp))continue;
-        // Bit 60: lado 1. La franja de peligro sigue siendo del modo.
+        if(escala_fx_jefe<0)
+          escala_fx_jefe=pasarela::nave::EscalaUnidadesFiguraB3(modelo_fx_jefe.b3,modelo_fx_jefe.forma,modelo_fx_jefe.fid,alto_fx_jefe);
+        if(!(escala_fx_jefe>0) || !std::isfinite(escala_fx_jefe))continue;
         fxreal::Pedido p{e.id_visual|(1ull<<60),e.x2,e.y2};
-        anclar_rayo(p,e,id,bsp,0);
+        anclar_rayo(p,e,id,bsp,0,escala_fx_jefe);
+        p.cuadros_rayo_jefe=std::max(1.f,std::round(e.vida / Sim::kDt));
+        p.delante=!RayoDetras(e);
         poner(p);
         continue;
       }
@@ -732,64 +745,76 @@ void Modo::Mundo(ImDrawList* dl, float W, float H) {
       poner(p);
     }
     fxreal::Publicar(j.pasos,fx_pedidos);
-    for(const auto& q:fxreal::Leer()) {
-      const auto it=std::find_if(fx_pedidos.begin(),fx_pedidos.end(),[&](const auto& p){return p.id==q.id;});
-      if(it==fx_pedidos.end() || it->bsp!=q.bsp)continue;
-      const int ordinal=fxreal::OrdinalAtlas(q.bsp,q.textura);
-      if(q.textura>=0 && ordinal<0)continue;
-      const auto nombre="fxreal/"+std::to_string(q.bsp)+"/"+std::to_string(ordinal);
-      const auto tex=dbz3::ingame::style::Img(nombre.c_str());
-      if(q.textura>=0 && !tex)continue;
-      ImVec2 pos[4];
-      const float cg=std::cos(it->giro),sg=std::sin(it->giro);
-      const auto proyectar=[&](fxreal::Vertice a) {
-        ImVec2 r=v.P(it->x+(cg*a.x+sg*a.z)*it->escala,it->y-(-sg*a.x+cg*a.z)*it->escala);
-        r.y-=v.S*(it->alto+v.cp*a.y*it->escala);
-        return r;
-      };
-      const ImVec2 centro=proyectar(q.centro);
-      for(int k=0;k<4;++k) {
-        // Unidades de combate -> mundo Survivors. La camara y el ancla son
-        // las del modo; giro, tamano, color y cuadro vienen del invitado.
-        if(q.frontal)pos[k]={centro.x+v.S*q.v[k].x*it->escala,centro.y-v.S*q.v[k].y*it->escala};
-        else pos[k]=proyectar(q.v[k]);
-      }
-      const float area=std::abs((pos[1].x-pos[0].x)*(pos[3].y-pos[0].y)-(pos[1].y-pos[0].y)*(pos[3].x-pos[0].x));
-      if(!std::isfinite(area) || area<.01f)continue; // una estela sin direccion no sustituye al respaldo
-      float u0=q.uv[0],v0=q.uv[1],u1=q.uv[2],v1=q.uv[3];
-      if(tex && std::max(std::abs(u0),std::abs(u1))>1.01f)u0/=tex.w,u1/=tex.w;
-      if(tex && std::max(std::abs(v0),std::abs(v1))>1.01f)v0/=tex.h,v1/=tex.h;
-      const auto ch=[](float f){return int(std::clamp(f,0.f,1.f)*255.f);};
-      if(q.aditiva)Aditiva(dl,true);
-      if(tex)dl->AddImageQuad(tex.tex,pos[0],pos[1],pos[2],pos[3],ImVec2(u0,v0),ImVec2(u1,v0),ImVec2(u1,v1),ImVec2(u0,v1),IM_COL32_WHITE);
-      else {
-        const ImVec2 uv=ImGui::GetFontTexUvWhitePixel();
-        dl->PrimReserve(6,4); dl->PrimQuadUV(pos[0],pos[1],pos[2],pos[3],uv,uv,uv,uv,IM_COL32_WHITE);
-      }
-      for(int k=0;k<4;++k) {
-        const auto* c=q.rgba[k];
-        dl->VtxBuffer[dl->VtxBuffer.Size-4+k].col=IM_COL32(ch(c[0]),ch(c[1]),ch(c[2]),ch(c[3]));
-      }
-      if(q.aditiva)Aditiva(dl,false);
-      fx_dibujados.push_back(q.cuerpo_rayo ? q.id|(1ull<<61) : q.id);
-      if(q.cuerpo_rayo) {
-        static std::vector<int> dichos;
-        const int llave=q.bsp*2+int((q.id&(1ull<<60))!=0);
-        if(std::find(dichos.begin(),dichos.end(),llave)==dichos.end()) {
-          dichos.push_back(llave);
-          REXLOG_INFO("dbz3 survivors: FX cuerpo dibujado CST={} bsp={} textura={} lado={}",it->cst_codigo,q.bsp,q.textura,llave%2);
-        }
-        continue;
-      }
-      // Evidencia de dibujo, distinta de crear un ACE: exige atlas y geometria.
-      static std::vector<uint64_t> fuentes_dichas;
-      const uint64_t fuente=(q.id&(1ull<<60)) | (uint64_t(q.bsp)<<32) | uint32_t(q.banco*512+q.ace);
-      if(std::find(fuentes_dichas.begin(),fuentes_dichas.end(),fuente)==fuentes_dichas.end()) {
-        fuentes_dichas.push_back(fuente);
-        REXLOG_INFO("dbz3 survivors: FX dibujado banco={} indice={} bsp={} textura={} lado={}",q.banco,q.ace,q.bsp,q.textura,(fuente>>60)&1);
-      }
-    }
+    fx_leidos=fxreal::Leer();
   }
+  const auto pintar_cuadro_fx=[&](const fxreal::Cuadro& q,bool delante) {
+    const auto it=std::find_if(fx_pedidos.begin(),fx_pedidos.end(),[&](const auto& p){return p.id==q.id;});
+    if(it==fx_pedidos.end() || it->bsp!=q.bsp || (it->delante && !q.origen_rayo)!=delante)return;
+    const int ordinal=fxreal::OrdinalAtlas(q.bsp,q.textura);
+    if(q.textura>=0 && ordinal<0)return;
+    const auto nombre="fxreal/"+std::to_string(q.bsp)+"/"+std::to_string(ordinal);
+    const auto tex=dbz3::ingame::style::Img(nombre.c_str());
+    if(q.textura>=0 && !tex)return;
+    ImVec2 pos[4];
+    const float cg=std::cos(it->giro),sg=std::sin(it->giro);
+    const auto proyectar=[&](fxreal::Vertice a) {
+      ImVec2 r=v.P(it->x+(cg*a.x+sg*a.z)*it->escala,it->y-(-sg*a.x+cg*a.z)*it->escala);
+      r.y-=v.S*(it->alto+v.cp*a.y*it->escala);
+      return r;
+    };
+    const ImVec2 centro=proyectar(q.centro);
+    for(int k=0;k<4;++k) {
+      // Unidades de combate -> mundo Survivors. La camara y el ancla son
+      // las del modo; giro, tamano, color y cuadro vienen del invitado.
+      if(q.frontal)pos[k]={centro.x+v.S*q.v[k].x*it->escala,centro.y-v.S*q.v[k].y*it->escala};
+      else pos[k]=proyectar(q.v[k]);
+    }
+    const float area=std::abs((pos[1].x-pos[0].x)*(pos[3].y-pos[0].y)-(pos[1].y-pos[0].y)*(pos[3].x-pos[0].x));
+    const bool jefe=(q.id&(1ull<<60))!=0;
+    if(!std::isfinite(area) || (area<.01f && !(jefe && (q.cuerpo_rayo || q.origen_rayo) && area>0)))return;
+    float u0=q.uv[0],v0=q.uv[1],u1=q.uv[2],v1=q.uv[3];
+    if(tex && std::max(std::abs(u0),std::abs(u1))>1.01f)u0/=tex.w,u1/=tex.w;
+    if(tex && std::max(std::abs(v0),std::abs(v1))>1.01f)v0/=tex.h,v1/=tex.h;
+    const auto ch=[](float f){return int(std::clamp(f,0.f,1.f)*255.f);};
+    if(q.aditiva)Aditiva(dl,true);
+    if(tex)dl->AddImageQuad(tex.tex,pos[0],pos[1],pos[2],pos[3],ImVec2(u0,v0),ImVec2(u1,v0),ImVec2(u1,v1),ImVec2(u0,v1),IM_COL32_WHITE);
+    else {
+      const ImVec2 uv=ImGui::GetFontTexUvWhitePixel();
+      dl->PrimReserve(6,4); dl->PrimQuadUV(pos[0],pos[1],pos[2],pos[3],uv,uv,uv,uv,IM_COL32_WHITE);
+    }
+    for(int k=0;k<4;++k) {
+      const auto* c=q.rgba[k];
+      dl->VtxBuffer[dl->VtxBuffer.Size-4+k].col=IM_COL32(ch(c[0]),ch(c[1]),ch(c[2]),ch(c[3]));
+    }
+    if(q.aditiva)Aditiva(dl,false);
+    if(q.origen_rayo) {
+      fx_dibujados.push_back(q.id|(1ull<<59));
+      static std::vector<int> dichos;
+      if(std::find(dichos.begin(),dichos.end(),q.bsp)==dichos.end()) {
+        dichos.push_back(q.bsp);
+        REXLOG_INFO("dbz3 survivors: NSUR3 origen dibujado bsp={} textura={} lado=1",q.bsp,q.textura);
+      }
+      return;
+    }
+    fx_dibujados.push_back(q.cuerpo_rayo ? q.id|(1ull<<61) : q.id);
+    if(q.cuerpo_rayo) {
+      static std::vector<int> dichos;
+      const int llave=q.bsp*2+int((q.id&(1ull<<60))!=0);
+      if(std::find(dichos.begin(),dichos.end(),llave)==dichos.end()) {
+        dichos.push_back(llave);
+        REXLOG_INFO("dbz3 survivors: FX cuerpo dibujado CST={} bsp={} textura={} lado={}",it->cst_codigo,q.bsp,q.textura,llave%2);
+      }
+      return;
+    }
+    // Evidencia de dibujo, distinta de crear un ACE: exige atlas y geometria.
+    static std::vector<uint64_t> fuentes_dichas;
+    const uint64_t fuente=(q.id&(1ull<<60)) | (uint64_t(q.bsp)<<32) | uint32_t(q.banco*512+q.ace);
+    if(std::find(fuentes_dichas.begin(),fuentes_dichas.end(),fuente)==fuentes_dichas.end()) {
+      fuentes_dichas.push_back(fuente);
+      REXLOG_INFO("dbz3 survivors: FX dibujado banco={} indice={} bsp={} textura={} lado={}",q.banco,q.ace,q.bsp,q.textura,(fuente>>60)&1);
+    }
+  };
+  for(const auto& q:fx_leidos)pintar_cuadro_fx(q,false);
   g_fx_reales=fx_dibujados;
   for (int i = 0; i < j.nEfectos; ++i)
     if ((!j.efectos[i].hostil || j.efectos[i].forma == Forma::Rayo) &&
@@ -811,6 +836,8 @@ void Modo::Mundo(ImDrawList* dl, float W, float H) {
 
   // efectos en el aire (bolas, discos, rayos, explosiones) y chispas de los golpes
   tf = Reloj::now();
+  for(const auto& q:fx_leidos)pintar_cuadro_fx(q,true);
+  g_fx_reales=fx_dibujados;
   for (int i = 0; i < j.nEfectos; ++i)
     if (j.efectos[i].hostil) EfectoAire(dl, v, j.efectos[i]);
   if (!fx_.impacto && !T3(kHoja0 + kImpacto)) Chispas(dl, v);   // sin estallido del juego ni hoja: las chispas sueltas
@@ -1151,7 +1178,10 @@ bool Modo::AireNativo(ImDrawList* dl, const Vista& v, const Efecto2D& e) {
       const auto id_cuerpo=id_punta|(1ull<<61);
       const bool cuerpo_real=fxreal::Activo() &&
           std::find(g_fx_reales.begin(),g_fx_reales.end(),id_cuerpo)!=g_fx_reales.end();
-      const bool origen = pase_rayo_ == 1, pase_segmento = origen == (!e.hostil || RayoDetras(e));
+      const bool pase_origen = pase_rayo_ == 1, pase_segmento = pase_origen == (!e.hostil || RayoDetras(e));
+      const auto id_origen=id_punta|(1ull<<59);
+      const bool origen = pase_origen && !(e.hostil && fxreal::Activo() &&
+          std::find(g_fx_reales.begin(),g_fx_reales.end(),id_origen)!=g_fx_reales.end());
       const bool cuerpo = pase_segmento && !cuerpo_real;
       const float hw = std::max(3.0f, e.ancho * v.S * 0.5f);
       const bool fxb3 = FxB3();
@@ -1224,7 +1254,12 @@ bool Modo::AireNativo(ImDrawList* dl, const Vista& v, const Efecto2D& e) {
         Spr(dl, fx_.halo, p, hw * 4.5f * bola_o, hw * 4.5f * bola_o, Rgb(e.color, 0.8f * ak));
         Spr(dl, fx_.nucleo, p, hw * 2.0f * bola_o, hw * 2.0f * bola_o, IM_COL32(255, 255, 255, int(255 * a)));
       }
-      if (!cuerpo) return true;
+      if (!cuerpo) {
+        // Si se admitio el CST pero no el ACE, conservar una punta de respaldo.
+        if (e.hostil && cuerpo_real && punta)
+          Spr(dl, fx_.halo, q, hw * 2.2f, hw * 2.2f, Rgb(e.color, 0.60f * ak));
+        return true;
+      }
       if (fxb3) Aditiva(dl, true);   // A04: resplandor aditivo con tope
       const float hz = e.hostil ? 0.5f : 1.0f;   // A07: el resplandor de los rayos del jefe no cubre media pantalla
       Banda(dl, fx_.halo, p, q, hw * 4.0f * hz, Rgb(e.color, 0.25f * ak));
@@ -1498,13 +1533,22 @@ void Modo::EfectoAire(ImDrawList* dl, const Vista& v, const Efecto2D& e) {
       ImVec2 q = v.P(e.x2, e.y2);
       q.y -= alto;
       const float hw = std::max(2.0f, e.ancho * v.S * 0.5f);
+      const uint64_t id_jefe = e.id_visual | (1ull << 60);
+      const bool cuerpo_real_jefe = e.hostil && fxreal::Activo() &&
+          std::find(g_fx_reales.begin(), g_fx_reales.end(), id_jefe | (1ull << 61)) != g_fx_reales.end();
+      const bool punta_real_jefe = e.hostil && fxreal::Activo() &&
+          std::find(g_fx_reales.begin(), g_fx_reales.end(), id_jefe) != g_fx_reales.end();
       if ((pase_rayo_ == 1) == (!e.hostil || RayoDetras(e))) {
-        Franja(dl, p, q, hw * 1.6f, Rgb(e.color, 0.22f * a));
-        Franja(dl, p, q, hw, Rgb(e.color, 0.85f * a));
-        Franja(dl, p, q, hw * 0.38f, IM_COL32(255, 255, 255, int(240 * a)));
-        dl->AddCircleFilled(q, hw, Rgb(e.color, 0.6f * a), 16);
+        if (!cuerpo_real_jefe) {
+          Franja(dl, p, q, hw * 1.6f, Rgb(e.color, 0.22f * a));
+          Franja(dl, p, q, hw, Rgb(e.color, 0.85f * a));
+          Franja(dl, p, q, hw * 0.38f, IM_COL32(255, 255, 255, int(240 * a)));
+        }
+        if (!punta_real_jefe) dl->AddCircleFilled(q, hw, Rgb(e.color, 0.6f * a), 16);
       }
-      if (pase_rayo_ == 1) {
+      const bool origen_real_jefe=e.hostil && fxreal::Activo() &&
+          std::find(g_fx_reales.begin(),g_fx_reales.end(),id_jefe|(1ull<<59))!=g_fx_reales.end();
+      if (pase_rayo_ == 1 && !origen_real_jefe) {
         dl->AddCircleFilled(p, hw * 1.5f, Rgb(e.color, 0.8f * a), 16);
         dl->AddCircleFilled(p, hw * 0.8f, IM_COL32(255, 255, 255, int(240 * a)), 16);
       }

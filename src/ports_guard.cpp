@@ -237,6 +237,7 @@ DBZ3_HOOK_EU(sub_821388D0) {
 // al acabar el vuelo de la presentacion (lr 0x820825A8) o en la pose de victoria (Pan de IW, 21 clips, pide el 23:
 // frames 0x40D4A316 y claves en 0x1, lr 0x82082470; D:\DBZ3HD\_pruebas\20261016-024812_modos_test_iw_mapa).
 // Se usa el ultimo clip que hay; sin clips no se mueve la camara. El montaje actual ya rellena los clips del donante.
+uint32_t CamaraConClip(uint8_t* base, uint32_t clip);   // tecnicas_ext.inl
 DBZ3_HOOK_EU(sub_82082468) {
   // S5-I1 (pruebas): DBZ3_TEST_CAM_CLIP=1 pide un clip que el fichero no tiene (como el 30 de Baby en #36)
   static const bool test_clip = std::getenv("DBZ3_TEST_CAM_CLIP") != nullptr;
@@ -246,6 +247,12 @@ DBZ3_HOOK_EU(sub_82082468) {
     const uint32_t n = REX_LOAD_U32(acc + 16);
     if (ctx.r5.u32 >= n) {
       static std::atomic<int> avisos{0};
+      if (const uint32_t otra = CamaraConClip(base, ctx.r5.u32)) {   // C1572 (#75): el clip esta en la camara de otra forma del luchador
+        if (avisos.fetch_add(1) < 3)
+          REXLOG_INFO("dbz3 ports: clip de camara {} y la camara ({:08X}) tiene {}: se usa la de otra forma ({:08X})", ctx.r5.u32, acc, n, otra);
+        ctx.r4.u64 = otra;
+        return orig(ctx, base);
+      }
       if (avisos.fetch_add(1) < 8)
         REXLOG_WARN("dbz3 ports: clip de camara {} y la camara ({:08X}) tiene {}: {}", ctx.r5.u32, acc, n,
                     n ? "se usa el ultimo" : "no se mueve");

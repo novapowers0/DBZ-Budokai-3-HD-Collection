@@ -22,6 +22,8 @@
 #include "ingame/game_style.h"
 #include "net/netplay.h"
 
+REXCVAR_DECLARE(bool, dbz3_modo_competitivo);   // combate.cpp; lectura directa en cada dibujo de la barra de ki
+
 namespace dbz3::comp::hud {
 namespace {
 struct Lado {
@@ -34,7 +36,7 @@ int64_t Ahora() {
   return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
 }
 bool Activado() {
-  return !dbz3::g_guest_eu && REXCVAR_QUERY(bool, dbz3_modo_competitivo);
+  return !dbz3::g_guest_eu && REXCVAR_GET(dbz3_modo_competitivo);
 }
 float F(uint8_t* base, uint32_t a) {
   const uint32_t u = REX_LOAD_U32(a);

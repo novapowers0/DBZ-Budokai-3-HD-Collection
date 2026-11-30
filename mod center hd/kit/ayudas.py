@@ -140,6 +140,8 @@ _TIPS = [
     (("Montar ISO", "Build ISO"), "Crea la ISO con los mods encendidos.", "Creates the ISO with the enabled mods."),
     (("Cerrar", "Close"), "Cierra esta ventana. Si no has aplicado nada, no cambia nada.", "Closes this window. If you applied nothing, nothing changes."),
     (("Siguiente", "Next"), "Comprueba este paso y pasa al siguiente. Aún no se cambia nada.", "Checks this step and moves on. Nothing changes yet."),
+    (("Crear con mis modelos", "Create from my models"), "Monta un personaje nuevo con tus propios modelos.", "Builds a new character from your own models."),
+    (("Importar personaje", "Import a character"), "Trae un personaje de otro juego que tengas en tu copia.", "Brings in a character from another game you own."),
     (("Atrás", "Back"), "Vuelve al paso anterior sin perder lo escrito.", "Back to the previous step, keeping what you typed."),
     (("De mi propio modelo (.amb o .bin)", "From my own model (.amb or .bin)"), "El traje sale de un archivo de modelo tuyo.", "The costume comes from your own model file."),
     (("De un personaje que ya importé", "From a character I already imported"), "El traje sale de un personaje que ya está en tus mods.", "The costume comes from a character already in your mods."),

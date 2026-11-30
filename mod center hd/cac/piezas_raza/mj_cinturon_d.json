@@ -1,0 +1,42 @@
+{
+ "clave": "mj_cinturon_d",
+ "raza": "majin",
+ "zona": "cintura",
+ "indice": 2,
+ "nombre_es": "Cinturón Majin",
+ "nombre_en": "Majin belt",
+ "cuerpos": [
+  35,
+  36
+ ],
+ "nativa": {
+  "fid": 128,
+  "draws": [
+   8,
+   9
+  ],
+  "ancla": "STMC",
+  "copias": [
+   {
+    "escala": [
+     0.42,
+     0.75,
+     0.42
+    ],
+    "pivote": [
+     0,
+     0,
+     0
+    ],
+    "desplaza": [
+     0,
+     -1.2,
+     0
+    ]
+   }
+  ]
+ },
+ "quita": {},
+ "diseno": "propio: remodelado parametrico de una parte nativa",
+ "licencia": "Receta + deformacion propias; la malla y la textura salen del juego del jugador"
+}

@@ -11,6 +11,7 @@ std::vector<ps2::Tex> g_shen_tx;
 ps2::Tex g_shen_nubes;   // nubes del cielo de la escena del deseo (CMN 328 hijo 1, textura 0)
 ps2::Modelo g_shen_sitio;   // la escena del deseo (CMN 328 hijo 0 + #AMT hijo 1), en las coordenadas de Shenron
 std::vector<ps2::Tex> g_shen_sitio_tx;
+ps2::Anim g_shen_sitio_anim[5];   // NB2G/F1572 #22: #AMM CMN 328 hijo 2 (5 clips: 420/360/290/240/2, hilo H5 de #SPX 329)
 ps2::Modelo g_shen_bolas;   // CMN 328 hijos 7 (#AMO de 57 huesos), 8 (#AMT) y 9 (#AMM): las 7 Bolas de la aparicion
 std::vector<ps2::Tex> g_shen_bolas_tx;
 ps2::Amp g_shen_bolas_amp, g_shen_luz_amp;
@@ -43,6 +44,8 @@ REXCVAR_DEFINE_BOOL(dbz3_b2_shenron_original, true, "DBZ3/Dev",
 // POST/B2-P13-HD (12/11): Shenron con el modelo de B3 HD (data_cmn 534, sk_534.sk de vista_b2.py) y la toon de B3, animado con
 // las anims de B2 de la escena por el sufijo de hueso (PonerShenronB3, pasarela_nave.cpp). Apagado: se queda el de PS2.
 REXCVAR_DEFINE_BOOL(dbz3_b2_shenron_hd, false, "DBZ3/Dev", "Shenron de B2 con el modelo de B3 HD (B2-P13-HD)");
+REXCVAR_DEFINE_BOOL(dbz3_b2_shenron_sitio_anim, false, "DBZ3/Dev", "NB2G: animacion #AMM del cielo nocturno, nubes y suelo de Shenron (CMN 328 hijo 2)");
+REXCVAR_DEFINE_BOOL(dbz3_b2_shenron_bolas_suma, false, "DBZ3/Dev", "#22: Bolas de Shenron con profundidad local y mezcla por parte de B2 PAL");
 REXCVAR_DEFINE_BOOL(dbz3_b2_shenron_luz_alfa_pal, true, "DBZ3/Dev", "Conservar el alfa PS2 de la columna de luz de Shenron (CMN 328/12; se lee al cargar la escena)");
 std::vector<uint8_t> g_shen_amo;   // #AMO de CMN 327 hijo 0 (nombres de huesos)
 const ps2::Anim* g_shen_anim_uso = nullptr;   // anim e instante de este cuadro
@@ -58,6 +61,119 @@ inline bool ShenBolasB2() {
   return REXCVAR_GET(dbz3_b2_shenron);
 }
 inline bool ShenLuzB2() { return ShenBolasB2(); }
+
+namespace bolas22 {
+using Imagen = dbz3::pasarela::Imagen;
+// Compartimos el raster de B1 (recorte, ST/Q, TEST y ALPHA). Para B2 se
+// alimentan directamente los pases 1 y 2: no hay borrado de Z entre ellos.
+#include "escena_b1_raster.inl"
+
+bool Poner(raster::Superficie& S, const ps2::Camara& cam, const ps2::Malla& m, const std::vector<Imagen>& imgs,
+           const ps2::V3& pos, const ps2::V3& quitado, float fx, float fy) {
+  const auto vista = [&](const ps2::V3& p, int i) {
+    return cam.m[i]*p.x+cam.m[4+i]*p.y+cam.m[8+i]*p.z+cam.m[12+i];
+  };
+  size_t j = 0;
+  while (j < m.tris.size()) {
+    const auto& parte = m.tris[j];
+    const auto flags = parte.b1_flags;
+    const raster::Material mat{flags, parte.b1_alpha, parte.b1_clamp};
+    // PERFIL 328/0 y 328/7, TEST_1=5040A (GEQUAL sin alpha test), un pase,
+    // ABE coincide con cola para todos los vtypes medidos. No extrapolar a otros AMO.
+    switch (flags) {
+      case 0x190: case 0x1b4: case 0x36: case 0x80000836: case 0x800009b4: case 0x800009fd: break;
+      default: return false;
+    }
+    if (mat.alpha != 0x44 && mat.alpha != 0x48) return false;
+    // PRUEBA (DBZ3_TEST_Z22_SIN="2,3"): no pintar las partes con esas texturas (aislar capas)
+    if (const char* sin = std::getenv("DBZ3_TEST_Z22_SIN"); sin && parte.tex >= 0 && std::strchr(sin, '0' + parte.tex)) {
+      while (j < m.tris.size() && m.tris[j].parte == parte.parte) ++j;
+      continue;
+    }
+    const Imagen* im = nullptr;
+    if (flags & 4) {
+      if (parte.tex < 0 || size_t(parte.tex) >= imgs.size() || !imgs[size_t(parte.tex)]) return false;
+      im = &imgs[size_t(parte.tex)];
+    }
+    const size_t ini = S.tris.size();
+    do {
+      const auto& t = m.tris[j++];
+      raster::Tri tr;
+      tr.mat = mat;
+      tr.imagen = im;
+      bool valido = true;
+      for (int k = 0; k < 3; ++k) {
+        const ps2::V3 p{t.p[k].x + pos.x, t.p[k].y + pos.y, t.p[k].z + pos.z};
+        auto& v = tr.v[k];
+        // vtype 0x40 con normales (bit 1): UV de entorno desde la normal en vista (historia_b1_materiales.py,
+        // FUN_001479a0: "las normales existen solo para UV de entorno"). La cupula 0x800009FD lo lleva: con las UV
+        // guardadas toda la bola recibia el centro brillante de la textura y salia blanca.
+        ImVec2 uv = t.uv[k];
+        if ((flags & 0x41) == 0x41) {
+          const ps2::V3& nm = t.n[k];
+          const float nx = cam.m[0]*nm.x+cam.m[4]*nm.y+cam.m[8]*nm.z, ny = cam.m[1]*nm.x+cam.m[5]*nm.y+cam.m[9]*nm.z;
+          uv = {0.5f + 0.5f*nx, 0.5f - 0.5f*ny};
+        }
+        v = {vista(p,0), vista(p,1), -vista(p,2), uv.x, uv.y, {}};
+        valido &= std::isfinite(v.x) && std::isfinite(v.y) && std::isfinite(v.d) && std::isfinite(v.u) && std::isfinite(v.v);
+        // Los materiales con RGBA por vértice de 328/0 tienen constante blanca.
+        const ImU32 c = (flags & 2) ? t.col[k] : t.gs_b2_color;
+        for (int h = 0; h < 4; ++h) v.rgba[h] = float((c >> (8*h)) & 255);
+      }
+      if (valido) S.Recortar(tr,fx,fy);
+    } while (j < m.tris.size() && m.tris[j].parte == parte.parte);
+    if (ini == S.tris.size()) continue;
+    // Centro en mundo animado, antes del recentrado x/z de Posar. El radio
+    // no se multiplica por la escala del hueso: EU1394A0 lee part+0x1C.
+    const auto c = parte.b1_centro;
+    const float z = vista({c.x + pos.x - quitado.x, c.y + pos.y, c.z + pos.z - quitado.z},2);
+    const float clave = std::trunc((z + parte.b1_radio)*1000.0f);
+    if (!std::isfinite(clave)) return false;
+    S.orden.push_back({ini, S.tris.size(), clave, mat.cola() ? 2 : 1});
+  }
+  return true;
+}
+
+bool Pintar(ImDrawList* dl, const ps2::Camara& cam, const ps2::Malla& sitio, const ps2::Modelo& mod_sitio,
+            const ps2::V3& pos_sitio, const ps2::V3& quitado_sitio, const ps2::Malla& bolas,
+            const ps2::Modelo& mod_bolas, const ps2::V3& pos_bolas) {
+  auto* dr = dbz3::launcher::PreviewDrawer();
+  if (!dr || !sitio || !bolas || !mod_bolas.esq || !cam.ok || !(cam.h.x > 0 && cam.h.y > 0)) return false;
+  static raster::Superficie S;
+  S.Empezar();
+  // Conservar encuadre de Camara::P; sólo cambia dónde se resuelve color/Z.
+  const float fy = cam.Foco() * (raster::H * 0.5f / cam.h.y), fx = cam.Foco() * (raster::W * 0.5f / cam.h.x);
+  if (!Poner(S, cam, sitio, mod_sitio.tex, pos_sitio, quitado_sitio, fx, fy) ||
+      !Poner(S, cam, bolas, mod_bolas.tex, pos_bolas, mod_bolas.esq->centro, fx, fy) || S.tris.empty()) return false;
+
+  const auto cola = std::stable_partition(S.orden.begin(), S.orden.end(), [](const auto& p) { return p.pase == 1; });
+  // EU12EC00: máximo estricto, intercambio; igual orden incluso en empates.
+  for (auto i = cola; i != S.orden.end(); ++i)
+    std::iter_swap(i, std::max_element(i, S.orden.end(), [](const auto& a, const auto& b) { return a.z < b.z; }));
+  const ps2::Escena::Entorno entorno{};
+  for (const auto& p : S.orden)
+    for (size_t i = p.primero; i < p.fin; ++i)
+      S.Dibujar(S.tris[i], p.pase, entorno);  // GEQUAL de Z inversa, ZMSK=1 en pase 2.
+
+  auto t = dr->CreateTexture(raster::W, raster::H, rex::ui::ImmediateTextureFilter::kLinear, false,
+                             reinterpret_cast<const uint8_t*>(S.rgba.data()));
+  if (!t) return false;
+  static std::array<std::unique_ptr<rex::ui::ImmediateTexture>, 3> tex;
+  static size_t idx = 0;
+  idx = (idx + 1) % tex.size();   // rueda de video_sfd.cpp: la textura previa puede seguir en GPU
+  tex[idx] = std::move(t);
+  dl->AddImage(reinterpret_cast<ImTextureID>(tex[idx].get()), {cam.c.x - cam.h.x, cam.c.y - cam.h.y},
+               {cam.c.x + cam.h.x, cam.c.y + cam.h.y});
+  static bool dicho = false;
+  if (!dicho) {
+    dicho = true;
+    REXLOG_INFO("dbz3 b2 #22: Z local Bolas PAL; {} opacas, {} translucidas, {} triangulos recortados",
+                cola - S.orden.begin(), S.orden.end() - cola, S.tris.size());
+  }
+  return true;
+}
+}  // namespace bolas22
+
 // Camara de la escena: #AMC del hijo 18 (5 clips: 420 Bolas, 360 subida con la luz, 290 y 240 Shenron, 2 final), que el
 // #SPX 329 encadena con 0x50 (FUN_0022b070 -> FUN_0012c370) en su hilo 2: clip 0 en el cuadro 1, 1 en 421, espera 100,
 // 2 en 881, 3 en 1171 y 4 en 1411. Claves {cuadro, ojo xyz} / {cuadro, objetivo xyz} / {cuadro, fov rad}, como el lector

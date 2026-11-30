@@ -10,6 +10,7 @@ on:
       - 'generated_eu/**'
       - 'CMakeLists.txt'
       - 'CMakePresets.json'
+      - 'tests/linux_unwind_test.cpp'
       - '.github/workflows/linux.yml'
 
 permissions:
@@ -111,6 +112,21 @@ jobs:
           clang++-18 -std=c++20 -stdlib=libc++ -Isrc/launcher linux_env_real.cpp -o linux_env_real
           ./linux_env_real
 
+      - name: Test thread exit unwinding with the packaged libc++ layout (#61/#19/#55)
+        run: |
+          mkdir -p unwind_test
+          clang++-18 -std=c++20 -stdlib=libc++ -pthread tests/linux_unwind_test.cpp -o unwind_test/t
+          for lib in libc++.so.1 libc++abi.so.1 libunwind.so.1; do
+            cp -L "$(find /usr/lib/llvm-18/lib /usr/lib/x86_64-linux-gnu -name "$lib" \( -type f -o -type l \) -print -quit)" unwind_test/
+          done
+          patchelf --set-rpath '$ORIGIN' unwind_test/t unwind_test/*.so*
+          readelf -d unwind_test/libc++abi.so.1 | grep NEEDED
+          cp unwind_test/t unwind_test/t_old
+          echo "without the fix (informative):"; ./unwind_test/t_old || echo "old layout failed: $?"
+          patchelf --add-needed libgcc_s.so.1 unwind_test/t
+          readelf -d unwind_test/t | grep NEEDED | head -n1 | grep -F 'libgcc_s.so.1'
+          ./unwind_test/t
+
       - name: Smoke-check ELF outputs
         run: |
           file out/build/linux-amd64-release/dbz3
@@ -139,6 +155,12 @@ jobs:
             cp -L "$found" package/
           done
           patchelf --set-rpath '$ORIGIN' package/dbz3 package/*.so*
+          # #61/#19/#55: libc++abi.so.1 pulls the bundled LLVM libunwind, but glibc's pthread_exit()
+          # unwinds with libgcc_s, so a guest thread exiting mixed two unwinders and crashed (black
+          # screen at the end of Dragon Universe; LD_PRELOAD=libgcc_s.so.1 was the confirmed workaround).
+          # libgcc_s goes FIRST in DT_NEEDED: every _Unwind_* then resolves to the unwinder glibc uses.
+          patchelf --add-needed libgcc_s.so.1 package/dbz3
+          readelf -d package/dbz3 | grep NEEDED | head -n1 | grep -F 'libgcc_s.so.1'
           cp README.md README_EN.md baserom.md package/
           # SDL game-controller mappings: the repair check and the SDL input backend look for this file next to dbz3.
           cp gamecontrollerdb.txt package/

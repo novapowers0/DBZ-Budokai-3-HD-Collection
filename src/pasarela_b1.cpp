@@ -17,10 +17,12 @@
 #include <atomic>
 #include <cctype>
 #include <cmath>
+#include <condition_variable>
 #include <cstdlib>
 #include <cstring>
 #include <fstream>
 #include <map>
+#include <memory>
 #include <mutex>
 #include <system_error>
 #include <thread>
@@ -45,6 +47,8 @@
 #include <mmsystem.h>
 #pragma comment(lib, "winmm.lib")
 #endif
+
+#include "iw_iop.h"
 
 namespace dbz3::pasarela {
 namespace {
@@ -563,16 +567,37 @@ void OirVozB1(const std::filesystem::path& iso_path, std::vector<int> entradas, 
 // mezclen (filas del resultado y su musica) sin cortar la voz de PlaySound. CallarAdxPs2 corta los que suenan.
 namespace {
 std::atomic<uint32_t> g_adx_gen{0};
+constexpr uint64_t kSlotNB006 = 0x4E42303036ull;
+std::mutex g_adx_nb_mu;
+iwsonido::Handle g_voz_nb = 0;
+#if !REX_PLATFORM_WIN32
+iwsonido::Reproductor& SalidaAdxGeneral() { static iwsonido::Reproductor s; return s; }
+#endif
 }
-void OirAdxPs2(const std::filesystem::path& juego, const std::string& afs, int entrada, float volumen) {
-  if (volumen <= 0) return;
+void OirAdxPs2(const std::filesystem::path& juego, const std::string& afs, int entrada, float volumen, bool voz_nb006) {
+  if (entrada < 0 || (!voz_nb006 && volumen <= 0)) return;
   const uint32_t gen = g_adx_gen.load();
-  std::thread([juego, afs, entrada, volumen, gen] {
+  std::thread([juego, afs, entrada, volumen, gen, voz_nb006] {
     AfsPs2 a;
     int hz = 0;
     std::vector<int16_t> pcm = a.Abrir(juego, afs) ? Adx(a.Entrada(size_t(entrada)), hz) : std::vector<int16_t>();
     REXLOG_INFO("dbz3 pasarela: ADX {} {}: {:.1f} s", afs, entrada, hz ? double(pcm.size()) / hz : 0.0);
     if (pcm.empty() || gen != g_adx_gen.load()) return;
+    if (voz_nb006) {
+      std::vector<int16_t> estereo;
+      estereo.reserve(2 * pcm.size());
+      for (auto x : pcm) { estereo.push_back(x); estereo.push_back(x); }
+      std::lock_guard lk(g_adx_nb_mu);
+      if (gen != g_adx_gen.load()) return;
+      iwiop::ConfigurarSalidaLauncher();
+      auto& s = iwsonido::Salida();
+      iwsonido::Opciones o;
+      o.canal = s.Mezcla().Slot(kSlotNB006);
+      o.sustituir = false;  // si se abre la pausa durante la lectura, nace pausada
+      g_voz_nb = s.Enviar(estereo, hz, std::move(o));
+      if (g_voz_nb) REXLOG_INFO("dbz3 NB006 mezclador: ADX {} {} voz {} muestras {} Hz {}", afs, entrada, g_voz_nb, pcm.size(), hz);
+      return;
+    }
     for (int16_t& x : pcm) x = int16_t(std::clamp(int(float(x) * volumen), -32768, 32767));
 #if REX_PLATFORM_WIN32
     WAVEFORMATEX f{};
@@ -594,15 +619,299 @@ void OirAdxPs2(const std::filesystem::path& juego, const std::string& afs, int e
       waveOutUnprepareHeader(wo, &h, sizeof(h));
     }
     waveOutClose(wo);
+#else
+    std::vector<int16_t> estereo;
+    estereo.reserve(2 * pcm.size());
+    for (auto x : pcm) { estereo.push_back(x); estereo.push_back(x); }
+    std::lock_guard lk(g_adx_nb_mu);
+    if (gen != g_adx_gen.load()) return;
+    auto& s = SalidaAdxGeneral();
+    iwsonido::Opciones o;
+    o.canal = s.Mezcla().Slot(0x414458ull);
+    o.sustituir = false;
+    // El llamador ya entrego la ganancia absoluta. No multiplicarla otra vez.
+    s.Enviar(estereo, hz, std::move(o));
 #endif
   }).detach();
 }
-void CallarAdxPs2() { ++g_adx_gen; }
+uint64_t MezclarAdxPs2(const std::filesystem::path& juego, const std::string& afs, int entrada,
+                      float ganancia, uint64_t slot, bool notificar_fin) {
+  AfsPs2 a;
+  int hz = 0;
+  auto pcm = entrada >= 0 && a.Abrir(juego, afs) ? Adx(a.Entrada(size_t(entrada)), hz, true) : std::vector<int16_t>{};
+  auto& s = iwsonido::Salida();
+  iwsonido::Opciones o;
+  o.canal = s.Mezcla().Slot(slot);
+  o.ganancia = ganancia;
+  o.notificar_fin = notificar_fin;
+  const auto h = s.Enviar(pcm, hz, o);
+  if (h) REXLOG_INFO("dbz3 B2 mezclador: ADX {} {} voz {} cuadros {} Hz {} ganancia {:.3f}",
+                    afs, entrada, h, pcm.size() / 2, hz, ganancia);
+  else REXLOG_WARN("dbz3 B2 mezclador: ADX {} {} no disponible", afs, entrada);
+  return h;
+}
+
+void CallarAdxPs2() {
+  std::lock_guard lk(g_adx_nb_mu);
+  ++g_adx_gen;
+  iwsonido::Salida().Mezcla().PararSlot(kSlotNB006);
+#if !REX_PLATFORM_WIN32
+  SalidaAdxGeneral().Mezcla().PararSlot(0x414458ull);
+#endif
+  g_voz_nb = 0;
+}
+
+void PausarVocesNB006(bool pausa) {
+  std::lock_guard lk(g_adx_nb_mu);
+  auto& m = iwsonido::Salida().Mezcla();
+  const auto c = m.Slot(kSlotNB006);
+  if (c->pausa.exchange(pausa) == pausa) return;
+  uint64_t cursor = 0;
+  if (m.Posicion(g_voz_nb, cursor))
+    REXLOG_INFO("dbz3 NB006 mezclador: {} voz {} cursor {}", pausa ? "pausa" : "reanuda", g_voz_nb, cursor);
+}
+
+void SonarEventoMapaIW(const std::filesystem::path& juego, uint32_t clave, int id, int extra) {
+  static std::filesystem::path fuente;
+  static std::map<int, iwiop::Voz> voces;
+  if (fuente != juego) { voces.clear(); fuente = juego; }
+  if (voces.empty()) {
+    AfsPs2 a;
+    if (!a.Abrir(juego, "DATA_CMN.AFS")) return;
+    const auto banco = a.Entrada(1112);
+    for (int i : {0x16, 0x19, 0x1A, 0x1B, 0x1C}) voces.emplace(i, iwiop::Leer(banco, i));
+  }
+  for (int i : {id, extra}) {
+    const auto it = voces.find(i);
+    if (it == voces.end()) continue;
+    if (const auto h = iwiop::Oir(it->second))
+      REXLOG_INFO("dbz3 iw mapa: evento {:#x} mezclador banco 2 secuencia {:#x} voz {} cuadros {}",
+                  clave, i, h, it->second.pcm.size() / 2);
+    else REXLOG_WARN("dbz3 iw mapa: sin audio DATA_CMN[1112] secuencia {:#x}", i);
+  }
+}
 
 // Musica de los modos de PS2: la pista ADX entera en estereo y en bucle (WHDR_BEGINLOOP/ENDLOOP) hasta CallarMusicaPs2 o
 // la siguiente. ponytail: bucle de la pista entera (sin los puntos de bucle de la cabecera ADX); add when one sounds wrong.
 std::atomic<uint32_t> g_mus_gen{0};
+namespace {
+#if REX_PLATFORM_WIN32
+// Una sola cabecera WinMM en bucle por pista. Cambiar la ganancia de ESA instancia no toca ni su cursor ni sus muestras.
+struct BgmTablero {
+  HWAVEOUT salida = nullptr;
+  WAVEHDR cabecera{};
+  std::vector<int16_t> pcm;
+  int hz = 0;
+  bool preparada = false;
+
+  ~BgmTablero() {
+    if (!salida) return;
+    waveOutReset(salida);
+    if (preparada) waveOutUnprepareHeader(salida, &cabecera, sizeof(cabecera));
+    waveOutClose(salida);
+  }
+  bool Ganancia(float v) {
+    const DWORD word = DWORD(std::lround(std::clamp(v, 0.0f, 1.0f) * 65535.0f));
+    return waveOutSetVolume(salida, word | (word << 16)) == MMSYSERR_NOERROR;
+  }
+  bool Arrancar(float volumen) {
+    if (hz <= 0 || pcm.empty() || pcm.size() > UINT32_MAX / sizeof(int16_t)) return false;
+    const WAVEFORMATEX formato{WAVE_FORMAT_PCM, 2, DWORD(hz), DWORD(hz) * 4, 4, 16, 0};
+    if (waveOutOpen(&salida, WAVE_MAPPER, &formato, 0, 0, CALLBACK_NULL) != MMSYSERR_NOERROR) return false;
+    if (!Ganancia(volumen)) return false;   // nunca enviar PCM si no se pudo aplicar el silencio inicial
+    cabecera.lpData = reinterpret_cast<LPSTR>(pcm.data());
+    cabecera.dwBufferLength = DWORD(pcm.size() * sizeof(int16_t));
+    cabecera.dwFlags = WHDR_BEGINLOOP | WHDR_ENDLOOP;
+    cabecera.dwLoops = 0xFFFFFFFFu;
+    preparada = waveOutPrepareHeader(salida, &cabecera, sizeof(cabecera)) == MMSYSERR_NOERROR;
+    return preparada && waveOutWrite(salida, &cabecera, sizeof(cabecera)) == MMSYSERR_NOERROR;
+  }
+  int64_t Posicion() const {
+    MMTIME pos{};
+    pos.wType = TIME_SAMPLES;
+    if (waveOutGetPosition(salida, &pos, sizeof(pos)) != MMSYSERR_NOERROR) return -1;
+    if (pos.wType == TIME_SAMPLES) return pos.u.sample;
+    if (pos.wType == TIME_BYTES) return pos.u.cb / 4;
+    return -1;
+  }
+};
+
+class MusicaB2Pal {
+ public:
+  ~MusicaB2Pal() {
+    {
+      std::lock_guard lk(mu_);
+      salir_ = true;
+    }
+    cv_.notify_one();
+    if (lector_.joinable()) lector_.join();
+  }
+
+  void Cortar() {
+    std::lock_guard lk(mu_);
+    Reiniciar();
+  }
+
+  void Actualizar(const std::string& iso, int pista, float vol, float t) {
+    // Prueba del cursor real, con ganancia cero desde antes del primer waveOutWrite.
+    static const bool traza = std::getenv("DBZ3_TEST_B2_FUNDIDO") != nullptr;
+    vol = std::isfinite(vol) ? std::clamp(vol, 0.0f, 1.0f) : 0.0f;
+    std::lock_guard lk(mu_);
+    if ((iso_ != iso && !iso_.empty()) || (!traza && vol <= 0.0f)) Reiniciar();
+    if (iso.empty() || (!traza && vol <= 0.0f)) return;
+
+    if (pista != destino_) {
+      if (iso_.empty()) {
+        if (pista < 0) return;
+        iso_ = iso;
+        ++g_mus_gen;   // el tablero toma el bus de musica compartido una sola vez
+        if (!lector_.joinable()) lector_ = std::thread([this] { Leer(); });
+      }
+      const bool estable = actual_ == destino_;
+      destino_ = pista;
+      ++pedido_;
+      preparada_.reset();
+      lista_ = false;
+      cv_.notify_one();
+      if (estable) {
+        campo_s_ = t;
+        campos_ = 0;
+        pos_ini_ = traza && canal_ ? canal_->Posicion() : -1;
+        if (traza && canal_ && actual_ != pista)
+          REXLOG_INFO("dbz3 pasarela: fundido PAL ADX_US.AFS {} -> {}: inicia cursor {} (serie {})",
+                      actual_, pista, pos_ini_, serie_);
+      }
+    }
+    if (iso_.empty()) return;
+
+    // 0x245EC0: multiplicacion doble, conversion al float del EE y un paso por campo PAL.
+    constexpr auto truncar = [](double x) {
+      const float f = float(x);
+      return std::abs(double(f)) > std::abs(x) ? std::nextafter(f, 0.0f) : f;
+    };
+    const bool cambia = actual_ != destino_;
+    const int n = int(std::clamp((double(t) - campo_s_) * 50.0 + 0.0001, 0.0, 50.0));
+    campo_s_ = n == 50 ? t : campo_s_ + n / 50.0;
+    for (int i = 0; i < n; ++i) {
+      if (cambia && !en_cero_) {
+        ++campos_;
+        factor_ = truncar(double(factor_) - truncar(0.015 * double(1.2f)));
+        if (factor_ < 0.0f) {
+          factor_ = 0.0f;
+          en_cero_ = true;
+          if (canal_) {
+            canal_->Ganancia(0.0f);
+            if (traza)
+              REXLOG_INFO("dbz3 pasarela: fundido PAL ADX_US.AFS {} -> {}: bajada {} campos, cursor {} -> {} (serie {})",
+                          actual_, destino_, campos_, pos_ini_, canal_->Posicion(), serie_);
+            canal_.reset();
+          }
+          actual_ = -1;
+          campos_ = 0;
+          break;
+        }
+      } else if (!cambia && canal_ && factor_ < 1.0f) {
+        ++campos_;
+        factor_ = std::min(1.0f, truncar(double(factor_) + truncar(0.1 * double(1.2f))));
+        if (traza && factor_ == 1.0f)
+          REXLOG_INFO("dbz3 pasarela: fundido PAL ADX_US.AFS {}: subida {} campos (serie {})", actual_, campos_, serie_);
+      }
+    }
+    if (en_cero_ && destino_ < 0) {
+      // Como -2 -> -1 en el ELF: sin pista, con factor cero hasta la siguiente petición.
+      return;
+    }
+    if (en_cero_ && lista_ && destino_ >= 0 && actual_ != destino_) {
+      if (preparada_ && preparada_->Arrancar(0.0f)) {
+        canal_ = std::move(preparada_);
+        ++serie_;
+        if (traza) REXLOG_INFO("dbz3 pasarela: fundido PAL ADX_US.AFS {}: arranque (serie {}, salida {:.2f})", destino_, serie_, vol);
+      } else {
+        REXLOG_WARN("dbz3 pasarela: no se pudo arrancar BGM PAL ADX_US.AFS {}", destino_);
+        preparada_.reset();
+      }
+      actual_ = destino_;
+      campo_s_ = t;
+      campos_ = 0;
+      en_cero_ = false;
+      ganancia_ = 0.0f;
+    }
+    const float ganancia = vol * factor_;
+    if (canal_ && ganancia_ != ganancia) {
+      if (!canal_->Ganancia(ganancia)) {
+        REXLOG_WARN("dbz3 pasarela: no se pudo ajustar la ganancia de BGM PAL {}", actual_);
+        canal_.reset();
+      }
+      ganancia_ = ganancia;
+    }
+  }
+
+ private:
+  void Reiniciar() {
+    if (iso_.empty()) return;
+    ++pedido_;
+    destino_ = actual_ = -1;
+    iso_.clear();
+    canal_.reset();
+    preparada_.reset();
+    lista_ = en_cero_ = false;
+    factor_ = 1.0f;
+    cv_.notify_one();
+  }
+
+  void Leer() {
+    uint64_t leido = 0;
+    std::unique_lock lk(mu_);
+    for (;;) {
+      cv_.wait(lk, [&] { return salir_ || pedido_ != leido; });
+      if (salir_) return;
+      leido = pedido_;
+      if (destino_ < 0 || destino_ == actual_) continue;
+      const std::string iso = iso_;
+      const int pista = destino_;
+      lk.unlock();
+      auto dato = std::make_unique<BgmTablero>();
+      AfsPs2 a;
+      if (a.Abrir(iso, "ADX_US.AFS") && size_t(pista) < a.Cuantas())
+        dato->pcm = Adx(a.Entrada(size_t(pista)), dato->hz, true);
+      lk.lock();
+      if (leido == pedido_) {
+        preparada_ = std::move(dato);
+        lista_ = true;
+      }
+    }
+  }
+
+  std::mutex mu_;
+  std::condition_variable cv_;
+  std::thread lector_;
+  std::string iso_;
+  uint64_t pedido_ = 0, serie_ = 0;
+  int actual_ = -1, destino_ = -1, campos_ = 0;
+  int64_t pos_ini_ = -1;
+  bool salir_ = false, lista_ = false, en_cero_ = false;
+  float factor_ = 1.0f, ganancia_ = 0;
+  double campo_s_ = 0;
+  std::unique_ptr<BgmTablero> canal_, preparada_;
+};
+
+MusicaB2Pal& BgmPal() {
+  static MusicaB2Pal canal;
+  return canal;
+}
+#endif
+}  // namespace
+
+void MusicaTableroPal(const std::string& iso, int destino, float volumen, float t) {
+#if REX_PLATFORM_WIN32
+  BgmPal().Actualizar(iso, destino, volumen, t);
+#endif
+}
+
 void OirMusicaPs2(const std::filesystem::path& juego, const std::string& afs, int entrada, float volumen, float desde_s) {
+#if REX_PLATFORM_WIN32
+  BgmPal().Cortar();
+#endif
   const uint32_t gen = ++g_mus_gen;
   // S5-A3: DBZ3_AUDIO_VERIFICA=1 decodifica la pista aunque este en silencio y apunta su RMS por segundo (la salida por winmm
   // no entra en el volcado del SDK; asi se comprueba con numeros que la pista suena y cuando empieza), sin reproducirla.
@@ -657,74 +966,11 @@ void OirMusicaPs2(const std::filesystem::path& juego, const std::string& afs, in
 #endif
   }).detach();
 }
-void CallarMusicaPs2() { ++g_mus_gen; }
-
-// B2 FUN_00245ec0: baja la pista anterior ANTES de arrancar la siguiente (no crossfade).
-// Tasas del ELF; sin cotejo auditivo. Limitacion: no conserva la posicion de la anterior.
-void FundirMusicaPs2(const std::filesystem::path& juego, const std::string& afs,
-                     int antes, int nueva, float volumen, float bajada_s, float subida_s) {
-  const uint32_t gen = ++g_mus_gen;
-  if (!std::isfinite(volumen) || volumen <= 0) return;
-  volumen = std::clamp(volumen, 0.0f, 1.0f);
-  bajada_s = std::isfinite(bajada_s) ? std::clamp(bajada_s, 0.0f, 10.0f) : 0.0f;
-  subida_s = std::isfinite(subida_s) ? std::clamp(subida_s, 0.0f, 10.0f) : 0.0f;
-  std::thread([=] {
-    AfsPs2 a;
-    if (!a.Abrir(juego, afs)) return;
-    auto leer = [&](int id, int& hz) {
-      return id >= 0 && size_t(id) < a.Cuantas() ? Adx(a.Entrada(size_t(id)), hz, true) : std::vector<int16_t>{};
-    };
-    int hz_vieja = 0, hz_nueva = 0;
-    const std::vector<int16_t> vieja = leer(antes, hz_vieja);
-    std::vector<int16_t> siguiente = leer(nueva, hz_nueva);
-    if (gen != g_mus_gen.load()) return;
-    auto poner = [&](std::vector<int16_t>& pcm, int hz, bool bucle) {
-      if (pcm.empty() || hz <= 0 || gen != g_mus_gen.load()) return;
+void CallarMusicaPs2() {
+  ++g_mus_gen;
 #if REX_PLATFORM_WIN32
-      WAVEFORMATEX f{};
-      f.wFormatTag = WAVE_FORMAT_PCM;
-      f.nChannels = 2; f.nSamplesPerSec = DWORD(hz);
-      f.wBitsPerSample = 16; f.nBlockAlign = 4; f.nAvgBytesPerSec = DWORD(hz) * 4;
-      HWAVEOUT wo = nullptr;
-      if (waveOutOpen(&wo, WAVE_MAPPER, &f, 0, 0, CALLBACK_NULL) != MMSYSERR_NOERROR) return;
-      WAVEHDR h{};
-      h.lpData = reinterpret_cast<LPSTR>(pcm.data());
-      h.dwBufferLength = DWORD(pcm.size() * sizeof(int16_t));
-      if (bucle) { h.dwFlags = WHDR_BEGINLOOP | WHDR_ENDLOOP; h.dwLoops = 0xFFFFFFFFu; }
-      if (waveOutPrepareHeader(wo, &h, sizeof(h)) == MMSYSERR_NOERROR) {
-        if (waveOutWrite(wo, &h, sizeof(h)) == MMSYSERR_NOERROR)
-          while (!(h.dwFlags & WHDR_DONE) && gen == g_mus_gen.load()) Sleep(10);
-        waveOutReset(wo);
-        waveOutUnprepareHeader(wo, &h, sizeof(h));
-      }
-      waveOutClose(wo);
+  BgmPal().Cortar();
 #endif
-    };
-    REXLOG_INFO("dbz3 pasarela: fundido {} {} -> {}: bajada {:.3f} s, subida {:.3f} s (secuencial; posicion anterior no conservada)",
-                afs, antes, nueva, bajada_s, subida_s);
-    auto escalar = [&](int16_t x, float ganancia) {
-      return int16_t(std::clamp(int(float(x) * volumen * ganancia), -32768, 32767));
-    };
-    if (!vieja.empty() && hz_vieja > 0 && bajada_s > 0) {
-      const size_t cuadros = size_t(bajada_s * float(hz_vieja));
-      std::vector<int16_t> cola(cuadros * 2);
-      for (size_t i = 0; i < cuadros; ++i) {
-        const float ganancia = cuadros > 1 ? 1.0f - float(i) / float(cuadros - 1) : 0.0f;
-        for (size_t c = 0; c < 2; ++c) cola[2 * i + c] = escalar(vieja[(2 * i + c) % vieja.size()], ganancia);
-      }
-      poner(cola, hz_vieja, false);
-    }
-    if (siguiente.empty() || hz_nueva <= 0 || gen != g_mus_gen.load()) return;
-    const size_t cuadros = std::min(siguiente.size() / 2, size_t(subida_s * float(hz_nueva)));
-    std::vector<int16_t> entrada(siguiente);
-    for (size_t i = 0; i < entrada.size() / 2; ++i) {
-      const float ganancia = i < cuadros && cuadros > 1 ? float(i) / float(cuadros - 1) : 1.0f;
-      for (size_t c = 0; c < 2; ++c) entrada[2 * i + c] = escalar(entrada[2 * i + c], ganancia);
-    }
-    poner(entrada, hz_nueva, false);
-    for (int16_t& x : siguiente) x = escalar(x, 1.0f);
-    poner(siguiente, hz_nueva, true);   // bucle completo, sin repetir la subida ni saltarse el inicio
-  }).detach();
 }
 
 // Efectos cortos de PS2 (R7 b2_sonido): banco Sony HD/BD. `cuerpo` = entrada del cuerpo PS-ADPCM (bloques VAG de 16 B), la
@@ -829,8 +1075,11 @@ void OirSonidoPs2(const std::filesystem::path& juego, const std::string& afs, in
       h.lpData = reinterpret_cast<LPSTR>(s.pcm.data());
       h.dwBufferLength = DWORD(s.pcm.size() * 2);
       if (waveOutPrepareHeader(wo, &h, sizeof(h)) == MMSYSERR_NOERROR) {
-        if (waveOutWrite(wo, &h, sizeof(h)) == MMSYSERR_NOERROR)
-          while (!(h.dwFlags & WHDR_DONE) && vivo()) Sleep(10);
+      if (vivo() && waveOutWrite(wo, &h, sizeof(h)) == MMSYSERR_NOERROR) {
+        if (std::getenv("DBZ3_TEST_B2PAN"))
+          REXLOG_INFO("dbz3 B2 reproductor: SFX {} cuerpo {} id {} canal {} volumen {:.3f}", afs, cuerpo, id, tipo, volumen);
+        while (!(h.dwFlags & WHDR_DONE) && vivo()) Sleep(10);
+      }
         waveOutReset(wo);
         waveOutUnprepareHeader(wo, &h, sizeof(h));
       }
@@ -991,9 +1240,14 @@ bool AfsPs2::AbrirUna(const std::filesystem::path& juego, const std::string& afs
   std::error_code ec;
   const std::string nombre = Lower(afs);
   if (std::filesystem::is_directory(juego, ec)) {
-    for (const auto& e : std::filesystem::recursive_directory_iterator(juego, ec)) {
-      if (Lower(e.path().filename().string()) == nombre) {
-        d->f.open(e.path(), std::ios::binary);
+    // 30/11 (arranque lento): sin tope, si `juego` era la raiz de datos (sin us/) recorria toda la copia (221 000
+    // entradas con mods_respaldo) hasta 7 veces, una por nombre de AFS, al montar el menu rapido: 40-180 s parado.
+    // Los AFS de un juego extraido estan a 1-2 niveles (USR/ADX_CMN.AFS); 3 niveles bastan.
+    for (auto it = std::filesystem::recursive_directory_iterator(juego, ec);
+         !ec && it != std::filesystem::recursive_directory_iterator(); it.increment(ec)) {
+      if (it.depth() >= 2) it.disable_recursion_pending();
+      if (Lower(it->path().filename().string()) == nombre) {
+        d->f.open(it->path(), std::ios::binary);
         break;
       }
     }
@@ -1101,7 +1355,7 @@ std::filesystem::path IsoPs2(int juego) {
 }
 
 // Serie del SYSTEM.CNF (BOOT2 = cdrom0:\SLES_518.39;1 -> "sles_518.39"), vacia si no es una ISO de PS2 legible.
-static std::string SeriePs2(const std::filesystem::path& p) {
+std::string SeriePs2(const std::filesystem::path& p) {
   Iso iso;
   if (!iso.Open(p)) return {};
   const std::string cnf = iso.Find("system.cnf");
@@ -1123,6 +1377,7 @@ std::string RegistrarIsoPs2(int juego, const std::filesystem::path& iso) {
   static const struct { int juego; const char* serie; } kSeries[] = {
       {0, "sles_512.33"},   // Budokai 1 EU
       {1, "sles_518.39"},   // Budokai 2 EU
+      {1, "slus_207.79"},   // Budokai 2 USA
       {2, "slus_218.42"},   // Infinite World USA
       {2, "sles_553.47"},   // Infinite World EU
       {5, "sles_549.45"},   // Tenkaichi 3 EU

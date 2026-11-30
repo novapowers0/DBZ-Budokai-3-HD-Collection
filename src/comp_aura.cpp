@@ -17,6 +17,8 @@
 #include "ingame/game_style.h"
 #include "ps2_modelo.h"
 
+REXCVAR_DECLARE(bool, dbz3_modo_competitivo);   // combate.cpp; lectura directa por cuadro
+
 namespace dbz3::comp::aura {
 namespace {
 constexpr uint32_t kMgr = 0x823D6CF4, kPrioridad = 0x2000;
@@ -113,7 +115,7 @@ class Particulas final : public rex::ui::ImGuiDialog {
   void OnDraw(ImGuiIO& io) override {
     std::deque<Cuadro> cola;
     { std::lock_guard<std::mutex> lock(buzon_mutex); cola.swap(buzon); }
-    if (dbz3::g_guest_eu || !REXCVAR_QUERY(bool, dbz3_modo_competitivo)) { Reiniciar(); return; }
+    if (dbz3::g_guest_eu || !REXCVAR_GET(dbz3_modo_competitivo)) { Reiniciar(); return; }
     for (const auto& c : cola) {
       if (!c.valido || c.gestor != cuadro_.gestor || c.reloj < cuadro_.reloj) Reiniciar();
       const bool nuevo = c.reloj != cuadro_.reloj;
@@ -162,7 +164,7 @@ void Insertar(uint8_t* base, uint32_t x, const Muestra& m) {
 }  // namespace
 
 void Actualizar(uint8_t* base) {
-  if (!base || dbz3::g_guest_eu || !REXCVAR_QUERY(bool, dbz3_modo_competitivo)) {
+  if (!base || dbz3::g_guest_eu || !REXCVAR_GET(dbz3_modo_competitivo)) {
     estados = {}; gestor = 0; Publicar({}); return;
   }
   const uint32_t g = REX_LOAD_U32(kMgr);

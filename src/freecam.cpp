@@ -433,8 +433,8 @@ class Panel : public rex::ui::ImGuiDialog {
       if (pruebas && std::filesystem::remove("dbz3_sinhud.req", ec)) pulsada = true;
       if (pulsada)
         rex::cvar::SetFlagByName("dbz3_sin_hud",
-                                 rex::cvar::GetFlagByName("dbz3_sin_hud") == "true" ? "false" : "true");
-      const bool sin = rex::cvar::GetFlagByName("dbz3_sin_hud") == "true";
+                                 REXCVAR_GET(dbz3_sin_hud) ? "false" : "true");
+      const bool sin = REXCVAR_GET(dbz3_sin_hud);   // lectura directa: esto corre en cada cuadro de UI
       if (sin) combate::OcultarHud(true);
       else if (antes && !g_hud.load()) combate::OcultarHud(false);
       antes = sin;
@@ -442,7 +442,7 @@ class Panel : public rex::ui::ImGuiDialog {
     if (g_test) return;   // la camara de prueba la lleva AplicarCamara (hilo del juego)
     uint8_t* base = BaseMem();
     const uint32_t mgr = base ? REX_LOAD_U32(dbz3::GA(kMgrPtr)) : 0;
-    const bool quiere = rex::cvar::GetFlagByName("dbz3_freecam") == "true";
+    const bool quiere = REXCVAR_GET(dbz3_freecam);
     if (quiere && !g_activa.load()) {
       if (mgr) Activar(mgr);
     } else if (!quiere && g_activa.load()) {

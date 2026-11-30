@@ -1,0 +1,25 @@
+{
+ "clave": "n_brazaletes_broly",
+ "raza": "namek",
+ "zona": "brazos",
+ "indice": 1,
+ "nombre_es": "Brazaletes de Broly",
+ "nombre_en": "Broly bracelets",
+ "nativa": {
+  "fid": 119,
+  "draws": [
+   12
+  ],
+  "huesos": [
+   "LARM",
+   "RARM"
+  ],
+  "todos": false,
+  "excluir_huesos": [
+   "HEAD"
+  ],
+  "ancla": "CHEST"
+ },
+ "quita": {},
+ "licencia": "Receta: la malla y la textura salen del juego del jugador"
+}

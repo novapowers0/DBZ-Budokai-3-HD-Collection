@@ -52,6 +52,7 @@
 #include <imgui_internal.h>
 
 #include <algorithm>
+#include <bit>
 #include <chrono>
 #include <cmath>
 #include <cstdio>
@@ -90,16 +91,15 @@
 REXCVAR_DEFINE_BOOL(dbz3_b2_panel_prefijo, false, "DBZ3/Dev",
                     "B2-P09: buscar el banco del panel sin el marcador X del hueso raiz (experimental).");
 
-REXCVAR_DEFINE_BOOL(dbz3_b2_paso_4px, false, "DBZ3/Dev",
+// B2IW 27/11: ON de serie (banco ELF PAL 0 dif. + juego PASS, fabrica/B2IW_EQUIPO/cvars_b2.md)
+REXCVAR_DEFINE_BOOL(dbz3_b2_paso_4px, true, "DBZ3/Dev",
                     "B2: pos de la ficha a 4 px por cuadro para pasos sin cambio de hueco (experimental).");
 REXCVAR_DEFINE_BOOL(dbz3_b2_pasos_estrictos, true, "DBZ3/Dev",
                     "B2: paso de las fichas despues del cuadro 13 (PAL, experimental).");
-REXCVAR_DEFINE_BOOL(dbz3_b2_alfombra_fiel, false, "DBZ3/Dev",
-                    "B2-P05: alfombra de Mr. Popo con destino ocupado: casilla libre mas cercana como FUN_00273210 "
-                    "(experimental).");
 REXCVAR_DEFINE_BOOL(dbz3_b2_popo_origen_pal, true, "DBZ3/Dev",
                     "B2: al aterrizar con Mr. Popo, usar el destino como origen de la ficha (PAL).");
-REXCVAR_DEFINE_BOOL(dbz3_b2_popo_hueco_pal, false, "DBZ3/Dev",
+// F1572 #15: ON de serie (FUN_0027A370 solo escribe los huecos de la ficha que viaja; prueba 20261127-155147_rb_b_f_b2_popo)
+REXCVAR_DEFINE_BOOL(dbz3_b2_popo_hueco_pal, true, "DBZ3/Dev",
                     "B2: en un aterrizaje valido de Mr. Popo, reservar solo el hueco de la ficha que viaja (PAL).");
 REXCVAR_DEFINE_BOOL(dbz3_b2_requisitos_inventario, true, "DBZ3/Dev",
                     "B2-P16: requisitos de deseos 461-489/253/220 desde el inventario de capsulas (experimental).");
@@ -109,7 +109,8 @@ REXCVAR_DEFINE_BOOL(dbz3_b2_fx_nativo, true, "DBZ3/Dev",
                     "B2-FX-02: selector de aliados del tablero con los recursos del original (velo y fundidos del CMN 399, "
                     "flechas 29-34 y tiras de ayuda 0/27/39 de DATA 1145) y alfa de la lista B en las subidas de "
                     "ataque/defensa (CMN 397 #116-123, #77); experimental.");
-REXCVAR_DEFINE_BOOL(dbz3_b2_color_ama_pal, false, "DBZ3/Dev",
+// B2IW 27/11: ON de serie (banco ELF PAL 0 dif. + juego PASS, fabrica/B2IW_EQUIPO/cvars_b2.md)
+REXCVAR_DEFINE_BOOL(dbz3_b2_color_ama_pal, true, "DBZ3/Dev",
                     "B2: interpolacion y reloj PAL del color flotante de #AMA lista B (experimental).");
 REXCVAR_DEFINE_BOOL(dbz3_b2_tarjeta_cond_pal, true, "DBZ3/Dev",
                     "B2: usa la trayectoria original CMN 410 para el texto de condicion de Battle!.");
@@ -117,7 +118,8 @@ REXCVAR_DEFINE_BOOL(dbz3_b2_presentacion_pal, false, "DBZ3/Dev",
                     "B2: activa juntas las capas PAL, el avance de 4 px y los fundidos #AMA del tablero nativo (experimental).");
 REXCVAR_DEFINE_BOOL(dbz3_b2_pm22_mecanica_pal, true, "DBZ3/Dev",
                     "G1: reloj PAL del radar y un solo alfa B en los objetos del tablero B2.");
-REXCVAR_DEFINE_BOOL(dbz3_b2_radar_indicadores_pal, false, "DBZ3/Dev",
+// B2IW 27/11: ON de serie (banco ELF PAL 0 dif. + juego PASS, fabrica/B2IW_EQUIPO/cvars_b2.md)
+REXCVAR_DEFINE_BOOL(dbz3_b2_radar_indicadores_pal, true, "DBZ3/Dev",
                     "B2: flechas y puntos del Radar solo para la ficha activa del jugador (PAL).");
 REXCVAR_DEFINE_BOOL(dbz3_b2_pm23_slot_inicial_pal, true, "DBZ3/Dev",
                     "PM-23: conserva el hueco de carga PAL hasta que el guion o el movimiento lo recalculen.");
@@ -140,13 +142,16 @@ REXCVAR_DEFINE_BOOL(dbz3_b2_tablero_logica_original, true,  // 12/11 de serie: 2
                     "B2-TAB-02: la logica del tablero de B2 la EJECUTA el ELF del original con el interprete (iw_mips): barras de "
                     "vida (FUN_00274210) y marcador/cifra de cada pieza (FUN_00274880, FUN_00278f90, FUN_00278ee0); el port solo "
                     "pone la entrada y el dibujo. Con un ELF que no sea el europeo sigue el dibujo del port.");
-REXCVAR_DEFINE_BOOL(dbz3_b2_poscombate_fiel, false, "DBZ3/Dev",
-                    "B2-P05: tras el combate del tablero, orden de FUN_002360B0: guion T5 con la pieza elegida al abrir "
-                    "el contacto y, cuando acaba, la reaccion del perdedor (experimental).");
+REXCVAR_DEFINE_BOOL(dbz3_b2_vineta_texto_pal, true, "DBZ3/Dev",
+                    "#4: frase de las vinetas M como el original (ancla 0x45, fundido 0x47 y banderas 0x46 del guion; "
+                    "M207 juzgada igual a PCSX2 29/11)");
+REXCVAR_DEFINE_BOOL(dbz3_b2_tarjeta_camara_pal, false, "DBZ3/Dev",
+                    "G1572 #20: camara del luchador de la tarjeta Battle! desde la tabla del ELF 0x37ABD0 (FUN_002AE570: fov 5 grados, "
+                    "centro (320+x1, 224+y), distancia camZ*512/448, giro de la tarea 1).");
 REXCVAR_DEFINE_BOOL(dbz3_b2_anim_datos, false, "DBZ3/Dev",
                     "B2: leer res/datos/b2_animaciones.toml para cuadros de camara e iris (solo instrumentacion; OFF por defecto).");
 REXCVAR_DEFINE_BOOL(dbz3_b2_vineta_next_nativo, true, "DBZ3/Dev",
-                    "B2: tira nativa DATA_<idioma> 1145 #26 para el avance del dialogo M (posicion pendiente de cotejo).");
+                    "B2: tira localizada y franja original para el avance del dialogo M.");
 REXCVAR_DEFINE_BOOL(dbz3_b2_vineta_retrato_t, false, "DBZ3/Dev",
                     "B2: retratos T desde b2_vinetas.toml, solo con datos medidos.");
 REXCVAR_DEFINE_INT32(dbz3_b2_vineta_demora_cuadros, 0, "DBZ3/Dev",
@@ -154,19 +159,22 @@ REXCVAR_DEFINE_INT32(dbz3_b2_vineta_demora_cuadros, 0, "DBZ3/Dev",
 // Audio separado de los efectos visuales; sigue pendiente el cotejo audible con el original.
 REXCVAR_DEFINE_BOOL(dbz3_b2_audio_fiel, true, "DBZ3/Dev",
                     "B2: efectos del perdedor, menus, selector y tablero, sin cambiar colores ni alpha.");
-REXCVAR_DEFINE_BOOL(dbz3_b2_audio_fundido, false, "DBZ3/Dev",
-                    "B2: bajada/subida secuencial de musica con tasas del ELF; experimental, sin cotejo auditivo.");
+REXCVAR_DEFINE_BOOL(dbz3_b2_audio_fundido, true, "DBZ3/Dev",
+                    "B2 PAL (Windows): funde la musica en curso sin reiniciarla. Al combatir corta de inmediato.");
 REXCVAR_DEFINE_BOOL(dbz3_b2_audio_cierre11, true, "DBZ3/Dev",
                     "B2: el ADX del cierre 11 respeta el volumen de musica y se corta al dejar el resumen.");
 REXCVAR_DEFINE_BOOL(dbz3_b2_resumen_bolas, true, "DBZ3/Dev",
                     "B2: mostrar Bolas y ranking antes de la capsula en el final con menos de siete.");
+REXCVAR_DEFINE_BOOL(dbz3_b2_gameover_original, true, "DBZ3/Dev",
+                    "B2: GAME OVER del original (escena 10 dato 0: letras y medallones de #AMA 403/404, fundido y panel del "
+                    "ranking, FUN_0029F4E0/0x29DB20/0x29D950/0x29D760/0x29DC10). Apagado: rotulo del port.");
 REXCVAR_DEFINE_BOOL(dbz3_b2_avisos, false, "DBZ3/Mods",
                     "B2: tiras de texto del port sobre el tablero (\"Dende te cura\", \"X pierde una barra\"...). El original no las tiene.");
-REXCVAR_DEFINE_BOOL(dbz3_b2_dende_espera, false, "DBZ3/Dev",
-                    "B2T: al llegar a Dende, espera a que termine la tarea CMN 397 6-9 antes de curar.");
-REXCVAR_DEFINE_BOOL(dbz3_b2_dende_audio_original, false, "DBZ3/Dev",
+REXCVAR_DEFINE_BOOL(dbz3_b2_dende_espera, true, "DBZ3/Dev",
+                    "B2 PAL: Dende espera el final del efecto CMN 397 6-9 antes de dar la barra.");
+REXCVAR_DEFINE_BOOL(dbz3_b2_dende_audio_original, true, "DBZ3/Dev",
                     "B2 PAL: usa el banco nativo del canal 3 y el reloj original para el efecto de Dende.");
-REXCVAR_DEFINE_BOOL(dbz3_b2_dende_vida_pal, false, "DBZ3/Dev",
+REXCVAR_DEFINE_BOOL(dbz3_b2_dende_vida_pal, true, "DBZ3/Dev",
                     "B2 PAL: Dende gana una barra, conserva la vida de combate y recalcula su banda.");
 
 namespace dbz3::rpg {
@@ -178,6 +186,7 @@ int CapsulaDeB2(int id_b2);   // pasarela_nave.cpp
 int CapsulaAlAzar(int grupo, int personaje_b2);   // FUN_002835F0: 0 = ninguna
 bool CapsulaNueva(int id_b2);
 float AltoModeloB2(int id_b2);   // pasarela_nave.cpp
+int BancoTarjetaB2(int id_b2);   // pasarela_nave.cpp (G1572 #20)
 void GanarCapsula(int id_b2);
 bool DibujarFiguraB2(ImDrawList* dl, int id_b2, ImVec2 pie, float alto_px, float giro, float t, int traje = 0, int pbank = 0, int panim = 0, const float* cb = nullptr);   // A2c: el luchador de B2 con su pose (FigDe)
 bool DibujarFiguraB2En(dbz3::ps2::Escena* comp, ImDrawList* dl, int id_b2, ImVec2 pie, float alto_px, float giro, float t,
@@ -190,7 +199,7 @@ bool PonerShenronB3(dbz3::ps2::Escena* esc, const dbz3::ps2::Camara& cam, const 
                     const dbz3::ps2::Anim& an, float t, dbz3::ps2::V3 pos);   // POST/B2-P13-HD: Shenron de B3 HD con la anim de B2
 }
 namespace dbz3::fusion { int IdBuAbsorbido(int c); }   // fusion.cpp: Bu absorbido del mod nova_bu_* (-1 sin el)
-namespace dbz3::hub { bool RequestEditSkills(); }   // hub.cpp: abre el Edit Skills nativo (pantalla 22)
+namespace dbz3::pasarela::misiones { void PruebaShenronManual(); }
 
 namespace dbz3::pasarela::b2 {
 // ---- Azar del tablero: el LFSR de 32 bits del original (b2.c:29165-29176 FUN_0012E4E0) ----
@@ -440,6 +449,7 @@ const char* const kEscenarioB2[13] = {"Llanura B2", "Calle de la ciudad B2", nul
 struct Objeto {
   int casilla = 0, tipo = 0, valor = 0;
   bool visible = false, enterrado = false, hecho = false;
+  bool colocado = false;   // 0x69BC20 == 1, no confundir con el byte «a la vista» de T8
   std::vector<int> banderas;   // las que pide (T8 +8); vacia = ninguna
 };
 // DS45: aqui habia una lista de marcas EU 0x... (0x277890/77A90/77AF0/77670 estados de dibujo, 0x278D40/78E20/78D60/784B0
@@ -483,6 +493,7 @@ struct Ficha {
   int vida = 0;                   // la que le queda (0 = llena)
   int movs = 0, movs_turno = 1;
   bool fuera = false, jugador = false, rival = false, oculta = false;
+  int marca_guion = -1;          // -1: lógica normal; 0/1/2: petición visual de la orden 85/86
   int slot = 0, slot_ant = 0;     // hueco en la casilla (+0xC del original): 0 centro, 1 desplazado (FUN_00273950)
   int aturdido = 0;               // RESERVADO, siempre 0: compatibilidad del guardado y del juez.
                                   // El aturdido real es anim_estado == 0x07; no bloquea movimientos.
@@ -596,6 +607,8 @@ struct Datos {
   std::vector<Sprite> tarjeta_ama, tarjeta_cond_ama;
   std::vector<Sprite> intro_ama;   // intro del Mundo Dragon (pantalla 5): #AMA CMN 396 con las 18 texturas de DATA_<idioma> 155
   std::vector<Sprite> resumen_ama;   // panel del resumen de Bolas (FUN_0029edd0): #AMA CMN 341 (0x155)
+  std::vector<Sprite> gameover_ama;  // GAME OVER (escena 10 dato 0): #AMA CMN 403 (0x193), anims 1-8 letras, 9 y 10 medallones
+  std::vector<Imagen> gameover_tex;  // #AMT CMN 404 (0x194): 0 tira "GAMEOVER", 1 Enma, 2 Goku con aureola...
   std::vector<Imagen> resumen_tex;   // sus texturas: DATA_<idioma> 145 (0x10091)
   std::vector<Imagen> fin_textos;  // escena 10 (b2.c:244657-244661): CMN 341/404/403 + idioma 145/289. NO CONFIRMADO que sean #AMT
   struct Adorno {
@@ -618,7 +631,7 @@ int g_bola_pend = -1;      // SHENRON §3.1: numero de Bola (0..6) cuya pose de 
 float g_bola_pend_t = 0;   // instante en que se enciende el bit (110 cuadros, D_DBGET)
 std::vector<Ficha> g_f;
 std::vector<Objeto> g_obj;
-std::vector<bool> g_buscada;
+bool g_turno_prepara = false;
 std::vector<int> g_cand;            // piezas elegibles como companero
 // Orden 69 {cuantos} (ELF 0x2938A0 -> 0x2A3DE0: tarea 0x2A2550 con el contador 0x8F2C = a0): el guion de inicio (301) abre
 // la eleccion de aliados a mitad de la presentacion; cuantos = 1, y 2 en las fases IV, V y IX (medido en los 9 #YDW,
@@ -703,6 +716,10 @@ struct SonidoDif {
   int cuerpo;
 };
 std::vector<SonidoDif> g_son_dif;   // sonidos del canal 3 programados (objetos recogidos)
+struct RecargaCombateB2 {
+  int ficha = -1, siguiente = 0;
+  float inicio = -1.0f;
+} g_recarga_combate;
 // B2-08: sonido diferido (como la tarea FUN_00246350 de FUN_002463d0); con DBZ3_TEST_B2T_AUDIO apunta el cuadro previsto.
 void ProgramarSonido(float t, int id, int cuerpo = 142) {
   g_son_dif.push_back({t, id, cuerpo});
@@ -711,6 +728,8 @@ void ProgramarSonido(float t, int id, int cuerpo = 142) {
 }
 // Banderas de la fase (ELF 0x699260; ordenes 1 encender, 2 apagar, 3 cambiar) que piden los disparadores T4/T5.
 std::vector<uint32_t> g_banderas(64, 0);
+constexpr int kFaseB2Terminada = 0xFF;
+bool g_fusion_tablero = false;  // bit 4 de 0x6992DC, independiente de la variante del modelo en viñetas
 // Se guardan con la fase superada (orden 41) y se recuperan al empezar la siguiente; el reinicio y la orden 42 las borran.
 void AgregarBanderas(std::vector<std::pair<std::string, int>>& pares, bool borrar) {
   for (size_t i = 0; i < g_banderas.size(); ++i)
@@ -826,6 +845,7 @@ void GuardarPiezasFase(std::vector<std::pair<std::string, int>>& pares) {
   pares.emplace_back("tablero_b2_snap_np", int(g_f.size()));
   pares.emplace_back("tablero_b2_snap_turno", g_turno);
   pares.emplace_back("tablero_b2_snap_sel", g_sel);
+  pares.emplace_back("tablero_b2_snap_fusion", g_fusion_tablero);
   for (size_t i = 0; i < g_f.size(); ++i) {
     const Ficha& f = g_f[i];
     const std::string k = "tablero_b2_snap_p" + std::to_string(i) + "_";
@@ -868,8 +888,8 @@ void GuardarEstadoFase() {
   // R20 dsFLUIDEZ_2: TODO el estado de la fase en una sola escritura (antes, una por campo: ~900 reescrituras del
   // TOML entero por accion; ver R19/PLAN2/RENDIMIENTO.md §4 item 7).
   std::vector<std::pair<std::string, int>> pares;
-  pares.reserve(8 + g_f.size() * (std::size(kCamposPieza) + 1) + g_banderas.size() + g_obj.size() * 4 +
-                16 + g_buscada.size() / 32 + g_bolas_fase.size() * 2);
+  pares.reserve(24 + g_f.size() * (std::size(kCamposPieza) + 1) + g_banderas.size() + g_obj.size() * 5 +
+                g_bolas_fase.size() * 2);
   GuardarPiezasFase(pares);
   AgregarBanderas(pares, false);
   pares.emplace_back("tablero_b2_snap_fase", g_d.fase);
@@ -880,13 +900,9 @@ void GuardarEstadoFase() {
     pares.emplace_back(k + "_v", g_obj[i].visible ? 1 : 0);
     pares.emplace_back(k + "_e", g_obj[i].enterrado ? 1 : 0);
     pares.emplace_back(k + "_h", g_obj[i].hecho ? 1 : 0);
+    pares.emplace_back(k + "_s", g_obj[i].colocado ? 1 : 0);
   }
-  pares.emplace_back("tablero_b2_snap_nbus", int(g_buscada.size()));
-  for (size_t i = 0; i < g_buscada.size(); i += 32) {
-    uint32_t w = 0;
-    for (size_t b = 0; b < 32 && i + b < g_buscada.size(); ++b) w |= uint32_t(g_buscada[i + b]) << b;
-    pares.emplace_back("tablero_b2_snap_b" + std::to_string(i / 32), int(w));
-  }
+  pares.emplace_back("tablero_b2_snap_suelo", 1);
   pares.emplace_back("tablero_b2_snap_bolas", g_bolas);
   pares.emplace_back("tablero_b2_snap_pend", g_bola_pend);
   pares.emplace_back("tablero_b2_snap_nb", int(g_bolas_fase.size()));
@@ -910,21 +926,23 @@ bool RestaurarEstadoFase() {
       f.opac = f.opac_obj = 0; f.barras_vis = -1; f.vida_t0 = -1;
     }
   }
+  std::vector<bool> ocupada(g_d.casillas.size(), false);
+  const bool suelo_guardado = LeerProgreso("tablero_b2_snap_suelo", 0) == 1;
   for (size_t i = 0; i < g_obj.size(); ++i) {
     const std::string k = "tablero_b2_snap_o" + std::to_string(i);
     g_obj[i].casilla = LeerProgreso(k + "_c", g_obj[i].casilla);
     g_obj[i].visible = LeerProgreso(k + "_v", g_obj[i].visible ? 1 : 0) != 0;
     g_obj[i].enterrado = LeerProgreso(k + "_e", g_obj[i].enterrado ? 1 : 0) != 0;
     g_obj[i].hecho = LeerProgreso(k + "_h", g_obj[i].hecho ? 1 : 0) != 0;
-  }
-  const int nb = LeerProgreso("tablero_b2_snap_nbus", int(g_buscada.size()));
-  if (nb == int(g_buscada.size())) {
-    for (size_t i = 0; i < g_buscada.size(); i += 32) {
-      const uint32_t w = uint32_t(LeerProgreso("tablero_b2_snap_b" + std::to_string(i / 32), 0));
-      for (size_t b = 0; b < 32 && i + b < g_buscada.size(); ++b) g_buscada[i + b] = (w >> b & 1u) != 0;
+    Objeto& o = g_obj[i];
+    if (suelo_guardado && !o.hecho && !o.enterrado && o.casilla > 0 && size_t(o.casilla) < ocupada.size() &&
+        !ocupada[size_t(o.casilla)] && LeerProgreso(k + "_s", 0) == 1) {
+      o.colocado = true;
+      ocupada[size_t(o.casilla)] = true;
     }
   }
   g_bolas = LeerProgreso("tablero_b2_snap_bolas", g_bolas);
+  g_fusion_tablero = LeerProgreso("tablero_b2_snap_fusion", 0) != 0;
   g_bola_pend = LeerProgreso("tablero_b2_snap_pend", -1);   // SHENRON §3.1d: no perder una Bola cogida a media pose
   if (g_bola_pend >= 0) g_bola_pend_t = g_ahora;
   g_bolas_fase.clear();
@@ -938,16 +956,33 @@ bool RestaurarEstadoFase() {
 // R21 FLUJO: el original decide "partida nueva" frente a "continuar" mirando cRam00693a96 == -1
 // (b2.c:194000-194010) y carga con FUN_00238870(3) (b2.c:190612-190662). El port no tiene escenas 5/6:
 // la decision la toma hoy el llamador (pasarela_misiones.cpp:2882-2926); esta clave solo la hace explicita.
-bool HayPartidaB2() { return LeerProgreso("tablero_b2_partida", 0) != 0; }
+bool HayPartidaB2() {
+  return LeerProgreso("tablero_b2_fase", 0) != kFaseB2Terminada && LeerProgreso("tablero_b2_partida", 0) != 0;
+}
 void MarcarPartidaB2() { if (!HayPartidaB2()) GuardarProgreso("tablero_b2_partida", 1); }
 bool Condiciones(const std::vector<int>& r, size_t desde) {   // todas las banderas de r[desde..] como se piden
   for (size_t k = desde; k < r.size(); ++k)
     if (r[k] > 0 ? !Bandera(r[k]) : Bandera(-r[k])) return false;
   return true;
 }
-// EU 0x27CD40 FUN_0027cd40 (objeto a la vista: no enterrado y con sus banderas) / EU 0x27C090 FUN_0027c090 (enterrado que puede salir al buscar)
-// EU 0x27CD40 FUN_0027cd40 (objeto a la vista: no enterrado y con sus banderas)
-bool EnSuelo(const Objeto& o) { return !o.hecho && !o.enterrado && (o.visible || Condiciones(o.banderas, 0)); }
+bool EnSuelo(const Objeto& o) { return o.colocado && !o.hecho; }
+// 0x27CD40: añade por orden de T8 a casillas libres. Nunca retira objetos ya colocados.
+void ColocarSuelo(const char* hito) {
+  std::vector<bool> ocupada(g_d.casillas.size(), false);
+  for (const Objeto& o : g_obj) if (EnSuelo(o)) ocupada[size_t(o.casilla)] = true;
+  for (Objeto& o : g_obj) {
+    if (o.hecho || o.enterrado || o.casilla <= 0 || size_t(o.casilla) >= ocupada.size() || ocupada[size_t(o.casilla)] ||
+        (!o.visible && !Condiciones(o.banderas, 0))) continue;
+    o.colocado = true;
+    ocupada[size_t(o.casilla)] = true;
+    if (std::getenv("DBZ3_TEST_B2_SUELO"))
+      REXLOG_INFO("dbz3 tablero b2: suelo {} turno {}: T8 {} casilla {}", hito, g_turno, &o - g_obj.data(), o.casilla);
+  }
+}
+Objeto* ObjetoSuelo(int casilla) {
+  for (Objeto& o : g_obj) if (o.casilla == casilla && EnSuelo(o)) return &o;
+  return nullptr;
+}
 // EU 0x27C090 FUN_0027c090 (primer enterrado de la casilla cuyas banderas se cumplen)
 bool Escondido(const Objeto& o) { return !o.hecho && o.enterrado && Condiciones(o.banderas, 0); }
 int BolaEn(int casilla) {
@@ -962,6 +997,13 @@ float g_mensaje_t = -10;
 bool g_msg_cerrando = false;
 float g_msg_cierre = -10;
 int g_pend_j = -1, g_pend_r = -1;   // combate pendiente (fichas de g_f)
+Ficha g_precombate_j, g_precombate_r;
+bool g_precombate_fusion = false;
+void FijarPrecombate() {
+  g_precombate_j = g_f[size_t(g_pend_j)];
+  g_precombate_r = g_f[size_t(g_pend_r)];
+  g_precombate_fusion = g_fusion_tablero;
+}
 int g_com_rival_b2 = -1;   // orden 51: +0x18 del rival (0x699365); -1 = sin orden (ver ComRivalB2)
 int g_ataque_rival_b2 = 0; // +0x10 del rival de la pieza (base 100 = normal; Kid Bu +10 de la IX): bonus sumado (ver AtaqueRivalB2)
 int g_combate_fallos = 0;  // R1: pedidos de combate rechazados seguidos por el conector (ver CombateRechazado)
@@ -1028,6 +1070,35 @@ bool g_vista = false;
 uint16_t g_mantenidos = 0;
 bool g_mantenidos_ok = false;
 std::string g_iso_b2, g_loc_afs;   // de Cargar: para leer escenas en marcha
+bool g_b2_pal = false;             // solo el disco medido; independiente de idioma y region del nucleo HD
+// Opciones > Sonido nativo de B3 HD (US 82194A60 / EU 821938C0).
+float GananciaNativaB2(bool musica) {
+  auto* rt = rex::Runtime::instance();
+  uint8_t* base = rt ? rt->virtual_membase() : nullptr;
+  if (!base) return 1.0f;
+  constexpr dbz3::GA partida = 0x824BA110;
+  const uint32_t bits = REX_LOAD_U32(partida + (musica ? 0x2C0BC : 0x2C0C0));
+  float nivel;
+  std::memcpy(&nivel, &bits, sizeof nivel);
+  return std::isfinite(nivel) && nivel >= 0 && nivel <= 1 ? nivel : 1.0f;
+}
+float VolumenB2(bool musica, float factor) {
+  return dbz3::settings::AudioMute() ? 0.0f : float(dbz3::settings::MasterVolume()) * factor * GananciaNativaB2(musica);
+}
+constexpr uint64_t kAdxCierreSlot = 0x4232434945ull, kAdxDeseoSlot = 0x4232444553ull;
+dbz3::iwsonido::Handle g_adx_deseo = 0;
+auto AdxCierreB2(int entrada, uint64_t slot, bool musica, bool esperar = false) {
+  dbz3::iwiop::ConfigurarSalidaLauncher();
+  return MezclarAdxPs2(g_iso_b2, "ADX_US.AFS", entrada, GananciaNativaB2(musica), slot, esperar);
+}
+void PararVozDeseo() {
+  auto& m = dbz3::iwsonido::Salida().Mezcla();
+  if (g_adx_deseo) {
+    m.Parar(g_adx_deseo);
+    m.OlvidarFin(g_adx_deseo);
+    g_adx_deseo = 0;
+  }
+}
 // R20 dsFLUIDEZ_3: la ISO de B2 ya resuelta por Cargar. Antes, varias sondas llamadas desde el dibujo (mensajes,
 // caras, Goku 3D, ficha 3D, Shenron) repetian BuscarJuego, que recorre la carpeta entera del juego, en pleno cuadro.
 std::filesystem::path IsoB2() { return g_iso_b2.empty() ? BuscarJuego("budokai 2") : std::filesystem::path(g_iso_b2); }
@@ -1054,9 +1125,9 @@ void SonidoEventoB2(const char* evento, int id) {
 }
 // Conservar el banco historico por defecto; los eventos medidos pueden indicar su cuerpo nativo.
 void SonidoCanal(int canal, int id, int cuerpo = 142) {
-  if (g_iso_b2.empty()) return;
+  if (g_iso_b2.empty() || g_loc_afs.empty()) return;
   const bool prueba = std::getenv("DBZ3_TEST_MUSICA") != nullptr;
-  const float vol = dbz3::settings::AudioMute() ? 0.0f : float(dbz3::settings::MasterVolume()) * 0.7f;
+  const float vol = VolumenB2(false, 0.7f);
   REXLOG_INFO("dbz3 tablero b2: audio canal {}: cuerpo {} id {}", canal, cuerpo, id);
   if (std::getenv("DBZ3_TEST_B2T_AUDIO"))
     REXLOG_INFO("dbz3 b2t: audio cuadro {:.3f} canal {} id {}", g_ahora * 60.0f, canal, id);
@@ -1065,10 +1136,33 @@ void SonidoCanal(int canal, int id, int cuerpo = 142) {
 void SonidoCanal3(int id) { SonidoCanal(3, id); }
 // EU 0x2463D0 FUN_002463d0 (sonido por el canal 3 con su envoltorio FUN_00147260)
 void SonidoBuscarB2(const Ficha& f) {
-  // FUN_00277D40: solo el personaje B2 c=0 (Goku) emite el sonido 0x15 por FUN_002463D0/canal 3.
-  // B2-08: FUN_002463d0(37.0f, 3, 0x15) = 37 cuadros despues (b2.c:222536). ponytail: sin las 2 repeticiones de
-  // FUN_00275be0 al reiniciar la animacion de busqueda (b2.c:221134); anadir si la busqueda dura mas de un ciclo.
-  if (f.c == kGoku) ProgramarSonido(g_ahora + 37.0f / 60.0f, 21);
+  // SLES_518.39: la busqueda con Cuadrado va por 0x236AD0 (0x2777C0 -> 0x277AF0 -> 0x277860),
+  // no por el estado 3 de 0x277D40/0x275BE0. Este ultimo arranca al recargar el tablero con 0x3A45C8 != 0.
+  // No reproducir el 0x15 de ese bucle en la busqueda normal. Conservar el comportamiento previo en otros discos.
+  if (!g_b2_pal && f.c == kGoku) ProgramarSonido(g_ahora + 37.0f / 60.0f, 21);
+}
+
+// PAL 0x234BA0: el vencedor entra en la pose 3 al recargar tras el combate (0x238870 modo 1/2).
+// 0x277D40 / 0x275BE0: Goku pide el sonido al entrar y en hasta dos vueltas del clip 6 de CMN 336.
+void SonidoRecargaCombateB2(float t) {
+  auto& r = g_recarga_combate;
+  if (r.ficha < 0) return;
+  if (g_estado != kJuego || size_t(r.ficha) >= g_f.size() || g_f[size_t(r.ficha)].anim_estado != 3 ||
+      !REXCVAR_GET(dbz3_b2_audio_fiel)) {
+    r = {};
+    return;
+  }
+  if (r.inicio < 0) r.inicio = t;
+  // El acumulador float del EE llega a 60 unidades en 51 campos PAL; la tarea de 37 unidades tarda 31.
+  constexpr float kVuelta = 51.0f / 50.0f, kRetardo = 31.0f / 50.0f;
+  while (r.siguiente < 3 && t >= r.inicio + float(r.siguiente) * kVuelta) {
+    const float peticion = r.inicio + float(r.siguiente) * kVuelta;
+    ProgramarSonido(peticion + kRetardo, 0x15);
+    if (std::getenv("DBZ3_TEST_B2T_AUDIO"))
+      REXLOG_INFO("dbz3 tablero b2: audio recarga postcombate, Goku peticion {} canal 3 id 21", r.siguiente + 1);
+    ++r.siguiente;
+  }
+  if (r.siguiente == 3) r = {};
 }
 // FUN_00275EB0 (b2.c:221250-221299) emite por canal 3: Goku id 5 en los cuadros 5 y 23 (flag +0x46 evita repeticiones),
 // el resto id 6 al superar 13. El mismo recurso de paso se conserva para cualquier longitud del recorrido.
@@ -1098,8 +1192,7 @@ void SonidosPasosB2(float anterior, float ahora) {
 }
 
 // FUN_0029EDD0 (resumen con menos de 7 Bolas): ranking de aliados. Indice 0..13 = cadena de FUN_0027A4F0 / b2.c:188573.
-// 0x6992E0 (+1 por combate de la pieza 0x3E88 = la del jugador), 0x6992EE (+1 por la pieza 0x3E8C si su personaje esta en la
-// tabla) y la mascara 0x6992DE (aliados usados; el bit 0 siempre cuenta). Persisten en el progreso de la partida.
+// 0x6992E0: ganador aliado; 0x6992EE: perdedor aliado. 0x6992DE: aliados incorporados.
 constexpr int kRankPers[14] = {0, 6, 4, 7, 28, 26, 27, 3, 5, 35, 24, 33, 21, 8};
 int RankIdx(int c) {
   for (int i = 0; i < 14; ++i)
@@ -1107,13 +1200,25 @@ int RankIdx(int c) {
   return -1;
 }
 int RankLeer(const char* p, int i) { return LeerProgreso(std::string("tablero_b2_rk_") + p + std::to_string(i), 0); }
-void RankSuma(const char* p, int c) {
-  if (const int i = RankIdx(c); i >= 0) GuardarProgreso(std::string("tablero_b2_rk_") + p + std::to_string(i), (RankLeer(p, i) + 1) & 255);
+void RankIncorporar(const Ficha& f) {
+  const int i = f.jugador ? RankIdx(f.c) : -1;
+  if (i < 0) return;
+  const int m = LeerProgreso("tablero_b2_rk_m", 0);
+  if (m >> i & 1) return;
+  GuardarProgreso("tablero_b2_rk_m", m | (1 << i));
+  if (std::getenv("DBZ3_TEST_B2_RANK"))
+    REXLOG_INFO("dbz3 tablero b2: ranking incorpora pieza {} personaje {}: {} victorias, {} derrotas", f.n, f.c,
+                RankLeer("a", i), RankLeer("b", i));
 }
-void RankContar(const Ficha& j, const Ficha& r) {
-  RankSuma("a", j.c);
-  RankSuma("b", r.c);
-  if (const int i = RankIdx(j.c); i >= 0) GuardarProgreso("tablero_b2_rk_m", LeerProgreso("tablero_b2_rk_m", 0) | (1 << i));
+void RankContar(const Ficha& ficha, bool gana) {
+  const int i = ficha.jugador ? RankIdx(ficha.c) : -1;   // 0x278B00 comprueba bando, no el personaje
+  if (i < 0) return;
+  const char* p = gana ? "a" : "b";
+  const int n = (RankLeer(p, i) + 1) & 255;
+  GuardarProgreso(std::string("tablero_b2_rk_") + p + std::to_string(i), n);
+  if (std::getenv("DBZ3_TEST_B2_RANK"))
+    REXLOG_INFO("dbz3 tablero b2: ranking retorno pieza {} personaje {}: {} {}", ficha.n, ficha.c,
+                gana ? "victorias" : "derrotas", n);
 }
 void RankReset() {
   for (int i = 0; i < 14; ++i) {
@@ -1175,6 +1280,28 @@ std::vector<RankFilaResumen> LeerRankResumen() {
     if (m >> i & 1u) filas.push_back({i, RankLeer("a", i) & 255, RankLeer("b", i) & 255});
   OrdenarRankResumen(filas);
   return filas;
+}
+
+std::vector<RankFilaResumen> g_rank_epilogo;
+int g_lider_epilogo = -1;
+
+void CerrarCampanaB2() {
+  // 0x294510: invalida el guardado antes de la escena 11. Mantener los datos del resultado solo en RAM.
+  g_lider_epilogo = RankLider();
+  g_rank_epilogo = LeerRankResumen();
+  std::vector<std::pair<std::string, int>> pares = {
+      {"tablero_b2_fase", kFaseB2Terminada}, {"tablero_b2_partida", 0}, {"tablero_b2_bolas", 0},
+      {"tablero_b2_rk_m", 0}, {"tablero_b2_snap_version", 0}, {"tablero_b2_snap_fase", -1},
+      {"tablero_b2_snap_n", 0}, {"tablero_b2_snap_nb", 0}, {"tablero_b2_snap_nbus", 0}};
+  AgregarBanderas(pares, true);
+  for (int i = 0; i < 14; ++i) {
+    pares.emplace_back("tablero_b2_rk_a" + std::to_string(i), 0);
+    pares.emplace_back("tablero_b2_rk_b" + std::to_string(i), 0);
+  }
+  GuardarProgresoBatch(pares);
+  g_snap_piezas.clear();
+  g_bola_pend = -1;
+  REXLOG_INFO("dbz3 tablero b2: campaña cerrada antes del epílogo (fase guardada 0xFF)");
 }
 
 void DarCapsulaB3(int c);   // abajo (inventario de capsulas de la partida)
@@ -1450,9 +1577,15 @@ bool Cargar(int fase) {
   leer_ama(343 + 5 * size_t(fase), d.textos);
   const std::string lc = T::LangCode();
   AfsPs2 loc;
-  if (!loc.Abrir(iso, lc == "es" ? "DATA_SP.AFS" : lc == "fr" ? "DATA_FR.AFS" : lc == "it" ? "DATA_IT.AFS"
-                                   : lc == "de" ? "DATA_DU.AFS" : "DATA_UK.AFS"))
-    loc.Abrir(iso, "DATA_UK.AFS");
+  const std::string pedido = lc == "es" ? "DATA_SP.AFS" : lc == "fr" ? "DATA_FR.AFS" : lc == "it" ? "DATA_IT.AFS"
+                                  : lc == "de" ? "DATA_DU.AFS" : "DATA_UK.AFS";
+  std::string localizado = pedido;
+  if (!loc.Abrir(iso, pedido)) {
+    localizado = "DATA_UK.AFS";
+    if (pedido == localizado || !loc.Abrir(iso, localizado)) localizado.clear();
+  }
+  if (localizado != pedido)
+    REXLOG_INFO("dbz3 tablero b2: idioma solicitado {}, efectivo {}", pedido, localizado.empty() ? "ninguno" : localizado);
   amt(loc, 146 + size_t(fase), d.loc);
   amt(loc, 184, d.aliados);
   // Barra de ayuda del tablero y de la tarjeta "Battle!": el original pinta tiras ya compuestas (texto + boton) de
@@ -1469,9 +1602,11 @@ bool Cargar(int fase) {
   leer_ama(410, d.tarjeta_cond_ama);
   leer_ama(396, d.intro_ama);   // FUN_002a5fb0 (b2.c:247478): FUN_0012d100(0x18c) + (0x1009b)
   if (!g_iso_b2.empty() && g_iso_b2 != iso.string()) LimpiarCachesIso(iso.string());   // otra copia de B2
+  const std::string serie = SeriePs2(iso);
+  g_b2_pal = serie == "sles_518.39";
+  REXLOG_INFO("dbz3 tablero b2: disco {} (perfil {})", serie, g_b2_pal ? "PAL" : "base");
   g_iso_b2 = iso.string();
-  g_loc_afs = lc == "es" ? "DATA_SP.AFS" : lc == "fr" ? "DATA_FR.AFS" : lc == "it" ? "DATA_IT.AFS" : lc == "de" ? "DATA_DU.AFS"
-                                                                                                 : "DATA_UK.AFS";
+  g_loc_afs = std::move(localizado);
   // Deseos de Shenron, en el orden de sus archivos: 540 (#0 "Portal de la nave de Babidi", trajes de Bulma), 539
   // (fusion y Pothala) y 538 ("Avance" de cada personaje).
   amt(loc, 540, d.deseos);
@@ -1540,6 +1675,8 @@ bool Cargar(int fase) {
   // NO CONFIRMADO que las cinco entradas sean #AMT; amt() solo mete las que CuantasAmt reconoce, sin fallar.
   leer_ama(341, d.resumen_ama);
   amt(loc, 145, d.resumen_tex);
+  leer_ama(403, d.gameover_ama);
+  amt(cmn, 404, d.gameover_tex);
   if (d.fin_textos.empty()) {
     amt(cmn, 341, d.fin_textos);
     amt(loc, 145, d.fin_textos);
@@ -1770,7 +1907,11 @@ void SiguienteSel() {
 
 void Coger(Ficha& f, Objeto& o, bool buscando);
 void Preparar() {
+  g_fusion_tablero = false;
+  g_rank_epilogo.clear();
+  g_lider_epilogo = -1;
   g_estado = kPrepara;
+  g_recarga_combate = {};
   g_cand.clear();
   for (size_t i = 0; i < g_d.piezas.size(); ++i) {
     if (g_d.piezas[i].bando == 0 && g_d.piezas[i].c != kSaibaman && B2aB3(g_d.piezas[i].c) >= 0) g_cand.push_back(int(i));
@@ -1809,12 +1950,8 @@ void Empezar() {
   g_f = g_d.piezas;
   for (Ficha& f : g_f) f.opac = f.opac_obj = 0.0f;   // +0x64 arranca a 0 (normal)
   // EU 0x27CF00 FUN_0027cf00
-  // Inicio de fase: pone a 0 las banderas de objeto buscado (0x69BC20, 0x40 bytes = g_buscada) y a -1 la tabla de casilla por
-  // objeto (0x69BC60, 0x40 shorts: aqui es Objeto::casilla de g_obj), y luego coloca los objetos (0x27CD40, Objeto) y las Bolas
-  // (0x27BD80, el bloque "Bolas de la fase" de abajo). Las tablas de objeto/buscado/Bolas se guardan al cerrar cada turno
-  // y 0x27D110 las restaura si se vuelve a entrar en la misma fase a medias (RestaurarEstadoFase).
+  // El estado inicial de las entradas T8 (0x69BC20) y su ocupación (0x69BC60) se reconstruye al cambiar de fase.
   g_obj = g_d.objetos;
-  g_buscada.assign(g_d.casillas.size(), false);
   g_jefe = -1;
   for (size_t i = 0; i < g_f.size(); ++i) {
     Ficha& f = g_f[i];
@@ -1914,6 +2051,9 @@ void Empezar() {
     if (g_d.band_ini[k]) w |= 1u << (k & 31);
     else w &= ~(1u << (k & 31));
   }
+  if (!reanudada || LeerProgreso("tablero_b2_snap_suelo", 0) != 1) ColocarSuelo("carga");
+  g_turno_prepara = !reanudada;
+  for (const Ficha& f : g_f) if (Activa(f)) RankIncorporar(f);
   g_musica = g_d.musica0;
   // B2-P07b parte 2: fase nueva (EU 0x234520 FUN_00234520 con iRam003a45c8 == 0 y turno 0 -> FUN_00237f70): el rombo (D_TURN, LAB_0026e830)
   // y la barra siguen parados hasta su estado 2, tras los guiones del turno 1 (medido en los 9 savestates de aliados).
@@ -1924,6 +2064,7 @@ void Empezar() {
     REXLOG_INFO("dbz3 tablero b2: prueba: evento (guion) {} forzado", std::atoi(ev));
     Guion(std::atoi(ev), 0);
   }
+  if (g_d.fase == 7 && std::getenv("DBZ3_TEST_B2_CPU_T8")) Guion(331, 0);   // bandera 201 antes de colocar el turno I
   g_dest = -1;
   g_estado = kJuego;
   g_msg.clear();
@@ -2150,6 +2291,8 @@ void ProgramarSonidosObjeto(const Ficha& f, int tipo, bool buscando = false) {
 // EU 0x27A980 FUN_0027a980 (secuencia de recoger objeto: pose 0x3C, sonidos 60/110 y efecto por tipo)
 void Coger(Ficha& f, Objeto& o, bool buscando = false) {
   o.hecho = true;
+  o.colocado = false;   // 0x27C3E0: marca FF y libera el único hueco de suelo de la casilla
+  if (o.tipo == 0 && BolaEn(o.casilla) < 0) return;   // candidato T8 sin Bola asignada
   // EU 0x277B50 FUN_00277b50 (al recoger andando: estado 0xE y animacion 9; tabla 0x379010 -> clip 0x10)
   // EU 0x277A30 FUN_00277a30 (objeto sacado al buscar: estado 4 y animacion 10; tabla 0x379010 -> clip 0xC)
   if (buscando) PonerPose(f, 10, 4);
@@ -2159,6 +2302,10 @@ void Coger(Ficha& f, Objeto& o, bool buscando = false) {
   switch (o.tipo) {
     case 0: {
       const int b = BolaEn(o.casilla);
+      if (!f.jugador) {   // 0x27A980, 0xFFFD estado 5: se consume sin sumarse al marcador.
+        if (b >= 0) g_bolas_fase.erase(g_bolas_fase.begin() + b);
+        return;
+      }
       if (b < 0) return Aviso(T::T("No hay nada.", "Nothing here."));
       g_bola_n = g_bolas_fase[size_t(b)][1];
       // EU 0x26F340 FUN_0026f340: estado 0 saca la banda; el bit se pone al TERMINAR la pose (b2.c:217107-217111).
@@ -2207,8 +2354,13 @@ void Coger(Ficha& f, Objeto& o, bool buscando = false) {
       return Aviso(t, 25);
     }
     case 5:   // 0x27A980 tipo 5 -> FUN_0027A140: +valor a los movimientos y a los de por turno; anims 130-132, sonido 0x10
-      f.movs += o.valor;
-      f.movs_turno += o.valor;
+      if (f.rival) {
+        f.acciones += o.valor;
+        f.acc_turno += o.valor;
+      } else {
+        f.movs += o.valor;
+        f.movs_turno += o.valor;
+      }
       SubidaDeObjeto(f, o.valor, false, 130, 3, 0x10, true);
       return Aviso(Nombre(f) + T::T(": cebolla, mueve mas casillas por turno.", ": onion, moves more spaces per turn."), 24);
     case 2:   // tipo 2 -> FUN_00276E10(-valor): ataque - valor; sin animaciones, con la cifra; sonido 0xD
@@ -2353,6 +2505,11 @@ float OrdenInterno(int k, const std::array<int, 6>& o) {
       uint32_t& w = g_banderas[size_t(o[2]) >> 5];
       const uint32_t b = 1u << (o[2] & 31);
       w = o[1] == 1 ? (w | b) : o[1] == 2 ? (w & ~b) : (w ^ b);
+      if (g_d.fase == 7 && o[2] >= 201 && o[2] <= 203 && std::getenv("DBZ3_TEST_B2_SUELO")) {
+        const int casilla = o[2] == 201 ? 12 : o[2] == 202 ? 8 : 20;
+        REXLOG_INFO("dbz3 tablero b2: suelo script {} bandera {}={} casilla {} ocupada {}", k, o[2],
+                    Bandera(o[2]), casilla, ObjetoSuelo(casilla) != nullptr);
+      }
       return espera;
     }
     // 58-62 (ELF 0x293CE0/0x293CA0/0x293C60/0x293C20/0x293BE0, tabla de ordenes 0x379EC0): 58-60 fijan el estado de
@@ -2453,16 +2610,22 @@ float OrdenInterno(int k, const std::array<int, 6>& o) {
     // EU 0x294A40 FUN_00294a40
     // EU 0x292BD0 FUN_00292bd0
     // EU 0x292BA0 FUN_00292ba0
-    if (o[1] == 34 || o[1] == 85 || o[1] == 86) {
-      // EU 0x27A290 FUN_0027a290
-      // EU 0x277400 FUN_00277400
-      // EU 0x277270 FUN_00277270
-      // EU 0x294A40 FUN_00294A40 -> FUN_0027A290 {pieza, v}: u32 en +0x20 del registro 0x69B7A0 + 0x24 n. EU 0x292BD0 / 0x292BA0
-      // -> FUN_00277400 / FUN_00277270 {pieza}: 85 pone a 0 y 86 recalcula (0 nada, 1 su bando tiene una pieza en juego con
-      // acciones, 2 si +6 & 0x100) el campo +0x3A del registro visual. Busqueda en b2.c (0x270000-0x27B000): nadie lee el +0x20
-      // del registro ni el +0x3A visual con una comparacion (solo los escriben 0x277060, 0x2770F0, 0x277890, 0x277DD0, 0x278030...):
-      // son datos sin efecto en pantalla, el port no los guarda. Tabla de funciones 0x378FE0 (9 entradas, 0x273C30-0x274200)
-      // desensamblada el 11/11 (B2-P07b): ninguna lee +0x20, +0x3A ni +0x8A. Cerrado.
+    if (o[1] == 85 || o[1] == 86) {
+      // 0x277400 / 0x277270 escriben +0x3A; 0x274880 lo lee como +0x8A desde la ficha anterior.
+      for (Ficha& f : g_f) {
+        if (f.n != o[2]) continue;
+        f.marca_guion = 0;
+        if (o[1] == 86) {
+          const bool acciones = std::any_of(g_f.begin(), g_f.end(), [&](const Ficha& a) {
+            return a.n > 0 && Activa(a) && (f.jugador ? a.jugador && a.movs != 0 : a.rival && a.acciones != 0);
+          });
+          f.marca_guion = f.nube ? 2 : acciones ? 1 : 0;
+        }
+        REXLOG_INFO("dbz3 tablero b2: script {}: orden {}: marca pieza {} -> {}", k, o[1], f.n, f.marca_guion);
+      }
+      return espera;
+    }
+    if (o[1] == 34) {   // 0x27A290: otro campo (+0x20 del registro lógico)
       REXLOG_INFO("dbz3 tablero b2: script {}: orden {} ({}, {}): campo sin lector, sin efecto", k, o[1], o[2], o[3]);
       return espera;
     }
@@ -2655,10 +2818,13 @@ float OrdenInterno(int k, const std::array<int, 6>& o) {
       } else {
         g_fase_sig = o[1] == 41 ? std::clamp(o[2], 0, kFases - 1) : -1;
         g_estado = kGanada;
-        if (o[1] == 41) GuardarProgreso("tablero_b2_fase", g_fase_sig);
-        // EU 0x238320 FUN_00238320
-        GuardarBanderas(o[1] == 42);   // 0x238320 las guarda; la 42 borra la partida del Mundo Dragon
-        BorrarEstadoFase();            // la fase acabo: el guardado intermedio (0x27D110) no pasa a la siguiente
+        if (o[1] == 41) {
+          GuardarProgreso("tablero_b2_fase", g_fase_sig);
+          GuardarBanderas(false);   // EU 0x238320 FUN_00238320
+          BorrarEstadoFase();
+        } else {
+          CerrarCampanaB2();
+        }
         g_cierre_esc = o[1] == 41 ? CierreEscena::kEscena9 : CierreEscena::kEscena11;
         g_cierre_paso = 0;
         // FUN_0029EDD0: el final con menos de 7 Bolas pide capsula del grupo 1, 0x21..0x23 o 0x24..0x26
@@ -2696,7 +2862,7 @@ float OrdenInterno(int k, const std::array<int, 6>& o) {
       // en los 19 de la fase). Tipo 0 (nunca aparece) = el de la fase. R7 b2_sonido.
       const int tipo = (o[1] - 74) % 3 == 1 ? 3 : (o[1] - 74) % 3 == 2 ? 4 : 0;
       const int cuerpo = tipo == 3 ? 142 : 156 + 3 * std::max(g_d.fase, 0);
-      const float vol = dbz3::settings::AudioMute() ? 0.0f : float(dbz3::settings::MasterVolume()) * 0.7f;
+      const float vol = VolumenB2(false, 0.7f);
       REXLOG_INFO("dbz3 tablero b2: script {}: orden {}: sonido tipo {} id {} ({})", k, o[1], tipo, o[2],
                   o[1] >= 77 ? "bucle" : "una vez");
       const bool prueba = std::getenv("DBZ3_TEST_MUSICA") != nullptr;
@@ -2716,6 +2882,7 @@ float OrdenInterno(int k, const std::array<int, 6>& o) {
     }
     // EU 0x293140 FUN_00293140
     if (o[1] == 82) {   // variante del Goku del tablero (ELF 0x293140): CMN 339/340 + bit 0x04 de 0x6992DC
+      g_fusion_tablero = true;
       VarianteGoku();
       REXLOG_INFO("dbz3 tablero b2: script {}: orden 82 (variante de Goku)", k);
       return espera;
@@ -2845,7 +3012,7 @@ float PonerEfectos397(int k0, int k1, float x, float y, float retraso) {
     dur = std::max(dur, c);
     if (g_efectos.size() < 500) g_efectos.push_back({k, x, y, g_ahora + retraso, c / 60.0f, false, false, true});
   }
-  return dur / 60.0f;
+  return dur;   // unidades de la animacion #AMA; el consumidor decide el reloj de la tarea
 }
 // EU 0x294970 FUN_00294970 orden 37: pone uGpffff8dd4 = 1 durante un cuadro (+0x34 pasa de 0 a 1 y al siguiente cuadro lo
 // baja y se borra): las tareas en bucle (20-22, 46) lo ven y se borran.
@@ -2994,6 +3161,7 @@ float OrdenEscena(int k, const std::array<int, 6>& o) {
             RecalcularSlots();
             if (f.n == 1) g_sel = int(&f - g_f.data());
           }
+          if (Activa(f)) RankIncorporar(f);
         }
       return 0;   // 0x37A020[32] = 0: la orden no bloquea el siguiente paso
   }
@@ -3230,11 +3398,36 @@ void TurnoRival() {
   RecuperarAturdidas(false);   // EU 0x279EB0 (0x235FD0, bando 0x20), antes de 0x278EE0
   for (Ficha& f : g_f)
     // EU 0x278EE0 FUN_00278ee0
-    if (f.rival && f.c != kSaibaman) f.acciones = f.acc_turno;   // 0x278EE0
+    if (f.rival && f.c != kSaibaman) { f.acciones = f.acc_turno; f.marca_guion = -1; }   // 0x278EE0
+  // Fixture de VIII: adelanta al rival al paso anterior al objeto T8 #13 del guion 334.
+  // No llama a Coger ni altera su efecto, la casilla de destino o la resolución de T3.
+  if (g_d.fase == 7 && g_turno == 1 && std::getenv("DBZ3_TEST_B2_CPU_T8")) {
+    constexpr int destino = 12;
+    const auto bu = std::find_if(g_f.begin(), g_f.end(), [](const Ficha& f) { return f.n == 14; });
+    if (bu != g_f.end() && size_t(destino) < g_d.casillas.size()) {
+      for (int v : g_d.casillas[destino].vec) {
+        if (v <= 0 || size_t(v) >= g_d.casillas.size() || FichaEn(v, false) >= 0) continue;
+        for (Ficha& f : g_f) if (f.rival) f.acciones = 0;
+        bu->oculta = bu->fuera = false;
+        bu->rival = true;
+        bu->casilla = bu->desde = v;
+        bu->acciones = 1;
+        bu->mov = 8;
+        bu->mov_p = 1;
+        RecalcularSlots();
+        break;
+      }
+    }
+  }
   g_dest = -1;
   REXLOG_INFO("dbz3 tablero b2: fase enemiga del turno {}", g_turno);
+  if (g_d.fase == 7 && g_turno == 1 && std::getenv("DBZ3_TEST_B2_SUELO")) {
+    Guion(332, 0);
+    Guion(333, 0);
+  }
 }
 void TurnoJugador() {
+  g_turno_prepara = true;
   g_fase_rival = false;
   g_cam_rival = -1;
   ++g_turno;
@@ -3271,16 +3464,21 @@ void TurnoJugador() {
       }
     }
   }
-  RecuperarAturdidas(true);   // EU 0x279EB0 (0x237F70 estado 2, bando 0x10), antes de 0x278F90
+}
+void CompletarTurnoJugador() {
+  g_turno_prepara = false;
+  RecuperarAturdidas(true);   // 0x237F70 estado 2, una vez terminado el guion del turno
   for (Ficha& f : g_f) {
     // EU 0x278F90 FUN_00278f90
-    if (f.jugador) f.movs = f.movs_turno;   // 0x278F90 FUN_00278F90: +2 = +3 al empezar el turno del jugador
+    if (f.jugador) { f.movs = f.movs_turno; f.marca_guion = -1; }   // 0x278F90: +2 = +3
   }
   for (size_t i = 0; i < g_f.size(); ++i) {
     if (Activa(g_f[i]) && g_f[i].jugador && g_f[i].c == kGoku) g_sel = int(i);
   }
   g_dest = -1;
+  ColocarSuelo("inicio");
 }
+bool ResolverTerrenoLlegada(int i, float demora);
 // Un paso de la fase enemiga (cada cuadro, si no hay guion, escena ni combate pendiente).
 void FaseRival() {
   // 0x235E70: 25 cuadros siguiendo al que acaba y 25 mas con el nuevo antes de decidir (0x32 en total)
@@ -3305,7 +3503,7 @@ void FaseRival() {
     // EU 0x279E30 FUN_00279e30
     // actua el rival en juego con acciones (+2 del registro): 0x278EE0 se las recarga a todos al empezar la fase enemiga
     // menos a los Saibaman (id 0x16), que no actuan (FUN_00279E30 pide estado 2 y +2 != 0)
-    if (!Activa(r) || !r.rival || r.c == kSaibaman || r.acciones <= 0) {
+    if (g_rival_paso == 0 && (!Activa(r) || !r.rival || r.c == kSaibaman || r.acciones <= 0)) {
       ++g_rival_i;
       continue;
     }
@@ -3333,10 +3531,7 @@ void FaseRival() {
       // s9b: el rival que no se mueve tambien pasa por el final de su accion (FUN_00235c30 -> FUN_00236830, caso 6 ->
       // FUN_0027F7E0): los disparadores de casilla (T3) se miran en la casilla en la que se queda. Asi el Cell de la fase V,
       // puesto en la 7 por el guion 303, arranca su patrulla (guion 333) y deja libre el unico paso hacia la 22.
-      if (p <= 0) {
-        SucesosDeCasilla(r);
-        return;
-      }
+      if (p <= 0) return;
       g_rival_lucha = FichaEnHueco0(p, false);   // entra en la casilla y, al llegar, combate (0x278260: hueco 0)
       EmpezarPaso(r, p, g_ahora);
       if (g_rival_lucha >= 0) {   // contacto: FUN_00235C30 usa 0x2738A0 (se queda a 60 px del jugador) en vez de 0x273800
@@ -3346,10 +3541,32 @@ void FaseRival() {
       }
       g_rival_espera = TiempoPaso(r);
       REXLOG_INFO("dbz3 tablero b2: {} a la casilla {}", Nombre(r), p);
-      if (g_rival_lucha < 0) SucesosDeCasilla(r);
       return;
     }
     if (g_ahora - g_rival_t < std::max(kAnda, g_rival_espera)) return;
+    // 0x236830: objeto -> efecto de terreno -> T3, solo si no hay combate.
+    if (g_rival_lucha < 0 && g_rival_paso == 2) {
+      g_rival_paso = 3;
+      if (Objeto* suelo = ObjetoSuelo(r.casilla)) {
+        Objeto& o = *suelo;
+        Coger(r, o);
+        REXLOG_INFO("dbz3 tablero b2: rival pieza {} recoge tipo {} valor {} en casilla {} (ataque {}, defensa {})",
+                    r.n, o.tipo, o.valor, r.casilla, r.ataque, r.defensa);
+        const auto& ama = g_d.life_ama;
+        g_rival_espera = ama.size() > 0x3C ? ama[0x3C].dur / 60.0f : 1.8f;
+        g_rival_t = g_ahora;
+        return;
+      }
+    }
+    if (g_rival_lucha < 0 && g_rival_paso == 3) {
+      g_rival_paso = 4;
+      if (ResolverTerrenoLlegada(int(g_rival_i), 0.0f)) return;
+    }
+    if (g_rival_lucha < 0 && g_rival_paso == 4) {
+      g_rival_paso = 5;
+      SucesosDeCasilla(r);
+      return;
+    }
     // EU 0x27A180 FUN_0027a180
     if (r.acciones > 0) --r.acciones;   // 0x27A180 resta UNA accion (+2 del registro, si > 0); antes: a 0 (solo valia con 1 accion por turno)
     g_rival_paso = 0;
@@ -3393,7 +3610,7 @@ void FinDeAccion() {
 // FUN_00273950 lo pasa a x/y: en el port lo hacen RecalcularSlots y PosFicha con el mismo criterio de primer hueco)
 void CurarDende(Ficha& f) {
   f.barras = std::min(5, f.barras + 1);
-  if (REXCVAR_GET(dbz3_b2_dende_vida_pal)) {
+  if (g_b2_pal && REXCVAR_GET(dbz3_b2_dende_vida_pal)) {
     // FUN_00279F60: no escribe +0x14. El port guarda un override o la vida restante;
     // sin ninguno de los dos, solo conocemos el maximo del tablero.
     const int hp = f.vida_b2 >= 0 ? f.vida_b2 : f.vida > 0 ? f.vida : f.vida_max;
@@ -3409,6 +3626,7 @@ void ActualizarAlfombra() {
   Ficha& f = g_f[size_t(g_alf.i)];
   if (g_alf.dende) {
     if (g_ahora < g_alf.t_fin) return;
+    const float inicio = g_alf.t_mueve;
     g_alf = Alfombra{};
     // FUN_00236830 caso 4: FUN_00272ff0 ya es 0, entonces FUN_00279f60; despues, caso 6.
     CurarDende(f);
@@ -3416,9 +3634,12 @@ void ActualizarAlfombra() {
     if (std::getenv("DBZ3_TEST_B2_DENDE")) {
       REXLOG_INFO("dbz3 tablero b2: Dende postefecto: pieza {} barras {} vida_b2 {} banda {}",
                   f.n, f.barras, f.vida_b2, f.banda_dende);
+      REXLOG_INFO("dbz3 tablero b2: prueba Dende: fin a {:.3f} s de la llegada", g_ahora - inicio);
     }
-    SucesosDeCasilla(f);
-    FinDeAccion();
+    if (!g_fase_rival) {
+      SucesosDeCasilla(f);
+      FinDeAccion();
+    }
     return;
   }
   if (g_ahora >= g_alf.t_mueve && f.casilla != g_alf.dest) {
@@ -3433,16 +3654,22 @@ void ActualizarAlfombra() {
     if (hueco >= 0) f.slot = f.slot_ant = hueco;
     else RecalcularSlots();
     REXLOG_INFO("dbz3 tablero b2: Mr. Popo deja a {} en la casilla {}", Nombre(f), f.casilla);
-    if (std::getenv("DBZ3_TEST_B2_ALFOMBRA"))
-      REXLOG_INFO("dbz3 tablero b2: prueba: Popo aterrizaje casilla={} desde={}", f.casilla, f.desde);
+    if (std::getenv("DBZ3_TEST_B2_ALFOMBRA")) {
+      REXLOG_INFO("dbz3 tablero b2: prueba: Popo aterrizaje casilla={} desde={} hueco={} (FUN_0027A2B0: {})", f.casilla, f.desde, f.slot, hueco);
+      for (const Ficha& o : g_f)
+        if (&o != &f && !o.fuera && !o.oculta && o.casilla == f.casilla)
+          REXLOG_INFO("dbz3 tablero b2: prueba: Popo aterrizaje, en la casilla tambien pieza {} hueco {}", o.n, o.slot);
+    }
   }
   if (g_ahora < g_alf.t_fin) return;
   g_alf.i = -1;
   REXLOG_INFO("dbz3 tablero b2: Mr. Popo termina con {} en la casilla {}", Nombre(f), f.casilla);
   // EU 0x236830 FUN_00236830 caso 5 -> 6: tras recolocar solo se miran los disparadores (FUN_0027F7E0); los objetos se
   // recogen en el caso 0, en la casilla de llegada (antes de la alfombra), no en la de destino
-  SucesosDeCasilla(f);
-  FinDeAccion();
+  if (!g_fase_rival) {
+    SucesosDeCasilla(f);
+    FinDeAccion();
+  }
 }
 // J0 (R20): volcado del estado del tablero en formato b2-state-v1 (studies 5/ENTREGAS/R19/PLAN/JUEZ_DIFERENCIAL.md §5).
 // Los campos son los de Ficha/Objeto/Datos sin inventar nada: lo que el port no tiene (semilla comun, pc del guion, RNG
@@ -3565,33 +3792,45 @@ void Mover(int i, int dest) {
   EmpezarPaso(f, dest, g_ahora);
   g_dest = -1;
   REXLOG_INFO("dbz3 tablero b2: turno {}: {} a la casilla {}", g_turno, Nombre(f), dest);
-  const Casilla& c = g_d.casillas[size_t(dest)];
   // EU 0x236830 FUN_00236830 caso 0: FUN_0027C3E0 recoge los objetos de la casilla de llegada ANTES de Dende / la alfombra (caso 3)
-  for (Objeto& o : g_obj) {
-    if (EnSuelo(o) && o.casilla == f.casilla) Coger(f, o);
-  }
+  if (Objeto* o = ObjetoSuelo(f.casilla)) Coger(f, *o);
+  if (ResolverTerrenoLlegada(i, TiempoPaso(f))) return;
+  SucesosDeCasilla(f);
+  FinDeAccion();
+}
+
+bool ResolverTerrenoLlegada(int i, float demora) {
+  Ficha& f = g_f[size_t(i)];
+  const int dest = f.casilla;
+  if (dest <= 0 || size_t(dest) >= g_d.casillas.size()) return false;
+  const Casilla& c = g_d.casillas[size_t(dest)];
   // EU 0x279F60 FUN_00279f60: +1 barra con tope fijo 5, para ambos bandos.
   if (c.tipo == 2) {
     // B2-08: FUN_00272da0 tipo 2 -> FUN_002463d0(45.0f, 3, 0xb): tarea FUN_00246350 que resta dt (1 por cuadro de 60 Hz)
     // y suena al llegar a 0 = 45 cuadros despues (b2.c:219714, 197526).
     // R23 B2-07: FUN_00236830 caso 3 llama a FUN_00272da0 al LLEGAR (FUN_00276db0): efecto 6-9 del CMN 397 en la casilla
     // y el sonido 45 cuadros despues de la llegada (antes: desde que echaba a andar y sin efecto).
-    const float llega = TiempoPaso(f);
+    const float llega = demora;
     // FUN_002729f0 -> FUN_00273950: usa el hueco de llegada, no siempre el centro.
     static constexpr float dx[] = {0, 60, -60, -60, 60, 0};
     static constexpr float dy[] = {0, -20, -20, 20, 20, 30};
     const int hueco = f.slot >= 0 && f.slot < 6 ? f.slot : 0;
-    const float dur = PonerEfectos397(6, 9, c.x + dx[hueco], c.y + dy[hueco], llega);
+    const float cuadros = PonerEfectos397(6, 9, c.x + dx[hueco], c.y + dy[hueco], llega);
     // PAL: FUN_002350C0/FUN_00234EC0 carga DATA_LOC 185/186/187 en el slot 3.
     // Su secuencia 11 toca VAG 11; la VAG 11 de 142/143 es un hueco sin audio.
     const bool dende_audio_pal = REXCVAR_GET(dbz3_b2_dende_audio_original);
     ProgramarSonido(g_ahora + llega + (dende_audio_pal ? 38.0f / 50.0f : 45.0f / 60.0f), 0x0B, dende_audio_pal ? 185 : 142);
-    if (REXCVAR_GET(dbz3_b2_dende_espera) && g_d.life_ama.size() > 9 && dur > 0.0f) {
-      g_alf = Alfombra{i, 0, 0.0f, g_ahora + llega + dur, true};
-      return;   // ya recogio los objetos de llegada; espera el efecto antes del suceso y del siguiente movimiento
+    if (g_b2_pal && REXCVAR_GET(dbz3_b2_dende_espera) && g_d.life_ama.size() > 9 && cuadros > 0.0f) {
+      // 0x2729F0: espera el maximo de +0x20/+0x24 de las cuatro animaciones, evaluado en campos PAL (dt=6/5).
+      const float campos = std::ceil(double(cuadros) * 5.0 / 6.0);
+      const float inicio = g_ahora + llega;
+      g_alf = Alfombra{i, 0, inicio, inicio + campos / 50.0f, true};
+      if (std::getenv("DBZ3_TEST_B2_DENDE"))
+        REXLOG_INFO("dbz3 tablero b2: prueba Dende: espera PAL {:.0f} unidades, {:.0f} campos", cuadros, campos);
+      return true;
     }
     CurarDende(f);
-    Aviso(T::T("Dende te cura.", "Dende heals you."));
+    if (f.jugador) Aviso(T::T("Dende te cura.", "Dende heals you."));
   // EU 0x272FB0 FUN_00272fb0: casilla tipo 3 (alfombra) -> +0x14 = su destino
   } else if (c.tipo == 3 && c.destino > 0) {   // alfombra de Mr. Popo
     // EU 0x27A2B0 FUN_0027A2B0 (desde FUN_0027A370, caso 4 de FUN_00236830): si la casilla de destino esta bloqueada
@@ -3606,15 +3845,13 @@ void Mover(int i, int dest) {
         if (dd[j] == dist && !bloqueada(int(j))) { destino = int(j); break; }
     if (bloqueada(destino)) {   // Datos alterados: no escribir un tercer hueco ni bloquear el host indefinidamente.
       REXLOG_WARN("dbz3 tablero b2: Mr. Popo sin casilla libre alcanzable desde {}", c.destino);
-      SucesosDeCasilla(f);
-      FinDeAccion();
-      return;
+      return false;
     }
     if (destino != c.destino)
       REXLOG_INFO("dbz3 tablero b2: Mr. Popo: destino {} bloqueado, casilla libre mas cercana {}", c.destino, destino);
     // FUN_00272DA0: animaciones 12-15 en la casilla de la alfombra y sonido canal 3 id 0x0E; FUN_0027A370 recoloca y el
     // caso 5 de FUN_00236830 espera 25 cuadros. La pieza se queda en la alfombra hasta que acaba la animacion.
-    const float anda = TiempoPaso(f), d = DuracionAlfombra();
+    const float anda = demora, d = DuracionAlfombra();
     // EU 0x272DA0 FUN_00272da0 (efectos 12-15 de la alfombra y sonido canal 3 0x0E; FUN_0027A370 recoloca)
     // FUN_002729f0 -> FUN_00273950: usa el hueco de llegada, no siempre el centro.
     static constexpr float dx[] = {0, 60, -60, -60, 60, 0};
@@ -3627,22 +3864,18 @@ void Mover(int i, int dest) {
     g_alf.dest = destino;
     g_alf.t_mueve = g_ahora + anda + d;
     g_alf.t_fin = g_alf.t_mueve + 25.0f / 60.0f;   // caso 5: +0x38 sube 1 por cuadro hasta pasar de 0x18 = 25 cuadros de 60 Hz
-    Aviso(T::T("Mr. Popo te lleva en su alfombra.", "Mr. Popo carries you on his carpet."), 16);
+    if (f.jugador) Aviso(T::T("Mr. Popo te lleva en su alfombra.", "Mr. Popo carries you on his carpet."), 16);
     REXLOG_INFO("dbz3 tablero b2: Mr. Popo: {} a la alfombra de la casilla {} ({:.2f} s de animacion) y luego a la {} (+25 cuadros)",
                 Nombre(f), dest, d, destino);
-    return;   // el FinDeAccion lo hace ActualizarAlfombra al acabar
+    return true;
   }
-  for (Objeto& o : g_obj) {
-    if (EnSuelo(o) && o.casilla == f.casilla) Coger(f, o);
-  }
-  SucesosDeCasilla(f);
-  FinDeAccion();
+  return false;
 }
 
-// EU 0x236AD0 FUN_00236ad0 (busqueda: una por casilla; saca al rival enterrado o el primer objeto escondido)
+// 0x236EA0 gasta la acción; 0x27C090/0x27C830 agotan entradas T8, nunca la casilla.
 void Buscar(int i) {
   Ficha& f = g_f[size_t(i)];
-  if (g_buscada[size_t(f.casilla)]) return Aviso(T::T("Aquí ya has buscado.", "You already searched here."));
+  if (f.movs <= 0) return;
   --f.movs;
   g_dest = -1;   // sale del modo destino: la camara vuelve a la ficha (FUN_00236AD0 b2.c:189566)
   g_marca = f.casilla;
@@ -3652,10 +3885,9 @@ void Buscar(int i) {
   // EU 0x277AF0 FUN_00277af0 (primer estado de la busqueda: animacion 4)
   // EU 0x277860 FUN_00277860 (estado visual 0xC de la busqueda)
   PonerPose(f, 4, 0x0C);
-  // FUN_00277D40 (b2.c:222525-222541): la busqueda pone la animacion 3; solo para c==0 llama a
-  // FUN_002463D0(0x42140000, 3, 0x15), que acaba en FUN_00147260(3, 0, 21, 0). No depende de movimientos restantes.
   SonidoBuscarB2(f);
-  REXLOG_INFO("dbz3 tablero b2: turno {}: {} busca en la casilla {}", g_turno, Nombre(f), f.casilla);
+  REXLOG_INFO("dbz3 tablero b2: turno {}: {} busca en la casilla {} (movimientos {} -> {})", g_turno, Nombre(f),
+              f.casilla, f.movs + 1, f.movs);
   for (size_t k = 0; k < g_f.size(); ++k) {
     Ficha& s = g_f[k];
     if (s.oculta && !s.fuera && s.casilla == f.casilla) {
@@ -3667,11 +3899,15 @@ void Buscar(int i) {
       return Contacto(i, int(k));
     }
   }
-  // una busqueda = el primer enterrado que queda (ELF 0x27C090); sin mas, la casilla queda buscada (en gris)
   auto queda = [&](const Objeto& o) { return o.casilla == f.casilla && Escondido(o); };
-  if (auto it = std::find_if(g_obj.begin(), g_obj.end(), queda); it != g_obj.end()) {
+  const auto it = std::find_if(g_obj.begin(), g_obj.end(), queda);
+  const bool hallazgo = it != g_obj.end() && (it->tipo != 0 || BolaEn(f.casilla) >= 0);
+  if (it != g_obj.end()) it->hecho = true;   // incluso un candidato a Bola vacío (0x27C830)
+  if (hallazgo) {
     Coger(f, *it, true);
   } else {
+    if (std::getenv("DBZ3_TEST_B2_BUSCAR"))
+      REXLOG_INFO("dbz3 tablero b2: búsqueda vacía casilla {}, quedan {} movimientos", f.casilla, f.movs);
     Aviso(T::T("No hay nada.", "Nothing here."));
     g_marca_tipo = 5;
     // PUL-B2 (dbz3_b2_fx_nativo): FUN_00274880 tipo 5 pide el sonido 5 por el canal 3 (el 0x13 del tipo 4 ya sale con el objeto)
@@ -3679,7 +3915,6 @@ void Buscar(int i) {
     f.anim_b2 = -1;   // busqueda sin nada: vuelve al reposo (si no, la pose 4/0xC se quedaba congelada)
     f.anim_estado = 0;
   }
-  g_buscada[size_t(f.casilla)] = std::none_of(g_obj.begin(), g_obj.end(), queda);
   FinDeAccion();
 }
 
@@ -3781,7 +4016,9 @@ void Auto() {
   // PRUEBA: DBZ3_TEST_B2_JEFE=1 va antes al jefe que a la Bola (para ver los guiones de vencerlo: orden 70)
   static const bool jefe_antes = std::getenv("DBZ3_TEST_B2_JEFE") != nullptr;
   const bool bola = !g_bolas_fase.empty() && !(jefe_antes && g_jefe >= 0 && Activa(g_f[size_t(g_jefe)]));
-  if (bola && BolaEn(f.casilla) >= 0 && !g_buscada[size_t(f.casilla)]) return Buscar(g_sel);
+  if (bola && BolaEn(f.casilla) >= 0 && std::any_of(g_obj.begin(), g_obj.end(), [&](const Objeto& o) {
+        return o.casilla == f.casilla && Escondido(o);
+      })) return Buscar(g_sel);
   const bool jefe = g_jefe >= 0 && Activa(g_f[size_t(g_jefe)]) && B2aB3(g_f[size_t(g_jefe)].c) >= 0;
   // primer paso del camino mas corto hasta la primera casilla que cumple `meta` (-1 si no hay)
   auto paso = [&](auto meta) {
@@ -3846,7 +4083,7 @@ void Auto() {
     }
     if (bloqueo > 0) p = paso([&](int c) { return c == bloqueo; });
   }
-  if (p < 0 && bola) p = paso([](int c) { return BolaEn(c) >= 0 && !g_buscada[size_t(c)]; });
+  if (p < 0 && bola) p = paso([](int c) { return BolaEn(c) >= 0; });
   if (p < 0 && jefe) p = paso([](int c) { return c == g_f[size_t(g_jefe)].casilla; });
   if (p < 0) p = paso([&](int c) {
     const int r = FichaEn(c, true);
@@ -3859,7 +4096,6 @@ void Auto() {
     // demas despues. Buscar antes al subordinado mas cercano llevaba a eliminar a los tres y perder la fase V (guion 306).
     for (int pasada = 0; pasada < 2 && p < 0; ++pasada) {
       auto escondido = [&](int c) {
-        if (g_buscada[size_t(c)]) return false;
         for (const Ficha& x : g_f)
           if (!x.jugador && x.oculta && !x.fuera && x.casilla == c && !Peligroso(f, x) && (pasada == 1 || x.bando == 6))
             return true;
@@ -3896,7 +4132,7 @@ struct Tex {
 };
 std::vector<Tex> g_tmapa, g_tfichas, g_ticonos, g_tadornos, g_tloc, g_thud, g_tmpt, g_tayuda, g_tzenie;
 Tex g_tgo, g_tgoku, g_thoyo, g_tcabezas;
-std::vector<Tex> g_tresumen;
+std::vector<Tex> g_tresumen, g_tgameover;
 // S1-F07.2: cierre intermitente al empezar el tablero (0xC0000005 en D3D12Core+0x8A119, RSI = texto "t\mods\o..."):
 // la escena (T155, M207...) se cerraba A MITAD de cuadro (`g_esc = Escena{}` tras sus AddImage) y destruia sus
 // ImmediateTexture; ImGui pintaba despues ese cuadro con el puntero ya liberado (D3D12ImmediateDrawer::Draw lee
@@ -3948,8 +4184,15 @@ struct Escena {
   dbz3::anim::apev::boca::BancoAMK amk;
   bool amk_ok = false;
   std::vector<int> actores;   // banco #AMM (CMN) de cada actor de la escena (0x151)
+  // PEND #4: ranura del texto en 0x68ED90 tal como la dejo el guion: ancla (0x42), banderas (0x46) y RGBA GS (0x43).
+  bool txt_ok = false;
+  float txt_x = 0, txt_y = 0;
+  int txt_flags = 0;
+  float txt_rgba[4] = {128, 128, 128, 128};
+  int txt_fundido = 1;   // cuadros del fundido de entrada (0x47)
 } g_esc;
 bool EscenaAbierta() { return g_esc.abierta; }
+
 
 void AbrirEscena(int letra, int n) {
   auto* dr = dbz3::launcher::PreviewDrawer();
@@ -4009,6 +4252,7 @@ void AbrirEscena(int letra, int n) {
   esc.numero = n;
   // quien habla en la charla de la llegada (capturas del original: Raditz, Nappa, Nappa, Nappa, Nappa, Raditz)
   if (n == 207) esc.hablan = {9, 10, 10, 10, 10, 9};   // ID de B2: 9 Raditz, 10 Nappa
+  if (std::getenv("DBZ3_TEST_B2PAN")) REXLOG_INFO("dbz3 tablero b2: escena {}{} leida de {}", char(letra), n, g_loc_afs);
   REXLOG_INFO("dbz3 tablero b2: escena {}{}: {} ({} lineas, {} fondos)", char(letra), n, esc.teatro ? "teatro" : "charla",
               esc.textos.size(), esc.fondos.size());
   Diferir(std::move(g_esc.img));   // S1-F07.2: la escena anterior pudo dibujarse en este mismo cuadro
@@ -4057,6 +4301,13 @@ struct Dst {   // destino de un operando: registro entero (0), registro float (1
 };
 struct Salida {
   int texto = -1;                                  // builtin 0x157: entrada del AFS de idioma
+  int texto_slot = -1;                             // ranura de 0x68ED90 donde 0x157 registra ese texto (a0)
+  // PEND #4 (traza del #SPX 451, 29/11): las ranuras de texto reciben 0x46 (banderas E7), 0x45 (ancla x = a2, y = a1, floats)
+  // y 0x47 (fundido a RGBA = a3,a2,a1,a0 en floats 0..1 en a4 cuadros). Primer valor de cada uno en el guion.
+  int txt_flags = -1;
+  float txt_ax = -1, txt_ay = -1;
+  float txt_rgba[4] = {0, 0, 0, 0};
+  int txt_fundido = 0;
   std::vector<int> caras;                          // [r13+4] por linea ([r13])
   std::vector<std::array<int, 3>> voces;           // builtin 0x159: {entrada, AFS, canal}
   std::vector<int> voz_linea;                      // entrada de ADX_US de cada linea ([r13] en el momento de la llamada)
@@ -4500,13 +4751,13 @@ class Maquina {
     const uint32_t sp = uint32_t(h.r[11]);
     auto a = [&](int k) { return Rd(sp + 4u * uint32_t(k)); };
     static const bool traza = std::getenv("DBZ3_TEST_B2_TRAZA_SPX") != nullptr;   // PRUEBA BOCA-03: cada builtin y sus argumentos
-    if (traza)
-      REXLOG_INFO("dbz3 spx traza: pc {:#x} builtin {:#x} a0-a4 {} {} {} {} {} r0 {} r1 {} r2 {} r3 {}", h.pc - uint32_t(h.r[8]), cod,
-                  a(0), a(1), a(2), a(3), a(4), h.r[0], h.r[1], h.r[2], h.r[3]);
+    if (traza && cod != 0x5 && cod != 0x4)   // 0x4/0x5 son `return 1` en bucles de espera: llenaban el log
+      REXLOG_INFO("dbz3 spx traza: pc {:#x} builtin {:#x} a0-a6 {} {} {} {} {} {} {} r0 {} r1 {} r2 {} r3 {}", h.pc - uint32_t(h.r[8]), cod,
+                  a(0), a(1), a(2), a(3), a(4), a(5), a(6), h.r[0], h.r[1], h.r[2], h.r[3]);
     switch (cod) {
       // EU 0x2249A0 FUN_002249a0
       case 0x157:   // texto: FUN_0012D100(a2<<16 | a1): entrada a1 del AFS a2 (1 = el de idioma); r0 = a3; espera a que cargue
-        if (a(2) == 1 && sal.texto < 0) sal.texto = a(1), sal.cuadro_texto = sal.cuadros;
+        if (a(2) == 1 && sal.texto < 0) sal.texto = a(1), sal.texto_slot = a(0), sal.cuadro_texto = sal.cuadros;
         h.r[0] = a(3);
         // El original devuelve 3 y espera a que la entrada del AFS este lista: FUN_00228E30 (sondeo) mira el estado
         // (+4, short) == 3, y entonces registra la imagen en la tabla de sprites 0x68ED90 (FUN_00228D10), la suelta y
@@ -4764,6 +5015,7 @@ class Maquina {
         SpriteEst& s = Sprite(a(3));
         s.activo = true;
         s.recorte[0] = float(a(0));
+        if (sal.txt_ax < 0) sal.txt_ax = std::bit_cast<float>(a(2)), sal.txt_ay = std::bit_cast<float>(a(1));   // +0x80 / +0x84
         return 1;
       }
       // EU 0x22BF80 FUN_0022bf80: banderas de dibujo a0 de la ranura a1 (+0x14) y recalculo de los recortes:
@@ -4772,12 +5024,21 @@ class Maquina {
         SpriteEst& s = Sprite(a(1));
         s.activo = true;
         s.flags = a(0);
+        if (sal.txt_flags < 0) sal.txt_flags = a(0);
         return 1;
       }
       // EU 0x22BDE0 FUN_0022bde0: interpolacion color/posicion de la ranura a0 gobernada por el sondeo 0x22BC00
       // (mientras el bucle de 0x40 este activo). Solo se anota la llamada; DibEscena pinta la ranura con su estado.
       case 0x47:
         interpolando_ = true;
+        // EU 0x22BDE0 (desensamblada 29/11): +0x1C = a4 cuadros, +0xA0..+0xAC = a3, a2, a1, a0 (RGBA destino), ranura a5.
+        if (sal.txt_fundido == 0 && std::bit_cast<float>(a(0)) > 0.0f) {
+          sal.txt_rgba[0] = std::bit_cast<float>(a(3));
+          sal.txt_rgba[1] = std::bit_cast<float>(a(2));
+          sal.txt_rgba[2] = std::bit_cast<float>(a(1));
+          sal.txt_rgba[3] = std::bit_cast<float>(a(0));
+          sal.txt_fundido = std::max(1, a(4));
+        }
         return 1;
       // 0x22E670 FUN_0022e670 (Ghidra no la decompila; desensamblada con capstone el 11/11, B2-P07b): `jr ra; li v0, 1`.
       case 0x04:   // sin efecto: solo `return 1` (r0 no se toca)
@@ -5145,6 +5406,17 @@ void AbrirMensajeSpx(int orden, int a0) {
     g_esc.hablan = it->second.caras;   // (solo las M traen caras; en las P/T va vacio)
     if (auto v = g_voz_spx.find(id); v != g_voz_spx.end()) g_esc.voces = v->second;
     g_esc.celdas = it->second.celdas;   // DS43: celdas que el guion dejo montadas
+    {
+      const spx::Salida& o = it->second;
+      g_esc.txt_ok = o.txt_ax >= 0 && o.txt_fundido > 0;
+      g_esc.txt_x = o.txt_ax;
+      g_esc.txt_y = o.txt_ay;
+      g_esc.txt_flags = std::max(0, o.txt_flags);
+      g_esc.txt_fundido = o.txt_fundido;
+      for (int k = 0; k < 4; ++k) g_esc.txt_rgba[k] = o.txt_rgba[k] * 128.0f;   // 1,0 = 128 en el GS
+      REXLOG_INFO("dbz3 tablero b2: escena {} texto ancla ({:.1f},{:.1f}) flags {:X} rgba {:.2f}/{:.2f}/{:.2f}/{:.2f} en {} cuadros",
+                  g_esc.numero, o.txt_ax, o.txt_ay, o.txt_flags, o.txt_rgba[0], o.txt_rgba[1], o.txt_rgba[2], o.txt_rgba[3], o.txt_fundido);
+    }
     for (const auto& c : g_esc.celdas)
       REXLOG_INFO("dbz3 tablero b2: escena {} celda bloque {} entrada {} patron {} flags {:X} ancho {:.1f} pos ({:.1f},{:.1f}) capa {:.0f}", g_esc.numero,
                   c.bloque, c.entrada, c.patron, c.flags, c.ancho, c.x, c.y, c.capa);
@@ -5519,7 +5791,7 @@ void DibEscena(ImDrawList* dl, const S::Area& a, float t, uint16_t& pressed, boo
   // DS43: se apunta cuanto dura de verdad (cabecera del ADX) para que la espera de la linea acabe con la voz, como 0x84.
   if (!solo_dibujo && e.paso < e.voces.size() && e.voz_paso != int(e.paso) && e.voces[e.paso] > 0 && !g_iso_b2.empty()) {
     e.voz_paso = int(e.paso);
-    const float vol = dbz3::settings::AudioMute() ? 0.0f : float(dbz3::settings::MasterVolume()) * 0.9f;
+    const float vol = VolumenB2(false, 0.9f);
     dbz3::pasarela::CallarAdxPs2();
     dbz3::pasarela::OirAdxPs2(g_iso_b2, "ADX_US.AFS", e.voces[e.paso], std::getenv("DBZ3_TEST_MUSICA") ? 0.001f : vol);
     e.voz_fin = float(FramesVozAdx(e.voces[e.paso])) / 60.0f;
@@ -5854,10 +6126,36 @@ void DibEscena(ImDrawList* dl, const S::Area& a, float t, uint16_t& pressed, boo
       DibMptAma(dl, 2, lo, ls, cuadro, IM_COL32_WHITE);   // logo Dragon Ball Z del banco 791, bajo la cara
     }
     const Tex& x = e.img[size_t(e.textos[e.paso])];
-    if (x) {
-      const float esc = std::min(1.3f, std::min(450.0f / x.w, 80.0f / x.h));
+    {   // G1572: una linea por cambio de frase de las M (quien habla y tamano del texto), para capturar la misma frase que el original
+      static int u_n = -1; static size_t u_p = 99;
+      if (u_n != e.numero || u_p != e.paso) { u_n = e.numero; u_p = e.paso; REXLOG_INFO("dbz3 tablero b2: texto M {} paso {} quien {} textura {}x{}", e.numero, e.paso, quien, int(x.w), int(x.h)); }
+    }
+    if (REXCVAR_GET(dbz3_b2_vineta_texto_pal) && g_b2_pal && e.txt_ok && x) {
+      // PEND #4: FUN_0022c5f0 pinta la ranura del texto a 1:1 en su ancla (0x42; bits 0/1 de 0x46 = centrado en x/y)
+      // con el RGBA GS de la ranura (0x43, 128 = 1) y, con la bandera 0x80, dos pasadas mas a -1/+1 en Y con alfa x0,25
+      // (truncado por 0x138A80). Datos del guion de cada ventana, no medidas de una frase.
+      const float x0 = (e.txt_flags & 1) ? e.txt_x - x.w * 0.5f : e.txt_x;
+      const float y0 = (e.txt_flags & 2) ? e.txt_y - x.h * 0.5f : e.txt_y;
+      const auto canal = [](float v) { return unsigned(std::min(255.0f, std::max(0.0f, v) * 255.0f / 128.0f + 0.5f)); };
+      const auto frase = [&](float dy, float alfa_gs) {
+        dl->AddImage(x.id(), P(x0, y0 + dy), P(x0 + x.w, y0 + x.h + dy), ImVec2(0, 0), ImVec2((x.w - 0.5f) / x.w, 1),
+                     IM_COL32(canal(e.txt_rgba[0]), canal(e.txt_rgba[1]), canal(e.txt_rgba[2]), canal(alfa_gs)));
+      };
+      const float alfa = std::floor(e.txt_rgba[3] * std::clamp(desde * 60.0f / float(e.txt_fundido), 0.0f, 1.0f));
+      frase(0, alfa);
+      if (e.txt_flags & 0x80) {
+        frase(-1, std::floor(alfa * 0.25f));
+        frase(1, std::floor(alfa * 0.25f));
+      }
+    } else if (x) {
+      // G1572 #4: medido en la M207 de Nappa contra el video (mismo personaje y vineta): el original pinta la frase a 1:1
+      // (bloque de 2 renglones de 258x36 px en el lienzo; el port la ampliaba a 1,3 -> 382 px) y en gris oscuro (nucleo
+      // 42,40,45; antes 30,30,40). La tabla de sprites 0x68ED90 del texto sigue [H]: el tamano/color son medidos.
+      const float tope = REXCVAR_GET(dbz3_b2_vineta_texto_pal) ? 1.0f : 1.3f;
+      const ImU32 tinta = REXCVAR_GET(dbz3_b2_vineta_texto_pal) ? IM_COL32(44, 42, 48, 199) : IM_COL32(30, 30, 40, 255);   // nucleo 42 sobre globo 192: alfa 0,78
+      const float esc = std::min(tope, std::min(450.0f / x.w, 80.0f / x.h));
       dl->AddImage(x.id(), P(388 - x.w * esc * 0.5f, 349 - x.h * esc * 0.5f), P(388 + x.w * esc * 0.5f, 349 + x.h * esc * 0.5f),
-                   ImVec2(0, 0), ImVec2(1, 1), IM_COL32(30, 30, 40, 255));
+                   ImVec2(0, 0), ImVec2(1, 1), tinta);
     }
   }
   if (!(e.teatro && e.numero == 155 && g_d.intro_ama.size() >= 32)) {
@@ -6521,6 +6819,7 @@ void Texturas() {
   lista(g_d.fichas, g_tfichas);
   lista(g_d.adornos, g_tadornos);
   lista(g_d.resumen_tex, g_tresumen);
+  lista(g_d.gameover_tex, g_tgameover);
   lista(g_d.loc, g_tloc);
   lista(g_d.mpt_texturas, g_tmpt);
   if (g_ticonos.empty()) {
@@ -6711,8 +7010,8 @@ bool DibCeldasMpt(ImDrawList* dl, const Escena& e, ImVec2 lo, float ls, float de
                                   e.celda_amt[size_t(c->bloque)], e.recursos_amt[size_t(c->bloque)], c->bloque);
     if (!b) continue;
     if (c->patron < 0 || c->patron >= int(b->ama.size())) continue;
-    // La cara: la celda pinta el registro del #AMA con la textura que trae (T_CHARA 7 = Ten Shin Han de reserva); el guion
-    // elige el personaje en [r13+4] y aqui se cambia solo la textura de la copia: posicion, caja y animacion del guion.
+    // T_CHARA: 0x11C sustituye el indice del retrato por el hablante, no por un fotograma de boca.
+    // PP_FIXCH 6/13/20/23/24 solo animan la escala y el color de ese retrato fijo.
     const int amt_cara = e.celda_amt[size_t(c->bloque)] >= 0 ? e.celda_amt[size_t(c->bloque)]
                                                              : EntradaDeRutaMpt(e.recursos_amt[size_t(c->bloque)]);
     int patron = c->patron;
@@ -6766,9 +7065,26 @@ bool DibCeldasMpt(ImDrawList* dl, const Escena& e, ImVec2 lo, float ls, float de
         for (int i = 0; i < 4; ++i) normal |= ImU32(std::min(255u, ((gs >> (8*i)) & 255u) * 255u / 128u)) << (8*i);
         DibSpUno(dl, sp, b->tex, L, cuadro_caja, normal, c->x, c->y, 0);
       }
+    } else if (g_b2_pal && fixch && !sp.recortes.empty()) {
+      // PP_FIXCH usa el mismo truncado RGBAQ que PP_FIXBX (0x1A8200 -> 0x138150,
+      // ALPHA=0x44). Por ejemplo el bocadillo p0/p7 usa 115/128, no 1 ni 0,9 redondeado a /255.
+      const auto muestra = dbz3::b2caja::Evaluar(sp.recortes, cuadro, sp.dur_b, sp.flags_b);
+      const auto& rec = sp.recortes[muestra.clave];
+      if (!(cara >= 0 && amt_cara == 1196)) sp.tex = rec.tex;  // conservar el override 0x11C
+      sp.u0 = rec.u0; sp.v0 = rec.v0; sp.u1 = rec.u1; sp.v1 = rec.v1;
+      const ImU32 gs = dbz3::b2caja::RgbaGs(muestra.rgba);
+      ImU32 tint = 0;
+      for (unsigned s = 0; s < 32; s += 8)
+        tint |= std::min(255u, (((color >> s) & 255u) * ((gs >> s) & 255u) + 64u) / 128u) << s;
+      // G1572 #4: globo (CMN 790 p0/p7, tex 3): interior 230 -> 190 medido en PCSX2 (el mismo velo 210/255 que la ruta sin
+      // celdas); el codigo (FUN_001a8200 -> 0x138150, RGBAQ 128/128/128/115, sin niebla) no explica el x0,82: medido.
+      if (REXCVAR_GET(dbz3_b2_vineta_texto_pal) && (c->patron == 0 || c->patron == 7)) {
+        ImU32 t2 = tint & 0xFF000000u;
+        for (unsigned s = 0; s < 24; s += 8) t2 |= (((tint >> s) & 255u) * 210u / 255u) << s;
+        tint = t2;
+      }
+      DibSpUno(dl, sp, b->tex, L, cuadro, tint, c->x, c->y, 0);
     } else if (fixch && amt_cara == 791 && sp.tex == 0) {
-      // TEX0.TFX=MODULATE: la lista B modula la CLUT del aro de forma acromatica.
-      // El fog blanco de entrada es un efecto separado, no un tinte rojo de la lista B.
       DibSpUno(dl, sp, b->tex, L, cuadro, TintB(color, sp, cuadro), c->x, c->y, 0);
     } else if (REXCVAR_GET(dbz3_b2_fx_nativo) || (e.comic && bloque == 1)) {
       PulB2Log(5, "celdas M/P/T y panel comico con el color de la lista B de cada patron (FUN_00225130 -> FUN_001a8d10)");
@@ -7419,7 +7735,72 @@ bool DibAliadosCuerpo(ImDrawList* dl, const S::Area& a, float t, const std::vect
 // los globals son datos de runtime y DibujarFiguraB2 no expone alfa por figura.
 void DibFicha(ImDrawList* dl, const Ficha& f, ImVec2 base, float w, float t, ImU32 col);
 bool DibGoku3DTarjeta(ImDrawList* dl, ImVec2 pie, float alto_px, float t, float giro);
-// EU 0x2AD940 FUN_002ad940 (tareas 3D de la tarjeta "Battle!": #0 en (161,346,1199.5), #1 en (480,346,1199.5))
+// H1572 #20: la figura de la tarjeta "Battle!" del tablero NO sale de las tareas gp-0x7028 (vacias en PCSX2, EU cuadro 10785 de
+// b2_tablero_f4_contacto): es el luchador del combate (gp-0x783c, 0x9f50 por lado; lado 0 = el del jugador) con su propio par
+// de DATA_CMN, tabla ELF 0x388410 (411..425): #AMC 411+2k (camara) y #AMM 412+2k (2 anims: 0 = entrada de 30 cuadros, 1 = bucle
+// de 159), k por el prefijo de huesos: GHL, GOK, GSM, GTN, GTX, KLL, KOS. En RAM: instancia con anim 0x10001 (banco 414, anim 1).
+// La camara del #AMC: clip 0 (30 cuadros, barrido) y clip 1 (fijo), fov vertical sobre media altura 224, centro (320, 224),
+// modelo en el origen (medido contra PCSX2: cintura en y 239/480, figura centrada en x ~520).
+bool TarjetaFiguraPal(ImDrawList* dl, const Lienzo& L, int id, float c) {
+  static const std::map<std::string, int> kPar = {{"GHL", 411}, {"GOK", 413}, {"GSM", 415}, {"GTN", 417}, {"GTX", 419}, {"KLL", 421}, {"KOS", 423}};
+  std::string pre = PrefijoCuerpoB2(id, 0);   // XGOK_BODY -> "XGOK": la X es el marcador del cuerpo
+  if (!pre.empty() && pre[0] == 'X') pre.erase(0, 1);
+  const auto it = kPar.find(pre);
+  if (it == kPar.end()) return false;
+  static std::map<int, std::vector<ClipCam>> camaras;
+  auto& cl = camaras[it->second];
+  if (cl.empty()) {
+    AfsPs2 cmn;
+    if (!cmn.Abrir(g_iso_b2.empty() ? BuscarJuego("budokai 2") : std::filesystem::path(g_iso_b2), "DATA_CMN.AFS")) return false;
+    const std::vector<uint8_t> amc = cmn.Entrada(uint32_t(it->second));
+    auto u32 = [&](size_t o) { uint32_t v = 0; if (o + 4 <= amc.size()) std::memcpy(&v, &amc[o], 4); return v; };
+    auto f32 = [&](size_t o) { float v = 0; if (o + 4 <= amc.size()) std::memcpy(&v, &amc[o], 4); return v; };
+    if (amc.size() > 0x40 && std::memcmp(amc.data(), "#AMC", 4) == 0)
+      for (uint32_t k = 0, ncl = u32(0x10), tbl = u32(0x14); k < ncl && k < 8; ++k) {
+        ClipCam cc;
+        cc.nf = int(u32(tbl + 16 * k + 8));
+        const uint32_t off = u32(tbl + 16 * k + 12);
+        auto pista = [&](uint32_t idx, int dim, auto&& poner) {
+          const uint32_t p = off ? u32(off + 4 * idx) : 0;
+          for (uint32_t i = 0, n = p ? std::min<uint32_t>(u32(p + 8), 4096) : 0; i < n; ++i)
+            poner(float(u32(p + 12 + size_t(4 * (1 + dim)) * i)), p + 16 + size_t(4 * (1 + dim)) * i);
+        };
+        pista(0, 3, [&](float f, size_t o) { cc.ojo.push_back({f, f32(o), f32(o + 4), f32(o + 8)}); });
+        pista(1, 3, [&](float f, size_t o) { cc.obj.push_back({f, f32(o), f32(o + 4), f32(o + 8)}); });
+        pista(3, 1, [&](float f, size_t o) { cc.fov.push_back({f, f32(o)}); });
+        cl.push_back(std::move(cc));
+      }
+    REXLOG_INFO("dbz3 tarjeta b2: id {} prefijo {}: #AMC {} ({} clips) + #AMM {}", id, it->first, it->second, cl.size(), it->second + 1);
+  }
+  if (cl.size() < 2 || cl[0].ojo.empty() || cl[1].ojo.empty() || cl[0].obj.empty() || cl[1].obj.empty()) return false;
+  // reloj de la figura en cuadros desde que sale (c >= 80); PRUEBA: DBZ3_TEST_TARJ_CUADRO fija el cuadro (comparar con PCSX2)
+  static const float fijo = std::getenv("DBZ3_TEST_TARJ_CUADRO") ? float(std::atof(std::getenv("DBZ3_TEST_TARJ_CUADRO"))) : -1.0f;
+  const float ta = fijo >= 0 ? fijo : std::max(0.0f, c - 80.0f);
+  const bool entrada = ta < float(cl[0].nf);
+  const ClipCam& cc = cl[entrada ? 0 : 1];
+  const float f = entrada ? ta : 0.0f;
+  auto en = [f](const auto& v, int dim, float* out) {
+    for (int d = 0; d < dim; ++d) out[d] = v.back()[size_t(d + 1)];
+    for (size_t i = 1; i < v.size(); ++i)
+      if (f < v[i][0]) {
+        const float u = v[i][0] > v[i - 1][0] ? (f - v[i - 1][0]) / (v[i][0] - v[i - 1][0]) : 1.0f;
+        for (int d = 0; d < dim; ++d) out[d] = v[i - 1][size_t(d + 1)] + (v[i][size_t(d + 1)] - v[i - 1][size_t(d + 1)]) * u;
+        break;
+      }
+  };
+  float o[3], b[3], fv[1] = {0.6109f};
+  en(cc.ojo, 3, o);
+  en(cc.obj, 3, b);
+  if (!cc.fov.empty()) en(cc.fov, 1, fv);
+  const ImVec2 ce = L.P(320.0f, 224.0f);
+  const float cb[14] = {o[0], o[1], o[2], b[0], b[1], b[2], fv[0], ce.x, ce.y, 224.0f * L.s, 1.0f, 0.0f, 0.0f, 0.0f};
+  const int anim = entrada ? 0 : 1;
+  const float tf = entrada ? ta : ta - float(cl[0].nf);
+  return dbz3::pasarela::nave::DibujarFiguraB2(dl, id, ce, 433.0f * L.s, 0.0f, tf / 60.0f, 0, it->second + 1, anim, cb);
+}
+// OJO (29/11): EU 0x2AD940 FUN_002ad940 NO es la tarjeta: es de sel_char.c (cadena 0x3A39A8), las figuras de la
+// seleccion de personaje en (161,346,1199.5) y (480,346,1199.5). En la RAM PCSX2 de la tarjeta (cuadros 10352-11350)
+// sus tareas (gp-0x7038/-0x7034) estan vacias. La figura de la tarjeta la pinta otra tarea, aun sin localizar.
 bool DibTarjeta(ImDrawList* dl, const S::Area& a, float t, float c, int condicion, const Ficha& j) {
   static std::vector<Tex> tx, tc;
   static bool hecho = false;
@@ -7493,7 +7874,51 @@ bool DibTarjeta(ImDrawList* dl, const S::Area& a, float t, float c, int condicio
     // la camara de la tarjeta es fija: el tamano sale del alto real del modelo de B2 (Goku 14,05 = alto_fig), no del mismo alto para todos
     const float ref_alto = dbz3::pasarela::nave::AltoModeloB2(0), este_alto = dbz3::pasarela::nave::AltoModeloB2(id_tarjeta);
     const float rel = ref_alto > 1 && este_alto > 1 && !std::getenv("DBZ3_TEST_TARJ_ALTO_IGUAL") ? este_alto / ref_alto : 1.0f;
-    if (!(fig_b2 && dbz3::pasarela::nave::DibujarFiguraB2(dl, id_tarjeta, pie, alto_fig * L.s * rel, giro_fig, 0.0f, 0, tarj_banco, tarj_anim)) &&
+    // G1572 #20: EU 0x2AE570 FUN_002ae570 (tarea 1 = la derecha). Tabla 0x37ABD0 (modo 0): cabecera {fov 16 bits, giro tarea 0,
+    // giro tarea 1, ...}; fila por id (desde +0x10, 0x2C B): x0, x1, y, camY, camZ. FUN_001315c0 pone el centro de proyeccion en
+    // (x1, y) px logicos respecto a (320, 224); FUN_0013cdf0 traslada (0, camY, camZ * 512/448); FUN_0013c7c0 gira en Y.
+    float cam[14];
+    const float* cbt = nullptr;
+    if (REXCVAR_GET(dbz3_b2_tarjeta_camara_pal) && id_tarjeta >= 0 && id_tarjeta < 0x3F) {
+      const auto& elf = dbz3::pasarela::nave::ElfB2();
+      const size_t o = 0x37ABD0 - 0x100000 + 0x80;
+      if (elf.size() >= o + 0x10 + 0x2C * size_t(id_tarjeta + 1)) {
+        auto u32 = [&](size_t k) { uint32_t v; std::memcpy(&v, elf.data() + k, 4); return v; };
+        auto f32 = [&](size_t k) { float v; std::memcpy(&v, elf.data() + k, 4); return v; };
+        auto ang = [](uint32_t v) { return float(int(((v + 0x8000u) & 0xFFFFu) * 2u) - 0xFFFF) / 65535.0f * 3.1415927f; };
+        const float fov = std::clamp(ang(u32(o)), 0.08726647f, 3.0543263f);
+        const size_t r = o + 0x10 + 0x2C * size_t(id_tarjeta);
+        const float x1 = f32(r + 4), y = f32(r + 8), cam_y = f32(r + 12), cam_z = f32(r + 16) * 512.0f / 448.0f;
+        static const float signo_y = std::getenv("DBZ3_TEST_TARJ_SIGNO_Y") ? float(std::atof(std::getenv("DBZ3_TEST_TARJ_SIGNO_Y"))) : -1.0f;
+        const ImVec2 c = L.P(320.0f + x1, 224.0f + y);
+        const float giro_t = ang(u32(o + 8));
+        // Casi ortogonal (5 grados): origen del modelo en el centro de proyeccion, foco 224/tan(fov/2) px logicos a |camZ|.
+        // ponytail: el factor fGpffff86cc (1,0667, RAM PAL) de este mismo FUN_002ae570 escala la proyeccion; [VERIFICAR] su eje.
+        static const float k86cc = std::getenv("DBZ3_TEST_TARJ_K") ? float(std::atof(std::getenv("DBZ3_TEST_TARJ_K"))) : 1.0f;
+        const float px_u = 224.0f / std::tan(fov * 0.5f) / std::fabs(cam_z) * k86cc * L.s;
+        const float v[14] = {0, 0, cam_z, 0, 0, 0, -1.0f, c.x, c.y, px_u, std::fabs(cam_z), signo_y * cam_y * 0.0f, giro_t, 0};
+        std::memcpy(cam, v, sizeof cam);
+        cbt = cam;
+        static int dicho = -1;
+        if (dicho != id_tarjeta) {
+          dicho = id_tarjeta;
+          REXLOG_INFO("dbz3 tarjeta b2: camara PAL id {} fov {:.4f} centro ({:.1f},{:.1f}) camY {:.1f} camZ {:.1f} giro {:.3f}", id_tarjeta, fov,
+                      320.0f + x1, 224.0f + y, cam_y, cam_z, giro_t);
+        }
+      }
+    }
+    // G1572 #20: FUN_002ae9b0 -> FUN_002ae010: anim = byte 0x37B8B0[modo * 0x25 + pj] (modo 0) del juego de animaciones del
+    // personaje, el mismo que la rueda de la nave lee de CMN 931 (Goku: anim 1, la guardia; el +0x114 de 0x389540 es la cabeza).
+    int anim_tarj = tarj_anim;
+    if (cbt && !tarj_banco) {
+      const auto& elf = dbz3::pasarela::nave::ElfB2();
+      const size_t oa = 0x37B8B0 - 0x100000 + 0x80 + size_t(std::min(id_tarjeta, 0x24));
+      anim_tarj = oa < elf.size() ? int(int8_t(elf[oa])) : 0;
+    }
+    (void)cbt;
+    (void)anim_tarj;   // H1572 #20: la ruta G1572 (tareas gp-0x7028, CMN 931) no es la de la tarjeta: en PCSX2 esas ranuras estan vacias
+    if (REXCVAR_GET(dbz3_b2_tarjeta_camara_pal) && fig_b2 && !tarj_banco && TarjetaFiguraPal(dl, L, id_tarjeta, c)) {
+    } else if (!(fig_b2 && dbz3::pasarela::nave::DibujarFiguraB2(dl, id_tarjeta, pie, alto_fig * L.s * rel, giro_fig, 0.0f, 0, tarj_banco, tarj_anim)) &&
         (id_tarjeta != kGoku || !DibGoku3DTarjeta(dl, pie, 413.0f * L.s, t, std::getenv("DBZ3_TEST_ER_GIRO") ? float(std::atof(std::getenv("DBZ3_TEST_ER_GIRO"))) : -0.55f)))
       DibFicha(dl, j, pie, 300.0f * L.s, t, IM_COL32_WHITE);
     // barra de ayuda: 30 % de negro con el borde izquierdo desvanecido
@@ -8094,7 +8519,9 @@ namespace logica {
 constexpr uint32_t kGp = 0x3ABCF0, kCab = 0x1700000, kVis = 0x1700100, kReg = 0x69B7A0, kAma = 0x1600000;
 struct Cmd {
   int anim, img;
-  float c, dy, x, y, z;   // z: clave de orden de FUN_0023b900 (ver el puente 0x23B900)
+  float c, dy, x, y, z;   // z de la pose; Cuadro suma la profundidad relativa a la camara.
+  int ficha = -1;
+  uint32_t origen = 0;
 };
 struct Est {
   dbz3::iwmips::Ee ee;
@@ -8137,8 +8564,7 @@ bool Lista() {
           const float d = float(int(la[size_t(anim)].dur));
           cuadro -= float(int(cuadro / d)) * d;
         }
-        // R23 B2-07: profundidad de FUN_0023b900: 90000 - 100 * (y - camara) + z de la pose (FUN_001a86e0, clave +0x18).
-        // La camara es comun a todo el cuadro y se omite.
+        // FUN_0023b900 toma el z de la pose (FUN_001a86e0, clave +0x18).
         const float y = c.Rf(pt + 4);
         float z = 0;
         if (anim >= 0 && anim < int(la.size())) {
@@ -8151,7 +8577,7 @@ bool Lista() {
             break;
           }
         }
-        St().cola.push_back({anim, img, cuadro, Fpr(c, 13), c.Rf(pt), y, z - 100.0f * y});
+        St().cola.push_back({anim, img, cuadro, Fpr(c, 13), c.Rf(pt), y, z, -1, pt});
       };
       e.puentes[0x245C00] = [](dbz3::iwmips::Ee& c) {   // FUN_00245c00(#AMA, anim): cuadros que dura
         const auto& la = g_d.life_ama;
@@ -8183,7 +8609,16 @@ void Cuadro(ImDrawList* dl, const Cam& k, float t) {
   Est& s = St();
   auto& e = s.ee;
   const size_t n = g_f.size();
-  if (n == 0 || n > 60 || s.vista.size() != n) return;
+  auto dib_ficha = [&](size_t i) {
+    const auto& f = g_f[i];
+    DibPieza(dl, k, f, s.pos[i], t, f.jugador && f.movs <= 0 ? IM_COL32(170, 170, 180, 255) : IM_COL32_WHITE);
+  };
+  if (n == 0 || s.vista.size() != n) return;
+  auto dib_respaldo = [&] {
+    for (size_t i = 0; i < n; ++i)
+      if (s.vista[i] && g_f[i].c != kSaibaman) dib_ficha(i);
+  };
+  if (n > 60) return dib_respaldo();
   auto reg = [](size_t i) { return kReg + 0x24u * uint32_t(i); };
   auto vis = [](size_t i) { return kVis + 0x50u * uint32_t(i); };
   const bool nueva = n != s.n || g_d.fase != s.fase || t + 0.5f < s.ult;   // otra fase o la misma desde el principio
@@ -8241,6 +8676,7 @@ void Cuadro(ImDrawList* dl, const Cam& k, float t) {
     // FUN_00237790 -> FUN_00277420: R2 pide las cajas de ataque/defensa (tipo 6).
     // Al cerrar, no conservar el 6 heredado en las piezas del bando que no juega.
     if (g_vista) pide = 6;
+    else if (f.marca_guion >= 0 && pide != 3) pide = f.marca_guion;
     if (pide != s.pide[i]) {
       if (pide >= 0) e.W16(vis(i) + 0x3A, uint16_t(pide));
       s.pide[i] = pide;
@@ -8253,7 +8689,20 @@ void Cuadro(ImDrawList* dl, const Cam& k, float t) {
   if (!ok) {
     REXLOG_WARN("dbz3 tablero b2: B2-TAB-02: la logica original se sale del interprete ({}): sigue el port", e.error());
     s.cargado = -1;
+    dib_respaldo();
     return;
+  }
+  if (std::getenv("DBZ3_TEST_B2_MARCA")) {
+    static std::set<std::pair<int, int>> observadas;
+    for (size_t i = 1; i <= n; ++i) {
+      const Ficha& f = g_f[i - 1];
+      if (!s.vista[i - 1] || f.marca_guion < 0 || e.R16(vis(i) + 0x38) != f.marca_guion) continue;
+      const auto sprites = std::count_if(s.cola.begin(), s.cola.end(), [&](const Cmd& c) {
+        return c.origen == vis(i) && c.anim >= 0x17 && c.anim <= 0x2F;
+      });
+      if ((sprites > 0) == (f.marca_guion > 0) && observadas.emplace(f.n, f.marca_guion).second)
+        REXLOG_INFO("dbz3 tablero b2: dibujo marca pieza {} estado {}: {} sprites en cola PAL", f.n, f.marca_guion, sprites);
+    }
   }
   static const bool traza = std::getenv("DBZ3_TEST_B2_HUD") != nullptr;
   static int trazas = 0;
@@ -8271,18 +8720,47 @@ void Cuadro(ImDrawList* dl, const Cam& k, float t) {
       cajas_antes = cajas;
     }
   }
-  // EU 0x238A70 FUN_00238a70: lista ordenada de mayor a menor z; con la misma z, el ultimo encolado va delante (se pinta
-  // antes). Se pinta desde la cabeza: el "!!" del contacto (0x2A/0x2B) queda encima de su estrella (0x20/0x85).
-  std::vector<size_t> orden(s.cola.size());
-  for (size_t i = 0; i < orden.size(); ++i) orden[i] = i;
-  std::sort(orden.begin(), orden.end(), [&](size_t a, size_t b) {
-    return s.cola[a].z != s.cola[b].z ? s.cola[a].z > s.cola[b].z : a > b;
-  });
+  // FUN_00276600 llama al HUD antes de encolar Goku y los retratos en el orden de las fichas.
+  // FUN_0023BAD0 (Goku) / FUN_0023BBE0 (retrato) usan +50; FUN_0023B900 (HUD) usa el z de #AMA.
+  const float cam_y = k.cy - kTableroAlto * 0.5f;
+  auto profundidad = [&](float y, float z) { return 90000.0f - 100.0f * std::max(0.0f, y - cam_y) + z; };   // SWC1 en +0x18
+  for (Cmd& c : s.cola) c.z = profundidad(c.y, c.z);
+  size_t retratos = 0;
+  for (size_t i = 0; i < n; ++i) {
+    if (!s.vista[i] || g_f[i].c == kSaibaman) continue;   // Saibaman usa sus propias capas #AMA.
+    const ImVec2 p = s.pos[i];
+    s.cola.push_back({-1, -1, 0.0f, 0.0f, p.x, p.y, profundidad(p.y, 50.0f), int(i)});
+    ++retratos;
+  }
+  // EU 0x238A70: mayor z primero. Un empate con la cabeza no la desplaza; tras la cabeza se inserta antes del primer empate.
+  std::vector<size_t> orden;
+  orden.reserve(s.cola.size());
+  for (size_t i = 0; i < s.cola.size(); ++i) {
+    auto it = orden.begin();
+    if (it != orden.end() && s.cola[*it].z >= s.cola[i].z) {
+      do { ++it; } while (it != orden.end() && s.cola[*it].z > s.cola[i].z);
+    }
+    orden.insert(it, i);
+  }
+  bool caja_dibujada = false, intercala = false;
   for (size_t i : orden) {
     const Cmd& c = s.cola[i];
+    if (c.ficha >= 0) {
+      dib_ficha(size_t(c.ficha));
+      intercala |= caja_dibujada;
+      continue;
+    }
     ImVec2 p;
     float esc = 1;
     if (k.P(c.x, c.y, p, &esc)) Mapa397(dl, c.anim, c.img, c.c, p, esc, 2.0f * c.dy);   // dy: al encolar y al dibujar
+    caja_dibujada |= c.anim >= 0x6B && c.anim <= 0x6D;
+  }
+  if (traza) {
+    static bool probado = false;
+    if (intercala && !probado) {
+      probado = true;
+      REXLOG_INFO("dbz3 tablero b2: prueba HUD: cola z comun, {} fichas, una caja se pinta antes de otra ficha", retratos);
+    }
   }
   // solo pruebas (DBZ3_TEST_B2_HUD=ruta + DBZ3_TEST_B2_HUD_CADA=s): los sprites del mapa de este cuadro en <ruta>.mNNN, tambien
   // cuando el marcador no se pinta (contacto, escenas), en el plano de 640x448 y con el borde inclusivo
@@ -8548,14 +9026,13 @@ void DibTablero(ImDrawList* dl, const S::Area& a, float t, bool prepara) {
       }
   }
   // casillas (398): disco azul pequeno (#0), Dende (#11), Mr. Popo en su alfombra (#16, #18), combate (#14 con el icono de
-  // su condicion). Ya buscadas: en gris.
+  // su condicion).
   for (size_t i = 1; i < g_d.casillas.size(); ++i) {
     const Casilla& c = g_d.casillas[i];
     ImVec2 p;
     float e = 1;
     if (!k.P(c.x, c.y, p, &e)) continue;
-    const bool buscada = !prepara && i < g_buscada.size() && g_buscada[i];
-    const ImU32 col = buscada ? IM_COL32(140, 140, 140, 255) : IM_COL32_WHITE;
+    const ImU32 col = IM_COL32_WHITE;
     if (REXCVAR_GET(dbz3_b2_presentacion_pal) || REXCVAR_GET(dbz3_b2_capas_tablero_pal)) {
       Lienzo L;
       L.o = p;
@@ -8685,20 +9162,22 @@ void DibTablero(ImDrawList* dl, const S::Area& a, float t, bool prepara) {
     ImVec2 pos = en_prep ? ImVec2(g_d.casillas[size_t(f.casilla)].x, g_d.casillas[size_t(f.casilla)].y) : PosFicha(f);
     const int n_aqui = cuantas[size_t(f.casilla)], k_aqui = vistas[size_t(f.casilla)]++;
     pos.x += (float(k_aqui) - float(n_aqui - 1) * 0.5f) * 40.0f;
+    if (g_log_cuadro && !en_prep) {
+      logica::Vista(q.ficha, pos);
+      if (f.c != kSaibaman) continue;   // Goku y retratos se pintan en su sitio en la cola comun.
+    }
     const bool hecha = !en_prep && f.jugador && f.movs <= 0;
     const float arriba = DibPieza(dl, k, f, pos, t, hecha ? IM_COL32(170, 170, 180, 255) : IM_COL32_WHITE);
     ImVec2 p;
     float e = 1;
     // cifra azul junto a cada pieza (como en las capturas del original): las del jugador, los movimientos que le quedan;
     // las rivales, sus acciones de la fase enemiga (+2). La elegida da saltitos.
-    if (g_log_cuadro) {   // B2-TAB-02: la cifra la pone FUN_00274880; aqui solo se apunta donde quedo la pieza
-      if (!en_prep) logica::Vista(q.ficha, pos);
-    } else if (!en_prep && f.c != kSaibaman && arriba >= 0 && k.P(pos.x, pos.y, p, &e)) {
+    if (!g_log_cuadro && !en_prep && f.marca_guion != 0 && f.c != kSaibaman && arriba >= 0 && k.P(pos.x, pos.y, p, &e)) {
       const float bote = q.ficha == g_sel ? 3 * e * std::sin(t * 4.0f) : 0.0f;
       CifrasAzules(dl, f.jugador ? f.movs : f.acciones, ImVec2(p.x + 34 * e, arriba + 6 * e + bote), 26 * e);
     }
   }
-  if (g_log_cuadro) logica::Cuadro(dl, k, t);   // B2-TAB-02: barras y cifras del original, encima de las piezas
+  if (g_log_cuadro) logica::Cuadro(dl, k, t);   // B2-TAB-02: fichas, barras y cifras en orden z.
   if (!prepara && dbz3::iwtrad::ActivoB2()) {   // empezar con la partida ya cargada, nunca desde la pantalla de preparacion
     static bool puesta = false;
     if (!puesta) {
@@ -8762,7 +9241,7 @@ void DibTablero(ImDrawList* dl, const S::Area& a, float t, bool prepara) {
       }
       for (size_t i = 0; i < g_obj.size() && i < 64; ++i) {
         const Objeto& o = g_obj[i];
-        partida.objetos[i] = o.hecho ? 0xFF : (!o.enterrado && (o.visible || Condiciones(o.banderas, 0))) ? 1 : 0;
+        partida.objetos[i] = o.hecho ? 0xFF : EnSuelo(o) ? 1 : 0;
         if (partida.objetos[i] == 1 && o.casilla > 0 && o.casilla < 64) w16(partida.casillas + o.casilla * 2, int(i));
       }
       for (size_t b = 0; b < g_bolas_fase.size() && b < 3; ++b)
@@ -9334,7 +9813,6 @@ void DibAviso(ImDrawList* dl, const S::Area& a, float t) {
   S::MenuText(dl, a.At(x, 730), 30 * a.s, g_msg.c_str(), true, false, 600 * a.s);
 }
 
-// La tira viene de la ISO. (464,402) sigue pendiente de una pareja ref_06/ref_12 alineada.
 void AyudaMensajeM(ImDrawList* dl, const S::Area& a) {
   if (!REXCVAR_GET(dbz3_b2_vineta_next_nativo) || g_tayuda.size() <= 26 || !g_tayuda[26]) {
     AyudaEscena(dl, a, false);
@@ -9343,13 +9821,26 @@ void AyudaMensajeM(ImDrawList* dl, const S::Area& a) {
   const float ls = std::min(1200.0f / 640.0f, 900.0f / 448.0f) * a.s;
   const ImVec2 lo(a.p0.x + (1200.0f * a.s - 640.0f * ls) * 0.5f,
                   a.p0.y + (900.0f * a.s - 448.0f * ls) * 0.5f);
-  const float x = std::getenv("DBZ3_TEST_B2_M_NEXT_X") ? float(std::atof(std::getenv("DBZ3_TEST_B2_M_NEXT_X"))) : 464.0f;
-  const float y = std::getenv("DBZ3_TEST_B2_M_NEXT_Y") ? float(std::atof(std::getenv("DBZ3_TEST_B2_M_NEXT_Y"))) : 402.0f;
   const Tex& nx = g_tayuda[26];
   // R23 B2-07: el objeto de ayuda (EU 0x2A6970 FUN_002a6970) pinta antes de la tira su fondo: color 0x37A8F0 = negro de alfa
   // 0,3 dentro de su rectangulo de 0x37A870; el de la vineta es el 2, (320,392)-(607,424). Faltaba (franja tras "X: Next").
-  dl->AddRectFilled(ImVec2(lo.x + 320.0f * ls, lo.y + 392.0f * ls), ImVec2(lo.x + 608.0f * ls, lo.y + 425.0f * ls), IM_COL32(0, 0, 0, 77));
-  dl->AddImage(nx.id(), ImVec2(lo.x + x * ls, lo.y + y * ls), ImVec2(lo.x + (x + nx.w) * ls, lo.y + (y + nx.h) * ls));
+  auto p = [&](float x, float y) { return ImVec2(lo.x + x * ls, lo.y + y * ls); };
+  const float x = std::getenv("DBZ3_TEST_B2_M_NEXT_X") ? float(std::atof(std::getenv("DBZ3_TEST_B2_M_NEXT_X")))
+                                                        : g_b2_pal ? 576.0f - nx.w : 464.0f;
+  const float y = std::getenv("DBZ3_TEST_B2_M_NEXT_Y") ? float(std::atof(std::getenv("DBZ3_TEST_B2_M_NEXT_Y")))
+                                                        : g_b2_pal ? 392.0f : 402.0f;
+  if (!g_b2_pal) {
+    dl->AddRectFilled(p(320, 392), p(608, 425), IM_COL32(0, 0, 0, 77));
+    dl->AddImage(nx.id(), p(x, y), p(x + nx.w, y + nx.h));
+    return;
+  }
+  // 0x2A7760/0x2A6970: ancho inclusivo, 32 de margen, toma todo el ancho del AMT de idioma.
+  // La segunda pasada de 0x2A6970 deja los 32 px exteriores con una rampa horizontal.
+  constexpr ImU32 negro = IM_COL32(0, 0, 0, 76);  // trunc(0,3 * 128) / 128
+  dl->AddRectFilledMultiColor(p(320, 392), p(352, 425), 0, negro, negro, 0);
+  dl->AddRectFilled(p(352, 392), p(576, 425), negro);
+  dl->AddRectFilledMultiColor(p(576, 392), p(608, 425), negro, 0, 0, negro);
+  dl->AddImage(nx.id(), p(x, y), p(x + nx.w, y + 33));
 }
 
 void AyudaEscena(ImDrawList* dl, const S::Area& a, bool comic) {
@@ -9441,7 +9932,7 @@ void ComponerVidaKi(const Ficha& j, const Ficha& r, int condicion, int out[14], 
   out[3] = vida_j;
   if (r.vida_b2 > 0) {   // orden 54 del rival, con la correccion de coherencia del original
     int vida_r = r.vida_b2;
-    const int byte_1f = REXCVAR_GET(dbz3_b2_dende_vida_pal) && r.banda_dende >= 0
+    const int byte_1f = g_b2_pal && REXCVAR_GET(dbz3_b2_dende_vida_pal) && r.banda_dende >= 0
                            ? r.banda_dende
                            : std::max(0, r.vida_max) / 1000;   // respaldo de carga sin Dende
     if (vida_r / 1000 != byte_1f) vida_r = (byte_1f + 1) * 1000;
@@ -9571,15 +10062,18 @@ void VideoMundoDragon() {
 
 void Entrar() {
   std::lock_guard<std::mutex> lk(g_escena_mu);
+  const int guardada = LeerProgreso("tablero_b2_fase", 0);
+  const bool terminada = guardada == kFaseB2Terminada;
   g_bolas = LeerProgreso("tablero_b2_bolas", 0);
-  const int fase = std::clamp(LeerProgreso("tablero_b2_fase", 0), 0, kFases - 1);
+  const int fase = terminada ? 0 : std::clamp(guardada, 0, kFases - 1);
   // R21 FLUJO: equivalente nativo del par escena 5 / escena 6-dato-3 (b2.c:194003 / :194009).
   // No se crea ninguna pantalla nueva: el original no tiene selector de fase ni de dificultad.
   // DBZ3_TEST_MISIONES=...,desde=N es un hook de PRUEBA, no una pantalla del juego.
   const bool continuar = HayPartidaB2();
   REXLOG_INFO("dbz3 tablero b2: entrada al Mundo Dragon: {} (fase {}, bolas {:#x})",
               continuar ? "continuar partida (escena 6, dato 3)" : "partida nueva (escena 5)", fase + 1, g_bolas);
-  if (!continuar) MarcarPartidaB2();
+  if (terminada) GuardarProgresoBatch({{"tablero_b2_fase", 0}, {"tablero_b2_partida", 1}});
+  else if (!continuar) MarcarPartidaB2();
   // EU 0x23B290 FUN_0023b290 (desde FUN_00238870): al entrar en el Mundo Dragon la camara vuelve a (0,0)
   g_cam_x = g_cam_y = 0;
   if (g_luchando) {   // se salio desde la tarjeta del combate
@@ -9590,7 +10084,7 @@ void Entrar() {
   // puede hacerlo: salir al hub, elegir otra ISO y volver), las caches de #SPX/texturas de la anterior no valen.
   // Se mira al ENTRAR, no por cuadro: BuscarJuego recorre ps2_games.
   ComprobarFuenteB2();
-  if (g_estado == kJuego && g_d.fase == fase) return;   // sigue la partida de esta sesion
+  if (!terminada && g_estado == kJuego && g_d.fase == fase) return;   // sigue la partida de esta sesion
   if (Cargar(fase)) Preparar();
   if (std::getenv("DBZ3_TEST_B2_DESEO") && !std::getenv("DBZ3_TEST_B2_CIERRE") &&
       !std::getenv("DBZ3_TEST_B2_EVENTO") && !g_trad_reanudada) {   // PRUEBA: directo a deseos salvo cierre/evento o partida reanudada
@@ -9634,6 +10128,8 @@ void Resultado(int ganador, int vida) {
   if (pj_ok && pj != mv) g_f[size_t(pj)].punto = 0;   // vuelve a su casilla (andaba hasta el rival)
   if (pj_ok && pr_ok && ganador >= 0) {
     const Ficha &fj = g_f[size_t(pj)], &fr = g_f[size_t(pr)];
+    RankContar(ganador == 0 ? fj : fr, true);
+    RankContar(ganador == 0 ? fr : fj, false);
     // R20 C1: el codigo T5 depende de QUIEN GANA, no de la fase ni de la pieza elegida. En TODO combate del
     // tablero el jugador es el lado 1 (out[0] = pj), asi que ganador==0 = gana el jugador, tanto atacando como
     // defendiendo (turno rival, FUN_00235410 b2.c:188857-188879; turno jugador, FUN_002360B0 b2.c:189292-189314).
@@ -9641,6 +10137,12 @@ void Resultado(int ganador, int vida) {
     // ficha del jugador queda fuera (FUN_0027A0D0). Antes se invertia solo en IV/IX, asi que una victoria
     // defensiva en I-III/V-VIII abria el guion de derrota (302) y "Goku gana pero esta elegido Gohan" daba 3.
     const bool gana_jugador = ganador == 0;
+    if (g_b2_pal) {
+      const int gana = gana_jugador ? pj : pr;
+      Ficha& vencedor = g_f[size_t(gana)];
+      PonerPose(vencedor, 3, 3);
+      if (vencedor.c == kGoku) g_recarga_combate = {gana};
+    }
     const int quita_r = kAturdidoDos && !fr.fuera && fr.nube ? 2 : 1;
     const int quita_j = kAturdidoDos && !fj.fuera && fj.nube ? 2 : 1;
     SucesosDeCombate(gana_jugador, gana_jugador ? fr.barras - quita_r <= 0 : fj.barras - quita_j <= 0);
@@ -9943,13 +10445,29 @@ int MenuTablero(ImDrawList* dl, const S::Area& a, float t, uint16_t pressed) {
     // DWU_MMAIN (CMN 402): el original no oscurece el fondo al abrir este panel. Ver comparativa directa de fase I
     // (captura original antes/despues de Start, `capturas_luna/coord_b2_e3.png` y `luna17_e3_menu.png`).
     const bool fxm = REXCVAR_GET(dbz3_b2_fx_nativo) && g_d.hud_ama.size() > 118;   // PUL-B2
-    const auto dura_caja = [&](int an) { return fxm ? std::max(1.0f, g_d.hud_ama[size_t(an)].dur) : 10.0f; };
+    const bool recursos = g_d.hud_ama.size() > 118;
+    const auto dura_caja = [&](int an) { return recursos ? std::max(1.0f, g_d.hud_ama[size_t(an)].dur) : 0.0f; };
+    const float entrada = std::max(dura_caja(g_menu == 2 ? 110 : 97), dura_caja(100));
+    static float apertura = -1, cierre = -1;
+    static bool activo = false;
+    if (apertura != g_menu_t) { apertura = g_menu_t; cierre = -1; activo = false; }
+    const float cc = (t - cierre) * 60.0f / Lento();
+    const bool saliendo = cierre >= 0;
     if (fxm && g_menu == 2) {   // FUN_002a35f0 estado 3: el menu padre sigue dibujado debajo del Si/No.
       DibHudSp(dl, 98, L);
       for (int i = 0; i < 2; ++i)
         DibHudSp(dl, 106 + i, L, -1, TintB(IM_COL32_WHITE, g_d.hud_ama[i == g_menu_sel ? 101 : 102], 0));
     }
-    if (g_menu == 1 && c < dura_caja(97)) {   // FUN_00245c00 cuenta 11, incl. el cuadro 10.
+    if (saliendo) {
+      DibHudSp(dl, g_menu == 2 ? 112 : 99, L, cc);
+      if (fxm) {
+        const int sel = g_menu == 2 ? g_yn_sel : g_menu_sel;
+        for (int i = 0; i < 2; ++i)
+          DibHudSp(dl, (g_menu == 2 ? 116 : 106) + i, L, -1,
+                   TintB(IM_COL32_WHITE, g_d.hud_ama[i == sel ? 103 : 104], cc));
+        if (g_menu == 2) DibHudSp(dl, 113 + g_menu_sel, L, -1, TintB(IM_COL32_WHITE, g_d.hud_ama[103], cc));
+      }
+    } else if (g_menu == 1 && c < dura_caja(97)) {   // FUN_00245c00 cuenta 11, incl. el cuadro 10.
       DibHudSp(dl, 97, L, c);
     } else if (g_menu == 2 && c < dura_caja(110)) {
       DibHudSp(dl, 110, L, c);
@@ -9996,6 +10514,24 @@ int MenuTablero(ImDrawList* dl, const S::Area& a, float t, uint16_t pressed) {
       SonidoCanal(0, 0x15);
       PulB2Log(7, "sonidos del menu del tablero y del Si/No: abrir 0x15, mover 2, Si 3, No/cancelar 5 (FUN_002a35f0, FUN_002a2c90)");
     }
+    if (saliendo) {
+      if (cc >= std::max(dura_caja(g_menu == 2 ? 112 : 99), dura_caja(103))) {
+        g_menu = g_menu == 2 ? 1 : 0;
+        cierre = -1;
+        activo = g_menu == 1;
+        if (std::getenv("DBZ3_TEST_B2PAN")) REXLOG_INFO("dbz3 tablero b2: pausa salida completa a {} cuadro {:.1f}", g_menu, cc);
+      }
+      return 0;
+    }
+    if (!activo) {
+      if (c < entrada) {
+        if (pressed && std::getenv("DBZ3_TEST_B2PAN"))
+          REXLOG_INFO("dbz3 tablero b2: pausa {} entrada ignora {:#x} cuadro {:.1f}/{}", g_menu, pressed, c, entrada);
+        return 0;
+      }
+      activo = true;
+      if (std::getenv("DBZ3_TEST_B2PAN")) REXLOG_INFO("dbz3 tablero b2: pausa {} acepta mando cuadro {:.1f}", g_menu, c);
+    }
     if (pressed & (kUp | kDown)) {
       (g_menu == 1 ? g_menu_sel : g_yn_sel) ^= 1;
       if (son) SonidoCanal(0, 2);
@@ -10006,7 +10542,8 @@ int MenuTablero(ImDrawList* dl, const S::Area& a, float t, uint16_t pressed) {
         g_yn_sel = 1;   // el original empieza en "No" (+0x44 = 1)
         g_menu_t = t;
       } else if (g_yn_sel == 1) {
-        g_menu = 1;
+        cierre = t;
+        if (std::getenv("DBZ3_TEST_B2PAN")) REXLOG_INFO("dbz3 tablero b2: pausa Si/No inicia salida (No)");
       } else if (g_menu_sel == 0) {
         REXLOG_INFO("dbz3 tablero b2: menu: salir del Mundo Dragon");
         GuardarEstadoFase();   // R21 FLUJO: el snap de la accion en curso sobrevive a la salida (0x27D010)
@@ -10024,7 +10561,8 @@ int MenuTablero(ImDrawList* dl, const S::Area& a, float t, uint16_t pressed) {
       }
     } else if (pressed & (kY | kStart | kB)) {
       if (son) SonidoCanal(0, 5);
-      g_menu = g_menu == 2 ? 1 : 0;
+      cierre = t;
+      if (std::getenv("DBZ3_TEST_B2PAN")) REXLOG_INFO("dbz3 tablero b2: pausa {} inicia salida (cancelar)", g_menu);
     }
     return 0;
 }
@@ -10046,7 +10584,6 @@ int TableroOriginal(ImDrawList* dl, const S::Area& a, float t, bool auto_on, int
   if (p.fase < kFases && p.fase != g_d.fase) {
     if (!Cargar(p.fase)) return 0;
     g_f = g_d.piezas; g_obj = g_d.objetos;
-    g_buscada.assign(g_d.casillas.size(), false);
     REXLOG_INFO("dbz3 b2trad: retorno al tablero ORIGINAL de fase {}", p.fase + 1);
   }
   g_turno = p.turno; g_bolas = p.bolas;
@@ -10129,7 +10666,6 @@ int TableroOriginal(ImDrawList* dl, const S::Area& a, float t, bool auto_on, int
     g_combate_fallos = 0;
     g_combate_forzado = false;
     g_luchando = true;
-    RankContar(*j, *r);
     return 2;
   }
   if (auto_on && !s.combate && t - g_auto_t > 0.4f) {
@@ -10266,7 +10802,8 @@ void DibFilasCierre(ImDrawList* dl, const S::Area& a, int n, const char* prefijo
 // 0x1F..0x21 (31..33, en (200|364|528, 96)) y cifras 0x15+d (21+d) alineadas a la derecha en x 186/350/514, 22 px por cifra, y = fila+94
 // (Combates = victorias + derrotas, Victorias, Derrotas). Barras 12-14/15-17 (color 0x8C5A1E sin textura), lineas 6-8/9-11, nube 3-5 y
 // "Show Results" 18-20; reposo = anim + 1. Bolas: 64 + 5*bit (+1 en reposo). Con mas de 4 filas el original las desplaza (1,87 px/campo).
-void DibResumenNativo(ImDrawList* dl, const S::Area& a, const std::vector<RankFilaResumen>& filas, float t) {
+void DibResumenNativo(ImDrawList* dl, const S::Area& a, const std::vector<RankFilaResumen>& filas, float t, bool gameover = false,
+                      float desplazado = -1) {
   const auto& v = g_d.resumen_ama;
   const auto& tx = g_tresumen;
   const Lienzo L = LienzoDe(a);
@@ -10290,7 +10827,7 @@ void DibResumenNativo(ImDrawList* dl, const S::Area& a, const std::vector<RankFi
   fija(2);
   const int n = int(filas.size());
   float off = 0;
-  if (n > 4) off = std::min(0.0f, -float(n - 4) * 88.0f + 112.0f * t);
+  if (n > 4) off = std::min(0.0f, -float(n - 4) * 88.0f + (desplazado < 0 ? 112.0f * t : desplazado));
   for (int i = 0; i < n; ++i) {
     const float y = off + 88.0f * float(i);
     if (y + 94.0f <= 0 || y >= 448.0f) continue;
@@ -10317,11 +10854,12 @@ void DibResumenNativo(ImDrawList* dl, const S::Area& a, const std::vector<RankFi
   fija(10);
   fija(4, std::fmod(t * 60.0f, 31.0f));
   fija(19);
-  for (int b = 0; b < 7; ++b)
+  for (int b = 0; b < 7 && !gameover; ++b)   // FUN_0029E420: las Bolas (FUN_0029D0C0) solo con el dato 1
     if (g_bolas >> b & 1) fija(65 + 5 * b);
   dl->PopClipRect();
   dl->AddRectFilled(L.P(330, 396), L.P(600, 426), IM_COL32(0, 0, 0, 90));
-  S::HelpLine(dl, L.P(465, 410), 34 * a.s, {{"A", T::T("Siguiente", "Next")}});
+  if (gameover) S::HelpLine(dl, L.P(465, 410), 34 * a.s, {{"A", T::T("Reintentar", "Retry")}, {"Y", T::T("Salir", "Quit")}});
+  else S::HelpLine(dl, L.P(465, 410), 34 * a.s, {{"A", T::T("Siguiente", "Next")}});
 }
 
 // Epilogo (escena 11, FUN_002A6460/FUN_002A60B0/FUN_002A6140, b2.c:247638, 247520-247560): #AMA CMN 341 capa 0 (fondo, 641x449) y capa 1
@@ -10343,9 +10881,62 @@ bool DibEpilogoNativo(ImDrawList* dl, const S::Area& a, float t, bool& hecho) {
   return true;
 }
 
-void DibResumenBolas(ImDrawList* dl, const S::Area& a, const std::vector<RankFilaResumen>& filas, float t) {
+// GAME OVER del original (escena 10 dato 0, FUN_0029F4E0 rama else). f = cuadros desde que entra (60 por segundo).
+// - 0x29DB20 (prio 0x650): anims 1..8 de #AMA 403 (letras de la tira 404 #0) con el reloj de la anim 1; al acabarla (181 cuadros)
+//   crea 0x29DC10: velo negro de alfa 0->1 en 90 cuadros y pasa al panel del ranking (ee4 = 2 -> FUN_0029F3A0).
+// - 0x29D950 (prio 0x647/0x648): medallones anim 10 (Goku, 404 #2) y anim 9 (Enma, 404 #1) vistos por un DISCO de radio 88/128
+//   por el factor de 0x29D760 (20 cuadros 0->1, 100 quieto, 20 1->0; shorts 0x3A4000), aplastado 0,94 en y: 0x29DB10 rellena el
+//   Z de toda la pantalla (FUN_00133340(NULL,-1): sprite que solo escribe Z) y el abanico de 65 vertices (FUN_00137B40 tipo 2 =
+//   PRIM 5, TEST 0x30002 = Z siempre) abre el agujero por el que pasa el retrato. 0x29D710 los borra a los 140 cuadros.
+// Devuelve false si faltan los recursos (rotulo del port).
+float g_go_t0 = -1;   // GAME OVER original: momento de entrada (-1 = rotulo del port o aun no empieza)
+bool DibGameOverNativo(ImDrawList* dl, const S::Area& a, float f) {
+  const auto& v = g_d.gameover_ama;
+  const auto& tx = g_tgameover;
+  if (v.size() < 11 || tx.size() < 3 || !tx[0] || !tx[1] || !tx[2]) return false;
+  const Lienzo L = LienzoDe(a);
   dl->AddRectFilled(ImVec2(0, 0), ImGui::GetIO().DisplaySize, IM_COL32(0, 0, 0, 255));
-  if (g_d.resumen_ama.size() >= 99 && g_tresumen.size() >= 25 && g_tresumen[2]) return DibResumenNativo(dl, a, filas, t);
+  dl->PushClipRect(L.P(0, 0), L.P(640, 448), true);
+  if (f < 140.0f) {
+    const float k = f < 20.0f ? f / 20.0f : f < 120.0f ? 1.0f : std::max(0.0f, (140.0f - f) / 20.0f);
+    for (const auto [anim, radio] : {std::pair{10, 88.0f}, std::pair{9, 128.0f}}) {
+      const auto& sp = v[size_t(anim)];
+      if (sp.recortes.empty()) continue;
+      const auto& rec = sp.recortes.front();
+      if (rec.tex < 0 || rec.tex >= int(tx.size()) || !tx[size_t(rec.tex)] || k <= 0.0f) continue;
+      const Tex& x = tx[size_t(rec.tex)];
+      const Pose p = PoseDe(sp, 0);
+      const float x0 = sp.x0 * p.ex, x1 = sp.x1 * p.ex, y0 = sp.y0 * p.ey, y1 = sp.y1 * p.ey;
+      auto uv = [&](float lx, float ly) {   // posicion local -> texel del recorte
+        return ImVec2((rec.u0 + (rec.u1 - rec.u0) * (lx - x0) / (x1 - x0)) / x.w,
+                      (rec.v0 + (rec.v1 - rec.v0) * (ly - y0) / (y1 - y0)) / x.h);
+      };
+      dl->PushTexture(x.id());
+      dl->PrimReserve(64 * 3, 65);
+      const ImDrawIdx base = ImDrawIdx(dl->_VtxCurrentIdx);
+      dl->PrimWriteVtx(L.P(p.px, p.py), uv(0, 0), IM_COL32_WHITE);
+      for (int i = 0; i < 64; ++i) {
+        const float ang = float(i) * 3.1415927f * 2.0f / 64.0f;
+        const float lx = std::cos(ang) * radio * k, ly = std::sin(ang) * radio * k * 0.94f;
+        dl->PrimWriteVtx(L.P(p.px + lx, p.py + ly), uv(lx, ly), IM_COL32_WHITE);
+      }
+      for (int i = 0; i < 64; ++i) {
+        dl->PrimWriteIdx(base);
+        dl->PrimWriteIdx(ImDrawIdx(base + 1 + i));
+        dl->PrimWriteIdx(ImDrawIdx(base + 1 + (i + 1) % 64));
+      }
+      dl->PopTexture();
+    }
+  }
+  if (f < 181.0f)
+    for (int anim = 1; anim <= 8; ++anim) DibNativa01(dl, v, tx, anim, L, f);
+  dl->PopClipRect();
+  return true;
+}
+
+void DibResumenBolas(ImDrawList* dl, const S::Area& a, const std::vector<RankFilaResumen>& filas, float t, float desplazado) {
+  dl->AddRectFilled(ImVec2(0, 0), ImGui::GetIO().DisplaySize, IM_COL32(0, 0, 0, 255));
+  if (g_d.resumen_ama.size() >= 99 && g_tresumen.size() >= 25 && g_tresumen[2]) return DibResumenNativo(dl, a, filas, t, false, desplazado);
   dl->AddRectFilled(ImVec2(0, 0), ImGui::GetIO().DisplaySize, IM_COL32(0, 0, 0, 230));
   S::MenuText(dl, a.At(600, 52), 44 * a.s, T::T("Resumen", "Summary"), true, false);
   int n = 0;
@@ -10373,6 +10964,7 @@ void DibResumenBolas(ImDrawList* dl, const S::Area& a, const std::vector<RankFil
 
 // Una sola maquina de cierre: la musica se decide fuera del candado en Dibujar.
 float g_resumen_t0 = 0;
+float g_resumen_prev = 0, g_resumen_px = 0, g_resumen_fin = -1;
 int DibujarCierre(ImDrawList* dl, const S::Area& a, float t, uint16_t pressed) {
   if (g_premio_id > 0) {   // premio del resumen (FUN_0029EDD0): el cierre espera a que se cierre la ventana
     if (g_premio_t < 0) g_premio_t = t;
@@ -10416,9 +11008,7 @@ int DibujarCierre(ImDrawList* dl, const S::Area& a, float t, uint16_t pressed) {
         const int afs = int(dbz3::datos::Num("b2_cierres", "escena11.adx_afs", 0));
         // FUN_002a6460 aplica la ganancia BGM al canal 0 y pide 0x20107 (banco 2, entrada 263 PAL).
         // Sin bucle: conservar la via ADX de una sola pasada, independiente de CallarMusicaPs2.
-        const float vol = !REXCVAR_GET(dbz3_b2_audio_cierre11) ? 1.0f
-                          : dbz3::settings::AudioMute() ? 0.0f
-                          : float(dbz3::settings::MasterVolume()) * 0.8f;
+        const float vol = !REXCVAR_GET(dbz3_b2_audio_cierre11) ? 1.0f : VolumenB2(true, 0.8f);
         if (afs > 0) {
           if (!g_iso_b2.empty()) OirAdxPs2(g_iso_b2, "ADX_US.AFS", afs, vol);
         } else {
@@ -10427,7 +11017,11 @@ int DibujarCierre(ImDrawList* dl, const S::Area& a, float t, uint16_t pressed) {
         REXLOG_INFO("dbz3 tablero b2: CIERRES escena 11 (orden 42): recursos de b2_cierres, iris abre");
         VolcarEstado("escena11");
       } else {
-        REXLOG_INFO("dbz3 tablero b2: CIERRES escena 10 dato 0 (GAME OVER): cinco filas [NO CONFIRMADO] + botones");
+        g_go_t0 = -1;
+        // 0x29FBC0: ADX del canal 0, en estereo. El 4 de 0x29EDD0 pide una escena, no otro ADX.
+        if (g_b2_pal) AdxCierreB2(0x113, kAdxCierreSlot, true);
+        REXLOG_INFO("dbz3 tablero b2: CIERRES escena 10 dato 0 (GAME OVER){}", REXCVAR_GET(dbz3_b2_gameover_original)
+                    ? ": original (#AMA 403 letras + medallones, fundido 90, panel del ranking)" : ": rotulo del port");
         VolcarEstado("escena10_dato0");
       }
     }
@@ -10438,30 +11032,49 @@ int DibujarCierre(ImDrawList* dl, const S::Area& a, float t, uint16_t pressed) {
   if (resumen_bolas) {
     static std::vector<RankFilaResumen> filas;
     if (g_cierre_paso == 1) {
-      filas = LeerRankResumen();
-      // FUN_0029EDD0 pide pista 13; la tabla 0x377E90 apunta a ADX_US 1155.
-      if (!g_iso_b2.empty()) {
-        const float vol = dbz3::settings::AudioMute() ? 0.0f : float(dbz3::settings::MasterVolume()) * 0.8f;
-        OirAdxPs2(g_iso_b2, "ADX_US.AFS", PistaB2(13), vol);
-      }
+      filas = g_rank_epilogo.empty() ? LeerRankResumen() : g_rank_epilogo;
+      // 0x29EDD0 encamina a escena 12 (siete bolas) o 13 (sin las siete). Conservar la
+      // musica de resultados existente solo en la segunda rama; no inventar una pista 12.
+      CallarAdxPs2();
+      if (!g_iso_b2.empty() && (g_bolas & 0x7F) != 0x7F)
+        OirAdxPs2(g_iso_b2, "ADX_US.AFS", PistaB2(13), VolumenB2(true, 0.8f));
       g_cierre_paso = 2;
       g_resumen_t0 = t;
+      g_resumen_prev = t + 90.0f / 60.0f;
+      g_resumen_px = 0;
+      g_resumen_fin = -1;
       REXLOG_INFO("dbz3 tablero b2: resumen panel abierto: bolas {:#x}, {} filas", g_bolas & 0x7F, filas.size());
-      DibResumenBolas(dl, a, filas, 0);
+      DibResumenBolas(dl, a, filas, 0, 0);
       return 0;
     }
     if (g_cierre_paso == 2) {
-      DibResumenBolas(dl, a, filas, t - g_resumen_t0);
+      const float recorrido = float(std::max(0, int(filas.size()) - 4)) * 88.0f;
+      const float dt = std::max(0.0f, t - g_resumen_prev);
+      const int velocidad = g_mantenidos_ok && (g_mantenidos & kA) ? 3 : 1;
+      static int anterior = 1;
+      if (dt > 0 && g_resumen_px < recorrido) {
+        g_resumen_prev = t;
+        if (velocidad != anterior && std::getenv("DBZ3_TEST_B2PAN"))
+          REXLOG_INFO("dbz3 tablero b2: resumen scroll x{} desde {:.1f} de {:.1f} px", velocidad, g_resumen_px, recorrido);
+        anterior = velocidad;
+        g_resumen_px = std::min(recorrido, g_resumen_px + 112.0f * dt * velocidad);
+      }
+      if (g_resumen_fin < 0 && t >= g_resumen_prev && g_resumen_px >= recorrido) g_resumen_fin = t;
+      DibResumenBolas(dl, a, filas, t - g_resumen_t0, g_resumen_px);
       if (std::getenv("DBZ3_TEST_B2_RESUMEN_FIJO") && t - g_resumen_t0 < 6.0f) return 0;   // PRUEBA: deja el panel para capturarlo
-      if (!(pressed & (kA | kStart))) return 0;
+      if (g_resumen_fin < 0 || (!(pressed & kA) && t - g_resumen_fin < 5.0f)) return 0;
       g_cierre_paso = 3;
-      const int lider = filas.front().indice;
-      const int grupo = RankGrupo(g_bolas, lider);
-      g_premio_id = dbz3::pasarela::nave::CapsulaAlAzar(grupo, -1);
-      g_premio_t = -10;
-      REXLOG_INFO("dbz3 tablero b2: resumen bolas {:#x}: {} filas, lider {}, grupo {}, capsula {}",
-                  g_bolas & 0x7F, filas.size(), lider, grupo, g_premio_id);
-      if (g_premio_id > 0) return 0;   // la rama inicial espera la ventana y concede la capsula una sola vez
+      if ((g_bolas & 0x7F) == 0x7F) {
+        REXLOG_INFO("dbz3 tablero b2: resumen 0x7f cerrado sin premio");
+      } else {
+        const int lider = filas.empty() ? 0 : filas.front().indice;
+        const int grupo = RankGrupo(g_bolas, lider);
+        g_premio_id = dbz3::pasarela::nave::CapsulaAlAzar(grupo, -1);
+        g_premio_t = -10;
+        REXLOG_INFO("dbz3 tablero b2: resumen bolas {:#x}: {} filas, lider {}, grupo {}, capsula {}",
+                    g_bolas & 0x7F, filas.size(), lider, grupo, g_premio_id);
+        if (g_premio_id > 0) return 0;
+      }
     }
   } else {
     bool e11_fin = false;
@@ -10470,6 +11083,35 @@ int DibujarCierre(ImDrawList* dl, const S::Area& a, float t, uint16_t pressed) {
       dl->AddRectFilled(Le.P(330, 396), Le.P(600, 426), IM_COL32(0, 0, 0, 120));
       S::HelpLine(dl, LienzoDe(a).P(465, 410), 34 * a.s, {{"A", T::T("Siguiente", "Next")}});
       if (e11_fin) pressed |= kA;   // el original sigue solo al acabar el texto
+    } else if (derrota && g_cierre_paso >= 1 && REXCVAR_GET(dbz3_b2_gameover_original) && g_d.gameover_ama.size() >= 11 &&
+               g_tgameover.size() >= 3 && g_tgameover[2] && g_d.resumen_ama.size() >= 99 && g_tresumen.size() >= 25 &&
+               g_tresumen[2]) {
+      // E1572: GAME OVER del original (ver DibGameOverNativo): 181 cuadros de letras y medallones, 90 de fundido a negro
+      // (0x29DC10) y el panel del ranking (FUN_0029EDD0/0x29E420 sin las Bolas, que son del dato 1). El original sale
+      // solo tras el panel (0x29E740: 300 cuadros o X); el port ofrece ahi reintentar o salir.
+      static std::vector<RankFilaResumen> go_filas;
+      if (g_go_t0 < 0) {
+        g_go_t0 = t;
+        go_filas = LeerRankResumen();
+      }
+      const float f = (t - g_go_t0) * 60.0f;
+      if (f < 271.0f) {
+        DibGameOverNativo(dl, a, f);
+        if (f >= 181.0f)
+          dl->AddRectFilled(ImVec2(0, 0), ImGui::GetIO().DisplaySize, IM_COL32(0, 0, 0, int(255.0f * std::min(1.0f, (f - 181.0f) / 90.0f))));
+        pressed = 0;
+      } else {
+        dl->AddRectFilled(ImVec2(0, 0), ImGui::GetIO().DisplaySize, IM_COL32(0, 0, 0, 255));
+        DibResumenNativo(dl, a, go_filas, (f - 271.0f) / 60.0f, true);
+        if (std::getenv("DBZ3_TEST_B2_RESUMEN_FIJO") && f < 271.0f + 360.0f) pressed = 0;   // PRUEBA: deja el panel para capturarlo
+        if (g_cierre_paso == 1) {
+          g_cierre_paso = 2;
+          pressed = 0;
+          // Transicion a escena 4: 0x231600 -> 0x23F9D0 -> 0x2462B0 corta los ADX.
+          dbz3::iwsonido::Salida().Mezcla().PararSlot(kAdxCierreSlot);
+          REXLOG_INFO("dbz3 tablero b2: GAME OVER original: panel del ranking con {} filas", go_filas.size());
+        }
+      }
     } else {
     DibFilasCierre(dl, a, esc11 ? 2 : 5, esc11 ? "escena11" : derrota ? "escena10_dato0" : "escena10_dato1", derrota);
     }
@@ -10478,7 +11120,7 @@ int DibujarCierre(ImDrawList* dl, const S::Area& a, float t, uint16_t pressed) {
     if (g_cierre_paso == 1) {
       if (pressed & (kA | kStart | kY)) g_cierre_paso = 2;   // descubrir filas antes del reintento
     } else {
-      S::HelpLine(dl, a.At(600, 820), 30 * a.s, {{"A", T::T("Reintentar", "Retry")}, {"Y", T::T("Salir", "Quit")}});
+      if (g_go_t0 < 0) S::HelpLine(dl, a.At(600, 820), 30 * a.s, {{"A", T::T("Reintentar", "Retry")}, {"Y", T::T("Salir", "Quit")}});
       if (pressed & kY) return 1;
       if (pressed & (kA | kStart)) {
         const int fase = g_d.fase;
@@ -10494,9 +11136,9 @@ int DibujarCierre(ImDrawList* dl, const S::Area& a, float t, uint16_t pressed) {
   if (!resumen_bolas && !(pressed & (kA | kStart))) return 0;
   if (esc11) {
     const bool menos_de_siete = (g_bolas & 0x7F) != 0x7F;
-    const bool abrir_resumen = menos_de_siete && REXCVAR_GET(dbz3_b2_resumen_bolas);
+    const bool abrir_resumen = REXCVAR_GET(dbz3_b2_resumen_bolas);
     if (menos_de_siete && !abrir_resumen) {   // FUN_0029EDD0: sorteo con el grupo del ranking y ventana "Get skill!" (FUN_002A44C0, 0x699)
-      const int lider = RankLider();
+      const int lider = g_lider_epilogo >= 0 ? g_lider_epilogo : RankLider();
       const int grupo = RankGrupo(g_bolas, lider);
       const int id = dbz3::pasarela::nave::CapsulaAlAzar(grupo, -1);
       REXLOG_INFO("dbz3 tablero b2: resumen con {:#x} bolas: lider del ranking {}, grupo {}, capsula {}", g_bolas & 0x7F, lider, grupo, id);
@@ -10520,6 +11162,7 @@ int DibujarCierre(ImDrawList* dl, const S::Area& a, float t, uint16_t pressed) {
     g_cierre_paso = 0;
     SortearDeseos();
     REXLOG_INFO("dbz3 tablero b2: Shenron: {} deseos", g_tdeseos.size());
+    dbz3::pasarela::misiones::PruebaShenronManual();
   } else {
     g_bolas = 0;
     RankReset();
@@ -10557,6 +11200,7 @@ int DibujarTablero(ImDrawList* dl, const S::Area& a, float t, uint16_t pressed, 
   }
   g_ahora_prev = g_ahora;
   if (dbz3::iwtrad::ActivoB2() && g_estado == kJuego) return TableroOriginal(dl, a, t, auto_on, out);
+  SonidoRecargaCombateB2(t);
   PasoFundido();   // EU 0x278E40: +0x64 de las piezas, 0,1 por cuadro
   // EU 0x2360B0 estado 2-3: primero acaba el guion T5 (g_hilos), luego la vuelta andando y, al llegar, el segundo contacto.
   const bool libre_t5 = !HilosOcupados() && !EscenaAbierta() && g_mensajes.empty() && g_elegir == 0 && g_premio_id == 0 &&
@@ -10635,6 +11279,10 @@ int DibujarTablero(ImDrawList* dl, const S::Area& a, float t, uint16_t pressed, 
         // VI tiene objetos en casi todas las casillas: convertir uno del fixture en vez de exigir un hueco inexistente.
         auto objeto = std::find_if(g_obj.begin(), g_obj.end(), [&](const Objeto& x) { return x.casilla == int(c) && !x.hecho; });
         const size_t oi = size_t(objeto - g_obj.begin());
+        if (o.visible) {
+          if (Objeto* anterior = ObjetoSuelo(int(c))) anterior->colocado = false;
+          o.colocado = true;
+        }
         if (objeto == g_obj.end()) g_obj.push_back(o);
         else *objeto = o;
         it->casilla = it->desde = buscando ? int(c) : desde;
@@ -10646,7 +11294,7 @@ int DibujarTablero(ImDrawList* dl, const S::Area& a, float t, uint16_t pressed, 
         const int ataque = it->ataque, defensa = it->defensa, barras = it->barras;
         RecalcularSlots();
         VolcarEstado("prueba_objeto_antes");
-        if (buscando) { g_buscada[c] = false; Buscar(i); }
+        if (buscando) Buscar(i);
         else if (rival) Coger(*it, g_obj[oi]);
         else Mover(i, int(c));
         VolcarEstado("prueba_objeto_despues");
@@ -10662,7 +11310,7 @@ int DibujarTablero(ImDrawList* dl, const S::Area& a, float t, uint16_t pressed, 
   }
   // PRUEBA dirigida: prepara la llegada a una casilla real de Dende; Mover conserva la curacion y el guardado reales.
   static bool test_dende_done = false;
-  static float test_dende_quieto = -1.0f;   // PRUEBA: el piloto espera 6 s para que se vea el efecto de Dende
+  static float test_dende_quieto = -1.0f;   // PRUEBA: espera el efecto y, si se pide, el cambio de musica
   if (!test_dende_done && std::getenv("DBZ3_TEST_B2_DENDE") && g_estado == kJuego && !g_menu && !g_fase_rival &&
       !g_luchando && !HilosOcupados() && !EscenaAbierta() && g_mensajes.empty() && g_elegir == 0 && g_premio_id == 0 &&
       g_alf.i < 0 && g_pend_j < 0) {
@@ -10686,6 +11334,13 @@ int DibujarTablero(ImDrawList* dl, const S::Area& a, float t, uint16_t pressed, 
       g_test_cam_casilla = int(c), g_test_cam_hasta = g_ahora + 6.0f;   // que se vea la casilla de Dende
       VolcarEstado("prueba_dende_antes");
       Mover(i, int(c));
+      // PRUEBA: pide otra pista real del tablero mientras Dende retiene el turno. Evita usar el corte de combate como fundido.
+      if (const char* p = std::getenv("DBZ3_TEST_B2_FUNDIDO"); p && std::strcmp(p, "cambio") == 0) {
+        // Se deja acabar la cura y la transicion antes del corte inmediato de combate.
+        test_dende_quieto = g_ahora + 8.0f;
+        g_musica = g_musica == 8 ? 7 : 8;
+        REXLOG_INFO("dbz3 tablero b2: prueba: cambia la musica del tablero a ADX_US {}", PistaB2(g_musica));
+      }
       VolcarEstado("prueba_dende_despues");
       REXLOG_INFO("dbz3 tablero b2: prueba Dende: barras 4 -> {} (max inicial {}), vida {}, short {}",
                   f.barras, f.barras_max, f.vida, f.vida_b2);
@@ -10715,6 +11370,15 @@ int DibujarTablero(ImDrawList* dl, const S::Area& a, float t, uint16_t pressed, 
         if (rival == g_f.end() || destino == desde) continue;
         rival->casilla = rival->desde = destino;
         REXLOG_INFO("dbz3 tablero b2: prueba alfombra ocupada: pieza {} bloquea casilla {}", rival->n, destino);
+      }
+      if (std::strcmp(std::getenv("DBZ3_TEST_B2_ALFOMBRA"), "aliada") == 0) {   // F1572 #15: aliado en el destino
+        const int destino = g_d.casillas[c].destino;
+        if (destino <= 0 || destino >= int(g_d.casillas.size()) || destino == desde) continue;
+        if (FichaEn(destino, false) >= 0 || FichaEn(destino, true) >= 0) continue;
+        auto aliado = std::find_if(g_f.begin(), g_f.end(), [](const Ficha& f) { return Activa(f) && f.jugador && f.c != kGoku; });
+        if (aliado == g_f.end()) continue;
+        aliado->casilla = aliado->desde = destino;
+        REXLOG_INFO("dbz3 tablero b2: prueba alfombra aliada: pieza {} espera en la casilla {}", aliado->n, destino);
       }
       g_f[size_t(i)].casilla = g_f[size_t(i)].desde = desde;
       g_f[size_t(i)].movs = std::max(1, g_f[size_t(i)].movs);
@@ -10756,9 +11420,9 @@ int DibujarTablero(ImDrawList* dl, const S::Area& a, float t, uint16_t pressed, 
     g_menu_t = t;
     REXLOG_INFO("dbz3 tablero b2: menu abierto (prueba{})", g_menu == 2 ? ", confirmacion" : "");
   }
-  // PRUEBA de RE (solo DBZ3_TEST_B2_BUSCAR=1): verifica la ruta de sonido de FUN_00277D40 sin inyectar Cuadrado.
+  // PRUEBA heredada de la ruta de audio base (no representa Cuadrado en PAL).
   static bool test_buscar_sonido = false;
-  if (!test_buscar_sonido && std::getenv("DBZ3_TEST_B2_BUSCAR") && g_estado == kJuego && !g_menu && !g_luchando &&
+  if (!g_b2_pal && !test_buscar_sonido && std::getenv("DBZ3_TEST_B2_BUSCAR") && g_estado == kJuego && !g_menu && !g_luchando &&
       !g_fase_rival && !HilosOcupados() && !EscenaAbierta() && g_mensajes.empty() && g_premio_id == 0 && g_elegir == 0 &&
       g_sel >= 0 && g_sel < int(g_f.size()) && g_f[size_t(g_sel)].c == kGoku) {
     test_buscar_sonido = true;
@@ -11115,6 +11779,7 @@ int DibujarTablero(ImDrawList* dl, const S::Area& a, float t, uint16_t pressed, 
           c.jugador = true;
           c.movs = c.movs_turno = 1;
           c.brote_t = t;
+          RankIncorporar(c);
           REXLOG_INFO("dbz3 tablero b2: aliado elegido: {} (casilla {}), quedan {}", Nombre(c), c.casilla, 0);
           // A2: S5-A1 disparaba aqui el contacto {Goku, aliado} y dejaba a Goku sin movimientos; era un error de lectura del
           // savestate 3 (Goku ya se habia movido). Medido en las fases I-IX (A2\sstates): al confirmar, ningun guion; Goku, con su
@@ -11173,9 +11838,25 @@ int DibujarTablero(ImDrawList* dl, const S::Area& a, float t, uint16_t pressed, 
     return 0;
   }
   if (g_estado == kJuego && (HilosOcupados() || EscenaAbierta() || g_alf.i >= 0)) return 0;   // el guion o la alfombra mandan
+  if (g_estado == kJuego && g_turno_prepara) CompletarTurnoJugador();
+  if (g_estado == kJuego && g_d.fase == 3 && std::getenv("DBZ3_TEST_B2_MARCA")) {
+    static bool pedida = false;
+    if (!pedida && g_turno == 1) {
+      // Arranca IV/304 en su reparto real de escena sin recorrer el combate y guion anteriores.
+      pedida = true;
+      for (Ficha& f : g_f) {
+        if (f.n == 3) { f.jugador = true; f.fuera = f.oculta = false; f.movs = 1; RankIncorporar(f); }
+        if (f.n == 23) { f.fuera = f.oculta = false; f.casilla = 7; f.acciones = 1; }
+      }
+      RecalcularSlots();
+      Guion(304, 0);
+      return 0;
+    }
+  }
   if (g_estado == kJuego && g_fase_rival && g_pend_j < 0 && g_menu == 0 && !g_vuelta && !HilosOcupados() &&
       g_vuelta_pend < 0 && g_2contacto < 0) {
     FaseRival();
+    if (g_turno_prepara) return 0;
     if (g_fase_rival && g_pend_j < 0) return 0;
   }
   // Cartel legado solo para DBZ3_TEST_B2_ROTULO o un desenlace sin escena asignada.
@@ -11302,9 +11983,24 @@ int DibujarTablero(ImDrawList* dl, const S::Area& a, float t, uint16_t pressed, 
         }
         g_shen_tx = ps2::Texturas(g_shen_mod);
         const std::vector<uint8_t> sitio = HijoAmb(a328, 1);
+        const bool gs_bolas = REXCVAR_GET(dbz3_b2_shenron_bolas_suma);
         if (CuantasAmt(sitio) > 0) g_shen_nubes = ps2::Crear(TexturaAmt(sitio, 0));
         // el sitio sin centrar y movido como Shenron (Posar le quita a el su centro x/z): quedan en el mismo sitio que en B2
-        if (ps2::LeerAmo(HijoAmb(a328, 0), 0, g_shen_sitio.malla, nullptr, true) && g_shen_mod.esq) {   // con sus colores
+        if (REXCVAR_GET(dbz3_b2_shenron_sitio_anim) && g_shen_mod.esq) {
+          g_shen_sitio.esq = std::make_shared<ps2::Esqueleto>();
+          if (ps2::LeerAmo(HijoAmb(a328, 0), 0, g_shen_sitio.malla, g_shen_sitio.esq.get(), true, false, 0, false, gs_bolas)) {
+            g_shen_sitio.esq->centro = g_shen_mod.esq->centro;
+            for (auto& tr : g_shen_sitio.malla.tris)
+              for (auto& v : tr.p) v = {v.x - g_shen_mod.esq->centro.x, v.y, v.z - g_shen_mod.esq->centro.z};
+            for (int k = 0; k < 5; ++k) {
+              g_shen_sitio_anim[k] = ps2::LeerAnim(HijoAmb(a328, 2), uint32_t(k), g_shen_sitio.esq->padre.size());
+              g_shen_sitio_anim[k].relativa = true;
+            }
+            for (int j = 0, n = CuantasAmt(sitio); j < n; ++j) g_shen_sitio.tex.push_back(TexturaAmt(sitio, j));
+            g_shen_sitio_tx = ps2::Texturas(g_shen_sitio);
+            REXLOG_INFO("dbz3 tablero b2: NB2G: cielo nocturno animado CMN 328/2 (5 clips #AMM, {} huesos)", g_shen_sitio.esq->padre.size());
+          }
+        } else if (ps2::LeerAmo(HijoAmb(a328, 0), 0, g_shen_sitio.malla, nullptr, true, false, 0, false, gs_bolas) && g_shen_mod.esq) {
           for (auto& tr : g_shen_sitio.malla.tris)
             for (auto& v : tr.p) v = {v.x - g_shen_mod.esq->centro.x, v.y, v.z - g_shen_mod.esq->centro.z};
           for (int j = 0, n = CuantasAmt(sitio); j < n; ++j) g_shen_sitio.tex.push_back(TexturaAmt(sitio, j));
@@ -11313,11 +12009,23 @@ int DibujarTablero(ImDrawList* dl, const S::Area& a, float t, uint16_t pressed, 
         // F7: bolas con color de material (estrellas rojas) y alfa real de sus texturas (dbz3_b2_shenron).
         // Al apagarlo se conserva la carga historica (sin color, texturas opacas y cupulas alfa 110).
         const bool shen_bolas = ShenBolasB2();
-        g_shen_bolas = ps2::CargarSuelto(HijoAmb(a328, 7), HijoAmb(a328, 8), true, shen_bolas, false, !shen_bolas);
+        g_shen_bolas = ps2::CargarSuelto(HijoAmb(a328, 7), HijoAmb(a328, 8), true, shen_bolas, false, !shen_bolas, false, gs_bolas);
         if (shen_bolas) REXLOG_INFO("dbz3 tablero b2: Shenron: Bolas con estrellas y alfa real (dbz3_b2_shenron)");
         if (g_shen_bolas.esq) {
           g_shen_bolas.anim = ps2::LeerAnim(HijoAmb(a328, 9), 0, g_shen_bolas.esq->padre.size());
           g_shen_bolas.anim.relativa = true;
+          // H1572 #22: los giros del #AMM 328/9 son ABSOLUTOS (Bolas 1-6/56: clave (76,8, -139,1, -82,3) grados = la misma
+          // rotacion que su reposo (-103,3, -40,9, 97,7)); componerlos con el reposo giraba dos veces los discos y las
+          // estrellas (salian de canto). Las posiciones si son desplazamientos (claves 0): se suman al reposo aqui.
+          if (REXCVAR_GET(dbz3_b2_shenron_bolas_suma)) {
+            auto& an = g_shen_bolas.anim;
+            const auto& loc = g_shen_bolas.esq->local;
+            an.absoluta = true;
+            an.escala = true;   // y su pista de escala: los brillos (huesos 8-27, 37-55) van a x4..x6
+            for (size_t j = 0; j < an.pos.size() && j < loc.size(); ++j)
+              for (auto& c : an.pos[j]) c[1] += loc[j].m[3], c[2] += loc[j].m[7], c[3] += loc[j].m[11];
+            REXLOG_INFO("dbz3 tablero b2: Shenron: Bolas con giros absolutos (H1572 #22)");
+          }
         }
         g_shen_bolas_tx = ps2::Texturas(g_shen_bolas);
         // astraIW: EU144D60/144E60 enlazan por nombre y aplican las claves.
@@ -11396,6 +12104,12 @@ int DibujarTablero(ImDrawList* dl, const S::Area& a, float t, uint16_t pressed, 
             x0 = std::min(x0, v.x); x1 = std::max(x1, v.x); y0 = std::min(y0, v.y); y1 = std::max(y1, v.y);
             z0 = std::min(z0, v.z); z1 = std::max(z1, v.z);
           }
+        if (g_shen_bolas.esq) {   // G1572 #22: huesos cartel (eje +0x30 & 0xC000, FUN_00140e60)
+          int nc = 0; std::string l;
+          for (size_t h = 0; h < g_shen_bolas.esq->banderas.size(); ++h)
+            if (g_shen_bolas.esq->banderas[h] & 0xC000u) { ++nc; if (l.size() < 200) l += std::to_string(h) + ":" + std::to_string(g_shen_bolas.esq->banderas[h] >> 12) + " "; }
+          REXLOG_INFO("dbz3 tablero b2: Shenron: Bolas: {} huesos cartel de {} ({})", nc, g_shen_bolas.esq->banderas.size(), l);
+        }
         REXLOG_INFO("dbz3 tablero b2: Shenron: Bolas 3D {} triangulos, x {:.1f}..{:.1f} y {:.1f}..{:.1f} z {:.1f}..{:.1f}, anim {} cuadros",
                     g_shen_bolas.malla.tris.size(), x0, x1, y0, y1, z0, z1, g_shen_bolas.anim.cuadros);
       }
@@ -11418,6 +12132,9 @@ int DibujarTablero(ImDrawList* dl, const S::Area& a, float t, uint16_t pressed, 
     constexpr float kShenTexto = 1500.0f / 60.0f;   // FUN_0029B020: la cuenta de 1500 cuadros y luego el texto (FUN_0029ac10)
     static float shen_t0 = 0, shen_visto = -10;
     static bool shen_535 = true;   // "Tu, que has reunido las 7 Bolas..." antes de la 537 #0
+    static int frase_agotada = -1;
+    static float t_agotado = -1;
+    static bool voz_pedida = false;
     static bool shen_son_pend = false;   // PUL-B2: sonido de la escena por lanzar
     constexpr uint64_t kShenSonSlot = 0x4232534845ull;   // "B2SHE": canal propio en el mezclador de iw_sonido
     if (t - shen_visto > 0.5f) {   // entrada en la escena
@@ -11426,6 +12143,10 @@ int DibujarTablero(ImDrawList* dl, const S::Area& a, float t, uint16_t pressed, 
       const bool directo = p && p[0] == '1';
       shen_t0 = directo ? t - kShenTexto : t;
       shen_535 = !directo;
+      frase_agotada = -1;
+      t_agotado = -1;
+      voz_pedida = false;
+      PararVozDeseo();
       shen_son_pend = !directo && !g_shen_son.empty();
     }
     shen_visto = t;
@@ -11437,6 +12158,7 @@ int DibujarTablero(ImDrawList* dl, const S::Area& a, float t, uint16_t pressed, 
       dbz3::iwsonido::Opciones o;
       o.canal = dbz3::iwsonido::Salida().Mezcla().Slot(kShenSonSlot);
       o.rutas = g_shen_son_rutas;
+      o.ganancia = GananciaNativaB2(false);
       const auto h = dbz3::iwsonido::Salida().Enviar(g_shen_son, 48000, o);
       REXLOG_INFO("PUL-B2: Shenron sonido en el cuadro {:.0f} (handle {})", te * 60.0f, h);
     }
@@ -11471,6 +12193,7 @@ int DibujarTablero(ImDrawList* dl, const S::Area& a, float t, uint16_t pressed, 
     auto tramo = [](float x, float x0, float x1) { return std::clamp((x - x0) / (x1 - x0), 0.0f, 1.0f); };
     const ImVec2 ds = ImGui::GetIO().DisplaySize;
     const bool bolas = te < 13.0f, ve_shen = te >= 881.0f / 60.0f;   // #SPX 329: ranuras 1-3 y anim 0 a los 881
+    bool bolas_pal = false;
     {   // fondo: oscuro sobre las Bolas; con Shenron niebla gris que pasa a azul noche (con las nubes del sitio, 328 hijo 1)
       const float n = bolas ? 0.0f : tramo(te, 20.0f, 23.0f);
       auto mezcla = [&](int c0, int c1) { return int(float(c0) + (float(c1) - float(c0)) * n); };
@@ -11546,16 +12269,22 @@ int DibujarTablero(ImDrawList* dl, const S::Area& a, float t, uint16_t pressed, 
         en(cc.obj, 3, b3);
         if (!cc.fov.empty()) en(cc.fov, 1, fv);
         cam.fov = fv[0];   // medido: x1,0 da el encuadre del original (x1,4 y x2,0 lo alejan)
+        if (std::getenv("DBZ3_TEST_SHEN_T")) {   // G1572 #22: ojo/objetivo/fov del #AMC 18 en el cuadro capturado
+          static float dicho = -1;
+          if (std::fabs(dicho - cg) > 30) { dicho = cg; REXLOG_INFO("dbz3 tablero b2: camara Shenron clip {} cuadro {:.0f}: ojo ({:.2f},{:.2f},{:.2f}) objetivo ({:.2f},{:.2f},{:.2f}) fov {:.3f}", k, f, o[0], o[1], o[2], b3[0], b3[1], b3[2], fv[0]); }
+        }
         mirar_de({o[0], o[1], o[2]}, {b3[0], b3[1], b3[2]});
       }
       // de frente = giro 0 (medido con DBZ3_TEST_SHEN_T: 90 = de perfil, 180 = la cara tapada por el cuerpo)
       static const float frente = std::getenv("DBZ3_TEST_SHEN_GIRO") ? float(std::atof(std::getenv("DBZ3_TEST_SHEN_GIRO"))) : 0.0f;
       const float gf = giro_prueba > -999 ? giro_prueba : frente;
+      const bool pide_bolas_pal = bolas && cg >= 1.0f && cg < 421.0f && ShenBolasB2() && REXCVAR_GET(dbz3_b2_shenron_bolas_suma);
       static ps2::Malla pose_bolas;
       if (bolas) {   // las 7 Bolas (centradas por CargarSuelto) desde arriba, acercandose
         // su animacion (420 cuadros, con el brillo de las Bolas) empieza en el cuadro 1 del guion (0x3A y 0x33 sobre la ranura 5)
         if (g_shen_bolas.esq && g_shen_bolas.anim)
-          ps2::Posar(*g_shen_bolas.esq, g_shen_bolas.anim, std::clamp(te - 1.0f / 60.0f, 0.0f, 6.9f), pose_bolas);
+          ps2::Posar(*g_shen_bolas.esq, g_shen_bolas.anim,
+                    std::clamp(te - 1.0f / 60.0f, 0.0f, pide_bolas_pal ? 419.0f / 60.0f : 6.9f), pose_bolas);
         // PRUEBA: DBZ3_TEST_SHEN_BOLAS=d distancia de la camara a las Bolas
         static const float prueba_d = std::getenv("DBZ3_TEST_SHEN_BOLAS") ? float(std::atof(std::getenv("DBZ3_TEST_SHEN_BOLAS"))) : 45.0f;
         if (!cam_juego) mirar({0, 1.0f, 0}, gf, 55.0f, prueba_d * (1.0f - 0.15f * tramo(te, 1.5f, 11.0f)));
@@ -11578,22 +12307,6 @@ int DibujarTablero(ImDrawList* dl, const S::Area& a, float t, uint16_t pressed, 
       };
       if (kShenAmpValidado && pose_bolas)
         aplicar_amp(pose_bolas, g_shen_bolas_amp, std::clamp(cg - 1.0f, 0.0f, 419.0f));
-      // Reflejos de las Bolas (hijos del hueso 28, grupo espejado): salen como medias cupulas ppalidas con recta, no como el
-      // espejo tenue completo del original (medido 1/11, hoja3); apagados hasta explicar la malla. DBZ3_TEST_SHEN_REFLEJO=1 los pinta.
-      if (pose_bolas && g_shen_bolas.esq && !std::getenv("DBZ3_TEST_SHEN_REFLEJO")) {
-        const auto& pd = g_shen_bolas.esq->padre;
-        pose_bolas.tris.erase(std::remove_if(pose_bolas.tris.begin(), pose_bolas.tris.end(), [&](const auto& tr) {
-          return tr.hueso[0] < pd.size() && pd[tr.hueso[0]] == 28 && tr.hueso[0] != 35;
-        }), pose_bolas.tris.end());
-      }
-      // F7: los cuadros de brillo tex2/3 (billboards de radio 7-14) se pintan como discos enormes y lavan las Bolas; el
-      // original los muestra como destellos pequenos alrededor. Con el camino nuevo se quitan para dejar ver disco +
-      // estrella (material 0,8/0/0) + cupula. Apagado: no se toca nada.
-      if (pose_bolas && ShenBolasB2()) {
-        pose_bolas.tris.erase(std::remove_if(pose_bolas.tris.begin(), pose_bolas.tris.end(), [](const auto& tr) {
-          return tr.tex == 2 || tr.tex == 3;
-        }), pose_bolas.tris.end());
-      }
       static ps2::Malla pose, pose_hige[2];
       const bool anima = g_shen_mod.esq && g_shen_mod.anim;
       // PUL-B2 (11/11), cerrada la duda de las anims: guion del #SPX 329 (DATA_CMN EU) en la VM del port con el hilo de
@@ -11638,12 +12351,47 @@ int DibujarTablero(ImDrawList* dl, const S::Area& a, float t, uint16_t pressed, 
       auto centro = [cam_juego](const ps2::Modelo& m) {
         return cam_juego && m.esq ? ps2::V3{m.esq->centro.x, 0, m.esq->centro.z} : ps2::V3{0, 0, 0};
       };
-      if ((bolas || (ve_shen && REXCVAR_GET(dbz3_b2_shenron_original))) && g_shen_sitio.malla) esc.Poner(cam, g_shen_sitio.malla, g_shen_sitio_tx, centro(g_shen_mod), 0.0f, 1.0f);
-      // Las Bolas (ranura 5) acaban con su clip de 420 cuadros (cuadro 421 del guion). Medido a los 9 s con su ultimo estado
-      // del #AMP: el hueso 19 es un cuadrado de +-6741 x +-4500 (textura 3) y los 23/27/39/43/47/51/55 de +-220: velo
-      // amarillo a pantalla llena. Pasado el clip no se dibujan (supuesto: el original las suelta; no visto en la ISO).
-      if (bolas && cg < 421.0f && g_shen_bolas.malla)
-        esc.Poner(cam, pose_bolas ? pose_bolas : g_shen_bolas.malla, g_shen_bolas_tx, centro(g_shen_bolas), 0.0f, 1.0f);
+      static ps2::Malla pose_sitio;
+      bool sitio_posado = false;
+      if (REXCVAR_GET(dbz3_b2_shenron_sitio_anim) && g_shen_sitio.esq && (bolas || (ve_shen && REXCVAR_GET(dbz3_b2_shenron_original)))) {
+        static const int kSitioIni[5] = {1, 421, 881, 1171, 1411};
+        int ks = 0;
+        while (ks < 4 && cg >= float(kSitioIni[ks + 1])) ++ks;
+        if (g_shen_sitio_anim[ks]) {
+          const float ts = std::clamp(cg - float(kSitioIni[ks]), 0.0f, float(std::max(g_shen_sitio_anim[ks].cuadros - 1, 0)));
+          ps2::Posar(*g_shen_sitio.esq, g_shen_sitio_anim[ks], ts / 60.0f, pose_sitio);
+          sitio_posado = bool(pose_sitio);
+        }
+      }
+      const auto& ms = sitio_posado ? pose_sitio : g_shen_sitio.malla;
+      if (pide_bolas_pal && g_shen_mod.esq)
+        bolas_pal = bolas22::Pintar(dl, cam, ms, g_shen_sitio, centro(g_shen_mod), g_shen_mod.esq->centro,
+                                   pose_bolas, g_shen_bolas, centro(g_shen_bolas));
+      if (!bolas_pal) {
+        if ((bolas || (ve_shen && REXCVAR_GET(dbz3_b2_shenron_original))) && g_shen_sitio.malla)
+          esc.Poner(cam, ms, g_shen_sitio_tx, centro(g_shen_mod), 0.0f, 1.0f);
+        // El pintor histórico oculta los reflejos. El pase local usa las partes originales, incluido el grupo 28.
+        if (bolas && cg < 421.0f && g_shen_bolas.malla) {
+          if (pose_bolas && g_shen_bolas.esq && !std::getenv("DBZ3_TEST_SHEN_REFLEJO")) {
+            const auto& pd = g_shen_bolas.esq->padre;
+            pose_bolas.tris.erase(std::remove_if(pose_bolas.tris.begin(), pose_bolas.tris.end(), [&](const auto& tr) {
+              return tr.hueso[0] < pd.size() && pd[tr.hueso[0]] == 28 && tr.hueso[0] != 35;
+            }), pose_bolas.tris.end());
+          }
+          if (pose_bolas && ShenBolasB2()) {
+            if (REXCVAR_GET(dbz3_b2_shenron_bolas_suma)) {
+              const char* solo = std::getenv("DBZ3_TEST_SHEN_SUMA_TEX");
+              for (auto& tr : pose_bolas.tris)
+                if ((tr.gs_alpha & 0xFF) == 0x48 && (!solo || !*solo || std::strchr(solo, '0' + tr.tex))) tr.suma = true;
+            } else {
+              pose_bolas.tris.erase(std::remove_if(pose_bolas.tris.begin(), pose_bolas.tris.end(), [](const auto& tr) {
+                return tr.tex == 2 || tr.tex == 3;
+              }), pose_bolas.tris.end());
+            }
+          }
+          esc.Poner(cam, pose_bolas ? pose_bolas : g_shen_bolas.malla, g_shen_bolas_tx, centro(g_shen_bolas), 0.0f, 1.0f);
+        }
+      }
       // sin toon: con el toon de P4 (Toon{}, borde 0.15) Shenron animado salia roto (triangulos enormes por toda la
       // pantalla; captura D:/DBZ3HD/_pruebas/20261016-074244_escenarios_test3_r2_deseo). Avisado a P4 en RONDA4_PULIDO.
       // PRUEBA (P4): DBZ3_TEST_SHEN_TOON=1 lo pinta con el toon de ps2_modelo (normales basura de B2 -> sin normal)
@@ -11662,7 +12410,7 @@ int DibujarTablero(ImDrawList* dl, const S::Area& a, float t, uint16_t pressed, 
       if (ve_shen && !shen_hd)
         for (int l = 0; l < 2; ++l)
           if (pose_hige[l]) esc.Poner(cam, pose_hige[l], g_shen_tx, centro(g_shen_mod), 0.0f, 1.0f);
-      esc.Pintar(dl);
+      if (!bolas_pal) esc.Pintar(dl);
       if (static int sonda = 0; std::getenv("DBZ3_TEST_SHEN_T") && sonda++ % 120 == 0)
         REXLOG_INFO("dbz3 b2 shenron: SONDA escena {} triangulos, {} vertices, {} tandas (hd {})", esc.Cuantos(), esc.Vertices(), esc.Tandas(), shen_hd);
       if (kShenAmpValidado && ShenLuzB2() && cg >= 421.0f && cg < 781.0f && g_shen_luz.esq && g_shen_luz.anim && g_shen_luz_amp) {
@@ -11700,8 +12448,10 @@ int DibujarTablero(ImDrawList* dl, const S::Area& a, float t, uint16_t pressed, 
       const ImVec2 c(ds.x * 0.5f, ds.y * 0.5f); (void)c;
       // #SPX 329 (builtin 0x47 = FUN_0022BDE0 sobre el sprite blanco de 640x448): a blanco en 3 cuadros a los 778, se
       // mantiene 100 y vuelve a 0 en 60 (878-938)
-      const float blanco = std::max({1 - tramo(te, 1.5f, 3.5f), tramo(te, 778.0f / 60.0f, 781.0f / 60.0f) * (1 - tramo(te, 878.0f / 60.0f, 938.0f / 60.0f))});
-      if (te < 1.5f)
+      // En PAL 20715/20835 el fundido común está a 0 y el sprite blanco del guion no se habilita hasta 778.
+      // No superponer el fundido de respaldo del pintor a la fase Bolas dibujada por el pase PAL.
+      const float blanco = std::max(bolas_pal ? 0.0f : 1 - tramo(te, 1.5f, 3.5f), tramo(te, 778.0f / 60.0f, 781.0f / 60.0f) * (1 - tramo(te, 878.0f / 60.0f, 938.0f / 60.0f)));
+      if (!bolas_pal && te < 1.5f)
         dl->AddRectFilled(ImVec2(0, 0), ds, IM_COL32(0, 0, 0, 255));
       else if (blanco > 0)
         dl->AddRectFilled(ImVec2(0, 0), ds, IM_COL32(255, 255, 255, int(255 * blanco)));
@@ -11724,10 +12474,22 @@ int DibujarTablero(ImDrawList* dl, const S::Area& a, float t, uint16_t pressed, 
                    ImVec2(0, 0), ImVec2(1, 1), col);
     };
     const int n = int(g_filas.size());
+    if (te >= kShenTexto && g_shen == 0 && !shen_535 && !voz_pedida) {
+      voz_pedida = true;
+      if (n == 0) {
+        frase_agotada = LeerProgreso("tablero_b2_shen_agotado", 0) ? 4 : 2;
+        REXLOG_INFO("dbz3 tablero b2: Shenron agotado: frase 537 #{}", frase_agotada);
+      } else if (g_b2_pal && REXCVAR_GET(dbz3_b2_audio_fiel)) {
+        g_adx_deseo = AdxCierreB2(0x459, kAdxDeseoSlot, false, true);
+      }
+    }
     if (te < kShenTexto) {
     } else if (g_shen == 1 && n > 0) {
-      if (pressed & kUp) g_deseo = (g_deseo + n - 1) % n;
-      if (pressed & kDown) g_deseo = (g_deseo + 1) % n;
+      if (pressed & (kUp | kDown)) {
+        g_deseo = (g_deseo + (pressed & kUp ? n - 1 : 1)) % n;
+        if (n > 1 && REXCVAR_GET(dbz3_b2_audio_fiel)) SonidoCanal(0, 2);
+        pressed &= uint16_t(~(kA | kStart));
+      }
       // FUN_0029a720/0029a5c0 (b2.c:241938-242013), #AMA CMN 849: filas fijas = sprite base+i (base 1 con 3 deseos, 4 con
       // 2, 2 con 1; FUN_0029aa30), la barra = el sprite cursor+base sin textura con su color (0,1;0,4;0,8), y el texto de
       // cada fila a su tamano con ese mismo tinte, salvo la elegida, que va a 0,82 (0x3f51eb85). Las filas son las del
@@ -11750,7 +12512,7 @@ int DibujarTablero(ImDrawList* dl, const S::Area& a, float t, uint16_t pressed, 
     } else {
       // tras pedir: "Si, eso es aceptable." (#1) o, si el deseo no se puede cumplir aqui, la frase del original "No puedo
       // conceder ese deseo..." (537 #3; antes un aviso propio en letra de ImGui y despues el #1, que se contradecian)
-      const int f = g_shen == 0 ? (shen_535 ? 6 : 0) : g_shen == 2 ? (g_shen_no ? 3 : 1) : 5;
+      const int f = frase_agotada >= 0 ? frase_agotada : g_shen == 0 ? (shen_535 ? 6 : 0) : g_shen == 2 ? (g_shen_no ? 3 : 1) : 5;
       if (f < int(g_tshen_frases.size()) && g_tshen_frases[size_t(f)])
         texto(g_tshen_frases[size_t(f)], f == 6 ? 392.0f : 400.0f, g_tshen_frases[size_t(f)].h, IM_COL32_WHITE);   // FUN_0029a060: centro (320,400) para las frases 537; 535 vive en el SPX.
     }
@@ -11760,7 +12522,7 @@ int DibujarTablero(ImDrawList* dl, const S::Area& a, float t, uint16_t pressed, 
     }
     // FUN_0029a720 dibuja marco, seleccion y filas; la lista original no tiene una tira de ayuda.
     if (g_shen != 1 || te < kShenTexto || n == 0 || g_d.shen_ama.empty() || g_tshen_marco.empty() || !g_tshen_marco[0])
-      S::HelpLine(dl, a.At(600, 878), 38 * a.s, {{"A", g_shen == 1 ? T::T("Pedir", "Wish") : T::T("Seguir", "Continue")},
+      S::HelpLine(dl, a.At(600, 878), 38 * a.s, {{g_adx_deseo ? "START" : "A", g_shen == 1 ? T::T("Pedir", "Wish") : T::T("Seguir", "Continue")},
                                                  {"Y", T::T("Salir", "Quit")}});
     const char* deseo_prueba = std::getenv("DBZ3_TEST_B2_DESEO");
     const bool ver_aparicion = deseo_prueba && std::strcmp(deseo_prueba, "2") == 0;
@@ -11770,17 +12532,42 @@ int DibujarTablero(ImDrawList* dl, const S::Area& a, float t, uint16_t pressed, 
     // ni capturar. Solo afecta a las pruebas (auto_on = DBZ3_TEST_MISIONES=...,auto); el jugador no cambia.
     if (auto_on && te >= kShenTexto) {
       static float shen_auto_t = -100.0f;
-      if (t - shen_auto_t >= 1.4f) { shen_auto_t = t; pressed |= kA; }
+      if (t - shen_auto_t >= 1.4f) { shen_auto_t = t; pressed |= g_shen == 3 ? kStart : kA; }
     }
     if (pressed & kY) {
+      PararVozDeseo();
       if (REXCVAR_GET(dbz3_b2_fx_nativo)) dbz3::iwsonido::Salida().Mezcla().PararSlot(kShenSonSlot);   // PUL-B2: al salir
+      REXLOG_INFO("dbz3 tablero b2: salida de Shenron con Y");
       return 1;
     }
-    if (pressed & (kA | kStart)) {
-      if (g_shen == 1) {
+    if (te < kShenTexto || shen_535 || !voz_pedida) return 0;
+    if (n == 0) {   // 0x29AC10 -> 0x29A380: dos frases consecutivas con Cruz, sin abrir lista.
+      if (g_shen < 3 && (pressed & kA)) {
+        if (g_shen++ == 0) {
+          ++frase_agotada;
+          REXLOG_INFO("dbz3 tablero b2: Shenron agotado: frase 537 #{}", frase_agotada);
+          return 0;
+        }
+        GuardarProgreso("tablero_b2_shen_agotado", 1);
+        REXLOG_INFO("dbz3 tablero b2: Shenron agotado: marca 1, cierre sin premio");
+        g_shen = 3;
+        t_agotado = t;
+        return 0;
+      }
+    } else if (g_shen == 0 || g_shen == 2) {
+      const bool start = (pressed & kStart) != 0;
+      if (!start && !dbz3::iwsonido::Salida().Terminado(g_adx_deseo)) return 0;
+      PararVozDeseo();
+      REXLOG_INFO("dbz3 tablero b2: Shenron voz {}: {}", g_shen == 0 ? "intro" : "confirmacion", start ? "Start" : "fin");
+      ++g_shen;
+      REXLOG_INFO("dbz3 tablero b2: Shenron {}", g_shen == 1 ? "lista activa" : "confirmacion terminada");
+      return 0;
+    } else if (g_shen == 1 && (pressed & kA)) {
+        if (REXCVAR_GET(dbz3_b2_audio_fiel)) SonidoCanal(0, 3);
         g_shen_no = false;
         const int k = g_deseo < int(g_filas.size()) ? g_filas[size_t(g_deseo)] : -1;
         if (k >= 0) {   // FUN_0029a820 + FUN_00299f20: la bandera del deseo pedido = 1 (ya no vuelve a salir en el sorteo)
+          GuardarProgreso("tablero_b2_shen_agotado", 0);
           GuardarProgreso("tablero_b2_dw" + std::to_string(DeseoBandera(k)), 1);
           REXLOG_INFO("dbz3 tablero b2: deseo {} concedido (bandera {})", k, DeseoBandera(k));
         }
@@ -11795,11 +12582,18 @@ int DibujarTablero(ImDrawList* dl, const S::Area& a, float t, uint16_t pressed, 
             g_shen_no = true;
           }
         }
-      }
-      if (g_shen < 3) {
-        ++g_shen;
+        g_shen = 2;
+        if (g_b2_pal && REXCVAR_GET(dbz3_b2_audio_fiel)) g_adx_deseo = AdxCierreB2(0x45A, kAdxDeseoSlot, false, true);
         return 0;
-      }
+    }
+    if (t_agotado >= 0) {
+      const float alfa = std::clamp((t - t_agotado) * 60.0f / 90.0f, 0.0f, 1.0f);
+      dl->AddRectFilled(ImVec2(0, 0), ds, IM_COL32(0, 0, 0, int(255.0f * alfa)));
+      if (alfa < 1 || !(pressed & kStart)) return 0;
+    }
+    if (g_shen == 3 && (pressed & (kA | kStart))) {
+      dbz3::iwsonido::Salida().Mezcla().PararSlot(kShenSonSlot);
+      if (n == 0) REXLOG_INFO("dbz3 tablero b2: Shenron agotado: vuelta a fase I");
       g_shen = 0;
       g_bolas = 0;   // las Bolas se dispersan y se vuelve a la fase I
       GuardarProgreso("tablero_b2_bolas", 0);
@@ -11814,11 +12608,33 @@ int DibujarTablero(ImDrawList* dl, const S::Area& a, float t, uint16_t pressed, 
   // sirve para probar una pareja concreta de una fase en una corrida corta. Una vez por carga de fase.
   // Un tercer numero repite el combate N veces en el mismo turno (B2-01: la segunda derrota de una aturdida quita 2).
   static bool forzado_hecho = false;   // una sola vez por corrida (si no, tras abortar el combate lo volveria a pedir)
+  static bool r1_pedido = false;   // la prueba dirigida solo puede pelear al volver del editor nativo
   static int forzado_veces = 1, forzado_n = 0;
-  if (!forzado_hecho && std::getenv("DBZ3_TEST_B2_COMBATE") && g_pend_j < 0 && !g_luchando && g_estado == kJuego &&
-      (forzado_n == 0 || (!HilosOcupados() && !EscenaAbierta()))) {
+  const char* combate_prueba = std::getenv("DBZ3_TEST_B2_COMBATE");
+  const bool tras_dende = combate_prueba && std::strcmp(combate_prueba, "tras_dende") == 0;
+  if (!forzado_hecho && combate_prueba && (!tras_dende || (test_dende_done && g_alf.i < 0 && g_ahora >= test_dende_quieto)) &&
+      g_pend_j < 0 && !g_luchando && g_estado == kJuego &&
+       (forzado_n == 0 || (!HilosOcupados() && !EscenaAbierta()))) {
     static int fj = -2, fr = -2;
-    if (fj == -2) { fj = fr = -1; std::sscanf(std::getenv("DBZ3_TEST_B2_COMBATE"), "%d,%d,%d", &fj, &fr, &forzado_veces); }
+    if (fj == -2) {
+      fj = fr = -1;
+      if (tras_dende) {
+        // Usa el mismo Goku y un rival activo que no altera el HP inicial ni lo drena al entrar.
+        for (const Ficha& f : g_f) {
+          if (!Activa(f)) continue;
+          if (f.jugador && f.c == kGoku) fj = f.n;
+          if (fr < 0 && f.rival && f.casilla >= 0 && size_t(f.casilla) < g_d.casillas.size()) {
+            CombateB2 tabla;
+            const bool tiene_tabla = BuscarCombateB2(g_d.fase, f.casilla, f.c, tabla);
+            const int cond = tiene_tabla && tabla.condicion >= 0 && tabla.condicion <= 5
+                                 ? tabla.condicion : g_d.casillas[size_t(f.casilla)].condicion;
+            if (cond != 1 && cond != 3 && (!tiene_tabla || tabla.vida_j <= 0)) fr = f.n;
+          }
+        }
+      } else {
+        std::sscanf(combate_prueba, "%d,%d,%d", &fj, &fr, &forzado_veces);
+      }
+    }
     int ij = -1, ir = -1;
     for (size_t k = 0; k < g_f.size(); ++k) {
       if (g_f[k].n == fj) ij = int(k);
@@ -11827,8 +12643,21 @@ int DibujarTablero(ImDrawList* dl, const S::Area& a, float t, uint16_t pressed, 
     // Prueba dirigida de orden 53: esperar el ki vivo del rival, sin modificar sus datos ni el guion.
     const char* ki_prueba = std::getenv("DBZ3_TEST_B2_COMBATE_KI");
     const bool ki_listo = ir >= 0 && (!ki_prueba || g_f[size_t(ir)].ki_b2 == std::atoi(ki_prueba));
-    if (ij >= 0 && ir >= 0 && ki_listo) {
+    const bool fusion_lista = !std::getenv("DBZ3_TEST_B2_COMBATE_TRAS_FUSION") || g_fusion_tablero;
+    const bool editor_listo = !std::getenv("DBZ3_TEST_B2_COMBATE_TRAS_R1") || r1_pedido;
+    if (ij >= 0 && ir >= 0 && ki_listo && fusion_lista && editor_listo) {
+      if (tras_dende && LeerPiezasFase() && g_snap_piezas[size_t(ij)].n == fj) {
+        const Ficha& guardada = g_snap_piezas[size_t(ij)];
+        REXLOG_INFO("dbz3 tablero b2: prueba Dende: releida de disco pieza {} barras {} vida_b2 {} banda {}",
+                    guardada.n, guardada.barras, guardada.vida_b2, guardada.banda_dende);
+      }
       g_pend_j = ij; g_pend_r = ir; g_pend_mov = ij; g_pend_t = t - 1.0f; g_t4_pend = false;
+      if (std::getenv("DBZ3_TEST_B2_COMBATE_T4")) {
+        if (g_d.fase == 2 && forzado_n == 0) g_banderas[302 >> 5] |= 1u << (302 & 31);  // prerrequisito de III/T4 #28
+        Contacto(ij, ir);   // mismo contacto y selección T4 que en juego
+      } else {
+        FijarPrecombate();
+      }
       g_combate_forzado = true;
       REXLOG_INFO("dbz3 tablero b2: prueba: combate forzado {} (pieza {}) contra {} (pieza {})", Nombre(g_f[size_t(ij)]),
                   fj, Nombre(g_f[size_t(ir)]), fr);
@@ -11844,11 +12673,15 @@ int DibujarTablero(ImDrawList* dl, const S::Area& a, float t, uint16_t pressed, 
     if (g_t4_pend) {   // POST3/B2-TAB-09: T4 y su guion a los 20 campos del contacto (0x236420 estado 0x14)
       if (t - g_pend_t < 20.0f / 50.0f) return 0;
       g_t4_pend = false;
+      // 0x236420 / 0x235780 preparan 0x27EEF0 y 0x279050 antes de despachar T4.
+      FijarPrecombate();
       SucesosDeContacto(g_f[size_t(g_pend_j)], g_f[size_t(g_pend_r)]);
     }
+    // La espera de ~235 campos de la captura PS2 no es una constante: 0x235780 y 0x236420
+    // lanzan T4 en 0x14; si hay guion, 0x238250/0x2381F0 espera su fin. No sumar la latencia del DVD.
     const float demora = std::max(0, REXCVAR_GET(dbz3_b2_vineta_demora_cuadros)) / 60.0f;
     if (t - g_pend_t < 0.5f + demora || HilosOcupados() || EscenaAbierta()) return 0;   // ~30 cuadros (0x235780)
-    const Ficha &j = g_f[size_t(g_pend_j)], &r = g_f[size_t(g_pend_r)];
+    const Ficha &j = g_precombate_j, &r = g_precombate_r;
     CombateB2 tabla;
     const bool hay_tabla = BuscarCombateB2(g_d.fase, int(r.casilla), r.c, tabla);
     {   // s9: la tarjeta "Battle!" del original (condicion de la casilla; START o A empieza el combate)
@@ -11921,10 +12754,15 @@ int DibujarTablero(ImDrawList* dl, const S::Area& a, float t, uint16_t pressed, 
     if ((j.c == 50 || j.c == 51 || r.c == 50 || r.c == 51) && tj_abs < 0 && tr_abs < 0)
       REXLOG_WARN("dbz3 tablero b2: Bu con Cell/Freezer (c50/c51) sin traje en B3: id 35 forma 0 (Bu de siempre)");
     if (hay_tabla) AplicarIdentidadTabla(tabla, out);
+    if (g_precombate_fusion && j.c == kGoku) {
+      // 0x27ECF0: la ficha y el resultado siguen siendo de Goku; solo se sustituye el atacante del combate.
+      out[0] = B2aB3(0x26);
+      out[8] = out[9] = 2;
+      REXLOG_INFO("dbz3 tablero b2: Vegetto (B2 0x26 forma/traje 2 capsula 0xFD) -> id {}", out[0]);
+    }
     g_combate_fallos = 0;   // R1: contacto nuevo, cuenta de rechazos a cero
     g_combate_forzado = false;
     g_luchando = true;
-    RankContar(j, r);
     REXLOG_INFO("dbz3 tablero b2: combate: {} (id {}) contra {} (id {}), turno {}, condicion {}", Nombre(j), out[0],
                 Nombre(r), out[1], g_turno, out[5]);
     // forma con la que entra cada uno (la del tablero; el consumidor la pide con FormaTableroB3, pasarela_misiones.cpp:662)
@@ -11961,6 +12799,16 @@ int DibujarTablero(ImDrawList* dl, const S::Area& a, float t, uint16_t pressed, 
     return 0;
   }
   Ficha& f = g_f[size_t(g_sel)];
+  if (g_d.fase == 7 && std::getenv("DBZ3_TEST_B2_BUSCAR")) {
+    static bool posicionado = false;
+    if (!posicionado) {
+      posicionado = true;
+      f.casilla = f.desde = 11;   // T8 #11 y #12 enterrados de VIII, ambos con datos reales
+      f.movs = 4;
+      RecalcularSlots();
+      REXLOG_INFO("dbz3 tablero b2: prueba búsqueda lista en casilla 11");
+    }
+  }
   // EU 0x2700E0 FUN_002700e0 (L1: si la banda esta puesta (estado 2) la esconde con FUN_0026FF10, si no la saca con FUN_0026FFF0)
   // EU 0x26FF10 FUN_0026ff10 (esconder: el radar (iGpffff8cd4) pasa al estado 4 con la anim 0x12 (18, salida) y la barra (iGpffff8cd8) al 3 con la anim 2)
   // EU 0x26FFF0 FUN_0026fff0 (sacar: el radar al estado 2 con la anim 0x10 (16, entrada, solo si ya tiene el Radar) y la barra al 1 con la anim 0)
@@ -11998,9 +12846,10 @@ int DibujarTablero(ImDrawList* dl, const S::Area& a, float t, uint16_t pressed, 
   // abre la nave): se reutiliza en vez de duplicar la lista de capsulas de B2 [H: la disposicion del panel de B2 no se copia].
   // (ADICION PROPIA retirada por decision del coordinador: RB era "siguiente pieza"; el codigo queda debajo por si el usuario lo quiere.)
   // if (pressed & kRB) SiguienteSel();
-  if ((pressed & kRB) && g_dest <= 0) {
-    if (dbz3::hub::RequestEditSkills()) REXLOG_INFO("dbz3 tablero b2: R1 Set up Skills: Edit Skills nativo pedido");
-    return 0;
+  if (pressed & kRB) {
+    r1_pedido = true;
+    REXLOG_INFO("dbz3 tablero b2: R1 Set up Skills: Edit Skills nativo pedido (destino {})", g_dest);
+    return 3;
   }
   // A2: el original tiene DOS pasos (FUN_002798A0 y FUN_002793E0, medido en PCSX2): "Select a Play Character" (las flechas pasan a
   // la ficha del jugador mas cercana en esa direccion; X la elige) y "Select the Map Point Where You are Going" (el destino arranca
@@ -12111,12 +12960,9 @@ int PistaCombateB2(int indice) {
   if (lista.size() < 24) lista.assign(kLista, kLista + 24);
   return indice < int(lista.size()) ? lista[size_t(indice)] : -1;
 }
-// M5 (mod opcional b2.musica_menus): indice de la tabla de musica del tablero (0x377E90) del menu abierto. Los
-// indices de menu son 13 (MNU_BGM), 15 (MNT_BGM) y 17 (MNO_SYS): los piden FUN_0023f4b0, FUN_002422a0 y
-// FUN_0025db40 y su nombre de recurso esta en b2.elf VA 0x3A20F0, 0x3A2228 y 0x3A27D0 (re-verificado 2026-10-18);
-// la lista sale de [indices_menu] del toml. Reparto del port, no correspondencia afirmada del original: menu del tablero
-// (Salir/Reiniciar y su Si/No) = 13, eleccion de aliados = 15, pantalla de los deseos = 17. [VERIFICAR] auditiva por
-// pantalla; b2.c confirma las pistas 13/15/17 en FUN_0023f4b0/002422a0/0025db40, no el mapeo de este port.
+// M5, optativo y apagado de serie: 13/15/17 son entradas reales de 0x377E90 (1155/1160/1156), pero
+// pertenecen a las tareas BGM de 0x23F4B0/0x2422A0/0x25DB40, no al reparto pausa/aliados/deseos de este mod.
+// En particular el menu DWU de pausa (0x2A35F0) conserva la pista del tablero, no arranca 13.
 // -1 = sin menu (la pista de la fase de siempre).
 int PistaMenuB2() {
   if (!dbz3::opcional::Activo("b2.musica_menus")) return -1;
@@ -12344,13 +13190,14 @@ int Dibujar(ImDrawList* dl, const S::Area& a, float t, uint16_t pressed, bool au
     t -= desfase;
   }
   static int sonando = -1;
+  static bool usando_fundido = false;
   static float audio_anterior = -1;
   // R20 dsFLUIDEZ_1 (RENDIMIENTO §3.5 "Mutex"): el candado g_escena_mu cubre SOLO el estado y el dibujo del tablero.
   // La musica (decodificar el ADX y arrancar/pasar winmm) queda FUERA: un Resultado() que llegue de otro hilo no tiene
   // que esperar a que suene la pista del fotograma. La decision se toma dentro, con el estado ya bloqueado, y se guarda
   // en locales (nada de leer g_f/g_d/g_iso_b2 despues de soltar el candado).
   int r = 0, pista = -1, pista_casilla = -1, pista_menu = -2, fase_musica = -1;
-  bool callar = false, callar_efectos = false;
+  bool callar = false, callar_efectos = false, fundido_pal = false, corte = false;
   std::string iso_musica;
   {
     std::lock_guard<std::mutex> lk(g_escena_mu);
@@ -12379,8 +13226,13 @@ int Dibujar(ImDrawList* dl, const S::Area& a, float t, uint16_t pressed, bool au
     const bool en_video = dbz3::video::Activo();   // M1: su video va encima y deja sin musica al port mientras dura
     if (en_video) g_mezcla_callada = false;   // el video calla y devuelve la mezcla por su cuenta: al acabar se vuelve a callar
     else MezclaB3(r == 0);
-    callar = r != 0 || en_video || g_estado == kGanada || g_estado == kPerdida;
-    callar_efectos = r != 0 || en_video;
+    corte = r != 0 || en_video;
+    callar = corte || g_estado == kGanada || g_estado == kPerdida;
+    callar_efectos = corte;
+#if REX_PLATFORM_WIN32
+    fundido_pal = g_b2_pal && REXCVAR_GET(dbz3_b2_audio_fundido);
+#endif
+    if (fundido_pal) iso_musica = g_iso_b2;
     if (callar) {
       iso_musica = g_iso_b2;   // capturar bajo el candado tambien para el fundido a silencio
       // M4 (mod opcional b2.musica_combate): al pedirse un combate de casilla (r == 2) suena su pista (T1+0x1F);
@@ -12399,7 +13251,7 @@ int Dibujar(ImDrawList* dl, const S::Area& a, float t, uint16_t pressed, bool au
       // pista de la fase como siempre. El menu de los deseos (kDeseo) solo suena con el mod.
       // EU 0x246190 FUN_00246190 (pone la pista de 0x6992DB; aqui, OirMusicaPs2 del índice de PistaB2)
       const int p = PistaB2(menu >= 0 ? menu : (g_estado == kJuego ? g_musica : g_d.musica0));
-      if (g_d.fase >= 0 && p > 0 && sonando != p && !g_iso_b2.empty()) {
+      if (g_d.fase >= 0 && p > 0 && (fundido_pal || sonando != p) && !g_iso_b2.empty()) {
         pista = p;
         pista_menu = menu;
         fase_musica = g_d.fase;
@@ -12407,27 +13259,21 @@ int Dibujar(ImDrawList* dl, const S::Area& a, float t, uint16_t pressed, bool au
       }
     }
   }
-  // ---- fuera del candado: silencios y arranque de la pista ----
-  // FUN_00245EC0 usa dt=1.2 en PAL. Desde nivel 1, cambia/corta en el campo 56 (<0);
-  // desde nivel 0, llega a 1 en otros 9 campos. El backend aproxima entre campos
-  // con una rampa lineal; su limitacion de posicion de la pista anterior sigue vigente.
-  constexpr float kBajadaPal = 56.0f / 50.0f;
-  constexpr float kSubidaPal = 9.0f / 50.0f;
-  if (callar) {
-    if (REXCVAR_GET(dbz3_b2_audio_fundido) && !iso_musica.empty() && sonando > 0 && pista <= 0)
-      FundirMusicaPs2(iso_musica, "ADX_US.AFS", sonando, -1,
-                      dbz3::settings::AudioMute() ? 0.0f : float(dbz3::settings::MasterVolume()) * 0.8f,
-                      kBajadaPal, kSubidaPal);
-    else if (sonando > 0)
-      CallarMusicaPs2();
-    // Un cierre calla la musica, pero no debe cancelar el ADX de la escena 11.
-    if (callar_efectos) CallarSonidosPs2();
+  // El combate corta inmediatamente (0x2460D0(-2)); solo los cambios de pista del tablero se difieren.
+  if ((usando_fundido && (!fundido_pal || corte)) || (sonando > 0 && (corte || (!fundido_pal && callar)))) {
+    CallarMusicaPs2();
+    if (fundido_pal && r == 2 && std::getenv("DBZ3_TEST_B2_FUNDIDO"))
+      REXLOG_INFO("dbz3 tablero b2: corte PAL inmediato para combate (ADX_US {})", sonando);
     sonando = -1;
   }
-  if (pista > 0) {
-    const int antes = sonando;
-    sonando = pista;
-    const float vol = dbz3::settings::AudioMute() ? 0.0f : float(dbz3::settings::MasterVolume()) * 0.8f;
+  // Un cierre calla la musica, pero no debe cancelar el ADX de la escena 11.
+  if (callar_efectos) {
+    CallarSonidosPs2();
+    dbz3::iwsonido::Salida().Mezcla().PararSlot(kAdxCierreSlot);
+  }
+  usando_fundido = fundido_pal && !corte;
+  const float vol = VolumenB2(true, 0.8f);
+  if (pista > 0 && pista != sonando) {
     if (pista_casilla >= 0)
       REXLOG_INFO("dbz3 tablero b2: musica del combate de la casilla {}: ADX_US {} (volumen {:.2f}, mod b2.musica_combate)",
                   pista_casilla, pista, vol);
@@ -12436,11 +13282,13 @@ int Dibujar(ImDrawList* dl, const S::Area& a, float t, uint16_t pressed, bool au
                   pista_menu, pista, vol);
     else
       REXLOG_INFO("dbz3 tablero b2: musica de la fase {}: ADX_US {} (volumen {:.2f})", fase_musica + 1, pista, vol);
-    // PRUEBA: DBZ3_TEST_MUSICA=1 la decodifica aunque el juego este en silencio (registro con su duracion)
-    if (REXCVAR_GET(dbz3_b2_audio_fundido) && antes > 0 && antes != pista && !iso_musica.empty())
-      FundirMusicaPs2(iso_musica, "ADX_US.AFS", antes, pista, vol, kBajadaPal, kSubidaPal);
-    else
+    if (!usando_fundido)
       OirMusicaPs2(iso_musica, "ADX_US.AFS", pista, std::getenv("DBZ3_TEST_MUSICA") ? 0.001f : vol);
+    sonando = pista;
+  }
+  if (usando_fundido) {
+    MusicaTableroPal(iso_musica, pista, vol, t);
+    sonando = pista;
   }
   return r;
 }

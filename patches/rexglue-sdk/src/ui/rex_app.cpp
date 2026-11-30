@@ -9,6 +9,7 @@
  *              See LICENSE file in the project root for full license text.
  */
 
+#include <chrono>
 #include <rex/rex_app.h>
 
 #include <cstdlib>
@@ -370,8 +371,15 @@ bool ReXApp::SetupPresentation() {
     }
   }
 
+  // dbz3 arranque: marcas para localizar los cuelgues de 40-180 s entre el device y el menu rapido.
+  const auto t_pres = std::chrono::steady_clock::now();
+  auto marca = [&t_pres](const char* paso) {
+    REXLOG_INFO("dbz3 arranque: {} a {} ms", paso,
+                std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - t_pres).count());
+  };
   if (config_.graphics) {
     X_STATUS status = config_.graphics->SetupPresentation(&app_context());
+    marca("presentador creado");
     if (XFAILED(status)) {
       REXLOG_ERROR("Graphics presentation setup failed: {:08X}", status);
       return false;
@@ -380,6 +388,7 @@ bool ReXApp::SetupPresentation() {
 
   // Create window
   window_ = rex::ui::Window::Create(app_context(), GetName(), 1280, 720);
+  marca("ventana creada");
   if (!window_) {
     REXLOG_ERROR("Failed to create window");
     return false;
@@ -401,6 +410,7 @@ bool ReXApp::SetupPresentation() {
     }
   });
   window_->Open();
+  marca("ventana abierta");
 
   auto* graphics_system = config_.graphics.get();
   if (graphics_system && graphics_system->presenter()) {
@@ -409,6 +419,7 @@ bool ReXApp::SetupPresentation() {
     auto* provider = graphics_system->provider();
     if (provider) {
       immediate_drawer_ = provider->CreateImmediateDrawer();
+      marca("dibujante creado");
       if (immediate_drawer_) {
         immediate_drawer_->SetPresenter(presenter);
         SetupOverlays(presenter, immediate_drawer_.get());

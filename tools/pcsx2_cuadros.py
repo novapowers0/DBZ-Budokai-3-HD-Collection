@@ -323,10 +323,49 @@ class Cuadros:
             d.append((self.numero() - a) & 0xffffffff)
         return d
 
+    def imagen_ventana(self):
+        """G1572: el cuadro en pantalla de la ventana de render (PrintWindow PW_RENDERFULLCONTENT, area cliente).
+        Respaldo para savestates que PCSX2 guarda sin Screenshot.png (p. ej. slot .96). Con la VM en pausa la
+        ventana sigue mostrando el ultimo cuadro presentado: es el mismo que guarda el estado."""
+        from PIL import Image
+        from ctypes import wintypes
+        u32, g32 = ctypes.windll.user32, ctypes.windll.gdi32
+        h = self.s.ventana_juego(self.s.nuestro_pid())
+        if not h:
+            raise RuntimeError("No hay ventana de render")
+        r = wintypes.RECT()
+        u32.GetClientRect(h, ctypes.byref(r))
+        w, al = r.right - r.left, r.bottom - r.top
+        if w <= 0 or al <= 0:
+            raise RuntimeError("Ventana de render sin area (minimizada?)")
+        hdc = u32.GetDC(h)
+        mdc = g32.CreateCompatibleDC(hdc)
+        bmp = g32.CreateCompatibleBitmap(hdc, w, al)
+        g32.SelectObject(mdc, bmp)
+        try:
+            if not u32.PrintWindow(h, mdc, 1 | 2):   # PW_CLIENTONLY | PW_RENDERFULLCONTENT
+                raise RuntimeError("PrintWindow fallo")
+            bi = (ctypes.c_uint32 * 10)(40, w, (-al) & 0xffffffff, 1 | (32 << 16), 0, 0, 0, 0, 0, 0)
+            buf = ctypes.create_string_buffer(w * al * 4)
+            g32.GetDIBits(mdc, bmp, 0, al, buf, bi, 0)
+        finally:
+            g32.DeleteObject(bmp)
+            g32.DeleteDC(mdc)
+            u32.ReleaseDC(h, hdc)
+        im = Image.frombuffer("RGB", (w, al), buf, "raw", "BGRX", 0, 1).copy()
+        if max(im.getextrema()[c][1] for c in range(3)) == 0:
+            raise RuntimeError("PrintWindow devolvio negro")
+        return im
+
     def captura(self, destino):
         from PIL import Image
         self.pausa()
         antes = self.numero()
+        try:
+            ventana = self.imagen_ventana()      # antes del SaveState: sin depender del Screenshot.png
+        except (OSError, RuntimeError):
+            ventana = None
+        metodo = "PINE SaveState / Screenshot.png (sin avanzar)"
         # F8 solo se procesa en el siguiente VSync: estando pausado capturaria
         # OTRO cuadro. SaveState de PINE si toma una imagen GS sin avanzar.
         # Slot de trabajo libre: nunca sobrescribir estados de otros.
@@ -347,14 +386,20 @@ class Cuadros:
             if src.exists():
                 try:
                     with zipfile.ZipFile(src) as z:
-                        png = z.read("Screenshot.png")
                         with z.open("eeMemory.bin") as ram:
                             ram.seek(self.contador)
                             guardado = int.from_bytes(ram.read(4), "little")
-                    with Image.open(io.BytesIO(png)) as im:
-                        im.load()
-                        rgb = im.convert("RGB")
-                        reducido = rgb.resize((rgb.width // 2, rgb.height // 2))
+                        png = z.read("Screenshot.png") if "Screenshot.png" in z.namelist() else None
+                    if png is None:
+                        # Estado completo y sin imagen (PCSX2 no la genero): la ventana tomada en pausa.
+                        if ventana is None:
+                            raise RuntimeError("SaveState sin Screenshot.png y sin imagen de ventana")
+                        rgb, metodo = ventana, "PrintWindow de la ventana en pausa (estado sin Screenshot.png)"
+                    else:
+                        with Image.open(io.BytesIO(png)) as im:
+                            im.load()
+                            rgb = im.convert("RGB")
+                    reducido = rgb.resize((rgb.width // 2, rgb.height // 2))
                     break
                 except (OSError, ValueError, KeyError, zipfile.BadZipFile):
                     pass
@@ -369,13 +414,15 @@ class Cuadros:
         if destino.exists():
             raise FileExistsError(destino)
         reducido.save(destino)
+        if png is None:   # G1572: sin Screenshot.png en el estado, se guarda tambien la ventana a tamano completo
+            rgb.save(destino.with_name(destino.stem + "_completa.png"))
         # El original generado se archiva, nunca se borra.
         archivo = Path(os.environ.get("DBZ3_PCSX2_CUADROS_RESPALDO", r"D:\_PARA_BORRAR_CLAUDE\solP")) / "captura_estados"
         archivo.mkdir(parents=True, exist_ok=True)
         shutil.move(str(src), str(archivo / (str(time.time_ns()) + "_" + src.name)))
         return dict(cuadro=antes, despues=despues, imagen=destino.name,
                     contador_en_estado=guardado,
-                    metodo="PINE SaveState / Screenshot.png (sin avanzar)",
+                    metodo=metodo,
                     sha256=hashlib.sha256(rgb.tobytes()).hexdigest())
 
     def serie(self, destino, n, tecla=None):

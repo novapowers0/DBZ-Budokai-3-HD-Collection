@@ -20,6 +20,27 @@ struct NewsBlock {
   int count;
 };
 
+inline constexpr NewsItem kNews1572[] = {
+    {"Dragon World (Budokai 2, EXPERIMENTAL)", "Dragon World (Budokai 2, EXPERIMENTAL)",
+     "Pantalla de GAME OVER del original con su fundido, retratos y ranking. Más fieles al original: el reparto de las fichas tras Popo, los textos de las viñetas, la elección de objetos de la CPU, el equipo con R1, el resultado de las siete Bolas y los volúmenes de música y efectos. Si tu copia de Budokai 2 es la PAL, Dende conserva su vida y su espera y la música se funde como en el disco.",
+     "The original GAME OVER screen with its fade, portraits and ranking. Closer to the original: piece placement after Popo, speech-bubble text, CPU item choices, equipment with R1, the seven-Dragon-Ball results and the music and effects volumes. If your Budokai 2 copy is the PAL disc, Dende keeps his life bar and wait and the music fades as on the disc."},
+    {"Infinite World (EXPERIMENTAL)", "Infinite World (EXPERIMENTAL)",
+     "El mapa marca «New!» en las misiones nuevas como el original. Más lógica del original en la persecución de Piccolo (7DD), las diez rondas (7D5), los botones animados, la entrada al vuelo, la voz de Low, el Masenko con la palanca derecha, la dificultad y el personaje, y el mando desconectado. 7DB y la nieve siguen sin igualar el original.",
+     "The map shows \"New!\" on new missions like the original. More original logic in Piccolo's chase (7DD), the ten-round minigame (7D5), animated buttons, flight entry, Low's voice, Masenko on the right stick, difficulty and character choice, and controller disconnects. 7DB and snow still don't match the original."},
+    {"Creador de personajes (BETA)", "Character creator (BETA)",
+     "Botón Aleatorio con piezas de Budokai 3 HD (con deshacer), foto del personaje en la ficha y Super Saiyan 3 sin cejas.",
+     "Random button using Budokai 3 HD parts (with undo), a character photo on the sheet and Super Saiyan 3 without eyebrows."},
+    {"Combate y fusiones", "Combat and fusions",
+     "La fusión con la cápsula de Yamhan/Gotan también arranca con P+K+G y el baile usa una cámara que existe en ambos personajes. Los rayos de los jefes de Survivors (Cooler, Cell, Freezer) se ven como en el original.",
+     "Fusion with the Yamhan/Gotan capsule now also starts with P+K+G, and the dance uses a camera both characters have. Survivors boss beams (Cooler, Cell, Freezer) look like the original."},
+    {"Pantalla y rendimiento", "Screen and performance",
+     "En pantalla completa el combate ya no va en cámara lenta en monitores de 60 Hz, y el arranque rápido respeta el modo de pantalla guardado. Menos CPU en el lanzador y en la carga de mods.",
+     "In fullscreen, combat no longer runs in slow motion on 60 Hz monitors, and quick start honours the saved screen mode. Less CPU in the launcher and when loading mods."},
+    {"Launcher y Linux", "Launcher and Linux",
+     "Nuevo botón «Restaurar opciones de juego» en la pestaña Juego y aviso claro en «Cámara de seguimiento». En Linux se corrige la pantalla negra al final de Dragon Universe (sin probar en Linux real).",
+     "New \"Reset game options\" button in the Game tab and a clear warning on \"Follow camera\". On Linux, the black screen at the end of Dragon Universe is fixed (untested on real Linux)."},
+};
+
 inline constexpr NewsItem kNews1571[] = {
     {"Dragon World (EXPERIMENTAL)", "Dragon World (EXPERIMENTAL)",
      "El texto de «¡Batalla!» se mueve como en el original PAL y la columna de Shenron conserva su transparencia.",
@@ -443,6 +464,7 @@ inline constexpr NewsItem kNews145[] = {
 
 // Del mas nuevo al mas antiguo.
 inline constexpr NewsBlock kNewsBlocks[] = {
+    {"1.5.7.2", kNews1572, int(sizeof(kNews1572) / sizeof(kNews1572[0]))},
     {"1.5.7.1", kNews1571, int(sizeof(kNews1571) / sizeof(kNews1571[0]))},
     {"1.5.7", kNews157, int(sizeof(kNews157) / sizeof(kNews157[0]))},
     {"1.5.6.2", kNews1562, int(sizeof(kNews1562) / sizeof(kNews1562[0]))},

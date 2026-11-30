@@ -2364,7 +2364,7 @@ void MandoVuelo(uint8_t* base, uint32_t usuario, bool leido) {
     for (uint32_t o = 0; o < 184; o += 4) w += fmt::format(" {:X}:{:08X}", o, REX_LOAD_U32(r + o));
     REXLOG_INFO("dbz3 r12: sonda mando{}", w);
   }
-  constexpr uint16_t kDeja = 0x0009;   // SELECT 0x01 y START 0x08 (la pausa); el resto son golpes, ki, guardia...
+  const uint16_t kDeja = dbz3::iwtrad::Activo() ? 0x0001 : 0x0009; // START pertenece a un solo menu de pausa
   REX_STORE_U16(r + 12, uint16_t(g_pad.b12 & kDeja));
   REX_STORE_U16(r + 14, uint16_t(g_pad.b14 & kDeja));
   REX_STORE_U16(r + 108, 0);
@@ -2682,6 +2682,23 @@ void PasoVuelo(uint8_t* base) {
   if (estado != 3 && estado != 4) return;
   const uint32_t x0 = mgr + kX0, x1 = x0 + kXPaso;
   std::lock_guard<std::mutex> lk(g_mu);
+  if (estado == 4 && (j.clave == 0x7D6 || j.clave == 0x7E0) && dbz3::iwtrad::Activo() &&
+      !dbz3::GameDimmed() && !dbz3::OverlayOpen()) {
+    if (!j.trad_vuelo_entrada_) {
+      j.trad_vuelo_entrada_ = true;
+      dbz3::iwtrad::PonerClave(uint32_t(j.clave));
+      dbz3::iwtrad::NuevaEntrada();
+    }
+    const uint16_t dirs = uint16_t(g_pad.d108 | (g_pad.d108 >> 8));
+    const uint16_t botones = uint16_t(g_pad.b12 | (dirs & 0xF0));
+    dbz3::iwtrad::CuadroBucle(botones);
+    if (dbz3::iwtrad::RecogerReinicioVueloIW()) {
+      P::CallarAdxPs2();
+      j.colocado = false;  // reconstruye presentacion y simulacion anfitriona sin restaurar la foto EE
+      REXLOG_INFO("dbz3 iw vuelo: reinicio anfitrion tras el reinicio del ELF");
+    }
+    if (dbz3::iwtrad::PausaIW()) return;
+  }
   if (j.colocado && (j.intro && !j.intro_done || j.listo_t>0) &&
       !dbz3::GameDimmed() && !dbz3::OverlayOpen()) Fx::Cuadro(j);
   // DS117: niebla del #MCF. El alta del campo (registro anfitrion 16, R&R BASE) no trae el bit 0x20 de G+76 y la
@@ -2825,7 +2842,13 @@ void PasoVuelo(uint8_t* base) {
     // decodificado /64 con zona muerta 64 que EjeIW).
     // EU 0x3394F0 Pad_GetStickAxes
     extra::PadGetStickAxes(px, std::clamp(dbz3::iwmini::PalancaDerechaX() / 256, -127, 127),
-                           std::clamp(dbz3::iwmini::PalancaDerechaY() / 256, -127, 127), j.cam_x, j.cam_y);
+                            std::clamp(dbz3::iwmini::PalancaDerechaY() / 256, -127, 127), j.cam_x, j.cam_y);
+    if (dbz3::iwtrad::Activo() && dbz3::iwtrad::VueloInvertidoIW()) j.cam_y = -j.cam_y;
+    if (std::getenv("DBZ3_TEST_IW_PAUSA_VUELO")) {
+      static float anterior = 0;
+      if (j.cam_y && anterior != j.cam_y) REXLOG_INFO("dbz3 iw vuelo: camara Y {:.3f}", j.cam_y);
+      anterior = j.cam_y;
+    }
     // EU 0x339620 (Viewer_UpdateOrbitCamera): el balanceo sale de X, la horizontal de las palancas, que es la MISMA
     // que gira (+0x608 += (-2048*X - +0x608) >> 3). El piloto de prueba no mueve la palanca fisica (dirige con h):
     // se le da esa misma X para que la camara se ladee con el giro como en el video del original.
@@ -2834,15 +2857,6 @@ void PasoVuelo(uint8_t* base) {
     if (j.auto_) {   // piloto de prueba: h, v -> bytes de palanca (inversa de EjeIW: zona muerta de 64)
       auto inv = [](float a) { return a == 0.0f ? 0 : std::clamp(int(std::lround(a * 64.0f)) + (a > 0 ? 64 : -64), -127, 127); };
       px = inv(h); py = inv(v);
-    }
-    // PAQ_0: un solo bloque de vuelo traducido para 0x7D6 y 0x7E0 (aqui no hay `d`: la clave esta en j).
-    if ((j.clave == 0x7D6 || j.clave == 0x7E0) && dbz3::iwtrad::Activo()) {
-      if (!j.trad_vuelo_entrada_) {
-        j.trad_vuelo_entrada_ = true;
-        dbz3::iwtrad::PonerClave(uint32_t(j.clave));
-        dbz3::iwtrad::NuevaEntrada();
-      }
-      dbz3::iwtrad::CuadroBucle(uint16_t(g_pad.b12));
     }
     const bool orig = VueloOriginal(base, x0, j, px, py, r1);   // T4B: posicion, giro, estado, medidor y objetos del ELF
     if (!orig) {

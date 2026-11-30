@@ -24,6 +24,8 @@
 #include "../mods.h"
 #include "native_ui.h"
 
+REXCVAR_DECLARE(bool, dbz3_ui_side_borders);   // launcher/settings.cpp; lectura directa en cada fondo pintado
+
 // C4/PLT02 (#35): "ultraancho" para las pantallas propias (Duelo/HUB/TAG TEAM).
 // El juego dibuja 16:9 (1280x720); en 21:9/32:9 el presentador deja bandas a los
 // lados. Con `dbz3_ui_ultraancho`, los fondos y las tiras de esas pantallas usan
@@ -110,7 +112,7 @@ Imagen GuestImage(const ImGuiIO& io) {
   return g;
 }
 
-bool UltraAncho() { return rex::cvar::GetFlagByName("dbz3_ui_ultraancho") == "true"; }
+bool UltraAncho() { return REXCVAR_GET(dbz3_ui_ultraancho); }
 
 // Rectangulo que ocupan los fondos y las tiras laterales. Igual que la imagen del
 // juego salvo en 21:9/32:9 con el ajuste encendido, que llega a los bordes.
@@ -285,6 +287,11 @@ void MenuText(ImDrawList* dl, ImVec2 center, float size, const char* text, bool 
   }
 }
 
+float MenuTextFitSize(float size, const char* text, float max_w) {
+  const ImVec2 ts = MenuFont()->CalcTextSizeA(size, FLT_MAX, 0, text);
+  return max_w > 0 && ts.x > max_w ? size * max_w / ts.x : size;
+}
+
 void MenuTextB3(ImDrawList* dl, ImVec2 center, float size, const char* text, bool selected, bool disabled, float max_w) {
   ImFont* font = MenuFont();
   ImVec2 ts = font->CalcTextSizeA(size, FLT_MAX, 0, text);
@@ -401,7 +408,7 @@ void Help(ImDrawList* dl, const Area& a, const std::vector<std::pair<const char*
 }
 }  // namespace mode
 
-bool Borders() { return rex::cvar::GetFlagByName("dbz3_ui_side_borders") == "true"; }
+bool Borders() { return REXCVAR_GET(dbz3_ui_side_borders); }
 
 void Backdrop(ImDrawList* dl, const Area& a, const char* image) {
   // fondos del juego: dibujo 4:3 en la esquina de una textura de 1024 (900x672 o 912x684); los nuestros, 16:9

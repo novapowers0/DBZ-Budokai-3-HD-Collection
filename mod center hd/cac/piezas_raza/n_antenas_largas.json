@@ -1,0 +1,30 @@
+{
+ "clave": "n_antenas_largas",
+ "raza": "namek",
+ "zona": "cabeza",
+ "indice": 1,
+ "nombre_es": "Antenas largas",
+ "nombre_en": "Long antennae",
+ "nativa": {
+  "fid": 350,
+  "huesos": [
+   "LHAIR",
+   "RHAIR"
+  ],
+  "ancla": "HEAD",
+  "ajuste": {
+   "escala": [
+    1.6,
+    1.6,
+    1.6
+   ]
+  }
+ },
+ "quita": {
+  "huesos": [
+   "LHAIR",
+   "RHAIR"
+  ]
+ },
+ "licencia": "Receta: la malla y la textura salen del juego del jugador"
+}

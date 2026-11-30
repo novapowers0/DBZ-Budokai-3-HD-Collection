@@ -1,0 +1,72 @@
+{
+ "clave": "n_hombreras_capas",
+ "raza": "namek",
+ "zona": "torso",
+ "indice": 3,
+ "nombre_es": "Hombreras de capas",
+ "nombre_en": "Layered pauldrons",
+ "nativa": {
+  "fid": 427,
+  "huesos": [
+   "LSPAT",
+   "RSPAT"
+  ],
+  "ancla": "CHEST",
+  "copias": [
+   {
+    "escala": [
+     1.15,
+     1.1,
+     1.15
+    ],
+    "pivote": [
+     0,
+     2.4,
+     0
+    ]
+   },
+   {
+    "escala": [
+     1.02,
+     0.95,
+     1.08
+    ],
+    "pivote": [
+     0,
+     2.4,
+     0
+    ],
+    "desplaza": [
+     0,
+     -0.6,
+     0
+    ]
+   },
+   {
+    "escala": [
+     0.9,
+     0.85,
+     1.0
+    ],
+    "pivote": [
+     0,
+     2.4,
+     0
+    ],
+    "desplaza": [
+     0,
+     -1.15,
+     0
+    ]
+   }
+  ]
+ },
+ "quita": {
+  "huesos": [
+   "LSPAT",
+   "RSPAT"
+  ]
+ },
+ "diseno": "propio: remodelado parametrico de una parte nativa",
+ "licencia": "Receta + deformacion propias; la malla y la textura salen del juego del jugador"
+}

@@ -1600,6 +1600,101 @@ REXCVAR_DEFINE_BOOL(dbz3_b2_nieve_nativa, false, "DBZ3/Dev",
 
 DBZ3_EXTERN_EU(dbz3eu_sub_820BD3D8);
 DBZ3_EXTERN_EU(dbz3eu_sub_82155818);
+DBZ3_EXTERN_EU(dbz3eu_sub_820A5818);
+DBZ3_EXTERN_EU(dbz3eu_sub_822F3E90);
+REX_EXTERN(sub_820A5BC0);
+REX_EXTERN(sub_822F56C0);
+
+namespace dbz3::escenarios {
+namespace {
+constexpr uint32_t kEntradaNieveD12 = 5007;
+constexpr uint32_t kPasoPalNieveD12 = 0x3F99999Au;  // B2 PAL mgr+0x142EC -> 1D5610 -> 6219C8, 1.2 a 50 Hz
+constexpr uint32_t kTamRaizNieveD12 = 80;
+constexpr uint32_t kTexNieveD12 = 8;
+// Scratch propio para una celda, no para un cuadro entero. El draw UP
+// (8223BEC0) copia sus vértices al stream GPU antes de retornar.
+constexpr uint32_t kMaxCoposD12 = 2048;
+constexpr uint32_t kArenaD12 = kMaxCoposD12 * 6 * 24;
+uint32_t g_scratch_d12 = 0;
+uint32_t g_medida_d12 = 0;
+struct LoteD12 {
+  bool preparando = false;
+  uint32_t arena = 0, original[3]{}, copos = 0, dibujos = 0, pico = 0;
+  // PAL 213B20 teje los copos UNA vez (137430 por partícula) y el resto de
+  // celdas solo hace CALL DMA (0x50000000) al mismo paquete con otra matriz.
+  // HD 82152190 re-emite cada vértice por celda (26-43 celdas: 45 FPS).
+  // Aquí: celda 1 emite y se guarda su abanico; las demás lo reponen.
+  uint32_t celda = 0, sink = 0, vertices = 0, repuestas = 0, c264 = 0, f32 = 0;
+  uint8_t f28 = 0;
+  int comparada = -1;  // DBZ3_TEST_NIEVE_D12: 1 si la celda 2 emitida == caché
+};
+thread_local LoteD12 g_lote_d12;
+thread_local std::vector<uint8_t> g_cache_d12;
+uint8_t* g_nieve_d12_base = nullptr;
+uint32_t g_nieve_d12_raiz = 0;
+bool g_nieve_d12_dibujada = false;
+
+void RestaurarArenaD12(uint8_t* base) {
+  auto& lote = g_lote_d12;
+  if (!lote.arena) return;
+  lote.pico = std::max(lote.pico, REX_LOAD_U32(lote.arena + 8) - g_scratch_d12);
+  for (uint32_t i = 0; i < 3; ++i) REX_STORE_U32(lote.arena + i * 4, lote.original[i]);
+  lote.arena = 0;
+}
+
+bool NieveD12Montada(uint8_t* base) {
+  // G+0 es la ranura del motor (16), no el ordinal del mod (17, 20...).
+  return REXCVAR_GET(dbz3_b2_nieve_nativa) && !REXCVAR_GET(dbz3_nieve_propia) &&
+         g_activa >= kSerie && g_activa < Total() && g_mem && !dbz3::net::Session::Get().active() &&
+         g_altas[size_t(g_activa - kSerie)].entrada == kEntradaNieveD12 &&
+         REX_LOAD_U32(kG) == kAnfitrion && REX_LOAD_U32(kRecs + kAnfitrion * kRec + 0x10) == kEntradaNieveD12 &&
+         REX_LOAD_U32(kG + 64) < 2;
+}
+}  // namespace
+
+// Solo para DBZ3_TEST_BATTLE: resolver por entrada, sin reordenar ni sustituir un alta ajena.
+int AltaNieveD12Prueba() {
+  int alta = -1;
+  for (int i = kSerie; i < Total(); ++i) {
+    if (g_altas[size_t(i - kSerie)].entrada != kEntradaNieveD12) continue;
+    if (alta >= 0) {
+      REXLOG_WARN("dbz3 B2 SNOW: entrada 5007 ambigua (altas {} y {}); prueba no lanzada", alta, i);
+      return -1;
+    }
+    alta = i;
+  }
+  if (alta < 0) REXLOG_WARN("dbz3 B2 SNOW: falta el alta de la entrada 5007; prueba no lanzada");
+  else REXLOG_INFO("dbz3 B2 SNOW: prueba entrada 5007 resuelta a alta {}", alta);
+  return alta;
+}
+}  // namespace dbz3::escenarios
+
+// Emitir posición (820A4CB8/EU 820A4910); sin reserva no hay copia,
+// ni cambio del formato ni incremento del contador de vértices.
+DBZ3_HOOK(sub_820A4CB8, dbz3eu_sub_820A4910) {
+  const uint32_t objeto = ctx.r3.u32;
+  const auto fuente = ctx.r4.u64;
+  const auto retorno = ctx.lr;
+  ctx.r3.u64 = REX_LOAD_U32(objeto + 4);
+  ctx.r4.u64 = 1;
+  ctx.r5.u64 = 12;
+  ctx.lr = dbz3::GuestAddr(0x820A4D04u, 0x820A495Cu);
+  DBZ3_CALL2(sub_820A5BC0, dbz3eu_sub_820A5818)(ctx, base);
+  if (ctx.r3.u32) {
+    const uint32_t flags = REX_LOAD_U32(objeto + 32);
+    if (!(flags & 1)) {
+      REX_STORE_U32(objeto + 32, flags | 1);
+      REX_STORE_U8(objeto + 28, uint8_t(REX_LOAD_U8(objeto + 28) + 12));
+    }
+    ctx.r4.u64 = fuente;
+    ctx.r5.u64 = 12;
+    ctx.lr = dbz3::GuestAddr(0x820A4D10u, 0x820A4968u);
+    DBZ3_CALL2(sub_822F56C0, dbz3eu_sub_822F3E90)(ctx, base);
+    ctx.r11.u64 = REX_LOAD_U32(objeto + 24) + 1;
+    REX_STORE_U32(objeto + 24, ctx.r11.u32);
+  }
+  ctx.lr = retorno;
+}
 
 // PAL 1B38F0 monta SNOW tanto en A como en B, aparte del 0x96 de las
 // escenas. HD 820C4788/820C4778 contiene el mismo tipo de emisor, pero con
@@ -1607,10 +1702,9 @@ DBZ3_EXTERN_EU(dbz3eu_sub_82155818);
 DBZ3_HOOK_EU(sub_820C13A8) {
   orig(ctx, base);
   using namespace dbz3::escenarios;
-  if (!REXCVAR_GET(dbz3_b2_nieve_nativa) || REXCVAR_GET(dbz3_nieve_propia) ||
-      g_activa < kSerie || g_activa >= Total() || !g_mem || dbz3::net::Session::Get().active() ||
-      g_altas[size_t(g_activa - kSerie)].entrada != 5007 ||
-      REX_LOAD_U32(kG) != kAnfitrion || REX_LOAD_U32(kG + 64) > 1) return;
+  g_nieve_d12_dibujada = false;
+  g_medida_d12 = 0;
+  if (!NieveD12Montada(base)) return;
 
   const uint32_t registro = REX_LOAD_U32(kG + 44);
   if (!registro) return;
@@ -1620,7 +1714,7 @@ DBZ3_HOOK_EU(sub_820C13A8) {
   c.r4.u64 = 639;
   DBZ3_CALL_EU(sub_820B0CF8)(c, base);
   const uint32_t atlas = c.r3.u32;
-  constexpr uint32_t tex = 8;
+  constexpr uint32_t tex = kTexNieveD12;
   const uint32_t tabla = atlas ? REX_LOAD_U32(atlas + 20) : 0;
   REXLOG_INFO("dbz3 B2 SNOW diag: registro {:08X} atlas {:08X} tag {:08X} n {} tabla {} tex8 {:08X}", registro, atlas,
               atlas ? REX_LOAD_U32(atlas) : 0u, atlas ? REX_LOAD_U32(atlas + 16) : 0u, tabla,
@@ -1634,27 +1728,44 @@ DBZ3_HOOK_EU(sub_820C13A8) {
 
   // El motor conserva los punteros al arbol mientras la tarea vive. Una
   // copia inmutable por imagen/heap, nunca modificar la plantilla compartida.
-  static uint8_t* nieve_base = nullptr;
-  static uint32_t nieve_raiz = 0;
-  if (nieve_base != base) { nieve_base = base; nieve_raiz = 0; }
-  if (!nieve_raiz) {
+  if (g_nieve_d12_base != base) { g_nieve_d12_base = base; g_nieve_d12_raiz = 0; g_scratch_d12 = 0; }
+  if (!g_scratch_d12) {
+    g_scratch_d12 = g_mem->SystemHeapAlloc(kArenaD12, 128);
+    if (!g_scratch_d12) {
+      REXLOG_WARN("dbz3 B2 SNOW: sin scratch propio; omitir alta D12");
+      return;
+    }
+  }
+  if (!g_nieve_d12_raiz) {
     constexpr uint32_t plantilla = 0x82323EA0u;  // misma VA en los dos cuerpos
     if (REX_LOAD_U32(plantilla + 4) != 0x10006 || REX_LOAD_U32(plantilla + 80 + 4) != 0x20006 ||
         REX_LOAD_U32(plantilla + 16) != 0x534E4F57u || REX_LOAD_U32(plantilla + 80 + 16) != 0x534E4F57u) return;
-    nieve_raiz = g_mem->SystemHeapAlloc(80 + 112, 16);
-    if (!nieve_raiz) return;
-    const uint32_t nodo = nieve_raiz + 80;
-    std::memcpy(base + nieve_raiz, base + plantilla, 80 + 112);
-    REX_STORE_U32(nieve_raiz + 36, nodo);
-    REX_STORE_U32(nieve_raiz + 48, 0x43AF0000u);  // PAL 0x373AA0+0x30: 350 semillas por celda
-    REX_STORE_U32(nieve_raiz + 52, 0x43AF0000u);  // PAL +0x34: tasa de emision
-    REX_STORE_U32(nieve_raiz + 56, 0xC1A00000u);  // PAL +0x38: Vy=-20; X/Z ya son [-4,4]
+    const uint32_t raiz = g_mem->SystemHeapAlloc(kTamRaizNieveD12 + 112, 16);
+    if (!raiz) return;
+    const uint32_t nodo = raiz + kTamRaizNieveD12;
+    std::memcpy(base + raiz, base + plantilla, kTamRaizNieveD12 + 112);
+    REX_STORE_U32(raiz + 36, nodo);
+    REX_STORE_U32(raiz + 48, 0x43AF0000u);  // PAL 373AA0+0x30: umbral (comprobado antes del bucle)
+    REX_STORE_U32(raiz + 52, 0x43AF0000u);  // PAL +0x34: tasa por unidad de reloj
+    REX_STORE_U32(raiz + 56, 0xC1A00000u);  // PAL +0x38: Vy=-20
+    REX_STORE_U32(raiz + 64, 0x41000000u);  // PAL 214250: Vx = 8*azar - 4
+    REX_STORE_U32(raiz + 68, 0xC0800000u);
+    REX_STORE_U32(raiz + 72, 0x41000000u);  // Vz = 8*azar - 4
+    REX_STORE_U32(raiz + 76, 0xC0800000u);
     for (uint32_t off = 48; off <= 64; off += 4) REX_STORE_U32(nodo + off, 0x3F800000u);
-    REX_STORE_U32(nodo + 68, 0x3E800000u);       // PAL 214200 copia .7 a ancho Y alto
-    REX_STORE_U32(nodo + 72, 0x3E800000u);
+    // PAL 214200 copia .7, pero 137430 usa los coeficientes de 1317A0
+    // (foco*escala*0.5); HD 82152190 construye centro +/- semieje directamente.
+    constexpr uint32_t semieje = 0x3EB33333u;   // .7/2 exacto en binary32
+    REX_STORE_U32(nodo + 68, semieje);
+    REX_STORE_U32(nodo + 72, semieje);
     REX_STORE_U32(nodo + 76, tex);               // PAL 0x373AF0+0x48: ID de textura, no ID del bloque
+    REX_STORE_U32(nodo + 80, 0x42A00000u);       // PAL +0x4C: cubo inicial 80^3 y paso del mosaico
+    REX_STORE_U32(nodo + 84, 0x42200000u);       // PAL +0x50: culling de celda, 40
+    REX_STORE_U32(nodo + 88, 4);                 // PAL +0x54: 2*4+1 celdas por eje
+    REX_STORE_U32(nodo + 92, 4);                 // PAL +0x58: límite de profundidad 4*80
     REX_STORE_U32(nodo + 96, 0x82389470u);       // mismo enlace del setup nativo US/EU
     REX_STORE_U32(nodo + 100, dbz3::GuestAddr(0x824E6720u, 0x824E6710u));
+    g_nieve_d12_raiz = raiz;
   }
 
   // Prioridad/flags, callbacks de dibujo/paso y carga de textura: solo el
@@ -1672,13 +1783,202 @@ DBZ3_HOOK_EU(sub_820C13A8) {
   std::memset(base + tarea + 48, 0, 128);  // Igual que el setup SNOW US/EU.
   REX_STORE_U32(tarea + 48, atlas);
   c = ctx;
-  c.r3.u64 = nieve_raiz;
+  c.r3.u64 = g_nieve_d12_raiz;
   c.r4.u64 = 0x02000004u;
   c.r5.u64 = 0;
   DBZ3_CALL2(sub_82155858, dbz3eu_sub_82155818)(c, base);
   REX_STORE_U32(tarea + 52, c.r3.u32);
   REXLOG_INFO("dbz3 B2 SNOW: zona {}, tarea {:08X}, emisor {:08X}, atlas {:08X}",
               REX_LOAD_U32(kG + 64), tarea, c.r3.u32, atlas);
+}
+
+// PAL 214250 deja 420 semillas tras la primera pasada: compara <350 una
+// sola vez y despues consume 350*1.2 de golpe. HD conserva el mismo bucle,
+// pero empieza con delta=1. Traducir ese primer lote sin cambiar la tasa
+// ni el reloj de otros efectos. El paso de las partículas sigue siendo HD.
+DBZ3_HOOK(sub_821544E8, dbz3eu_sub_821544A8) {
+  using namespace dbz3::escenarios;
+  if (g_nieve_d12_base != base || !g_nieve_d12_raiz || !NieveD12Montada(base) ||
+      REX_LOAD_U32(ctx.r3.u32 + 20) != g_nieve_d12_raiz) return orig(ctx, base);
+  const uint32_t raiz = ctx.r3.u32;
+  const uint32_t hijo = REX_LOAD_U32(raiz + 40);
+  // 821544E8/821544A8 (US/EU): lis -32188 -> 0x82440000,
+  // addi -27984 -> 0x824392B0, lfs 8(r28) -> 0x824392B8.
+  constexpr uint32_t reloj = 0x824392B8u;
+  const uint32_t delta = REX_LOAD_U32(reloj);
+  if (!hijo || hijo == raiz + 48 || REX_LOAD_U32(hijo + 76) || REX_LOAD_U32(hijo + 36) ||
+      LeeFl(reloj) <= 0.0f) return orig(ctx, base);
+
+  // Paso síncrono del nodo raíz tipo 6; restaura el reloj antes de volver
+  // al despachador FX (que sigue con el nodo hijo y las demás tareas).
+  REX_STORE_U32(reloj, kPasoPalNieveD12);
+  orig(ctx, base);
+  REX_STORE_U32(reloj, delta);
+  if (std::getenv("DBZ3_TEST_NIEVE_D12"))
+    REXLOG_INFO("dbz3 B2 SNOW: semillas zona {}: {} (primer lote PAL)", REX_LOAD_U32(kG + 64), REX_LOAD_U32(hijo + 76));
+}
+
+// PAL 213B20 acepta -69,2 < zPAL < 320; el fondo HD tiene Z negativa.
+DBZ3_HOOK(sub_8208A8E8, dbz3eu_sub_8208A8B0) {
+  using namespace dbz3::escenarios;
+  const bool nieve = ctx.lr == dbz3::GuestAddr(0x8215236Cu, 0x8215232Cu) && g_scratch_d12 &&
+      g_nieve_d12_base == base && g_nieve_d12_raiz && NieveD12Montada(base) &&
+      ctx.r19.u32 && REX_LOAD_U32(ctx.r19.u32 + 20) == g_nieve_d12_raiz + kTamRaizNieveD12;
+  orig(ctx, base);
+  if (nieve) {
+    const uint32_t nodo = g_nieve_d12_raiz + kTamRaizNieveD12;
+    const float paso = LeeFl(nodo + 80);
+    ctx.f26.f64 = -paso * float(REX_LOAD_U32(nodo + 92));
+    ctx.f25.f64 = paso * 0.5f * 1.73f;
+  }
+}
+
+DBZ3_HOOK(sub_82152190, dbz3eu_sub_82152150) {
+  using namespace dbz3::escenarios;
+  if (!g_scratch_d12 || !g_nieve_d12_raiz || g_nieve_d12_base != base || !ctx.r3.u32 ||
+      REX_LOAD_U32(ctx.r3.u32 + 20) != g_nieve_d12_raiz + kTamRaizNieveD12) return orig(ctx, base);
+  if (REX_LOAD_U32(ctx.r3.u32 + 76) > kMaxCoposD12) return;
+  g_lote_d12 = {};
+  // Solo los dos primeros cuadros medidos comparan la celda 2 en vez de reponerla.
+  if (g_medida_d12 < 2 && std::getenv("DBZ3_TEST_NIEVE_D12")) g_lote_d12.comparada = 2;  // 2 = pendiente
+  g_cache_d12.clear();
+  orig(ctx, base);
+  RestaurarArenaD12(base);
+  const auto lote = g_lote_d12;
+  g_lote_d12 = {};
+  if (g_medida_d12 < 2 && lote.copos && std::getenv("DBZ3_TEST_NIEVE_D12")) {
+    ++g_medida_d12;
+    REXLOG_INFO("dbz3 B2 SNOW: scratch zona {}: pico {}/{} B por celda; {} copos en {} draws; "
+                "celdas {} (repuestas {}), celda2==cache {}",
+                REX_LOAD_U32(kG + 64), lote.pico, kArenaD12, lote.copos, lote.dibujos,
+                lote.celda, lote.repuestas, lote.comparada);
+  }
+}
+
+// Begin del emisor, después del flush de cualquier otro objeto anterior.
+DBZ3_HOOK(sub_820A4B68, dbz3eu_sub_820A47C0) {
+  using namespace dbz3::escenarios;
+  auto& lote = g_lote_d12;
+  if (lote.preparando && ctx.lr == dbz3::GuestAddr(0x82095A80u, 0x82095A18u)) {
+    const uint32_t video = REX_LOAD_U32(ctx.r3.u32 + 4);
+    const uint32_t i = REX_LOAD_U32(video + 204);
+    if (i < 2) {
+      const uint32_t a = video + 136 + 12 * i;
+      lote.arena = a;
+      lote.sink = ctx.r3.u32;  // 820A4BA8 vacía +12..+32 de este objeto
+      for (uint32_t j = 0; j < 3; ++j) lote.original[j] = REX_LOAD_U32(a + 4 * j);
+      REX_STORE_U32(a, g_scratch_d12);
+      REX_STORE_U32(a + 4, kArenaD12);
+      REX_STORE_U32(a + 8, g_scratch_d12);
+    }
+  }
+  orig(ctx, base);
+}
+
+DBZ3_HOOK(sub_82085B38, dbz3eu_sub_82085B38) {
+  orig(ctx, base);
+  // El Begin de la celda siguiente drena la anterior antes de abrir la suya.
+  dbz3::escenarios::RestaurarArenaD12(base);
+}
+
+// Mantener el flush al final de CADA celda (su matriz cambia), pero no
+// el flush entre copos. 820A52B8 recibe cuatro vértices contiguos por fan.
+DBZ3_HOOK(sub_82085AF0, dbz3eu_sub_82085AF0) {
+  if (dbz3::escenarios::g_lote_d12.arena &&
+      ctx.lr == dbz3::GuestAddr(0x821525A4u, 0x82152564u)) return;
+  orig(ctx, base);
+}
+
+DBZ3_HOOK(sub_820A52B8, dbz3eu_sub_820A4F10) {
+  using namespace dbz3::escenarios;
+  auto& lote = g_lote_d12;
+  if (!lote.arena || ctx.lr != dbz3::GuestAddr(0x820A4C88u, 0x820A48E0u) ||
+      ctx.r4.u32 != 6 || ctx.r7.u32 != 24 || ctx.r5.u32 < 2)
+    return orig(ctx, base);
+  const uint32_t vertices = ctx.r5.u32 + 2;
+  const uint32_t src = ctx.r6.u32;
+  const uint32_t cursor = REX_LOAD_U32(lote.arena + 8);
+  const uint64_t fin = uint64_t(REX_LOAD_U32(lote.arena)) + REX_LOAD_U32(lote.arena + 4);
+  if (vertices % 4 || vertices > kMaxCoposD12 * 4 || src != g_scratch_d12 ||
+      uint64_t(src) + uint64_t(vertices) * 24 != cursor) return;
+  const uint32_t copos = vertices / 4;
+  if (uint64_t(cursor) + copos * 48 > fin) return;
+  // Celda 1: guardar el abanico crudo y el estado que 820A4BA8 borra tras
+  // el dibujo. Celda 2 en modo prueba: comparar lo emitido con lo guardado.
+  if (lote.celda == 1 && ctx.r31.u32 == lote.sink) {
+    g_cache_d12.assign(base + src, base + src + vertices * 24);
+    lote.vertices = vertices;
+    lote.f28 = REX_LOAD_U8(lote.sink + 28);
+    lote.f32 = REX_LOAD_U32(lote.sink + 32);
+    lote.c264 = REX_LOAD_U32(REX_LOAD_U32(dbz3::GA(0x82386260)) + 264);
+  } else if (lote.celda == 2 && lote.comparada == 2) {
+    lote.comparada = vertices == lote.vertices && g_cache_d12.size() == size_t(vertices) * 24 &&
+                     !std::memcmp(base + src, g_cache_d12.data(), g_cache_d12.size());
+  }
+  // Mismo orden que TriangleFanToList del SDK, incluido el primer vértice.
+  constexpr unsigned indices[] = {1, 2, 0, 2, 3, 0};
+  for (uint32_t i = copos; i-- > 0;) {
+    uint8_t quad[96];
+    std::memcpy(quad, base + src + i * 96, sizeof(quad));
+    for (uint32_t j = 0; j < 6; ++j)
+      std::memcpy(base + src + i * 144 + j * 24, quad + indices[j] * 24, 24);
+  }
+  REX_STORE_U32(lote.arena + 8, cursor + copos * 48);
+  // Limitar cada DrawPrimitiveUP inline (128 quads = 4608 dwords).
+  PPCContext c = ctx;
+  for (uint32_t i = 0; i < copos; i += 128) {
+    c.r3 = ctx.r3; c.r4.u64 = 4; c.r5.u64 = 2 * std::min(128u, copos - i);
+    c.r6.u64 = src + i * 144; c.r7.u64 = 24; c.lr = ctx.lr;
+    orig(c, base);
+    ++lote.dibujos;
+  }
+  lote.copos += copos;
+}
+
+// B2 PAL 0x213B20 -> 0x136430(..., 8, 0x48, 5): Cs*As + Cd.
+// El emisor HD usa 0x44 (alfa normal); el RGB oscuro del copo resta fondo.
+// Conservar geometria, textura y resto del estado HD; solo el draw D12.
+DBZ3_HOOK(sub_82085890, dbz3eu_sub_82085890) {
+  using namespace dbz3::escenarios;
+  if (uint32_t(ctx.lr) == dbz3::GuestAddr(0x82152480u, 0x82152440u) &&
+      ctx.r6.u32 == kTexNieveD12 && ctx.r7.u32 == 0x44 &&
+      g_nieve_d12_base == base && g_nieve_d12_raiz && NieveD12Montada(base) &&
+      REX_LOAD_U32(ctx.r19.u32 + 20) == g_nieve_d12_raiz + kTamRaizNieveD12) {
+    ctx.r7.u64 = 0x48;
+    if (!g_nieve_d12_dibujada && std::getenv("DBZ3_TEST_NIEVE_D12"))
+      REXLOG_INFO("dbz3 B2 SNOW: dibujo zona {}, textura 8, mezcla 44 -> 48; {} semillas, {} celdas",
+                  REX_LOAD_U32(kG + 64), REX_LOAD_U32(ctx.r19.u32 + 76), ctx.r23.u32);
+    g_nieve_d12_dibujada = true;
+    // PAL 213B20 pasa el color de la partícula (hijo+0x30 = 1,1,1,1) tal cual a
+    // 136430 (vtype 0x1921: &0x20 -> RGB*128, A*128 = GS 1.0). HD 82152190
+    // lo multiplica antes por el tinte del escenario (*823EE8A0 -> 820931B0)
+    // si existe: copos grises. Usar siempre la rama sin tinte (8215243C).
+    ctx.r5.u64 = ctx.r21.u32 + 48;
+    auto& lote = g_lote_d12;
+    lote.preparando = true;
+    orig(ctx, base);
+    lote.preparando = false;
+    ++lote.celda;
+    const bool comparar = lote.celda == 2 && lote.comparada == 2;
+    if (lote.celda > 1 && !comparar && lote.vertices && lote.arena && lote.sink &&
+        REX_LOAD_U32(lote.sink + 12) == g_scratch_d12 && REX_LOAD_U32(lote.arena + 8) == g_scratch_d12 &&
+        !REX_LOAD_U32(lote.sink + 24)) {
+      // Estado que dejaría el bucle de copos: datos, cursor de la arena,
+      // contador/formato del objeto (820A4CB8/4D38/4DA0) y del contexto (82098000).
+      std::memcpy(base + g_scratch_d12, g_cache_d12.data(), g_cache_d12.size());
+      REX_STORE_U32(lote.arena + 8, g_scratch_d12 + uint32_t(g_cache_d12.size()));
+      REX_STORE_U32(lote.sink + 24, lote.vertices);
+      REX_STORE_U8(lote.sink + 28, lote.f28);
+      REX_STORE_U32(lote.sink + 32, lote.f32);
+      const uint32_t c = REX_LOAD_U32(dbz3::GA(0x82386260));
+      REX_STORE_U32(c + 264, lote.c264);
+      REX_STORE_U32(c + 268, lote.vertices);
+      ctx.r31.u64 = ctx.r20.u64;  // 821525A8: lista vacía -> 82085B38 (End) dibuja
+      ++lote.repuestas;
+    }
+    return;
+  }
+  orig(ctx, base);
 }
 
 // id_SE del registro r3 (sub_821221F8, con el mismo indice del combate).
@@ -3286,6 +3586,24 @@ void dbz3::escenarios::ComprobarZonaB(PPCContext& ctx, uint8_t* base) {
   TickEscena(ctx, base);
   if (!REXCVAR_GET(dbz3_escenarios_zonas_b)) return;
   const uint32_t mgr = REX_LOAD_U32(dbz3::escenarios::kMgrPtr);
+  // Sonda de nieve: probar el alta/dibujo B por el recambio real del motor,
+  // sin depender de que un golpe reproduzca la escena de la avalancha.
+  static const bool prueba_b = [] {
+    const char* d12 = std::getenv("DBZ3_TEST_NIEVE_D12");
+    const char* b = std::getenv("DBZ3_TEST_NIEVE_D12_ZONA_B");
+    return d12 && std::strcmp(d12, "1") == 0 && b && std::strcmp(b, "1") == 0;
+  }();
+  static bool probado_b = false;
+  if (prueba_b && !probado_b && mgr && REX_LOAD_U32(mgr + kEstadoCombate) == 4 &&
+      !g_esc.activa && g_nieve_d12_dibujada && NieveD12Montada(base) && REX_LOAD_U32(kG + 64) == 0) {
+    const uint32_t zdd = REX_LOAD_U32(kG + 32);
+    probado_b = true;
+    if (zdd && REX_LOAD_U32(zdd + 4) == 2) {
+      CambiarZonaMotor(ctx, base);
+      if (REX_LOAD_U32(kG + 64) == 1)
+        REXLOG_INFO("dbz3 B2 SNOW: prueba: cambio de zona del motor (alta {}, zona B = objeto 1)", g_activa);
+    }
+  }
   if (!mgr || !REX_LOAD_U8(mgr + dbz3::escenarios::kAvisoRing)) return;
   // DS131: el piloto automatico de las pruebas gana el combate con el aviso de ring out (DBZ3_TEST_RINGOUT,
   // tagteam.cpp). En las arenas de B2 con zona B ese aviso es el mismo que dispara el cambio de zona: si se consume

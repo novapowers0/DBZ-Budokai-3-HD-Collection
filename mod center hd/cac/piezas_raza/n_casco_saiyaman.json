@@ -1,0 +1,23 @@
+{
+ "clave": "n_casco_saiyaman",
+ "raza": "namek",
+ "zona": "tocado",
+ "indice": 2,
+ "nombre_es": "Casco del Gran Saiyaman",
+ "nombre_en": "Great Saiyaman helmet",
+ "nativa": {
+  "fid": 293,
+  "huesos": [
+   "MET"
+  ],
+  "ancla": "HEAD"
+ },
+ "quita": {
+  "huesos": [
+   "LHAIR",
+   "RHAIR",
+   "TA"
+  ]
+ },
+ "licencia": "Receta: la malla y la textura salen del juego del jugador"
+}

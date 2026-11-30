@@ -377,6 +377,10 @@ def _cached(folder, key, make, cap_mb=512):
             with open(path, "rb") as fh:
                 data = fh.read()
             _mem_store(folder, key, data)
+            try:
+                os.utime(path)   # LRU: leer renueva la fecha, asi _prune (por fecha) poda lo menos usado
+            except OSError:
+                pass
             return data
         except OSError:
             pass
@@ -400,7 +404,7 @@ def unlzx(b, work):
     if b[:4] != LZX:
         return bytes(b)
     return _cached("lzx_d", _content_key(_file_tag(swap_b3.XBDECOMPRESS), b),
-                   lambda: _unlzx_raw(b, work))
+                   lambda: _unlzx_raw(b, work), cap_mb=1024)
 
 
 def _unlzx_raw(b, work):
@@ -673,17 +677,35 @@ def pies_fixed(raws, per, c, d, cmn, dn, work, name):
     return out
 
 
-def sb_var_fixed(anm_bins, c, cmn, dn, name):
-    """Ports de Shin Budokai (eANI4): el campo var de las animaciones de reposo/andar como el del donante (pies.py)."""
-    if not c.get("pies", True) or os.environ.get("DBZ3_SIN_PIES") or c.get("origen_fuente") not in ("sb1", "sb2"):
+IW_APOYO_VERIFICADO = {"c:pan", "c:janemba", "c:super baby vegeta 2"}
+
+
+def iw_apoyo_verificado(c):
+    return c.get("origen_fuente") == "iw" and c.get("origen_clave") in IW_APOYO_VERIFICADO
+
+
+def anm_pies_fixed(anm_bins, c, cmn, dn, name, model):
+    """Adapta los modos de apoyo de SB (eANI4) e IW (I76) al motor de B3."""
+    es_iw = iw_apoyo_verificado(c)
+    if (not c.get("pies", True) or os.environ.get("DBZ3_SIN_PIES")
+            or (not es_iw and c.get("origen_fuente") not in ("sb1", "sb2"))):
         return anm_bins
     import pies  # noqa: PLC0415
     danm = dn["anm"][0] if dn.get("anm") else 0
     if not 0 < danm < 0xFFFFFFFF:
         return anm_bins
+    d_anm = cmn.entry(danm)
     out = []
     for b in anm_bins:
-        b, cods = pies.var_como_donante(b, cmn.entry(danm))
+        if es_iw:
+            fixed = pies.var_reposo_iw(b, d_anm)
+            b, cods = fixed, [0] if fixed != b else []
+            if model and c.get("altura", True) and c.get("origen_clave") == "c:super baby vegeta 2":
+                b, dy = pies.suelo_reposo_iw(b, model, d_anm, cmn.entry(dn["models"][0]))
+                if dy:
+                    log("   %s: pies: WAIST del reposo %+.3f (punta de pie al suelo B3)" % (name, dy))
+        else:
+            b, cods = pies.var_como_donante(b, d_anm)
         if cods:
             log("   %s: pies: var de los codigos %s como el donante" % (name, ", ".join(hex(x) for x in cods)))
         out.append(b)
@@ -929,6 +951,34 @@ def iw_guion_propio(cam, definitivas):
             usadas += 1
     notas = ["guion de IW: %s" % (", ".join("orden %#x x%d" % x for x in sorted(n.items())) or "sin ordenes que traducir")]
     return capsulas.amb_rebuild(cam, {k: bytes(spx)}), notas
+
+
+def iw_baby_voz_definitiva(cam, cid):
+    """En el SPX medido de Revenge Death Ball, enlaza las dos frases al ID HD del port."""
+    if not 1 <= cid <= 122:
+        raise ValueError("ID HD de Baby fuera del rango de voces")
+    # Ambas llamadas tienen tres argumentos (actor/ID, situación, retardo) y saltan
+    # a la misma rutina de voz (builtin 0xC5). Con actor 0 el guest lee X+2972
+    # (identidad del moveset, Vegeta); -45 es el ID explícito de Baby en IW.
+    # Un ID negativo de HD selecciona su banco sin cambiar la identidad del moveset.
+    fin_llamada = bytes.fromhex("01 30 5e 15 00 00 02 73 02 12 10 0c 0b")
+    firmas = (bytes.fromhex("08 10 00 08 10 2d 08 10 3e") + fin_llamada,
+              bytes.fromhex("08 10 d3 08 10 2e 08 20 d8 02") + fin_llamada)
+    for k, (off, size, _, _) in enumerate(capsulas.amb_children(cam)):
+        if cam[off:off + 4] != b"#SPX" or size < 0x20:
+            continue
+        spx = bytearray(cam[off:off + size])
+        base = struct.unpack_from("<I", spx, 0x14)[0]
+        rutina = bytes.fromhex("01 20 c5 00 02 80 02 12 10 0c 0b")
+        builtin = base + 0x155e + 43
+        if spx[builtin:builtin + len(rutina)] != rutina:
+            break
+        if all(spx.count(firma, base) == 1 for firma in firmas):
+            for firma in firmas:
+                struct.pack_into("<b", spx, spx.index(firma, base) + 2, -cid)
+            return capsulas.amb_rebuild(cam, {k: bytes(spx)})
+        break
+    raise ValueError("no se reconocen las dos llamadas de voz del SPX de Baby")
 
 
 def iw_guion_donante(cam, anm_bins, dcam, danm):
@@ -2064,6 +2114,9 @@ def build_trajes(trajes, cmn, out_dir, next_fid, work, toml, manifest, ids=None)
                     "(los trajes extra solo van sobre personajes del juego o de mods por carpeta)" % (name, cid))
                 continue
             dn = IDS[cid]
+        if "prenda" in c and c.get("receta"):
+            log("!! %s: no se mezclan receta CaC y prendas XV2: omitido" % name)
+            continue
         if c.get("receta"):
             # CAC-09: traje de una receta del creador (sin arte): los bins se montan con el juego de quien lo abre
             try:
@@ -2088,27 +2141,17 @@ def build_trajes(trajes, cmn, out_dir, next_fid, work, toml, manifest, ids=None)
         # Preparar TODO el traje antes de publicar modelos o referencias TOML.
         preparados, cache = [], {}
         try:
-            for rel in files:
-                nat = rel if isinstance(rel, int) else (int(rel[6:]) if str(rel).startswith("juego:") else None)
-                tono, regs = c.get("tono"), c.get("colores")      # colores = [[traje.colores]]: HSV por region (recolorear.py)
-                if nat is not None and tono is None and not regs:
-                    preparados.append((None, nat))
-                    continue
-                key = ((("colores", nat, json.dumps(regs, sort_keys=True)) if regs else ("tono", nat, float(tono)))
-                       if nat is not None else ("archivo", str(rel), json.dumps(regs, sort_keys=True)))
-                if key not in cache:
-                    if nat is not None:
-                        import colores  # noqa: PLC0415
-                        hd, _ = (colores.recolor_regiones(cmn.entry(nat), regs) if regs
-                                 else colores.retint_modelo(cmn.entry(nat), float(tono)))
-                    else:
-                        with open(os.path.join(d, rel), "rb") as modelo:
-                            hd = b3_ramps(to_hd(modelo.read(), work), name)
-                        if regs:     # recolor por regiones de un modelo de archivo (port/mod)
-                            import colores  # noqa: PLC0415
-                            hd, _ = colores.recolor_regiones(hd, regs)
-                    cache[key] = hd
-                preparados.append((key, None))
+            from contextlib import ExitStack
+            with ExitStack() as pila:
+                prendas = set()
+                if "prenda" in c:
+                    xv = import_traje_xv2()
+                    prendas = xv.formas_receta(c, dn, IDS, DB.get("form_ids", {}))
+                    fuente = pila.enter_context(xv.Fuente())
+                for n_mod, rel in enumerate(files):
+                    key, nat = preparar_forma_traje(c, d, files, n_mod, rel, cmn, work, name, cache,
+                                                  (xv, fuente) if n_mod in prendas else None)
+                    preparados.append((key, nat))
         except Exception as exc:  # noqa: BLE001 -- error del mod, no fallo de escritura
             log("!! %s: traje omitido ANTES de publicar referencias (%s)" % (name, exc))
             continue
@@ -2142,6 +2185,81 @@ def build_trajes(trajes, cmn, out_dir, next_fid, work, toml, manifest, ids=None)
                         % (dn["name"], cid, c.get("nombre", name), fids))
         log("+ " + manifest[-1])
     return next_fid
+
+
+def import_traje_xv2():
+    for sub in ("xv2", "cac"):
+        p = os.path.join(os.path.dirname(os.path.abspath(__file__)), sub)
+        if p not in sys.path:
+            sys.path.insert(0, p)
+    import traje_xv2
+    return traje_xv2
+
+
+def preparar_forma_traje(c, d, files, n_mod, rel, cmn, work, name, cache, conversion=None):
+    nat = rel if isinstance(rel, int) else (int(rel[6:]) if str(rel).startswith("juego:") else None)
+    tono, regs = c.get("tono"), c.get("colores")
+    if regs:
+        regs = [{k: v for k, v in x.items() if k != "modelo"} for x in regs if x.get("modelo", n_mod) == n_mod] or None
+    pint = (c.get("capa", []), c.get("forma", [])) if (c.get("capa") or c.get("forma")) and n_mod in c.get("pintura_modelos", range(len(files))) else None
+    # pelo_formas = {"1": 417, ...}: el modelo del mod (archivo) en esa forma lleva el pelo de ese modelo NATIVO, que sustituye
+    # al suyo (capa de pelo del creador, cac/vista_heroe.py): las formas SSJ de un traje de la comunidad sin meter pelo del juego
+    pelo = (c.get("pelo_formas") or {}).get(str(n_mod)) if nat is None else None
+    # [[traje.injerto]] (trajes_injerto.py): el modelo nativo de la forma vestido con prendas de otro modelo (del mod o del juego)
+    inj = c.get("injerto") if (nat is not None and c.get("injerto") and n_mod in c.get("injerto_modelos", range(len(files)))) else None
+    # [[traje.nativo]] (trajes_nativos.py, 29/11): piezas nativas de otros modelos del juego cosidas al modelo de la forma
+    nativo = c.get("nativo") if nat is not None else None
+    if nat is not None and tono is None and not regs and not pint and not conversion and not inj and not nativo:
+        return None, nat
+    key = (nat, str(rel), json.dumps([tono, regs, pint, pelo, inj, c.get("ocultar"), c.get("camiseta")] if inj else
+                                     [tono, regs, pint, pelo] + ([nativo, n_mod] if nativo else []), sort_keys=True),
+           bool(conversion))
+    if key not in cache:
+        import colores
+        if nat is not None:
+            hd = cmn.entry(nat)
+            if regs:
+                hd, _ = colores.recolor_regiones(hd, regs)
+            elif tono is not None:
+                hd, _ = colores.retint_modelo(hd, float(tono))
+            if pint:
+                import trajes_pintados
+                hd = trajes_pintados.traje(hd, *pint)
+            if inj:
+                import trajes_injerto
+
+                def fuente(f):
+                    if str(f).startswith("juego:"):
+                        return cmn.entry(int(str(f)[6:]))
+                    with open(os.path.join(d, f), "rb") as fh:
+                        return b3_ramps(to_hd(fh.read(), work), name)
+                hd = trajes_injerto.vestir(hd, inj, fuente, c.get("ocultar", trajes_injerto.OCULTABLES), c.get("camiseta"))
+                log("   %s: juego:%d vestido con %s" % (name, nat, ", ".join("%s de %s" % (x["parte"], x["fuente"]) for x in inj)))
+            if nativo:
+                import trajes_nativos  # noqa: PLC0415
+                hd, hechas = trajes_nativos.aplicar(hd, nativo, cmn.entry, d, n_mod)
+                if hechas:
+                    log("   %s: juego:%d con piezas nativas: %s" % (name, nat, ", ".join(hechas)))
+            if conversion:
+                xv, fuente = conversion
+                hd, detalle = xv.montar(hd, nat, c["prenda"], fuente)
+                log("   %s: juego:%d, injerto XV2: %s" % (name, nat, detalle["ventanas"]))
+        else:
+            with open(os.path.join(d, rel), "rb") as modelo:
+                hd = b3_ramps(to_hd(modelo.read(), work), name)
+            if regs:
+                hd, _ = colores.recolor_regiones(hd, regs)
+            if pelo is not None:
+                cac = os.path.join(os.path.dirname(os.path.abspath(__file__)), "cac")
+                if cac not in sys.path:
+                    sys.path.insert(0, cac)
+                import vista_heroe  # noqa: PLC0415
+                hd, r = vista_heroe.injertar_capas_b3(hd, [(int(pelo), "pelo", 1)], cmn, {"capa1": "%d:pelo" % int(pelo)})
+                if not any(isinstance(x, dict) and x.get("parte") == "pelo" for x in r):
+                    raise ValueError("pelo de la forma %d (juego:%s) no injertado: %s" % (n_mod, pelo, r))
+                log("   %s: forma %d con el pelo nativo de juego:%s" % (name, n_mod, pelo))
+        cache[key] = hd
+    return key, None
 
 
 # ---------------------------------------------------------------- construir
@@ -3304,6 +3422,28 @@ def _aviso_dlcb1(accion, escribir):
             pass
 
 
+def reparar_retratos_mods(mods, us):
+    """Campanas con `[retratos_reparar]` en su campana.toml (p. ej. Historia de Freezer: retratos 1464/1465 sin
+    terminar): el zip lleva solo la receta y el retrato se rehace aqui con el data_cmn del propio jugador."""
+    import tempfile  # noqa: PLC0415
+    try:
+        names = [n for n in sorted(os.listdir(mods)) if n != OUT_MOD and not mod_off(mods, n)
+                 and os.path.isfile(os.path.join(mods, n, "campana.toml"))]
+        todo = [n for n in names if "retratos_reparar" in open(os.path.join(mods, n, "campana.toml"), encoding="utf-8").read()]
+        if not todo:
+            return
+        import campana  # noqa: PLC0415
+        work = tempfile.mkdtemp(prefix="repretr_")
+        try:
+            for n in todo:
+                k = campana.reparar_retratos(os.path.join(mods, n), us, work)
+                log("retratos reparados de %s: %d" % (n, k))
+        finally:
+            shutil.rmtree(work, ignore_errors=True)
+    except Exception as exc:  # noqa: BLE001  (no frena la construccion del roster)
+        log("!! reparar retratos: %s" % exc)
+
+
 def build(a):
     global CACHE_IMAGENES, CACHE_DIR
     mods = a.mods or default_mods()
@@ -3315,6 +3455,7 @@ def build(a):
     gritos.PACKETS_DIR = os.path.join(CACHE_DIR, "gritos")
     import sb_voces  # noqa: PLC0415  (ADX de las voces de SB/IW: misma cache por contenido)
     sb_voces.CACHE_DIR = os.path.join(CACHE_DIR, "adx")
+    reparar_retratos_mods(mods, us)
     srcs = source_mods(mods)
     srcs = [s for s in srcs if ficha_nativa(s) is not False]
     trajes = traje_mods(mods)
@@ -3353,6 +3494,16 @@ def build(a):
     except Exception as e:  # noqa: BLE001
         log("aviso: datos de IW sin actualizar (%s)" % e)
     digest = inputs_hash(srcs + [(n, d, None) for n, d, _ in trajes])
+    if any("prenda" in c for _, _, c in trajes):
+        try:
+            xv = import_traje_xv2()
+            ruta = xv.L.buscar_xv2()
+            archivos = [] if not ruta else [xv.Path(ruta), *sorted(xv.Path(ruta).parent.glob("data*.cpk"))]
+            sello = [(str(p), p.stat().st_size, p.stat().st_mtime_ns) for p in dict.fromkeys(archivos)]
+            sello.append(hashlib.sha256(xv.Path(xv.__file__).read_bytes()).hexdigest())
+        except (ImportError, OSError) as exc:
+            sello = [str(exc)]
+        digest = hashlib.sha1((digest + repr(sello)).encode()).hexdigest()
     # el reparto entra en el sello: si cambia un ID u orden de trajes, se vuelve a montar
     digest = hashlib.sha1((digest + json.dumps([ids, [t[0] for t in trajes]], sort_keys=True)).encode()).hexdigest()
     if os.path.isfile(os.path.join(mods, "formas_port.toml")):   # parejas/ajustes de formas_port: cambiarlas vuelve a montar
@@ -3607,7 +3758,7 @@ def build(a):
             uniq = list(dict.fromkeys(anm_rels))
             anm_bins = [load_bin(os.path.join(d, rel), work) for rel in uniq]
             try:
-                anm_bins = sb_var_fixed(anm_bins, c, cmn, dn, name)
+                anm_bins = anm_pies_fixed(anm_bins, c, cmn, dn, name, first_hd)
             except Exception as e:  # noqa: BLE001
                 log("   %s: aviso: pies (var) sin ajustar (%s)" % (name, e))
             if caps.grafts.get(-1) and anm_bins:     # golpes de IW que estaban en 0x258/0x358
@@ -3681,7 +3832,10 @@ def build(a):
                         fixed, low = [], {}
                         # ports de IW: todos los codigos en que el donante pisa el suelo (Goku GT flotaba en 185 de
                         # ellos, auditoria10/A); ground_moves ya exige al donante apoyado en ese codigo
-                        codes = range(0x400) if c.get("origen_fuente") == "iw" else altura.GROUND_CODES
+                        # I76: los codigos IW 0x280/0x282 son ataques aereos en Pan/Janemba;
+                        # el codigo igual del donante en B3 no demuestra contacto con el suelo.
+                        codes = (range(0x400) if c.get("origen_fuente") == "iw" and not iw_apoyo_verificado(c)
+                                 else altura.GROUND_CODES)
                         for b in anm_bins:
                             b, rep = altura.ground_moves(b, sk, ref, codes=codes)
                             fixed.append(b)
@@ -3873,6 +4027,33 @@ def build(a):
                 extra.append("aura = %d" % aura_fid)
                 log("   %s: aura fid %d%s" % (name, aura_fid,
                     "" if aura_fid == dn.get("aura") else " (no la del donante)"))
+            # voces de combate: las de su juego (port), las de otro personaje o las del donante
+            v_lines = []
+            spec = c.get("voces", "donante")
+            try:
+                if isinstance(spec, str) and "iw:" in spec.lower() and iw_voices is None:
+                    try:
+                        iw_voices = voces.IwVoices(getattr(a, "iw", None))
+                    except Exception:  # noqa: BLE001  (sin Infinite World: la alternativa tras "|", si la hay)
+                        if "|" not in spec:
+                            raise
+                v_lines, v_note = voces.resolve(spec, voice_out, iw_voices, donor=donor, base=d)
+                log("   %s: %s" % (name, v_note))
+            except Exception as e:  # noqa: BLE001
+                log("   %s: aviso: voces del donante (%s)" % (name, e))
+            if (cam is not None and c.get("origen_fuente") == "iw" and c.get("origen_clave") == "c:super baby vegeta 2"
+                    and str(c.get("guion", "propio")).lower() != "donante"
+                    and v_lines and isinstance(spec, str) and spec.lower().startswith("iw:")
+                    and "|" not in spec and iw_voices is not None):
+                try:
+                    quien = spec.split(":", 1)[1].strip()
+                    if iw_voices.char_id(quien) == iw_voices.char_id("VEGETA BABY"):
+                        slots = iw_voices.slots(quien)
+                        if len(slots) > 46 and slots[45] >= 0 and slots[46] >= 0:
+                            cam = iw_baby_voz_definitiva(cam, cid)
+                            log("   %s: definitiva con las voces de Baby (ID %d, ranuras 45/46)" % (name, cid))
+                except (ValueError, KeyError, struct.error) as e:
+                    log("   %s: aviso: voz de la definitiva sin relocalizar (%s)" % (name, e))
             if cam is not None:
                 write_entry(out_dir, "data_cmn.afs", next_fid, cam, work)
                 extra.append("cam = %d" % next_fid)
@@ -3885,20 +4066,7 @@ def build(a):
             ports_montados[name] = dict(anm=anm_bins[0] if anm_bins else None, cam=cam, bsp=bsp, own=list(caps.own),
                                         fx=c.get("fx_tabla"))
             next_fid = formas_port(name, c, ports_montados, anm, extra, out_dir, next_fid, work)
-            # voces de combate: las de su juego (port), las de otro personaje o las del donante
-            try:
-                spec = c.get("voces", "donante")
-                if isinstance(spec, str) and "iw:" in spec.lower() and iw_voices is None:
-                    try:
-                        iw_voices = voces.IwVoices(getattr(a, "iw", None))
-                    except Exception:  # noqa: BLE001  (sin Infinite World: la alternativa tras "|", si la hay)
-                        if "|" not in spec:
-                            raise
-                v_lines, v_note = voces.resolve(spec, voice_out, iw_voices, donor=donor, base=d)
-                extra += v_lines
-                log("   %s: %s" % (name, v_note))
-            except Exception as e:  # noqa: BLE001
-                log("   %s: aviso: voces del donante (%s)" % (name, e))
+            extra += v_lines
             # gritos de los golpes: banco propio (lang_usa / lang_jpn) hecho sobre el del donante
             # "iw:JANENBA|ninguno": alternativas en orden (la primera que se pueda montar; sin ninguna, las del donante)
             gspec = c.get("gritos")

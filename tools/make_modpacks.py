@@ -239,6 +239,9 @@ def kit_pack(ver, stage, dry=False):
             shutil.copyfile(src, os.path.join(formats, f))
     for f in KIT_ROOT_FILES:
         shutil.copyfile(os.path.join(ROOT, "tools", "modpacks", f), os.path.join(stage, f))
+    os.makedirs(os.path.join(stage, "tools"), exist_ok=True)
+    for f in ("trajes_xv2.py", "trajes_taller.py"):
+        shutil.copyfile(os.path.join(ROOT, "tools", f), os.path.join(stage, "tools", f))
     shutil.copyfile(os.path.join(ROOT, "tools", "modpacks", "LEEME_PS2_GAMES.txt"),
                     os.path.join(stage, "ps2_games", "LEEME.txt"))
     shutil.copyfile(os.path.join(ROOT, "tools", "modpacks", "LEEME_PS2_GAMES_EN.txt"),
@@ -296,6 +299,11 @@ def copiar_scripts_juego(stage, *, release=False):
     for f in KIT_DATA:
         os.makedirs(os.path.dirname(os.path.join(mch, f)), exist_ok=True)
         shutil.copyfile(os.path.join(ROOT, "mod center hd", f), os.path.join(mch, f))
+    # CACPIEZAS 29/11: recetas y mallas propias de las piezas de raza (cac/piezas_raza.py lee esta carpeta; sin ella el
+    # creador ofrece las filas pero no monta nada). Solo datos nuestros: la malla nativa sale del AFS del jugador.
+    pr = os.path.join(ROOT, "mod center hd", "cac", "piezas_raza")
+    if os.path.isdir(pr):
+        shutil.copytree(pr, os.path.join(mch, "cac", "piezas_raza"), dirs_exist_ok=True)
     if not release:
         for f in AWO_DATA:
             shutil.copyfile(os.path.join(ROOT, "awo_tools", f), os.path.join(awo, f))

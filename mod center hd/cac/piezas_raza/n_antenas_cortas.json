@@ -1,0 +1,30 @@
+{
+ "clave": "n_antenas_cortas",
+ "raza": "namek",
+ "zona": "cabeza",
+ "indice": 2,
+ "nombre_es": "Antenas cortas",
+ "nombre_en": "Short antennae",
+ "nativa": {
+  "fid": 350,
+  "huesos": [
+   "LHAIR",
+   "RHAIR"
+  ],
+  "ancla": "HEAD",
+  "ajuste": {
+   "escala": [
+    0.65,
+    0.65,
+    0.65
+   ]
+  }
+ },
+ "quita": {
+  "huesos": [
+   "LHAIR",
+   "RHAIR"
+  ]
+ },
+ "licencia": "Receta: la malla y la textura salen del juego del jugador"
+}

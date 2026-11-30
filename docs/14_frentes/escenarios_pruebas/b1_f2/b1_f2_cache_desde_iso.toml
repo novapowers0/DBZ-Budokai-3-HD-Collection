@@ -1,0 +1,18 @@
+# TRG1-F2 (29/11): SIN EJECUTAR. Prueba en juego del paso 4 de TRG1/ABRIR_B1.md. Todo tras dbz3_historia_b1(+_cine), OFF.
+# Reglas: copia de prueba fija (sol/opus), SIN --forzar, un solo capitulo por ejecucion, capturas escala reducida.
+# Se corre con: python tools\pruebas.py correr opus "docs\14_frentes\escenarios_pruebas\b1_f2\NOMBRE.toml"
+# START en pruebas = tecla Return (si no responde, usar Space como el resto de cines; ver cine_salto.toml).
+# Paso 4a. La copia de prueba NO debe tener user_data\dbz3\cache_ps2\b1\escena_1910 (apartarla a mano antes, no borrarla)
+# y debe llevar 'mod center hd\historia_b1'. Criterio: el log trae "cache de la escena 1910 rehecha desde la ISO del jugador"
+# y despues "reproduciendo escena 1910" y "camara 0"; sin "no se pudo preparar".
+descripcion = "B1 F2: cap 1 sin cache de la escena 1910 -> se rehace desde la ISO PAL y se reproduce"
+env = [
+  "DBZ3_TEST_MISIONES=0,auto,reset,cap=1",
+  "DBZ3_TEST_CFG=dbz3_historia_b1=true;dbz3_historia_b1_cine=true",
+]
+pasos = [
+  "log \"cache de la escena 1910 rehecha desde la ISO del jugador\" 180",
+  "log \"reproduciendo escena 1910\" 60",
+  "log \"dbz3 B1 1910: camara 0\" 60",
+  "captura 01_escena1910",
+]

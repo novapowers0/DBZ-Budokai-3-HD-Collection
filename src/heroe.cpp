@@ -623,11 +623,15 @@ const Fisico& CuerpoAct() { return kRazas[g_raza].cuerpos[g_cuerpo]; }
 int TrajesDe(const Fisico& c) {
   if (c.id >= 100 && c.id <= 105) return 17;   // G06a: apariencias originales UT
   if (c.id >= 110 && c.id <= 115) return 1;    // C4: XV2: las piezas hacen de traje
+  // Los FID 352 (capa larga) y 353 (Daimao) son modelos HD completos que
+  // emplea el CaC. El selector original sólo anuncia dos trajes de Piccolo.
+  const int minimo = c.id == 11 ? 4 : 1;
   if (uint8_t* b = Base()) {
     const uint32_t slot = uint32_t(b[kIdToSlot + c.id * 2]) << 8 | b[kIdToSlot + c.id * 2 + 1];
-    if (slot < 38 && b[kCostumeCounts + slot] >= 1 && b[kCostumeCounts + slot] <= 8) return b[kCostumeCounts + slot];
+    if (slot < 38 && b[kCostumeCounts + slot] >= 1 && b[kCostumeCounts + slot] <= 8)
+      return std::max(minimo, int(b[kCostumeCounts + slot]));
   }
-  return c.trajes;
+  return std::max(minimo, c.trajes);
 }
 int Ciclo(int v, int d, int n) { return (v + d + n) % n; }
 void Ajustar() {
@@ -932,7 +936,9 @@ void LimpiarMateriales17(C::Heroe& h) { h.material17.clear(); h.pintura17.clear(
 REXCVAR_DEFINE_BOOL(dbz3_cac2_pelo, true, "DBZ3/Mods", "CaC: common native hairstyle selector");
 bool PeloCac2() { return REXCVAR_GET(dbz3_cac2_pelo) && !CuerpoPropio(Cuerpo()) && !Xv2PiezasActivas(); }
 std::string ArgsFicha(int id, int traje, bool local) {
-  const C::Heroe& h = C::Slot(C::SlotActivo());
+  return ArgsFicha(C::Slot(C::SlotActivo()), id, traje, local);
+}
+std::string ArgsFicha(const C::Heroe& h, int id, int traje, bool local) {
   auto hsv = [](const C::Hsv& c) { return std::to_string(c.h) + "," + std::to_string(c.s) + "," + std::to_string(c.v); };
   std::string s = "cuerpo=" + std::to_string(id) + ";traje=" + std::to_string(traje) + ";partes=";
   const int nz = CuerpoXv2(id) ? 6 : 4;   // XV2: piel|pelo|torso|piernas|botas|guantes; UT: Part 1..4
@@ -975,7 +981,7 @@ std::string ArgsFicha(int id, int traje, bool local) {
   if (!g_ki_col.empty()) s += ";ki_col=" + g_ki_col;
   if (id >= 100 && id <= 105) s += ";ut=4";   // G06a: invalida tiras viejas del conversor; vista_heroe lo ignora
   if (dbz3::razas_b3::Familia(id))
-    s += dbz3::razas_b3::Experimental() ? ";razas_b3=1" : ";razas_b3=3"; // regenera tambien la fisica del conjunto nativo
+    s += dbz3::razas_b3::Experimental() ? ";razas_b3=1" : ";razas_b3=4"; // invalida la caché del atlas anterior
   for (int i = 0; i < 4; ++i)   // CAC-11: piezas propias (orig1..4); recetas.py ORDEN las pone tras razas_b3
     if (h.orig[i] >= 0) s += ";orig" + std::to_string(i + 1) + "=" + std::to_string(h.orig[i]);
   if (PeloCac2() && id == 0 && traje == 0 && C::FidPeloCac2(h.pelo_fid_cac2))
@@ -1038,7 +1044,7 @@ void Utf8Entero(std::string& s) {
   if (s.size() - (k - 1) < need) s.resize(k - 1);
 }
 // El texto de la ficha + el nombre (sin ; = " \ ni control, 24 bytes): lo que vista_heroe.py --combate recibe y guarda.
-REXCVAR_DEFINE_BOOL(dbz3_cac2_foto, false, "DBZ3/Mods", "CaC: native portrait pose and angle");
+REXCVAR_DEFINE_BOOL(dbz3_cac2_foto, true, "DBZ3/Mods", "CaC: native portrait pose and angle");
 bool FotoCac2() { return REXCVAR_GET(dbz3_cac2_foto) && !CuerpoPropio(Cuerpo()); }
 std::string ArgsPropio(bool local) {
   std::string n;
@@ -2208,7 +2214,11 @@ M::Reglas Reglas(int estilo, int extra, int traje) {
   // studies 8 fase 2: el traje extra de la ficha no tiene fila de cara propia: la del traje elegido
   const int propio = IdPropio();   // studies 9: el heroe con ID propio no lleva el modelo del cuerpo puesto a un estilo
   if (propio >= 0) VestirPropio(propio, estilo);
-  else Vestir(estilo, CuerpoDe(extra, estilo), traje >= CuerpoAct().trajes ? g_traje : traje);
+  else {
+    int t = traje >= CuerpoAct().trajes ? g_traje : traje;
+    if (Cuerpo() == 11 && t >= 2) t = 0;  // FID 352/353 sólo por el montaje propio
+    Vestir(estilo, CuerpoDe(extra, estilo), t);
+  }
   PonerAuraEstilo(propio >= 0 ? propio : estilo, g_aura);
   const Estilo& x = EstiloDeId(estilo);
   M::Reglas g;
@@ -2827,6 +2837,7 @@ void ComprobarDesbloqueos(int rival, int forma) {
 }
 #include "heroe_recompensas.inl"   // HEROE-REC: premios y Coleccion (dbz3_heroe_recompensas)
 #include "heroe_tecnicas_v2.inl"    // HEROE-TEC: tecnicas v2 (dbz3_heroe_tecnicas_v2)
+
 // Evolucion por raza: formas de la raza `raza` con su estado para la pantalla (heroe_api.h InfoForma)
 int RazaEvolucion() { return RazaEvo(); }
 std::vector<std::string> MarcasRuta() {

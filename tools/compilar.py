@@ -195,9 +195,9 @@ def compilar_sdk_si_pedido():
 
     La canonica (`rexglue-sdk-0.10/out/win-amd64-baseline`) es la SALIDA del build del
     SDK: por eso un cambio del SDK no llega a las pruebas hasta que se recompila este
-    target. `copy_sdk_dlls.ps1` solo copia esa canonica al build del juego. Se compila
-    SOLO `rexruntime` (rexgpu-xenos no cambia y se conserva byte a byte), y antes se
-    respalda la DLL canonica en `_respaldo_canonicas` (nunca se borra).
+    target. `copy_sdk_dlls.ps1` solo copia esa canonica al build del juego. Se compilan
+    `rexruntime` y `rexgpu-xenos` (26/11: src/graphics vive en rexgpu-xenos; antes no se
+    recompilaba y sus cambios no llegaban al juego), y antes se respaldan las DLL canonicas en `_respaldo_canonicas` (nunca se borra).
     """
     if os.environ.get("DBZ3_COMPILAR_SDK") != "1":
         return 0
@@ -210,11 +210,11 @@ def compilar_sdk_si_pedido():
     respaldo = (sdk / "out" / "_respaldo_canonicas" /
                 (time.strftime("%Y%m%d_%H%M%S") + "_antes_sdk"))
     respaldo.mkdir(parents=True, exist_ok=True)
-    for n in ("rexruntime.dll", "rexruntime.lib"):
+    for n in ("rexruntime.dll", "rexruntime.lib", "rexgpu-xenos.dll", "rexgpu-xenos.lib"):
         if (canon / n).is_file():
             shutil.copy2(canon / n, respaldo / n)
     print(f"SDK: respaldo de la canonica en {respaldo}", flush=True)
-    p = subprocess.run(["cmake", "--build", str(build), "--target", "rexruntime"],
+    p = subprocess.run(["cmake", "--build", str(build), "--target", "rexruntime", "rexgpu-xenos"],
                        capture_output=True, text=True, errors="replace")
     lineas = [l for l in (p.stdout + p.stderr).splitlines()
               if "error" in l.lower() or "FAILED" in l]

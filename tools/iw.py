@@ -808,7 +808,7 @@ def cli() -> argparse.ArgumentParser:
         else:
             s.add_argument('--original', action='store_true', help='ejecutar los selectores PAL y leer las referencias AME')
 
-    ap = sp.add_parser('autoprueba', help='controles rapidos sin discos, ELF, compilador ni juego')
+    ap = sp.add_parser('autoprueba', aliases=['autotest'], help='controles rapidos sin discos, ELF, compilador ni juego')
     ap.add_argument('--exigir-todas', action='store_true', help='falla si falta alguna herramienta con autoprueba offline registrada')
 
     inv = sp.add_parser('inventario', help='audita herramientas IW (presencia, TOOLS.md, --help, autopruebas)')
@@ -903,7 +903,7 @@ def main(argv=None) -> int:
         if a.accion in DELEGACIONES_EXTRA:
             r = delegar_herramienta(repo, trabajo, DELEGACIONES_EXTRA[a.accion], args)
             return r.returncode if r.returncode in (0, 1, 2, 3) else 3
-        if a.accion == 'autoprueba':
+        if a.accion in ('autoprueba', 'autotest'):
             autoprueba(repo, trabajo, exigir_todas=a.exigir_todas)
             return 0
         if a.accion == 'inventario':

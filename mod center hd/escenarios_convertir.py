@@ -1379,8 +1379,10 @@ def azt_menu(circulo, vista, rot, plantilla, bola=45):
 
 
 def plantilla_menu():
-    """#AZT nativo del selector (data_eng.afs 2043) del jugador: medidas y cabeceras de las texturas."""
-    d = entrada_afs(US / "data_eng.afs", 2043)
+    """#AZT nativo del selector (data_eng.afs 2043) del jugador: medidas y cabeceras de las texturas.
+    #75: el disco USA solo trae data_usi.afs (misma estructura; la entrada 2043 es identica byte a byte)."""
+    afs = next((US / n for n in ("data_eng.afs", "data_usi.afs") if (US / n).is_file()), US / "data_eng.afs")
+    d = entrada_afs(afs, 2043)
     return lzx(d, False) if d[:4] == b"\x0f\xf5\x12\xee" else d
 
 

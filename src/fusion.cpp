@@ -27,11 +27,14 @@
 #include "generated/dbz3_init.h"
 #include "eu_map.h"
 #include "fusion_b2.h"
+#include "fusion_ki.h"
 #include "net/netplay.h"
 #include "pasarela.h"
 #include "roster_ext.h"
+#include "survivors/modo_interno.h"
 
 REXCVAR_DEFINE_BOOL(dbz3_fusion_nativa, true, "DBZ3/Combate", "Potara de Goku como la nativa: tecnica con el baile de Vegito, sin relevo");
+REXCVAR_DEFINE_BOOL(dbz3_fusion_solo_ki, false, "DBZ3/Combate", "Fusiones sin límite de tiempo (solo ki)");
 REXCVAR_DEFINE_BOOL(dbz3_b2_absorcion, true,  // 12/11 encendido de serie (HOJA_DECISIONES_0800 A)
     "DBZ3/Combate",
                     "Absorciones de Super Bu con el sorteo de Budokai 2 (FUN_001ef5b0: 6 resultados, sin Piccolo); apagado = el de siempre");
@@ -40,6 +43,8 @@ REX_EXTERN(dbz3eu_sub_82103A78);
 REX_EXTERN(dbz3eu_sub_821150B8);
 REX_EXTERN(dbz3eu_sub_82115370);
 REX_EXTERN(dbz3eu_sub_821094C8);
+REX_EXTERN(dbz3eu_sub_82119208);
+REX_EXTERN(dbz3eu_sub_821154D0);
 
 namespace dbz3::tag { bool Fuse(PPCContext& ctx, uint8_t* base, int side, int id); }
 
@@ -370,7 +375,8 @@ void NativaBaile(PPCContext& ctx, uint8_t* base, uint32_t mgr) {
       // ponytail: en la forma 4 el juego no entra en modo hiper (sin averiguar por que); la tecnica sale directa con la misma pulsacion
       // y esa pulsacion puede haber lanzado ya otro golpe en este cuadro: sale al acabar, si es enseguida
       static std::array<int, 2> pulsada{};
-      if (PkgHeld(base, mgr, x, true)) pulsada[p] = 60;
+      // #75: tambien con P+K+G a secas (la entrada de siempre de la fusion y la que usa el jugador); P+K+G+E la contiene
+      if (PkgHeld(base, mgr, x)) pulsada[p] = 60;
       else if (pulsada[p] > 0) --pulsada[p];
       // (accion 15: la entrada al modo hiper que esa pulsacion acaba de lanzar; se corta)
       const uint16_t accion = REX_LOAD_U16(x + kAct);
@@ -438,6 +444,320 @@ void NativaBaile(PPCContext& ctx, uint8_t* base, uint32_t mgr) {
 // 68/69 Gogeta, 70/71 Gogeta SSJ4, 72/73 Vegito, 76 Kibito-shin (las de los mods que entran por la via nativa usan esas filas).
 REXCVAR_DEFINE_STRING(dbz3_fusion_duracion, "original", "DBZ3/Combate",
                       "Duracion de las fusiones: original | todas=sin | todas=50% | 68=45s ... (no online)");
+namespace ki {
+namespace {
+struct Fusion {
+  uint32_t ficha = 0, retorno = 0, primera = 0;
+  bool prestada = false, agotada = false, enviada = false, fallo = false;
+};
+thread_local std::array<Fusion, 2> fusiones{};
+thread_local uint32_t pelea = 0, fase = 0;
+thread_local bool habilitada = false, preferencia = false, vio_preparacion = false;
+thread_local std::array<bool, 2> descontado{};
+struct Muestra { uint32_t ficha = 0, vuelta = 0, n = 0; double pasos = 0; };
+thread_local Muestra muestra;
+// Both regional callbacks load the same global (lis -32195; lwz +27892).
+constexpr uint32_t kCombate = 0x823D6CF4;
+constexpr uint32_t kFase = 35128, kPaso = 35120, kReloj = 6720;
+
+bool Traza() { static const bool v = std::getenv("DBZ3_TEST_FUSION_KI") != nullptr; return v; }
+bool SinRed() {
+  const auto& sesion = net::Session::Get();
+  static const bool prueba_red = std::getenv("DBZ3_TEST_FUSION_KI_ONLINE") != nullptr;
+  return !prueba_red && sesion.link() == net::Link::kIdle && !sesion.cut_fight() && !sesion.resimulating();
+}
+
+int Lado(uint32_t x) {
+  if (x == pelea + 2096) return 0;
+  if (x == pelea + 2096 + 8240) return 1;
+  return -1;
+}
+
+float Tarifa(uint32_t ficha, uint32_t forma, bool prestada) {
+  if (prestada) return 0.50f;
+  switch (ficha) {
+    case 64: case 65: return forma >= 5 ? 0.80f : forma == 4 ? 0.55f : 0.40f;
+    case 68: case 69: return 0.60f;
+    case 70: case 71: return 0.85f;
+    case 72: case 73: return forma >= 3 ? 0.65f : 0.45f;
+    case 76: return 0.45f;
+  }
+  return 0.0f;
+}
+
+bool BaileFallido(uint32_t ficha, uint32_t objetivo) {
+  // En las fichas de baile la fila 2 es el fallo (también Yamhan sobre 68).
+  // Potara usa esa misma fila para Vegito/Kibito correctos.
+  return objetivo == 2 && (ficha == 64 || ficha == 65 || (ficha >= 68 && ficha <= 71));
+}
+}  // namespace
+
+static void Round(uint8_t* base) {
+  const uint32_t mgr = REX_LOAD_U32(kCombate);
+  const uint32_t estado = mgr ? REX_LOAD_U32(mgr + kFase) : 0;
+  if (mgr != pelea || estado == 0) {
+    fusiones = {};
+    muestra = {};
+    habilitada = false;
+    vio_preparacion = false;
+    fase = 0;
+    pelea = mgr;
+  }
+  if (estado >= 5) {
+    fusiones = {};
+    habilitada = false;
+  }
+  if (estado >= 1 && estado <= 3 && !(fase >= 1 && fase <= 3)) {
+    const auto modo = REX_LOAD_U16(mgr + 2018);
+    // Combate del HUB en modo 5 (Laboratorio) o los modos locales ya identificados.
+    const bool local = (modo >= 1 && modo <= 3) || (modo == 5 && dbz3::hub::OwnBattle());
+    if (!vio_preparacion) preferencia = REXCVAR_GET(dbz3_fusion_solo_ki);
+    vio_preparacion = true;
+    habilitada = preferencia && local && SinRed();
+    fusiones = {};
+    if (Traza()) REXLOG_INFO("dbz3 fusion ki: ronda modo {} efectiva {} preferencia {}", modo, habilitada, preferencia);
+  }
+  if (habilitada && !SinRed()) {
+    habilitada = false;
+    fusiones = {};
+  }
+  // One call from the simulation loop (via tag::Tick), before the native updates.
+  descontado = {};
+  if (Traza() && estado == 4 && muestra.ficha) {
+    const uint32_t x = mgr + 2096;
+    const float reloj = LoadF(base, x + kReloj);
+    if (muestra.n && reloj <= 0 && REX_LOAD_U32(x + kId) == muestra.ficha &&
+        REX_LOAD_U32(x + kForm) == muestra.vuelta && REX_LOAD_U32(x + 2984) == muestra.vuelta &&
+        REX_LOAD_U16(x + kAct) <= 2 && REX_LOAD_U32(x + 2952)) {
+      REXLOG_INFO("dbz3 fusion ki: fin ficha {} forma {} reloj {:.3f} pasos {:.3f}", muestra.ficha, muestra.vuelta, reloj, muestra.pasos);
+      muestra = {};
+    }
+  }
+  if (habilitada && estado == 4) {
+    for (unsigned p = 0; p < fusiones.size(); ++p) {
+      auto& f = fusiones[p];
+      if (!f.ficha) continue;
+      const uint32_t x = mgr + 2096 + 8240 * p;
+      if (REX_LOAD_U32(x + kId) != f.ficha || (f.enviada && REX_LOAD_U32(x + kForm) == f.retorno)) {
+        if (Traza()) REXLOG_INFO("dbz3 fusion ki: salida lado {} ficha {} forma {} vuelta {}", p + 1,
+                                  REX_LOAD_U32(x + kId), REX_LOAD_U32(x + kForm), f.retorno);
+        f = {};
+      }
+    }
+  }
+  fase = estado;
+}
+
+void Start(uint8_t* base, uint32_t x, uint32_t vuelta, uint32_t objetivo) {
+  const uint32_t ficha = REX_LOAD_U32(x + kId);
+  const bool fallo = BaileFallido(ficha, objetivo);
+  if (Traza() && Lado(x) == 0 && REX_LOAD_U32(kCombate) == pelea) {
+    muestra = {ficha, vuelta};
+    REXLOG_INFO("dbz3 fusion ki: inicio nativo ficha {} objetivo {} retorno {} resultado {}", ficha, objetivo, vuelta,
+                fallo ? "fallo" : "exito");
+  }
+  if (!habilitada || !SinRed() || REX_LOAD_U32(kCombate) != pelea || REX_LOAD_U32(pelea + kFase) != 4) return;
+  const int p = Lado(x);
+  if (p < 0) return;
+  auto& f = fusiones[size_t(p)];
+  f = {};
+  const uint32_t sel = REX_LOAD_U32(x + 7412);
+  const bool prestada = g_nativa_ficha == int(ficha) && g_nativa_a >= 0;
+  // The minimum is the origin's legal form floor. A directly selected fusion is not an origin.
+  if (!sel || vuelta >= objetivo || vuelta > 2 || objetivo > 5 ||
+      vuelta < REX_LOAD_U16(sel + 22) || !Tarifa(ficha, objetivo, prestada)) return;
+  if (fallo) {
+    f = {ficha, vuelta, objetivo, prestada, false, false, true};
+    if (Traza()) REXLOG_INFO("dbz3 fusion ki: fallo lado {} ficha {} forma {} conserva reloj nativo", p + 1, ficha, objetivo);
+    return;
+  }
+  f = {ficha, vuelta, objetivo, prestada};
+  if (Traza()) REXLOG_INFO("dbz3 fusion ki: alta lado {} ficha {} objetivo {} retorno {} ki {:.3f}",
+                          p + 1, ficha, objetivo, vuelta, LoadF(base, x + kKi));
+}
+
+void PreparaPotara(uint8_t* base, uint32_t x, uint32_t objetivo) {
+  if (!habilitada || !SinRed() || !pelea || REX_LOAD_U32(kCombate) != pelea ||
+      REX_LOAD_U32(pelea + kFase) != 4 || Lado(x) < 0 || objetivo != 2) return;
+  const auto ficha = REX_LOAD_U32(x + kId);
+  if (ficha != 72 && ficha != 73 && ficha != 76) return;
+  const auto sel = REX_LOAD_U32(x + 7412);
+  if (!sel || LoadF(base, x + kReloj) > 0) return;
+  const uint32_t origen = REX_LOAD_U16(sel + 22);
+  if (origen >= objetivo || REX_LOAD_U32(x + kForm) != origen) return;
+  Start(base, x, origen, objetivo);
+  const auto& f = fusiones[size_t(Lado(x))];
+  if (!f.ficha || f.fallo) return;
+  // La orden SPX 0x92 equipa Potara sin reloj. Armar la misma salida que el baile,
+  // sin cambiar su orden de transformación ni pasar el reloj al HUD.
+  REX_STORE_U32(x + 6728, origen);
+  StoreF(base, x + kReloj, 1800.0f);
+  StoreF(base, x + 6724, 1.0f);
+  REX_STORE_U8(x + 8207, 0);
+}
+
+static const Fusion* EnCurso(uint8_t* base, uint32_t x) {
+  if (!habilitada || !SinRed() || REX_LOAD_U32(kCombate) != pelea || REX_LOAD_U32(pelea + kFase) != 4) return nullptr;
+  const int p = Lado(x);
+  if (p < 0) return nullptr;
+  const auto& f = fusiones[size_t(p)];
+  return f.ficha && REX_LOAD_U32(x + kId) == f.ficha && REX_LOAD_U32(x + 6728) == f.retorno &&
+         LoadF(base, x + kReloj) > 0 && REX_LOAD_U8(x + 8207) == 0 ? &f : nullptr;
+}
+
+bool Active(uint8_t* base, uint32_t x) {
+  const auto* f = EnCurso(base, x);
+  return f && !f->fallo;
+}
+
+void Spent(uint8_t* base, uint32_t x) {
+  if (Active(base, x) && LoadF(base, x + kKi) <= 0)
+    fusiones[size_t(Lado(x))].agotada = true;
+}
+
+int Timer(uint8_t* base, uint32_t x) {
+  if (Traza() && muestra.ficha && REX_LOAD_U32(kCombate) == pelea && Lado(x) == 0) {
+    if (++muestra.n % 30 == 1) REXLOG_INFO("dbz3 fusion ki: muestra activa {} ficha {} forma {} ki {:.3f} reloj {:.3f} act {} pasos {:.3f} hiper {}",
+        Active(base, x), REX_LOAD_U32(x + kId), REX_LOAD_U32(x + kForm), LoadF(base, x + kKi),
+        LoadF(base, x + kReloj), REX_LOAD_U16(x + kAct), muestra.pasos, REX_LOAD_U8(x + 8208));
+    muestra.pasos += LoadF(base, pelea + kPaso);
+  }
+  if (!Active(base, x)) return 0;
+  const int p = Lado(x);
+  auto& f = fusiones[size_t(p)];
+  const float paso = LoadF(base, pelea + kPaso);
+  const uint32_t forma = REX_LOAD_U32(x + kForm);
+  if (REX_LOAD_U8(pelea + 35565) || !(paso > 0) || !std::isfinite(paso) ||
+      descontado[p] || forma < f.primera || LoadF(base, x + 6080) <= 0) return 1;
+  descontado[p] = true;
+  if (!f.agotada) {
+    const float ki = std::max(0.0f, LoadF(base, x + kKi) - (1000.0f / 60) * Tarifa(f.ficha, forma, f.prestada) * paso);
+    StoreF(base, x + kKi, ki);
+    f.agotada = ki <= 0;
+  }
+  const uint32_t rival = pelea + 2096 + 8240 * uint32_t(1 - p);
+  // Wait out specials, cinematics, knockdowns and model changes. The native dispatcher owns 1 -> 2.
+  if (f.agotada && !f.enviada && REX_LOAD_U16(x + kAct) <= 2 && REX_LOAD_U16(rival + kAct) <= 2 &&
+      REX_LOAD_U32(x + kForm) == REX_LOAD_U32(x + 2984)) {
+    f.enviada = true;
+    if (Traza()) REXLOG_INFO("dbz3 fusion ki: agotada lado {} ficha {} forma {} retorno {} ki {:.3f}", p + 1, f.ficha, forma, f.retorno,
+                              LoadF(base, x + kKi));
+    return 2;
+  }
+  return 1;
+}
+
+// Fixture de Laboratorio: reusa DBZ3_TEST_FUSION=N[,1] en fichas nativas.
+// El fallo y Potara recorren el guion 0x259. Para el baile exitoso, la fixture
+// reproduce la preparacion (SPX 0x12/0x14) y aplica el resultado por 0x91.
+static void PruebaNativa(PPCContext& ctx, uint8_t* base, uint32_t mgr, uint32_t fight, int segundos, bool fallo) {
+  static const bool practica = std::getenv("DBZ3_TEST_LAB_FUSION") && Traza();
+  if (!practica || segundos < 0 || !dbz3::hub::OwnBattle() || REX_LOAD_U16(mgr + 2018) != 5 ||
+      REX_LOAD_U8(mgr + 35565)) return;
+  static bool lanzada = false, solicitada = false;
+  static uint32_t ascenso = 0, espera = 0, cargado = 0;
+  if (fight == 1) { lanzada = solicitada = false; ascenso = espera = cargado = 0; }
+  const uint32_t x = mgr + 2096, ficha = REX_LOAD_U32(x + kId), forma = REX_LOAD_U32(x + kForm);
+  if (REX_LOAD_U16(x + kAct) > 2 || forma != REX_LOAD_U32(x + 2984)) return;
+  unsigned cap = 0, objetivo = 0;
+  switch (ficha) {
+    case 64: cap = 150; objetivo = fallo ? 2 : 3; break;
+    case 68: cap = 167; objetivo = fallo ? 2 : 3; break;
+    case 72: if (!fallo) { cap = 187; objetivo = 2; } break;
+  }
+  if (!cap) return;
+  const uint32_t sel = REX_LOAD_U32(x + 7412);
+  if (!sel) return;
+  bool equipada = false;
+  for (unsigned k = 0, n = std::min<unsigned>(REX_LOAD_U16(sel + 52), 7); k < n; ++k)
+    equipada |= REX_LOAD_U16(sel + 54 + 2 * k) == cap;
+  if (!equipada) return;
+  auto cargar = [&](uint32_t destino) {
+    for (auto fn : {DBZ3_CALL_EU(sub_82100A10), DBZ3_CALL_EU(sub_82100B78)}) {
+      PPCContext c = ctx;
+      c.r3.u64 = x;
+      c.r4.u64 = destino;
+      fn(c, base);
+    }
+  };
+  auto listo = [&](uint32_t destino) {
+    const uint32_t modelo = REX_LOAD_U32(x + 7608 + 4 * destino);
+    const uint32_t nodo = REX_LOAD_U32(x + 7672 + 28 * destino + 20);
+    return modelo && !REX_LOAD_U32(modelo + 36) && REX_LOAD_U32(modelo + 4) && (!nodo || !REX_LOAD_U8(nodo + 1));
+  };
+  auto preparar = [&](uint32_t destino) {
+    PPCContext c = ctx;
+    c.r3.u64 = x;
+    c.r4.u64 = destino;
+    DBZ3_CALL_EU(sub_8210E690)(c, base);
+    c = ctx;
+    c.r3.u64 = x;
+    c.r4.u64 = destino;
+    c.r5.u64 = 0;
+    DBZ3_CALL2(sub_821093C8, dbz3eu_sub_821094C8)(c, base);
+  };
+  if (lanzada) {
+    static const bool subir = std::getenv("DBZ3_TEST_FUSION_KI_ASCENSO") != nullptr;
+    if (!subir || ficha != 64 || fallo || forma < 3 || forma >= 5 || LoadF(base, x + kReloj) <= 0) return;
+    if (ascenso != forma) { ascenso = forma; espera = 0; }
+    if (++espera < 180 || cargado == forma + 2) return;
+    if (cargado != forma + 1) {
+      cargar(forma + 1);
+      cargado = forma + 1;
+      return;
+    }
+    if (espera < 210 || !listo(forma + 1)) return;
+    PPCContext c = ctx;
+    c.r3.u64 = x;
+    DBZ3_CALL2(sub_82119108, dbz3eu_sub_82119208)(c, base);
+    if (c.r3.u32 != forma + 1) {
+      REXLOG_WARN("dbz3 fusion ki: prueba: ascenso no autorizado de {} a {}", forma, c.r3.u32);
+      espera = 0;
+      return;
+    }
+    preparar(forma + 1);
+    c = ctx;
+    c.r3.u64 = x;
+    c.r4.u64 = forma + 1;
+    DBZ3_CALL2(sub_82115270, dbz3eu_sub_82115370)(c, base);
+    espera = 0;
+    return;
+  }
+  if (fight < uint32_t(segundos) * 60 || forma >= objetivo || forma != REX_LOAD_U16(sel + 22)) return;
+  if (!solicitada) {
+    cargar(objetivo);
+    solicitada = true;
+    return;
+  }
+  if (++espera < 30 || !listo(objetivo)) return;
+  lanzada = true;
+  StoreF(base, x + kKi, std::min(7000.0f, LoadF(base, x + 6104)));
+  REXLOG_INFO("dbz3 fusion ki: prueba: resolucion nativa ficha {} capsula {} forma {} -> {}", ficha, cap, forma, objetivo);
+  if (!fallo && ficha != 72) {
+    preparar(objetivo);
+    PPCContext c = ctx;
+    c.r3.u64 = x;
+    c.r4.u64 = forma;
+    c.r5.u64 = objetivo;
+    DBZ3_CALL2(sub_821153D0, dbz3eu_sub_821154D0)(c, base);
+    return;
+  }
+  const uint16_t antes = REX_LOAD_U16(x + kAct);
+  REX_STORE_U8(x + 8208, 1);
+  REX_STORE_U16(x + kAct, 15);
+  REX_STORE_U16(x + 3246, antes);
+  REX_STORE_U16(x + 3248, 0);
+  PPCContext c = ctx;
+  c.r3.u64 = x;
+  c.r4.u64 = 0;
+  DBZ3_CALL2(sub_82103978, dbz3eu_sub_82103A78)(c, base);
+  REX_STORE_U32(x + 2928, kCodigoFusion);
+  c = ctx;
+  c.r3.u64 = x;
+  DBZ3_CALL2(sub_82114FB8, dbz3eu_sub_821150B8)(c, base);
+}
+}  // namespace ki
+
 namespace {
 struct Duracion { bool sin = false; float pct = 0.0f; int seg = 0; };   // todo a 0 = original
 Duracion DuracionDe(const std::string& s, uint32_t ficha) {
@@ -466,6 +786,7 @@ void DuracionCuadro(uint8_t* base, uint32_t mgr) {
   for (int p = 0; p < 2; ++p) {
     const uint32_t x = mgr + 2096 + 8240 * uint32_t(p);
     Reloj& r = g_reloj[size_t(p)];
+    if (ki::EnCurso(base, x)) { r = {}; continue; }
     const float t = LoadF(base, x + 6720);
     if (!(t > 0.0f) || REX_LOAD_U8(x + 8207) != 0) {   // sin fusion (al empezar el combate X+6720 = -1)
       r = {};
@@ -494,6 +815,7 @@ void DuracionCuadro(uint8_t* base, uint32_t mgr) {
 }  // namespace
 
 void Tick(PPCContext& ctx, uint8_t* base) {
+  ki::Round(base);
   static std::array<uint32_t, 2> hold{}, armed{};
   static uint32_t fight = 0;
   static const int test_s = std::getenv("DBZ3_TEST_FUSION") ? std::atoi(std::getenv("DBZ3_TEST_FUSION")) : -1;
@@ -526,6 +848,7 @@ void Tick(PPCContext& ctx, uint8_t* base) {
     return;
   }
   ++fight;
+  ki::PruebaNativa(ctx, base, mgr, fight, test_s, test_fallo);
   // las voces: en cuanto llegan y el cambio de forma ya ocurrio
   for (int p = 0; p < 2; ++p) {
     const uint32_t x = mgr + 2096 + 8240 * uint32_t(p), n = g_bu_lang[size_t(p)];
@@ -907,6 +1230,33 @@ void PruebaMando(uint8_t* base, uint32_t user) {
   static const int on = std::getenv("DBZ3_TEST_ULT") ? std::atoi(std::getenv("DBZ3_TEST_ULT")) : 0;
   static uint32_t tick = 0;
   const uint32_t mgr = on > 0 && user == 0 ? REX_LOAD_U32(kMgr) : 0;
+  if (ki::Traza() && mgr) {
+    if (REX_LOAD_U32(mgr + 35128) != 4) return;
+    // For the fusion rule test, never refill or throw another ultimate during/after the fusion.
+    static bool fusion_probada = false;
+    static uint32_t siguiente = 0;
+    const uint32_t x = mgr + 2096;
+    const bool fusionada = LoadF(base, x + 6720) > 0;
+    fusion_probada |= fusionada;
+    if (fusion_probada) {
+      if (fusionada && std::getenv("DBZ3_TEST_FUSION_KI_ASCENSO") && REX_LOAD_U16(x + kAct) <= 2 &&
+          REX_LOAD_U32(x + kForm) >= 3 && REX_LOAD_U32(x + kForm) < 5 && ++siguiente % 150 == 0) {
+        const uint32_t pad = REX_LOAD_U16(x + kPadSlot);
+        if (pad < 4) {
+          uint16_t bits = 0;
+          for (uint32_t j = 0; j < 8; ++j) {
+            const uint8_t button = REX_LOAD_U8(mgr + (pad + 4382) * 8 + j);
+            if (button != 1 && button != 2 && button != 4) continue;
+            bits |= uint16_t(0x100u << j);
+            REX_STORE_U32(kPadRec + 72 + 4 * j, 1);
+          }
+          REX_STORE_U16(kPadRec + 12, uint16_t(REX_LOAD_U16(kPadRec + 12) | bits));
+          REX_STORE_U16(kPadRec + 14, uint16_t(REX_LOAD_U16(kPadRec + 14) | bits));
+        }
+      }
+      return;
+    }
+  }
   if (!mgr || REX_LOAD_U16(mgr + 2096 + kAct) > 2 || ++tick % 60) return;
   if (on == 4 && (tick % 180 || REX_LOAD_U32(mgr + 2096 + kForm) != 0)) return;   // =4: P+K+G de verdad para la fusion, cada 3 s, sin definitiva
   if (on == 3 && (g_bu_forma[0] || REX_LOAD_U32(mgr + 2096 + kForm) != 0)) {

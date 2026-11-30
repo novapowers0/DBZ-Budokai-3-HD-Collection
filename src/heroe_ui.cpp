@@ -39,6 +39,7 @@ using DWORD = unsigned long;   // Linux: Lanzar va por std::system
 #include <memory>
 #include <mutex>
 #include <optional>
+#include <random>
 #include <set>
 #include <sstream>
 #include <string>
@@ -50,6 +51,7 @@ using DWORD = unsigned long;   // Linux: Lanzar va por std::system
 #include "cac/arcosiano_ui.h"
 #include "cac/cac_creador_util.h"
 #include "cac/razas_b3_ui.h"
+#include "cac/piezas_raza_ui.h"
 #include "escenarios.h"
 #include "heroe_api.h"
 #include "heroe_rutas.h"
@@ -111,6 +113,10 @@ REXCVAR_DEFINE_BOOL(dbz3_heroe_evolucion, true, "DBZ3/Mods",
 // CAC-15 (R23): via «Libre» del creador: 4 filas «Capa 1-4» tras Accesorio (parte entera de un luchador nativo, sobre el cuerpo).
 REXCVAR_DEFINE_BOOL(dbz3_heroe_capas, true, "DBZ3/Mods",
                     "Creador del Heroe: filas Capa 1-4 (pelo, torso, armadura o accesorios enteros de otro luchador sobre el cuerpo) (experimental)");
+// CACPIEZAS: piezas de raza (Namek/Freezer/Majin) tras el conjunto nativo. ON desde el 29/11: hojas aprobadas (coordinador,
+// decision delegada) y creador + combate PASS en las tres razas.
+REXCVAR_DEFINE_BOOL(dbz3_cac_piezas_raza, true, "DBZ3/Mods",
+                    "Creador del Heroe: piezas de raza para Namekiano, raza de Freezer y Majin (turbantes, capas, hombreras, crestas, cuernos, cola, chaleco...)");
 REXCVAR_DEFINE_BOOL(dbz3_heroe_tecnicas_v2, true, "DBZ3/Mods",   // HEROE-TEC (maqueta 6): heroe_v2_tecnicas.inl + heroe_tecnicas_v2.inl
                     "Modo Heroe: Tecnicas v2 (huecos de golpes/especiales/definitiva/esquiva, aprender con los maestros, probar) (experimental)");
 
@@ -219,7 +225,7 @@ void Generar(int id, int traje) {
 }
 std::atomic<bool> g_montaje_fallo{false};   // el ultimo montaje del heroe (combate_*) fallo: aviso al jugador
 std::mutex g_ut_mu, g_ut_turno;   // C4: ver GenerarCon
-std::string g_ultimo_ut;
+std::string g_ultimo_ut, g_ultimo_rt;   // F4: el retrato CAC2 (rt_) lleva su propio "ultimo pedido": antes pisaba al de la malla (ut_) y la saltaba
 void GenerarCon(const std::string& clave, const std::wstring& args, const fs::path& hecho, const char* script_py, const std::string& ficha) {
   {
     std::lock_guard<std::mutex> lk(g_gen_mu);
@@ -229,19 +235,20 @@ void GenerarCon(const std::string& clave, const std::wstring& args, const fs::pa
   // C4: las vistas previas de la ficha (ut_*) se hacen de una en una y manda la ULTIMA pedida: al cambiar de pieza varias veces
   // seguidas, las intermedias se saltan (antes: un Python por cambio, 15-25 s cada uno y todos a la vez). El resultado queda
   // en cache por combinacion (el nombre del fichero lleva el hash de la ficha).
-  const bool es_ficha = clave.rfind("ut_", 0) == 0;
+  const bool es_retrato = clave.rfind("rt_", 0) == 0;
+  const bool es_ficha = es_retrato || clave.rfind("ut_", 0) == 0;
   if (es_ficha) {
     std::lock_guard<std::mutex> lk(g_ut_mu);
-    g_ultimo_ut = clave;
+    (es_retrato ? g_ultimo_rt : g_ultimo_ut) = clave;
   }
-  std::thread([clave, args, hecho, script_py, es_ficha, ficha] {
+  std::thread([clave, args, hecho, script_py, es_ficha, es_retrato, ficha] {
     std::unique_lock<std::mutex> turno(g_ut_turno, std::defer_lock);
     if (es_ficha) {
       turno.lock();   // una a la vez
       bool vigente;
       {
         std::lock_guard<std::mutex> lk(g_ut_mu);
-        vigente = g_ultimo_ut == clave;
+        vigente = (es_retrato ? g_ultimo_rt : g_ultimo_ut) == clave;
       }
       std::error_code ec0;
       if (!vigente || fs::exists(hecho, ec0)) {   // otra pedida despues, o ya hecha: se salta (sin marcarla como fallida)
@@ -635,7 +642,7 @@ std::string ArgsVista(int id, int traje) {
     const size_t ini = s.rfind(';', k), fin = s.find(';', k);
     s.erase(ini, (fin == std::string::npos ? s.size() : fin) - ini);
   }
-  return s + ";tc=3";   // CAC-17: las vistas con lista de texturas (.texcol); invalida las cacheadas sin ella
+  return s + ";tc=4";   // R23: invalida también las mallas antiguas con el recorte de cabeza defectuoso.
 }
 Modelo3D* MallaClave(const std::string& clave, double ahora, double cada = 1.0) {
   Podar(g_mallas, ahora);
@@ -1156,7 +1163,9 @@ bool PiezasB3UI() {
 }
 bool ArcosianoUI() { return PiezasB3UI() && (H::Cuerpo() == 27 || H::Cuerpo() == 38); }
 int RazaB3UI() { return PiezasB3UI() ? dbz3::razas_b3::Familia(H::Cuerpo()) : 0; }
-int NumPiezasB3() { return !PiezasB3UI() ? 0 : RazaB3UI() ? dbz3::razas_b3::Numero(RazaB3UI()) : 5 + (REXCVAR_GET(dbz3_heroe_capas) ? C::kNumCapas : 0); }   // 5.a: accesorio; 6-9: Capa 1-4 (CAC-15)
+int FamPropia() { return dbz3::piezas_raza::FamiliaPropia(RazaB3UI(), H::Cuerpo()); }   // CACPIEZAS: Buu gordo sin Espalda
+int NumPropiasRaza() { return RazaB3UI() && REXCVAR_GET(dbz3_cac_piezas_raza) ? dbz3::piezas_raza::Numero(FamPropia()) : 0; }
+int NumPiezasB3() { return !PiezasB3UI() ? 0 : RazaB3UI() ? dbz3::razas_b3::Numero(RazaB3UI()) + NumPropiasRaza() : 5 + (REXCVAR_GET(dbz3_heroe_capas) ? C::kNumCapas : 0); }   // 5.a: accesorio; 6-9: Capa 1-4 (CAC-15)
 int ZonaB3Fila(int fila) { return fila >= 5 && fila < 5 + NumPiezasB3() ? fila - 5 : -1; }
 // CAC-07: la fila "Quitar pieza" va tras las piezas (Create de los cuerpos de B3); Logo y Scouter bajan una
 int FilaQuitar() { return !g_edit && !Xv2() && !CuerpoUT() ? 1 : 0; }
@@ -1187,6 +1196,9 @@ int& PiezaB3(C::Heroe& h, int zona) { return zona < 4 ? h.b3_piezas[zona] : h.b3
 // (= CAPA_PARTES de vista_heroe.py; la ficha lleva capaN=FID:PARTE).
 constexpr const char* kCapaParteEs[4] = {"pelo", "torso", "armadura", "accesorios"};
 constexpr const char* kCapaParteEn[4] = {"hair", "torso", "armor", "accessories"};
+// Entradas exclusivamente de pelo. La ficha conserva el FID del AFS, nunca un índice del menú.
+constexpr std::pair<int, const char*> kCapasPeloR23[] = {{307, "Gotenks (SSJ3)"}};
+bool CapasPeloR23UI() { return H::Cuerpo() == 0 && H::Traje() == 0; }
 const std::vector<DonanteB3>& LuchadoresCapa() {
   static const std::vector<DonanteB3> lst = [] {
     std::vector<DonanteB3> v;
@@ -1212,17 +1224,33 @@ std::string NombreCapa(const C::Capa& c) {
   for (const DonanteB3& d : LuchadoresCapa())
     if (d.fid == c.fid) n = d.nombre;
   const int p = std::clamp(c.parte, 0, 3);
+  if (p == 0)
+    for (const auto& [fid, nombre] : kCapasPeloR23)
+      if (fid == c.fid) n = nombre;
   return n + " · " + T::T(kCapaParteEs[p], kCapaParteEn[p]);
 }
 void MoverCapa(C::Heroe& h, int i, int dir) {
   const auto& lst = LuchadoresCapa();
-  const int n = 1 + int(lst.size()) * 4;
+  const int fin = 1 + int(lst.size()) * 4;
+  const int n = fin + (CapasPeloR23UI() ? int(std::size(kCapasPeloR23)) : 0);
   C::Capa& c = h.capas[i];
   int cur = 0;
   for (size_t k = 0; k < lst.size(); ++k)
     if (lst[k].fid == c.fid) cur = 1 + int(k) * 4 + std::clamp(c.parte, 0, 3);
+  if (CapasPeloR23UI() && c.parte == 0)
+    for (size_t k = 0; k < std::size(kCapasPeloR23); ++k)
+      if (kCapasPeloR23[k].first == c.fid) cur = fin + int(k);
+  // 29/11 (veredicto CACPIEZAS): pelo 394 de Trunks del futuro rechazado (coleta despegada, nuca con piel): se salta
+  constexpr int kPelosRechazados[] = {394};
+  auto rechazado = [&](int k) {
+    if (k <= 0 || k >= fin || (k - 1) % 4 != 0) return false;
+    return std::find(std::begin(kPelosRechazados), std::end(kPelosRechazados), lst[size_t((k - 1) / 4)].fid) !=
+           std::end(kPelosRechazados);
+  };
   cur = (cur + dir + n) % n;
-  c = cur == 0 ? C::Capa{} : C::Capa{lst[size_t((cur - 1) / 4)].fid, (cur - 1) % 4};
+  for (int guard = 0; rechazado(cur) && guard < n; ++guard) cur = (cur + (dir < 0 ? -1 : 1) + n) % n;
+  c = cur == 0 ? C::Capa{} : cur >= fin ? C::Capa{kCapasPeloR23[size_t(cur - fin)].first, 0}
+                                       : C::Capa{lst[size_t((cur - 1) / 4)].fid, (cur - 1) % 4};
   REXLOG_INFO("dbz3 heroe: Capa {} = {}", i + 1, NombreCapa(c));
 }
 std::string NombrePiezaB3(int zona, int fid) {
@@ -1233,6 +1261,14 @@ std::string NombrePiezaB3(int zona, int fid) {
 }
 void MoverPiezaB3(C::Heroe& h, int zona, int dir) {
   if (zona >= 5 && !RazaB3UI()) return MoverCapa(h, zona - 5, dir);   // CAC-15: filas Capa 1-4
+  if (const int raza = RazaB3UI(); raza && zona >= dbz3::razas_b3::Numero(raza)) {   // CACPIEZAS
+    const int k = zona - dbz3::razas_b3::Numero(raza);
+    const int fp = FamPropia();
+    dbz3::piezas_raza::Cambiar(fp, h.orig, k, dir);
+    REXLOG_INFO("dbz3 heroe: pieza propia {} = {} (orig {} {} {} {})", dbz3::piezas_raza::ZonaDe(fp, k).en,
+                dbz3::piezas_raza::Nombre(fp, h.orig, k, true), h.orig[0], h.orig[1], h.orig[2], h.orig[3]);
+    return;
+  }
   if (const int raza = RazaB3UI()) {
     dbz3::razas_b3::Cambiar(raza, h.b3_piezas, zona, dir);
     REXLOG_INFO("dbz3 heroe: pieza B3 nativa {} = {}", dbz3::razas_b3::Etiqueta(raza, zona, false),
@@ -1262,7 +1298,12 @@ bool ResetColoresCac2() {
   return REXCVAR_GET(dbz3_heroe_ui_nueva) && REXCVAR_GET(dbz3_cac2_reset_color) && !CuerpoUT();
 }
 bool FilaFotoActiva() { return REXCVAR_GET(dbz3_heroe_ui_nueva) && H::FotoCac2(); }
-int Filas() { return 3 + int(FilaFotoActiva()) + int(FilaFormaActiva()) + (Xv2() ? 14 : CuerpoUT() ? (g_edit ? 3 : 6) : 7 + NumPiezasB3() + FilaQuitar() + FilaMechon() + FilaTc()); }
+REXCVAR_DEFINE_BOOL(dbz3_cac_deshacer_aleatorio, true, "DBZ3/Mods", "CaC: randomize with compatible native B3 HD parts");
+bool FilaAleatorioActiva() {
+  return REXCVAR_GET(dbz3_cac_deshacer_aleatorio) && REXCVAR_GET(dbz3_heroe_ui_nueva) && PiezasB3UI() &&
+         (!RazaB3UI() || !dbz3::razas_b3::Experimental());
+}
+int Filas() { return 3 + int(FilaFotoActiva()) + int(FilaFormaActiva()) + int(FilaAleatorioActiva()) + (Xv2() ? 14 : CuerpoUT() ? (g_edit ? 3 : 6) : 7 + NumPiezasB3() + FilaQuitar() + FilaMechon() + FilaTc()); }
 // 8/11: la fila «Scouter» de Create esta OCULTA (era la 8.a) hasta que salga el cristal (TANDA3_SCOUTER.md); el codigo y la ficha se conservan.   // la ultima: la de los botones
 REXCVAR_DEFINE_BOOL(dbz3_cac2_pestanas, true, "DBZ3/Mods", "CaC: category tabs in Create/Edit");
 bool PestanasCac2() { return REXCVAR_GET(dbz3_heroe_ui_nueva) && REXCVAR_GET(dbz3_cac2_pestanas) && !CuerpoUT(); }
@@ -1273,6 +1314,7 @@ int FilaBotones() { return Filas() - 1; }
 constexpr int kFilasReceta = 3;
 int FilaReceta() { return FilaBotones() - kFilasReceta; }
 int FilaUtilidadesCac2() { return FilaReceta() - int(FilaFotoActiva()) - int(FilaFormaActiva()); }
+bool EsFilaAleatorio(int f) { return FilaAleatorioActiva() && f == FilaUtilidadesCac2() - 1; }
 bool EsFilaFormaCac2(int f) { return FilaFormaActiva() && f == FilaUtilidadesCac2(); }
 bool EsFilaFotoCac2(int f) { return FilaFotoActiva() && f == FilaReceta() - 1; }
 std::vector<int> FilasPestanaCac2() {
@@ -1489,6 +1531,21 @@ std::string NombreColor(int f) {
       case 4: return T::T("Calzado", "Footwear");
     }
   }
+  if (!g_edit && !dbz3::razas_b3::Experimental() && f >= 1 && f <= 4) {
+    const int familia = dbz3::razas_b3::Familia(H::Cuerpo());
+    if (familia == 1) {
+      if (f == 1) return T::T("Piel", "Skin");
+      if (f == 2) return T::T("Placas", "Plates");
+      if (f == 3) return T::T("Gemas", "Gems");
+      return T::T("Insertos", "Inlays");
+    }
+    if (familia == 2) {
+      if (f == 1) return T::T("Piel", "Skin");
+      if (f == 2) return T::T("Manchas", "Skin patches");
+      if (f == 3) return T::T("Complementos", "Trim");
+      return T::T("Ropa", "Clothes");
+    }
+  }
   if (!g_edit) return std::string(T::T("Parte ", "Part ")) + Num(f);
   if (f == 4) return T::T("Color de ojos", "Eye color");
   if (f == 5) return T::T("Color de piel", "Skin color");
@@ -1528,6 +1585,8 @@ void Descartar() {
   h.ocultar = g_antes.ocultar, h.ocultar_de = g_antes.ocultar_de;
   h.b3_accesorio = g_antes.b3_accesorio;
   H::PonerTraje(g_traje_antes);
+  h.ropa = g_antes.ropa;
+  std::copy_n(g_antes.orig, 4, h.orig);
   for (int i = 0; i < C::kNumCapas; ++i) h.capas[i] = g_antes.capas[i];
   h.material17 = g_antes.material17;
   h.pintura17 = g_antes.pintura17;
@@ -1571,6 +1630,96 @@ void CambiarHistorial(C::Heroe& h, bool deshacer) {
                 deshacer ? "deshacer" : "rehacer", H::Traje() + 1, historial.PendientesDeshacer(),
                 historial.PendientesRehacer(), int(historial.HayCambiosSinGuardar(h, H::Traje())));
   }
+}
+
+// NCAC4: el azar no toca la ficha hasta que el montador de combate confirma la pieza y el presupuesto.
+std::optional<C::AspectoCreador> g_azar_candidato;
+std::string g_azar_trabajo;
+bool g_azar_fallo = false;
+fs::path ResultadoAzar() { return Vistas() / "aleatorio_cac.ventanas"; }
+
+void PedirAleatorio(const C::Heroe& actual) {
+  if (!g_azar_trabajo.empty() && EnMarcha(g_azar_trabajo)) return;
+  static std::mt19937 rng([] {
+    if (const char* s = std::getenv("DBZ3_TEST_CAC_SEMILLA")) return unsigned(std::strtoul(s, nullptr, 10));
+    return unsigned(std::random_device{}());
+  }());
+  auto elegir = [&](size_t n) { return std::uniform_int_distribution<size_t>(0, n - 1)(rng); };
+  C::Heroe h = actual;
+  for (auto& color : h.parte) color = {};
+  h.b3_accesorio = -1;
+  std::fill_n(h.b3_piezas, 4, -1);
+  std::fill_n(h.orig, 4, -1);
+  for (auto& capa : h.capas) capa = {};
+  h.pelo = h.cara = h.ropa = h.logo = h.scouter = 0;
+  h.pelo_fid_cac2 = -1;
+  h.pelo_c1 = h.pelo_c2 = h.ojos_c = h.piel_c = {};
+  h.ocultar = 0;
+  h.ocultar_de = -1;
+  h.texcol.clear();
+  h.material17.clear();
+  h.pintura17.clear();
+
+  if (int raza = RazaB3UI()) {
+    // Alterna conjuntos completos aprobados, nunca mezcla rasgos experimentales.
+    const int base = raza == 1 ? 4000 : 4080;
+    if (dbz3::razas_b3::Conjunto(raza, actual.b3_piezas) == 0)
+      for (int i = 0; i < 4; ++i) h.b3_piezas[i] = base + dbz3::razas_b3::kCuradas[raza - 1][1][i];
+  } else {
+    struct Opcion { int zona, fid; };
+    std::vector<Opcion> prendas;
+    for (int zona = 0; zona < 4; ++zona)
+      for (const auto& prenda : OpcionesB3(zona)) prendas.push_back({zona, prenda.fid});
+    // Una sola prenda sustituye la original; el resto del conjunto sigue siendo el traje nativo.
+    if (!prendas.empty()) {
+      const auto& opcion = prendas[elegir(prendas.size())];
+      h.b3_piezas[opcion.zona] = opcion.fid;
+    }
+    struct Paleta { C::Hsv tela, contraste; };
+    constexpr Paleta paletas[] = {
+        {{210, 42, 8}, {210, -60, -28}}, {{8, 55, 6}, {8, -65, -26}},
+        {{148, 35, -8}, {148, -53, -30}}, {{278, 38, 0}, {278, -55, -26}},
+        {{38, 48, 12}, {38, -57, -24}}, {{184, 45, 4}, {184, -58, -25}},
+    };
+    size_t i = elegir(std::size(paletas));
+    if (C::detalle_creador::Igual(actual.parte[0], paletas[i].tela)) i = (i + 1) % std::size(paletas);
+    h.parte[0] = h.parte[1] = paletas[i].tela;
+    h.parte[2] = h.parte[3] = paletas[i].contraste;
+  }
+  const auto args = H::ArgsFicha(h, H::Cuerpo(), H::Traje(), false);
+  static unsigned serie = 0;
+  g_azar_trabajo = "azar_" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()) + "_" + Num(++serie);
+  g_azar_candidato.emplace(h, H::Traje());
+  g_azar_fallo = false;
+  REXLOG_INFO("dbz3 heroe: NCAC4 aleatorio pedido {}: {}", g_azar_trabajo, args);
+  GenerarCon(g_azar_trabajo, L"--validar-aleatorio " + fs::path(g_azar_trabajo).wstring(), ResultadoAzar(), "vista_heroe.py", args);
+}
+
+void ActualizarAleatorio(C::Heroe& h, bool cancelar) {
+  if (cancelar) {
+    g_azar_candidato.reset();
+    g_azar_fallo = false;
+  }
+  if (g_azar_trabajo.empty() || EnMarcha(g_azar_trabajo)) return;
+  const auto trabajo = std::exchange(g_azar_trabajo, {});
+  if (!g_azar_candidato) return;
+  int ventanas = 0;
+  std::string clave;
+  std::ifstream in(ResultadoAzar());
+  if (!Fallida(trabajo) && (in >> clave >> ventanas) && clave == trabajo && ventanas > 0 && ventanas <= 3261) {
+    std::optional<C::AspectoCreador> antes(std::in_place, h, H::Traje());
+    g_azar_candidato->Restaurar(h);
+    g_tc.clear();
+    g_tc_txt.clear();
+    TcSincronizar(h);
+    RegistrarAspecto(antes, h);
+    REXLOG_INFO("dbz3 heroe: NCAC4 aleatorio aplicado {} ventanas {}/3261 previa {}", trabajo, ventanas,
+                ClaveFicha(ArgsVista(H::Cuerpo(), H::Traje())));
+  } else {
+    g_azar_fallo = true;
+    REXLOG_WARN("dbz3 heroe: NCAC4 aleatorio rechazado {} (se conserva el aspecto)", trabajo);
+  }
+  g_azar_candidato.reset();
 }
 
 // 1.5.6 Exportar como personaje: vista_heroe.py --exportar deja mods/heroe_<nombre>/ (mod normal, con receta.toml) y
@@ -1838,6 +1987,11 @@ bool FichaXv2NoDisponible(const std::string& ficha) {
 }
 
 std::string Ayuda() {
+  if (EsFilaAleatorio(g_fila)) {
+    return g_azar_fallo ? T::T("No salió una combinación compatible. Pulsa A para probar otra.",
+                              "No compatible combination. Press A to try another.") :
+        T::T("A: combina prendas y colores de Budokai 3 HD.", "A: mix Budokai 3 HD clothes and colors.");
+  }
   if (g_panel < 0 && g_fila >= FilaReceta() && g_fila < FilaBotones()) return AyudaReceta();
   if (g_fila == FilaBotones() && g_boton == 4 && g_panel < 0) return TextoExportar();
   if (g_fila == FilaBotones() && g_boton == 5 && g_panel < 0 && REXCVAR_GET(dbz3_heroe_importar)) return TextoImportar();
@@ -1853,6 +2007,9 @@ std::string Ayuda() {
                          : T::T("Deja los valores por defecto.", "Restore the default values.");
   }
   const int b3 = ZonaB3Fila(g_fila);
+  if (b3 >= 0 && RazaB3UI() && b3 >= dbz3::razas_b3::Numero(RazaB3UI()))   // CACPIEZAS: filas de piezas de raza
+    return T::T("Izquierda/derecha: elige la pieza (Base = la del traje). Vale en todas las formas.",
+                "Left/right: pick the part (Base = the costume's own). It carries over to every form.");
   if (b3 >= 0 && ArcosianoUI())
     return T::T("Izquierda/derecha: cambia el tipo original de esta pieza.", "Left/right: change this original part type.");
   if (b3 >= 0)
@@ -1997,10 +2154,16 @@ VistaElegida ElegirVista() {
   return v;
 }
 // Solo la fila de formas pide el bin montado; nunca confundir una carga/fallo con la Base.
-REXCVAR_DEFINE_BOOL(dbz3_cac_cejas_ssj3, false, "DBZ3/Mods", "CaC: preview eyebrow correction for SSJ3");
+REXCVAR_DEFINE_BOOL(dbz3_cac_cejas_ssj3, true, "DBZ3/Mods", "CaC: preview eyebrow correction for SSJ3");
+REXCVAR_DEFINE_BOOL(dbz3_cac_cejas_ssj3_goku_nativo, true, "DBZ3/Mods",
+                   "CaC: preserve the original Goku SSJ3 face in the creator");
 std::string ArgsFormasCac2() {
-  return H::ArgsPropio() + ";donante=" + Num(H::DonanteCombate()) +
-         (REXCVAR_GET(dbz3_cac_cejas_ssj3) ? ";_cejas_ssj3=1" : "");
+  const int donante = H::DonanteCombate();
+  // NCAC3: forma 4 del primer traje, sin cambios de aspecto, coincide con el FID 268 byte a byte.
+  const bool goku_nativo = REXCVAR_GET(dbz3_cac_cejas_ssj3_goku_nativo) && H::Cuerpo() == 0 && H::Traje() == 0 &&
+                           donante == 0 && H::FichaNativa();
+  return H::ArgsPropio() + ";donante=" + Num(donante) +
+         (goku_nativo || REXCVAR_GET(dbz3_cac_cejas_ssj3) ? ";_cejas_ssj3=1" : "");
 }
 void LeerCatalogoFormasCac2(const std::string& args) {
   g_caps_cac2.fill(-1);
@@ -2021,7 +2184,9 @@ void LeerCatalogoFormasCac2(const std::string& args) {
 
 VistaElegida VistaFormaCac2() {
   const std::string args = ArgsFormasCac2();
-  const std::string clave = ClaveFicha(args + ";cac2_forma=" + Num(g_forma_cac2));
+  // No reutilizar vistas SSJ3 generadas con la primera corrección de cejas.
+  const std::string clave = ClaveFicha(args + ";cac2_forma=" + Num(g_forma_cac2) +
+                                       (g_forma_cac2 == 4 ? ";ncac3_uv=2" : ""));
   const auto malla = Vistas() / (clave + ".malla");
   const auto ahora = dbz3::RelojT(ImGui::GetTime());
   static std::string reciente, puesta;
@@ -2145,6 +2310,12 @@ FilaCrear TextosFila(int f) {
   std::string& et = r.et;
   std::string& val = r.val;
   const char*& icono = r.icono;
+  if (EsFilaAleatorio(f)) {
+    r.et = T::T("Aleatorio", "Random outfit");
+    r.val = g_azar_candidato ? T::T("Preparando la vista previa", "Preparing the preview") : "A";
+    r.flechas = false;
+    return r;
+  }
   // Se comparte la fila de forma, no un segundo selector que pueda apuntar a otra cápsula.
   if (EsFilaFormaCac2(f)) {
     r.et = T::T("Ver forma", "View form");
@@ -2215,7 +2386,12 @@ FilaCrear TextosFila(int f) {
     val = lst.empty() ? std::string(T::T("(no disponible)", "(not available)"))
                       : std::string(T::T("Pieza ", "Piece ")) + Num(k + 1) + " / " + Num(int(lst.size())) + "  (XV2 " + Num(lst[size_t(k)]) + ")";
   } else if (b3 >= 0) {
-    if (const int raza = RazaB3UI()) {
+    if (const int raza = RazaB3UI(); raza && b3 >= dbz3::razas_b3::Numero(raza)) {   // CACPIEZAS
+      const int k = b3 - dbz3::razas_b3::Numero(raza);
+      const int fp = FamPropia();
+      et = T::T(dbz3::piezas_raza::ZonaDe(fp, k).es, dbz3::piezas_raza::ZonaDe(fp, k).en);
+      val = dbz3::piezas_raza::Nombre(fp, h.orig, k, std::string(T::LangCode()) != "es");
+    } else if (const int raza = RazaB3UI()) {
       et = T::T(dbz3::razas_b3::Etiqueta(raza, b3, false), dbz3::razas_b3::Etiqueta(raza, b3, true));
       val = dbz3::razas_b3::Nombre(raza, h.b3_piezas, b3);
     } else if (b3 >= 5) {   // CAC-15: Capa 1-4
@@ -2245,6 +2421,14 @@ FilaCrear TextosFila(int f) {
     et = T::T("Traje", "Costume");
     icono = "hub/heroe_icono_traje";
     val = std::string(T::T("Traje nativo ", "Native costume ")) + Num(H::Traje() + 1);
+    if (H::Cuerpo() == 11 && H::Traje() < 4 && h.b3_piezas[0] < 0) {
+      switch (H::Traje()) {
+        case 0: val = T::T("Gi y fajín", "Gi and sash"); break;
+        case 1: val = T::T("Bufanda y pantalón ancho", "Scarf and loose trousers"); break;
+        case 2: val = T::T("Turbante y capa larga", "Turban and long cape"); break;
+        case 3: val = "Daimao"; break;
+      }
+    }
   } else if (EsFilaQuitar(f)) {
     et = T::T("Quitar pieza", "Remove part");
     const int n = TirasActuales().base;
@@ -2513,6 +2697,8 @@ void PedirCombate() {
 }
 
 void AbrirCrear(bool edit) {
+  g_azar_candidato.reset();
+  g_azar_fallo = false;
   g_receta_sel = 0;
   g_nom_receta = g_receta_armada = -1;
   g_codigo_clave.clear(); g_codigo_ficha.clear(); g_codigo_texto.clear(); g_receta_aviso.clear();
@@ -2719,6 +2905,8 @@ Accion Crear(ImDrawList* dl, const S::Area& a, float t, uint16_t p) {
     if (p & kB) g_imp_abierto = false;
   } else {
     // HEROE-V05: con el aspecto nuevo la fila de botones no esta en el panel (van en la barra de ayuda, maqueta 01)
+    // Si el jugador sigue editando, un resultado de una selección anterior no debe sobreescribirlo.
+    ActualizarAleatorio(h, !EsFilaAleatorio(g_fila) || (p & ~kA));
     if (static bool probado = false; !probado) {   // PRUEBA (solo pruebas.py): DBZ3_TEST_CAPAS="FID:PARTE,FID:PARTE,.." pone las capas sin teclear
       probado = true;
       if (const char* e = std::getenv("DBZ3_TEST_CAPAS")) {
@@ -2888,7 +3076,10 @@ Accion Crear(ImDrawList* dl, const S::Area& a, float t, uint16_t p) {
       return Accion::kVolver;
     }
     bool receta_consumida = false;
-    if (g_fila == FilaReceta() && (p & kX)) {
+    if (EsFilaAleatorio(g_fila) && (p & kA)) {
+      PedirAleatorio(h);
+      receta_consumida = true;
+    } else if (g_fila == FilaReceta() && (p & kX)) {
       g_nom_receta = g_receta_sel;
       g_nom_abierto = true;
       g_nom_txt = H::RecetaLlena(g_receta_sel) ? H::RecetaNombre(g_receta_sel) : T::T("Traje", "Costume");

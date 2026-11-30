@@ -71,6 +71,7 @@ FUENTE_IDIOMA = {"ja": "YuGothB.ttc"}   # las escenas son imagenes: el japones n
 RIVAL_SUITS = {}   # [traje_rival] del campana.toml: palabra del combate -> traje del rival
 START_FORMS = {}   # [forma_jugador] del campana.toml: palabra del combate -> forma inicial
 STORY_CODES = {}   # [codigos_historia]: codigo -> contenedor, solo mientras se juega una historia de [rueda]
+RETRATOS_REPARAR = []   # [retratos_reparar]: entradas de data_cmn que se rehacen en el equipo del jugador (arte del juego: no se reparte)
 RETRATO_BUSQUEDA = {}   # [retrato_busqueda]: entrada de data_cmn con el busto de R1 en el mapa (la casilla, la del codigo de la historia)
 MAP_ANIMS = {}     # [animacion_mapa]: palabra -> ID cuyo vuelo del mapa se usa (Mecha Freezer: 38 Cooler)
 MAP_SUITS = {}     # [traje_mapa]: palabra del combate -> traje en el mapa (Freezer 2 = en su nave)
@@ -212,7 +213,10 @@ def validar(cfg, mods, mod):
         err.append("casilla %d: la rueda solo tiene 38 (0-37); no hay sitio en la partida para mas" % slot)
     elif (NATIVE_DU >> slot) & 1:
         warn.append("la casilla %d ya tiene historia del juego: esta campana la sustituye" % slot)
-    if slot in other_campaigns(mods, mod):
+    if slot in other_campaigns(mods, mod) and h.get("casilla_compartida"):
+        warn.append("la casilla %d tambien la usa '%s': esta historia lleva sus escenas aparte (casilla_compartida); "
+                    "si esa es el Heroe, el juego le deja la casilla a el y esta no sale en la rueda" % (slot, other_campaigns(mods, mod)[slot]))
+    elif slot in other_campaigns(mods, mod):
         err.append("la casilla %d ya la usa la campana '%s': elige otro protagonista (otra casilla)"
                    % (slot, other_campaigns(mods, mod)[slot]))
     return err, warn
@@ -761,6 +765,12 @@ def story(cfg, us, mod, work):
     def cont(code):
         """Contenedor de un codigo: el del juego o, para los codigos virtuales (sagas 4+ de una casilla: el bloque
         5000-6199 solo da 3-4 sagas), un contenedor propio que se registra en [codigos] (campaigns.cpp lo traduce)."""
+        if h.get("casilla_compartida") and 5000 <= int(code) < 6200:
+            # la casilla tambien es de otra campana (el Heroe 35-37): sus escenas van a entradas propias y el juego
+            # las usa solo mientras se juega ESTA historia ([codigos_historia]), sin pisar las de la otra
+            if int(code) not in STORY_CODES:
+                STORY_CODES[int(code)] = nueva_entrada()
+            return STORY_CODES[int(code)]
         if str(code) in reg:
             return int(reg[str(code)])
         if str(code) not in codes_nuevos:
@@ -961,6 +971,32 @@ def story(cfg, us, mod, work):
                  (13, 0, 0xFFFFFFFF)] + [ev for i in range(4) for ev in ((11, i, 1556), (12, i, 1557))] +
                 [(11, 4, 0x1026D), (12, 4, 0x1026E)] + voices(c, key))
 
+    def escena_nativa(ref, voz=None, retratos=None, fondo=None):
+        """`escena_mapa` / `escena_llegada` = "5337.1": escena del mapa del juego tal cual (cabecera con su guion, fondo,
+        retratos, texto, musica, premio), sin sus marcas (23) ni su escena siguiente (20). `..._voz` = la voz de cada
+        pagina en lugar de la suya (0 = sin voz): las escenas sobrantes del juego traen voces cruzadas."""
+        code, k = (int(v) for v in str(ref).split("."))
+        b = read_entry(us, "data_cmn.afs", int(reg[str(code)]), work)   # la del juego (no la copia propia)
+        n_, toff, doff = struct.unpack_from("<3I", b, 4)
+        hdr = list(struct.unpack_from("<7I", b, doff + struct.unpack_from("<I", b, toff + 8 * k)[0]))
+        evs = [e for e in lst_events(b, k) if e[0] not in (20, 23)]
+        if voz is not None:
+            evs = [e for e in evs if e[0] != 14] + [(14, j + 1, voice(v)) for j, v in enumerate(voz) if str(v).strip() not in ("", "0", "-1")]
+        # `..._retratos` = las caras (10, 1.., imagen) en su orden; `..._fondo` = la imagen de fondo (10, 0): las sobrantes traen otras
+        caras = iter(retratos or [])
+        evs = [(10, 0, int(fondo)) if e[0] == 10 and e[1] == 0 and fondo else
+               (10, e[1], int(next(caras, e[2]))) if e[0] == 10 and e[1] > 0 and e[2] < 0x10000 and retratos else e for e in evs]
+        return (hdr, evs)
+
+    def linea_mapa(c, pre, es, en):
+        """Frase del mapa (`mapa_*` o `llegada_*`): una por idioma (`_es`, `_en`, `_fr`...) o una pagina del juego
+        (`mapa_paginas = ["1430.3"]`, cada idioma con la suya); su voz con `mapa_voz` / `llegada_voz`."""
+        d = {"mapa_es": c.get(pre + "es", es), "mapa_en": c.get(pre + "en", en)}
+        d.update({"mapa_" + l: c[pre + l] for l in LANG_AFS if pre + l in c})
+        if c.get(pre + "paginas"):
+            d["mapa_paginas"] = c[pre + "paginas"]
+        return d
+
     def voices(c, key):
         """`voz` por pagina (dialogo_voz, victoria_voz), como las del juego (5800.0: 14, pagina 1.., 2.N);
         0 o -1 = pagina sin voz."""
@@ -1058,12 +1094,16 @@ def story(cfg, us, mod, work):
             # ella el personaje salia volando a ras del suelo. Es la entrada 0 de las escenas del mapa
             # de la saga: la introduccion de la primera saga ([[escena]]) acaba en (20, 0, "codigo.0")
             bank = lleg_b(i)
-            text(bank, {"mapa_es": c.get("llegada_es", ["¡Adelante!"]), "mapa_en": c.get("llegada_en", ["Let's go!"])},
-                 "mapa_", "dialogo")
-            maps.setdefault(s, []).append(([3, 3, 2, 2, 0, 0, 2899],
+            if c.get("escena_llegada"):   # una escena del mapa del juego tal cual (varios personajes, su guion y sus voces)
+                maps.setdefault(s, []).append(escena_nativa(c["escena_llegada"], c.get("escena_llegada_voz"),
+                                                           c.get("escena_llegada_retratos"), c.get("escena_llegada_fondo")))
+            else:
+              text(bank, linea_mapa(c, "llegada_", ["¡Adelante!"], ["Let's go!"]), "mapa_", "dialogo")
+              maps.setdefault(s, []).append(([3, 3, 2, 2, 0, 0, 2899],
                                            [(10, 0, int(c.get("fondo_dialogo", h.get("fondo_dialogo", 1536)))),
-                                            (10, 1, int(c["retratos"][1])), (10, 2, 0x10000 | bank), (13, 0, 0xFFFFFFFF),
-                                            (11, 0, 1556), (12, 0, 1557), (11, 1, 1556), (12, 1, 1557)] + ([(170, 0, 0)] if h.get("esferas_en_mapa") else [])))
+                                            (10, 1, int(c.get("retrato_llegada", c["retratos"][1]))), (10, 2, 0x10000 | bank), (13, 0, 0xFFFFFFFF),
+                                            (11, 0, 1556), (12, 0, 1557), (11, 1, 1556), (12, 1, 1557)] + ([(170, 0, 0)] if h.get("esferas_en_mapa") else []) +
+                                           voices(c, "llegada_")))
         if "forma_jugador" in c:                # tu personaje empieza transformado (el juego lo lee)
             START_FORMS[bword(i)] = int(c["forma_jugador"])
         # modelo y traje en el mapa mientras ese combate espera (Freezer: modelo 5 = Mecha, traje 2 =
@@ -1112,6 +1152,7 @@ def story(cfg, us, mod, work):
             tail = [(20, 0, (int(fin["codigo"]) << 16) | k)]
             b = lst_replace(b, k, hdr, [(10, 0, 0x10000 | narr(i + 1)), (10, 1, 0x10000 | narr(i + 1)),
                                         tuple(fin_music), (11, 0, pic[0]), (12, 0, pic[1]), (11, 1, pic[0]), (12, 1, pic[1])])
+            # sin locucion: con op 14 en el final el juego se cierra al llegar a el (medido 2026-11-28, Saibaman)
             write_container(mod, int(fin["contenedor"]), b, work)
             n += 1
         elif nxt.get("saga"):   # cierre de saga -> guardar -> introduccion (la 5+ reutiliza la intro 100 con su contenedor)
@@ -1150,20 +1191,23 @@ def story(cfg, us, mod, work):
             # siguiente se cuelga (sub_820AAD30)
             m = nxt.get("marca", [1, 2, 5462, 54, -5448, 1000])
             bank = mapa_b(i)
-            line = {"mapa_es": c.get("mapa_es", ["Siguiente."]), "mapa_en": c.get("mapa_en", ["Next."])}
-            text(bank, line, "mapa_", "dialogo")
             mapk = len(maps.setdefault(s, []))
-            maps[s].append(([3, 3, 2, 2, 0, 0, 2899],
-                            [(10, 0, int(c.get("fondo_dialogo", h.get("fondo_dialogo", 1536)))), (10, 1, int(c["retratos"][1])),
+            if c.get("escena_mapa"):   # una escena del mapa del juego tal cual (varios personajes, su guion y sus voces)
+                maps[s].append(escena_nativa(c["escena_mapa"], c.get("escena_mapa_voz"), c.get("escena_mapa_retratos"), c.get("escena_mapa_fondo")))
+            else:
+              line = linea_mapa(c, "mapa_", ["Siguiente."], ["Next."])
+              text(bank, line, "mapa_", "dialogo")
+              maps[s].append(([3, 3, 2, 2, 0, 0, 2899],
+                            [(10, 0, int(c.get("fondo_dialogo", h.get("fondo_dialogo", 1536)))), (10, 1, int(c.get("retrato_mapa", c["retratos"][1]))),
                              (10, 2, 0x10000 | bank), (13, 0, 0xFFFFFFFF),
-                             (11, 0, 1556), (12, 0, 1557), (11, 1, 1556), (12, 1, 1557)]))
+                             (11, 0, 1556), (12, 0, 1557), (11, 1, 1556), (12, 1, 1557)] + voices(c, "mapa_")))
             # salida a 500 de la marca (x, z, altura), como el juego: encima la tapa y la toca al aparecer
             tail = [(44, 0, int(m[2]), int(m[4]) + 500, int(h.get("altura_mapa", 400))), (54, 0, 0)] +                    ([] if nxt.get("saga") else [tuple(mark(i + 1))]) + [(20, 0, (mapc(s) << 16) | mapk)]   # sagas 4-8 en desarrollo: sin marca virtual ni intro 14001, vuelve al mapa nativo
         # la escena de victoria es como 2138.1 del juego: cabecera de 28 B con el guion de despues
         # del combate (op 15 + 1) y sus imagenes en orden fondo, jugador, rival (`fondo_dialogo`:
         # 1536 Namek, 1549 la Tierra); con otro orden el guion libera lo que no es y se cuelga
         nl = text(vict_b(i), c, "victoria_", "dialogo")
-        rival, player = c["retratos"]
+        rival, player = c.get("retratos_victoria", c["retratos"])   # otra pareja que habla tras el combate (rival, otro)
         bank = vict_b(i)
         # las frases van rival, jugador (como dialogo_*) y el guion habla primero con la imagen 1:
         # el rival en la 1 y tu personaje en la 2 para que cada frase salga con su cara
@@ -1258,6 +1302,8 @@ def portraits(cfg, us, mod, work):
     n = 0
     tpl = read_entry(us, "data_cmn.afs", 1463, work)
     for c in cfg.get("retrato", []):
+        if c.get("reparar") and not c.get("png") and int(c["entrada"]) not in RETRATOS_REPARAR:
+            RETRATOS_REPARAR.append(int(c["entrada"]))   # el zip lleva solo la receta; ver reparar_retratos
         out = bytearray(tpl)
         path = (c["png"] if os.path.isabs(c["png"]) else os.path.join(TOML_DIR[0], c["png"])) if c.get("png") else ""
         if str(c.get("png", "")).startswith("pack:"):      # "pack:Zarbon" = Potraits/Zarbon.png del usuario (arte de terceros)
@@ -1299,6 +1345,27 @@ def portraits(cfg, us, mod, work):
         write_entry(mod, "data_cmn.afs", int(c["entrada"]), bytes(out), work)
         n += 1
     return n
+
+
+def reparar_retratos(mod, us, work):
+    """Rehace en `mod` (con el data_cmn del propio jugador) los retratos de `[retratos_reparar]` de su
+    campana.toml: la receta viaja en el zip, el arte (que es del juego) nunca. Devuelve cuantos."""
+    try:
+        ents = [int(e) for e in old_toml(mod).get("retratos_reparar", {}).get("entradas", [])]
+    except (TypeError, ValueError):
+        return 0
+    if not ents:
+        return 0
+    tpl = read_entry(us, "data_cmn.afs", 1463, work)
+    for e in ents:
+        out = bytearray(tpl)
+        src = read_entry(us, "data_cmn.afs", e, work)
+        (so, sd, ss), = azt_textures(src)[:1]
+        for o, do, ds in azt_textures(tpl):
+            out[do:do + ds] = src[sd:sd + ss]
+            out[o + 0x08:o + 0x14] = src[so + 0x08:so + 0x14]
+        rb.write_entry(mod, "data_cmn.afs", e, bytes(out), work)
+    return len(ents)
 
 
 CLEANED = {}   # panel -> sus bytes ya limpios ([[panel_limpio]]), para las imagenes que falten
@@ -1493,6 +1560,9 @@ def cmd_montar(a):
                 f.write("casilla = %d\n" % (int(cfg["historia"]["codigo"]) % 100))
         if virt and cfg.get("historia", {}).get("intro_de"):   # la historia empieza en la intro de su saga (102 = Namek)
             f.write("\n[intro_casilla]\n%d = %d\n" % (int(virt[0]), int(str(cfg["historia"]["intro_de"]).split(".")[0])))
+        elif cfg.get("historia", {}).get("empieza_en"):   # casilla de la rueda que el juego empieza en otra saga (36: la 0)
+            h_ = cfg["historia"]
+            f.write("\n[intro_casilla]\n%d = %d\n" % (int(h_["codigo"]) % 100, int(h_["empieza_en"])))
         for sec in ("casilla_luchador",):   # casilla -> ID del luchador (mapa, menus y combate de DU)
             if cfg.get(sec):
                 f.write("\n[%s]\n" % sec + "".join("%d = %d\n" % (int(k), int(v)) for k, v in sorted(cfg[sec].items(), key=lambda kv: int(kv[0]))))
@@ -1517,6 +1587,8 @@ def cmd_montar(a):
             f.write("\n[traje_mapa]\n" + "".join("%d = %d\n" % kv for kv in sorted(MAP_SUITS.items())))
         if CMN.get("next", 0) > CMN.get("base", 0):   # contenedores propios: al rehacer se reusa el bloque
             f.write("\n[contenedores]\nbase = %d\nentradas = %d\n" % (CMN["base"], CMN_N))
+        if RETRATOS_REPARAR:
+            f.write("\n[retratos_reparar]\nentradas = %s\n" % sorted(RETRATOS_REPARAR))
         if TEXT_BLOCK:   # bloque de textos automatico: al rehacer la campana se reusa (reservar_textos)
             f.write("\n[textos]\nbase = %d\nentradas = %d\n" % (TEXT_BLOCK["base"], TEXT_BLOCK["entradas"]))
     os.replace(os.path.join(mod, "campana.toml.tmp"), os.path.join(mod, "campana.toml"))

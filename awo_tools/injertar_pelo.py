@@ -571,7 +571,33 @@ def _recolor_rampa(donor, src, rsrc, amb, candidatas, tinte=None):
     return bytes(d), mejor[1]["idx"]
 
 
-def injertar_nativo(amb, ex, donor, ddraw, recorte=None, rampa_nueva=False, tinte=None, ramp_forzada=None):
+def _huella_uv(uv, w, h):
+    """Interpolar antes de aplicar wrap; proteger vecinos del filtro bilineal."""
+    from itertools import product
+    from PIL import Image, ImageDraw, ImageFilter
+
+    im = Image.new('L', (w, h), 0)
+    d = ImageDraw.Draw(im)
+    for tri in np.asarray(uv, float):
+        if not np.isfinite(tri).all():
+            return np.ones((h, w), bool)
+        lo, hi = np.floor(tri.min(0)).astype(int), np.floor(tri.max(0)).astype(int)
+        if (hi - lo > 2).any():
+            return np.ones((h, w), bool)
+        # Un texel extra que cruza 0/1 alcanza también el lado opuesto.
+        for x, y in product(range(lo[0] - 1, hi[0] + 2), range(lo[1] - 1, hi[1] + 2)):
+            px = (tri - [x, y]) * [w, h] - 0.5
+            if np.any(px.max(0) < -1) or np.any(px.min(0) > [w, h]):
+                continue
+            d.polygon(list(map(tuple, px)), fill=255)
+            # ImageDraw no deja rastro si el polígono cae justo fuera.
+            q = np.clip(px, [0, 0], [w - 1, h - 1])
+            for xx, yy in q:
+                d.point((int(xx), int(yy)), fill=255)
+    return np.asarray(im.filter(ImageFilter.MaxFilter(3))) != 0
+
+
+def injertar_nativo(amb, ex, donor, ddraw, recorte=None, rampa_nueva=False, tinte=None, ramp_forzada=None, *, material_host=None):
     """1/11 Scouter NATIVO: anade al cuerpo un DRAW NUEVO con el material PROPIO del donante (textura + rampa + flags del
     material del draw `ddraw` del #AMB `donor`, p. ej. el XGOK_SCOUT1 del modelo 281). El resto del injerto comparte el
     material del anfitrion (y su rampa), y por eso el color salia como el del cuerpo.
@@ -588,10 +614,14 @@ def injertar_nativo(amb, ex, donor, ddraw, recorte=None, rampa_nueva=False, tint
     be = lambda d, o: struct.unpack(">I", d[o:o + 4])[0]  # noqa: E731
     avb = AwgVertexBuffer._parse(amb)
     dt = DrawTable(avb)
-    davb = AwgVertexBuffer._parse(donor)
-    ddt = DrawTable(davb)
-    dd = ddt.draws[ddraw]
-    dmat = ddt.materials[dd["material"]]
+    if material_host is None:
+        davb = AwgVertexBuffer._parse(donor)
+        ddt = DrawTable(davb)
+        dd = ddt.draws[ddraw]
+        dmat = ddt.materials[dd["material"]]
+    else:
+        # La tapa de cráneo usa exactamente el material de piel del anfitrión.
+        dmat = {"tex": 0xFFFFFFFF, "shader": 0xFFFFFFFF}
     labels = avb.bone_labels()
     ss = SkinSlots(avb)
     world, parents = avb.bind_worlds()
@@ -630,23 +660,32 @@ def injertar_nativo(amb, ex, donor, ddraw, recorte=None, rampa_nueva=False, tint
     # --- textura del donante (bloques DXT3 copiados tal cual) -> hueco libre 16x16 bloques (+1 de margen) de una textura
     # grande del cuerpo que ningun triangulo de ningun AWG cubre; rampa identica (o la mas parecida) ya presente en el cuerpo
     _, th = tb.parse_azt(amb)
-    _, td = tb.parse_azt(donor)
+    _, td = tb.parse_azt(donor) if material_host is None else (None, [])
     Td = {t["idx"]: t for t in td}
-    src, rsrc = Td[dmat["tex"]], Td[dmat["shader"]]
+    nulo = 0xFFFFFFFF  # ausencia de textura/rampa; no es un ID del atlas
+    src, rsrc = Td.get(dmat["tex"]), Td.get(dmat["shader"])
+    if (src is None and dmat["tex"] != nulo) or (rsrc is None and dmat["shader"] != nulo):
+        return amb, {"scouter": "material del donante apunta fuera del atlas"}
     bits = lambda d, t: bytes(d[t["bitmap_abs"]:t["bitmap_abs"] + t["w"] * t["h"]])  # noqa: E731
-    if src["size"] - 128 != src["w"] * src["h"] or src["w"] % 4 or src["h"] % 4:
+    if src is not None and (src["size"] - 128 != src["w"] * src["h"] or src["w"] % 4 or src["h"] % 4):
         return amb, {"scouter": "textura del donante no DXT3 sin mips"}
     if float(np.min(ex["UV"])) < -0.001 or float(np.max(ex["UV"])) > 1.001:
         return amb, {"scouter": "UV del scouter fuera de 0..1"}
-    sbw, sbh = src["w"] // 4, src["h"] // 4
+    sbw, sbh = (src["w"] // 4, src["h"] // 4) if src is not None else (0, 0)
     usadas_shader = set()
     for m_ in dt.materials:
         if m_["shader"] != 0xFFFFFFFF:
             usadas_shader.add(m_["shader"])
-    rb_ = bits(donor, rsrc)
-    same = [t for t in th if (t["w"], t["h"], t["size"]) == (rsrc["w"], rsrc["h"], rsrc["size"]) and t["idx"] in usadas_shader]
+    if src is not None:
+        # Los AWG de expresiones/manos usan el mismo AZT; una rampa suya no
+        # es un hueco aunque no haya UV del cuerpo que apunten a ella.
+        usadas_shader |= {t['idx'] for t in th if t['w'] <= 32 or t['h'] <= 32}
+    rb_ = bits(donor, rsrc) if rsrc is not None else None
+    same = [t for t in th if (t["w"], t["h"], t["size"]) == (rsrc["w"], rsrc["h"], rsrc["size"]) and t["idx"] in usadas_shader] if rsrc is not None else []
     ident = [t for t in same if bits(amb, t) == rb_]
-    if ramp_forzada is not None:   # CAC-15: piel de la capa con la rampa de piel del cuerpo (mano/brazo del mismo tono)
+    if rsrc is None:
+        ramp, ident = nulo, [{"idx": nulo}]
+    elif ramp_forzada is not None:   # CAC-15: piel de la capa con la rampa de piel del cuerpo (mano/brazo del mismo tono)
         ramp, ident = int(ramp_forzada), [{"idx": int(ramp_forzada)}]
     elif ident:
         ramp = ident[0]["idx"]
@@ -655,10 +694,12 @@ def injertar_nativo(amb, ex, donor, ddraw, recorte=None, rampa_nueva=False, tint
         ramp = min(same, key=lambda t: int(np.abs(np.frombuffer(bits(amb, t), np.uint8).astype(int) - ra).sum()))["idx"]
     else:
         return amb, {"scouter": "el cuerpo no tiene rampa de %dx%d" % (rsrc["w"], rsrc["h"])}
-    if rampa_nueva and ramp_forzada is None and (not ident or tinte is not None):   # CAC-15 (via Libre): la pieza lleva su color bajo la rampa PARECIDA del cuerpo
+    if src is not None and rsrc is not None and rampa_nueva and ramp_forzada is None and (not ident or tinte is not None):   # CAC-15 (via Libre)
         donor, ramp = _recolor_rampa(donor, src, rsrc, amb, same if not ident else ident, tinte)
         sbw, sbh = src["w"] // 4, src["h"] // 4
     src0 = src
+    if src is None:
+        recorte = None
     if recorte is not None:   # solo el trozo de la textura que usa la pieza: UV de la textura entera -> del trozo
         rx, ry, rw, rh = recorte
         full = bits(donor, src)
@@ -672,13 +713,14 @@ def injertar_nativo(amb, ex, donor, ddraw, recorte=None, rampa_nueva=False, tint
         sbw, sbh = rw, rh
     cub = {t["idx"]: np.zeros((t["h"] // 4, t["w"] // 4), bool) for t in th if t["size"] - 128 == t["w"] * t["h"]}
     n_awg = be(amb, 0x40 + 0x18)
-    from PIL import Image, ImageDraw  # noqa: PLC0415
+    from PIL import Image  # noqa: PLC0415
     import model_render as mr  # noqa: PLC0415
-    for k in range(n_awg):
+    for k in range(n_awg if src is not None else 0):
         try:
             mk = mr.Model(amb, awg=k)
-        except Exception:  # noqa: BLE001
-            continue
+        except (RuntimeError, ValueError, IndexError, struct.error) as exc:
+            return amb, {"scouter": "no se conoce el uso del atlas del AWG %d: %s" % (k, exc)}
+        usadas_shader.update(m["shader"] for m in mk.mats if m["shader"] != nulo)
         por_tex = {}
         for i, tri in enumerate(mk.tris):
             por_tex.setdefault(mk.mats[mk.tri_mat[i]]["tex"], []).append(tri)
@@ -686,11 +728,8 @@ def injertar_nativo(amb, ex, donor, ddraw, recorte=None, rampa_nueva=False, tint
             if ti not in cub:
                 continue
             bh_, bw_ = cub[ti].shape
-            im = Image.new("L", (bw_ * 4, bh_ * 4), 0)
-            d_ = ImageDraw.Draw(im)
-            for tri in tris_:
-                d_.polygon([(float((u % 1) * bw_ * 4), float((v % 1) * bh_ * 4)) for u, v in mk.uv[tri]], fill=1)
-            cub[ti] |= (np.asarray(im) > 0).reshape(bh_, 4, bw_, 4).any(axis=(1, 3))
+            im = _huella_uv(mk.uv[tris_], bw_ * 4, bh_ * 4)
+            cub[ti] |= im.reshape(bh_, 4, bw_, 4).any(axis=(1, 3))
     def buscar(need_w, need_h):
         for t in sorted((t for t in th if t["idx"] in cub and t["idx"] not in usadas_shader and t["w"] // 4 >= need_w
                          and t["h"] // 4 >= need_h), key=lambda t: -(cub[t["idx"]].size - int(cub[t["idx"]].sum()))):
@@ -702,9 +741,19 @@ def injertar_nativo(amb, ex, donor, ddraw, recorte=None, rampa_nueva=False, tint
                     if ii[y0 + need_h, x0 + need_w] - ii[y0, x0 + need_w] - ii[y0 + need_h, x0] + ii[y0, x0] == 0:
                         return t, x0 + 1, y0 + 1
         return None
-    sb = trozo if recorte is not None else bits(donor, src)
-    sitio = buscar(sbw + 2, sbh + 2)
-    if sitio is None and recorte is None and sbw % 2 == 0 and sbh % 2 == 0:   # sin hueco entero: la textura a la mitad (cada pixel = media 2x2)
+    sb = trozo if recorte is not None else bits(donor, src) if src is not None else b""
+    if src is not None and rsrc is None and tinte is not None:
+        import io
+        at = src0["bitmap_abs"]
+        hdr = bytearray(donor[at - 128:at])
+        struct.pack_into("<III", hdr, 12, src["h"], src["w"], src["h"] * src["w"])
+        im4 = np.asarray(Image.open(io.BytesIO(bytes(hdr) + sb)).convert("RGBA")).copy()
+        luz = im4[..., :3].max(-1) / 255.0
+        ref = max(0.05, float(np.percentile(luz[luz > 0.02], 85)) if (luz > 0.02).any() else 1.0)
+        im4[..., :3] = np.rint(255 * np.clip((0.72 + 0.40 * np.clip(luz / ref, 0, 1))[..., None] * tinte, 0, 1))
+        sb = tb.encode_dxt3(im4)
+    sitio = buscar(sbw + 2, sbh + 2) if src is not None else None
+    if src is not None and sitio is None and recorte is None and sbw % 2 == 0 and sbh % 2 == 0:   # sin hueco entero: la textura a la mitad
         import io  # noqa: PLC0415
         a_ = src["bitmap_abs"]   # con la cabecera DDS del propio #AZT (la de texture_b3.decode_dxt3_bitmap falla con Pillow 11+)
         im4 = np.asarray(Image.open(io.BytesIO(donor[a_ - 128:a_ + src["w"] * src["h"]])).convert("RGBA"), np.float32)
@@ -732,15 +781,17 @@ def injertar_nativo(amb, ex, donor, ddraw, recorte=None, rampa_nueva=False, tint
             mitad += 1
     else:
         mitad = False
-    if sitio is None:
+    if src is not None and sitio is None:
         return amb, {"scouter": "sin hueco libre de %dx%d bloques en ninguna textura del cuerpo" % (sbw + 2, sbh + 2)}
-    tdst, bx0, by0 = sitio
-    dest = tdst["idx"]
-    wd, hd_ = tdst["w"], tdst["h"]
-    UVn = np.asarray(ex["UV"], float).copy()
-    UVn[:, 0] = (bx0 * 4 + UVn[:, 0] * src["w"]) / wd
-    UVn[:, 1] = (by0 * 4 + UVn[:, 1] * src["h"]) / hd_
-    ex = dict(ex, UV=UVn)
+    dest, bx0, by0 = nulo, 0, 0
+    if sitio is not None:
+        tdst, bx0, by0 = sitio
+        dest = tdst["idx"]
+        wd, hd_ = tdst["w"], tdst["h"]
+        UVn = np.asarray(ex["UV"], float).copy()
+        UVn[:, 0] = (bx0 * 4 + UVn[:, 0] * src["w"]) / wd
+        UVn[:, 1] = (by0 * 4 + UVn[:, 1] * src["h"]) / hd_
+        ex = dict(ex, UV=UVn)
     # --- geometria soldada (pos + normal + uv) en el espacio local de la cabeza
     P, N, UV = np.asarray(ex["P"], float), np.asarray(ex["N"], float), np.asarray(ex["UV"], float)
     HV = np.asarray(effs if huesos_v is not None else [-1] * len(P), int)
@@ -780,13 +831,14 @@ def injertar_nativo(amb, ex, donor, ddraw, recorte=None, rampa_nueva=False, tint
     for k, v in enumerate(v for t in tris for v in t):
         struct.pack_into(">H", b, obj.ib_abs + (cur + k) * 2, (avb.n + int(v)) & 0xFFFF)
     # bloques de la textura del donante + anillo de margen (copia del borde) en el hueco elegido
-    t_dst = next(t for t in tb.parse_azt(bytes(b))[1] if t["idx"] == dest)   # el #AZT se desplazo con grow
-    bwd = wd // 4
-    blq = lambda by, bx: sb[(by * sbw + bx) * 16:(by * sbw + bx) * 16 + 16]  # noqa: E731
-    for r_ in range(-1, sbh + 1):
-        for c_ in range(-1, sbw + 1):
-            o = t_dst["bitmap_abs"] + ((by0 + r_) * bwd + bx0 + c_) * 16
-            b[o:o + 16] = blq(min(max(r_, 0), sbh - 1), min(max(c_, 0), sbw - 1))
+    if sitio is not None:
+        t_dst = next(t for t in tb.parse_azt(bytes(b))[1] if t["idx"] == dest)   # el #AZT se desplazo con grow
+        bwd = wd // 4
+        blq = lambda by, bx: sb[(by * sbw + bx) * 16:(by * sbw + bx) * 16 + 16]  # noqa: E731
+        for r_ in range(-1, sbh + 1):
+            for c_ in range(-1, sbw + 1):
+                o = t_dst["bitmap_abs"] + ((by0 + r_) * bwd + bx0 + c_) * 16
+                b[o:o + 16] = blq(min(max(r_, 0), sbh - 1), min(max(c_, 0), sbw - 1))
     # array de draws del hueso 0 (+1) y tabla de materiales (+1) reubicados tras las ventanas
     tab = avb.vb0                                  # donde empezaban las ventanas: ahora es el hueco de la cabecera
     axes = a0 + be(b, a0 + 0x14)
@@ -804,20 +856,25 @@ def injertar_nativo(amb, ex, donor, ddraw, recorte=None, rampa_nueva=False, tint
         c, rad = (nP.min(0) + nP.max(0)) / 2, 0.0
     struct.pack_into(">3f", nuevo, o + 0x10, *c)
     struct.pack_into(">f", nuevo, o + 0x20, rad)
-    struct.pack_into(">I", nuevo, o + 0x24, n_mat << 16)
+    struct.pack_into(">I", nuevo, o + 0x24, (n_mat if material_host is None else material_host) << 16)
     struct.pack_into(">I", nuevo, o + 0x30, 4)                          # prim 4 = lista de triangulos
     struct.pack_into(">4I", nuevo, o + 0x38, avb.n, nv, cur, len(tris))
     b[tab:tab + len(nuevo)] = nuevo
     set32(b, a0 + arm + 4, tab - a0)
+    if material_host is not None:
+        return bytes(b), {"scouter": "cráneo, material de piel %d, %d ventanas, %d triángulos" % (material_host, nv, len(tris)),
+                          "ventanas_total": new_n, "rampa_identica": True}
     tab2 = (tab + len(nuevo) + 15) & ~15
     mt = a0 + be(b, a0 + 0x20)
     mats = bytearray(b[mt:mt + 0x50 * n_mat]) + bytearray(donor[davb.awg0 + be(donor, davb.awg0 + 0x20) + dd["material"] * 0x50:][:0x50])
     struct.pack_into(">II", mats, 0x50 * n_mat + 0x30, dest, ramp)
+    if dest == nulo and tinte is not None:
+        struct.pack_into(">3f", mats, 0x50 * n_mat, *tinte)
     b[tab2:tab2 + len(mats)] = mats
     assert tab2 + len(mats) <= obj.vb0, "las tablas no caben en la cabecera ampliada"
     set32(b, a0 + 0x20, tab2 - a0)
     set32(b, a0 + 0x24, n_mat + 1)
-    set32(b, a0 + 0x18, max(be(b, a0 + 0x18), dest + 1, ramp + 1))
+    set32(b, a0 + 0x18, max([be(b, a0 + 0x18)] + [i + 1 for i in (dest, ramp) if i != nulo]))
     return bytes(b), {"scouter": "draw %d material %d (tex %d bloque %d,%d%s, rampa %d%s), %d ventanas, %d triangulos" % (
         nd, n_mat, dest, bx0, by0, " a la mitad" if mitad else "", ramp, "" if ident else " PARECIDA", nv, len(tris)),
         "ventanas_total": new_n, "rampa_identica": bool(ident)}

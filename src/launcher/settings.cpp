@@ -364,6 +364,8 @@ DBZ3_KEYBIND(start, "Return");
 DBZ3_KEYBIND(guide, "");
 #undef DBZ3_KEYBIND
 
+REXCVAR_DEFINE_BOOL(dbz3_pack_update, false, "DBZ3/Dev",
+                    "Pack HD: guardar en <pack>/update las texturas que el pack no trae (para el autor del pack; escribe hasta 1 GB) | HD pack: save textures the pack lacks to <pack>/update (for pack authors)");
 REXCVAR_DEFINE_BOOL(dbz3_dev_mode, false, "DBZ3/Dev", "Enable the F10 dev-mode overlay")
     .lifecycle(rex::cvar::Lifecycle::kHotReload);
 
@@ -2392,7 +2394,15 @@ void SetHdTextureMaxTexels(int32_t texels) {
   REXCVAR_SET(dbz3_hd_texture_max_texels, texels);
 }
 
-std::string PresentEffect() { return REXCVAR_GET(dbz3_present_effect); }
+// #82: the Linux build has no FidelityFX (REXGLUE_ENABLE_FIDELITYFX=OFF) and its SDK only accepts
+// present_effect=bilinear; the saved "fsr" (the default) was forwarded and rejected with a warning.
+std::string PresentEffect() {
+#if REX_PLATFORM_WIN32
+  return REXCVAR_GET(dbz3_present_effect);
+#else
+  return "bilinear";
+#endif
+}
 void SetPresentEffect(const std::string& effect) { REXCVAR_SET(dbz3_present_effect, effect); }
 
 std::string FsrQualityMode() { return REXCVAR_GET(dbz3_fsr_quality); }
@@ -3049,7 +3059,7 @@ bool IsTexturePackMod(const std::string& mod_dir) {
   return std::filesystem::is_directory(dir, ec) && IsTexturePackDir(dir);
 }
 
-void RefreshTexturePacks() {
+std::string DetectTexturePacks() {
   const std::filesystem::path mods_root = LauncherModsRoot();
   std::vector<std::string> dirs;
   std::error_code ec;
@@ -3087,14 +3097,19 @@ void RefreshTexturePacks() {
     }
     list += dirs[i];
   }
+  return list;
+}
+
+void ApplyTexturePacks(const std::string& list) {
   // Set through the registry by name: the plugin's own storage is the ignored
   // duplicate, so a plain REXCVAR_SET here would not reach the plugin.
   // Solo si cambia: cada escritura hace que el plugin rehaga el indice del pack (con un pack HD, un
   // tiron de ~1,2 s en el launcher cada vez que se releia la lista de mods).
   if (rex::cvar::GetFlagByName("dbz3_texture_packs") != list) rex::cvar::SetFlagByName("dbz3_texture_packs", list);
-  REXLOG_INFO("dbz3: texture packs detected in '{}': {} -> '{}'", PathUtf8(mods_root), dirs.size(),
-              list);
+  REXLOG_INFO("dbz3: texture packs detected: '{}'", list);
 }
+
+void RefreshTexturePacks() { ApplyTexturePacks(DetectTexturePacks()); }
 
 // Focus behaviour. MuteUnfocused is registered by the SDK's audio driver
 // (dbz3_mute_unfocused) and forwarded through the SDK registry; the dim option
@@ -3123,7 +3138,7 @@ void ApplyUserSettingsToSdk() {
   // `<hash>_<W>x<H>_<FOURCC>.dds` files). This runs before the GPU plugin loads,
   // so it must be set here and not only saved to the TOML.
   RefreshTexturePacks();
-  REXCVAR_SET(present_effect, REXCVAR_GET(dbz3_present_effect));
+  REXCVAR_SET(present_effect, PresentEffect());
   REXCVAR_SET(user_language, static_cast<uint32_t>(GuestLanguage()));
   if (JapaneseUiOnly()) {
     REXLOG_INFO("dbz3 idioma: datos EU, interfaz ja, juego en (data_eng.afs)");
@@ -3279,7 +3294,7 @@ void ApplyRuntimeSettingsToSdk(bool for_game) {
   // The upscaler and its render resolution apply live (v1.4.0). dbz3_fsr_quality
   // is the pre-1.4 value: it never lowered the render resolution, so it is not
   // forwarded (its old default "quality" would now halve the picture at 2x).
-  SetSdkString("present_effect", REXCVAR_GET(dbz3_present_effect));
+  SetSdkString("present_effect", PresentEffect());
   {
     const std::string render = REXCVAR_GET(dbz3_fsr_render);
     SetSdkString("present_fsr_quality_mode", render == "native" ? "nativeaa" : render);

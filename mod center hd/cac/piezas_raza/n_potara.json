@@ -1,0 +1,18 @@
+{
+ "clave": "n_potara",
+ "raza": "namek",
+ "zona": "brazos",
+ "indice": 2,
+ "nombre_es": "Pendientes Potara",
+ "nombre_en": "Potara earrings",
+ "nativa": {
+  "fid": 339,
+  "huesos": [
+   "LPOTARA",
+   "RPOTARA"
+  ],
+  "ancla": "HEAD"
+ },
+ "quita": {},
+ "licencia": "Receta: la malla y la textura salen del juego del jugador"
+}

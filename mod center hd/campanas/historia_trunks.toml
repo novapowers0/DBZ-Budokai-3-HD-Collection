@@ -1,0 +1,209 @@
+# La historia recortada de Trunks del futuro en Dragon Universe. El juego trae su casilla (8) y, sin usar, sus
+# dialogos de combate en todos los idiomas (data_usi 529-546; voces adx_usa 2196-2234, en su orden) y los de su viaje
+# por el mapa (1480-1499; voces 3357-3397). Dos sagas: en el pasado se enfrenta a Cell y a su padre; de vuelta en su
+# epoca acaba con los androides y con Cell y aparece Broly, el Super Saiyan Legendario: Trunks vuelve al pasado para
+# avisar a Gohan (la frase de Gohan en la historia de Broly del juego, data_usi 107, cierra la historia).
+# Montar: python campana.py montar campanas/historia_trunks.toml
+[campana]
+nombre = "Historia de Trunks del futuro (Dragon Universe)"
+mod = "historia_trunks"
+descripcion = "Recupera la historia recortada de Trunks del futuro: elige a Trunks en Dragon Universe."
+
+[rueda]
+personajes = [8]
+
+[historia]
+codigo = 5208                 # saga de los androides (Tierra), casilla 8
+intro_de = "104.0"            # objetos del mapa de la Tierra de la introduccion de Goku de esa saga
+altura_mapa = 400
+fondo = 1411
+fondo_dialogo = 1549
+final = { contenedor = 1728, codigo = 1, entrada = 39, fondo = "heroe" }
+combates = { codigo = 5608, contenedor = 2112, plantilla = 717 }
+dialogos = { codigo = 6008, contenedor = 1639 }
+
+[[panel_limpio]]
+cmn = 1411
+filas = 17
+
+# --- Saga 1: el pasado (saga de Cell) ---
+# 1. Contra Cell imperfecto (529/530)
+[[capitulo]]
+salida = [5700, 100, 1700]
+imagen = 1406                 # imagen del juego: Trunks y su maquina del tiempo
+paginas = ["1480.0", "1480.3"]
+voz = [3357, 3360]
+llegada_paginas = ["1482.1"]  # "I'm going to change history if I help... But there's no other way."
+retrato_llegada = 1441
+combate = 731
+rival = 33
+forma_rival = 0
+forma_jugador = 1             # Super Saiyan
+escenario = 4                 # montanas
+retratos = [1475, 1443]
+retratos_dialogo = [1443, 1475]
+dialogo_paginas = ["529.0", "529.1"]
+dialogo_voz = [2196, 2197]
+victoria_paginas = ["530.0", "530.1"]
+victoria_voz = [2199, 2201]
+mapa_paginas = ["1488.0"]     # encuentra la maquina del tiempo de Cell
+retrato_mapa = 1441
+marca = [1, 25, 3213, 48, -6083, 1500]
+
+# 2. Contra Cell semiperfecto (531/532)
+[[capitulo]]
+combate = 802
+rival = 33
+forma_rival = 1
+forma_jugador = 1
+escenario = 2                 # islas
+retratos = [1476, 1443]
+dialogo_paginas = ["531.0", "531.1"]
+dialogo_voz = [2202, 2203]
+retratos_victoria = [1443, 1476]
+victoria_paginas = ["532.0", "532.1"]
+victoria_voz = [2204, 2205]
+mapa_paginas = ["1483.0"]     # "It's like Dad actually wants Cell to achieve his perfect form!"
+mapa_voz = [3365]
+retrato_mapa = 1443
+marca = [1, 4, 1821, 20, 2954, 1500]
+
+# 3. Contra Vegeta, su padre (533/534)
+[[capitulo]]
+combate = 777
+rival = 7
+forma_rival = 1               # Super Vegeta
+forma_jugador = 1
+escenario = 2
+retratos = [1438, 1443]
+retratos_dialogo = [1443, 1438]
+dialogo_paginas = ["533.0", "533.2"]
+dialogo_voz = [2206, 2208]
+retratos_victoria = [1443, 1438]
+victoria_paginas = ["534.0", "534.1", "534.2"]
+victoria_voz = [2209, 2210, 2211]
+mapa_paginas = ["1484.0"]     # "Cell's knocked Dad unconscious. Then it's time."
+mapa_voz = [3367]
+retrato_mapa = 1443
+marca = [1, 4, 2071, 40, -8565, 1500]
+
+# 4. Contra Cell perfecto (537/538)
+[[capitulo]]
+combate = 803
+rival = 33
+forma_rival = 2
+forma_jugador = 1
+escenario = 2
+retratos = [1477, 1443]
+retratos_dialogo = [1443, 1477]
+dialogo_paginas = ["537.0", "537.1"]
+dialogo_voz = [2215, 2216]
+victoria_paginas = ["538.0", "538.1"]
+victoria_voz = [2217, 2218]
+mapa_paginas = ["1483.1"]     # "No! I won't let another future be destroyed!"
+mapa_voz = [3366]
+retrato_mapa = 1443
+marca = [1, 2, 8026, 20, -927, 1500]
+
+# 5. Contra Cell perfecto, otra vez (535/536): Cell anuncia su torneo
+[[capitulo]]
+combate = 788
+rival = 33
+forma_rival = 2
+forma_jugador = 1
+escenario = 2
+retratos = [1477, 1443]
+dialogo_paginas = ["535.0", "535.1"]
+dialogo_voz = [2212, 2213]
+retratos_victoria = [1443, 1477]
+victoria_paginas = ["536.0", "536.1"]
+victoria_voz = [2214, 0]
+marca = [1, 4, 4719, 40, -2192, 1500]
+
+# --- Saga 2: el futuro ---
+# 6. Contra la androide 18 (539/540)
+[[capitulo]]
+saga = true
+planeta = 0
+salida = [5700, 100, 1700]
+objetos_mapa_de = "106.0"         # objetos del mapa de la Tierra del bloque de la saga 2 (5308)
+cierre_paginas = ["536.2"]    # Cell: "I shall hold a tournament. Get stronger!"
+imagen = 1403                 # imagen del juego: Trunks del futuro y su espada
+paginas = ["1497.0", "1497.1", "1497.2", "1497.3"]
+voz = [3394, 3395, 3396, 3397]
+llegada_paginas = ["1499.1"]  # "Once this era is truly at peace, I will return here."
+retrato_llegada = 1441
+combate = 804
+rival = 30
+forma_jugador = 1
+escenario = 12                # la ciudad destruida
+retratos = [1471, 1443]
+dialogo_paginas = ["539.0", "539.1"]
+dialogo_voz = [2219, 2220]
+retratos_victoria = [1469, 1443]
+victoria_paginas = ["540.0", "540.1"]   # el juego nunca usa charlas de 1 pagina
+victoria_voz = [2221, 2222]
+mapa_paginas = ["1480.1"]     # "I can't feel Gohan's energy... Gohan!"
+mapa_voz = [3358]
+retrato_mapa = 1443
+marca = [1, 4, 4719, 40, -2192, 1500]   # zonas del mapa de la Tierra del bloque 53 (las del juego en 106/53xx)
+
+# 7. Contra el androide 17 (541/542)
+[[capitulo]]
+combate = 780
+rival = 29
+forma_jugador = 1
+escenario = 12
+retratos = [1469, 1443]
+dialogo_paginas = ["541.0", "541.1"]
+dialogo_voz = [2223, 2224]
+victoria_paginas = ["542.0", "542.1"]
+victoria_voz = [2225, 2226]
+mapa_paginas = ["1499.0"]     # "Not yet... I can't come back here yet." (sin voz en el juego)
+retrato_mapa = 1443
+marca = [1, 29, -1975, 20, 293, 1500]
+
+# 8. Contra Cell imperfecto, en el futuro (543/544)
+[[capitulo]]
+combate = 789
+rival = 33
+forma_rival = 0
+forma_jugador = 1
+escenario = 12
+retratos = [1475, 1443]
+retratos_dialogo = [1443, 1475]
+dialogo_paginas = ["543.0", "543.1"]
+dialogo_voz = [2227, 2228]
+victoria_paginas = ["544.0", "544.1"]
+victoria_voz = [2230, 0]
+mapa_paginas = ["1489.0"]     # "...not with this strange energy in the air." (sin voz en el juego)
+retrato_mapa = 1443
+marca = [1, 26, 8076, 102, 585, 1000]
+
+# 9. Contra Broly (545/546)
+[[capitulo]]
+combate = 732
+rival = 40
+forma_rival = 1               # Super Saiyan Legendario
+forma_jugador = 1
+escenario = 4
+retratos = [1489, 1443]
+retratos_dialogo = [1443, 1489]
+dialogo_paginas = ["545.0", "545.1"]
+dialogo_voz = [2231, 2232]
+victoria_paginas = ["546.0", "546.1"]
+victoria_voz = [0, 2233]
+marca = [1, 29, 4719, 20, -2192, 1500]
+
+# Final: Trunks vuelve al pasado para avisar a Gohan; la frase de Gohan de la historia de Broly del juego lo cierra
+[[capitulo]]
+paginas = ["546.2", 0, "107.0"]
+# sin voz: el final del juego no admite locucion (con ella se cerraba al llegar al final)
+es = ["Trunks parte de nuevo hacia el pasado para advertir a Gohan..."]
+en = ["Trunks sets out for the past once more to warn Gohan..."]
+
+fr = ["Trunks repart une fois de plus vers le passé pour prévenir Gohan..."]
+de = ["Trunks bricht erneut in die Vergangenheit auf, um Gohan zu warnen..."]
+it = ["Trunks riparte ancora una volta verso il passato per avvertire Gohan..."]
+pt = ["Trunks parte mais uma vez para o passado para avisar Gohan..."]
+ja = ["トランクスは悟飯に知らせるため、ふたたび過去へと旅立った…"]

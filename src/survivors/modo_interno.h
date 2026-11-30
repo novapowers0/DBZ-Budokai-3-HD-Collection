@@ -78,6 +78,7 @@ bool OwnBattle();
 
 namespace dbz3::pasarela::nave {   // pasarela_nave.cpp
 int EstadoFiguraB3(int b3, int forma, int fid);
+float EscalaUnidadesFiguraB3(int b3, int forma, int fid, float alto);
 int FidTrajeB3(int b3, int traje, int forma);
 bool DibujarFiguraB3En(dbz3::ps2::Escena* esc, const dbz3::ps2::Camara& cam, int b3, int forma, dbz3::ps2::V3 suelo, float alto, float giro, int clip, float t, int fid, float dura = 0.0f,
                        float ciclo = -1.0f, int clip_prev = -1, float t_prev = 0.0f, float mezcla = 0.0f);

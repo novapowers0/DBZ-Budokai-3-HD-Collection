@@ -1,0 +1,20 @@
+# TRG1-F2-PANO: SIN EJECUTAR. Escena 3D de B1 (cap 1, escena 1910) con dbz3_historia_b1_panoramico=false.
+# Ejecutar con la ventana/monitor en 16:9 (y repetir en 21:9 si se puede). Criterio: el log trae "reproduciendo escena 1910"
+# y varias "camara N"; con true la imagen llena la ventana sin estirar (la FOV vertical igual que con false; Goku/Raditz no se
+# ven mas anchos) y los subtitulos/fundidos quedan centrados; las tomas con huecos en el borde registran "con huecos en los
+# bordes panoramicos" y salen con pilares (esperado: toma 0, circulo negro). Con false: 4:3 centrado como antes.
+# Comparar capturas 01_corte0.. entre true y false (mismos cortes). Copia fija, sin --forzar.
+descripcion = "B1 F2-PANO: escena 1910 con dbz3_historia_b1_panoramico=false; capturas de varios cortes"
+env = [
+  "DBZ3_TEST_MISIONES=0,auto,reset,cap=1",
+  "DBZ3_TEST_CFG=dbz3_historia_b1=true;dbz3_historia_b1_cine=true;dbz3_historia_b1_panoramico=false",
+]
+pasos = [
+  "log \"reproduciendo escena 1910\" 180",
+  "log \"dbz3 B1 1910: camara 4\" 120",
+  "captura 01_corte4",
+  "log \"dbz3 B1 1910: camara 9\" 120",
+  "captura 02_corte9",
+  "log \"dbz3 B1 1910: camara 12\" 120",
+  "captura 03_corte12",
+]

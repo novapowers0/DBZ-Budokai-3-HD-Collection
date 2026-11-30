@@ -529,6 +529,14 @@ std::atomic<float> g_pitch{15.0f};
 std::atomic<bool> g_cuadrado{false}; // EU299520: carga, no golpe/guardia de B3
 std::atomic<bool> g_radar{false};   // EU 0x299520: triangulo mantenido, flag +0x208
 std::atomic<uint32_t> g_pad7d1{0};  // IW-F08: mando PS2 del cuadro (b12 | b14 << 16) para 0x7D1 original (Fotograma)
+std::atomic<bool> g_agarre7d1{false};  // la locomocion del anfitrion no debe pisar el clip de agarre
+// Solo pruebas: palanca (X/Y s8) publicada a partir del ancla real de Bubbles.
+std::atomic<uint16_t> g_piloto7d1_palanca{0};
+std::atomic<bool> g_captura7d1{false};
+bool PilotoAgarre7D1() {
+  static const bool habilitado = std::getenv("DBZ3_TEST_IWMINI") && std::getenv("DBZ3_TEST_IW_7D1_PILOTO");
+  return habilitado;
+}
 std::atomic<uint16_t> g_pad_campo{0};   // PAQ_0: unico atomo de mando de campo (7D0/1/2/9/DD/DF); lo alimenta RecogerMando
 // PAQ_0: una sola decision de campo traducido (7D0/7D1/7D2/7D9/7DD/7DF = indice 16).
 bool CampoIWTraducido(const dbz3::iwmini::Datos& d) {
@@ -1315,8 +1323,8 @@ bool Cargar(Datos& d, std::string& error) {
     }
     d.m_platano = CargarModelo(pack, 9, 8, 0);
   }   // Piccolo (14) es el luchador de B3 (el rival del combate), no un modelo pintado
-  // P1: #WCF 907/0, solo con la CPU original del 0x7DD encendida (cvars dbz3_iw_7dd_original, de serie apagada (decision del usuario 7/11 21h), y
-  // dbz3_iw_logica_original); apagada no se lee nada y Piccolo sigue con el port
+  // P1: #WCF 907/0, solo con la CPU original del 0x7DD encendida (dbz3_iw_7dd_original y dbz3_iw_logica_original).
+  // Apagada, no se lee nada y Piccolo sigue con el port.
   if (d.npc == 2 && d.campo && dbz3::iwmips::persecucion::g_tick && dbz3::iwmips::persecucion::g_activa &&
       dbz3::iwmips::persecucion::g_activa())
   {
@@ -1325,6 +1333,10 @@ bool Cargar(Datos& d, std::string& error) {
     auto& r = d.piccolo_raiz;
     r.bsk[0] = P::HijoAmb(c925, 0); r.bsk[1] = P::HijoAmb(c915, 3);
     r.amm[0] = P::HijoAmb(c915, 0); r.amm[1] = P::HijoAmb(c915, 1); r.amm[3] = P::HijoAmb(c925, 1); r.amm[4] = P::HijoAmb(c925, 2);
+    try { r.lut = iwbubbles::poses::LeerLut(elf_campo); }
+    catch (const std::runtime_error& e) {
+      REXLOG_WARN("dbz3 iwmini: 0x7DD cintura no disponible ({}); se conserva la matriz anterior", e.what());
+    }
     REXLOG_INFO("dbz3 iwmini: 0x7DD raiz de Piccolo: bsk {}/{} amm {}/{}/{}/{} B", r.bsk[0].size(), r.bsk[1].size(), r.amm[0].size(),
                 r.amm[1].size(), r.amm[3].size(), r.amm[4].size());
   }
@@ -1798,6 +1810,14 @@ class Panel : public rex::ui::ImGuiDialog {
       fin_ = true;
       fin_t_ = float(dbz3::RelojT(ImGui::GetTime()));
     }
+    if (bubbles_pose_.captura && g_final.load() == 1) {
+      const float paso = dbz3::iwmips::freezer::g_ntsc ? 1.f : 1.2f;
+      bubbles_acum_ += dbz3::RelojDt(std::min(io.DeltaTime, .1f)) * 60.f;
+      while (bubbles_acum_ >= paso) {
+        bubbles_acum_ -= paso;
+        bubbles_pose_.AvanzarCaptura(paso);
+      }
+    }
     Dibujar(io, base, mgr, *d);
     if (fin_ && g_final.load() == 3 && fin_t_ > 1e29f) fin_t_ = float(dbz3::RelojT(ImGui::GetTime()));
     if (g_cartel.load() > 0 && !fin_) DibujarCartel(io, *d);
@@ -1998,6 +2018,9 @@ class Panel : public rex::ui::ImGuiDialog {
     platanos_ = d.platanos;
     semilla_ = uint32_t(NowMs());
     g_resbalando = false;
+    g_agarre7d1 = false;
+    g_captura7d1 = false;
+    g_piloto7d1_palanca = 0;
     fin_ = meta_ = false;
     auto_ms_ = NowMs();
     auto_i_ = 0;
@@ -2263,11 +2286,18 @@ class Panel : public rex::ui::ImGuiDialog {
         auto_ms_ = NowMs();
         Poner(base, x0, platanos_.front());   // el resbalon lo aplica el bucle de abajo, igual que al andar
       }
-    } else if (g_auto && !plat_auto_on && !parado && NowMs() - auto_ms_ > 700) {   // prueba: a cada aro y bebida (y despues a la meta)
+    } else if (g_auto && !plat_auto_on && !parado && NowMs() - auto_ms_ > 700 &&
+               !(d.indice == 1 && PilotoAgarre7D1() && (c71_agarre_ || DistH(Leer(base, x0), npc_p_) < 65.f))) {
+      // En el piloto 7D1 los saltos entre objetos solo ayudan a recorrer el campo;
+      // no deben mover a Goku al preparar ni al ejecutar el agarre.
       auto_ms_ = NowMs();
       while (auto_i_ < d.objetos.size() && cogido_[auto_i_]) ++auto_i_;
       V3 p = auto_i_ < d.objetos.size() ? d.objetos[auto_i_].p : d.npc == 1 ? npc_p_ : d.llegada;
-      if (d.cierre_campo && auto_i_ >= d.objetos.size() && CierreCampo(d)) {
+      int variante_prueba = 0;
+      // Solo el arnes: visitar la bola antes del hito, sin tocar banderas ni contadores de s_SPACE.
+      if (d.clave == 0x7D9 && std::getenv("DBZ3_TEST_IW_7D9_BOLA") && BolaCampo(d, p, variante_prueba)) {
+        p.y -= 6.0f;
+      } else if (d.cierre_campo && auto_i_ >= d.objetos.size() && CierreCampo(d)) {
         int variante = 0;
         const bool al_hito = d.indice == 2 || (REXCVAR_GET(dbz3_iw_hito_original) && hito_activo_ &&
                                                (d.indice == 0 || d.indice == 10));   // IW-F04: tambien Raditz/Namek
@@ -2301,8 +2331,13 @@ class Panel : public rex::ui::ImGuiDialog {
       ce.jug[0] = yo.x, ce.jug[1] = yo.y, ce.jug[2] = yo.z;
       dbz3::suelo_iw::Periodos(base, ce.ex, ce.ez);
       ce.t = uint64_t(NowMs());
-      uint32_t semilla_campo = 0;
-      camp_ok_ = dbz3::iwmips::campo::g_campo(ce, camp_, semilla_campo);
+      if (d.indice == 14) {
+        // Mismo Memory(n) que la CPU y la tarea de captura, aunque sus imagenes EE sean distintas.
+        camp_ok_ = iwazar::Global().ConEstado([&](uint32_t& s) { return dbz3::iwmips::campo::g_campo(ce, camp_, s); });
+      } else {
+        uint32_t semilla_campo = 0;
+        camp_ok_ = dbz3::iwmips::campo::g_campo(ce, camp_, semilla_campo);
+      }
       if (camp_ok_) {
         if (campo_ini_)
           REXLOG_INFO("dbz3 iwmini: s_SPACE ORIGINAL activo: total {} (port {}), bola oculta slot {}", dbz3::iwmips::campo::Total(camp_),
@@ -2562,58 +2597,132 @@ class Panel : public rex::ui::ImGuiDialog {
       in.pad_mantenido = uint16_t(pad), in.pad_pulsado = uint16_t(pad >> 16);
       in.y = yo.y;
       in.aire = g_cae;
-      in.cuadro = c71_cuadro_;
-      // [H] fin del clip 0xC9/0xC8: aqui un campo despues de la ventana (20 / 24); el ELF solo decide el exito dentro de
-      // ella. Medir sus cuadros (DATA_CMN 915) cuando el luchador tenga los estados 0x1C/0x1D.
-      in.fin = c71_agarre_ && c71_cuadro_ > (c71_agarre_ == 0x1C ? 24.0f : 20.0f);
-      if (in.fin && in.t <= 26)   // PAQ_1: medir el fin real del clip 0xC9/0xC8 del 0x7D1
-        REXLOG_INFO("dbz3 iwmini: 7d1 fin clip t={} accion={:X} cuadro={:.1f}", in.t, c71_agarre_, in.cuadro);
+      const uint32_t x0 = mgr + kX0;
+      dbz3::anim::EstadoCuerpo clip;
+      const bool reproduce = c71_agarre_ && dbz3::anim::LeerEstadoConAcuse(base, x0, 0, c71_orden_, clip);
+      // Sin clip confirmado no se admite contacto: la ventana 11..24/20 se
+      // mide en cuadros del clip que mueve las manos, no en campos del panel.
+      in.cuadro = reproduce ? clip.cuadro : 0.f;
+      in.fin = reproduce && clip.cuadro >= float(clip.cuadros - 1);
+      if (c71_agarre_ && !reproduce && ++c71_espera_clip_ > 12) {
+        REXLOG_WARN("dbz3 iwmini: 7d1 agarre {:X} sin acuse del clip; se cancela sin contacto", c71_agarre_);
+        in.fin = true;
+      } else if (reproduce) {
+        if (c71_espera_clip_ >= 0)
+          REXLOG_INFO("dbz3 iwmini: 7d1 agarre {:X} clip {:X} activo, {} cuadros", c71_agarre_, clip.codigo, clip.cuadros);
+        c71_espera_clip_ = -1;
+      }
+      bool manos = true;
       for (int m = 0; m < 2; ++m) {   // manos: puntos de cuerpo 10 (LHAND) y 11 (RHAND) de B3
-        V3 p = yo;
-        PuntoCuerpo(base, mgr + kX0, 10 + m, p);
+        V3 p;
+        if (!PuntoCuerpo(base, x0, 10 + m, p)) in.cuadro = 0.f, manos = false;
         in.mano[m][0] = p.x, in.mano[m][1] = p.y, in.mano[m][2] = p.z;
       }
       // ancla de Bubbles (+0x640) del GP2; sin el, su raiz (registrado: el agarre puede no coincidir)
       const bool ancla = bubbles_.tick > 0;
       const V3 b = ancla ? V3{bubbles_.anclas.actual640.x, bubbles_.anclas.actual640.y, bubbles_.anclas.actual640.z} : npc_p_;
       in.bub[0] = b.x, in.bub[1] = b.y, in.bub[2] = b.z;
-      // Prueba (solo 'auto', r23): el piloto pone al jugador junto a Bubbles pero nunca pulsaba triangulo, y sin el
-      // Minigame_ReadPlayerButtons no pide 0x1C/0x1D: el original corria el reloj hasta el fallo. A menos de 15 (la
-      // captura del port) mantiene triangulo (0x1000, +0x4ADECC); durante el agarre lleva la mano mas cercana al ancla.
-      // ponytail: la mano se coloca a mano porque el port aun no reproduce el clip 0x8C8/0x8C9 ([H] de arriba); quitar
-      // cuando el luchador lo reproduzca.
-      if (g_auto && DistH(yo, b) < 15.0f) {
-        if (!c71_agarre_) in.pad_mantenido |= 0x1000, in.pad_pulsado |= 0x1000;
-        else in.mano[0][0] = b.x, in.mano[0][1] = b.y, in.mano[0][2] = b.z;
+      // Piloto opcional: dirige la palanca existente, con colisiones y avance normales.
+      // No mueve el objetivo, no coloca al jugador y no inyecta posiciones de manos.
+      if (PilotoAgarre7D1()) {
+        uint16_t palanca = 0;
+        const V3 delta{b.x - c71_ancla_anterior_.x, b.y - c71_ancla_anterior_.y, b.z - c71_ancla_anterior_.z};
+        const bool muestra = ancla && bubbles_.tick == c71_tick_ancla_ + 1 &&
+                             std::hypot(delta.x, delta.y, delta.z) <= 12.f;
+        if (ancla && bubbles_.tick != c71_tick_ancla_) {
+          c71_vel_ancla_ = muestra ? delta : V3{};
+          c71_ancla_anterior_ = b;
+          c71_tick_ancla_ = bubbles_.tick;
+        }
+        if (c71_listo_mando_ && !c71_agarre_ && ancla) {
+          // El contacto no se comprueba hasta el cuadro 11 del clip, no al pulsar.
+          // Estado 1C / #AMM C8: la mano se adelanta al cuerpo, y el ELF
+          // comprueba el primer contacto en el cuadro 11, no al pulsar.
+          const float pred = 11.f / paso;
+          const float dx = b.x + c71_vel_ancla_.x * pred - yo.x;
+          const float dz = b.z + c71_vel_ancla_.z * pred - yo.z;
+          const float dist = std::hypot(dx, dz);
+          const float frente = dx * g_dir_x.load() + dz * g_dir_z.load();
+          const float y = b.y + std::clamp(c71_vel_ancla_.y * 8.f, -8.f, 8.f) - yo.y;
+          if (!g_cae && dist >= 17.f && dist <= 29.f && y >= -2.f && y <= 16.f && frente >= dist * 0.96f) {
+            in.pad_mantenido |= 0x1000;
+            in.pad_pulsado |= 0x1000;
+          } else if (dist > 0.4f) {
+            const float yaw = g_yaw.load(), s = std::sin(yaw), c = std::cos(yaw);
+            const float sx = -c * dx + s * dz, sy = -(s * dx + c * dz);
+            const float escala = std::max(std::abs(sx), std::abs(sy)) / (dist <= 10.f ? 90.f : 127.f);
+            const float signo = dist < 17.f ? -1.f : 1.f;
+            const auto eje = [escala, signo](float x) { return uint8_t(int8_t(std::lround(signo * x / escala))); };
+            palanca = uint16_t(eje(sx)) | (uint16_t(eje(sy)) << 8);
+          }
+        }
+        g_piloto7d1_palanca = palanca;
+      } else if (g_auto && !c71_agarre_ && DistH(yo, b) < 15.f) {
+        in.pad_mantenido |= 0x1000, in.pad_pulsado |= 0x1000;
       }
       in.t = ++c71_t_;
+      if (static const bool traza = std::getenv("DBZ3_TEST_IW_7D1_TRAYECTORIA") != nullptr;
+          traza && c71_listo_mando_) {
+        if (in.t % 6 == 0)
+          REXLOG_INFO("dbz3 e1572 7d1 rumbo t={} yo={:.3f},{:.3f},{:.3f} b={:.3f},{:.3f},{:.3f} yaw={:.5f} dir={:.5f} agarre={}",
+                      in.t, yo.x, yo.y, yo.z, b.x, b.y, b.z, g_yaw.load(), std::atan2(g_dir_x.load(), g_dir_z.load()), c71_agarre_);
+        if (reproduce && clip.cuadro >= 11.f && clip.cuadro <= (c71_agarre_ == 0x1C ? 24.f : 20.f)) {
+          auto distancia = [&](int m) { return std::hypot(in.mano[m][0] - b.x, in.mano[m][1] - b.y, in.mano[m][2] - b.z); };
+          REXLOG_INFO("dbz3 e1572 7d1 contacto t={} cuadro={:.2f} manos={} dist={:.2f},{:.2f}",
+                      in.t, clip.cuadro, manos, distancia(0), distancia(1));
+        }
+      }
+      auto soltar = [&] {
+        if (!c71_agarre_) return;
+        c71_agarre_ = 0;
+        g_agarre7d1 = false;
+        dbz3::anim::Reproducir(x0, 0);
+      };
       c7::Salida out;
       bool ok = false;
       iwazar::Global().ConEstado([&](uint32_t& s) { ok = c7::g_paso(in, out, s); return ok; });
       if (!ok) {   // el paso ya lo registra; el resto del minijuego vuelve al port
+        soltar();
         c71_roto_ = true;
         return false;
       }
       c71_ini_ = true;
       if (in.start) c71_start_ = true;
+      if (c71_start_ && !out.start_vivo && !c71_listo_mando_) {
+        c71_listo_mando_ = true;
+        if (std::getenv("DBZ3_TEST_IWMINI")) REXLOG_INFO("dbz3 iwmini: 7d1 START original retirado");
+      }
       if (!ancla && in.t == 1) REXLOG_WARN("dbz3 iwmini: 7d1 original sin ancla GP2 de Bubbles; se usa su raiz");
       restante_ = std::max(0.0f, out.restante / 60.0f);   // mgr+0x7CC - mgr+0x8B9C en 1/60 s
       if (out.cartel >= 0 || out.voz >= 0)
         REXLOG_INFO("dbz3 iwmini: 7d1 aviso original cartel {:X} voz {} t={}", out.cartel, out.voz, in.t);
       if (c71_agarre_) {
-        c71_cuadro_ += paso;
-        if (in.fin) c71_agarre_ = 0;
+        if (in.fin) soltar();
       } else if (out.accion) {
-        // [H] el luchador aun no reproduce los clips del agarre (0x8C8/0x8C9): aqui solo corre su cuadro
-        c71_agarre_ = out.accion, c71_cuadro_ = 0;
+        c71_agarre_ = out.accion;
+        g_agarre7d1 = true;
+        c71_espera_clip_ = 0;
+        c71_orden_ = dbz3::anim::ReiniciarPoseConAcuse(x0, out.accion == 0x1C ? 0x8C8u : 0x8C9u);
         REXLOG_INFO("dbz3 iwmini: 7d1 agarre {:X} pedido t={}", out.accion, in.t);
       }
       if (out.exito) {
+        soltar();
+        g_piloto7d1_palanca = 0;
+        if (out.bub_pose_d) {
+          if (bubbles_pose_.EntrarCaptura()) {
+            // Al actor de Bubbles lo dibuja LIVE47; el rival nativo oculto es Raditz.
+            bubbles_acum_ = -paso;  // publicar la entrada (cuadro 0) antes de avanzar
+            g_captura7d1 = true;
+          } else {
+            REXLOG_WARN("dbz3 iwmini: 7d1 0xD sin recurso LIVE Bubbles 0xF1; no se aplica la pose");
+          }
+        }
         REXLOG_INFO("dbz3 iwmini: 7d1 Bubbles atrapado (original, estado 0x2F, Bubbles 0xD={}) t={}", int(out.bub_pose_d), in.t);
         Acabar(base, mgr, d, true);
         return true;
       }
       if (out.fallo) {
+        soltar();
         REXLOG_INFO("dbz3 iwmini: 7d1 no superado (original 0x30, pose {}) t={}", out.pose, in.t);
         Acabar(base, mgr, d, false);
         return true;
@@ -2766,15 +2875,17 @@ class Panel : public rex::ui::ImGuiDialog {
       bubbles_bloqueo_=nullptr;
     }
     if (bubbles_gp2) {
-      // Jugar ya bloquea pausa/objetivo. Pasadas discretas PAL1.2, NO una por render.
+      // Jugar ya bloquea pausa/objetivo. Con el agarre original ambos actores
+      // avanzan a la cadencia de su ELF (PAL 1.2 / NTSC 1), no la de la pantalla.
+      const float paso = Original7D1(d) && dbz3::iwmips::freezer::g_ntsc ? 1.f : 1.2f;
       bubbles_acum_ += cuadros;
-      while (bubbles_acum_ >= 1.2f) {
-        bubbles_acum_ -= 1.2f;
+      while (bubbles_acum_ >= paso) {
+        bubbles_acum_ -= paso;
         iwbubbles::Entrada entrada;
         entrada.jugador={ancla_jugador_bb.x,ancla_jugador_bb.y,ancla_jugador_bb.z};
         entrada.estado_jugador=EstadoIWDeAnim(g_anim_estado);
         entrada.dificultad=d.dificultad;
-        entrada.paso=1.2f;entrada.factor_velocidad=d.k*entrada.paso;
+        entrada.paso=paso;entrada.factor_velocidad=d.k*entrada.paso;
         //297DE0 seguimiento: C0 se copia a ojo80 al FINAL de sus colisiones.
         //Solo gameplay sin AMC/entrada/final: no equiparar ojo y C0 durante clips.
         entrada.camaraC0={g_ojo_x.load(),g_ojo_y.load(),g_ojo_z.load()};entrada.c0_valida=true;
@@ -3020,17 +3131,22 @@ class Panel : public rex::ui::ImGuiDialog {
         else Posar(*d.m_npc.esq,d.m_npc.anim,t,npc_pose_.malla);
       }
       V3 dibujo=npc_p_;
+      const bool captura=prueba_bb&&anima&&bubbles_pose_.captura;
+      const float giro=prueba_bb&&(g_bubbles_intro.load()<2||captura)?0.f:std::atan2(npc_dir_.x,npc_dir_.z);
       if(prueba_bb&&anima){
         const auto& c=d.m_npc.esq->centro;
-        const bool intro=g_bubbles_intro.load()<2;
-        const auto origen=iwbubbles::noche::OrigenDibujoAnimado(intro?iwbubbles::V{}:bubbles_.p,
-          intro?iwbubbles::noche::R3{}:bubbles_.raiz.rotacion,{c.x,0,c.z});
+        const bool origen_fijo=g_bubbles_intro.load()<2||captura;
+        const auto origen=iwbubbles::noche::OrigenDibujoAnimado(origen_fijo?iwbubbles::V{}:bubbles_.p,
+          origen_fijo?iwbubbles::noche::R3{}:bubbles_.raiz.rotacion,{c.x,0,c.z});
         dibujo={origen.x,origen.y,origen.z};
       }
-      Poner3D(cam, anima ? npc_pose_ : d.m_npc, tex_npc_, dibujo,
-        prueba_bb&&g_bubbles_intro.load()<2?0.f:std::atan2(npc_dir_.x,npc_dir_.z),1.f);
-      if(prueba_bb&&anima)bubbles_pose_.Medir(npc_pose_.malla,dibujo,
-        g_bubbles_intro.load()<2?0.f:std::atan2(npc_dir_.x,npc_dir_.z),cam);
+      Poner3D(cam, anima ? npc_pose_ : d.m_npc, tex_npc_, dibujo,giro,1.f);
+      if(captura&&!bubbles_pose_.captura_dibujada&&cam.ok&&!npc_pose_.malla.tris.empty()) {
+        bubbles_pose_.captura_dibujada=true;
+        REXLOG_INFO("dbz3 iwmini: 7d1 Bubbles LIVE estado 0xD clip 0xF1 cuadro {:.2f}, {} triangulos enviados a dibujo",
+                    bubbles_pose_.cuadro,npc_pose_.malla.tris.size());
+      }
+      if(prueba_bb&&anima)bubbles_pose_.Medir(npc_pose_.malla,dibujo,giro,cam);
     }
     for (const V3& pl : platanos_)
       if (d.m_platano.malla) Poner3D(cam, d.m_platano, tex_platano_, pl, 0.0f, 1.0f);
@@ -3921,6 +4037,7 @@ class Panel : public rex::ui::ImGuiDialog {
     iwbubbles::poses::Instancia<47> cuerpo;
     iwbubbles::poses::Instancia<8> cara;
     unsigned codigo=~0u;std::uint64_t revision=~std::uint64_t{0};float cuadro=0;int fase=-1;
+    bool captura=false,captura_dibujada=false;
     iwbubbles::audio::Intro voz_intro;
     std::shared_ptr<iwsonido::Canal> canal_voz=std::make_shared<iwsonido::Canal>();
     std::uint32_t publicaciones=0,ultima_medida=~0u,medidas=0;
@@ -3928,6 +4045,23 @@ class Panel : public rex::ui::ImGuiDialog {
     void Iniciar(){
       cuerpo.Iniciar(datos->bubbles_poses->Muestrear(0xD2,0));
       cara.Iniciar(datos->bubbles_poses->cara.Reposo());
+    }
+    bool EntrarCaptura(){
+      if(!cuerpo.iniciada || !datos->bubbles_poses || datos->bubbles_poses->clips[0xF1]==~0u)return false;
+      const auto& r=*datos->bubbles_poses;
+      try {
+        const auto entrada=r.Muestrear(0xF1,0);
+        r.Muestrear(0xF1,float(r.cuerpo.Cuadros(r.clips[0xF1])-1));
+        cuerpo.AplicarFactor(entrada,1.f);
+      } catch(const std::exception&) { return false; }
+      codigo=0xF1;cuadro=0;cuerpo.u=1.f;cuerpo.rate=.01f;
+      Facial();++publicaciones;captura=true;return true;
+    }
+    void AvanzarCaptura(float paso){
+      const auto& r=*datos->bubbles_poses;
+      const float n=iwbubbles::noche::ClockAdd(cuadro,paso);
+      cuadro=n>=float(r.cuerpo.Cuadros(r.clips[codigo]))?0.f:n;
+      cuerpo.Aplicar(r.Muestrear(codigo,cuadro),paso);Facial();++publicaciones;
     }
     iwbubbles::V Raiz()const{const auto& p=cuerpo.live[1].p;return {p.x,p.y,p.z};}
     void Facial(){
@@ -4028,10 +4162,13 @@ class Panel : public rex::ui::ImGuiDialog {
   float piccolo_acum_ = 0;
   uint64_t piccolo_t_ = 0;
   // IW-F08: 0x7D1 con la logica original (dbz3_iw_7d1_original): campos PAL, agarre en curso y su fotograma
-  bool c71_ini_ = false, c71_start_ = false, c71_roto_ = false;
-  float c71_acum_ = 0, c71_cuadro_ = 0;
-  int c71_agarre_ = 0;
+  bool c71_ini_ = false, c71_start_ = false, c71_roto_ = false, c71_listo_mando_ = false;
+  float c71_acum_ = 0;
+  int c71_agarre_ = 0, c71_espera_clip_ = 0;
+  uint64_t c71_orden_ = 0;
   uint64_t c71_t_ = 0;
+  uint64_t c71_tick_ancla_ = 0;
+  V3 c71_ancla_anterior_{}, c71_vel_ancla_{};
   bool bubbles_backend_ok_=false,bubbles_oraculo_ok_=true,bubbles_csv_intentado_=false;
   const char* bubbles_bloqueo_=nullptr;
   uint64_t bubbles_sesion_=0;
@@ -4782,6 +4919,7 @@ void Fotograma(uint8_t* base, uint32_t estado) {
     return;
   }
   const uint32_t x0 = mgr + kX0, x1 = x0 + kXPaso;
+  const bool agarre7d1 = d->indice == 1 && g_agarre7d1.load();
   dbz3::anim::ConsumirImpactosAP(base); // post-logica; no muestrear anclas durante la lectura del mando
   // EU 0x29A450 Minigame_StartPlayerWork: prepara el trabajo de los dos jugadores (matrices de +0x40/+0x60/+0x70 a
   // escala 1), engancha camara->jugador (`+0x80`, `+0x40`, `+0x60` del bloque), pone +0x19c = 0x20 arranca el cartel
@@ -4944,9 +5082,12 @@ void Fotograma(uint8_t* base, uint32_t estado) {
       const int fin = g_final.load();
       if ((fin == 1 || fin == 2) && t_fin == 0) {
         t_fin = 1;
-        g_fase_fin = 0;   // DS169: el final empieza en el estado 0x2E (anim + clip de la variante)
-        HablarPose(base, fin == 1 ? "2E" : "30", fin == 1 ? d->voz_2e : d->voz_30, d->indice);
-        SonarSlotCampo(*d, fin == 1 ? "2E" : "30", fin == 1 ? d->slot_2e : d->slot_30);
+        const bool captura7d1 = fin == 1 && idx1 && g_captura7d1.load();
+        g_fase_fin = captura7d1 ? 1 : 0;   // 7D1 original entra directamente en 0x2F (EU29B120).
+        HablarPose(base, captura7d1 ? "2F" : fin == 1 ? "2E" : "30",
+                   captura7d1 ? d->voz_2f : fin == 1 ? d->voz_2e : d->voz_30, d->indice);
+        SonarSlotCampo(*d, captura7d1 ? "2F" : fin == 1 ? "2E" : "30",
+                       captura7d1 ? d->slot_2f : fin == 1 ? d->slot_2e : d->slot_30);
         // EU 0x2997F0 Minigame_ResetPlayerTransform: actor al origen y direccion +Z.
         // El AMM conserva las coordenadas del campo, igual que el AMC emparejado.
         g_ancla_fin = {};
@@ -4967,10 +5108,10 @@ void Fotograma(uint8_t* base, uint32_t estado) {
         static const bool con_final = !env_final || env_final[0] != '0';
         // prueba de la pantalla azul: DBZ3_IWMINI_FINAL=2 pone la animacion de comienzo (que se ve bien) en el final
         static const bool con_comienzo = env_final && env_final[0] == '2';
-        if (v && con_final) dbz3::anim::Reproducir(x0, con_comienzo ? v->comienzo : fin == 1 ? v->bien : v->mal, true);
-        if (v && con_final) AnimoLog(fin == 1 ? "final-bien" : "final-mal", con_comienzo ? v->comienzo : fin == 1 ? v->bien : v->mal);
-        REXLOG_INFO("dbz3 iwmini: final de IW ({}, anim 0x{:X})", fin == 1 ? "superado" : "no superado",
-                    v ? (fin == 1 ? v->bien : v->mal) : 0);
+        const uint32_t codigo = captura7d1 ? 0x8F0 : v ? (con_comienzo ? v->comienzo : fin == 1 ? v->bien : v->mal) : 0;
+        if (codigo && con_final) dbz3::anim::Reproducir(x0, codigo, true);
+        if (codigo && con_final) AnimoLog(fin == 1 ? "final-bien" : "final-mal", codigo);
+        REXLOG_INFO("dbz3 iwmini: final de IW ({}, anim 0x{:X})", fin == 1 ? "superado" : "no superado", codigo);
       } else if (t_fin > 0 && fin != 3) {
         PasoFinal(base, mgr, v, fin);
       }
@@ -5029,7 +5170,7 @@ void Fotograma(uint8_t* base, uint32_t estado) {
       propio = {s[0], 0, s[2]};
     }
     p = {propio.x, p.y, propio.z};
-  } else if (estado == 4 && g_colocado.load() && g_anda.load() && g_fase.load() == 0 && hang_t == 0 &&
+  } else if (estado == 4 && g_colocado.load() && g_anda.load() && !agarre7d1 && g_fase.load() == 0 && hang_t == 0 &&
              pared_t == 0 && !prep_quieto) {
     // con el andar libre (g_libre) B3 no anda: la marcha entera es esta; si no, se anade lo que le falta al de B3
     const float paso = g_libre.load() ? andar : std::max(0.0f, andar - kAndarB3);
@@ -5135,7 +5276,7 @@ void Fotograma(uint8_t* base, uint32_t estado) {
     }
     const bool pide = g_pide_scatto.exchange(false);
     // EU 0x2A0FC0 Minigame_State14_DashStartEnter
-    if (fase == 0 && pide && e > 0 && hang_t == 0 && pared_t == 0 && salto != 1) {   // cansado (fase 7) no acepta el boton
+    if (fase == 0 && pide && !agarre7d1 && e > 0 && hang_t == 0 && pared_t == 0 && salto != 1) {
       fase = 0x14;
       t = 0;
       est1 = carrera = false, t_quieto = 0, parar = 0, raiz_z = 0;
@@ -5329,7 +5470,7 @@ void Fotograma(uint8_t* base, uint32_t estado) {
   // pero faltaba reproducirlo y quedaba puesta la carrera/repose anterior.
   static bool anim_resbalon = false;
   if (estado == 3) anim_resbalon = false;
-  const bool resbalon = estado == 4 && g_resbalando.load() && g_final.load() == 0 && !g_sin_mando.load();
+  const bool resbalon = estado == 4 && !agarre7d1 && g_resbalando.load() && g_final.load() == 0 && !g_sin_mando.load();
   if (resbalon && !anim_resbalon) {
     est1 = carrera = andaba = false, parar = 0, t_quieto = 0;
     dbz3::anim::Reproducir(x0, 0x8CA, true);
@@ -5340,9 +5481,9 @@ void Fotograma(uint8_t* base, uint32_t estado) {
   // de energia por cuadro; al llenarse4 (32cuadros). Duraciones del BSK
   // original915:16/18/32,914:17/19/32 (tools/iw_datos_Z.py).
   static int carga=0,carga_t=0;
-  if(estado==3 || g_final.load()!=0 || g_sin_mando.load() || resbalon || g_cae || fase!=0) carga=0;
+  if(estado==3 || g_final.load()!=0 || g_sin_mando.load() || resbalon || agarre7d1 || g_cae || fase!=0) carga=0;
   const uint32_t carga_base=d->indice==14?0x8D3u:0x8D0u;
-  if(estado==4 && !g_sin_mando.load() && !g_final.load() && !resbalon && !g_cae && fase==0) {
+  if(estado==4 && !g_sin_mando.load() && !g_final.load() && !resbalon && !agarre7d1 && !g_cae && fase==0) {
     // EU2A9440 descarta cuadrado si +185C ya esta a100; no reiniciar
     // 2/3/4 repetidamente al mantener el boton despues de llenar la energia.
     if(!carga && g_cuadrado.load() && !g_anda.load() && g_energia.load()<100.0f) {
@@ -5375,7 +5516,11 @@ void Fotograma(uint8_t* base, uint32_t estado) {
     g_cae = false;
     dbz3::suelo_iw::SueloFijo(0, false);
   }
-  if (g_libre.load()) {
+  if (agarre7d1) {
+    est1 = carrera = andaba = false;
+    parar = t_quieto = 0;
+    g_pide_salto = false;
+  } else if (g_libre.load()) {
     // DBZ3_IW_CORRER=808 (hex): otra carrera de IW de las candidatas (0x807/0x808/0x815/0x816 = codigos 7/8/0x15/0x16)
     // DS56: la ficha 14 es Cell semiperfecto y usa SU locomocion de DATA_CMN 914 (anim::kCell*), no la comun GOK_*.
     const bool cell = d->indice == 14;
@@ -6362,6 +6507,12 @@ void Mando(uint8_t* base, uint32_t usuario, bool leido) {
        REX_LOAD_U16(r + 12),
        REX_LOAD_U16(r + 14),
        REX_LOAD_U32(r + 92)};
+  if (g_clave.load() == 0x7D1 && PilotoAgarre7D1()) {
+    const uint16_t palanca = g_sin_mando.load() || g_agarre7d1.load() ? 0 : g_piloto7d1_palanca.load();
+    g.d108 = 0;
+    g.p26 = uint8_t(palanca);
+    g.p27 = uint8_t(palanca >> 8);
+  }
   // eIW3 (solo pruebas): DBZ3_TEST_IW_GUION=<fichero> mete entradas cuadro a cuadro desde que empieza el juego (estado 4).
   // Lineas "desde hasta x y b12 b14" (cuadros del port a 60 Hz, [desde,hasta); x/y = palanca s8, arriba = -127; b12 se
   // mantiene todo el tramo, b14 solo en el primer cuadro). Sin la variable no hace nada.

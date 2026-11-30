@@ -190,6 +190,12 @@ class IwVoices:
         for nm, cid in self.names.items():
             if nm.upper() == key:
                 return cid
+        # Algunos TOML guardan VEGETABABY / GT.VEGETA sin los espacios del ELF.
+        norm = lambda s: "".join(c for c in s.upper() if c.isalnum())
+        folded = norm(key)
+        ids = {cid for nm, cid in self.names.items() if folded and norm(nm) == folded}
+        if len(ids) == 1:
+            return ids.pop()
         raise KeyError("personaje de IW desconocido: %s (hay: %s)" % (who, ", ".join(sorted(self.names))))
 
     def slots(self, who):

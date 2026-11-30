@@ -1,0 +1,18 @@
+{
+ "clave": "f_hombreras_I",
+ "raza": "freezer",
+ "zona": "hombros",
+ "indice": 1,
+ "nombre_es": "Hombreras de primera forma",
+ "nombre_en": "First-form pauldrons",
+ "nativa": {
+  "fid": 181,
+  "huesos": [
+   "LSPAT",
+   "RSPAT"
+  ],
+  "ancla": "CHEST"
+ },
+ "quita": {},
+ "licencia": "Receta: la malla y la textura salen del juego del jugador"
+}

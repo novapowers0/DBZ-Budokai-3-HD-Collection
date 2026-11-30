@@ -42,6 +42,8 @@
 #include "iw_cutscene.h"
 #include <rex/cvar.h>
 #include <rex/logging.h>
+#include <rex/input/input_system.h>
+#include <rex/runtime.h>
 #include <rex/runtime.h>
 #include <rex/ui/imgui_dialog.h>
 #include <rex/ui/immediate_drawer.h>
@@ -92,7 +94,7 @@
 
 REXCVAR_DEFINE_BOOL(dbz3_iw_amc_unico, true, "DBZ3/Mods",
                     "Disparo IW: camara de los clips #AMC con el reproductor unico y fiel al original (iw_amc.h). Apagado = copia antigua (interruptor de vuelta atras)");
-REXCVAR_DEFINE_BOOL(dbz3_iw_disparo_voces_poses_original, false, "DBZ3/IW",
+REXCVAR_DEFINE_BOOL(dbz3_iw_disparo_voces_poses_original, true, "DBZ3/IW",
                     "IW disparo 0x7DE/0x7D8: voces como el original (1248/1249 de la entrada, 1253/1255/1260/1261 del final y frases de Ten) (pruebas)");
 REXCVAR_DEFINE_BOOL(dbz3_iw_disparo_texturas_directas, false, "DBZ3/IW",
                     "Lee las texturas directas PSMCT32 del atlas de efectos de disparo de Infinite World.");
@@ -511,6 +513,42 @@ std::atomic<int> g_cine{0};
 std::atomic<float> g_fov_clip{0};   // pista FOV del clip en curso: se publica tal cual en la camara activa (DS177)
 
 // Hilo de la interfaz: logica a 60 por segundo y dibujo.
+class VibracionKikoho {
+ public:
+  void Pulso(int n) {
+    if (!dbz3::settings::RumbleEnabled()) return;
+    const int motor = n & 255, campos = (n >> 8) & 255, ciclo = (n >> 16) & 65535;
+    // EU 0x2F2E30: a0 al motor grande y no-cero al pequeno; a2 es
+    // periodo, no amplitud. Los dos pulsos terminan antes del primer ciclo.
+    const uint16_t grande = uint16_t(motor * 257), pequeno = motor ? 65535 : 0;
+    const auto rc = Enviar(grande, pequeno);
+    activo_ = rc == 0;
+    fin_ = std::chrono::steady_clock::now() + std::chrono::milliseconds((campos * 1000 + 59) / 60);
+    REXLOG_INFO("dbz3 iwdisparo: Kikoho vibracion ({},{},{}) -> pad 0 SDK {} ({} / {})",
+                motor, campos, ciclo, rc, grande, pequeno);
+  }
+  void Cuadro(bool parar) {
+    if (activo_ && (parar || !dbz3::settings::RumbleEnabled() || std::chrono::steady_clock::now() >= fin_)) {
+      activo_ = false;
+      const auto rc = Enviar(0, 0);
+      REXLOG_INFO("dbz3 iwdisparo: Kikoho fin vibracion -> pad 0 SDK {}", rc);
+    }
+  }
+  ~VibracionKikoho() { Cuadro(true); }
+ private:
+  static uint32_t Enviar(uint16_t grande, uint16_t pequeno) {
+    const auto* rt = rex::Runtime::instance();
+    auto* in = rt ? static_cast<rex::input::InputSystem*>(rt->input_system()) : nullptr;
+    if (!in) return 1167;
+    rex::input::X_INPUT_VIBRATION v{};
+    v.left_motor_speed = grande;
+    v.right_motor_speed = pequeno;
+    return in->SetState(0, &v);
+  }
+  bool activo_ = false;
+  std::chrono::steady_clock::time_point fin_{};
+};
+
 class Panel : public rex::ui::ImGuiDialog {
  public:
   explicit Panel(rex::ui::ImGuiDrawer* drawer) : ImGuiDialog(drawer) {}
@@ -522,6 +560,8 @@ class Panel : public rex::ui::ImGuiDialog {
       std::lock_guard<std::mutex> lk(g_mu);
       d = g_d;
     }
+    vibracion_.Cuadro(!g_on.load() || !d || g_partida.load() != partida_ || dbz3::GameDimmed() ||
+                      dbz3::OverlayOpen() || dbz3::iwtrad::PausaIW());
     if (!g_on.load() || !d) return;
     if (d.get() != hecho_ || g_partida.load() != partida_) Preparar(*d);
     uint8_t* base = Base();
@@ -556,6 +596,11 @@ class Panel : public rex::ui::ImGuiDialog {
           const uint16_t dd3 = uint16_t((m >> 16) | (m >> 24));
           const uint16_t pad3 = uint16_t((m & ~0x00F0) | (dd3 & 0x00F0));
           if (!dbz3::iwtrad::CuadroBucle(pad3)) trad_control_ = 3;   // roto o apagado: no esperar al original
+          if (d->clave == 0x7DE) {
+            auto eventos = dbz3::iwtrad::RecogerVibracionDisparoIW();
+            if (!dbz3::iwtrad::PausaIW()) for (int v : eventos) vibracion_.Pulso(v);
+          }
+          if (dbz3::iwtrad::PausaIW()) continue;
           // R23 IW-7: como el campo y los botones, el juego C++ espera mientras arranca el original.
           if (dbz3::iwtrad::Arrancando()) continue;
           uint32_t cfg = 0, flags = 0;
@@ -580,6 +625,7 @@ class Panel : public rex::ui::ImGuiDialog {
   }
 
  private:
+  VibracionKikoho vibracion_;
   struct Rayo {
     V3 p, v;
     bool vivo = true;
@@ -654,6 +700,7 @@ class Panel : public rex::ui::ImGuiDialog {
     vida_ = vida_max_ = kVidaPicc[d.dif];
     pc_dif_ = d.dif; pc_estado_ = 1; pc_campo_ = 0; pc_semilla_ = pc_clip_ = pc_clip_rep_ = 0; pc_vueltas_ = ~0u;   // dia1E4
     cell_semilla_ = 0;   // N2
+    alto15_ = kAltura15;
     pc_az_p_ = 1e9f; std::memset(pc_glob_, 0, sizeof pc_glob_); pc_d_ok_ = false;
     // P1 (revision 7/11): la esquiva de Freezer (0x7D7) tambien empieza de cero en cada partida (antes se arrastraba la
     // de la partida anterior: fz_clip_rep_ viejo podia impedir el fin de reposo toda la partida). = valores de la clase.
@@ -1025,10 +1072,12 @@ class Panel : public rex::ui::ImGuiDialog {
       if (juego_ == 9 && !dbz3::iwtrad::Activo() && REXCVAR_GET(dbz3_iw_7d8_brillo_ready_original))
         BrilloManos7D8();
       if (sigue_ready) return;
-      if (juego_ == 9) VozAnuncio(1, "7D8 Ready->Input (EU 0x325840)");
-      if (juego_ == 9) VozFreezer7D8(6, "7D8 evento 3 al empezar (EU 0x327F90)");
       g_cine = 0;
       dbz3::anim::Bucle(mgr + kX0 + kXPaso, 0xFB0);
+      if (juego_ == 9) {   // EU 0x325840: pose 1 de Piccolo, evento 3, anuncio de START.
+        VozFreezer7D8(6, "7D8 evento 3 al empezar (EU 0x327F90)");
+        VozAnuncio(1, "7D8 Ready->Input (EU 0x325840)");
+      }
       fase_ = kJuego;
       t_ = 0;
       RelojVisorInicio();
@@ -1703,8 +1752,7 @@ class Panel : public rex::ui::ImGuiDialog {
       // R23 IW-7: con el original traducido jugando, Cell, la energia y el reloj son los SUYOS (los que pinta su HUD):
       // altura *(0x49CA70)+0x2914, energia *(0x49CDBC)+4 y UiTimer *(0x49CDE4)+0x14 (tics de 1/60 s). Asi el 3D sigue al HUD y el
       // final cae en el mismo cuadro que MgShoot_St_Aim/CheckTimeUp del original (EU 0x30ADE0/0x30BE70).
-      // ponytail: el piloto de prueba (g_auto) solo mueve el lado C++ (su disparo no llega al mando del original), asi
-      // que con el piloto Cell sigue siendo la del port; mandar su entrada al original si hace falta probarlo asi.
+      // El piloto local de prueba maneja el 3D del port; no mezclar el impacto local con la altura de la otra simulacion.
       if (TradYaJuega() && !g_auto) {
         auto f = [](uint32_t dir, uint32_t mas, float& v) {
           uint32_t b = 0, w = 0;
@@ -1739,8 +1787,8 @@ class Panel : public rex::ui::ImGuiDialog {
           gx = float((dd & kDerecha) != 0) - float((dd & kIzquierda) != 0);
           gz = float((dd & kAbajo) != 0) - float((dd & kArriba) != 0);
         }
-        if (g_auto) Piloto15(gx, gz, fuego, carga);
         namespace dcm = dbz3::iwmips::disparo;
+        if (g_auto) Piloto15(gx, gz, fuego, carga, continuo);
         dcm::SalidaMira mira_orig;
         // IW-F05 (dbz3_iw_disparo_mira_original): un campo de MgShoot_St_Aim del ELF con la cruceta o la palanca
         // (fuera de la zona muerta de 32 el original solo mira la palanca y avanza 1,5 en su direccion).
@@ -1751,7 +1799,7 @@ class Panel : public rex::ui::ImGuiDialog {
                        (gz < 0 ? kArriba : 0));
         if (sub15_ == 0 && dcm::g_mira_cell &&
             dcm::g_mira_cell({mx_, mz_, energia_, cy_, baja_usada_, uint16_t(cruceta | (carga ? 0x8000u : 0u)),
-                              uint16_t(fuego ? kDisparo : 0), int8_t(sx), int8_t(sy)}, mira_orig)) {
+                              uint16_t(fuego ? kDisparo : 0), int8_t(g_auto ? 0 : sx), int8_t(g_auto ? 0 : sy)}, mira_orig)) {
           mx_ = mira_orig.x, mz_ = mira_orig.z, baja_usada_ = mira_orig.usada;
           fuego_elf_ = true;
           if (mira_orig.siguiente == dcm::SiguienteMira::carga) sub15_ = 1;
@@ -1891,18 +1939,19 @@ class Panel : public rex::ui::ImGuiDialog {
     g_jz = 0.0f;
   }
   // Rombo del Kikoho (pantalla de 600x500 de IW, centro (300, 250), media diagonal 103 px)
-  bool CellEnRombo() const {
-    const V3 e{mx_, kAltura15, mz_}, f = Unir(V3{0, 15.0f - kAltura15, -200.0f});
+  bool CellEnRombo(float mx, float mz, float altura) const {
+    const V3 e{mx, kAltura15, mz}, f = Unir(V3{0, 15.0f - kAltura15, -200.0f});
     const V3 r{-f.z, 0, f.x};   // f x arriba (sin normalizar: f.y no entra)
     const V3 rn = Por(r, 1.0f / std::max(Largo(r), 1e-4f));
     const V3 u{rn.y * f.z - rn.z * f.y, rn.z * f.x - rn.x * f.z, rn.x * f.y - rn.y * f.x};
-    const V3 v = Mas(V3{cx_, cy_, cz_}, Por(e, -1.0f));
+    const V3 v = Mas(V3{cx_, altura, cz_}, Por(e, -1.0f));
     const float z = v.x * f.x + v.y * f.y + v.z * f.z;
     if (z <= 1) return false;
     const float k = 250.0f / std::tan(0.3926991f) / z;   // px de IW por unidad (FOV 45, media altura 250)
     const float px = (v.x * rn.x + v.y * rn.y + v.z * rn.z) * k, py = (v.x * u.x + v.y * u.y + v.z * u.z) * k;
     return std::abs(px) + std::abs(py) <= 103.0f;
   }
+  bool CellEnRombo() const { return CellEnRombo(mx_, mz_, cy_); }
   static V3 Unir(const V3& a) { return Por(a, 1.0f / std::max(Largo(a), 1e-4f)); }
 
   // ---- IA de Cell (estados 0..6 de las tablas de arriba). Cada fase dura su animacion de IW (#BSK de 914: 0x654 10,
@@ -2034,13 +2083,28 @@ class Panel : public rex::ui::ImGuiDialog {
     return false;
   }
   // Prueba: la mira sigue a Cell y dispara cuando esta dentro del rombo; carga con poca energia.
-  void Piloto15(float& gx, float& gz, bool& fuego, bool& carga) {
-    // donde estara Cell cuando salga el Kikoho (32 cuadros), en el centro de la mirada: z del ojo = z + 0,52 (400 - y)
-    const float y = std::min(cy_ + (cst_ == 3 && sub15_ == 0 ? 32.0f * cvy_ : 0.0f), kAltura15);
-    const float objx = cx_, objz = cz_ + 200.0f / 385.0f * (kAltura15 - y);
-    gx = std::clamp((objx - mx_) / 1.5f, -1.0f, 1.0f);
-    gz = std::clamp((objz - mz_) / 1.5f, -1.0f, 1.0f);
-    fuego = sub15_ == 0 && cst_ == 3 && CellEnRombo() && ++auto_t_ % 2 == 0;   // al subir
+  void Piloto15(float& gx, float& gz, bool& fuego, bool& carga, bool continuo) {
+    // La mira se congela al pulsar. Proyectar al cuadro del impacto, no al de la pulsacion.
+    // Los primeros 60 campos de la pose 3 no sube; el movimiento del campo del impacto
+    // se aplica antes del disparo en respaldo y despues con el orden original.
+    const auto altura = [&](int demora) {
+      const int inmovil = cc0_ == 0 ? std::max(0, 60 - ce_t_) : 0;
+      return cy_ + (cst_ == 3 ? cvy_ * float(std::max(0, demora - inmovil)) : 0.0f);
+    };
+    const float y = altura(35);
+    const float objx = std::clamp(cx_, -111.0f, 74.0f);
+    const float objz = std::clamp(cz_ + 200.0f / 385.0f * (kAltura15 - y), 60.0f, 280.0f);
+    const auto eje = [](float error) {
+      return std::abs(error) <= 0.75f ? 0.0f : std::copysign(1.0f, error);
+    };
+    gx = eje(objx - mx_);
+    gz = eje(objz - mz_);
+    const float px = std::clamp(mx_ + gx * 1.5f, -111.0f, 74.0f);
+    const float pz = std::clamp(mz_ + gz * 1.5f, 60.0f, 280.0f);
+    // Si el espejo no acepta el campo, el respaldo dispara a 32. Ambos deben dar de verdad en el rombo.
+    fuego = sub15_ == 0 && cst_ == 3 && energia_ > 0.1f &&
+            altura(36) < alto15_ && CellEnRombo(px, pz, altura(35)) && CellEnRombo(px, pz, altura(32)) &&
+            (continuo || (CellEnRombo(px, pz, altura(33)) && CellEnRombo(px, pz, altura(36))));
     carga = energia_ < 0.95f && (cst_ == 1 || cst_ == 4 || cst_ == 5 || cst_ == 6);   // mientras no sube
   }
 
@@ -2644,11 +2708,15 @@ class Panel : public rex::ui::ImGuiDialog {
     fuego = std::abs(dy) < 0.08f && ++auto_t_ % 2 == 0;
     // La focal deja acabar cada reaccion; solo limita las pulsaciones del piloto.
     if (probar_reaccion_piccolo_ && reaccion_piccolo_.Ver().pose_estado == 3) fuego = false;
-    if (hecho_ && hecho_->juego == 8)
-      // FLECOS_IW_B2_DS §2: lanzar solo cuando su tirada B50 de esta pose ya fallo (Freezer quieto hasta el impacto);
-      // cargar puede hacerse en cualquier momento. Asi el piloto no depende de la semilla de reloj.
-      fuego = std::abs(dy) < 0.03f && std::abs(polar - g_polar.load()) < 0.03f && auto_t_ % 2 == 0 &&
-              (disco_ != 2 || (fz_estado_ == 1 && tirada_ && !fz_preparada_));
+    if (hecho_ && hecho_->juego == 8) {
+      // El disparo muestrea el hueso DESPUES del paso de mira. No gastar discos por
+      // estar cerca angularmente: exigir la misma fijacion que comprobará el juego.
+      const float az = std::clamp(g_yaw.load() - gx * 0.010f, 3.14159265f - 1.1472f, 3.14159265f + 1.1472f);
+      const float el = std::clamp(g_polar.load() - gy * 0.010f, 1.5708f - 1.1472f, 1.5708f + 0.44907f);
+      const V3 mira = Mas(o, Por(Dir(az, el), kRadioFz));
+      fuego = disco_ == 0 || (disco_ == 2 && !fuego_antes_ && fz_estado_ == 1 && tirada_ && !fz_preparada_ &&
+                              HuesoCerca(base, mgr, mira, kDiscoRadio) >= 0);
+    }
   }
 
   // EU 0x3675f0 MgFly_FinishAndApplyResult / EU 0x367790 MgFly_StateApplyResultAndExit: escribe el bloque de resultado

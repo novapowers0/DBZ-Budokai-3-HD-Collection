@@ -4,6 +4,7 @@
 // Gemelo de referencia: tools/iw_mips/gs_primitivas.py (la prueba P3 compara ambos: 0 diferencias).
 // Ajuste dbz3_iw_traducido, de serie encendido (R23 IW-7). Sin dependencias del SDK (se compila suelto para la prueba).
 #pragma once
+#include "boca.h"
 #include <cstddef>
 #include <cstdint>
 #include <map>
@@ -169,12 +170,21 @@ struct FiguraTableroB2 {
 };
 void PonerFigurasB2(void (*f)(const std::vector<FiguraTableroB2>&));
 bool CuadroBucle(uint16_t botones);   // iw_trad_bucle.cpp: una vuelta del bucle principal del IW original
+bool PausaIW();
+bool VueloInvertidoIW();
+bool RecogerReinicioVueloIW();
+std::vector<int> RecogerVibracionDisparoIW();
 // TRAD/5c: con el arranque desde el ELF, la ronda de 0x7D5 que se juega es la del original. Arrancando() = el ELF aun va
 // por sus menus (el port espera); LeerD5 = el trabajo de MiniGame (*0x49CBA8) y la QTE (*0x49CD70) del original.
 struct EstadoD5 {
   int fase = 0, sub = 0, ronda = 0, n = 0, cuenta = 0, rango = 0, juicio = 0;
   float total = 0, pts[10]{}, cat[3]{}, x[10]{};   // TRAD/6: 0x7DA (NB012) tambien
   uint8_t seq[10]{}, w80 = 0, vivo[10]{}, fallado[10]{}, acierto[10]{}, w93[10]{};
+  struct PlanoIntro {
+    float cuadro = -1, duracion = 0, ojo[3]{}, objetivo[3]{}, fov = 0, roll = 0;
+    float cuadro_cuerpo = -1, posicion[3]{};
+    boca::CampoIW boca_iw;
+  } plano_intro;
 };
 bool Arrancando();
 void NuevaEntrada();   // TRAD/5e: entrar en 7D5 otra vez = el original vuelve a la foto de tras el arranque
@@ -189,10 +199,24 @@ struct EstadoBot {
   int paso_apertura = -1;   // NB013: ce7c+0x10, solo mientras fase=0
   int cam_intro = -1;       // 0 = ranura 1/clip 0; 47E y 186 = ranura 0
   float cuadro_intro = 0;   // misma instantanea que fase/sub
+  struct Vista18B {
+    float cuadro = -1.f, ojo[3]{}, objetivo[3]{}, fov = 0.f, roll = 0.f;
+  } vista18b;   // muestra entregada a 0x126F50, antes del avance del reloj
+  struct Modelo933 {
+    float origen[3]{}, dir_x = 0, pos[3]{}, q[4]{}, escala[3]{}, rgba[4]{};
+    // F3-7DB: desplazamiento UV de la particula (+0x70/+0x74; EU 2719A0 lo avanza con +0xB4/+0xB8 del nodo si la
+    // bandera 0x20). 1B0C70 lo copia al paquete +0x88/+0x8C (qw55) y el microprograma VU1 0x447CA0 lo suma a ST.
+    float uv[2]{};
+    uint32_t modelo = 0, alpha = 0;
+    bool profundidad = false;
+  };
+  bool fx32_ee = false;
+  std::vector<Modelo933> fx32;
   // NB013: estado y boton del MISMO original que publica fase/sub (Mg_UpdateClashPhase).
   int choque_fase = 0, choque_lado = 0, pulsos = 0, objetivo = 0, choque_boton = -1, marca_indice = -1;
   float marca_x[3]{}, marca_y = 0;
   float nota = 0, vida[2]{};
+  int pose[2] = {-1, -1}, reentra[2]{};   // F1572 IW #9: 7DB, estado de pose (+0xCBC) y reentradas (+0xCC0 | +0xCBE << 16) de Vegeta/Trunks
   int fondo = -1;   // IW-08: escenario del original visible (1) u oculto (0, choque de 7DB: Mg_StartClashSequence EU 0x352A50)
   int cfg_nivel = 0, cfg_puntos[5]{};   // PAQ_5: 0x7DC (QteMg_FinalizeResult: pw+0x18 y 0x481920..0x481934)
   uint8_t banderas[6]{};                // PAQ_4: 0x7DB, seis bytes +0x2F8..+0x2FD (solo diagnostico)
@@ -216,5 +240,6 @@ struct Estado19 {
 };
 bool Leer19(Estado19& s);
 void PonerClave(uint32_t clave);   // TRAD/6: el arranque previo escribe esta mision (indice/clave) en el vblank 4201; cambiarla lo reinicia
+void PonerSeleccion(uint32_t clave, int dificultad, int personaje);   // ficha confirmada: parte de la identidad de la foto
 
 }  // namespace dbz3::iwtrad

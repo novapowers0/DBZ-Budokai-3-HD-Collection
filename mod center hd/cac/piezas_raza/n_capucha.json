@@ -1,0 +1,43 @@
+{
+ "clave": "n_capucha",
+ "raza": "namek",
+ "zona": "tocado",
+ "indice": 3,
+ "nombre_es": "Turbante alto",
+ "nombre_en": "Tall turban",
+ "nativa": {
+  "fid": 352,
+  "huesos": [
+   "TA"
+  ],
+  "ancla": "HEAD",
+  "copias": [
+   {
+    "pivote": [
+     0,
+     1.0,
+     0
+    ],
+    "escala": [
+     1.12,
+     1.35,
+     1.25
+    ],
+    "estrecha": {
+     "eje": "y",
+     "desde": 1.6,
+     "k": -0.25
+    }
+   }
+  ]
+ },
+ "quita": {
+  "huesos": [
+   "LHAIR",
+   "RHAIR",
+   "TA"
+  ]
+ },
+ "diseno": "propio: remodelado parametrico de una parte nativa",
+ "licencia": "Receta + deformacion propias; la malla y la textura salen del juego del jugador"
+}

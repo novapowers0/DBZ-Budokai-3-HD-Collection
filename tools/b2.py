@@ -159,9 +159,9 @@ CVARS_GUIA = {
         criterio_on='Partida con radar abierto e indicador visible en turno jugador, confirmando ocultacion al pasar al rival.',
     ),
     'dbz3_b2_popo_hueco_pal': dict(
-        grupo='noche', lote='AP_NB2D', recomendacion='Mantener OFF',
+        grupo='noche', lote='AP_NB2D', recomendacion='ON de serie (F1572_EQUIPO #15)',
         evidencia_offline='b2_nb2d/b2.py popo: 5/8 -> 0/8 difs en ruta 5->24 con destino vacio o compartido con aliado; no cubre destino bloqueado.',
-        evidencia_juego='AP_NB2D no ejecuto prueba de alfombra en partida.',
+        evidencia_juego='F1572: 20261127-155147_rb_b_f_b2_popo PASS, Goku aterriza en 24 con aliado: viajero hueco 1, aliado 0 (FUN_0027A370).',
         criterio_on='Aterrizar con Popo sobre casilla con aliado y comprobar huecos sin solape en turnos siguientes.',
     ),
     'dbz3_b2_presentacion_pal': dict(
@@ -583,7 +583,7 @@ def construir_parser() -> argparse.ArgumentParser:
     sc.add_argument('--json', type=Path, help='guardar JSON en un archivo nuevo')
     sc.add_argument('--md', type=Path, help='guardar tabla Markdown en un archivo nuevo')
 
-    sa = sub.add_parser('autoprueba', help='correr las autopruebas offline del conjunto B2')
+    sa = sub.add_parser('autoprueba', aliases=['autotest'], help='correr las autopruebas offline del conjunto B2')
     sa.add_argument('--exigir-todas', action='store_true',
                     help='compatibilidad con NB2H: la bateria sin datos ya exige todas sus pruebas por defecto')
     sa.add_argument('--json', type=Path, help='guardar informe JSON en un archivo nuevo')
@@ -619,7 +619,7 @@ def main(argv: list[str] | None = None) -> int:
                 print(f"  [FUERA DE BATERIA] {item['id']}: {item['motivo']}")
             return rc
 
-        if a.accion == 'autoprueba':
+        if a.accion in ('autoprueba', 'autotest'):
             rc, res = ejecutar_autoprueba_completa(repo)
             if a.json:
                 escribir_salida(a.json, json.dumps(res, ensure_ascii=False, indent=2) + '\n')

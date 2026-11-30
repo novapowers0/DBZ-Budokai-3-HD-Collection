@@ -25,6 +25,7 @@ void Campos(A& a, B& b, F f) {
   f(a.ojos_c, b.ojos_c);
   f(a.piel_c, b.piel_c);
   f(a.b3_accesorio, b.b3_accesorio);
+  f(a.ropa, b.ropa);
   f(a.ocultar, b.ocultar);
   f(a.ocultar_de, b.ocultar_de);
   f(a.texcol, b.texcol);
@@ -33,7 +34,10 @@ void Campos(A& a, B& b, F f) {
   f(a.foto_pose, b.foto_pose);
   f(a.foto_yaw, b.foto_yaw);
   for (int i = 0; i < kNumPartes; ++i) f(a.parte[i], b.parte[i]);
-  for (int i = 0; i < 4; ++i) f(a.b3_piezas[i], b.b3_piezas[i]);
+  for (int i = 0; i < 4; ++i) {
+    f(a.b3_piezas[i], b.b3_piezas[i]);
+    f(a.orig[i], b.orig[i]);
+  }
   for (int i = 0; i < kNumCapas; ++i) f(a.capas[i], b.capas[i]);
   for (int i = 0; i < kMaxRecetas; ++i) f(a.recetas[i], b.recetas[i]);
   for (int i = 0; i < kMaxFormasReceta; ++i) {

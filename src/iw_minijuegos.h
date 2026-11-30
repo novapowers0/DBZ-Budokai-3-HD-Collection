@@ -151,6 +151,7 @@ void PadPrueba(int dir);
 // net/netplay_hooks.cpp sub_8221C178 (XInput del usuario 0) mientras Activo(): la palanca derecha (x, s16) para la
 // camara; alli se le quita al juego (en la HD lanza tecnicas).
 void PalancaDerecha(int16_t x, int16_t y = 0);
+int PalancaDerechaX();
 // Y de la palanca derecha (XInput s16, arriba +): cabeceo de la camara del vuelo.
 int PalancaDerechaY();
 

@@ -1,0 +1,270 @@
+# PRUEBA (retratos 1464 y Goku serio): Vegeta, Piccolo, Goku, Goku SSJ. Historia completa: campanas/historia_freezer.toml
+# La historia de Freezer en Dragon Universe. El juego ya traia su casilla (22) con la
+# introduccion de Namek ("El malvado Freezer...") y 14 combates de Freezer sin usar
+# (data_cmn 654-667: Vegeta, Piccolo, Goku, Krilin, Gohan, Trunks), pero se quedo fuera de la
+# rueda y sin escenas. Este mod la completa: la casilla en la rueda, el paso de la introduccion
+# a la historia, dos sagas (Namek y la Tierra) con 12 combates y sus dialogos, y un final propio.
+# Montar: python campana.py montar campanas/historia_freezer.toml
+[campana]
+nombre = "Historia de Freezer (Dragon Universe)"
+mod = "historia_freezer"
+descripcion = "Recupera la historia de Freezer que se quedo fuera del juego: elige a Freezer en Dragon Universe."
+
+[rueda]
+personajes = [27]
+
+# La introduccion de Namek de Freezer (codigo 102, entrada 22) no preparaba el mapa: se rehace con
+# la de Goku en Namek (entrada 0: posicion de salida, Bolas de Dragon y objetos del mapa, con la
+# nave de Freezer visible) y la marca del primer combate (como la introduccion de Goku).
+[[escena]]
+contenedor = 1725
+entrada = 22
+cabecera = [9, 3, 4, 2, 0, 0, 2779]
+cambiar = [
+  [10, 0, 1411], [10, 1, 66197], [10, 2, 66197], [13, 0, 135269],
+  [11, 0, 1414], [12, 0, 1415], [11, 1, 1414], [12, 1, 1415],
+  [14, 1, 132303], [14, 2, 132304], [14, 3, 132305],
+  [22, 0, 0],
+  [44, 0, 4918, -4416, 600], [54, 0, 0],   # salida apartada de la marca (como las del juego)
+  [24, 6, "2100.0", 2688, 9, -6214, 15, 5477, 1000], [35, 0, "2100.0", 479],
+  [24, 7, "2100.1", 2688, 9, -3010, 15, -4781, 1000], [35, 1, "2100.1", 492],
+  [24, 8, "2100.2", 2688, 9, -537, 15, 2474, 1000], [35, 2, "2100.2", 479],
+  [24, 9, "2100.8", 2688, 9, 6907, 15, 3096, 1000], [35, 3, "2100.8", 479],
+  [24, 10, "2100.3", 176, 9, 4799, 15, -6998, 1000],
+  [24, 11, "2100.4", 176, 9, -5788, 25, -2764, 1000],
+  [24, 12, "2100.6", 2688, 9, 4577, 15, -2237, 1000],
+  [29, 0, "SAITYOU", 1], [29, 0, "SAITYOUHAKAI", 0], [29, 0, "VEGE", 0], [29, 0, "VEGEHAKAI", 1],
+  [29, 0, "NAIL", 1], [29, 0, "NAILHAKAI", 0], [29, 0, "COOL", 0], [29, 0, "COOLHAKAI", 0],
+  [29, 0, "COOLNASI", 1], [29, 0, "FSS", 1], [29, 0, "FSSGIN", 1], [29, 0, "FSSGINHAKAI", 0],
+  [29, 0, "GSS", 1], [29, 0, "BRUMA", 1], [29, 0, "BRUMAHAKAI", 0],
+  [24, 0, "5522.0", 1, 2, 4918, 67, -4916, 1000],
+  [20, 0, "5122.0"]]   # como el juego (102.0 -> 5100.0): a la llegada al mapa (escena 0 del mapa de la saga); sin ella Freezer salia a ras del agua
+
+# Como las historias del juego: cada combate con su dialogo antes y despues; el panel solo al
+# abrir y cerrar cada saga.
+[historia]
+codigo = 5122
+contenedor = 1820
+eventos_mapa = { codigos = [2100], retrato = 1463, desde = 4600 }   # "I found something!" con la cara de Freezer
+traje_mapa = 2                 # en el mapa de Namek Freezer va en su nave (traje 3 del juego: modelo 193)
+altura_mapa = 600            # altura a la que vuelas por el mapa al volver de un combate
+# cada idioma con su texto (`_es`, `_en`...); los que no tienen el suyo (fr/de/it) usan el ingles
+# textos: campana.py reserva solo su bloque de entradas (sin `textos_desde`), sin pisar otros mods
+fondo = 1411                 # el panel verde de la introduccion de Freezer
+final = { contenedor = 1728, codigo = 1, entrada = 39, fondo = "villano" }   # entrada de final libre; fondo "villano" (Broly) o "heroe"
+combates = { codigo = 5522, contenedor = 2132, plantilla = 709 }   # plantilla: Goku en Namek (escenario de Namek)
+# dialogo en el escenario al empezar cada combate (rival a la izquierda, Freezer a la derecha)
+dialogos = { codigo = 5922, contenedor = 1659 }   # sus combates (bloque de combates de Freezer, de relleno)
+
+# El panel traia una etiqueta de pruebas en japones arriba ("23 Saga de Freezer..."): fuera.
+# Retratos de Freezer 2.a y 3.a forma (1464, 1465): el juego los tiene sin terminar (una textura de
+# las dos) y cuelgan el dialogo; se reparan con su propia imagen.
+[[retrato]]
+entrada = 1464
+reparar = true
+[[retrato]]
+entrada = 1465
+reparar = true
+# Mecha Freezer: la 1486 del juego es Metal Cooler; estos y los Goku serios son de Scoops999 (pack Dragon Ball Portraits) (campanas/retratos/CREDITOS.txt, con permiso)
+[[retrato]]
+entrada = 4501
+png = "retratos/mecha_freezer_frown.png"   # ceño: amenaza a Goku antes del combate
+sin_png = 1466
+[[retrato]]
+entrada = 4502
+png = "retratos/mecha_freezer_smirk.png"   # sonrisa: se burla de Trunks y celebra al ganar
+sin_png = 1466
+
+# Goku con cara seria en los dialogos (pack Dragon Ball Portraits de Scoops999, retratos/CREDITOS.txt)
+[[retrato]]
+entrada = 4503
+png = "retratos/goku_ssj_sin_camiseta_serio.png"   # Goku SSJ sin camiseta (ceño), contra Freezer al 100% en Namek
+sin_png = 1417
+escala = 0.92
+desplazamiento = [0, -30]
+[[retrato]]
+entrada = 4504
+png = "retratos/goku_serio.png"                     # Goku normal serio
+sin_png = 1416
+[[retrato]]
+entrada = 4505
+png = "retratos/goku_yardrat_ssj_serio.png"         # Goku de Yardrat SSJ serio, contra Mecha Freezer en la Tierra
+sin_png = 1417
+
+[[panel_limpio]]
+cmn = 1411
+filas = 17
+
+[[capitulo]]
+llegada_es = ["Las Bolas de Dragón de Namek serán mías."]   # frase al llegar al mapa de la saga
+llegada_en = ["The Dragon Balls of Namek will be mine."]
+llegada_fr = ["Les Dragon Balls de Namek seront à moi."]
+llegada_de = ["Die Dragon Balls von Namek werden mir gehören."]
+llegada_it = ["Le Sfere del Drago di Namecc saranno mie."]
+llegada_pt = ["As Esferas do Dragão de Namek serão minhas."]
+llegada_ja = ["ナメック星のドラゴンボールはわたしのものだ。"]
+combate = 654
+# dialogo recortado del juego (paginas y voces originales)
+dialogo_paginas = ["1180.1", 1, 2, 3]
+dialogo_voz = [2717, 0, 0, 0]
+rival = 7
+traje_rival = 3                   # Vegeta con la armadura de Namek
+premio = 96
+retratos = [1436, 1463]
+marca = [1, 2, 4918, 67, -4916, 1000]   # donde Goku pelea con Vegeta (zona 2)
+dialogo_es = ["Freezer... has venido en persona. No te daré las Bolas.",
+              "Vegeta, mi pequeño mono rebelde. Las has escondido, ¿verdad?",
+              "Pediré la vida eterna y acabaré contigo.",
+              "Qué ingenuo. Te recordaré a golpes quién manda aquí."]
+dialogo_en = ["Frieza... you came in person. You won't get the Dragon Balls.",
+              "Vegeta, my little rebel monkey. You hid them, didn't you?",
+              "I'll wish for eternal life and finish you.",
+              "How naive. Let me beat into you who is in charge."]
+dialogo_fr = ["Freezer... tu es venu en personne. Tu n'auras pas les Dragon Balls.", "Végéta, mon petit singe rebelle. Tu les as cachées, n'est-ce pas ?", "Je demanderai la vie éternelle et je t'achèverai.", "Quelle naïveté. Je vais te rappeler qui commande ici."]
+dialogo_de = ["Freezer... du kommst persönlich. Die Dragon Balls bekommst du nicht.", "Vegeta, mein kleiner rebellischer Affe. Du hast sie versteckt, nicht wahr?", "Ich wünsche mir das ewige Leben und mache dich fertig.", "Wie naiv. Ich prügle dir ein, wer hier das Sagen hat."]
+dialogo_it = ["Freezer... sei venuto di persona. Non avrai le Sfere del Drago.", "Vegeta, mia piccola scimmia ribelle. Le hai nascoste, vero?", "Chiederò la vita eterna e ti finirò.", "Che ingenuo. Ti ricorderò a suon di colpi chi comanda."]
+dialogo_pt = ["Freeza... veio em pessoa. Você não terá as Esferas do Dragão.", "Vegeta, meu macaquinho rebelde. Você as escondeu, não foi?", "Vou pedir a vida eterna e acabar com você.", "Que ingênuo. Vou te lembrar na porrada quem manda aqui."]
+dialogo_ja = ["フリーザ…自ら来たか。ドラゴンボールは渡さんぞ。", "ベジータ、反抗的なサルめ。隠したのだろう？", "不老不死を願って、きさまを倒してやる。", "あまいな。だれが支配者か、思い知らせてやろう。"]
+victoria_es = ["Maldito... seas...", "Ahora dime dónde están las Bolas de Dragón."]
+victoria_en = ["Curse... you...", "Now tell me where the Dragon Balls are."]
+victoria_fr = ["Maudit... sois-tu...", "Maintenant, dis-moi où sont les Dragon Balls."]
+victoria_de = ["Verflucht... sollst du sein...", "Und jetzt sag mir, wo die Dragon Balls sind."]
+victoria_it = ["Maledetto... sii...", "Ora dimmi dove sono le Sfere del Drago."]
+victoria_pt = ["Maldito... seja...", "Agora me diga onde estão as Esferas do Dragão."]
+victoria_ja = ["お…おのれ…", "さあ、ドラゴンボールのありかを言え。"]
+mapa_es = ["Vegeta no hablará. Buscaré las Bolas yo mismo."]   # tu frase al volver al mapa
+mapa_en = ["Vegeta won't talk. I'll find the Dragon Balls myself."]
+
+mapa_fr = ["Végéta ne parlera pas. Je trouverai les Dragon Balls moi-même."]
+mapa_de = ["Vegeta wird nicht reden. Ich finde die Dragon Balls selbst."]
+mapa_it = ["Vegeta non parlerà. Troverò le Sfere da solo."]
+mapa_pt = ["Vegeta não vai falar. Vou achar as Esferas sozinho."]
+mapa_ja = ["ベジータは口を割らんか。ドラゴンボールは自分で探そう。"]
+[[capitulo]]
+combate = 655
+# dialogo recortado del juego (paginas y voces originales)
+retratos_dialogo = [1449, 1464]
+dialogo_paginas = ["1190.3", "1189.0", 2, "1189.4"]
+dialogo_voz = [2766, 2757, 0, 2761]
+victoria_paginas = [0, "1191.1"]
+victoria_voz = [0, 2768]
+rival = 11
+premio = 97
+forma_jugador = 1
+retratos = [1449, 1464]
+marca = [1, 2, 5010, 20, -5399, 1000]
+dialogo_es = ["Freezer. Soy Piccolo, y Nail me ha dado su poder.",
+              "¿Un namekiano fusionado? Qué curioso.",
+              "Esta vez no te será tan fácil.",
+              "Entonces te mostraré mi segunda forma."]
+dialogo_en = ["Frieza. I am Piccolo, and Nail has given me his power.",
+              "A fused Namekian? How curious.",
+              "This time it won't be so easy for you.",
+              "Then I'll show you my second form."]
+dialogo_fr = ["Freezer. Je suis Piccolo, et Nail m'a donné sa force.", "Un Namek fusionné ? Comme c'est curieux.", "Cette fois, ce ne sera pas si facile pour toi.", "Alors je vais te montrer ma deuxième forme."]
+dialogo_de = ["Freezer. Ich bin Piccolo, und Nail hat mir seine Kraft gegeben.", "Ein fusionierter Namekianer? Wie interessant.", "Diesmal wird es nicht so leicht für dich.", "Dann zeige ich dir meine zweite Form."]
+dialogo_it = ["Freezer. Sono Piccolo, e Nail mi ha dato il suo potere.", "Un namecciano fuso? Che curioso.", "Stavolta non ti sarà così facile.", "Allora ti mostrerò la mia seconda forma."]
+dialogo_pt = ["Freeza. Eu sou Piccolo, e Nail me deu o poder dele.", "Um namekuseijin fundido? Que curioso.", "Desta vez não vai ser tão fácil para você.", "Então vou mostrar minha segunda forma."]
+dialogo_ja = ["フリーザ。オレはピッコロ、ネイルの力を受けついだ。", "同化したナメック星人か。おもしろい。", "今度はそう簡単にはいかんぞ。", "では、第二形態を見せてやろう。"]
+victoria_es = ["Imposible... esta fuerza...", "Y aún me quedan más transformaciones."]
+victoria_en = ["Impossible... this power...", "And I still have more transformations."]
+victoria_fr = ["Impossible... cette puissance...", "Et il me reste encore d'autres transformations."]
+victoria_de = ["Unmöglich... diese Kraft...", "Und ich habe noch weitere Verwandlungen."]
+victoria_it = ["Impossibile... questa potenza...", "E ho ancora altre trasformazioni."]
+victoria_pt = ["Impossível... esse poder...", "E ainda tenho mais transformações."]
+victoria_ja = ["ば…ばかな…このパワーは…", "まだ変身は残っているのだよ。"]
+mapa_es = ["Ese namekiano sigue en pie. Lo remataré."]   # tu frase al volver al mapa
+mapa_en = ["That Namekian is still standing. I'll finish him."]
+
+mapa_fr = ["Ce Namek tient encore debout. Je vais l'achever."]
+mapa_de = ["Dieser Namekianer steht noch. Ich mache ihn fertig."]
+mapa_it = ["Quel namecciano è ancora in piedi. Lo finirò."]
+mapa_pt = ["Esse namekuseijin ainda está de pé. Vou acabar com ele."]
+mapa_ja = ["あのナメック星人、まだ立っているか。とどめをさしてやる。"]
+[[capitulo]]
+combate = 658
+# dialogo recortado del juego (paginas y voces originales)
+dialogo_paginas = ["1196.0", "1196.1", "1196.2", "1196.3"]
+dialogo_voz = [2782, 2783, 2784, 2785]
+victoria_paginas = [0, "1196.7"]
+victoria_voz = [0, 2789]
+rival = 0
+premio = 100
+forma_jugador = 3
+retratos = [4504, 1466]
+marca = [1, 2, 4918, 67, -4916, 1000]
+dialogo_es = ["Freezer, has hecho sufrir a demasiada gente.",
+              "Otro saiyan... ¿Eres al que esperaba Vegeta?",
+              "Soy Goku, criado en la Tierra. Y voy a detenerte.",
+              "Un simple saiyan no puede asustarme."]
+dialogo_en = ["Frieza, you've made too many people suffer.",
+              "Another Saiyan... Are you the one Vegeta was waiting for?",
+              "I'm Goku, raised on Earth. And I'm going to stop you.",
+              "A mere Saiyan can't frighten me."]
+dialogo_fr = ["Freezer, tu as fait souffrir trop de gens.", "Encore un Saïen... C'est toi que Végéta attendait ?", "Je suis Goku, élevé sur Terre. Et je vais t'arrêter.", "Un simple Saïen ne peut pas m'effrayer."]
+dialogo_de = ["Freezer, du hast zu viele Menschen leiden lassen.", "Noch ein Saiyajin... Bist du der, auf den Vegeta wartete?", "Ich bin Goku, auf der Erde aufgewachsen. Und ich halte dich auf.", "Ein einfacher Saiyajin kann mir keine Angst machen."]
+dialogo_it = ["Freezer, hai fatto soffrire troppa gente.", "Un altro Saiyan... Sei tu quello che aspettava Vegeta?", "Sono Goku, cresciuto sulla Terra. E ti fermerò.", "Un semplice Saiyan non può spaventarmi."]
+dialogo_pt = ["Freeza, você fez gente demais sofrer.", "Outro saiyajin... É você que o Vegeta esperava?", "Sou Goku, criado na Terra. E vou te deter.", "Um simples saiyajin não pode me assustar."]
+dialogo_ja = ["フリーザ、おまえは大勢を苦しめすぎた。", "またサイヤ人か…ベジータが待っていたのはきさまか？", "オラは地球育ちの悟空だ。おめえを止める！", "サイヤ人ごときがわたしをおびえさせることはできん。"]
+victoria_es = ["Todavía... no he terminado...", "Te queda poco, mono."]
+victoria_en = ["I'm... not finished yet...", "You don't have much left, monkey."]
+victoria_fr = ["Je n'ai... pas encore dit mon dernier mot...", "Il ne te reste plus grand-chose, singe."]
+victoria_de = ["Ich bin... noch nicht fertig...", "Dir bleibt nicht mehr viel, Affe."]
+victoria_it = ["Non ho... ancora finito...", "Non ti resta molto, scimmia."]
+victoria_pt = ["Eu... ainda não terminei...", "Não te resta muito, macaco."]
+victoria_ja = ["ま…まだだ…", "もう後がないようだな、サルめ。"]
+mapa_es = ["Sus amigos no dejan de estorbar."]   # tu frase al volver al mapa
+mapa_en = ["His friends keep getting in my way."]
+
+mapa_fr = ["Ses amis n'arrêtent pas de me gêner."]
+mapa_de = ["Seine Freunde stehen mir ständig im Weg."]
+mapa_it = ["I suoi amici continuano a intralciarmi."]
+mapa_pt = ["Os amigos dele não param de atrapalhar."]
+mapa_ja = ["やつの仲間がじゃまばかりする。"]
+[[capitulo]]
+combate = 663
+# dialogo recortado del juego (paginas y voces originales)
+dialogo_paginas = ["1252.6", 1, "1253.0", "1198.0"]
+dialogo_voz = [2922, 0, 2923, 2792]
+victoria_paginas = [0, "1198.2"]
+victoria_voz = [0, 2794]
+rival = 0
+premio = 102
+forma_jugador = 4                 # Freezer al 100%
+forma_rival = 2                   # Super Saiyan
+plantilla = 715                   # Namek a punto de explotar (escenario 14, el de Goku SSJ contra Freezer)
+retratos = [4503, 1466]
+marca = [1, 1, -2800, 11, 2650, 1000]
+dialogo_es = ["He nacido de la ira y la calma. ¡Soy Super Saiyan!",
+              "¡¿El Super Saiyan de la leyenda?! ¡Imposible!",
+              "Namek va a estallar, Freezer. Acabemos con esto.",
+              "¡No existe nadie más fuerte que yo!"]
+dialogo_en = ["I was born of rage and calm. I am a Super Saiyan!",
+              "The legendary Super Saiyan?! Impossible!",
+              "Namek is about to explode, Frieza. Let's end this.",
+              "There is no one stronger than me!"]
+dialogo_fr = ["Je suis né de la colère et du calme. Je suis un Super Saïen !", "Le Super Saïen de la légende ?! Impossible !", "Namek va exploser, Freezer. Finissons-en.", "Personne n'est plus fort que moi !"]
+dialogo_de = ["Aus Zorn und Ruhe geboren. Ich bin ein Super-Saiyajin!", "Der legendäre Super-Saiyajin?! Unmöglich!", "Namek explodiert gleich, Freezer. Bringen wir es zu Ende.", "Niemand ist stärker als ich!"]
+dialogo_it = ["Sono nato dalla rabbia e dalla calma. Sono un Super Saiyan!", "Il leggendario Super Saiyan?! Impossibile!", "Namecc sta per esplodere, Freezer. Facciamola finita.", "Non esiste nessuno più forte di me!"]
+dialogo_pt = ["Nasci da raiva e da calma. Sou um Super Saiyajin!", "O lendário Super Saiyajin?! Impossível!", "Namek vai explodir, Freeza. Vamos acabar com isso.", "Não existe ninguém mais forte que eu!"]
+dialogo_ja = ["おだやかな心と激しい怒りで目覚めた…スーパーサイヤ人だ！", "伝説のスーパーサイヤ人だと！？ばかな！", "ナメック星はもうすぐ爆発する。決着をつけるぞ、フリーザ。", "わたしより強い者などいない！"]
+victoria_es = ["Esto... no puede acabar así...", "¡Yo soy el más fuerte del universo!"]
+victoria_en = ["This... can't end like this...", "I am the strongest in the universe!"]
+
+# Saga nueva: al ganar el combate anterior, el cierre de Namek, "guardar?" y la Tierra.
+victoria_fr = ["Ça... ne peut pas finir comme ça...", "Je suis le plus fort de l'univers !"]
+victoria_de = ["Das... kann nicht so enden...", "Ich bin der Stärkste im Universum!"]
+victoria_it = ["Non... può finire così...", "Sono il più forte dell'universo!"]
+victoria_pt = ["Isso... não pode acabar assim...", "Eu sou o mais forte do universo!"]
+victoria_ja = ["こ…こんなところで…", "わたしこそが宇宙一だ！"]
+[[capitulo]]
+es = ["El Super Saiyan ha caído. La Tierra y el universo son de Freezer.",
+      "Las Bolas de Dragón le darán por fin la vida eterna."]
+en = ["The Super Saiyan has fallen. Earth and the universe belong to Frieza.",
+      "The Dragon Balls will finally grant him eternal life."]
+
+fr = ["Le Super Saïen est tombé. La Terre et l'univers appartiennent à Freezer.", "Les Dragon Balls lui accorderont enfin la vie éternelle."]
+de = ["Der Super-Saiyajin ist gefallen. Erde und Universum gehören Freezer.", "Die Dragon Balls schenken ihm endlich das ewige Leben."]
+it = ["Il Super Saiyan è caduto. La Terra e l'universo appartengono a Freezer.", "Le Sfere del Drago gli daranno finalmente la vita eterna."]
+pt = ["O Super Saiyajin caiu. A Terra e o universo pertencem a Freeza.", "As Esferas do Dragão finalmente lhe darão a vida eterna."]
+ja = ["スーパーサイヤ人は倒れた。地球も宇宙もフリーザのものだ。", "ドラゴンボールがついに不老不死をかなえる。"]

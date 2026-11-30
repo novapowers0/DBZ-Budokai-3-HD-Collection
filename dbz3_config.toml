@@ -1,3 +1,8 @@
+# RECOMP 26/11: registros de condicion, ctr y xer como variables locales (menos CPU; ver E:/DBZ3HD_trabajo/fabrica/RECOMP_LOCAL)
+cr_as_local = true
+ctr_as_local = true
+xer_as_local = true
+
 [functions]
 0x82097F08 = { name = "rex_sub_82097F08", size = 0x10 }
 0x820F8D28 = { name = "rex_sub_820F8D28" }

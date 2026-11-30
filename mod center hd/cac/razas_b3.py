@@ -165,7 +165,7 @@ class _Texturas:
         self.cache[key] = nuevo
         return nuevo
 
-    def _color(self, dds, gema):
+    def _color(self, dds, gema, zonas=None):
         """Modula el dibujo original; nunca sustituye la textura por color plano."""
         import toon_regiones as toon
         import vista_heroe as vh
@@ -179,12 +179,13 @@ class _Texturas:
             return dds
         import io
         from PIL import Image
-        import texture_b3 as tb
         rgba = np.asarray(Image.open(io.BytesIO(dds)).convert('RGBA'), np.float32) / 255
         rgb = rgba[..., :3]
         red, green, blue = rgb[..., 0], rgb[..., 1], rgb[..., 2]
         region = np.full(rgb.shape[:2], 'ropa', dtype='<U6')
-        if gema:
+        if zonas is not None:
+            region = zonas(rgb)
+        elif gema:
             region[:] = 'gemas'
         elif self.raza == 'namek':
             region[(green > red * 1.08) & (green > blue * 1.05)] = 'piel'
@@ -202,8 +203,16 @@ class _Texturas:
                 lum = rgb @ np.array([.2126, .7152, .0722])
                 ref = max(float(np.percentile(lum[mask], 85)), .1) if mask.any() else 1
                 out[mask, :3] = np.clip(lum[mask, None] / ref * target, 0, 1)
-            elif r in hsv:
-                out[mask] = vh.tenir(rgba, tuple(hsv[r]))[mask]
+            elif r in hsv and mask.any():
+                if zonas is None:
+                    out[mask] = vh.tenir(rgba, tuple(hsv[r]))[mask]
+                else:
+                    h, s, v = vh.objetivo(hsv[r])
+                    valor = rgb[mask].max(axis=1)
+                    rel = valor / max(float(np.percentile(valor, 85)), .1)
+                    out[mask, :3] = vh._hsv_rgb(np.full(len(valor), h), np.full(len(valor), s), np.clip(v * rel, 0, 1))
+        if np.array_equal(out, rgba):
+            return dds
         out[..., 3] = rgba[..., 3]  # alfa = banda toon, no transparencia
         height, width = rgba.shape[:2]
         if len(dds) != 128 + width * height or dds[84:88] != b'DXT3':
@@ -220,6 +229,100 @@ class _Texturas:
         self.z += struct.pack('>%dI' % len(self.offsets), *self.offsets)
         struct.pack_into('>II', self.z, 0x10, len(self.offsets), at)
         return bytes(self.z)
+
+
+# Ranuras de base verificadas en los dos trajes de cada forma. Color y material
+# no son equivalentes: blanco es blindaje en Freezer I y piel en Freezer IV.
+# Los atlas mixtos usan una máscara cromática dentro de su ranura, no en todo el AMB.
+PLACAS = {
+    166: (0, 2, 7, 11, 12), 167: (2, 8, 9, 12, 15, 16),
+    168: (0, 3, 4, 6, 7, 8, 9, 10, 11, 13),
+    169: (0, 2, 7, 11, 12), 170: (2, 9, 10, 13, 16, 17),
+    171: (0, 3, 4, 6, 7, 8, 9, 10, 11, 13),
+    181: (0, 4, 6, 8, 10, 13), 182: (0, 2, 4, 6, 13, 14, 15, 16),
+    183: (0, 2, 4, 5, 13, 14, 15, 16), 184: (), 185: (),
+    186: (4, 6, 8, 10, 11, 15, 16, 17, 18, 19, 20, 21),
+    187: (0, 5, 7, 9, 10, 12, 15), 188: (0, 2, 4, 6, 13, 14, 15, 16),
+    189: (0, 2, 4, 5, 13, 14, 15, 16), 190: (), 191: (),
+    192: (4, 6, 8, 10, 11, 15, 16, 17, 18, 19, 20, 21),
+    193: (0, 4, 6, 8, 11, 14),
+}
+NAMEK_MANCHAS = {350: (3, 5), 351: (4, 5, 7), 352: (2, 5), 353: (3, 9)}
+NAMEK_COMPLEMENTOS = {350: (9,), 351: (6, 10), 352: (8, 10, 11, 14), 353: (5,)}
+
+
+def _zonas_nativas(rgb, raza, fid, indice, gema, cara):
+    r, g, b = np.moveaxis(rgb, -1, 0)
+    v = rgb.max(axis=-1)
+    tono = v - rgb.min(axis=-1)
+    claro = v >= .22  # deja intacta la tinta de los contornos y pupilas
+    region = np.full(v.shape, '', dtype='<U6')
+    if gema:
+        region[:] = 'gemas'  # incluye reflejos de la gema, no la rampa
+    elif raza == 'namek':
+        piel = (g > r * 1.06) & (g > b * 1.13)
+        rosa = (r > g * 1.17) & (b > g * 1.05)
+        if not cara:
+            region[claro] = 'gemas' if indice in NAMEK_COMPLEMENTOS.get(fid, ()) else 'ropa'
+        region[piel & claro] = 'piel'
+        if indice in NAMEK_MANCHAS.get(fid, ()):
+            region[rosa & claro] = 'placas'
+    elif raza == 'freezer':
+        purpura = (r > g * 1.08) & (b > g * 1.11) & (b >= r)
+        rosa = (r > g * 1.14) & (g > .31) & (b > .29)
+        if cara:
+            # Rojo intenso, blanco, negros y negro azulado: iris, esclerótica,
+            # boca y línea. No se les aplica el selector de piel.
+            region[(purpura | rosa) & claro] = 'piel'
+            if fid in (186, 192):
+                region[(b > r) & (tono < .2) & (v > .45)] = 'placas'
+        else:
+            region[claro] = 'piel'
+            if indice in PLACAS[fid]:
+                region[(~(purpura | rosa) if fid not in (186, 192) else ~rosa) & claro] = 'placas'
+            # Insertos ocres del blindaje: cuarto canal, no el de la piel rosada.
+            region[(region == 'placas') & (r > g * 1.12) & (g > b * 1.23)] = 'ropa'
+    return region
+
+
+def _pintar_nativo(raw, ficha, raza, fid):
+    import model_render as mr
+    import toon_regiones as toon
+    if (not ficha.get(toon.CAMPO) and not any(any(c) for c in ficha.get('partes', ()))
+            and not any(ficha.get('piel', ()))):
+        return ()
+    modelo = mr.Model(bytes(raw))
+    tex = _Texturas(modelo.data, ficha, raza)
+    z = raw.find(b'#AZT')
+    medido = fid in PLACAS or fid in NAMEK_MANCHAS
+    bases, shaders = {}, set()
+    def registrar(m, etiqueta=''):
+        for d in m.table.draws:
+            a = m.mats[d['material']]
+            label = etiqueta or d['label']
+            shaders.add(a['shader'])
+            if a['tex'] < len(tex.offsets) and 'TEETH' not in label and 'POD' not in label:
+                bases.setdefault(a['tex'], set()).add((a['env'], 'FACE' in label))
+    registrar(modelo)
+    if medido:
+        for label, k in modelo.variants().items():
+            if label.endswith(('_FACE', '_LHAND', '_RHAND')):
+                registrar(mr.Model(modelo.data, awg=k), label)
+    cambios = []
+    for indice in sorted(bases.keys() - shaders):
+        gema = any(g for g, _ in bases[indice])
+        cara = any(c for _, c in bases[indice])
+        ent = z + tex.offsets[indice]
+        at, size = tex.be32(raw, ent + 0x14), tex.be32(raw, ent + 0x18)
+        original = bytes(raw[z + at:z + at + size])
+        if original[84:88] != b'DXT3':
+            continue
+        zonas = (lambda rgb: _zonas_nativas(rgb, raza, fid, indice, gema, cara)) if medido else None
+        nuevo = tex._color(original, gema, zonas)
+        if nuevo != original:
+            raw[z + at:z + at + size] = nuevo
+            cambios.append(indice)
+    return cambios
 
 
 def _grupos(modelo, host, mascara, region, texturas):
@@ -538,18 +641,19 @@ def aplicar(amb, ficha, juego=None, afs=None):
         else:
             fid = CUERPOS[raza][valores[2]]
             raw = bytearray(afs.entry(fid))
-        modelo = mr.Model(bytes(raw))
-        tex = _Texturas(bytes(raw), ficha, raza)
-        bases = {m['tex']: m['env'] for m in modelo.mats if m['tex'] != 0xFFFFFFFF}
-        z = raw.find(b'#AZT')
-        for indice, gema in bases.items():
-            ent = z + tex.offsets[indice]
-            at, size = tex.be32(raw, ent + 0x14), tex.be32(raw, ent + 0x18)
-            raw[z + at:z + at + size] = tex._color(bytes(raw[z + at:z + at + size]), gema)
+        # Sólo se aplican máscaras por ranura al bin local exacto, nunca a un
+        # mod ajeno que haya reordenado su atlas. El FID va por la ruta base/formas.
+        pigmento = fid
+        if pigmento is None and raza in ('namek', 'freezer'):
+            import vista_heroe as vh
+            modelos = vh._modelos_traje(int(ficha['cuerpo']), int(ficha.get('traje', 0)))
+            if modelos and modelos[0] in (PLACAS.keys() | NAMEK_MANCHAS.keys()) and bytes(amb) == afs.entry(modelos[0]):
+                pigmento = modelos[0]
+        cambios = _pintar_nativo(raw, ficha, raza, pigmento)
         return bytes(raw), dict(raza=raza, cabeza=fid, cuerpo=fid,
                                 cola=fid if raza == 'freezer' else None,
                                 tipo_cabeza=valores[0] + 1, tipo_cuerpo=valores[2] + 1,
-                                conjunto_nativo=True, variantes_nativas=True,
+                                conjunto_nativo=True, variantes_nativas=True, texturas_color=cambios,
                                 procedencia='AFS local; bin nativo completo, sin reemitir geometria')
     cabeza = valores[0] % 8
     fhead = CABEZAS[raza][cabeza]
@@ -670,6 +774,10 @@ def formas(afs, fid, ficha, juego, resumen, construir):
         fk = dict(ficha, pelo=0, cara=0)
         if not experimental():
             fk['_raza_modelo_forma'] = model_fid
+            if model_fid != fid or explicita(ficha):
+                # Los índices de tiras son de la base; por ejemplo, la capa de
+                # Piccolo no puede ocultar el antebrazo de Freezer II.
+                fk.pop('ocultar', None)
         data, detalle = construir(afs.entry(model_fid), fk, juego, afs)
         out.append((data, indice))
         resumen['raza_b3_forma%d' % indice] = dict(fid=model_fid, detalle=detalle)

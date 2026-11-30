@@ -750,13 +750,13 @@ def _copiar_recurso(src, dst):
     return shutil.copy2(src, dst)
 
 
-def preparar(dest, desde=None, exe=EXE, cfg=None, campos=True):
+def preparar(dest, desde=None, exe=EXE, cfg=None, campos=True, roster=True):
     """Crea o refresca la copia: exe y DLL canonicas nuevas, toml de pruebas, controles limpios."""
     fin = time.monotonic() + 600   # SPRINT 12/11: mientras se compila el exe no existe o esta a medias; se espera en vez de fallar
     t_w = time.monotonic()
     if exe == EXE_DUAL and EXE_ULTIMO.is_file():
         exe = EXE_ULTIMO       # VEL-08: nunca el dual (puede estar linkandose); el ultimo exe bueno es estable
-    elif exe != EXE_DUAL:
+    if exe != EXE_DUAL:
         fin = 0                # exe congelado o elegido a mano: no lo toca ninguna compilacion
     while (PLAZAS.with_name("_compilando").exists() or not exe.exists()) and time.monotonic() < fin:
         time.sleep(2)
@@ -789,7 +789,7 @@ def preparar(dest, desde=None, exe=EXE, cfg=None, campos=True):
         return _firma_stat(sys.executable, R / "tools" / "make_modpacks.py", R / "mod center hd",
                            R / "awo_tools", R / "us", _PS2["DBZ3_PS2_GAMES"], dest / "mods", dest / "mod center hd",
                            dest / "awo_tools") + repr([(k, os.environ.get(k)) for k in (
-            "DBZ3_LANG", "DBZ3_PS2_GAMES", "DBZ3_NIEBLA_FLOATS", "X1ESC_SIN_ESCENA", "DBZ3_SIN_PIES", "DBZ3_TMP")]) + repr(campos)
+                            "DBZ3_LANG", "DBZ3_PS2_GAMES", "DBZ3_NIEBLA_FLOATS", "X1ESC_SIN_ESCENA", "DBZ3_SIN_PIES", "DBZ3_TMP")]) + repr((campos, roster))
     try:
         al_dia = not _lento() and sello.read_text(encoding="utf-8") == firma_prep()
     except OSError:
@@ -840,7 +840,7 @@ def preparar(dest, desde=None, exe=EXE, cfg=None, campos=True):
               else f"  aviso: campos_iw auto codigo {r.returncode}: {(r.stderr or r.stdout)[-300:]}", flush=True)
     # R9 (2026-10-16): las copias no pasan por JUGAR del launcher, que monta el roster; con uno viejo (modos_test del
     # 14/10, sin cam_pad_clips) Pan colgaba el juego. Igual que el launcher; no hace nada si el roster esta al dia.
-    if not al_dia and (dest / "mods").is_dir():
+    if roster and not al_dia and (dest / "mods").is_dir():
         r = subprocess.run([sys.executable, str(R / "mod center hd" / "roster_build.py"), "construir", "--mods",
                             str(dest / "mods")], capture_output=True, text=True, errors="replace")
         prep_ok = prep_ok and r.returncode == 0
@@ -848,6 +848,8 @@ def preparar(dest, desde=None, exe=EXE, cfg=None, campos=True):
         print(f"  roster: {ult}" if r.returncode == 0 else
               f"  aviso: roster_build codigo {r.returncode}, se queda el roster anterior: {(r.stderr or r.stdout)[-300:]}",
               flush=True)
+    elif not roster:
+        print("  roster inicial: omitido por DBZ3_TEST_PREPARAR_ROSTER=0", flush=True)
     if prep_ok and not _lento():
         try:
             sello.parent.mkdir(parents=True, exist_ok=True)
@@ -1553,7 +1555,7 @@ class Juego:
             return True
         return False
 
-    def arrancar(self, seg=120, rapido=True, titulo=("Return", "Space")):
+    def arrancar(self, seg=120, rapido=True, titulo=("Return", "Space"), practica_fusion=False):
         """Espera el menu principal (pantalla 5) sondeando; en el titulo (4, el video de apertura ya va en ella)
         pulsa las teclas de 'titulo' por turnos cada 1,5 s (antes Space cada 6 s: el menu llegaba ~7 s tarde).
         Perfil sin partida: el titulo ofrece New Game / Load Game (cursor en Load): titulo=("Return","W","Space").
@@ -1612,7 +1614,9 @@ class Juego:
                     dormir(1.5)
             else:
                 sin_pantalla = None
-            if sc == 5:
+            # 29/11 CACPIEZAS: el hub tambien puede lanzar el combate de prueba (DBZ3_TEST_BATTLE) sin pasar por el menu
+            if sc == 5 or (sc == 25 and (practica_fusion and "laboratorio: practica id " in self.texto_log()
+                                         or "dbz3 hub: combate nativo: id " in self.texto_log())):
                 t = time.time() - self.t0
                 if hasattr(self, "_t_proceso"):
                     self.t_menu_monotono = time.monotonic() - self._t_proceso
@@ -1767,19 +1771,60 @@ def _ir_a_rueda(j):
 
 def _du_freezer_nuevo(j, par):
     _ir_a_rueda(j)
-    for _ in range(int(par.get("up", 2))):              # desde Goku: Broly, Freezer
-        j.tecla("W", 2500)
+    for _ in range(int(par.get("up", 2))):              # desde Goku: Broly, Freezer (tecla=D: hacia el otro lado)
+        j.tecla(str(par.get("tecla", "W")), 2500)
     j.captura("00_rueda")
+    # Al acabar la historia el juego pregunta si guarda ("Save data already exists... overwrite?", cursor en No):
+    # se guarda (Si) en la copia de prueba y su perfil se restaura al final como estaba.
+    perfil = j.dest / "user_data" / "dbz3" / "B13EBABEBABEBABE"
+    copia = j.run / "perfil_antes"
+    if perfil.is_dir():
+        shutil.copytree(perfil, copia)
+    try:
+        _du_freezer_bucle(j, par)
+    finally:
+        if copia.is_dir():
+            shutil.move(str(perfil), str(j.run / "perfil_despues"))   # lo guardado por la prueba, aparte (no se borra)
+            shutil.copytree(copia, perfil)
+
+
+def _du_freezer_bucle(j, par):
     ultimo = None
+    guardado = 0
     for i in range(1, int(par.get("iter", 40)) + 1):
         sc = j.pantalla()
-        if sc == 10:                                    # subir de nivel: repartir puntos
-            for _ in range(5):
-                j.tecla("D", 400)
+        if "escena 1 entrada 39" in j.texto_log() and sc not in (8, 9, 10):   # tras el final: pregunta de guardar
+            if not guardado:                            # antes salen los creditos (pantalla 12, ~231 s, como la pregunta)
+                j.captura(f"{i:03d}_creditos")
+                dormir(int(par.get("creditos_s", 250)))
+            j.tecla("Shift+Up", 400)                    # cruceta arriba: Yes
+            j.tecla("Space", 3000)
+            guardado += 1
+            if i % 3 == 0:
+                j.captura(f"{i:03d}_guardar")
+            if guardado >= 6:                           # pregunta(s) contestadas y aviso cerrado
+                j.info(f"final y guardado en el paso {i} (pantalla {sc})")
+                break
+            continue
+        if sc == 10:                                    # subir de nivel: repartir puntos (fila a fila: una llena no los admite)
+            # 28/11: con puntos que sobran, Space abre "You still have remaining Z Points!" y el siguiente Space lo cierra;
+            # si el aviso quedaba abierto al empezar, las filas se pulsaban debajo del aviso y el bucle no salia nunca
+            # (Cell Jr.: Health y Ki llenos, 3 sin repartir). En las repeticiones impares un Space previo cierra el aviso:
+            # en <=3 vueltas las filas se recorren con el aviso cerrado. Cada fila recibe lo que admita (D x6).
+            nivel_rep = getattr(j, "_nivel_rep", 0)
+            j._nivel_rep = nivel_rep + 1
+            if nivel_rep % 2 == 1:
+                j.tecla("Space", 1500)
+            for _ in range(7):
+                for _ in range(6):
+                    j.tecla("D", 250)
+                j.tecla("Shift+Down", 300)              # fila siguiente: la cruceta (S, la palanca, no la mueve)
+            j.tecla("Space", 1500)                      # "Is this okay?" (el cursor en Yes) o el aviso de puntos
             j.tecla("Space", 2500)
         else:
+            j._nivel_rep = 0
             j.tecla("Space", int(par.get("paso_ms", 5000)))
-        if i % 3 == 0:
+        if i % int(par.get("cap_cada", 3)) == 0:
             j.captura(f"{i:03d}")
         if sc != ultimo:
             j.info(f"paso {i}: pantalla {sc}")
@@ -2055,6 +2100,28 @@ def _heroe_creador(j, par):
             j.tecla("3", 1500)
             j.captura("d_confirmado")
             dormir(float(par.get("montaje", "60")))
+        return
+    if par.get("propias"):   # CACPIEZAS 29/11: --par propias=PASOS,PASOS,... filas de piezas de raza tras el conjunto nativo
+        # (--env DBZ3_TEST_HEROE_RAZA=R --env DBZ3_TEST_HEROE_CUERPO=C --env DBZ3_TEST_CFG=dbz3_cac_piezas_raza=true)
+        for _ in range(int(par.get("filas", "2"))):     # 0 traje, 1 conjunto nativo; la 2 es la primera pieza propia
+            j.tecla("S", 350)
+        for k, pasos in enumerate(par["propias"].split(",")):
+            if k:
+                j.tecla("S", 350)
+            for _ in range(int(pasos)):
+                j.tecla("D", 400)
+            if int(pasos):
+                j.log(r"pieza propia ", 20)
+            dormir(float(par.get("vista", "12")))         # la vista previa se rehace con la pieza
+            j.captura("p%d_fila%d" % (k + 1, k + 1))
+        dormir(float(par.get("final", "45")))           # las vistas previas (10-20 s cada una) llegan en cola
+        j.captura("r_final_frente")
+        for k in range(int(par.get("vistas", "2"))):     # RT: derecha, espalda
+            j.tecla("E", 150)
+            dormir(1.5)
+            j.captura("q_vista%d" % (k + 1))
+        if not j.vivo():
+            raise Fallo("el juego se cerro en el creador")
         return
     for _ in range(int(par.get("filas", "10"))):
         j.tecla("S", 350)
@@ -6851,8 +6918,10 @@ def _vigila_ram():
     return d
 
 
-def medir_fps(ns, turbo, escena, copias):
+def medir_fps(ns, turbo, escena, copias, escala=1):
     """FPS del hilo de GPU en combate con n juegos a la vez (todos oculto, sin audio, x1)."""
+    # 26/11: sin dbz3_perf_logging el juego no escribe "perf fps=" y el resultado salia 0.0
+    os.environ["DBZ3_TEST_CFG"] = f"dbz3_perf_logging=true;dbz3_resolution_scale={escala}"
     filas = []
     for n in ns:
         env = ["DBZ3_TEST_OCULTO=1", f"DBZ3_TEST_TURBO={turbo}"]
@@ -6874,10 +6943,10 @@ def medir_fps(ns, turbo, escena, copias):
 
 
 AJUSTES = {   # X1: variantes para medir el coste de una opcion marcada beta/experimental (misma escena, mismo PC)
-    "base": 'dbz3_relight=0;dbz3_present_effect="fsr"',
-    "relight1": 'dbz3_relight=1;dbz3_present_effect="fsr"',
-    "relight2": 'dbz3_relight=2;dbz3_present_effect="fsr"',
-    "fsr3": 'dbz3_relight=0;dbz3_present_effect="fsr3"',
+    "base": 'dbz3_perf_logging=true;dbz3_relight=0;dbz3_present_effect="fsr"',
+    "relight1": 'dbz3_perf_logging=true;dbz3_relight=1;dbz3_present_effect="fsr"',
+    "relight2": 'dbz3_perf_logging=true;dbz3_relight=2;dbz3_present_effect="fsr"',
+    "fsr3": 'dbz3_perf_logging=true;dbz3_relight=0;dbz3_present_effect="fsr3"',
 }
 
 
@@ -8177,6 +8246,15 @@ def cargar_escenario(esc, par):
             p = _parametros_iw_serie(d, par)
             return (d.get("descripcion", ruta.name), lambda j, _: _iw_serie(j, p), _env_iw_serie(p),
                     lambda j, _, env: _prep_iw_serie(j, p, env))
+        if d.get("escenario") == "fusion_ki":
+            p = dict(d["caso"])
+            _caso_fusion_ki(p)
+            return d.get("descripcion", ruta.name), lambda j, _: _fusion_ki(j, p), dict(_kv(x) for x in d["env"]), None
+        if d.get("escenario") in ESCENARIOS and "caso" in d:   # KIT2: .toml que lanza un escenario registrado con sus --par
+            p = {**dict(d["caso"]), **par}
+            desc, fn, env, prep = cargar_escenario(d["escenario"], p)
+            env = {**env, **dict(_kv(x) for x in d.get("env", []))}   # el .toml puede anadir env (p. ej. DBZ3_TEST_FORMAS_FORCE)
+            return desc, (lambda j, _: fn(j, p)), env, ((lambda j, _, e: prep(j, p, e)) if prep else None)
         pasos = d.get("pasos", [])
         if not pasos:
             raise SystemExit(f"{ruta.name} no tiene 'pasos'")
@@ -8432,6 +8510,8 @@ def _correr(copia, escenario, env_extra=(), instantanea=None, par=None, forzar=F
     ok, msg, t_menu, t_cupo, t_cierre = True, "", None, 0.0, 0.0
     cache_key, cache, preparado, muerto = "", None, False, False
     marca_freezer = respaldo_freezer = None
+    apagados = []   # --par apagar_mods=a,b: mods de la copia apagados (.disabled) solo durante esta prueba
+    encendidos = []   # --par encender_mods=a,b: (marcador, respaldo) de los mods activados solo durante esta prueba
     try:
         desc, fn, env, prep = cargar_escenario(escenario, par)
         for k, v in _rapido(escenario, par).items():
@@ -8447,7 +8527,8 @@ def _correr(copia, escenario, env_extra=(), instantanea=None, par=None, forzar=F
         _escenario_toml(j.run, escenario, desc, par, env, instantanea)
         t_pr = time.time()
         preparar(BASE / copia, exe=Path(os.environ.get("DBZ3_PRUEBAS_EXE") or EXE),
-                 cfg=env.get("DBZ3_TEST_CFG"), campos=env.get("DBZ3_TEST_PREPARAR_CAMPOS", "1") != "0")
+                 cfg=env.get("DBZ3_TEST_CFG"), campos=env.get("DBZ3_TEST_PREPARAR_CAMPOS", "1") != "0",
+                 roster=env.get("DBZ3_TEST_PREPARAR_ROSTER", "1") != "0")
         _previo("preparar_s", time.time() - t_pr - (getattr(_TL, "prev", {}) or {}).get("espera_compilando_s", 0))
         preparado = True
         # Esta prueba necesita el mod de la instantanea, aunque otra prueba lo haya desactivado.
@@ -8462,6 +8543,19 @@ def _correr(copia, escenario, env_extra=(), instantanea=None, par=None, forzar=F
                 shutil.move(str(marca), str(respaldo))
                 marca_freezer, respaldo_freezer = marca, respaldo
                 print("   historia_freezer activada temporalmente para la prueba", flush=True)
+        for m in filter(None, str(par.get("apagar_mods", "")).split(",")):
+            marca = j.dest / "mods" / m.strip() / ".disabled"
+            if marca.parent.is_dir() and not marca.exists():
+                marca.write_text("apagado por tools/pruebas.py durante una prueba", encoding="utf-8")
+                apagados.append(marca)
+                print(f"   {m.strip()} desactivado temporalmente para la prueba", flush=True)
+        for m in filter(None, str(par.get("encender_mods", "")).split(",")):   # y encendidos: su .disabled se aparta
+            marca = j.dest / "mods" / m.strip() / ".disabled"
+            if marca.exists():
+                respaldo = j.run / (m.strip() + ".disabled")
+                shutil.move(str(marca), str(respaldo))
+                encendidos.append((marca, respaldo))
+                print(f"   {m.strip()} activado temporalmente para la prueba", flush=True)
         t_hu = time.time()
         try:
             cache_key = _cache_key(BASE / copia, escenario, par, env, instantanea)
@@ -8502,7 +8596,9 @@ def _correr(copia, escenario, env_extra=(), instantanea=None, par=None, forzar=F
         j.lanzar(env)   # 15/11: dsARRANQUE la metio en el else y con instantanea el juego no se lanzaba (bateria 0/5)
         t_cupo = j.t_cupo
         _previo("cola_plaza_s", t_cupo)
-        t_menu = 0.0 if par.get("sin_arranque") == "1" else j.arrancar(float(par.get("arranque", "120")), rapido=par.get("titulo_rapido", "1") == "1")
+        t_menu = 0.0 if par.get("sin_arranque") == "1" else j.arrancar(
+            float(par.get("arranque", "120")), rapido=par.get("titulo_rapido", "1") == "1",
+            practica_fusion=env.get("DBZ3_TEST_MODO") == "practica_fusion")
         t_host = getattr(j, "t_host", 0.0)
         j.info(f"menu principal en {t_menu:.1f} s (arranque del host {t_host:.1f} s, invitado {t_menu - t_host:.1f} s)")
         if hasattr(j, "t_menu_monotono"):
@@ -8510,14 +8606,15 @@ def _correr(copia, escenario, env_extra=(), instantanea=None, par=None, forzar=F
         fn(j, par)
         if not j.vivo():
             raise Fallo("el juego se cerro durante la prueba")
-        if not any(j.run.glob("*.png")):
+        if not Path(escenario).stem.startswith("fusion_ki") and not any(j.run.glob("*.png")):
             try:
                 j.captura("zz_final")
             except Exception as e:
                 j.info(f"sin captura final automatica: {e}")
     except (Exception, SystemExit) as e:
         ok, msg = False, str(e) or type(e).__name__
-        j.captura_fallo()
+        if not Path(escenario).stem.startswith("fusion_ki"):
+            j.captura_fallo()
     finally:
         muerto = j.proc is not None and j.proc.poll() is not None
         t_fin = time.time()
@@ -8533,6 +8630,11 @@ def _correr(copia, escenario, env_extra=(), instantanea=None, par=None, forzar=F
                 print(f"   marcador nuevo conservado; original en {respaldo_freezer}", flush=True)
             else:
                 shutil.move(str(respaldo_freezer), str(marca_freezer))
+        for marca in apagados:   # el marcador lo puso esta prueba: se quita y el mod vuelve a estar como estaba
+            marca.unlink(missing_ok=True)
+        for marca, respaldo in encendidos:   # el mod vuelve a quedar apagado
+            if not marca.exists():
+                shutil.move(str(respaldo), str(marca))
         t_cierre = time.time() - t_fin
         if preparado:
             _TL.v = None
@@ -8981,6 +9083,83 @@ ESCENARIOS["fusion_nativa"] = ("1/11: fusion nativa de Nova en smoke_f (--par id
                                _fusion_nativa)
 
 
+_FUSIONES_KI = {
+    "gotenks": (6, 64, "150,151,152", {3: .40, 4: .55, 5: .80}),
+    "vegito": (0, 72, "187", {2: .45}),
+    "gogeta": (0, 68, "167", {3: .60}),
+}
+
+
+def _caso_fusion_ki(p):
+    modo, fusion = p.get("modo", "on"), p.get("fusion", "gogeta")
+    if modo not in ("on", "off", "red", "fallo") or fusion not in _FUSIONES_KI or (modo == "fallo" and fusion == "vegito"):
+        raise Fallo("usar modo=on|off|red|fallo y fusion=gotenks|vegito|gogeta (Potara no tiene forma fallida)")
+    return modo, fusion
+
+
+def _fusion_ki(j, p):
+    modo, fusion = _caso_fusion_ki(p)
+    jugador, ficha, caps, tasas = _FUSIONES_KI[fusion]
+    objetivo = 2 if modo == "fallo" else next(iter(tasas))
+    activo = "true" if modo == "on" else "false"
+    preferencia = "false" if modo == "off" else "true"
+    # Misma EmpezarPractica que la entrada Laboratorio del HUB, sin entradas de teclado.
+    j.log(rf"laboratorio: practica id {jugador} contra el muneco id 7 \(quieto\)", 120)
+    j.log(rf"hub: prueba: \d+ capsulas para el jugador 1 \({caps}\)", 25)
+    efectiva = "true" if modo in ("on", "fallo") else "false"
+    j.log(rf"fusion ki: ronda modo 5 efectiva {efectiva} preferencia {preferencia}", 25)
+    j.log(rf"fusion ki: prueba: resolucion nativa ficha {ficha} capsula {caps.split(',')[0]} forma 0 -> {objetivo}", 45)
+    j.log(rf"fusion ki: inicio nativo ficha {ficha} objetivo {objetivo} retorno 0 resultado {'fallo' if modo == 'fallo' else 'exito'}", 40)
+    if modo == "fallo":
+        j.log(rf"fusion ki: fallo lado 1 ficha {ficha} forma {objetivo} conserva reloj nativo", 10)
+    j.log(rf"fusion ki: muestra activa {activo} ficha {ficha} forma {objetivo} ki [0-9.]+ reloj [0-9.]+", 15)
+    if p.get("foto") == "1":
+        _tactics_reducir(j, "fusion_ki")
+    j.log(rf"fusion ki: fin ficha {ficha} forma 0 reloj (?:0\.000|-\d+\.\d+) pasos", 65)
+    if p.get("foto") == "1":
+        _tactics_reducir(j, "fusion_vuelta")
+    texto = j.texto_log()
+    muestras = re.findall(rf"fusion ki: muestra activa (\w+) ficha {ficha} forma (\d+) ki ([0-9.]+) reloj ([0-9.]+) act (\d+) pasos ([0-9.]+) hiper (\d+)", texto)
+    (j.run / "fusion_ki.tsv").write_text("activo\tforma\tki\treloj\taccion\tpasos\thiper\n" +
+                                         "\n".join("\t".join(m) for m in muestras) + "\n", encoding="ascii")
+    if len(muestras) < 3 or any(m[0] != activo for m in muestras) or not any(int(m[1]) == objetivo for m in muestras):
+        raise Fallo("muestras insuficientes o estado efectivo incorrecto")
+    if modo != "on":
+        reloj = [float(m[3]) for m in muestras]
+        if reloj[0] != 1800 or reloj[-1] >= 100 or any(b > a for a, b in zip(reloj, reloj[1:])):
+            raise Fallo("el control no siguio el reloj original hasta la desfusion")
+        if "fusion ki: alta" in texto or "fusion ki: agotada" in texto:
+            raise Fallo("el control entro en el camino solo ki")
+        return
+    agotadas = re.findall(rf"fusion ki: agotada lado 1 ficha {ficha} forma (\d+) retorno 0 ki 0\.000", texto)
+    if agotadas != [str(next(reversed(tasas)))] or any(float(m[3]) != 1800 for m in muestras):
+        raise Fallo("el reloj no se mantuvo en 1800 o no hubo una sola vuelta por ki cero")
+    medidas = []
+    for forma, tasa in tasas.items():
+        tasas_reales = [60 * (float(a[2]) - float(b[2])) / (1000 * (float(b[5]) - float(a[5])))
+                        for a, b in zip(muestras, muestras[1:]) if a[1] == b[1] == str(forma)
+                        and max(int(a[4]), int(b[4])) <= 2 and a[6] == b[6] == "0" and float(b[5]) > float(a[5])
+                        and float(b[2]) > 0]
+        if not tasas_reales or not all(abs(t - tasa) < .025 for t in tasas_reales):
+            raise Fallo(f"forma {forma}: se esperaba {tasa:.2f} barras/s sin Hyper; observado {tasas_reales}")
+        medidas.append(f"forma {forma}: {sum(tasas_reales)/len(tasas_reales):.3f} barras/s ({len(tasas_reales)} tramos)")
+    j.info("; ".join(medidas))
+
+
+def _env_fusion_ki(p):
+    modo, fusion = _caso_fusion_ki(p)
+    jugador, _, caps, _ = _FUSIONES_KI[fusion]
+    return {"DBZ3_TEST_MODO": "practica_fusion", "DBZ3_TEST_LAB_FUSION": f"{jugador},7", "DBZ3_HUB_MODE": "5", "DBZ3_TEST_CAPS": caps,
+            "DBZ3_TEST_ARRANQUE_CORTO": "1", "DBZ3_TEST_PREPARAR_CAMPOS": "0",
+            "DBZ3_TEST_FUSION": "2,1" if modo == "fallo" else "2", "DBZ3_TEST_FUSION_KI": "1",
+            "DBZ3_TEST_CFG": f'dbz3_fusion_solo_ki={"false" if modo == "off" else "true"};dbz3_fusion_duracion="original"',
+            **({"DBZ3_TEST_FUSION_KI_ONLINE": "1"} if modo == "red" else {}),
+            **({"DBZ3_TEST_FUSION_KI_ASCENSO": "1"} if fusion == "gotenks" and modo == "on" else {})}
+
+
+ESCENARIOS["fusion_ki"] = ("Fusion nativa en Laboratorio: reloj, ki real y vuelta (modo=on|off|red|fallo)", _env_fusion_ki, _fusion_ki)
+
+
 def _editar_habilidades(j, par):
     # 1/11: Duelo > 1P VS COM > rueda (cursor en Goku) > Editar Habilidades (ruta de t_edit de Nova): bandeja de capsulas con sus nombres;
     # --par idioma=4 frances. Capturas 0,5 de cada paso (Goku lleva la capsula de fusion Potara de nova_gotan en smoke_f).
@@ -9206,7 +9385,7 @@ def _prep_heroe_exportado(j, par, env):
         for clave in ("partes", "c1", "c2"):   # CAC-03: --par partes=h,s,v|h,s,v|... (colores de Parte 1-4 sobre el cuerpo nativo)
             if clave in par:
                 ficha = re.sub(r"(?<=;)" + clave + r"=[^;]*", lambda _m, k=clave: k + "=" + par[k], ficha)
-        ficha += "".join(";%s=%s" % (k, par[k]) for k in ("b3_torso", "b3_piernas", "b3_guantes", "b3_botas", "ocultar", "capa1", "capa2", "capa3", "capa4")
+        ficha += "".join(";%s=%s" % (k, par[k]) for k in ("b3_torso", "b3_piernas", "b3_guantes", "b3_botas", "ocultar", "capa1", "capa2", "capa3", "capa4", "orig1", "orig2", "orig3", "orig4")
                          if k in par)   # CAC-05: piezas B3 de otros (aprobadas en este cuerpo_traje); CAC-07: tiras ocultas
         for viejo in mods.glob("heroe_cuerpo_*"):   # todos: cada uno es un luchador y la rueda tiene plazas contadas
             shutil.move(str(viejo), str(j.run / ("apartado_" + viejo.name)))
@@ -9232,6 +9411,30 @@ def _prep_heroe_exportado(j, par, env):
     receta = tomllib.loads((mods / _HEROE01_MOD / "receta.toml").read_text(encoding="utf-8"))["receta"]["nombre"]
     if fila["nombre"] != receta.upper():
         raise Fallo(f"el roster nombra al exportado '{fila['nombre']}' y la receta '{receta}'")
+    if "forma_final" in par and cid > 104:
+        # El salto de combate del arnés usa ID guest, no el ID lógico del
+        # exportado. Préstamo de una plaza libre en la copia aislada.
+        archivo = mods / "_roster" / "roster.toml"
+        original = archivo.read_bytes()
+        ocupadas = {p["id"] for p in tomllib.loads(original.decode("utf-8")).get("personaje", [])}
+        plaza = next((i for i in range(62, 43, -1) if i not in ocupadas), None)
+        if plaza is None:
+            raise Fallo("Sin plaza guest libre para probar el exportado")
+        parche, n = re.subn(rb"(?m)^id = " + str(cid).encode() + rb"(?=\r?$)",
+                            f"id = {plaza}".encode(), original)
+        if n != 1:
+            raise Fallo("Fila del exportado ausente o ambigua en el roster")
+        cerrar = j.cerrar
+
+        def restaurar():
+            try:
+                cerrar()
+            finally:
+                archivo.write_bytes(original)
+
+        j.cerrar = restaurar
+        archivo.write_bytes(parche)
+        cid = plaza
     par["_id"], par["_rotulo"] = cid, int(fila["rotulo"][0])
     print(f"  heroe exportado: id {cid}, nombre {fila['nombre']}, rotulo tex {par['_rotulo']}", flush=True)
     if par.get("fase", "rueda") == "rueda":
@@ -9253,6 +9456,8 @@ def _heroe_env_combate(par, env, cid):
             env["DBZ3_TEST_FORMAS_PAUSA"] = par.get("pausa", "5000")
             env["DBZ3_TEST_FORMAS_INICIO"] = par.get("inicio", "20000")
             env["DBZ3_TEST_BATTLE_ESPERA"] = par.get("espera", "12000")   # ms: el arnes ve el menu antes del combate
+        if par.get("fotos"):   # CACPIEZAS: idem con --par fotos (sin espera, un combate de 30 s acababa antes de la 1.a foto)
+            env["DBZ3_TEST_BATTLE_ESPERA"] = par.get("espera", "12000")
 
 
 def _heroe_exportado(j, par):
@@ -9278,6 +9483,37 @@ def _heroe_exportado(j, par):
         if m.group(4) != "cambiada" or int(m.group(3)) != par["_rotulo"]:
             raise Fallo(f"rotulo del id {cid}: {m.group(0)} (se esperaba la textura {par['_rotulo']})")
         j.info(f"HEROE-01 rueda: id {cid} con su rotulo (textura {m.group(3)}, alias {m.group(2)})")
+        return
+    if fase == "forma" and "forma_final" in par:
+        final = int(par["forma_final"])
+        if not 0 <= final <= 7:
+            raise Fallo("forma_final debe estar entre 0 y 7")
+        if par.get("fotos"):   # CACPIEZAS: --par fotos=SEG: foto cada 1.5 s (el log llega tarde; cuerpos de 1 forma acaban pronto)
+            fin, n = time.time() + float(par["fotos"]), 0
+            while time.time() < fin:
+                j.captura("p_%03d" % n)
+                n += 1
+                dormir(1.5)
+            return
+        j.log(r"tag: empieza un combate", 120)
+        # TestTick registra cambios sólo en el estado de pelea real. El puntero
+        # fijo de _esperar_pelea no vio ese estado en el salto desde el HUB.
+        dormir(6)
+        if par.get("pelo_vistas") == "1":
+            # Vitrina a x1: cuatro cuartos de vuelta durante la pausa inicial.
+            j.log(r"cine: vitrina empieza \(vuelta 8\.0 s", 90)
+            dormir(8.0)
+            t0 = time.monotonic()
+            for toma in range(4):
+                time.sleep(max(0.0, t0 + 2.0 * toma - time.monotonic()))
+                _tactics_reducir(j, f"pelo_vista_{toma}")
+        elif par.get("pelo_solo_final") != "1":
+            _tactics_reducir(j, "i1572_base")
+        for n in range(1, final + 1):
+            j.log(rf"formas: prueba: sube a la forma {n}\b", 90)
+        j.log(rf"formas: prueba: tope en la forma {final} de \d+", 90)
+        if final:
+            _tactics_reducir(j, "i1572_ultima")
         return
     if par.get("cada") != "1":   # R23 CAC: con fotos cada 2 s no se espera nada (el log se vuelca al cerrar)
         j.log(r"tag: empieza un combate", 90)
@@ -9374,13 +9610,17 @@ ESCENARIOS["cac_r16_experimental"] = (
 
 
 def _cac_r16_lamina_prep(j, par, env):
-    raza = par.get("raza", "namekiano").lower()
-    # Saiyan y humano comparten el cuerpo HUM de XV2; la lamina solo prueba aspecto.
-    razas = dict(_CAC_R16_RAZAS, saiyan=("HUM", 0), humano=("HUM", 10))
-    if raza not in razas:
-        raise Fallo("raza debe ser saiyan, humano, namekiano, freezer o majin")
-    xv2, rival = razas[raza]
-    par.update(xv2=xv2, fase="lamina")  # no activa FORMAS/PKG: las fotos son de la forma base, sin ataques
+    if par.get("cuerpo"):   # CACPIEZAS 29/11: cuerpo B3 nativo (+ origN, piezas de raza) frente a su luchador nativo
+        rival = int(par.get("rival", par["cuerpo"]))
+        par.update(fase="lamina")
+    else:
+        raza = par.get("raza", "namekiano").lower()
+        # Saiyan y humano comparten el cuerpo HUM de XV2; la lamina solo prueba aspecto.
+        razas = dict(_CAC_R16_RAZAS, saiyan=("HUM", 0), humano=("HUM", 10))
+        if raza not in razas:
+            raise Fallo("raza debe ser saiyan, humano, namekiano, freezer o majin")
+        xv2, rival = razas[raza]
+        par.update(xv2=xv2, fase="lamina")  # no activa FORMAS/PKG: las fotos son de la forma base, sin ataques
     _prep_heroe_exportado(j, par, env)
     env.update(DBZ3_TEST_BATTLE=f"{par['_id']},{rival},2", DBZ3_TEST_FREECAM="0,0,0,0,0,45",
                DBZ3_TEST_FREECAM_LOG="2", DBZ3_TEST_FREECAM_HUD="1")
@@ -10199,6 +10439,11 @@ def _cac_traje_prep(j, par, env):
     env.update(DBZ3_TEST_BATTLE=f"{par.get('cid', '0')},7,2", DBZ3_TEST_TRAJES=f"{mod},0", DBZ3_TEST_FORMAS="1",
                DBZ3_TEST_PKG="1", DBZ3_TEST_FORMAS_PAUSA="5000", DBZ3_TEST_FORMAS_INICIO="20000",
                DBZ3_TEST_BATTLE_ESPERA="12000")
+    if par.get("auto") == "1":
+        env.update(DBZ3_TEST_PKG="0", DBZ3_TEST_FORMAS_AUTO="1")
+    if par.get("inicio"):
+        env["DBZ3_TEST_BATTLE"] += ",0,0,0,%d,0" % int(par["inicio"])
+        env["DBZ3_TEST_PKG"] = "0"
 
 
 def _cac_traje(j, par):
@@ -10210,15 +10455,20 @@ def _cac_traje(j, par):
         n += 1
         dormir(2.0)
     m = re.search(r"hub: prueba: trajes (\d+) y", j.texto_log())
-    if not m or int(m.group(1)) < 5:
+    if not m or int(m.group(1)) < int(par.get("trajes_nativos", "5")):   # Goku tiene 5 trajes de serie; otro cid, los suyos
         raise Fallo("el traje de la receta no se resolvio como un traje extra (hub: prueba: trajes N)")
     formas = sorted(set(int(x) for x in re.findall(r"formas: prueba: sube a la forma (\d+)", j.texto_log())))
-    if len(formas) < 3:
+    obligatorias = {int(x) for x in par.get("formas_obligatorias", "").split(",") if x}
+    if par.get("inicio") and not re.search(r"hub: combate nativo.*forma %d /" % int(par["inicio"]), j.texto_log()):
+        raise Fallo("el combate no confirmó la solicitud de forma inicial")
+    if obligatorias - set(formas):
+        raise Fallo(f"subidas {formas}; faltan las formas requeridas {sorted(obligatorias - set(formas))}")
+    if len(formas) < int(par.get("formas_min", "3")):
         raise Fallo(f"solo subio a las formas {formas}: la receta no transforma")
     j.info(f"CAC-09: traje extra {m.group(1)} en combate; formas vistas {formas}; {n} fotos")
 
 
-ESCENARIOS["cac_traje"] = ("CAC-09: traje extra de una receta (mods/cac_traje_*): combate y formas; --par mod= --par cid= --par seg=",
+ESCENARIOS["cac_traje"] = ("CAC-09: traje extra de una receta (mods/cac_traje_*): combate y formas; --par mod= --par cid= --par seg= [--par trajes_nativos=5 --par formas_min=3]",
                            lambda p: {}, _cac_traje, _cac_traje_prep)
 
 
@@ -10330,6 +10580,7 @@ def main(argv=None):
     a.add_argument("--n", default="1,3,4,5,6")
     a.add_argument("--turbo", type=int, default=1)
     a.add_argument("--escena", default="batalla:0,7,2")
+    a.add_argument("--escala", type=int, default=1)
     a = sub.add_parser("ajustes", help="X1: coste en FPS de una opcion beta (relight1/2, fsr3) frente a base, en el combate")
     a.add_argument("nombres", nargs="*", default=list(AJUSTES))
     a.add_argument("--copia", default="x1_hub")
@@ -10382,7 +10633,7 @@ def main(argv=None):
     if a.cmd == "igualdad-esc":
         return 0 if igualdad_esc(a.items.split("|"), [int(x) for x in a.turbos.split(",")], COPIAS_N1, a.firma, a.estructura, a.hasta, a.sin) else 1
     if a.cmd == "fps":
-        medir_fps([int(x) for x in a.n.split(",")], a.turbo, a.escena, COPIAS_N1)
+        medir_fps([int(x) for x in a.n.split(",")], a.turbo, a.escena, COPIAS_N1, a.escala)
         return 0
     if a.cmd == "ajustes":
         return 0 if all(v["ok"] for v in medir_ajustes(a.nombres, a.copia).values()) else 1

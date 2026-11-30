@@ -5,7 +5,28 @@
 > curso, qué falta, y el **protocolo de colaboración con Claude**). Actualizar
 > este fichero al cerrar cada sesión; no duplicar aquí lo que ya está en AGENTS.
 
+## TRAJES_ALT / solFOTO — 2026-11-28
+
+- `tools/traje_foto.py`: seis fichas y hojas en `E:/DBZ3HD_trabajo/fabrica/TRAJES_ALT/foto`; recetas de texto y hasta cuatro vueltas de revisión. BADMAN local y Yardrat B3 reconocibles, otras tres referencias aún aproximadas. Yardrat PASS en `smoke_c` (base y formas 1–5); SSJ4 solo recolor inferior. Comandos y límites en `E:/DBZ3HD_trabajo/fabrica/TRAJES_ALT/INFORME_solFOTO.md`.
+
 Última actualización: **2026-11-20** (traspaso de la coordinación de R23; cierres previos conservados).
+
+## TRAJES_ALT / solXV2 — 2026-11-28
+
+- `tools/trajes_xv2.py` cataloga y monta desde las instalaciones locales. `HUM_652` es BADMAN por malla y letras, pese al nombre de su fila IDB/MSG. Catálogo, pruebas y veredicto en `E:/DBZ3HD_trabajo/fabrica/TRAJES_ALT/INFORME_solXV2.md`. SSJ/SSJ2 comparten modelo y Majin se prueba arrancando en forma 4. Ni receta XV2 ni arte se distribuyen.
+
+## I1572_CACPELOS — 2026-11-28
+
+- Relanzamiento I1572_CACPELOS2: el recorte por color quitaba parte de la placa facial y el Goku nativo no tiene cráneo completo bajo el pelo. Se protege cara/mandíbula y se usa el cráneo de Krilin por debajo del injerto, con el material de piel del anfitrión. 20 PASS técnicos en `rb_a`; `E:/DBZ3HD_trabajo/fabrica/I1572_CACPELOS/INFORME.md` y `LAMINA_PASADA2.png` separan validados, aspecto no aprobado y cobertura restante. Si `pruebas.py` devuelve `CACHE PASS`, no es una ejecución nueva de cambios Python: sólo cuenta un registro con exportación y combate nuevos.
+- `E:/DBZ3HD_trabajo/fabrica/I1572_CACPELOS/INFORME.md`: Gotenks SSJ3 (307) en Traje → Capa para Goku traje 1, 8/10 visual, creador y combate hasta SSJ3 en `rb_a`, compilación dual 0. Bulma 110 queda fuera tras 7,5/10. Inventario AFS y estado por FID con cobertura explícita: no se aprobaron las mallas sólo por montar en el banco.
+
+## I1572_B2TAB — 2026-11-28
+
+- Cinco correcciones ON en `src/pasarela_b2.cpp`: combate fijado antes de T4, suelo de T8 al inicio de turno, ranking al volver, marcas 85/86 y búsquedas que gastan acción incluso en vacío. Compila dual; `smoke_e` restaurada. Evidencias y límites en `E:/DBZ3HD_trabajo/fabrica/I1572_B2TAB/INFORME.md`. Para mandar X al tablero desde `pruebas.py`, el escenario debe arrancar sin `,auto`: el piloto descarta pulsaciones externas.
+
+## D1572_IW — 2026-11-26
+
+- Entrega `E:/DBZ3HD_trabajo/fabrica/D1572_IW/INFORME.md`. Compila dual con `python tools/compilar.py` (0); preflight 3/3. 7D5: el HUD toma las centésimas del ELF y la alineación de sus ranuras; `sol` llegó a la tabla por caducidad, replay USA 6584 campos/0 diferencias. No activar sin acierto manual y cotejo PAL visual. 7D1: clips C8/C9 por teclado confirmados después de esperar al START del ELF, sin captura efectiva; OFF. Disparo: el 16 de los comandos de borrado no elige un hijo AME; faltan disparadores y prueba de dibujo. Nieve: tamaño 0,7, alta/dibujo en A con mod D12 temporal y `sol` restaurada; sigue el borde oscuro y falta A/B equivalente. OFF. La voz Low conserva el ON previo de C1572_MODOS; 7DD es de otro carril.
 
 
 ## Plan definitivo R23 — 2026-11-19 (noche)

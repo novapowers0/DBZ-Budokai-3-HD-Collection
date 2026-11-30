@@ -996,7 +996,9 @@ void LauncherDialog::PollModsScan() {
       }
     }
     // packs de texturas activos: lo que se ve en JUGAR sigue a la lista
-    dbz3::settings::RefreshTexturePacks();
+    // (la busqueda se hizo en el hilo de lectura: recorrerla aqui congelaba el launcher 70-450 ms)
+    if (mods_scan_->packs_ok) dbz3::settings::ApplyTexturePacks(mods_scan_->texture_packs);
+    else dbz3::settings::RefreshTexturePacks();
     // F0-12: personajes nuevos sin el kit -> se juega con el montaje que traia el pack (aviso visible)
     kit_missing_ = ModPipeline::HasCharacterSources() &&
                    !ModPipeline::RosterToolAvailable();
@@ -1015,6 +1017,12 @@ void LauncherDialog::PollModsScan() {
             m.type = "texturas";
       } catch (const std::exception& e) {
         REXLOG_WARN("dbz3: lista de mods incompleta: {}", e.what());
+      }
+      try {
+        scan->texture_packs = dbz3::settings::DetectTexturePacks();
+        scan->packs_ok = true;
+      } catch (const std::exception& e) {
+        REXLOG_WARN("dbz3: busqueda de packs de texturas incompleta: {}", e.what());
       }
       const auto t1 = std::chrono::steady_clock::now();
       const size_t n = scan->mods.size();
@@ -2938,11 +2946,12 @@ void LauncherDialog::DrawUpscaleTab() {
   static const char* effect_values[] = {"bilinear", "cas", "fsr", "fsr3", "dlss"};
   int eff_idx = 0;
   std::string eff = dbz3::settings::PresentEffect();
-  for (int i = 0; i < 5; i++) {
+  const int effect_count = REX_PLATFORM_WIN32 ? 5 : 1;  // #82: Linux build only has bilinear
+  for (int i = 0; i < effect_count; i++) {
     if (eff == effect_values[i]) eff_idx = i;
   }
   ui::RowLabel(i18n::T("Efecto", "Effect"));
-  if (ImGui::Combo("##DrawUpscaleTab_1", &eff_idx, effects, 5)) {
+  if (ImGui::Combo("##DrawUpscaleTab_1", &eff_idx, effects, effect_count)) {
     dbz3::settings::SetPresentEffect(effect_values[eff_idx]);
     // Persist immediately so the chosen upscaling effect survives a launch/close
     // without the user pressing "Save settings".
@@ -3323,6 +3332,9 @@ struct FeatureText {
   bool beta;
 };
 constexpr FeatureText kFeatureTexts[] = {
+    {"dbz3_fusion_solo_ki", "Fusiones sin límite de tiempo (solo ki)", "No fusion time limit (Ki only)",
+     "La fusión consume ki y termina al agotarse. Solo sin conexión.",
+     "Fusions drain Ki and end when it runs out. Offline only."},
     {"dbz3_broly_sin_destello", "Broly sin destello", "Broly without flash",
      "Quita el destello blanco de su definitiva en escenarios que se destruyen (solo ese ataque).",
      "Removes the white flash from his ultimate on destructible stages (that attack only).", false},
@@ -3363,6 +3375,11 @@ constexpr FeatureText kFeatureTexts[] = {
      "para el contraataque. Solo se ve: no cambia el combate.",
      "A ring under your health bar when a rival hit is about to land: the moment to press guard for the "
      "counter. Display only: the fight does not change.", false},
+    {"dbz3_camara_sigue", "Camara de seguimiento", "Follow camera",
+     "AVISO: cambia como se ve el combate: la camara se pone detras de tu luchador en vez de la del juego "
+     "original. Apagada es el juego original. No se usa en el online.",
+     "WARNING: changes how the fight looks: the camera sits behind your fighter instead of the original "
+     "game camera. Off is the original game. Not used online.", false},
     {"dbz3_combate_reglas_v0", "Reglas competitivas v0", "Competitive rules v0",
      "AVISO: cambia el dano de 2 golpes de Goku (patada 50 a 70, adelante + punetazo 35 a 50). Apagado es el "
      "juego original. No se usa en el online.",
@@ -3402,6 +3419,7 @@ bool TestCategory(const std::string& c) { return c == "DBZ3/Pruebas" || c == "DB
 
 struct Feature {
   std::string cvar, name, help;
+  std::string def;                   // valor de serie (para «Restaurar valores»)
   bool beta = false, test = false, restart = false;
   std::vector<std::string> values;   // cvar de texto con valores permitidos (un combo); vacio = interruptor
   bool scale = false;                // cvar numerico de escala (0 = apagado): casilla + deslizador 100-250 %
@@ -3417,7 +3435,7 @@ const std::vector<Feature>& Features() {
   const bool es = lang == "es";
   for (const FeatureText& t : kFeatureTexts) {
     if (const rex::cvar::FlagEntry* f = rex::cvar::GetFlagInfo(t.cvar)) {
-      list.push_back({t.cvar, i18n::T(t.es, t.en), i18n::T(t.help_es, t.help_en), t.beta, false,
+      list.push_back({t.cvar, i18n::T(t.es, t.en), i18n::T(t.help_es, t.help_en), f->default_value, t.beta, false,
                       f->lifecycle == rex::cvar::Lifecycle::kRequiresRestart, {},
                       f->type == rex::cvar::FlagType::Double});
     }
@@ -3431,6 +3449,7 @@ const std::vector<Feature>& Features() {
     if (f.type != rex::cvar::FlagType::Boolean && !combo) continue;
     Feature x;
     x.cvar = f.name;
+    x.def = f.default_value;
     x.test = TestCategory(f.category);
     x.restart = f.lifecycle == rex::cvar::Lifecycle::kRequiresRestart;
     if (combo) x.values = f.constraints.allowed_values;
@@ -3684,12 +3703,32 @@ void LauncherDialog::DrawNativeModsTab() {
   ImGui::Spacing();
   int tests = 0;
   for (const Feature& f : Features()) {
+    if (f.cvar == "dbz3_fusion_solo_ki") continue;
     if (f.test) {
       ++tests;
       continue;
     }
     FeatureRow(f);
   }
+  for (const Feature& f : Features()) {
+    if (f.cvar != "dbz3_fusion_solo_ki") continue;
+    ImGui::Spacing();
+    ui::SectionTitle(i18n::T("Reglas de combate local", "Local combat rules"));
+    FeatureRow(f);
+  }
+  // Issue #83: volver a los valores de serie de las opciones de esta pestana (no toca Video, Audio ni Mandos).
+  if (ImGui::Button(i18n::T("Restaurar opciones de juego", "Reset game options"))) {
+    int n = 0;
+    for (const Feature& f : Features())
+      if (!f.test && !f.def.empty() && rex::cvar::Query<std::string>(f.cvar) != f.def) {
+        rex::cvar::SetFlagByName(f.cvar, f.def);
+        ++n;
+      }
+    dbz3::settings::SaveUserSettings();
+    REXLOG_INFO("dbz3 launcher: Restaurar valores originales ({} opciones cambiadas)", n);
+  }
+  ui::Tip(i18n::T("Deja las opciones de esta lista como vienen de serie. No cambia video, audio ni mandos.",
+                  "Puts the options in this list back to how they ship. Video, audio and controls are not changed."));
 
   ImGui::Spacing();
   ui::SectionTitle(i18n::T("Arranque y pruebas", "Startup and testing"));
@@ -7184,11 +7223,25 @@ void LauncherDialog::DrawTexturesTab() {
   } else if (!mod_name.empty()) {
     active_tex_dir = (dbz3::ModsRoot() / mod_name / "textures").string();
   }
-  const bool tex_dir_exists =
-      !active_tex_dir.empty() &&
-      std::filesystem::is_directory(active_tex_dir) &&
-      std::filesystem::is_regular_file(
-          std::filesystem::path(active_tex_dir) / "textures_meta.json");
+  // Carpeta y lista de PNG: se leian en cada cuadro (4-5 ms por cuadro, picos de 48 ms con cientos de
+  // PNG). Ahora solo al cambiar de carpeta, al acabar una tarea del kit o cada 2 s.
+  static std::string cache_dir;
+  static int cache_gen = -1;
+  static double cache_t = -10.0;
+  static bool cache_existe = false;
+  static std::vector<std::pair<std::string, std::uintmax_t>> cache_pngs;
+  const bool releer = cache_dir != active_tex_dir || cache_gen != mod_pipeline_.Generation() ||
+                      ImGui::GetTime() - cache_t > 2.0;
+  if (releer) {
+    cache_dir = active_tex_dir;
+    cache_gen = mod_pipeline_.Generation();
+    cache_t = ImGui::GetTime();
+    std::error_code eec;
+    cache_existe = !active_tex_dir.empty() && std::filesystem::is_directory(active_tex_dir, eec) &&
+                   std::filesystem::is_regular_file(std::filesystem::path(active_tex_dir) / "textures_meta.json", eec);
+    cache_pngs.clear();
+  }
+  const bool tex_dir_exists = cache_existe;
   if (tex_dir_exists) {
     ImGui::SameLine();
     if (ImGui::Button(i18n::T("Abrir carpeta de texturas", "Open textures folder"),
@@ -7217,11 +7270,12 @@ void LauncherDialog::DrawTexturesTab() {
   // Listar los PNG extraidos de la carpeta activa (para identificar las
   // texturas sin abrir el explorador).
   if (tex_dir_exists) {
-    std::vector<std::pair<std::string, std::uintmax_t>> pngs;
+    std::vector<std::pair<std::string, std::uintmax_t>>& pngs = cache_pngs;
     // Non-throwing overload: the folder may vanish between the is_directory
     // check and here (or be unreadable); a thrown filesystem_error out of
     // OnDraw would take the launcher down.
     std::error_code dir_ec;
+    if (releer)
     for (auto [it_2, iec_2] = std::pair{std::filesystem::directory_iterator(active_tex_dir, dir_ec), std::error_code{}}; !iec_2 && it_2 != std::filesystem::directory_iterator(); it_2.increment(iec_2)) {
     const auto& e = *it_2;
       if (dir_ec) break;

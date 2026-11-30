@@ -63,6 +63,8 @@ def main():
             activos.remove(t)
             espera = segundos_reset(log) if log.exists() else 0
             if espera:
+                # "Resets in" counts from when the log was written; another lot's wait may already have covered it.
+                espera = max(0, int(espera - (time.time() - log.stat().st_mtime)))
                 intentos[base] = intentos.get(base, 0) + 1
                 if intentos[base] > 6:
                     print(f"{base}: demasiados reintentos, se deja", flush=True)

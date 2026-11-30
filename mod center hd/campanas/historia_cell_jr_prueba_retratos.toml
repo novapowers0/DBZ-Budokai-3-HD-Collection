@@ -1,0 +1,97 @@
+# PRUEBA (solo para probar los retratos 4530 y 4531): cap. 1 (Goku, 4530) y cap. 4 (Cell, 4531) + final. Historia completa: campanas/historia_cell_jr.toml
+# La historia recortada de Cell Jr. en Dragon Universe. El juego trae su casilla (37) en la rueda y, sin usar,
+# sus cuatro combates en el ring de Cell con sus dialogos en todos los idiomas (data_usi 185-192: contra Goku,
+# Piccolo, Gohan y su propio padre) y sus combates (#BPC 558-561). Este mod los une en una saga: los dialogos
+# son las paginas del juego (texto, traduccion y voz originales); solo la introduccion y el final son propios.
+# Voces: adx_usa 1513-1530, seguidas y en el orden de las paginas (las escenas sobrantes del juego apuntaban a otras).
+# Montar: python campana.py montar campanas/historia_cell_jr.toml
+[campana]
+nombre = "PRUEBA retratos Cell Jr. (Dragon Universe)"
+mod = "historia_cell_jr_prueba"
+descripcion = "Recupera la historia recortada de Cell Jr.: elige a Cell Jr. en Dragon Universe."
+
+[rueda]
+personajes = [43]
+
+[historia]
+codigo = 5237                 # saga de los androides (Tierra), casilla 37
+casilla_compartida = true     # la casilla 37 tambien es del Heroe: escenas aparte (si el Heroe 37 esta activo, manda el)
+intro_de = "104.0"            # objetos del mapa de la Tierra de la introduccion de Goku de esa saga
+altura_mapa = 400
+fondo = 1411
+fondo_dialogo = 1549          # la Tierra
+final = { contenedor = 1728, codigo = 1, entrada = 39, fondo = "villano" }
+combates = { codigo = 5637, contenedor = 2091, plantilla = 717 }
+dialogos = { codigo = 6037, contenedor = 1618 }
+
+# Retratos propios de Cell Jr. (el 1492 del juego esta sin terminar: cortado y en pose de accion)
+[[retrato]]
+entrada = 4530
+png = "retratos/cell_jr.png"        # sonrisa arrogante
+escala = 0.9
+sin_png = 1492
+[[retrato]]
+entrada = 4531
+png = "retratos/cell_jr_risa.png"   # risa burlona
+escala = 0.9
+sin_png = 1492
+
+[[panel_limpio]]
+cmn = 1411
+filas = 17
+
+# 1. Contra Goku (data_usi 185/186)
+[[capitulo]]
+salida = [5700, 100, 1700]
+es = ["Cell ha alcanzado su forma perfecta y celebra su torneo: los Juegos de Cell.",
+      "Para despertar el poder oculto de Gohan, crea a siete pequeños guerreros: los Cell Jr.",
+      "Pero uno de ellos tiene sus propios planes..."]
+en = ["Cell has reached his perfect form and holds his own tournament: the Cell Games.",
+      "To awaken Gohan's hidden power, he creates seven small warriors: the Cell Juniors.",
+      "But one of them has plans of his own..."]
+fr = ["Cell a atteint sa forme parfaite et organise son propre tournoi : le Cell Game.", "Pour éveiller la puissance cachée de Gohan, il crée sept petits guerriers : les Cell Junior.", "Mais l'un d'eux a ses propres projets..."]
+de = ["Cell hat seine perfekte Form erreicht und veranstaltet sein eigenes Turnier: die Cell-Spiele.", "Um Gohans verborgene Kraft zu wecken, erschafft er sieben kleine Krieger: die Cell Juniors.", "Doch einer von ihnen hat eigene Pläne..."]
+it = ["Cell ha raggiunto la sua forma perfetta e organizza il suo torneo: il Cell Game.", "Per risvegliare il potere nascosto di Gohan, crea sette piccoli guerrieri: i Cell Junior.", "Ma uno di loro ha piani tutti suoi..."]
+pt = ["Cell atingiu sua forma perfeita e organiza seu próprio torneio: os Jogos de Cell.", "Para despertar o poder oculto de Gohan, ele cria sete pequenos guerreiros: os Cell Jr.", "Mas um deles tem planos próprios..."]
+ja = ["完全体となったセルは、自らの武道会「セルゲーム」を開いた。", "悟飯のひめた力を引き出すため、セルは七体の小さな戦士・セルジュニアを生み出す。", "だが、その中の一体には別のたくらみがあった…"]
+llegada_paginas = ["551.0"]
+llegada_voz = [2243]   # "Ukiki!" (Cell Jr. en la historia de Tenshinhan)
+combate = 558
+rival = 0
+forma_rival = 1               # Super Saiyan, como en los Juegos de Cell
+escenario = 8                 # el ring de Cell
+retratos = [1417, 4530]
+retratos_dialogo = [4530, 1417]
+dialogo_paginas = ["185.0", "185.1"]
+dialogo_voz = [1513, 1514]
+retratos_victoria = [1417, 1477]
+victoria_paginas = ["186.0", "186.1"]   # el juego nunca usa charlas de 1 pagina
+victoria_voz = [1515, 1516]
+mapa_paginas = ["551.0"]      # "Ukiki!"
+mapa_voz = [2243]
+marca = [1, 25, 3213, 48, -6083, 1500]
+
+# 2. Contra Piccolo (187/188)
+[[capitulo]]
+combate = 561
+rival = 33
+forma_rival = 2               # Cell perfecto
+escenario = 8
+retratos = [1477, 4531]        # risa burlona contra su padre
+dialogo_paginas = ["191.0", "191.1"]
+dialogo_voz = [1527, 1528]
+victoria_paginas = ["192.0", "192.1"]
+victoria_voz = [1529, 1530]
+marca = [1, 2, 8026, 20, -927, 1500]
+
+[[capitulo]]
+es = ["Cell Jr. ha derrotado a su propio padre.",
+      "Libre por fin, el pequeño guerrero se pierde en el cielo..."]
+en = ["Cell Jr. has defeated his own father.",
+      "Free at last, the little warrior vanishes into the sky..."]
+
+fr = ["Cell Junior a vaincu son propre père.", "Enfin libre, le petit guerrier disparaît dans le ciel..."]
+de = ["Cell Junior hat seinen eigenen Vater besiegt.", "Endlich frei, verschwindet der kleine Krieger im Himmel..."]
+it = ["Cell Junior ha sconfitto suo padre.", "Finalmente libero, il piccolo guerriero scompare nel cielo..."]
+pt = ["Cell Jr. derrotou o próprio pai.", "Enfim livre, o pequeno guerreiro desaparece no céu..."]
+ja = ["セルジュニアは、自らの父を倒した。", "ついに自由を手にした小さな戦士は、空のかなたへ消えていった…"]

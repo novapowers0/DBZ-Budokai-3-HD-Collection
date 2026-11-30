@@ -63,10 +63,11 @@ function Get-BinarySha256([string]$Path) {
 # 2026-11-06 v1.5.6.1: rexruntime 11228672 (sha 2dca9fab5579) / rexgpu-xenos 6700544 (sha 53a5853b3bcd): + dbz3_sky_follow (eIW8) y recompilacion del baseline.
 # 2026-11-03: baseline recompilado con solar-Z optativo (apagado por defecto).
 # 2026-11-23 v1.5.7: DLL canonicas del 22/11 (las de toda la bateria 1.5.7, SHA en copy_sdk_dlls); 13/11: sello 1.5.7; rexruntime 11247616 / rexgpu-xenos 6709760 (12/11: filtro de mods, baja latencia, bandas keep, cielo de noche del Clima).
+# 2026-11-29 v1.5.7.2: DLL del baseline recompiladas durante 1.5.7.2 (11257856 / 6712320).
 $canonVersion = "1.5.7"
 $canonSizes = @{
-    "rexruntime.dll"          = 11254784
-    "rexgpu-xenos.dll"        = 6710272
+    "rexruntime.dll"          = 11257856
+    "rexgpu-xenos.dll"        = 6712320
     "amd_fidelityfx_dx12.dll" = 5413888
 }
 

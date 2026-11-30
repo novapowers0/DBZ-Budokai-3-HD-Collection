@@ -170,6 +170,83 @@ def var_como_donante(anm, d_anm, valor=10):
         return anm, []
 
 
+def var_reposo_iw(anm, d_anm):
+    """Usa el modo de reposo de B3 sin copiar el clip ni las pistas del donante.
+
+    I76: con el var de IW, B3 hunde la cadera (Pan -1.1, Janemba -4.7,
+    Baby -3.3); en Pan y Janemba, incluso sin IK. Solo se adapta el clip del codigo 0.
+    """
+    def entry(b):
+        i = altura.code_anim(b, 0)
+        if i is None:
+            return None
+        e, kids = altura.amb_kids(b)
+        o, size = kids[1][:2]
+        n, t = struct.unpack_from(e + "II", b, o + 0x10)
+        if i >= n or t + 16 * (i + 1) > size:
+            return None
+        return e, o + t + 16 * i + 4
+
+    try:
+        p, q = entry(anm), entry(d_anm)
+        if not p or not q:
+            return anm
+        v, = struct.unpack_from(q[0] + "I", d_anm, q[1])
+        out = bytearray(anm)
+        struct.pack_into(p[0] + "I", out, p[1], v)
+        return bytes(out)
+    except (struct.error, IndexError):
+        return anm
+
+
+def suelo_reposo_iw(anm, model, d_anm, d_model):
+    """Acerca al suelo B3 la punta mas baja del reposo de Baby (IW la deja a +2).
+
+    Solo cambia la Y de una pista WAIST exclusiva de ese clip. Ante una pista
+    compartida, incompleta o con un delta fuera del rango medido, no toca nada.
+    """
+    def toe(m, a):
+        tr = altura.idle_tracks(a)
+        if not tr:
+            return None
+        pose = altura.pose(altura.skeleton(m), tr)
+        return min(pose['LFOOT2'][1], pose['RFOOT2'][1])
+
+    try:
+        y, target = toe(model, anm), toe(d_model, d_anm)
+        if y is None or target is None or not 0.15 < y - target < 3.0:
+            return anm, 0.0
+        i = altura.code_anim(anm, 0)
+        e, kids = altura.amb_kids(anm)
+        o, size = kids[1][:2]
+        n, t, nb, no = struct.unpack_from(e + '4I', anm, o + 0x10)
+        w = [j for j in range(nb) if altura.suffix(anm[o+no+32*j:o+no+32*(j+1)]
+                                                   .split(b'\0')[0].decode('latin1')) == 'WAIST']
+        if i is None or i >= n or len(w) != 1:
+            return anm, 0.0
+        f, _, _, off = struct.unpack_from(e + '4I', anm, o + t + 16*i)
+        pp, = struct.unpack_from(e + 'I', anm, o + off + 4*((3 if f & 0x10 else 2)*w[0] + 1))
+        if not off or not 0 < pp <= size - 12:
+            return anm, 0.0
+        refs = 0
+        for a in range(n):
+            f, _, _, off = struct.unpack_from(e + '4I', anm, o + t + 16*a)
+            if off:
+                per = 3 if f & 0x10 else 2
+                refs += struct.unpack_from(e + f'{per*nb}I', anm, o + off).count(pp)
+        nk, = struct.unpack_from(e + 'I', anm, o + pp + 8)
+        if refs != 1 or not 0 < nk <= (size - pp - 12) // 16:
+            return anm, 0.0
+        dy, out = target - y, bytearray(anm)
+        for k in range(nk):
+            at = o + pp + 20 + 16*k
+            value, = struct.unpack_from(e + 'f', anm, at)
+            struct.pack_into(e + 'f', out, at, value + dy)
+        return bytes(out), dy
+    except (struct.error, IndexError, KeyError):
+        return anm, 0.0
+
+
 def main(a):
     m, d = open(a[0], "rb").read(), open(a[1], "rb").read()
     tr = altura.idle_tracks(open(a[2], "rb").read()) if len(a) > 2 else None

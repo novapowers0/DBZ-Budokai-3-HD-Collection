@@ -1,0 +1,7 @@
+escenario = "fusion_ki"
+descripcion = "Laboratorio: Gogeta con regla desactivada, control nativo"
+turbo = false
+env = ["DBZ3_TEST_MODO=practica_fusion", "DBZ3_HUB_MODE=5", "DBZ3_TEST_LAB_FUSION=0,7", "DBZ3_TEST_CAPS=167", "DBZ3_TEST_ARRANQUE_CORTO=1", "DBZ3_TEST_PREPARAR_CAMPOS=0", "DBZ3_TEST_FUSION=2", "DBZ3_TEST_FUSION_KI=1", 'DBZ3_TEST_CFG=dbz3_fusion_solo_ki=false;dbz3_fusion_duracion="original"']
+[caso]
+fusion = "gogeta"
+modo = "off"

@@ -1,0 +1,118 @@
+# La historia recortada de Goku de nino en Dragon Universe: tras vencer al Rey Piccolo, una fuerza malvada lo lleva
+# al futuro, donde se mide con los guerreros Z ya mayores. El juego trae su casilla (1) y, sin usar, sus dialogos en
+# todos los idiomas (data_usi 327-336: Yamcha, Krilin, Piccolo, Gohan y Broly; voces adx_usa 1719-1742, una por
+# pagina y en su orden) y frases del mapa (textos 1428-1431, sin voz en el juego; sus escenas sobrantes 5337.0-3 cierran
+# el juego si se reutilizan). Solo la introduccion es texto propio.
+# Montar: python campana.py montar campanas/historia_goku_nino.toml
+[campana]
+nombre = "Historia de Goku de nino (Dragon Universe)"
+mod = "historia_goku_nino"
+descripcion = "Recupera la historia recortada de Goku de nino en el futuro: elige a Goku de nino en Dragon Universe."
+
+[rueda]
+personajes = [1]
+
+[historia]
+codigo = 5201                 # casilla 1: el juego la empieza con la intro 104 (tabla de sub_82156DC8)
+intro_de = "104.0"            # objetos del mapa de la Tierra de la introduccion de Goku de esa saga
+altura_mapa = 400
+fondo = 1411
+fondo_dialogo = 1549
+final = { contenedor = 1728, codigo = 1, entrada = 39, fondo = "heroe" }
+combates = { codigo = 5601, contenedor = 2098, plantilla = 717 }
+dialogos = { codigo = 6001, contenedor = 1625 }
+
+[[panel_limpio]]
+cmn = 1411
+filas = 17
+
+# 1. Contra Yamcha (327/328)
+[[capitulo]]
+salida = [5700, 100, 1700]
+imagen = 1388                 # imagen del juego: Goku de nino y Shenron
+es = ["Goku acaba de vencer al Rey Piccolo.",
+      "Pero una fuerza malvada lo arrastra muchos años hacia el futuro...",
+      "...donde sus amigos ya son adultos."]
+en = ["Goku has just defeated King Piccolo.",
+      "But an evil force drags him many years into the future...",
+      "...where his friends are all grown up."]
+fr = ["Goku vient de vaincre le roi Piccolo.", "Mais une force maléfique l'entraîne de nombreuses années dans le futur...", "...où ses amis sont tous devenus adultes."]
+de = ["Goku hat gerade König Piccolo besiegt.", "Doch eine böse Macht zieht ihn viele Jahre in die Zukunft...", "...wo seine Freunde längst erwachsen sind."]
+it = ["Goku ha appena sconfitto il Grande Mago Piccolo.", "Ma una forza malvagia lo trascina molti anni nel futuro...", "...dove i suoi amici sono ormai adulti."]
+pt = ["Goku acabou de derrotar o Rei Piccolo.", "Mas uma força maligna o arrasta muitos anos para o futuro...", "...onde seus amigos já são adultos."]
+ja = ["悟空はピッコロ大魔王を倒したばかりだった。", "だが、邪悪な力が彼を何年も先の未来へ引きずりこむ…", "…そこでは仲間たちがすっかり大人になっていた。"]
+llegada_paginas = ["1428.0"]  # "(sigh) The battle against King Piccolo was really tough..." (sin voz en el juego)
+combate = 753
+rival = 13
+escenario = 5                 # llanuras
+retratos = [1452, 1432]
+retratos_dialogo = [1432, 1452]
+dialogo_paginas = ["327.0", "327.1"]
+dialogo_voz = [1719, 1720]
+retratos_victoria = [1432, 1452]
+victoria_paginas = ["328.0", "328.1"]
+victoria_voz = [1721, 1722]
+mapa_paginas = ["1429.0"]   # "I can sense two really powerful fighters out there..." (sin voz en el juego)
+marca = [1, 25, 3213, 48, -6083, 1500]
+
+# 2. Contra Krilin (329/330)
+[[capitulo]]
+combate = 754
+rival = 10
+escenario = 5
+retratos = [1448, 1432]
+retratos_dialogo = [1432, 1448]
+dialogo_paginas = ["329.0", "329.1"]
+dialogo_voz = [1723, 1724]
+victoria_paginas = ["330.0", "330.1"]
+victoria_voz = [1725, 1726]
+mapa_paginas = ["1431.1"]   # "Grandpa's house is still here, even in the future!" (sin voz en el juego)
+marca = [1, 4, 1821, 20, 2954, 1500]
+
+# 3. Contra Piccolo (331/332)
+[[capitulo]]
+combate = 755
+rival = 11
+escenario = 4                 # montanas
+retratos = [1449, 1432]
+retratos_dialogo = [1432, 1449]
+dialogo_paginas = ["331.0", "331.1"]
+dialogo_voz = [1727, 1728]
+retratos_victoria = [1432, 1449]
+victoria_paginas = ["332.0", "332.2", "332.3"]
+victoria_voz = [1729, 1731, 1732]
+mapa_paginas = ["332.4"]      # "Some kind of evil force pulled me into the future..."
+mapa_voz = [1733]
+marca = [1, 4, 2071, 40, -8565, 1500]
+
+# 4. Contra Gohan (333/334)
+[[capitulo]]
+combate = 756
+rival = 4
+escenario = 6                 # la casa del abuelo Gohan
+retratos = [1430, 1432]
+dialogo_paginas = ["333.0", "333.1"]
+dialogo_voz = [1734, 1735]
+victoria_paginas = ["334.0", "334.1"]
+victoria_voz = [1736, 1737]
+mapa_paginas = ["1430.0"]
+retrato_mapa = 1416   # Goku adulto: "Hey, past me!" (sin voz en el juego)
+marca = [1, 2, 8026, 20, -927, 1500]
+
+# 5. Contra Broly (335/336), el que lo trajo al futuro
+[[capitulo]]
+combate = 752
+rival = 40
+forma_rival = 1               # Super Saiyan Legendario
+escenario = 4
+retratos = [1489, 1432]
+dialogo_paginas = ["335.0", "335.1"]
+dialogo_voz = [1740, 1741]
+victoria_paginas = ["336.0", "336.1"]
+victoria_voz = [0, 1742]
+marca = [1, 4, 4719, 40, -2192, 1500]
+
+# Final: Bulma arregla la maquina del tiempo y lo devuelve a su epoca (334.2-3, con su voz)
+[[capitulo]]
+paginas = ["334.2", "334.3"]
+# sin voz: el final del juego no admite locucion (con ella se cerraba al llegar al final)

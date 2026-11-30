@@ -347,6 +347,8 @@ class LauncherDialog : public rex::ui::ImGuiDialog {
     bool taken = false;        // la lista ya se paso a mods_cache_ (hilo de la interfaz)
     std::vector<dbz3::ModInfo> mods;
     std::vector<dbz3::ModConflict> conflicts;
+    std::string texture_packs;   // DetectTexturePacks() hecho en el hilo de lectura
+    bool packs_ok = false;
   };
   std::shared_ptr<ModsScan> mods_scan_;
   void PollModsScan();

@@ -833,6 +833,10 @@ def ficha_malla(model, ficha, juego, path, afs=None):
     import razas_b3
     if razas_b3.seleccion(ficha):
         data, summary = razas_b3.aplicar(bytes(model.data), ficha, juego, afs)
+        import piezas_raza   # CACPIEZAS: la previa monta lo mismo que el combate
+        data, propias = piezas_raza.aplicar_seguro(data, ficha, afs)
+        if propias:
+            summary = dict(summary, piezas_propias=propias)
         original = mr.Model(data)
         # El banco del anfitrion no corresponde siempre al conjunto completo
         # (Freezer IV con banco de forma II sacaba la figura del encuadre).
@@ -897,7 +901,13 @@ def ficha_malla(model, ficha, juego, path, afs=None):
     progreso(4, 6, "pelo y colores")
     if afs is not None:   # tipo de rostro y colores de ojos y cejas (la cara normal: la vista previa no gesticula)
         try:
-            for ti, rgba in texturas_ficha(bytes(model.data), ficha_cara, afs, solo_base=True).items():
+            ceja_mallas = None
+            if _cejas_ssj3_activo(ficha_cara) and _ssj_sin_cejas(ficha_cara):
+                parch, parcheados = _materiales_ceja_a_piel(bytes(model.data))
+                if parcheados:
+                    model = mr.Model(parch)
+                    ceja_mallas = _mascaras_ceja_malla(parch, parcheados)
+            for ti, rgba in texturas_ficha(bytes(model.data), ficha_cara, afs, solo_base=True, ceja_mallas=ceja_mallas).items():
                 model.tex[ti] = rgba
         except Exception as e:   # noqa: BLE001
             print("vista_heroe: rostro sin aplicar: %s" % e)
@@ -1063,6 +1073,18 @@ def ficha_malla(model, ficha, juego, path, afs=None):
         except Exception as e:   # noqa: BLE001 (sin accesorio en la vista previa)
             resumen["accesorio"] = "FALLO %s: %s" % (type(e).__name__, e)
     tira_capa = {}
+    if pelo_capa:
+        cap = _craneo_capa(model, afs, [ex for _f, p, _n, grupos in capas_ok if p == "pelo"
+                                       for ex, _tx in grupos], pose)
+        if cap is not None:
+            mi, ex = cap
+            mat = model.mats[mi]
+            ti = len(texs)
+            texs.append(_textura_cocida(model, mat))
+            rampa_de[ti] = tramos_rampa(model, mat)
+            for t in ex["tris"]:
+                hueso_fijo[len(tris)] = [ex["huesos"][i] for i in t]
+                tris.append((ex["P"][t], ex["N"][t], ex["UV"][t], ti, False))
     for fid_c, parte_c, n_c, grupos_c in capas_ok:
         for ex, tx in grupos_c:
             texs.append(tx)
@@ -3417,13 +3439,16 @@ def _injertar_pieza_b3(amb, fid, zona, afs, color=None, host=None, host_zones=No
     return out, summary
 
 
-def _sobre_el_cuerpo(host, pose, P, cerca=1.2, holgura=0.06):
+def _sobre_el_cuerpo(host, pose, P, cerca=1.2, holgura=0.06, *, excluir=None):
     """Los vertices del accesorio que quedan DENTRO o rozando el cuerpo (a menos de `cerca` de su superficie) salen hasta
     `holgura` por fuera, por la normal del vertice del cuerpo mas cercano: la correa de la espada de Trunks iba por dentro
     del gi de Goku (mas ancho) y solo asomaba la hebilla (usuario 21/11). Lo lejano (hoja, puno) no se toca.
     ponytail: vecino mas cercano por vertice, no la superficie exacta; si una correa sigue asomando, subir `holgura`."""
     hp, hn = host.posed(pose)
-    usados = np.unique(host.tris.reshape(-1))
+    tris = host.tris if excluir is None else host.tris[~excluir]
+    if not len(tris):
+        return P
+    usados = np.unique(tris.reshape(-1))
     ref, nref = hp[usados], hn[usados]
     out = P.copy()
     for i in range(0, len(P), 256):
@@ -3489,14 +3514,14 @@ def componentes_capa(donor, idx):
     return num
 
 
-def _ajustar_cabeza_capa(host, pose, donor, dz, hz, mapa, wh, wd, dp, P3):
+def _ajustar_cabeza_capa(host, pose, donor, dz, hz, mapa, wh, wd, dp, P3, idx, quitar_host):
     """CAC-15: la cabeza del donante y la del cuerpo no miden lo mismo (el flequillo de Goku SSJ3 sobre Vegeta dejaba la frente
     al aire): el pelo de capa se ajusta eje a eje de la caja de la cara del donante (ya en el marco del cuerpo) a la del
     cuerpo. ponytail: solo cajas; no sigue la forma del craneo."""
-    ci = [i for i, z in enumerate(dz) if z == "cara"]
+    pelo = set(map(int, idx))
+    ci = [i for i, z in enumerate(dz) if z == "cara" and i not in pelo]
     hp, _ = host.posed(pose)
-    zf = zonas_ficha(host, hp, pelo_color=True)   # la cara SIN el pelo propio (Trunks lo lleva en la cabeza: inflaba la melena 1,4x)
-    hi_ = [i for i, z in enumerate(hz) if z == "cara" and zf[i] != "pelo"]
+    hi_ = [i for i, z in enumerate(hz) if z == "cara" and not quitar_host[i]]
     if not ci or not hi_:
         return P3
     pts = []
@@ -3521,6 +3546,69 @@ def _ajustar_cabeza_capa(host, pose, donor, dz, hz, mapa, wh, wd, dp, P3):
     return out
 
 
+# Capas de pelo revisadas por draw en el AFS. No tomar la cara por el color
+# de sus píxeles: un draw de cara también puede tener cejas o contorno oscuro.
+PELO_B3_DRAWS = {307: ((14, "XGTX_BODY", 360),)}
+# Selecciones del banco: coincidencia estricta, sin activar nuevas entradas de menú.
+PELO_B3_DRAWS_SONDA = {
+    # En 17 las islas grises del segundo material son brillo de la coronilla
+    # (no piel). Recortarlas por color abría 17 caras en el casquete.
+    75: ((0, "X17G_BODY", 108), (1, "X17G_BODY", 70)),
+    76: ((0, "X17G_BODY", 108), (1, "X17G_BODY", 70)),
+    298: ((0, "XGTN_BODY", 149), (1, "XGTN_BODY", 9), (16, "XGTN_BODY", 144), (17, "XGTN_BODY", 26)),
+    # Videl: OBJ1 es la coronilla; BODY lleva las dos coletas y sus gomas.
+    411: ((3, "XVDL_BODY", 82), (4, "XVDL_BODY", 82), (12, "XVDL_BODY", 16), (13, "XVDL_BODY", 16),
+          (18, "OBJ1", 385), (19, "OBJ1", 50)),
+    218: ((16, "XGGT_BODY", 373),),
+    220: ((16, "XGGT_BODY", 373),),
+    227: ((12, "XGHL_BODY", 141), (13, "XGHL_BODY", 47), (14, "XGHL_BODY", 1)),
+    236: ((10, "XGHM_BODY", 406),),
+    237: ((8, "XGHM_BODY", 358),),
+    239: ((11, "XGHM_BODY", 406),),
+    240: ((11, "XGHM_BODY", 360),),
+    265: ((0, "XGOK_BODY", 174), (1, "XGOK_BODY", 148), (2, "XGOK_BODY", 9)),
+    266: ((10, "XGOK_BODY", 308),),
+    268: ((10, "XGOK_BODY", 381),),
+    328: ((8, "XKLL_BODY", 162),),
+    445: ((14, "XYMC_BODY", 196),),
+    446: ((17, "XYMC_BODY", 296),),
+    447: ((3, "XYMC_BODY", 461), (4, "XYMC_BODY", 141)),
+}
+# Dibujos casi enteramente capilares que el clasificador por hueso amputaba.
+# Se toma sólo la parte confirmada por color, nunca los dibujos de cara adyacentes.
+PELO_B3_DRAWS_MIXTOS = {
+    80: ((12, "X18G_BODY", 97), (13, "X18G_BODY", 76)),
+    81: ((16, "X18G_BODY", 97), (17, "X18G_BODY", 76)),
+    82: ((15, "X18G_BODY", 97), (16, "X18G_BODY", 76)),
+    226: ((12, "XGHL_BODY", 191),), 229: ((0, "XGHL_BODY", 191),),
+    299: ((14, "XGTN_BODY", 308),), 301: ((10, "XGTN_BODY", 308),),
+    334: ((12, "XKOK_BODY", 266),), 335: ((12, "XKOK_BODY", 266),),
+    390: tuple((i, "XTRX_BODY", n) for i, n in ((1, 54), (2, 212), (3, 7), (4, 3), (5, 74))),
+    392: tuple((i, "XTRX_BODY", n) for i, n in ((1, 54), (2, 212), (3, 7), (4, 3), (5, 74))),
+    394: ((11, "XTRX_BODY", 303),), 395: ((10, "XTRX_BODY", 373),),
+    439: ((9, "XVTO_BODY", 288),), 441: ((9, "XVTO_BODY", 288),),
+}
+
+
+def _seleccion_pelo_b3(donor, fid, zonas):
+    draws = PELO_B3_DRAWS.get(fid) or PELO_B3_DRAWS_SONDA.get(fid)
+    mixto = PELO_B3_DRAWS_MIXTOS.get(fid)
+    if not draws and not mixto:
+        return _tris_parte(donor, zonas, "pelo")
+    draws = draws or mixto
+    from injertar_pelo import triangulos_por_draw
+    td = [d for d, _ in triangulos_por_draw(donor)]
+    if len(td) != len(donor.tris) or any(i >= len(donor.table.draws)
+            or donor.table.draws[i]["label"] != etiqueta or td.count(i) != n
+            for i, etiqueta, n in draws):
+        raise ValueError("los draws de pelo revisados no coinciden con el AFS del jugador")
+    mask = np.isin(td, [i for i, _, _ in draws])
+    if mixto:
+        z = zonas_ficha(donor, donor.posed(pose_de(donor))[0], pelo_color=True)
+        mask &= np.asarray(z) == 'pelo'
+    return np.flatnonzero(mask)
+
+
 def _grupos_accesorio(host, fid, afs, pose=None, parte="accesorios", quitar=()):
     """CAC-07a: los ACCESORIOS del donante `fid` (zona "accesorios": hombreras SPAT, faldones WPAT, funda, alas...) en el
     espacio del cuerpo `host` (model_render.Model; con `pose`, ya posados para la vista previa): cada vertice rigido al
@@ -3531,9 +3619,11 @@ def _grupos_accesorio(host, fid, afs, pose=None, parte="accesorios", quitar=()):
     dz = _alinear_zonas(donor, _zonas_pieza_b3(donor), host, hz)
     # ropa del donante que cuelga de huesos propios (cuello de la chaqueta de Trunks COLLAR, tiras del cinturon del gi
     # WCLOTH) no es un accesorio: va con su torso (usuario 21/11: "se le puso parte de la chaqueta de Trunks")
-    idx = _tris_parte(donor, dz, parte)
+    idx = _seleccion_pelo_b3(donor, fid, dz) if parte == "pelo" else _tris_parte(donor, dz, parte)
     if not len(idx):
         raise ValueError("el donante %d no tiene %s" % (fid, parte))
+    corte_host = _pelo_recortable(host) if parte == "pelo" else None
+    ajuste_idx = idx  # quitar mechones no cambia la caja facial ni recoloca el resto
     num_all = componentes_capa(donor, idx)   # numero de mechon, estable aunque se quiten otros
     if quitar:   # CAC-16: tiras quitadas (no se borra nada: la pieza se monta sin ellas)
         keep = ~np.isin(num_all, list(quitar))
@@ -3583,8 +3673,18 @@ def _grupos_accesorio(host, fid, afs, pose=None, parte="accesorios", quitar=()):
                 H3.append(m[1])
         P3 = np.asarray(P3)
         if parte == "pelo":
-            P3 = _ajustar_cabeza_capa(host, None, donor, dz, hz, mapa, wh, wd, dp, P3)
-        P3 = _sobre_el_cuerpo(host, None, P3)
+            P3 = _ajustar_cabeza_capa(host, None, donor, dz, hz, mapa, wh, wd, dp, P3, ajuste_idx, corte_host)
+            if fid == 307:
+                P3[:, 1] += 0.24  # Blender: 42 -> 12 caras en contacto con el rostro (host 264)
+        if parte == "pelo":
+            # El pelo viejo va a desaparecer: no usar sus normales para empujar
+            # raíces, patillas o flequillo del donante hacia fuera del cráneo.
+            # Yamcha 446: Blender midió 10 -> 6 intersecciones con una
+            # búsqueda de 0,38 y una separación en la línea sobre la oreja.
+            cerca, holgura = (0.38, 0.035) if fid == 446 else (0.28, 0.018)
+            P3 = _sobre_el_cuerpo(host, None, P3, cerca=cerca, holgura=holgura, excluir=corte_host)
+        else:
+            P3 = _sobre_el_cuerpo(host, None, P3)
         if pose is not None:   # de reposo a la pose de la vista previa: cada vertice con SU hueso del cuerpo
             T = {b: whp[b] @ np.linalg.inv(wh[b]) for b in set(H3)}
             N3 = [T[b][:3, :3] @ n_ for b, n_ in zip(H3, N3)]
@@ -3592,11 +3692,13 @@ def _grupos_accesorio(host, fid, afs, pose=None, parte="accesorios", quitar=()):
             P3 = np.array([T[b][:3, :3] @ p_ + T[b][:3, 3] for b, p_ in zip(H3, P3)])
         U3 = np.asarray(U3, float)
         th, tw = donor.tex[donor.mats[mat]["tex"]].shape[:2] if donor.mats[mat]["tex"] < len(donor.tex) else (4, 4)
-        bx0, by0 = int(np.floor(U3[:, 0].min() * tw / 4)), int(np.floor(U3[:, 1].min() * th / 4))
+        bx0 = min(tw // 4 - 1, int(np.floor(U3[:, 0].min() * tw / 4)))
+        by0 = min(th // 4 - 1, int(np.floor(U3[:, 1].min() * th / 4)))
         bx1 = max(int(np.ceil(U3[:, 0].max() * tw / 4)), bx0 + 1)
         by1 = max(int(np.ceil(U3[:, 1].max() * th / 4)), by0 + 1)
         es_piel = rp_don is not None and rp_host is not None and donor.mats[mat]["shader"] == rp_don
-        grupos.append({"mat": mat, "rampa_piel": rp_host if es_piel else None, "ddraw": next(i for i, d in enumerate(donor.table.draws) if d["material"] == mat),
+        grupos.append({"mat": mat, "rampa_piel": rp_host if es_piel else None,
+                       "ddraw": next(i for i, d in enumerate(donor.table.draws) if d["material"] == mat),
                        "recorte": (bx0, by0, bx1 - bx0, by1 - by0),
                        "ex": {"P": np.asarray(P3), "N": np.asarray(N3), "UV": U3, "huesos": H3,
                               "tris": [(3 * i, 3 * i + 1, 3 * i + 2) for i in range(len(tt))], "comp": comps}})
@@ -3620,6 +3722,9 @@ def accesorio_de(ficha):
     return fid if any(p["fid"] == fid and an in p.get("aprobada_en", []) for p in cat.get("accesorios", [])) else -1
 
 
+PELOS_RECHAZADOS = frozenset({394})   # CACPIEZAS 29/11: Trunks del futuro (coleta despegada, nuca con piel)
+
+
 def capas_de(ficha):
     """CAC-15: [(fid, parte, n de capa 1..4)] de las claves capa1..capa4 = "FID:PARTE" de la ficha (via Libre: sin aprobacion, la pieza
     va tal cual). Lo mal escrito o de una parte desconocida se ignora."""
@@ -3629,6 +3734,10 @@ def capas_de(ficha):
             f, p = str(ficha.get("capa%d" % k, "")).split(":")
             if p.isdigit() and int(p) < len(CAPA_PARTES):   # ArgsFicha escribe el indice de la parte
                 p = CAPA_PARTES[int(p)]
+            if p == "pelo" and int(f) in PELO_B3_DRAWS and (int(ficha.get("cuerpo", 0)), int(ficha.get("traje", 0))) != (0, 0):
+                continue  # ajuste revisado sólo sobre el primer traje de Goku
+            if p == "pelo" and int(f) in PELOS_RECHAZADOS:
+                continue  # 29/11: veredicto del usuario (coleta despegada, nuca con piel)
             if int(f) >= 0 and p in CAPA_PARTES:
                 out.append((int(f), p, k))
         except ValueError:
@@ -3643,14 +3752,28 @@ def quitar_de(ficha, k):
                          and int(x) < TIRAS_POR_CAPA}))
 
 
+def _pelo_recortable(model):
+    """Capas: proteger la placa facial y las uniones de piel del draw mixto.
+
+    La clasificación cromática sola confunde sombras, cejas y ojos (sobre todo
+    después de recolorear) con pelo. Sólo HEAD/HAIR participa en el recorte.
+    """
+    p, _ = model.posed()
+    z = zonas_ficha(model, p, pelo_color=True)
+    labels = np.asarray(model.labels)
+    hb = np.array([l.endswith("_HEAD") or "HAIR" in l for l in labels], bool)
+    b = model.vbone[model.tris]
+    en_craneo = np.all((b >= 0) & (b < len(hb)) & hb[np.clip(b, 0, len(hb) - 1)], axis=1)
+    return (np.asarray(z) == "pelo") & en_craneo
+
+
 def _tris_propios_por_parte(model, partes):
     """{parte: bool por triangulo} de lo propio del cuerpo que una capa de esa parte sustituye: pelo = zona pelo (con deteccion de
     color: el pelo de Trunks va en la cabeza); torso = ropa (zona torso sin piel); armadura = lo mismo salvo mangas y cuello
     (huesos ARM/HAND/NECK). Una capa de pelo SUSTITUYE al pelo del cuerpo, nunca se apilan (usuario 21/11)."""
     out = {}
     if "pelo" in partes:
-        zf = zonas_ficha(model, model.posed(pose_de(model))[0], pelo_color=True)
-        out["pelo"] = np.array([z == "pelo" for z in zf], bool)
+        out["pelo"] = _pelo_recortable(model)
     if partes & {"torso", "armadura"}:
         zonas, piel = _zonas_pieza_b3(model), _es_piel(model)
         manga = np.array([any(k in model.labels[int(b)] for k in ("ARM", "HAND", "NECK") for b in model.vbone[t]) for t in model.tris], bool)
@@ -3773,10 +3896,97 @@ def _tinte_capa(ficha, fid, parte):
     if parte != "pelo":
         return None
     f = ficha or {}
-    if int(f.get("_ssj", 0)):
+    if int(f.get("_ssj", 0)) or fid == 307:
         return SSJ_PELO_RGB
     return (_rgb_ficha(f.get("c1", CERO)) or _rgb_ficha(f.get("c2", CERO))
             or (SSJ_PELO_RGB if fid in CAPA_SSJ else None))
+
+
+def _craneo_bajo_pelo(q, centro, mechones):
+    """Retrae el soporte sólo en los rayos donde el pelo sí cubre la cabeza."""
+    T = np.concatenate([np.asarray(m["P"])[m["tris"]] for m in mechones])
+    e1, e2 = T[:, 1] - T[:, 0], T[:, 2] - T[:, 0]
+    tv = centro - T[:, 0]
+    qv = np.cross(tv, e1)
+    h = np.einsum("ij,ij->i", e2, qv)
+    q = q.copy()
+    for i, v in enumerate(q):
+        dir_ = v - centro
+        d = np.linalg.norm(dir_)
+        if d < 1e-6:
+            continue
+        dir_ /= d
+        pv = np.cross(dir_, e2)
+        det = np.einsum("ij,ij->i", e1, pv)
+        ok = np.abs(det) > 1e-9
+        inv = 1 / np.where(ok, det, 1.0)
+        a = np.einsum("ij,ij->i", tv, pv) * inv
+        b = (qv @ dir_) * inv
+        t = h * inv
+        hits = t[ok & (a >= 0) & (b >= 0) & (a + b <= 1) & (t > 0.1 * d)]
+        if len(hits):
+            lim = float(hits.max()) - 0.02
+            if lim < d:
+                q[i] = centro + dir_ * max(0.35 * d, lim)
+    return q
+
+
+def _craneo_capa(model, afs, pelo, pose=None):
+    """Reconstruye el soporte de piel que el pelo nativo ocultaba (sin otro pelo)."""
+    corte = _pelo_recortable(model)
+    if not corte.any():
+        return None
+    h = model.bone("HEAD")
+    ramp = _piel_rampa(model)
+    if h is None or ramp is None:
+        return None
+    pose0 = pose_de(model)
+    p, _ = model.posed(pose0)
+    zonas = ["pelo" if quitar else z for z, quitar in zip(zonas_triangulos(model), corte)]
+    esque = np.asarray(model.worlds(pose0)[h])
+    calva = _calva(model, p, zonas, afs)
+    if calva is None:
+        return None
+    Q, N, alto, bajo, _piel = calva
+    tris = np.asarray(alto + bajo, int)
+    if not len(tris):
+        return None
+    # Elegir un texel interior de piel viva del mismo modelo. Así el tono, la
+    # banda toon (alfa) y las sombras siguen a las de la cara, sin grabar el AZT.
+    mejor = None
+    for i, z in enumerate(zonas):
+        if z != "cara" or _clave_tri(model, i) != "HEAD":
+            continue
+        mi = int(model.tri_mat[i])
+        mat = model.mats[mi]
+        if mat["shader"] != ramp or mat["tex"] >= len(model.tex):
+            continue
+        tex = model.tex[mat["tex"]]
+        th, tw = tex.shape[:2]
+        u, v = model.uv[model.tris[i]].mean(0) % 1
+        x, y = int(u * tw), int(v * th)
+        if x < 1 or y < 1 or x + 1 >= tw or y + 1 >= th:
+            continue
+        rgb = tex[y-1:y+2, x-1:x+2, :]
+        # Banda cero + base clara es el material de piel nativo.
+        coste = float(np.ptp(rgb, axis=(0, 1)).sum() + (1 - rgb[..., :3].mean()) + rgb[..., 3].mean())
+        if mejor is None or coste < mejor[0]:
+            mejor = (coste, mi, ((x + 0.5) / tw, (y + 0.5) / th))
+    if mejor is None:
+        return None
+    _, mi, uv = mejor
+    usados, re = np.unique(tris, return_inverse=True)
+    T = np.asarray(model.worlds(pose)[h]) @ np.linalg.inv(esque)
+    q = Q[usados] @ T[:3, :3].T + T[:3, 3]
+    if pelo:
+        alto_ids = np.isin(usados, np.unique(alto))
+        p_cara = p[np.unique(model.tris[np.asarray(zonas) == "cara"])]
+        centro = np.median(p_cara, axis=0)
+        centro[2] = 0.5 * (p_cara.min(0)[2] + p_cara.max(0)[2])
+        q[alto_ids] = _craneo_bajo_pelo(q[alto_ids], centro @ T[:3, :3].T + T[:3, 3], pelo)
+    return mi, {"P": q, "N": N[usados] @ T[:3, :3].T,
+                "UV": np.tile(uv, (len(usados), 1)), "tris": re.reshape(-1, 3), "huesos": [h] * len(usados),
+                "comp": [0] * len(tris), "craneo": True}
 
 
 def _preparar_capas_vista(model, capas, afs, ficha):
@@ -3901,6 +4111,15 @@ def injertar_accesorio_b3(amb, fid, afs, parte="accesorios", libre=False, quitar
             raise ValueError("accesorio %d material %d: el cuerpo no tiene su rampa (saldria de otro color)" % (fid, g["mat"]))
         salida = nuevo
         resumen.append("mat %d: %d triangulos, %s" % (g["mat"], len(g["ex"]["tris"]), r.get("scouter")))
+    if parte == "pelo":
+        cap = _craneo_capa(host, afs, [g["ex"] for g in grupos])
+        if cap is not None:
+            mi, ex = cap
+            nuevo, rc = ip.injertar_nativo(salida, ex, b"", 0, material_host=mi)
+            if nuevo == salida or rc["ventanas_total"] > max(3261, host.avb.n):
+                raise ValueError("la tapa de cráneo no cabe o no se pudo montar: %s" % rc.get("scouter"))
+            salida, r = nuevo, rc
+            resumen.append(rc["scouter"])
     return salida, {"accesorio": fid, "draws": resumen, "ventanas": r.get("ventanas_total")}
 
 
@@ -4146,7 +4365,7 @@ def _rgb_ficha(c):
     return None if tuple(c) == CERO else tuple(float(x) for x in _hsv_rgb(*[np.array(x) for x in objetivo(tuple(c))]))
 
 
-CAPA_SSJ = {266: 1, 417: 1, 391: 1, 236: 1, 299: 1, 267: 2, 419: 2, 237: 2, 268: 3}   # modelo SSJ -> nivel (pelo, ojos y cejas)
+CAPA_SSJ = {266: 1, 417: 1, 391: 1, 236: 1, 299: 1, 267: 2, 419: 2, 237: 2, 268: 3, 307: 3}   # modelo SSJ -> nivel (pelo, ojos y cejas)
 
 
 SSJ_C1 = (50, 22, 90)   # c1 de ficha ~ SSJ_PELO_RGB (dorado): el pelo propio, bajo la capa, no deja un hueco negro ni un boquete (usuario 21/11)
@@ -4276,7 +4495,129 @@ def _ssj_de_capas(ficha):
     return max([CAPA_SSJ.get(f, 0) for f, p, _n in capas_de(ficha) if p == "pelo"] or [0])
 
 
-def texturas_ficha(amb, ficha, afs, solo_base=False):
+def _cejas_ssj3_activo(ficha):
+    """True si la correccion completa de cejas SSJ3 esta activa para esta ficha."""
+    v = ficha.get("_cejas_ssj3")
+    if v is not None:
+        return bool(int(v))
+    return os.environ.get("DBZ3_CAC_CEJAS_SSJ3") == "1"
+
+
+def _ssj_sin_cejas(ficha):
+    """True si la ficha requiere retirar cejas o reconectar materiales de ceja para SSJ3."""
+    k = int(ficha.get("_ssj", 0)) or _ssj_de_capas(ficha)
+    if k < 3:
+        return False
+    spec = ROSTROS.get(int(ficha.get("rostro", 0)))
+    gesto = OJOS_TIPOS.get(spec) if isinstance(spec, str) else None
+    fid = gesto["fid"] if gesto else spec
+    if fid:
+        lista = ROSTRO_SSJ.get(fid)
+        if not lista or k > len(lista):
+            return True
+        # Aunque el donante de rostro ya sea SSJ3 (268), si el cuerpo anfitrion NO es SSJ3 nativo (p.ej. Trunks 391),
+        # su malla aun conserva materiales de ceja sin rampa y cejas rubias fuera de la franja proyectada.
+        return not bool(ficha.get("_ssj3_nativa"))
+    return not bool(ficha.get("_ssj3_nativa"))
+
+
+def _materiales_ceja_a_piel(amb):
+    """En SSJ3 sin cejas: los modelos con cejas coloreadas (Vegeta SSJ1, Trunks base/SSJ1, GohanJ SSJ2) separan los
+    triangulos de ceja (18-24 tris) en un material sin rampa de piel (shader=0xFFFFFFFF o rampa con fila 0 nula) para
+    no tenir el rubio/lila con el tono de piel. En SSJ3 (como Goku SSJ3 nativo 268/274/280/286) esos triangulos pasan
+    al shader y flags de piel del material facial principal en AWG0 y en cada variante *_FACE, evitando barras blancas."""
+    import struct  # noqa: PLC0415
+    from awg_vertex_buffer import be32  # noqa: PLC0415
+    out = bytearray(amb)
+    awo = 0x40
+    if len(out) < awo + 0x20 or out[awo:awo + 4] != b"#AWO":
+        return bytes(out), {}
+    n_awg = be32(out, awo + 0x18)
+    m0 = mr.Model(bytes(out))
+    n0 = len(m0.tex)
+    vmap = {k: name for name, k in m0.variants().items()}
+    parcheados = {}
+    for k in range(n_awg):
+        if k > 0 and "FACE" not in vmap.get(k, ""):
+            continue
+        mk = m0 if k == 0 else mr.Model(bytes(out), awg=k)
+        by_mat = {}
+        for i in range(len(mk.tris)):
+            if k > 0 or "FACE" in _clave_tri(mk, i):
+                by_mat.setdefault(mk.tri_mat[i], []).append(i)
+        if len(by_mat) < 2:
+            continue
+        skin_mi, skin_cnt = None, -1
+        for mi, tis in by_mat.items():
+            sh = mk.mats[mi]["shader"]
+            if sh != 0xFFFFFFFF and sh < n0 and len(tis) > skin_cnt:
+                rt = np.asarray(m0.tex[sh], np.float32)
+                if float(rt[0, -1, :3].max()) > 0.05:
+                    skin_mi, skin_cnt = mi, len(tis)
+        if skin_mi is None:
+            continue
+        a0 = mk.avb.awg0
+        mt = a0 + be32(out, a0 + 0x20)
+        skin_off = mt + skin_mi * 0x50
+        skin_sh = be32(out, skin_off + 0x34)
+        skin_f0 = be32(out, skin_off + 0x38)
+        skin_f1 = be32(out, skin_off + 0x3C)
+        Lh = None
+        if k == 0:
+            P0, _ = mk.posed(pose_de(mk))
+            Lh = _local_head(mk, P0)[0]
+        for mi, tis in by_mat.items():
+            if mi == skin_mi:
+                continue
+            mat = mk.mats[mi]
+            if float(mat["diffuse"].min()) < 0.85:   # excluye contornos oscuros de parpado (diffuse ~ 0.6)
+                continue
+            if not (4 <= len(tis) <= 48 and len(tis) < skin_cnt // 2):
+                continue
+            sh = mat["shader"]
+            if sh == skin_sh:
+                continue
+            if sh != 0xFFFFFFFF:
+                if sh >= n0:
+                    continue
+                rt = np.asarray(m0.tex[sh], np.float32)
+                if float(rt[0, -1, :3].max()) > 0.05:
+                    continue
+            if k == 0 and Lh is not None:
+                pts = Lh[mk.tris[tis]]
+                if float(pts[..., 1].mean()) < 0.25 or float(pts[..., 2].mean()) < 0.4:
+                    continue
+            off = mt + mi * 0x50
+            struct.pack_into(">III", out, off + 0x34, skin_sh, skin_f0, skin_f1)
+            parcheados.setdefault(k, []).append((mi, mat["tex"]))
+    return bytes(out), parcheados
+
+
+def _mascaras_ceja_malla(amb, parcheados):
+    """Mascara UV exacta de los triangulos de ceja separados (en AWG0 y variantes *_FACE), por textura facial."""
+    if not parcheados:
+        return {}
+    m0 = mr.Model(amb)
+    n0 = len(m0.tex)
+    out = {}
+    for k, items in parcheados.items():
+        mk = m0 if k == 0 else mr.Model(amb, awg=k)
+        for mi, ti in items:
+            if ti >= n0:
+                continue
+            tis = [i for i in range(len(mk.tris)) if mk.tri_mat[i] == mi and (k > 0 or "FACE" in _clave_tri(mk, i))]
+            if not tis:
+                continue
+            hgt, wid = m0.tex[ti].shape[:2]
+            r = _rasterizar_uv(mk, tis, wid, hgt)
+            if r is None:
+                continue
+            mask = out.setdefault(ti, np.zeros((hgt, wid), bool))
+            mask[r[0], r[1]] = True
+    return out
+
+
+def texturas_ficha(amb, ficha, afs, solo_base=False, *, ceja_mallas=None):
     """Las texturas de cara de la ficha para este modelo: tipo de rostro (ficha.rostro), color de ojos (ficha.ojos) y
     cejas del color del pelo (c1). En las formas Super Saiyan (ficha._ssj = nivel) manda el juego: pelo y cejas rubios y
     ojos turquesa (su cara SSJ nativa si el donante la tiene; si no, la normal recoloreada); SSJ3 sin cejas.
@@ -4285,18 +4626,26 @@ def texturas_ficha(amb, ficha, afs, solo_base=False):
     gesto = OJOS_TIPOS.get(spec) if isinstance(spec, str) else None
     fid = gesto["fid"] if gesto else spec
     k = int(ficha.get("_ssj", 0)) or _ssj_de_capas(ficha)   # CAC-15: pelo SSJ de capa = ojos turquesa (y SSJ3 sin cejas)
+    corregir = _cejas_ssj3_activo(ficha)
     iris = ceja = None
     sin_cejas = False
+    limpiar_donante = False
     if k > 0:
         lista = ROSTRO_SSJ.get(fid) if fid else None
         if fid and lista:
             sin_cejas = k > len(lista)
+            limpiar_donante = sin_cejas
             fid = lista[min(k, len(lista)) - 1]
-            if sin_cejas and not ficha.get("_cejas_ssj3"):
+            if sin_cejas and not corregir:
                 iris = SSJ_OJOS
-        elif fid or not ficha.get("_ssj_nativa") or k >= 3:   # R23 CAC: el SSJ3 sobre una cara SSJ nativa tambien sin cejas
+            elif corregir and k >= 3 and not sin_cejas and ceja_mallas:
+                # Anfitrion con cejas coloreadas (p.ej. Trunks 391) + rostro SSJ3 nativo (268): limpiar cejas rubias
+                # residuales del anfitrion fuera de la franja proyectada sin tocar los ojos del rostro 268.
+                sin_cejas = True
+        elif fid or not ficha.get("_ssj_nativa") or (k >= 3 and not (corregir and ficha.get("_ssj3_nativa"))):
+            # R23 CAC: el SSJ3 sobre una cara SSJ1/2 nativa (Vegeta/Trunks) retira cejas; una cara SSJ3 nativa (Goku 268+) queda intacta.
             iris, ceja, sin_cejas = SSJ_OJOS, (None if k >= 3 else SSJ_CEJAS), k >= 3
-            if sin_cejas and ficha.get("_cejas_ssj3") and fid is None and ficha.get("_ssj_nativa"):
+            if sin_cejas and corregir and fid is None and ficha.get("_ssj_nativa"):
                 iris = None  # No volver a teñir el iris original de una cara SSJ nativa.
     else:
         iris, ceja = _rgb_ficha(ficha.get("ojos", CERO)), _rgb_ficha(ficha.get("c1", CERO))
@@ -4313,7 +4662,8 @@ def texturas_ficha(amb, ficha, afs, solo_base=False):
     if fid is None and iris is None and ceja is None and not sin_cejas:
         return {}
     return texturas_rostro(amb, afs.entry(fid) if fid else None, gesto, iris, ceja, sin_cejas, solo_base,
-                          corregir_cejas=sin_cejas and bool(ficha.get("_cejas_ssj3")))
+                            corregir_cejas=sin_cejas and corregir, ceja_mallas=ceja_mallas if (sin_cejas and corregir) else None,
+                            limpiar_donante=limpiar_donante)
 
 
 def _textura_principal(model, tris):
@@ -4372,7 +4722,7 @@ def _tris_cara(m):
             and (m.mats[m.tri_mat[i]]["tex"] in tex_cara and grande(i) or not grande(i) and "TEETH" not in _clave_tri(m, i))]
 
 
-def rostro_texturas(model, P, dm, gesto=None, acum=None, n0=None):
+def rostro_texturas(model, P, dm, gesto=None, acum=None, n0=None, *, solo_frente=False):
     """Tipo de rostro: la cara del donante `dm` proyectada en la del cuerpo. La cara de B3 es textura plana (ojos, cejas,
     nariz, orejas, boca) sobre una malla casi igual en todos; cada personaje la reparte distinto en su textura, asi que
     se pasa por posicion 3D: cada texel de la cara del cuerpo (marco HEAD) toma el del punto del donante que se ve en esa
@@ -4493,6 +4843,14 @@ def rostro_texturas(model, P, dm, gesto=None, acum=None, n0=None):
             ojo_x = abs(mh[0][0][0] - mh[0][1][0]) / 2
             X0 = np.einsum("ij,ijk->ik", bs, Lh[v3])
             franja = (X0[:, 1] > ojo_y - FRANJA_ABAJO * alto_cara) & (X0[:, 1] < ojo_y + FRANJA_ARRIBA * alto_cara) & (np.abs(X0[:, 0]) < FRANJA_X * ojo_x)
+        if solo_frente:
+            # Una oreja puede caer en la misma franja XY que el ojo (Trunks/Gohan).
+            # Limitar también en profundidad HEAD. Sin marcas (ojos cerrados),
+            # la profundidad de las comisuras sigue dando una referencia local.
+            ref_z = min(e[2] for e in mh[0]) if mh else _prof_boca(model, Wh, ih)
+            if ref_z is not None:
+                z = np.einsum("ij,ij->i", bs, Lh[v3, 2])
+                franja &= z > 0.5 * ref_z
         # piel primero y la placa encima: en Goku las dos capas usan la MISMA zona de textura para los ojos y la piel (que en
         # el juego queda detras) pisaba los ojos de la placa
         for capa in (False, True):
@@ -4568,7 +4926,7 @@ def _muestras_cara(model, P, n0, acum_m):
 
 
 def colorear_textura(out, muestras, iris_rgb=None, ceja_rgb=None, sin_cejas=False, depura=None, cejas3d=None,
-                     alto_ceja=0.6, *, corregir_cejas=False):
+                     alto_ceja=0.6, *, corregir_cejas=False, ceja_malla=None):
     """Color de pupilas y cejas en una textura de cara de B3 (rgba float, la cara dibujada derecha: arriba = arriba).
     25/10 (3.a version; las dos primeras mezclaban parpado, ceja y pupila y solo hacian un juego de ojos):
       - cada OJO = una mancha del blanco del ojo (gris claro 0,957, distinto de la piel blanca 1,0) delante de la cara
@@ -4598,13 +4956,48 @@ def colorear_textura(out, muestras, iris_rgb=None, ceja_rgb=None, sin_cejas=Fals
     en_ojo = np.zeros_like(dk)
     iris_azul = np.zeros_like(dk)
     if corregir_cejas:
-        cej_pix = dk | ((img[..., 0] >= 0.58) & (img[..., 1] >= 0.44) & ((img[..., 0] - img[..., 2]) >= 0.18) & cara)
+        rub = (img[..., 0] >= 0.58) & (img[..., 1] >= 0.44) & ((img[..., 0] - img[..., 2]) >= 0.18) & cara
+        lila = (img[..., 2] >= 0.60) & (img[..., 0] >= 0.60) & ((img[..., 2] - img[..., 1]) >= 0.05) & ((img[..., 0] - img[..., 1]) >= 0.05) & cara
+        cej_pix = dk | rub | lila
         iris_azul = (img[..., 2] >= 0.35) & (img[..., 1] >= 0.32) & ((img[..., 2] - img[..., 0]) >= 0.12) & cara
     bl = (img.min(2) > 0.72) & (np.ptp(img, 2) < 0.08) & (img.max(2) < 0.985) & cara
     et, n = ndimage.label(bl)
     tam = ndimage.sum(np.ones_like(et), et, range(1, n + 1)) if n else np.zeros(0)
+    if corregir_cejas and n:
+        # En rostros proyectados (p.ej. Gohan adulto/Yamcha/Tien sobre Goku SSJ3) la piel desplazada puede entrar en `bl`
+        # formando una mancha gigante sobre toda la frente; separar esclerotica real (alfa=1) o descartar manchas de frente.
+        max_ojo = int(0.035 * wid * hgt)
+        hay_gigante = bool(tam.max() > max_ojo)
+        if not hay_gigante:
+            for k_ in np.flatnonzero(tam >= max(40, 0.0015 * wid * hgt)):
+                xx_k = np.nonzero(et == k_ + 1)[1]
+                if int(xx_k.max() - xx_k.min()) > int(0.35 * wid):
+                    hay_gigante = True
+                    break
+        if hay_gigante:
+            bl_a = bl & (out[..., 3] > 0.5)
+            if int(bl_a.sum()) >= 50:
+                bl = bl_a
+            else:
+                quitar_g = np.zeros_like(bl)
+                for k_ in range(1, n + 1):
+                    mk = et == k_
+                    xx_k = np.nonzero(mk)[1]
+                    if tam[k_ - 1] > max_ojo or (len(xx_k) and int(xx_k.max() - xx_k.min()) > int(0.35 * wid)):
+                        quitar_g |= mk
+                bl = bl & ~quitar_g
+            et, n = ndimage.label(bl)
+            tam = ndimage.sum(np.ones_like(et), et, range(1, n + 1)) if n else np.zeros(0)
     # ojo = mancha grande (los brillos grises sueltos de la piel no); con los ojos cerrados no hay ninguno
     ojos = [k + 1 for k in np.flatnonzero(tam >= max(40, 0.0015 * wid * hgt))]   # (los entornados del tipo D son finos)
+    if corregir_cejas and not ojos:
+        # Ojos muy rasgados (Vegeta SSJ1: franja visible de esclerotica de 42-45 px con alfa=1)
+        bl_a = bl & (out[..., 3] > 0.5)
+        et_a, n_a = ndimage.label(bl_a)
+        tam_a = ndimage.sum(np.ones_like(et_a), et_a, range(1, n_a + 1)) if n_a else np.zeros(0)
+        cand_a = [int(k + 1) for k in np.flatnonzero((tam_a >= 32) & (tam_a <= int(0.035 * wid * hgt)))]
+        if cand_a:
+            bl, et, n, tam, ojos = bl_a, et_a, n_a, tam_a, cand_a
     N = max(3, wid // 40)
     L = max(1, wid // 128)   # parpado = solo la linea de contorno (usuario 25/10: la parte baja de la ceja quedaba negra)
 
@@ -4647,6 +5040,8 @@ def colorear_textura(out, muestras, iris_rgb=None, ceja_rgb=None, sin_cejas=Fals
                 tope[x] = c.min()
         vale = np.flatnonzero(tope >= 0)
         hmax = int(1.4 * (y1 - y0)) + 4
+        if corregir_cejas:
+            hmax = max(hmax, int(0.14 * hgt))
         for x in range(max(0, x0 - m), min(wid, x1 + m + 1)):
             if abs(x - x0) <= 1 or abs(x - x1) <= 1:   # los lados de la caja del ojo (el cierre de abajo rellena la ceja)
                 continue
@@ -4740,6 +5135,18 @@ def colorear_textura(out, muestras, iris_rgb=None, ceja_rgb=None, sin_cejas=Fals
         # (tamano fijo: con uno relativo al mayor, las cejas finas de un parpadeo caian frente a las gruesas de otra cara)
         cej = np.isin(ec, 1 + np.flatnonzero(tc >= max(20, 0.0005 * wid * hgt)))
     cej = ndimage.binary_fill_holes(cej) & ~bl & ~pup   # sin huecos de piel dentro de la ceja
+    if corregir_cejas and ceja_malla is not None:
+        cej |= ceja_malla & ~bl & ~pup & ~en_ojo & ~iris_azul
+    if corregir_cejas:
+        # Cejas rubias en expresiones secundarias de la misma textura (p.ej. parpadeo abajo en Trunks 391 / Vegeta 417)
+        rub_ext = (img[..., 0] >= 0.58) & (img[..., 1] >= 0.44) & ((img[..., 0] - img[..., 2]) >= 0.18) & ~bl & ~pup & ~en_ojo & ~iris_azul & (gx < int(0.70 * wid))
+        if rub_ext.any():
+            er, nr = ndimage.label(ndimage.binary_closing(rub_ext, np.ones((3, 3), bool)))
+            for k_ in range(1, nr + 1):
+                mk = er == k_
+                if int(mk.sum()) >= 10:
+                    cont = ndimage.binary_dilation(mk, iterations=2) & (img.max(2) < 0.35) & ~bl & ~pup & ~en_ojo & ~iris_azul
+                    cej |= mk | cont
     cej_ojos &= cej
     puntos = np.stack([x3[cej_ojos], alto[cej_ojos]], 1) if cej_ojos.any() else np.zeros((0, 2))
     if depura:
@@ -4763,8 +5170,22 @@ def colorear_textura(out, muestras, iris_rgb=None, ceja_rgb=None, sin_cejas=Fals
                     out[by, bx, :3] = 1.0
     if (ceja_rgb is not None or sin_cejas) and cej.any():
         if sin_cejas:
-            q = ndimage.binary_dilation(cej) & ~bl & ~pup & ~en_ojo & ~iris_azul & cara
-            out[q, :3], out[q, 3] = 1.0, 0.0   # piel (la rampa del cuerpo le da el tono)
+            alcance = (cara | cej | ceja_malla) if (corregir_cejas and ceja_malla is not None) else ((cara | cej) if corregir_cejas else cara)
+            q = ndimage.binary_dilation(cej) & ~bl & ~pup & ~en_ojo & ~iris_azul & alcance
+            if corregir_cejas and ceja_malla is not None:
+                # El contorno lila de Trunks cae sobre el casco convexo de la
+                # esclerótica. Esa protección es para ojo/pupila, no para el
+                # pigmento lavanda de los triángulos de ceja y su borde DXT3.
+                lavanda = (img[..., 2] >= 0.60) & (img[..., 0] >= 0.60) & ((img[..., 2] - img[..., 1]) >= 0.035)
+                lavanda &= ((img[..., 0] - img[..., 1]) >= 0.035) & (out[..., 3] < 0.5)
+                q |= lavanda & ndimage.binary_dilation(ceja_malla, iterations=4) & ~pup & ~iris_azul
+            relleno_rgb = np.array([1.0, 1.0, 1.0], np.float32)
+            if corregir_cejas and q.any():
+                anillo = ndimage.binary_dilation(q, iterations=3) & ~q & cara & ~dk & ~bl & ~en_ojo & (out[..., 3] < 0.5)
+                anillo &= (img.min(2) > 0.75) & (np.ptp(img, 2) < 0.12)
+                if int(anillo.sum()) >= 10:
+                    relleno_rgb = np.median(img[anillo], axis=0).astype(np.float32)
+            out[q, :3], out[q, 3] = relleno_rgb, 0.0   # piel (la rampa del cuerpo le da el tono)
         else:
             relleno = ndimage.binary_erosion(cej)
             ek, nk = ndimage.label(cej)
@@ -4782,7 +5203,7 @@ def colorear_textura(out, muestras, iris_rgb=None, ceja_rgb=None, sin_cejas=Fals
 
 
 def texturas_rostro(host_bytes, donor_bytes=None, gesto=None, iris_rgb=None, ceja_rgb=None, sin_cejas=False,
-                    solo_base=False, *, corregir_cejas=False):
+                    solo_base=False, *, corregir_cejas=False, ceja_mallas=None, limpiar_donante=False):
     """Las texturas de cara del cuerpo para un tipo de rostro y unos colores, en TODAS sus expresiones: cada expresion
     del cuerpo (variantes *_Lnn_*_FACE: parpadeo, grito, dolor...; el juego cambia la placa de la cara por etiqueta)
     toma la misma expresion del donante (o su cara normal si no la tiene). Sin esto, al cambiar de gesto en combate
@@ -4792,8 +5213,18 @@ def texturas_rostro(host_bytes, donor_bytes=None, gesto=None, iris_rgb=None, cej
     base = mr.Model(bytes(host_bytes))
     n0 = len(base.tex)
     etiquetas = [None] + ([] if solo_base else sorted(l for l in base.variants() if "FACE" in l))
-    dvars = mr.Model(bytes(donor_bytes)).variants() if donor_bytes else {}
     acum, muestras = {}, {}
+    dvars = mr.Model(bytes(donor_bytes)).variants() if donor_bytes else {}
+    dtex = {}
+    if donor_bytes and corregir_cejas:
+        # Limpiar la cara anfitriona ANTES de copiar la franja: una expresión puede dejar parte
+        # de la ceja antigua fuera de la UV proyectada. Una sola pasada de compresión al final.
+        acum = texturas_rostro(host_bytes, sin_cejas=True, solo_base=solo_base,
+                               corregir_cejas=True, ceja_mallas=ceja_mallas)
+        if limpiar_donante:
+            # El SSJ1/2 de un rostro elegido todavía trae ceja. Retirarla en su UV original,
+            # antes de que la proyección bilineal y el gesto la deformen junto a los ojos.
+            dtex = texturas_rostro(donor_bytes, sin_cejas=True, solo_base=solo_base, corregir_cejas=True)
     for lab in etiquetas:
         hm = mr.Model(bytes(host_bytes))
         if lab and not hm.use_variant(lab):
@@ -4801,18 +5232,23 @@ def texturas_rostro(host_bytes, donor_bytes=None, gesto=None, iris_rgb=None, cej
         P, _ = hm.posed(pose_de(hm))
         if donor_bytes:
             dm = mr.Model(bytes(donor_bytes))
+            nd = len(dm.tex)
             if lab:
                 num = re.search(r"_L(\d\d)_", lab)
                 dl = next((l for l in dvars if num and "_L%s_" % num.group(1) in l and "FACE" in l), None)
                 if dl:
                     dm.use_variant(dl)
-            acum = rostro_texturas(hm, P, dm, gesto, acum, n0)
+            for i in range(len(dm.tex)):
+                if i % nd in dtex:
+                    dm.tex[i] = dtex[i % nd]
+            acum = rostro_texturas(hm, P, dm, gesto, acum, n0, solo_frente=corregir_cejas)
         if iris_rgb is not None or ceja_rgb is not None or sin_cejas:
             muestras = _muestras_cara(hm, P, n0, muestras)
     dep = os.environ.get("DBZ3_DEBUG_CARA")
     tex_de = lambda t: np.asarray(acum.get(t, base.tex[t]), np.float32).copy()  # noqa: E731
     # 1.a pasada: donde estan las cejas en las caras con los ojos abiertos (para las de ojos cerrados)
-    pts = [colorear_textura(tex_de(t), m_, sin_cejas=corregir_cejas, corregir_cejas=corregir_cejas)[1]
+    cm = ceja_mallas or {}
+    pts = [colorear_textura(tex_de(t), m_, sin_cejas=corregir_cejas, corregir_cejas=corregir_cejas, ceja_malla=cm.get(t))[1]
            for t, m_ in muestras.items()]
     pts = np.concatenate(pts) if pts else np.zeros((0, 2))
     from scipy.spatial import cKDTree  # noqa: PLC0415
@@ -4820,7 +5256,7 @@ def texturas_rostro(host_bytes, donor_bytes=None, gesto=None, iris_rgb=None, cej
     for t, m_ in muestras.items():   # color: una vez por textura, con sus dos juegos de ojos
         acum[t] = colorear_textura(tex_de(t), m_, iris_rgb, ceja_rgb, sin_cejas,
                                    dep.replace(".png", "_%d.png" % t) if dep else None, arbol,
-                                   corregir_cejas=corregir_cejas)[0]
+                                   corregir_cejas=corregir_cejas, ceja_malla=cm.get(t))[0]
     return acum
 
 
@@ -5773,6 +6209,12 @@ def combate_bin(amb, ficha, juego=None, afs=None):
     (B_count = 0: el juego no las dibuja; la geometria sigue en el bin, no se borra nada)."""
     # Intentar con la pieza sustituida desactivada. Si no entra la capa,
     # recomponer desde el AMB original con su alternativa; nunca apilar.
+    import razas_b3
+    if not razas_b3.experimental() and razas_b3.seleccion(ficha):
+        # Una receta importada tampoco puede apilar piezas «Libre» sobre el
+        # conjunto nativo: la previa no las monta y alterarían los pesos/cola.
+        limpia = {k: v for k, v in ficha.items() if k not in {"capa1", "capa2", "capa3", "capa4", "b3_accesorios"}}
+        return _combate_con_capas(amb, limpia, juego, afs)
     restantes = capas_de(ficha) if afs is not None else []
     avisos = []
     while True:
@@ -5841,7 +6283,9 @@ def combate_bin_base(amb, ficha, juego=None, afs=None):
     import razas_b3
     if razas_b3.seleccion(ficha):
         data, summary = razas_b3.aplicar(amb, ficha, juego, afs)
-        return data, {'piezas_b3': {'nativas': summary}}
+        import piezas_raza   # CACPIEZAS: piezas propias sobre el modelo de raza (base y cada forma)
+        data, propias = piezas_raza.aplicar_seguro(data, ficha, afs)
+        return data, {'piezas_b3': {'nativas': summary}, **({'piezas_propias': propias} if propias else {})}
     import arcosiano_original
     if arcosiano_original.seleccion(ficha):
         import partes_nativas
@@ -5870,7 +6314,14 @@ def combate_bin_base(amb, ficha, juego=None, afs=None):
     r = {}
     if afs is not None:   # 25/10: tipo de rostro / color de ojos y cejas, en todas las expresiones
         try:
-            caras = texturas_ficha(bytes(amb), ficha, afs)
+            ceja_mallas = None
+            if _cejas_ssj3_activo(ficha) and _ssj_sin_cejas(ficha):
+                parch, parcheados = _materiales_ceja_a_piel(bytes(amb))
+                if parcheados:
+                    amb = bytearray(parch)
+                    ceja_mallas = _mascaras_ceja_malla(parch, parcheados)
+                    r["cejas_ssj3_mat"] = sum(len(v) for v in parcheados.values())
+            caras = texturas_ficha(bytes(amb), ficha, afs, ceja_mallas=ceja_mallas)
             for ti, rgba in caras.items():
                 _escribir_textura_dxt3(amb, ti, rgba)
             if caras:
@@ -6092,7 +6543,7 @@ def formas_ssj(afs, fid, ficha, juego, r):
         if bajo is not None and k == 2:
             fid_k = bajo
         # texcol usa indices de textura del modelo base: en formas SSJ sobreescribia el pelo dorado o la cara.
-        extra = {"_ssj": k, "_ssj_nativa": fid_k != fid, "texcol": ""}   # la cara del nivel (texturas_ficha)
+        extra = {"_ssj": k, "_ssj_nativa": fid_k != fid, "_ssj3_nativa": (k == 3 and fid_k != fid), "texcol": ""}   # la cara del nivel (texturas_ficha)
         if pelo == 0 and fid_k != fid:   # su propio peinado: la forma tal cual es en el juego
             fk = dict(ficha, pelo=0, c1=CERO, c2=CERO, **extra)
         else:                            # otro peinado (o el cuerpo no trae este nivel): el pelo SSJ que le corresponde
@@ -6230,7 +6681,7 @@ def escribir_personaje_propio(juego, slot, ficha, args_txt, datos, r, fid, ssj=(
         r.update(fid=fid, mod=mod, donante=int(ficha.get("donante", 0)), nombre=nombre, capsulas=caps)
         escribir_receta(mod, nombre, ficha, args_txt, r)
         return r
-    quitar = [x for x in args_txt.split(";") if not x.startswith("donante=")]
+    quitar = [x for x in args_txt.split(";") if not x.startswith(("donante=", "_cejas_ssj3="))]
     with open(os.path.join(mod, "ficha.txt"), "w", encoding="utf-8", newline="\n") as fh:
         fh.write(";".join(quitar) + "\n")
     for viejo in ("heroe_ficha%d" % slot,):   # el traje extra de antes (misma ficha): fuera de la lista (no se borra)
@@ -6252,7 +6703,7 @@ def escribir_personaje_propio(juego, slot, ficha, args_txt, datos, r, fid, ssj=(
 def escribir_receta(mod, nombre, ficha, args_txt, r):
     """receta.toml: lo que hace falta para rehacer el personaje con el juego de OTRA persona (IDs de piezas, colores,
     donante, tecnicas). Sin arte ni modelos: es lo unico que se puede compartir."""
-    ficha_txt = ";".join(x for x in args_txt.split(";") if not x.startswith(("cv=", "ut=", "excluidas=")))
+    ficha_txt = ";".join(x for x in args_txt.split(";") if not x.startswith(("cv=", "ut=", "excluidas=", "_cejas_ssj3=")))
     xv2 = str(r.get("fuente", "")).startswith("xv2")
     txt = ("# Receta de heroe (DBZ Budokai 3 HD). Sin arte ni modelos: se puede compartir.\n"
            "# Se rehace con:  python \"mod center hd/cac/vista_heroe.py\" --juego <carpeta del juego> --receta receta.toml\n"
@@ -6619,6 +7070,36 @@ def modelo_previa_forma(afs, fid, ficha, juego, forma):
     raise ValueError("El cuerpo y el estilo no tienen modelo para la forma %d." % forma)
 
 
+def validar_aleatorio(a, ap):
+    """Valida el montaje real, sin exportar mods ni modificar la ficha del jugador."""
+    from awg_vertex_buffer import AwgVertexBuffer
+
+    f = leer_ficha(a.ficha)
+    cuerpo, traje = int(f.get("cuerpo", -1)), int(f.get("traje", -1))
+    fids = KFID.get(cuerpo, ())   # antes de cargar trajes extra de mods
+    if not 0 <= traje < len(fids):
+        ap.error("Aleatorio requiere un traje nativo de B3 HD")
+    with tempfile.TemporaryDirectory(prefix="cac_aleatorio_") as work:
+        afs = abrir_afs(a.us, work)   # sin añadir entradas de mods al AFS de la prueba
+        datos, r = combate_bin(afs.entry(fids[traje]), f, a.juego, afs)
+        piezas = r.get("piezas_b3", {})
+        for zona in B3_ZONAS:
+            fid = int(f.get("b3_" + zona, -1))
+            if 0 <= fid < 3000 and not isinstance(piezas.get(zona), dict):
+                ap.error("Pieza %s:%d descartada: %s" % (zona, fid, piezas.get(zona)))
+        if int(f.get("razas_b3", 0)) and not piezas.get("nativas", {}).get("conjunto_nativo"):
+            ap.error("No se montó el conjunto nativo")
+        _, tope, excedido = tope_info(r)
+        ventanas = AwgVertexBuffer._parse(datos).n
+        if excedido or not 0 < ventanas <= min(3261, tope):
+            ap.error("Combinación por encima del tope: %d/%d" % (ventanas, min(3261, tope)))
+    dst = os.path.join(a.salida, "aleatorio_cac.ventanas")
+    with open(dst + ".tmp", "w", encoding="ascii") as out:
+        print(a.validar_aleatorio, ventanas, file=out)
+    os.replace(dst + ".tmp", dst)
+    return 0
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--juego", required=True, help="carpeta del juego (la de dbz3.exe)")
@@ -6637,6 +7118,7 @@ def main():
     ap.add_argument("--clave", default=None, help="nombre del fichero de la ficha (f_<hash>): <clave>.malla")
     ap.add_argument("--retrato-cac2", action="store_true", help="renderiza el retrato elegido en el creador")
     ap.add_argument("--catalogo-cac2", action="store_true", help="enumera formas montadas y sus cápsulas")
+    ap.add_argument("--validar-aleatorio", metavar="PETICION", help="valida el atuendo de Aleatorio sin guardar el héroe")
     ap.add_argument("--vista-cac2", action="store_true", help="usa índices del roster para --forma-vista")
     ap.add_argument("--forma-vista", type=int, choices=range(8),
                     help="previsualiza el #AMB de combate de esa forma nativa (0 = base montada)")
@@ -6657,9 +7139,13 @@ def main():
         ap.error("--catalogo-cac2 sólo se admite con una ficha de vista")
     if a.forma_vista is not None and (not a.ficha or a.combate or a.exportar or a.receta):
         ap.error("--forma-vista solo se admite al previsualizar una ficha")
-    cargar_trajes_extra(a.juego)   # CAC-02: antes de mirar KFID (vista previa, miniaturas y combate de trajes de mods)
     salida = a.salida = a.salida or os.path.join(a.juego, "ingame_ui", "heroe_vista")
     os.makedirs(salida, exist_ok=True)
+    if a.validar_aleatorio:
+        if not a.ficha or a.combate or a.exportar or a.receta or a.retrato_cac2 or a.catalogo_cac2 or a.forma_vista is not None:
+            ap.error("--validar-aleatorio solo admite una ficha de vista")
+        return validar_aleatorio(a, ap)
+    cargar_trajes_extra(a.juego)   # CAC-02: antes de mirar KFID (vista previa, miniaturas y combate de trajes de mods)
     global CACHE_ANIMS
     CACHE_ANIMS = os.path.join(salida, "cache", "anims")
     if (a.ficha and a.exportar) or a.receta:

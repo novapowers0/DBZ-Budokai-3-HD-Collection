@@ -1,0 +1,25 @@
+{
+ "clave": "n_capa",
+ "raza": "namek",
+ "zona": "espalda",
+ "indice": 1,
+ "nombre_es": "Capa con hombreras",
+ "nombre_en": "Shoulder cape",
+ "nativa": {
+  "fid": 352,
+  "draws": [
+   8,
+   9,
+   10,
+   11
+  ],
+  "ancla": "CHEST"
+ },
+ "quita": {
+  "huesos": [
+   "LSPAT",
+   "RSPAT"
+  ]
+ },
+ "licencia": "Receta: la malla y la textura salen del juego del jugador"
+}

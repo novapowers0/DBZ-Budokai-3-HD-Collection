@@ -1280,6 +1280,31 @@ def _tarea(t):
         EC._modelos_escenario = viejo
 
 
+def _clave_tarea(tipo, clave):
+    return "%s:%s" % (tipo, clave)
+
+
+def _fallos(mods, nuevo=None):
+    """mods/.escenarios_fallo.json {clave de tarea: sello}: fallos ya vistos con ese sello (VERSION + ISO).
+    nuevo=None lee; nuevo=dict guarda (vacio borra el fichero)."""
+    import json  # noqa: PLC0415
+    f = Path(mods) / ".escenarios_fallo.json"
+    if nuevo is None:
+        try:
+            d = json.loads(f.read_text(encoding="utf-8"))
+            return d if isinstance(d, dict) else {}
+        except (OSError, ValueError):
+            return {}
+    try:
+        if nuevo:
+            f.write_text(json.dumps(nuevo, indent=1), encoding="utf-8")
+        elif f.exists():
+            f.unlink()
+    except OSError:
+        pass
+    return nuevo
+
+
 def cmd_auto(a):
     from concurrent.futures import ProcessPoolExecutor  # noqa: PLC0415
     import os  # noqa: PLC0415
@@ -1325,6 +1350,13 @@ def cmd_auto(a):
             except (OSError, ValueError, IndexError):
                 pass
             tareas.append(("b12", (juego, grupo), str(mods), a.us, a.ps2, sello_b12))
+    fallos = {} if a.forzar else _fallos(mods)   # --forzar ignora y vacia la lista de fallos conocidos
+    if a.forzar:
+        _fallos(mods, {})
+    conocidos = [t for t in tareas if fallos.get(_clave_tarea(t[0], t[1])) == t[5]]
+    for t in conocidos:
+        print("escenarios: %s %s omitido, fallo conocido" % (t[0], t[1]))
+    tareas = [t for t in tareas if t not in conocidos]
     if not tareas:
         print("escenarios: sin tareas nuevas; IW pendiente" if iw_pendiente else "escenarios: al dia")
         return 0
@@ -1341,8 +1373,10 @@ def cmd_auto(a):
         for t, fut in [(t, ex.submit(_tarea, t)) for t in tareas]:
             try:
                 print("escenarios: %s" % fut.result())
+                fallos.pop(_clave_tarea(t[0], t[1]), None)
             except Exception as e:  # noqa: BLE001 (un escenario que falla no para los demas ni el juego)
                 print("escenarios: fallo %s %s: %s" % (t[0], t[1], e))
+                fallos[_clave_tarea(t[0], t[1])] = t[5]
                 d, copia = apartadas.get((t[0], t[1]), (None, None))
                 if copia and copia.is_dir():
                     import shutil  # noqa: PLC0415
@@ -1350,6 +1384,7 @@ def cmd_auto(a):
                         _a_respaldo(mods, d)   # la carpeta a medias del intento fallido, tambien apartada
                     shutil.move(str(copia), str(d))
                     print("escenarios: '%s' vuelve a la version anterior" % d.name)
+    _fallos(mods, fallos)
     _apartar_viejos(mods)   # los recien creados ya pueden desplazar a sus versiones viejas
     return 0
 

@@ -88,6 +88,12 @@ inline std::vector<float> LeerLut(const std::vector<uint8_t>& elf){
   if(resultado.empty())throw std::runtime_error("LUT BBR no encontrada en ELF");
   return resultado;
 }
+inline V4 GiroClave(const Bytes& b,size_t p,const std::vector<float>& lut){
+  auto seno=[&](unsigned ang){ang&=65535;unsigned j=ang&16383;if(ang&16384)j=16384-j;return ang&32768?-lut[j]:lut[j];};
+  const unsigned x=b.Leer<uint16_t>(p+2)>>1,y=b.Leer<uint16_t>(p+4)>>1,z=b.Leer<uint16_t>(p+6)>>1;
+  const double sx=seno(x),cx=seno(x+16384),sy=seno(y),cy=seno(y+16384),sz=seno(z),cz=seno(z+16384);
+  return V4{float(sx*cy*cz-cx*sy*sz),float(cx*sy*cz+sx*cy*sz),float(cx*cy*sz-sx*sy*cz),float(cx*cy*cz+sx*sy*sz)};
+}
 template<size_t N>struct Banco {
   std::vector<uint8_t> amo,amm;
   std::array<int16_t,N> mapa{};
@@ -118,12 +124,7 @@ template<size_t N>struct Banco {
     if(lut.size()!=16385||!std::isfinite(f)||f<0)throw std::runtime_error("muestreo BBR invalido");
     Cuadros(clip);const Bytes a{amo},b{amm};const auto desc=b.U(20)+16*clip;
     const auto flags=b.U(desc),pistas=flags&16?3u:2u,off=b.U(desc+12);
-    auto seno=[&](unsigned ang){ang&=65535;unsigned j=ang&16383;if(ang&16384)j=16384-j;return ang&32768?-lut[j]:lut[j];};
-    auto q=[&](size_t p){
-      const unsigned x=b.Leer<uint16_t>(p+2)>>1,y=b.Leer<uint16_t>(p+4)>>1,z=b.Leer<uint16_t>(p+6)>>1;
-      const double sx=seno(x),cx=seno(x+16384),sy=seno(y),cy=seno(y+16384),sz=seno(z),cz=seno(z+16384);
-      return V4{float(sx*cy*cz-cx*sy*sz),float(cx*sy*cz+sx*cy*sz),float(cx*cy*sz-sx*sy*cz),float(cx*cy*cz+sx*sy*sz)};
-    };
+    auto q=[&](size_t p){return GiroClave(b,p,lut);};
     auto curva=[&](uint32_t p,bool giro){
       const unsigned n=b.U(p+8),stride=giro?8:16;
       if(!n||n>10000)throw std::runtime_error("curva BBR invalida");
@@ -183,6 +184,13 @@ struct Recursos {
       const auto p=b.U(b.U(20)+4*code);
       if(!p||b.Leer<uint16_t>(p+2)!=3)throw std::runtime_error("BSK BBR exige almacen propio");
       clips[code]=b.Leer<uint16_t>(p);cuerpo.Cuadros(clips[code]);
+    }
+    // Estado final 0xD (EU318000). Su ausencia no invalida los clips de persecucion.
+    const size_t entrada_f1=size_t(b.U(20))+4*0xF1;
+    const auto f1=entrada_f1+4<=bsk.size()?b.U(entrada_f1):0;
+    if(f1 && size_t(f1)+4<=bsk.size() && b.Leer<uint16_t>(f1+2)==3){
+      const auto clip=b.Leer<uint16_t>(f1);
+      if(clip<Bytes{cuerpo.amm}.U(16) && cuerpo.Cuadros(clip)>0)clips[0xF1]=clip;
     }
     auto sinX=[](std::string n){if(!n.empty()&&n[0]=='X')n.erase(0,1);return n;};
     size_t n=0;

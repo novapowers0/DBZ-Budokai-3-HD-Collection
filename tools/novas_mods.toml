@@ -688,3 +688,19 @@ descripcion_de = "Zusatzkostum fur Muten Roshi (Basis und Full Power). Modell vo
 descripcion_fr = "Costume supplementaire pour Tortue Geniale (Base et Full Power). Modele de ArielPVB."
 descripcion_pt = "Traje extra para Mestre Kame (Base e Full Power). Modelo de ArielPVB."
 descripcion_ja = "亀仙人の追加コスチューム(通常とフルパワー)。モデル:ArielPVB。"
+
+[[mod]]
+id = "traje_krilin_torneo25"
+version = "1.0"
+exe_nuevo = true   # trajes nativos (2026-11-29): necesita el lanzador con trajes_nativos.py
+tipo = "traje"
+nombre_es = "Traje: Krilin con pelo (25.o Torneo)"
+nombre_en = "Costume: Krillin with hair (25th Tournament)"
+nombre_it = "Costume: Crilin con i capelli (25o Torneo)"
+nombre_de = "Kostum: Krillin mit Haaren (25. Turnier)"
+nombre_fr = "Costume : Krilin avec cheveux (25e Tournoi)"
+descripcion_es = "Krilin con pelo y el gi naranja de la Tortuga, como en el torneo de la saga de Bu. Se monta con las piezas de tu propio juego (no trae arte)."
+descripcion_en = "Krillin with hair and the orange Turtle gi, as in the Buu saga tournament. Built from your own game's pieces (no art included)."
+descripcion_it = "Crilin con i capelli e il gi arancione della Tartaruga, come nel torneo della saga di Bu. Si monta con i pezzi del tuo gioco (nessuna grafica inclusa)."
+descripcion_de = "Krillin mit Haaren und dem orangen Schildkroten-Gi, wie im Turnier der Boo-Saga. Wird aus den Teilen deines eigenen Spiels gebaut (ohne Grafik)."
+descripcion_fr = "Krilin avec cheveux et le gi orange de la Tortue, comme au tournoi de la saga Boo. Monte avec les pieces de ton propre jeu (sans graphismes)."

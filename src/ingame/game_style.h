@@ -49,6 +49,8 @@ void Highlight(ImDrawList* dl, ImVec2 p0, ImVec2 p1, float t);             // fr
 // max_w > 0: la letra se reduce hasta que el texto quepa en ese ancho (px de pantalla).
 void MenuText(ImDrawList* dl, ImVec2 center, float size, const char* text, bool selected, bool disabled,
               float max_w = 0);
+// F4: tamano al que MenuText dejaria `text` con ese max_w (para dibujar varios nombres al mismo tamano).
+float MenuTextFitSize(float size, const char* text, float max_w);
 // C4: texto como la bandeja "Custom Tray" / Edit Skills del juego (medido 22/10: relleno blanco 255,255,255 y perfil casi negro
 // 17,12,8); elegido = amarillo, apagado = gris. El turquesa de MenuText es el de las filas del selector.
 void MenuTextB3(ImDrawList* dl, ImVec2 center, float size, const char* text, bool selected, bool disabled, float max_w = 0);

@@ -6,7 +6,33 @@ are summarized at the end; the full history (in Spanish) is in
 
 Downloads: [latest release](../../releases/latest).
 
-## v1.5.7.1 — candidate (not published)
+## v1.5.7.2
+
+### Español — 30/11/2026
+
+Publicada después de v1.5.7.1.
+
+- **Dragon World (Budokai 2, EXPERIMENTAL):** pantalla de GAME OVER original con letras, retratos, fundido, panel de ranking y audio. Reparto de fichas tras Popo, elección de objetos de la CPU, equipo con R1 antes de luchar, paso original de 4 píxeles, indicadores del radar y resultado de las siete Bolas como el original; Shenron no concede deseos sin las siete. Texto de viñetas sincronizado con el guion original, volúmenes de música y efectos separados, pausa como el original y sin repetir el sonido de búsqueda. Con disco PAL, Dende conserva su barra de vida y su espera y la música se funde sin reiniciarse.
+- **Infinite World (EXPERIMENTAL):** «New!» original en las misiones nuevas del mapa (sin estrella), sonidos del mapa y ritmo de 50 Hz. Persecución de Piccolo (7DD) con la CPU original, diez rondas (7D5), interfaz de botones animada (7D4), contador de la bola de 7D9, pilotos de 7D7 y 7DE y captura de Bubbles (7D1) según el original; Masenko con la palanca derecha, dificultad y personaje, tienda, selector de niveles de 7D4 y rangos de Road. Entrada al vuelo mezclada como el original, voz de Low y pausa al desconectar un mando.
+- **Creador de personajes (BETA):** Aleatorio con piezas de Budokai 3 HD y deshacer, foto de la creación en la ficha con vuelta a la cámara Automática, Super Saiyan 3 sin cejas en Goku, Vegeta y Trunks nativos y piezas propias para Namekianos, raza de Freezer y Majin (turbantes, capas, hombreras, crestas, cuernos, cola y chaleco).
+- **Combate y fusiones:** la fusión con la cápsula de Yamhan/Gotan también arranca con P+K+G y la cámara del baile usa un clip que tienen los dos personajes (#75). Rayos de Cooler, Cell y Freezer en Survivors como el original.
+- **Pantalla, lanzador y rendimiento:** el combate ya no va en cámara lenta a pantalla completa en monitores de 60 Hz y el arranque rápido aplica el modo guardado (#85). Botón «Restaurar opciones de juego» y aviso en «Cámara de seguimiento» (#83). Menos CPU al revisar mods y abrir el lanzador. El juego ya no tarda hasta 80 s en arrancar cuando no puede leer sus ajustes y, si un arranque se queda parado más de 10 s, guarda un volcado en `logs\` para diagnosticarlo. Al actualizar, el lanzador aplica los valores de serie nuevos que no habías cambiado.
+- **Linux:** se corrige la pantalla negra al final de Dragon Universe (#61, #19, #55) enlazando `libgcc_s` primero en el paquete; sin probar en Linux real.
+- **Límites:** Dragon World e Infinite World siguen siendo experimentales. 7DB, la nieve y la boca de 7D5 aún difieren del original, y el fundido de música de Dragon World con disco USA sigue apagado. Héroe, Survivors, Rogue y el creador siguen en beta.
+
+### English — 30/11/2026
+
+Published after v1.5.7.1.
+
+- **Dragon World (Budokai 2, EXPERIMENTAL):** original GAME OVER screen with letters, portraits, fade, ranking panel and audio. Piece placement after Popo, CPU item choices, equipment with R1 before a fight, the original 4-pixel step, radar indicators and seven-Dragon-Ball results follow the original; Shenron grants no wishes without all seven. Speech-bubble text timed from the original script, separate music and effects volumes, original pause timing and no repeated search sound. With the PAL disc, Dende keeps his life bar and his wait, and the music fades without restarting.
+- **Infinite World (EXPERIMENTAL):** original "New!" flash on new map missions (no star), map sounds and 50 Hz timing. Piccolo's chase (7DD) with the original CPU, the ten-round minigame (7D5), the animated button interface (7D4), the 7D9 ball counter, the 7D7 and 7DE pilots and Bubbles' capture (7D1) follow the original; Masenko on the right stick, difficulty and character choices, the shop, the 7D4 level selector and Road ranks. Flight entry blends like the original, Low's voice plays and the game pauses when a pad disconnects.
+- **Character creator (BETA):** Random with Budokai 3 HD parts and undo, a photo of your creation on the sheet with a return to the Automatic camera, Super Saiyan 3 without eyebrows on native Goku, Vegeta and Trunks, and own parts for Namekians, the Frieza race and Majin (turbans, capes, shoulder pads, crests, horns, tail and vest).
+- **Combat and fusions:** fusion from the Yamhan/Gotan capsule also starts with P+K+G and the dance camera uses a clip both characters have (#75). Cooler's, Cell's and Freezer's beams in Survivors look like the original.
+- **Screen, launcher and performance:** combat no longer runs in slow motion in fullscreen on 60 Hz monitors and quick start applies the saved mode (#85). "Reset game options" button and a warning on "Follow camera" (#83). Less CPU when scanning mods and opening the launcher. The game no longer takes up to 80 s to start when its settings cannot be read and, if a start stalls for more than 10 s, it saves a dump in `logs\` for diagnosis. When updating, the launcher applies the new defaults you had not changed.
+- **Linux:** the black screen at the end of Dragon Universe is fixed (#61, #19, #55) by linking `libgcc_s` first in the package; not tested on real Linux.
+- **Limits:** Dragon World and Infinite World remain experimental. 7DB, the snow and the 7D5 mouth animation still differ from the original, and Dragon World's USA-disc music fade stays off. Hero Mode, Survivors, Rogue and the creator remain in beta.
+
+## v1.5.7.1 — 24/11/2026
 
 ### Español
 

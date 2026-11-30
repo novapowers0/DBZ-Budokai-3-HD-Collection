@@ -37,6 +37,7 @@
 #include "iw_gs.h"
 #include "iw_iop.h"
 #include "iw_mini_extra.h"
+#include "boca.h"
 
 REXCVAR_DECLARE(bool, dbz3_iw_botones_ui_anim_d4);   // PAQ_2: definido en iw_mips_botones.inl (impl, iw_mips.cpp)
 REXCVAR_DECLARE(bool, dbz3_iw_r23_eventos);           // IW-06: definido en iw_mini_disparo.cpp
@@ -444,7 +445,10 @@ struct Juego {
   // IW-FX-02: efectos de las poses de NB006 (Effect_DispatchCommandById desde las tablas de estados del ELF; op = hijo de 933)
   std::map<int, iwame::ame::Efecto> fx933;
   std::vector<ps2::Malla> fx_modelos;   // IW-FX-05: modelos de 933/1 por selector (particulas tipo 4, EU 0x2716E0)
+  std::vector<uint32_t> fx_clamp;       // F3-7DB: CLAMP_1 de la parte de cada selector (WMS bits 0-1; 1 = sujetar U)
   std::vector<iwame::ame::Instancia> fx_pose;
+  bool fx32_ee = false;
+  std::vector<dbz3::iwtrad::EstadoBot::Modelo933> fx32;
   int fx_paso[2] = {}, fx_cuenta = 0;
   int pose_previo[2] = {-1, -1};   // IW-FX-03: estado anterior (puertas tras 0x11/0x10 de NB013)
   // IW-FX-04 (resto de IW-F02): objetos UI del original (CampoBot/CampoDC) para los efectos de acierto/fallo
@@ -457,6 +461,8 @@ struct Juego {
   bool orig = false, ini_dc = true;
   int campo_dc = 0;
   bool trad_entrada = false, trad_ok = false;   // TRAD/6: la ronda es la del original arrancado desde el ELF
+  int fase_voz_nb006 = -1;
+  int pose_elf[2] = {-1, -1}, reentra_elf[2]{};   // F1572 IW #9: ultimo estado de pose leido del ELF traducido (7DB)
   int fondo_original = -1;   // IW-08: ultimo bit de escenario visible del original (0x4DB2CC bit 0)
   uint16_t dir_piloto = 0;
   int dir_piloto_t = 0;
@@ -486,6 +492,9 @@ std::atomic<bool> g_chr_activo[2]{};
 std::atomic<int> g_chr_total{15};
 std::atomic<uint32_t> g_chr_paleta[2]{iwchrfade::kNeutro,iwchrfade::kNeutro};
 // PUL-IW-FX-05: tinte de golpe IDENTICO al original (detalle en iw_tinte_original.h). Apagado: todo como antes.
+REXCVAR_DEFINE_BOOL(dbz3_iw_7db_eventos_original, false, "DBZ3/IW",
+                    "IW 7DB: camara y vibracion del original traducido (experimental). Apagado de serie: el choque 0x18B "
+                    "ya usa la vista del original, pero el encuadre visual de los luchadores no coincide (G1572_IW7D).");
 REXCVAR_DEFINE_BOOL(dbz3_iw_tinte_original, true, "DBZ3/IW",
                     "IW: tinte de golpe como el original (QTE blanco 15 cuadros solo a quien recibe; Piccolo DC903C 20)");
 static bool TinteIW() { static const bool v = REXCVAR_GET(dbz3_iw_tinte_original); return v; }
@@ -594,9 +603,11 @@ bool LeerElf(Juego& j, std::string& error) {
 // Carga (hilo del mapa): ELF y piezas de la UI de IW (DATA_USA de la copia del jugador).
 // IW-FX-05: EU 0x2716E0 Effect_DrawModelParticles -> FUN_00138830 con el selector +0x5C del nodo (la misma tabla
 // de 933/1 que las antenas: fila +0x14 -> +4, 16 B por selector, +8 = ejes de la variante AMG). Indice = selector.
-void CargarModelosFx(const std::vector<uint8_t>& amo, std::vector<ps2::Malla>& out) {
+void CargarModelosFx(const std::vector<uint8_t>& amo, std::vector<ps2::Malla>& out,
+                     std::vector<uint32_t>* clamp = nullptr) {
   auto u = [&](size_t o) { uint32_t v = 0; if (o + 4 <= amo.size()) std::memcpy(&v, amo.data()+o, 4); return v; };
   out.clear();
+  if (clamp) clamp->clear();
   for (uint32_t sel = 0; sel < 32; ++sel) {
     const uint32_t ejes = u(u(u(0x14) + 4) + sel * 16 + 8);
     int variante = -1;
@@ -607,6 +618,17 @@ void CargarModelosFx(const std::vector<uint8_t>& amo, std::vector<ps2::Malla>& o
     if (variante < 0) break;
     out.emplace_back();
     ps2::LeerAmo(amo, variante, out.back(), nullptr, true);
+    if (clamp) {   // F3-7DB: CLAMP_1 (registro 0x08 en +0x58, valor en +0x50) de la primera parte del #AMG
+      const uint32_t a = u(u(0x1C) + uint32_t(variante) * 4), ej = u(a + 0x14), nb = std::min<uint32_t>(u(a + 0x10), 255);
+      uint32_t c = 0;
+      for (uint32_t i = 0; i < nb && !c; ++i) {
+        const uint32_t brazo = u(a + ej + 80 * i + 0x34), grupo = brazo ? u(a + brazo + 4) : 0;
+        if (!grupo || !u(a + grupo)) continue;
+        const uint32_t po = a + grupo + u(a + grupo + u(a + grupo + 4));
+        c = (u(po + 0x58) & 0xFF) == 0x08 ? u(po + 0x50) | 0x80000000u : 0x80000000u;
+      }
+      clamp->push_back(c & 0xF);
+    }
   }
   REXLOG_INFO("dbz3 iwfx05: modelos de efecto 933/1: {} selectores", out.size());
 }
@@ -745,7 +767,7 @@ bool Cargar(Juego& j, std::string& error) {
                 j.combo_ef.grupos.size(),j.antena_atlas.size(),j.campo_original);
     // IW-FX-03: efectos de las poses de NB013/NB014 (kFxNB013/kFxNB014), los mismos hijos de 933
     for (int op : {13, 14, 20, 21, 22, 30, 31, 32, 33, 34, 35, 36, 41}) j.fx933[op] = iwame::ame::Leer(P::HijoAmb(amb, op), true);
-    CargarModelosFx(P::HijoAmb(amb, 1), j.fx_modelos);   // IW-FX-05: 933/20 y 32 llevan particulas de modelo
+    CargarModelosFx(P::HijoAmb(amb, 1), j.fx_modelos, &j.fx_clamp);   // IW-FX-05: 933/20 y 32 llevan particulas de modelo
   }
   if (j.poses == &kPosesNB006) {
     ElfIW elf;
@@ -775,7 +797,7 @@ bool Cargar(Juego& j, std::string& error) {
       if (a + u(a + 0x14) == ejes) variante = int(i);
     }
     if (variante >= 0) ps2::LeerAmo(amo, variante, j.antena_modelo.malla, nullptr, true);
-    CargarModelosFx(amo, j.fx_modelos);   // IW-FX-05: Masenko acertado 933/24 (selector 10 = AMG 4), 20 y 28
+    CargarModelosFx(amo, j.fx_modelos, &j.fx_clamp);   // IW-FX-05: Masenko acertado 933/24 (selector 10 = AMG 4), 20 y 28
     ps2::V3 minimo{1e9f,1e9f,1e9f}, maximo{-1e9f,-1e9f,-1e9f};
     for (const auto& tr:j.antena_modelo.malla.tris) for (const auto& v:tr.p) {
       minimo={std::min(minimo.x,v.x),std::min(minimo.y,v.y),std::min(minimo.z,v.z)};
@@ -883,7 +905,7 @@ extern float g_origen[3];
 // visible. boton >= 0: el glifo del icono (textura 1, EU373630); con iconos Xbox/Nintendo se pinta el del ajuste en su sitio.
 template <class At>
 void DibujarAmaB(ImDrawList* dl, At at, const anim::ama::Obra& ama, const std::vector<ps2::Tex>& tx, int id, float t, float x,
-                 float y, int boton = -1) {
+                  float y, int boton = -1, bool capas19 = false) {
   if (!ama.Valida()) return;
   const int nodo = ama.Objeto(uint32_t(id));
   if (nodo < 0) return;
@@ -892,7 +914,10 @@ void DibujarAmaB(ImDrawList* dl, At at, const anim::ama::Obra& ama, const std::v
   ctx.pos[0] = x;
   ctx.pos[1] = y;
   std::vector<anim::ama::Entrada> entradas;
+  if (capas19) anim::ama::MarcarArbol(arbol, t);
   anim::ama::ActualizarNodo(arbol, arbol.raiz, ctx, entradas);
+  if (capas19)   // Sprite_FlushQueue: las cajas de la tabla (z=2) van detras de sus cifras (z=0).
+    std::stable_sort(entradas.begin(), entradas.end(), [](const auto& a, const auto& b) { return a.pos[2] > b.pos[2]; });
   auto p = [&](float qx, float qy) { return at(qx * kW / 600.0f, qy); };
   const bool ps = dbz3::settings::InputGlyphs() == "playstation";
   // R23 IW-05 (7D4): Sprite_DrawEntry EU 0x1B2E00 elige ALPHA por el modo de la entrada (+0x08): 1 = 0x44 (alfa normal),
@@ -1074,6 +1099,8 @@ constexpr int kCamEntrada = 0x9000;   // s8: id en g_clips del #AMC de entrada d
 // El panel publica clip Y cuadro juntos. El hilo de dibujo no toca el EE.
 struct MuestraIntro7 { int clip = -1; float f = 0; };
 std::atomic<MuestraIntro7> g_cam_intro7{MuestraIntro7{}};
+std::mutex g_vista18b_mu;
+dbz3::iwtrad::EstadoBot::Vista18B g_vista18b;
 
 constexpr int kFinRes = 240;          // s8: el clip de resultado (0x191 / 0x1AF) dura 240 cuadros y despues el final (medido)
 
@@ -1195,7 +1222,13 @@ void PintarFxPose(ImGuiIO& io, const std::vector<iwame::ame::Instancia>& fx_pose
   if (fx_pose.empty()) return;
   {
     ps2::Camara cam = ps2::CamaraCombate(Base(), io.DisplaySize);
-    if (const auto it=g_clips.find(g_cb_clip.load()); it!=g_clips.end() && !it->second.fov.empty()) {
+    float vista[16], fov = 0.f;
+    if (anim7db::choque.load() && CamaraDelRenderIw(vista, &fov)) {
+      // El 933 y los actores comparten la vista/proyeccion publicada por 0x18B.
+      // El reloj local del clip podia correr en otro campo y con otro FOV.
+      std::copy_n(vista, 16, cam.m);
+      if (fov > .1f && fov < 3.f) cam.fov = fov;
+    } else if (const auto it=g_clips.find(g_cb_clip.load()); it!=g_clips.end() && !it->second.fov.empty()) {
       float e_[3], t_[3];
       MuestraClip(it->second, CuadroClip(it->second), e_, t_, &cam.fov, nullptr);
     }
@@ -1460,7 +1493,8 @@ void AvanzarUiA(Juego& j) {   // un campo: el reloj como AvanzarUiB (UI_UpdateFr
       if (static const bool traza = std::getenv("DBZ3_TEST_IWMINI") != nullptr; traza && EfectoUiA(j, k, o.anim))
         REXLOG_INFO("dbz3 iwfx04 ui {:X} obj={:X} anim={:X} t0={:.1f} pos600=({:.1f},{:.1f})", j.clave, k, o.anim, o.t0, o.x, o.y);
     }
-    if (o.puesto != 2 && (o.flags & 5) == 5) j.ui_t[k] += paso;
+    if (j.ui.reloj_d4) j.ui_t[k] = o.reloj;
+    else if (o.puesto != 2 && (o.flags & 5) == 5) j.ui_t[k] += paso;
   }
 }
 uint16_t PoseDC(const Poses& p, int rol, int n) {
@@ -1543,15 +1577,31 @@ bool TomaOriginalBot(Juego& j, S& o, const dbz3::iwtrad::EstadoBot* vista = null
   // R23 IW-06: camara y vibracion del choque desde el original traducido (antes la ruta traducida no mandaba eventos y
   // el choque se quedaba con la camara de la ronda); solo 7DB y con dbz3_iw_r23_eventos (la cola solo se llena asi)
   if constexpr (requires { o.choque_fase; })
-  if (j.clave == 0x7DB && REXCVAR_GET(dbz3_iw_r23_eventos)) {
-    int m = 0;   // la camara y la vibracion del espejo auxiliar no son las del original: fuera
-    for (int k = 0; k < o.n_ev; ++k) if (o.ev[k].tipo != 'C' && o.ev[k].tipo != 'V') o.ev[m++] = o.ev[k];
+  if (j.clave == 0x7DB && REXCVAR_GET(dbz3_iw_r23_eventos) && REXCVAR_GET(dbz3_iw_7db_eventos_original)) {
+    j.fx32_ee = x.fx32_ee;
+    j.fx32 = std::move(x.fx32);
+    {
+      std::lock_guard<std::mutex> lk(g_vista18b_mu);
+      g_vista18b = x.vista18b;
+    }
+    if (x.vista18b.cuadro >= 0.f) {
+      std::copy_n(x.cuadro7db, 2, j.cuerpo_ee);
+      std::copy_n(x.codigo7db, 2, j.codigo_ee);
+    }
+    int m = 0;   // camara, vibracion, poses y CHRFADE del espejo auxiliar no son las del original: fuera (F1572 IW #9)
+    for (int k = 0; k < o.n_ev; ++k)
+      if (!std::strchr("CVJRF", o.ev[k].tipo)) o.ev[m++] = o.ev[k];
     o.n_ev = m;
     for (char t = 0; o.n_ev < int(std::size(o.ev));) {
       int n = 0;
       if (!dbz3::iwtrad::TomarEvBot(t, n)) break;
       o.ev[o.n_ev++] = {t, n};
     }
+    for (int r = 0; r < 2 && o.n_ev < int(std::size(o.ev)); ++r)   // poses del original (sondeo de +0xCBC/+0xCC0)
+      if (x.pose[r] >= 0 && (x.pose[r] != j.pose_elf[r] || x.reentra[r] != j.reentra_elf[r])) {
+        j.pose_elf[r] = x.pose[r]; j.reentra_elf[r] = x.reentra[r];
+        o.ev[o.n_ev++] = {r ? 'R' : 'J', x.pose[r]};
+      }
   }
   if constexpr (requires { o.choque_fase; }) {
     if (j.presenta_7db && j.fase == 0) {
@@ -1998,7 +2048,18 @@ bool PasoOriginalDB(Juego& j) {
   // 0x13..0x19 Trunks = (+0x1AAC ? 0x1A : 0x22) + (s-0x13) (0x34E820..0x34DCE0). Carril 1 (tabla 0x49AD90): fin de 0x10 ->
   // 0x11 y Vegeta 0x1A (0x35ADA0); fin de s -> s+1 (0x18 -> 0x11); al entrar en 0x12..0x18 Vegeta = (+0x1AAC ? 0x23 : 0x1B) +
   // (s-0x12) (0x35A950..0x359E20). Cada entrada pone +0x1AAC a 0.
-  if (!b06 && EfectosIW() && o.sub == 3 && o.choque_fase == 0) {
+  // F1572 IW #9: con las poses del ELF traducido la cadena la lleva el propio original
+  const bool poses_elf = j.clave == 0x7DB && dbz3::iwtrad::Activo() && REXCVAR_GET(dbz3_iw_r23_eventos) &&
+                          REXCVAR_GET(dbz3_iw_7db_eventos_original);
+  if (poses_elf && o.sub == 3 && g_cb_clip.load() == 0x18B && !j.anima_intro) {
+    for (int r = 0; r < 2; ++r)
+      anim7db::Publicar(r, Luchador(r), j.codigo_ee[r] == j.pose_codigo[r] ? AliasPose(p, r, j.pose_codigo[r]) : 0,
+                        j.cuerpo_ee[r]);
+    anim7db::choque = true;
+  } else if (anim7db::choque.exchange(false)) {
+    for (auto& c : anim7db::cuerpo) c = 0;
+  }
+  if (!b06 && !poses_elf && EfectosIW() && o.sub == 3 && o.choque_fase == 0) {
     if (o.pulsos > j.pulsos || (o.objetivo > 0 && o.pulsos >= o.objetivo)) j.aac13 = true;
     const int s0 = j.pose_estado[0], s1 = j.pose_estado[1];
     if (s0 >= 0x11 && s0 <= 0x19 && FinPoseBotones(j, 0)) {
@@ -2243,6 +2304,7 @@ bool VistaIW(ps2::V3& ojo, ps2::V3& dir) {
   return true;
 }
 void LanzarFxPose(Juego& j, const FxPose& e) {
+  if (e.op == 32 && j.fx32_ee) return;   // el EE ya simulo estas particulas
   if (e.modo == 2) {   // la misma ruta de las antenas de siempre (933/29 con su modelo)
     j.antena_pendiente = 0;
     j.antena_codigo = AliasPose(*j.poses, 1, j.pose_codigo[1]);
@@ -3004,10 +3066,14 @@ class Panel : public iwgs::Drawer {
     const auto t_cuadro = std::chrono::steady_clock::now();
     const auto t_log0 = t_cuadro;
     int pasos_cuadro = 0;
+    const bool toma7db = j->clave == 0x7DB && std::getenv("DBZ3_TEST_IWMINI") && std::getenv("DBZ3_TEST_7DB_C04600");
+    static std::chrono::steady_clock::time_point toma7db_hasta{};
+    if (toma7db && j->t <= 1) toma7db_hasta = {};
     acum_ += pausa ? 0.0f : dbz3::RelojDt(std::min(io.DeltaTime, 0.1f));
     // eIW3: DBZ3_IW_QTE_PAL=1 -> la logica corre a 50 pasos/s con avance x1,2 (fRam0049c7dc del original PAL: los huecos entre
     // iconos son pasos, no segundos). Medido: 7DC dificultad 2, hueco 295 pasos = 295 campos PAL. Apagado: 60 pasos/s (NTSC).
     while (acum_ >= PasoLogica()) {   // logica a 60 cuadros por segundo, como en la PS2
+      if (toma7db && t_cuadro < toma7db_hasta) { acum_ = 0; break; }
       if (pasos_cuadro && std::chrono::duration<double, std::micro>(std::chrono::steady_clock::now() - t_log0).count() >
                               kPresupuestoUs) {
         acum_ = 0.0f;   // no puede recuperar el atraso: se descarta y se presenta ya
@@ -3025,7 +3091,12 @@ class Panel : public iwgs::Drawer {
         }
       }
       acum_ -= PasoLogica();
-      ++j->t;
+       ++j->t;
+       if (j->clave == 0x7D4 && j->orig && dbz3::iwtrad::Activo()) {
+         if (!j->trad_entrada) { j->trad_entrada = true; dbz3::iwtrad::PonerClave(j->clave); dbz3::iwtrad::NuevaEntrada(); }
+         dbz3::iwtrad::CuadroBucle(j->antes);
+         if (dbz3::iwtrad::PausaIW()) { --j->t; j->pendiente = 0; continue; }
+       }
       // EU2EDC70/2EDBA0: dos fases de5, conversion angular original.
       // El primer campo del cuerpo aun conserva el FOV previo. PAL tiene
       // campos1.2; no se avanza una vez por presentacion del host.
@@ -3045,9 +3116,8 @@ class Panel : public iwgs::Drawer {
         REXLOG_INFO("dbz3 solIW6: QTE clave {:X} fase {} cuadro {} HUD {} READY {} panel {}",j->clave,j->fase,j->t,
                     j->fase==1,j->fase==1&&j->t>=60,j->fase==3&&j->t>=CuadrosResultado(*j));
       if (j->clave == 0x7D4) {   // NB006: voz del jugador (PlayHit_KiBlastsAudios3 de Mg_UpdateRoundState/Mg_UpdateReadyPhase, EU 0x379E30/0x3781B0)
-        static int fase_vista = -1;
-        const bool entra_ready = j->fase == 1 && fase_vista != 1;
-        fase_vista = j->fase;
+         const bool entra_ready = j->fase == 1 && j->fase_voz_nb006 != 1;
+         j->fase_voz_nb006 = j->fase;
         const int linea = entra_ready ? 0x2E : (j->fase == 3 && j->t == (j->rango > 0 ? 50 : 25)) ? (j->rango > 0 ? 0x33 : 0x1E) : -1;
         if (linea >= 0 && !(std::getenv("DBZ3_IW_VOZ_POSE") && std::getenv("DBZ3_IW_VOZ_POSE")[0] == '0')) {
           static const std::vector<uint8_t> elf = P::LeerElf(P::BuscarIW());
@@ -3056,7 +3126,7 @@ class Panel : public iwgs::Drawer {
           const int idioma = int(REX_LOAD_U8(dbz3::GA(0x824BA110) + 0x2C0C9));   // 0 = voces japonesas
           const float vol = dbz3::settings::AudioMute() ? 0.0f : float(dbz3::settings::MasterVolume());
           REXLOG_INFO("dbz3 r14: voz NB006 linea {:X} perfil {} -> ADX {} (fase {} cuadro {})", linea, perfil, entrada, j->fase, j->t);
-          if (entrada >= 0) P::OirAdxPs2(P::BuscarIW(), idioma == 0 ? "ADX_JPN.AFS" : "ADX_USA.AFS", entrada, vol);
+           if (entrada >= 0) P::OirAdxPs2(P::BuscarIW(), idioma == 0 ? "ADX_JPN.AFS" : "ADX_USA.AFS", entrada, vol, true);
         }
       }
       // RESCATE IW-F15a (dbz3_iw_botones_voz_resultado): Mg_UpdateResultPhase EU 0x3520D0 (7DB) y QteMg_UpdateResultPhase
@@ -3109,7 +3179,7 @@ class Panel : public iwgs::Drawer {
           Poner(q0, 1, q0.ini[1], false);
         }
       }
-      if ((j->clave == 0x7DC || j->clave == 0x7DB || j->clave == 0x7D4) && j->orig && dbz3::iwtrad::Activo()) {   // TRAD/6
+       if ((j->clave == 0x7DC || j->clave == 0x7DB) && j->orig && dbz3::iwtrad::Activo()) {   // TRAD/6
         if (!j->trad_entrada) { j->trad_entrada = true; dbz3::iwtrad::PonerClave(j->clave); dbz3::iwtrad::NuevaEntrada(); }
         dbz3::iwtrad::CuadroBucle(uint16_t(j->antes | (j->dir_piloto_t > 0 ? j->dir_piloto : 0)));
         if (j->dir_piloto_t > 0) --j->dir_piloto_t;
@@ -3124,6 +3194,17 @@ class Panel : public iwgs::Drawer {
           // 30 y la animacion no pasaba de su cuadro 0 (invisible): «la parte de abajo no se ilumina».
           if (j->aviso_t > 0) --j->aviso_t;
           CuadroEfectos(*j);   // IW-FX-02: este `continue` dejaba sin avanzar los efectos en la ruta original
+          if (toma7db && toma7db_hasta.time_since_epoch().count() == 0 && anim7db::choque.load() &&
+              j->especial_lado == 1 && j->especial_fase == 0 && j->pulsos == 0 && j->objetivo_pulsos == 15) {
+            std::lock_guard<std::mutex> lk(g_vista18b_mu);
+            if (std::abs(g_vista18b.cuadro - 117.6f) < .15f) {
+              toma7db_hasta = std::chrono::steady_clock::now() + std::chrono::seconds(12);
+              REXLOG_INFO("dbz3 h1572 7DB c04600: vista {:.2f} contador 15 carril 1; poses {:X}/{:.1f} {:X}/{:.1f}",
+                          g_vista18b.cuadro, j->codigo_ee[0], j->cuerpo_ee[0], j->codigo_ee[1], j->cuerpo_ee[1]);
+              acum_ = 0;
+              break;
+            }
+          }
           continue;
         }
         j->orig = false;
@@ -3559,6 +3640,7 @@ class Panel : public iwgs::Drawer {
                        ImVec2(q.uv[2][0]/tx.w,q.uv[2][1]/tx.h), ImVec2(q.uv[3][0]/tx.w,q.uv[3][1]/tx.h), col);
     }
   }
+  void Dibujar933EE(ImGuiIO& io, const Juego& j);
   void DibujarAntenas(ImGuiIO& io, const Juego& j) {
     if(!j.combo_fx.empty()) {
       ps2::Camara cam=ps2::CamaraCombate(Base(),io.DisplaySize);
@@ -3576,6 +3658,7 @@ class Panel : public iwgs::Drawer {
     // Las raices nacen en local (Cuadro): se giran con la matriz del lanzador (Moving: de +Z a dir) y se llevan a su
     // origen. ponytail: el billboard (Effect_SpawnAmoBillboardMatrix) usa el mismo giro con dir = vista de camara.
     PintarFxPose(io, j.fx_pose, antena_tx_, antena_suma_, &j.fx_modelos, &antena_z_);
+    Dibujar933EE(io, j);
     if (j.antena_fx.empty()) return;
     ps2::M34 ancla;
     if (!AnclaAntenas(Base(), ancla)) return;
@@ -4019,6 +4102,116 @@ void CreatePanel() {
   }
 }
 
+// F3-7DB: GS CLAMP_1 WMS=1 (sujetar U) con el desplazamiento UV del VU1 0x447CA0. El sampler de Escena repite, asi que
+// se parte el triangulo por u'=0 y u'=1 (u' es lineal en el triangulo) y lo de fuera toma el texel del borde.
+namespace {
+struct VtxFx { ps2::V3 p, n; ImVec2 uv; float c[4]; };
+VtxFx MezclaFx(const VtxFx& a, const VtxFx& b, float t) {
+  VtxFx r;
+  r.p = {a.p.x + (b.p.x - a.p.x) * t, a.p.y + (b.p.y - a.p.y) * t, a.p.z + (b.p.z - a.p.z) * t};
+  r.n = {a.n.x + (b.n.x - a.n.x) * t, a.n.y + (b.n.y - a.n.y) * t, a.n.z + (b.n.z - a.n.z) * t};
+  r.uv = {a.uv.x + (b.uv.x - a.uv.x) * t, a.uv.y + (b.uv.y - a.uv.y) * t};
+  for (int k = 0; k < 4; ++k) r.c[k] = a.c[k] + (b.c[k] - a.c[k]) * t;
+  return r;
+}
+// Sutherland-Hodgman: deja la parte con u <= lim (abajo) o u >= lim (!abajo).
+std::vector<VtxFx> RecortarU(const std::vector<VtxFx>& in, float lim, bool abajo) {
+  std::vector<VtxFx> out;
+  const auto dentro = [&](const VtxFx& v) { return abajo ? v.uv.x <= lim : v.uv.x >= lim; };
+  for (size_t i = 0; i < in.size(); ++i) {
+    const VtxFx& a = in[i];
+    const VtxFx& b = in[(i + 1) % in.size()];
+    if (dentro(a)) out.push_back(a);
+    if (dentro(a) != dentro(b)) out.push_back(MezclaFx(a, b, (lim - a.uv.x) / (b.uv.x - a.uv.x)));
+  }
+  return out;
+}
+void SujetarU(const ps2::Malla::Tri& t, float borde, std::vector<ps2::Malla::Tri>& out) {
+  std::vector<VtxFx> pol(3);
+  for (int i = 0; i < 3; ++i) {
+    pol[i] = {t.p[i], t.n[i], t.uv[i], {}};
+    for (int k = 0; k < 4; ++k) pol[i].c[k] = float((t.col[i] >> (8 * k)) & 255);
+  }
+  const auto emitir = [&](const std::vector<VtxFx>& v, float u_fija) {
+    for (size_t i = 2; i < v.size(); ++i) {
+      ps2::Malla::Tri r = t;
+      const VtxFx* s[3] = {&v[0], &v[i - 1], &v[i]};
+      for (int c = 0; c < 3; ++c) {
+        r.p[c] = s[c]->p;
+        r.n[c] = s[c]->n;
+        r.uv[c] = {u_fija >= 0 ? u_fija : s[c]->uv.x, s[c]->uv.y};
+        r.col[c] = IM_COL32(int(s[c]->c[0] + .5f), int(s[c]->c[1] + .5f), int(s[c]->c[2] + .5f), int(s[c]->c[3] + .5f));
+      }
+      out.push_back(r);
+    }
+  };
+  emitir(RecortarU(RecortarU(pol, 0.f, false), 1.f, true), -1.f);   // dentro de [0,1]
+  emitir(RecortarU(pol, 1.f, false), 1.f - borde);                  // u' > 1: ultima columna
+  emitir(RecortarU(pol, 0.f, true), borde);                         // u' < 0: primera columna
+}
+}  // namespace
+
+void Panel::Dibujar933EE(ImGuiIO& io, const Juego& j) {
+    if (j.fx32.empty() || !g_origen_ok.load()) return;
+    ps2::Camara cam = ps2::CamaraCombate(Base(), io.DisplaySize);
+    if (!CamaraDelRenderIw(cam.m, &cam.fov)) return;
+    cam.ok = true;
+    auto* dl = ImGui::GetBackgroundDrawList();
+    ps2::Escena escena;
+    size_t tris = 0;
+    for (const auto& p : j.fx32) {
+      if (p.modelo >= j.fx_modelos.size() || !j.fx_modelos[p.modelo] || (p.alpha != 0x44 && p.alpha != 0x48)) continue;
+      // 1F06A0 + 2716E0: T(origen) * Ry(+/-90) * T(pos) * R(q) * S(escala).
+      // El segundo giro afecta tambien a los ejes del modelo, no solo a su centro.
+      const float signo = std::copysign(1.f, p.dir_x);
+      const std::array<float, 4> q{p.q[0], p.q[1], p.q[2], p.q[3]};
+      const auto& tx = p.profundidad ? antena_z_ : antena_tx_;
+      ps2::Malla m = j.fx_modelos[p.modelo];
+      {
+        // F3-7DB: vtype 0x81800836 (bits 0x3C00000 = 6) -> 1B1130 elige el VU1 0x447CA0, que hace ST += qw65.xy
+        // (desplazamiento de la particula, 1B0C70: +0x88/+0x8C del paquete) antes de xQ. Eje que repite: solo la parte
+        // fraccionaria (igual con REPEAT; las UV de Escena van en medio float). U sujeta (CLAMP_1 WMS = 1, 933/1 AMG 1):
+        // desplazamiento entero y corte por u'=0/1 con el texel del borde.
+        const bool sujeta_u = p.modelo < j.fx_clamp.size() && (j.fx_clamp[p.modelo] & 3) == 1;
+        const float du = sujeta_u ? p.uv[0] : p.uv[0] - std::floor(p.uv[0]), dv = p.uv[1] - std::floor(p.uv[1]);
+        std::vector<ps2::Malla::Tri> tris;
+        tris.reserve(m.tris.size());
+        for (auto tr : m.tris) {
+          for (int i = 0; i < 3; ++i) tr.uv[i].x += du, tr.uv[i].y += dv;
+          const float w = tr.tex >= 0 && size_t(tr.tex) < tx.size() && tx[tr.tex].w > 0 ? tx[tr.tex].w : 0.f;
+          if (sujeta_u && w > 0 && du != 0.f) SujetarU(tr, .5f / w, tris);
+          else tris.push_back(tr);
+        }
+        m.tris = std::move(tris);
+      }
+      for (auto& tr : m.tris) {
+        tr.trans = tr.con_color = true;
+        for (int i = 0; i < 3; ++i) {
+          const auto v = tr.p[i];
+          const auto r = iwame::ame::Rotar(q, {v.x*p.escala[0], v.y*p.escala[1], v.z*p.escala[2]});
+          tr.p[i] = {g_origen[0] + p.origen[0] + signo*(p.pos[2] + r.z),
+                     g_origen[1] + p.origen[1] + p.pos[1] + r.y,
+                     g_origen[2] + p.origen[2] - signo*(p.pos[0] + r.x)};
+          const auto col = [&](int k) { return int(std::clamp(p.rgba[k], 0.f, 1.f) * ((tr.col[i] >> (8*k)) & 255)); };
+          tr.col[i] = IM_COL32(col(0), col(1), col(2), col(3));
+        }
+      }
+      escena.Empezar();
+      escena.Poner(cam, m, tx, {}, 0, 1);
+      if (p.alpha == 0x48) dl->AddCallback(rex::ui::kImDrawBlendAdditive, nullptr);
+      escena.Pintar(dl);
+      if (p.alpha == 0x48) dl->AddCallback(rex::ui::kImDrawBlendAlpha, nullptr);
+      tris += escena.Pintados();
+    }
+    if (std::getenv("DBZ3_TEST_IWMINI")) {
+      static int avisos = 0;
+      const auto& p = j.fx32.front();
+      if (tris && avisos++ < 3)
+        REXLOG_INFO("dbz3 pend7db: 933/32 EE {} modelos {} tris origen {:.2f},{:.2f},{:.2f} dirX {:.1f} uv {:.3f},{:.3f}",
+                    j.fx32.size(), tris, p.origen[0], p.origen[1], p.origen[2], p.dir_x, p.uv[0], p.uv[1]);
+    }
+}
+
 bool Empezar(int clave, int fila, int dificultad, int personaje) {
   const Modulo2* m = nullptr;
   for (const Modulo2& x : kModulos)
@@ -4034,6 +4227,10 @@ bool Empezar(int clave, int fila, int dificultad, int personaje) {
   g_poses_a = m->poses;
   g_cb_amc_entrada = m->poses->amc_entrada;
   g_cam_intro7.store(MuestraIntro7{});
+  {
+    std::lock_guard<std::mutex> lk(g_vista18b_mu);
+    g_vista18b = {};
+  }
   g_cb_clip = -1;
   g_combo_zoom = -1;
   SeriePorClip(false);
@@ -4117,7 +4314,7 @@ bool Empezar(int clave, int fila, int dificultad, int personaje) {
     if (const char* e = std::getenv("DBZ3_R14_TRAJE")) std::sscanf(e, "%d,%d", &r.traje_jugador, &r.traje_rival);
   }
   P::VigilarCombate("r14", r, [j](const P::Fin&) {
-    if (j->anima_intro) anim7db::Limpiar();
+    if (j->anima_intro || anim7db::choque.load()) anim7db::Limpiar();
     g_corre = false;
     g_cam_intro7.store(MuestraIntro7{});
     g_start_apertura_7db = false;
@@ -4379,6 +4576,7 @@ struct JuegoB {
   // iconos, juicio y puntos; el port dibuja, pone camaras y poses y devuelve el estado de pose de IW.
   bool orig = false, ini_da = true, pedido_da[10] = {};
   bool d5_trad = false;   // TRAD/5c: la ronda de 0x7D5 ya es la del original arrancado desde el ELF
+  int d5_cs[10]{};        // HUD de NB007: centesimas del ELF para todas las filas, tambien la activa
   uint16_t dir_piloto = 0; int dir_piloto_t = 0;
   bool trad_entrada = false;   // TRAD/5e: ya se pidio la ronda nueva del original en esta entrada   // TRAD/5c, pruebas: cruceta del piloto para el original
   int campo_da = 0, pose_iw = 3, pose_iw_t = 0, pose_iw_dur = 0, aciertos_da = 0, fallos_da = 0, ronda_da = -1;
@@ -4415,6 +4613,8 @@ struct JuegoB {
   // 0x12-0x14, -1 oculto) y objeto 6 (0x16 desde Results_InitRound); repite19: el piloto `fallos` repite un cogido (1 vez).
   int cadena19 = -1, obj5_19 = -1, repite19 = 0;
   float obj5_19_t = 0, obj6_19_t = 0;
+  float item19_t[10]{};
+  bool item19_encima[10]{};
   uint32_t fx_sem = 10;
 };
 REXCVAR_DEFINE_BOOL(dbz3_iw_7d5_fin_camara_original, true, "DBZ3/IW",
@@ -5194,10 +5394,20 @@ void PasoBarrido(JuegoB& j, uint16_t pulsado) {
   if (fx19) {
     if (j.ini19 != j.ronda) {   // Results_InitRound / Results_UpdateTally: fila nueva -> objeto 1 anim 0
       if (j.ini19 < 0) j.obj6_19_t = 0;   // PUL-IW-FX-04: Results_InitRound: UI_SetObjectFlag2(6, 1) (anim 0x16 de Results_SetupUIObjects)
+      else j.obj1_19_t = 0;   // Inicio de otra fila; la primera banda ya entro durante READY.
       j.ini19 = j.ronda;
       j.obj1_19 = 0;
-      j.obj1_19_t = 0;
+      std::fill(std::begin(j.item19_t), std::end(j.item19_t), 0.0f);
+      std::fill(std::begin(j.item19_encima), std::end(j.item19_encima), false);
       REXLOG_INFO("dbz3 pulfx01: 7E1 fila {} empieza: objeto 1 anim 0, puntero 4 en y {}", j.ronda + 1, 30 * j.puntero19);
+    }
+    // Results_UpdateItemStates EU 2E9790: 0B arranca en cero al aparecer;
+    // 1B al solapar, 0B desde 26 al dejar de solapar.
+    for (int i = 0; i < j.sale && i < int(std::size(j.item19_t)); ++i) {
+      const bool encima = i == bajo;
+      if (encima != j.item19_encima[i]) j.item19_t[i] = encima ? 0.0f : 26.0f;
+      else j.item19_t[i] += 1.0f;
+      j.item19_encima[i] = encima;
     }
     if (j.recheck19 > 0 && FinRecheck19(j)) {   // Results_StateRecheck al salir: objeto 2 anim 8, objeto 1 anim 1
       j.recheck19 = 0;
@@ -5274,7 +5484,9 @@ void PasoBarrido(JuegoB& j, uint16_t pulsado) {
   j.rango = RangoResultadoIW(j.total) + 1;   // -1 (sin rango) -> 0; 0..4 -> 1..5
   j.puntos = PremioResultadoIW(j.total, j.dif);
   j.zeni = j.puntos;
-  j.saldo = P::LeerProgreso("iw_zeni", 0) + j.zeni;
+  // MSN019: Battle_ApplyResultRewards (EU 0x28A020) satura el monedero antes de LoadWaitRewardScreen.
+  // No reducir EARNED: la saturacion es solo de TOTAL.
+  j.saldo = int(std::min<int64_t>(999900, int64_t(P::LeerProgreso("iw_zeni", 0)) + j.zeni));
   j.fase = 3;
   j.t = 0;
   REXLOG_INFO("dbz3 r14: fin: total {} rango {} zeni {} (monedero {})", j.total, j.rango, j.zeni, j.saldo);
@@ -5440,13 +5652,18 @@ bool VisibleUiB(const JuegoB& j, int k, float& x, float& y) {
   if (j.clave == 0x7DA && k >= 1 && k <= 10 && !(k - 1 < j.n && j.ic[k - 1].vivo)) return false;
   return true;
 }
-// 7D5: la cruz 0x15 la ensena y coloca MiniGame_UpdateSlotIcons 0x2930E0 (dibujo, no corre en el invitado): visible con +0x80 y
-// +4 == 1, en (+0x5C * 50 + 55, 395) (INT 0x473EC0/0x473EC4; huecos 1..10 igual: 55 + 50 * i, dorado 7D5).
+// MiniGame_UpdateSlotIcons (EU 0x2930E0): ranuras, cursor y cruz comparten el
+// mismo punto en el lienzo 600x450 de PS2. Incluso una fila corta arranca en 55.
+constexpr float RanuraD5X(int i) { return 55.f + 50.f * i; }
+constexpr float kRanuraD5Y = 395.f;
+constexpr float HudD5X(float x) { return x * kW / 600.f; }
+constexpr float HudD5Y(float y) { return y * kH / 450.f; }
+
 bool VisibleUiD5(const JuegoB& j, int k, float& x, float& y) {
   const auto& o = j.ui.o[k];
   if (k != 0x15 || !EfectoUiB(j, k, o.anim) || !j.w80 || j.sub_d5 != 1) return false;
-  x = float(j.actual) * 50.0f + 55.0f;
-  y = 395.0f;
+  x = RanuraD5X(j.actual);
+  y = kRanuraD5Y;
   return true;
 }
 // Un campo: UI_UpdateFrame suma el paso (1,2 PAL / 1,0 NTSC) al reloj +0x1C de los objetos con el bit 4; lo que la logica
@@ -5686,10 +5903,16 @@ bool PasoOriginalDA(JuegoB& j) {
 // T2B tanda3 (8/11): un campo PAL de NB007 (0x7D5, "teclear") con la logica ORIGINAL (iw_mips nb007::g_campo), como
 // PasoOriginalDA. Del invitado: intro, fila, tecleo en orden, limite de tiempo, aciertos/fallos, rondas, total y rango.
 // Aqui: dibujo, camaras y poses (MgPlyB_ChangeState -> PonerB).
+std::mutex g_plano_intro_d5_mu;
+dbz3::iwtrad::EstadoD5::PlanoIntro g_plano_intro_d5;
+
 bool PasoOriginalD5(JuegoB& j) {
   namespace nb = dbz3::iwmips::nb007;
   // TRAD/5c: con dbz3_iw_traducido el original arranca desde el ELF; mientras va por sus menus, la ronda del port espera
   const bool trad = dbz3::iwtrad::Activo();
+  // El candidato BOCA-02 no cambia la intro de serie mientras el cotejo
+  // de la pose visible siga fallando.
+  const bool usa_plano_d5 = trad && dbz3::boca::Activo() && g_nave880.load() && j.pb == &kPosesNB007;
   if (trad && dbz3::iwtrad::Arrancando()) return true;
   const bool ntsc = dbz3::iwmips::freezer::g_ntsc;
   j.campo_da += ntsc ? 6 : 5;
@@ -5730,8 +5953,33 @@ bool PasoOriginalD5(JuegoB& j) {
   j.ini_da = false;
   // TRAD/5c: la ronda que se juega es la del original (ELF entero, botones del jugador): fase, ronda, fila, cuenta, total y
   // rango salen de su trabajo; la logica pequena solo da las camaras y poses del port (cosmetico).
+  bool intro_pal = false;
+  bool sale_intro_pal = false;
   if (dbz3::iwtrad::EstadoD5 x; trad) {
     if (!dbz3::iwtrad::LeerD5(x)) return true; // no usar un final auxiliar cuando el estado original no esta listo
+    bool entra_plano = false;
+    {
+      std::lock_guard<std::mutex> lk(g_plano_intro_d5_mu);
+      intro_pal = usa_plano_d5 && x.plano_intro.cuadro_cuerpo >= 0;
+      entra_plano = intro_pal && g_plano_intro_d5.cuadro_cuerpo < 0;
+      sale_intro_pal = usa_plano_d5 && !intro_pal && g_plano_intro_d5.cuadro_cuerpo >= 0;
+      g_plano_intro_d5 = usa_plano_d5 ? x.plano_intro : dbz3::iwtrad::EstadoD5::PlanoIntro{};
+    }
+    // 294D60: el corte 352 y MgPlyB_ChangeState(0) son del mismo campo.
+    // El espejo aislado ya habia soltado 30C antes de la orden real de boca.
+    if (entra_plano) {
+      j.pose_iw = j.pose_iw_t = 0;
+      j.pose_iw_dur = 0;
+      if (const uint32_t actor = Luchador(0))
+        dbz3::anim::ReiniciarPose(actor, AliasB(p, p.intro), true);
+      if (std::getenv("DBZ3_TEST_IW_BOCA_PLANO"))
+        REXLOG_INFO("dbz3 boca: pose 30C al corte original 352 cuadro {:.1f}", x.plano_intro.cuadro);
+    }
+    if (sale_intro_pal) {
+      j.pose_iw = 3;
+      j.pose_iw_t = j.pose_iw_dur = 0;
+      PonerB(p, p.espera[0], true);
+    }
     if (!j.d5_trad) { j.d5_trad = true; REXLOG_INFO("dbz3 r14: 7D5: la ronda es la del original arrancado desde el ELF"); }
     o.fase = x.fase; o.sub = x.sub; o.ronda = x.ronda; o.n = x.n; o.cuenta = x.cuenta; o.total = x.total; o.rango = x.rango;
     o.w80 = x.w80;
@@ -5749,12 +5997,17 @@ bool PasoOriginalD5(JuegoB& j) {
     if (e.tipo == 'C') {
       const int clip = e.n & 0xFFFF;
       CamB(clip, (e.n & 0x10000) != 0, false, clip != p.cam_ini && clip != p.cam_intro);
-    } else if (e.tipo == 'P') {
+    } else if (e.tipo == 'P' && !intro_pal) {
       j.pose_iw = e.n;
       j.pose_iw_t = 0;
       j.pose_iw_dur = 0;
       switch (e.n) {
-        case 0: PonerB(p, p.intro, false, p.espera[0]); j.pose_iw_dur = campos(90); break;
+        case 0:
+          if (!usa_plano_d5) {
+            PonerB(p, p.intro, false, p.espera[0]);
+            j.pose_iw_dur = campos(90);
+          }
+          break;
         case 3: PonerB(p, p.espera[0], true); break;
         case 4: PonerB(p, p.golpe[j.variante++ % 3], false, p.espera[0]); SeGolpe(0, true); j.pose_iw_dur = campos(p.dur_golpe); break;
         case 5: PonerB(p, p.mal[0], false, p.mal[1]); SeGolpe(1, true); j.pose_iw_dur = campos(p.dur_mal[0]) + 1; break;
@@ -5762,6 +6015,17 @@ bool PasoOriginalD5(JuegoB& j) {
         default: break;
       }
     }
+  }
+  if (!trad) {
+    if (std::getenv("DBZ3_TEST_IWMINI") && o.fase == 1 && o.sub == 1 && j.sub_d5 != 1 && o.n > 0 && o.n <= 10) {
+      std::string fila;
+      for (int k = 0; k < o.n; ++k) fila += (k ? "," : "") + std::to_string(o.seq[k]);
+      REXLOG_INFO("dbz3 7D5 entrada: ronda {} seq {} paso {} campo {}", o.ronda + 1, fila, ntsc ? 1.f : 1.2f, in.t);
+    }
+    if (std::getenv("DBZ3_TEST_IWMINI") && o.ronda >= 0 && o.ronda < 10 &&
+        ((j.sub_d5 != o.sub && j.sub_d5 == 1) || o.ronda_cs[o.ronda] / 100 != j.d5_cs[o.ronda] / 100))
+      REXLOG_INFO("dbz3 7D5 HUD: ronda {} sub {} cs {} paso {}", o.ronda + 1, o.sub, o.ronda_cs[o.ronda], ntsc ? 1.f : 1.2f);
+    std::copy(std::begin(o.ronda_cs), std::end(o.ronda_cs), std::begin(j.d5_cs));
   }
   if (o.fase == 2) {   // final: total (+0x44) y rango (+0x88) del original; el panel de resultado es del port
     j.total = int(o.total);
@@ -5782,8 +6046,8 @@ bool PasoOriginalD5(JuegoB& j) {
   j.actual = o.cuenta;
   for (int i = 0; i < 10; ++i) {
     j.ic[i] = Icono{int(o.seq[i]), 0, i < j.n};
-    j.ic[i].resuelto = i < o.cuenta;
-    j.pulsado[i] = i < o.cuenta;
+    j.ic[i].resuelto = trad ? i < o.cuenta : o.marcado[i];
+    j.pulsado[i] = j.ic[i].resuelto;
   }
   j.w80 = o.w80;
   j.sub_d5 = o.sub;
@@ -5899,6 +6163,26 @@ class PanelB : public rex::ui::ImGuiDialog {
       bool bucle_ok = true;
       if ((j->clave == 0x7D5 || j->clave == 0x7DA || (j->clave == 0x7E1 && j->orig)) && dbz3::iwtrad::Activo()) {
         if (!j->trad_entrada) { j->trad_entrada = true; dbz3::iwtrad::PonerClave(j->clave); dbz3::iwtrad::NuevaEntrada(); }
+        // Solo en la sonda: publicar el campo ya evaluado durante varios
+        // pintados. La captura D3D12 se sondea cada 30 presentaciones.
+        static const bool sonda_planos = std::getenv("DBZ3_TEST_IW_BOCA_FIJAR") != nullptr;
+        if (sonda_planos && j->clave == 0x7D5 && dbz3::boca::Activo()) {
+          static constexpr float campos[] = {34.8f, 46.8f, 94.8f, 142.8f};
+          static size_t n = 0;
+          static std::chrono::steady_clock::time_point hasta;
+          const auto ahora = std::chrono::steady_clock::now();
+          if (ahora >= hasta && n < std::size(campos)) {
+            std::lock_guard<std::mutex> lk(g_plano_intro_d5_mu);
+            const auto& p = g_plano_intro_d5;
+            if (p.cuadro_cuerpo >= 0.f && p.cuadro >= campos[n] - .05f && p.cuadro <= campos[n] + 1.25f) {
+              hasta = ahora + std::chrono::seconds(3);
+              const auto& b = p.boca_iw;
+              REXLOG_INFO("dbz3 boca: test par {} AMC {:.1f} cuerpo {:.1f}; IW id {:X} reloj {:.3f} visema {} variante {} pose {} cuadro {:.1f} mascara {:X}",
+                          ++n, p.cuadro, p.cuadro_cuerpo, b.id, b.reloj, b.visema, b.variante, b.pose, b.cuadro, b.mascara);
+            }
+          }
+          if (ahora < hasta) continue;
+        }
         bucle_ok = dbz3::iwtrad::CuadroBucle(uint16_t(j->antes | (j->dir_piloto_t > 0 ? j->dir_piloto : 0)));
         if (j->dir_piloto_t > 0) --j->dir_piloto_t;
       }
@@ -5981,7 +6265,12 @@ class PanelB : public rex::ui::ImGuiDialog {
       // 31/10: EU285F30 al acabar la pose final (PINE: 0x30E/0x502 240, 0x30D/0x501 300/240), encima de ella. A avanza y cierra
       if (!fin_ && j->fase == 3 && j->final_activo && j->t >= j->final_t + j->final_dur) {
         const bool prueba = j->auto_ || std::getenv("DBZ3_TEST_IWMINI");
-        j->recompensa.Avanzar(1.0f, ((j->pendiente & 0x4000) != 0) || (prueba && j->recompensa.cuadro >= 420));
+        const bool test_hud19 = prueba && j->clave == 0x7E1 && std::getenv("DBZ3_TEST_IW_HUD7E1");
+        const float antes = j->recompensa.cuadro;
+        j->recompensa.Avanzar(1.0f, ((j->pendiente & 0x4000) != 0) || (prueba && !test_hud19 && antes >= 420));
+        if (test_hud19 && antes != j->recompensa.cuadro && (j->recompensa.cuadro == 419 || j->recompensa.cuadro == 420))
+          REXLOG_INFO("dbz3 hud7e1: reloj {} EARNED {} TOTAL {} cifras fijas {}", int(j->recompensa.cuadro), j->zeni,
+                      j->saldo, j->recompensa.Cifras(j->saldo, true));
         j->pendiente = uint16_t(j->pendiente & ~0x4000);
         if (j->recompensa.cerrado) {
           fin_ = true;
@@ -6032,8 +6321,14 @@ class PanelB : public rex::ui::ImGuiDialog {
     ImDrawList* fg = ImGui::GetForegroundDrawList();
     PintarFxPose(io, j.fx_pose, fx_tx_, fx_suma_, nullptr, &fx_z_);   // IW-FX-04; LAVADO2: Z
     const S::Area a = S::GameArea(io);
-    auto at = [&](float x, float y) { return a.At(x * 1200 / kW, y * 900 / kH); };
-    const float k = a.s * 900 / kH;
+    auto at4 = [&](float x, float y) { return a.At(x * 1200 / kW, y * 900 / kH); };
+    const bool barrido19 = j.clave == 0x7E1 && j.m->tipo == kBarrido;
+    const bool hud_traducido = (j.clave == 0x7D5 || j.clave == 0x7DA || (barrido19 && j.orig)) && dbz3::iwtrad::Activo();
+    const bool ancho19 = barrido19 && !hud_traducido;
+    const S::Imagen gi = ancho19 ? S::GuestImage(io) : S::Imagen{};
+    const float sx = (gi.p1.x - gi.p0.x) / kW, sy = (gi.p1.y - gi.p0.y) / kH;
+    auto at = [&](float x, float y) { return ancho19 ? ImVec2(gi.p0.x + x * sx, gi.p0.y + y * sy) : at4(x, y); };
+    const float k = ancho19 ? sy : a.s * 900 / kH;
     // s9: NB007 con las piezas de IW (cotejado con la ronda 1 de PCSX2): sin aro ni cara arriba; la tabla de las 10
     // rondas a la izquierda (caja t16 y cifras t06, filas cada 30 px como MiniGame_SetupSprites) y la banda t38 abajo
     const bool iw4 = banda_ && fila_ && cifras_;   // NB012 tambien usa tabla izquierda y banda originales
@@ -6053,10 +6348,12 @@ class PanelB : public rex::ui::ImGuiDialog {
     const int pres_v = j.fase == 1 ? PresentaVidel(j) : 0;
     const int t_b = j.t - pres_v - (pres_v > 0 ? 60 : 0);   // misma cuenta que PanelA: 60 previos y el anuncio
     const bool hud_dentro = j.fase >= 1 && !(pres_v > 0 && j.t < pres_v);
-    // TRAD/4: con dbz3_iw_traducido el HUD de 7D5 lo pinta el original traducido (iw_trad_bucle.cpp); aqui no, para no verlo doble
-    const bool hud_traducido = (j.clave == 0x7D5 || j.clave == 0x7DA || (j.clave == 0x7E1 && j.orig)) && dbz3::iwtrad::Activo();
+    const bool hud_d5 = j.clave == 0x7D5 && j.orig;
+    const bool ama19 = ancho19 && EfectosIW() && !UsaEstadosMSN019(j) && j.botones_ama.Valida() &&
+                       ama_tx_.size() > 27 && ama_tx_[0] && ama_tx_[1] && ama_tx_[16];
     if (!hud_traducido) {
-    if (iw4 && hud_dentro && !hud_fuera) {
+    if (ancho19) fg->PushClipRect(gi.p0, gi.p1, true);
+    if (!ama19 && iw4 && hud_dentro && !hud_fuera) {
       for (int r = 0; r < 10; ++r) {
         const float y = 22 + 30 * r;
         fg->AddImage(fila_.id(), at(14, y), at(14 + 144, y + 28), ImVec2(0, 0), ImVec2(1, 1),
@@ -6065,7 +6362,7 @@ class PanelB : public rex::ui::ImGuiDialog {
         if (r == 9) x += cifra(1, x, y + 5, 18);
         x += cifra((r + 1) % 10, x, y + 5, 18) + 14;
         const bool hecha = r < j.ronda || (r == j.ronda && j.fase == 3);
-        const int cs = hecha ? int(std::lround(j.nota[r] * 100)) : 0;   // centesimas: SS"CC como IW
+        const int cs = hud_d5 ? j.d5_cs[r] : hecha ? int(std::lround(j.nota[r] * 100)) : 0;
         if (!j.m->teclear) {   // NB012/MSN019: puntos, no centesimas de NB007
           if (hecha) { const int n = int(j.nota[r]); if(n>=100)x+=cifra(n/100%10,x,y+5,18); if (n >= 10) x += cifra(n / 10 % 10, x, y + 5, 18); cifra(n % 10, x, y + 5, 18); }
           continue;
@@ -6079,10 +6376,10 @@ class PanelB : public rex::ui::ImGuiDialog {
       }
       if (j.fase == 1 || j.fase == 2) DibujarBandaIW(fg, at, banda_);   // IWINI-14: con la tabla, desde READY (G02_0x7DA_INI)
     }
-    for (int r = 0; !iw4 && hud_dentro && !hud_fuera && r < 10; ++r) {
+    for (int r = 0; !ama19 && !iw4 && hud_dentro && !hud_fuera && r < 10; ++r) {
       char txt[32];
-      if ((r < j.ronda || (r == j.ronda && j.fase == 3)) && j.m->teclear)
-        std::snprintf(txt, sizeof txt, "%2d  %5.2f\"", r + 1, j.nota[r]);
+       if ((hud_d5 || r < j.ronda || (r == j.ronda && j.fase == 3)) && j.m->teclear)
+         std::snprintf(txt, sizeof txt, "%2d  %5.2f\"", r + 1, hud_d5 ? j.d5_cs[r] / 100.f : j.nota[r]);
       else if (r < j.ronda || (r == j.ronda && j.fase == 3))
         std::snprintf(txt, sizeof txt, "%2d   %3d", r + 1, int(j.nota[r]));
       else
@@ -6097,32 +6394,39 @@ class PanelB : public rex::ui::ImGuiDialog {
     } else if (j.fase == 1 && j.ronda == 0 && (pres_v > 0 ? t_b : j.t) >= 34) {
       PiezaB(fg, (pres_v > 0 ? t_b : j.t) < 130 ? ready_ : start_, at(kW / 2, 200), k);
     }
-    // PUL-IW-FX-01: filas 7+i, puntero 4, objeto 1 y objeto 2 del #AMA 4/1 (7E1 sin estados), en su sitio del #AMA mas la
-    // posicion de UI_SetObjectPosVec (filas y puntero: y = 30 * fila; objeto 2: la del cursor al fallar). Hasta Results_HideAllUI.
-    if (EfectosIW() && j.clave == 0x7E1 && j.m->tipo == kBarrido && !UsaEstadosMSN019(j) && j.botones_ama.Valida() &&
-        !ama_tx_.empty() && j.fase >= 1 && !hud_fuera) {
+    // MSN019 / Results_SetupUIObjects y Results_InitRound: claves +0x40 descendentes; lienzo AMA 600x448.
+    // El slot 1 es t00 (688x104 en x=300, anims 0..3), NO la banda t38 del objeto 0x2E de NB006.
+    if (ama19 && hud_dentro && !hud_fuera) {
+      constexpr float y19 = 395;   // 0x5D90D8 (items) y 0x5D9104 (cursor)
+      auto capa = [&](int id, float t, float x = 0, float y = 0, int boton = -1) {
+        DibujarAmaB(fg, at, j.botones_ama, ama_tx_, id, t, x, y, boton, true);
+      };
+      capa(0x16, j.obj6_19_t);   // slot 6, tabla de diez cajas y cifras del atlas
+      const float t_banda = j.ini19 < 0 && j.fase == 1 ? float(j.t - pres_v) : j.obj1_19_t;
+      capa(j.obj1_19, t_banda);   // slot 1, banda con las curvas y recorte del AMA
+      if (j.fase == 2) {
+        for (int i = 0; i < j.sale && i < int(std::size(j.item19_t)); ++i) {
+          const Icono& ic = j.ic[i];
+          if (ic.vivo && !ic.resuelto)
+            capa(j.item19_encima[i] ? 0x1B : 0x0B, j.item19_t[i], (ic.x + kIcono / 2) * 600.0f / kW, y19, ic.boton);
+        }
+      }
+      const int nodo_salida = j.botones_ama.Objeto(0x0C);
+      static const float dur_salida = float(anim::ama::MaxCuadros(anim::ama::CrearArbol(j.botones_ama, nodo_salida)));
+      for (const auto& s : j.salidas19)
+        if (s[2] < dur_salida) capa(0x0C, s[2], s[0], y19, int(s[1]));
       for (int r = 0; r < 10; ++r)
-        if (j.fila19[r]) DibujarAmaB(fg, at, j.botones_ama, ama_tx_, j.fila19[r], j.fila19_t[r], 0.0f, 30.0f * float(r));
-      if (j.puntero19 >= 0) DibujarAmaB(fg, at, j.botones_ama, ama_tx_, 0x25, j.puntero19_t, 0.0f, 30.0f * float(j.puntero19));
-      DibujarAmaB(fg, at, j.botones_ama, ama_tx_, j.obj1_19, j.obj1_19_t, 0.0f, 0.0f);
-      if (j.ini19 >= 0) DibujarAmaB(fg, at, j.botones_ama, ama_tx_, 0x16, j.obj6_19_t, 0.0f, 0.0f);   // PUL-IW-FX-04: objeto 6
-      if (j.obj5_19 >= 0) DibujarAmaB(fg, at, j.botones_ama, ama_tx_, j.obj5_19, j.obj5_19_t, 0.0f, 0.0f);   // objeto 5
-      if (j.obj2_19 >= 0) DibujarAmaB(fg, at, j.botones_ama, ama_tx_, j.obj2_19, j.obj2_19_t, j.obj2_19_x, kYB + kIcono / 2);
+        if (j.fila19[r]) capa(j.fila19[r], j.fila19_t[r], 0, 30.0f * r);
+      if (j.puntero19 >= 0) capa(0x25, j.puntero19_t, 0, 30.0f * j.puntero19);
+      capa(j.cursor19, j.cursor19_t, j.ini19 < 0 && j.fase == 1 ? 24.0f : j.cursor * 600.0f / kW, y19);
+      if (j.obj5_19 >= 0) capa(j.obj5_19, j.obj5_19_t);
+      if (j.obj2_19 >= 0) capa(j.obj2_19, j.obj2_19_t, j.obj2_19_x, y19);
     }
     const bool fx = EfectosIW() && j.ui_ok && !ama_tx_.empty() && (j.clave == 0x7DA || j.clave == 0x7D5);
-    if (j.fase == 2) {
-      const float y = fx ? kYB : kYB + kIcono / 2;   // IW-F02: con los efectos, la fila en la y del original (395)
+    if (j.fase == 2 && !ama19) {
+      const float y = hud_d5 ? HudD5Y(kRanuraD5Y) : fx ? kYB : kYB + kIcono / 2;
       if (!iw4) fg->AddRectFilled(at(0, y - 18), at(kW, y + 18), IM_COL32(0, 0, 0, 110));
-      const bool fx19 = EfectosIW() && j.clave == 0x7E1 && j.m->tipo == kBarrido && !UsaEstadosMSN019(j) &&
-                        j.botones_ama.Valida() && !ama_tx_.empty() && j.botones_ama.Objeto(uint32_t(j.cursor19)) >= 0;
-      if (fx19) {   // IW-FX-05: el cursor (objeto 0) y las salidas 0x0C de los cogidos con el #AMA del original
-        fg->AddRectFilled(at(j.b0, y - 4), at(j.b1, y + 4), IM_COL32(255, 255, 255, 120));
-        DibujarAmaB(fg, at, j.botones_ama, ama_tx_, j.cursor19, j.cursor19_t, j.cursor * 600.0f / kW, y);
-        static int dur = 0;
-        if (!dur) dur = std::max(1, int(anim::ama::MaxCuadros(anim::ama::CrearArbol(j.botones_ama, j.botones_ama.Objeto(0x0C)))));
-        for (const auto& s : j.salidas19)
-          if (s[2] < float(dur)) DibujarAmaB(fg, at, j.botones_ama, ama_tx_, 0x0C, s[2], s[0], y, int(s[1]));
-      } else if (j.m->tipo == kBarrido) {   // la barra y el cursor (objeto 0): el aro de IW
+      if (j.m->tipo == kBarrido) {   // respaldo si no se puede dibujar el AMA
         fg->AddRectFilled(at(j.b0, y - 4), at(j.b1, y + 4), IM_COL32(255, 255, 255, 120));
         if (objetivo_) {
           const ImVec2 c = at(j.cursor, y);
@@ -6141,7 +6445,7 @@ class PanelB : public rex::ui::ImGuiDialog {
         if (fx && j.clave == 0x7DA && j.ui.o[i + 1].anim == 0x0C) continue;   // IW-F02: la salida 0x0C la pinta el #AMA
         const ImU32 col = ic.resuelto ? IM_COL32(120, 120, 120, 200) : IM_COL32(255, 255, 255, 255);
         // NB007: la fila quieta centrada (48 px de paso) y el aro en el que toca
-        const float x = j.m->teclear ? (fx ? (55.0f + 50.0f * float(i)) * kW / 600.0f : kW / 2 + (i - (j.n - 1) / 2.0f) * 48)
+        const float x = j.m->teclear ? (hud_d5 ? HudD5X(RanuraD5X(i)) : kW / 2 + (i - (j.n - 1) / 2.0f) * 48)
                         : j.m->tipo == kBarrido ? ic.x + kIcono / 2 : ic.x;   // NB012: x ya es el centro
         const ImVec2 c = at(x, y);
         if (j.m->teclear && i == j.actual && objetivo_)
@@ -6165,9 +6469,11 @@ class PanelB : public rex::ui::ImGuiDialog {
           float x = 0, y = 0;
           if (!(j.clave == 0x7D5 ? VisibleUiD5(j, o, x, y) : VisibleUiB(j, o, x, y))) continue;
           const int boton = o >= 1 && o <= 10 ? j.ic[o - 1].boton : -1;
-          DibujarAmaB(fg, at, j.botones_ama, ama_tx_, int(j.ui.o[o].anim), j.ui_t[o], x, y, boton);
+          DibujarAmaB(fg, at, j.botones_ama, ama_tx_, int(j.ui.o[o].anim), j.ui_t[o], x,
+                      hud_d5 ? HudD5Y(y) : y, boton);
         }
     }
+    if (ancho19) fg->PopClipRect();
     }   // TRAD/4
     if (j.fase == 3) {
       // 31/10: PINE (NB007/NB012): sin velo; a los 60 cuadros se va el HUD y sale CLEAR!/FAILED! hasta la pose final;
@@ -6198,7 +6504,7 @@ class PanelB : public rex::ui::ImGuiDialog {
           }
           r.great = grande, r.good = bueno, r.normal = normal;
         }
-        const ImVec2 q0 = at(0, 0), q1 = at(kW, kH);
+        const ImVec2 q0 = at4(0, 0), q1 = at4(kW, kH);
         DibujarResultadoIW(fg, q0.x, q0.y, q1.x - q0.x, q1.y - q0.y, r, j.recompensa.cuadro / 60.0f, false);
       }
     } else if (false) {
@@ -6254,6 +6560,10 @@ bool EmpezarRondas(int clave, int fila, int dificultad, int personaje) {
   for (const ModuloB& x : kModulosB)
     if (x.clave == clave) m = &x;
   if (!m) return false;
+  {
+    std::lock_guard<std::mutex> lk(g_plano_intro_d5_mu);
+    g_plano_intro_d5 = {};
+  }
   auto j = std::make_shared<JuegoB>();
   j->m = m;
   j->clave = clave;
@@ -6426,7 +6736,7 @@ void MandoBotones(uint8_t* base, uint32_t usuario, bool leido) {
   const bool apertura = g_start_apertura_7db.load();
   static thread_local bool start_iw = false;
   start_iw = (g.b12 & 8) && anim7db::escena.load() && (apertura || start_iw);
-  const uint16_t kDeja = apertura || start_iw ? 0x0001 : 0x0009;
+   const uint16_t kDeja = apertura || start_iw || (g_poses_a.load() == &kPosesNB006 && dbz3::iwtrad::Activo()) ? 0x0001 : 0x0009;
   REX_STORE_U16(r + 12, uint16_t(g.b12 & kDeja));
   REX_STORE_U16(r + 14, uint16_t(g.b14 & kDeja));
   REX_STORE_U16(r + 108, 0);
@@ -6855,6 +7165,30 @@ static void PasoCamaraB(uint8_t* base) {
     REXLOG_INFO("dbz3 s9 nave: estado {} clip 0x{:X}", st, g_cb_clip.load());
   }
   if (st < 3) return;
+  // El AMC de respaldo tiene su propio reloj. En NB007 traducido, el
+  // corte, el encuadre y la orden de boca deben venir del mismo campo EE.
+  if (g_nave880.load() && dbz3::boca::Activo()) {
+    dbz3::iwtrad::EstadoD5::PlanoIntro plano;
+    {
+      std::lock_guard<std::mutex> lk(g_plano_intro_d5_mu);
+      plano = g_plano_intro_d5;
+    }
+    if (plano.cuadro >= 0) {
+      CamaraFov(base, mgr, plano.ojo, plano.objetivo, plano.fov, plano.roll, plano.cuadro, int(plano.duracion), 0x352);
+      static const bool sonda = std::getenv("DBZ3_TEST_IW_BOCA_PLANO") != nullptr;
+      if (sonda) {
+        static float anterior = -1;
+        if (anterior != plano.cuadro) {
+          anterior = plano.cuadro;
+          REXLOG_INFO("dbz3 boca: plano PAL 352 cuadro {:.1f} ojo ({:.3f},{:.3f},{:.3f}) objetivo ({:.3f},{:.3f},{:.3f}) fov {:.5f}; cuerpo {:.1f} xyz {:.3f},{:.3f},{:.3f}",
+                      plano.cuadro, plano.ojo[0], plano.ojo[1], plano.ojo[2],
+                      plano.objetivo[0], plano.objetivo[1], plano.objetivo[2], plano.fov,
+                      plano.cuadro_cuerpo, plano.posicion[0], plano.posicion[1], plano.posicion[2]);
+        }
+      }
+      return;
+    }
+  }
   const int id = g_cb_clip.load();
   const auto it = id >= 0 ? g_clips.find(id) : g_clips.end();
   if (it == g_clips.end()) return;
@@ -6881,6 +7215,28 @@ static bool PasoCamaraA(uint8_t* base, uint32_t mgr, const Poses& p) {
   if (it == g_clips.end()) return false;
   const ClipCam& c = it->second;
   const float f = m.clip >= 0 ? std::min(m.f, float(c.nf - 1)) : CuadroClip(c, id);
+  if (&p == &kPosesNB013 && id == 0x18B && g_origen_ok.load() &&
+      REXCVAR_GET(dbz3_iw_r23_eventos) && REXCVAR_GET(dbz3_iw_7db_eventos_original)) {
+    dbz3::iwtrad::EstadoBot::Vista18B vista;
+    {
+      std::lock_guard<std::mutex> lk(g_vista18b_mu);
+      vista = g_vista18b;
+    }
+    if (vista.cuadro >= 0.f) {
+      for (int i = 0; i < 3; ++i) {
+        vista.ojo[i] += g_origen[i];
+        vista.objetivo[i] += g_origen[i];
+      }
+      // 0x126F50 usa focal 480/(2*tan(fov/2)) en el lienzo 600x450.
+      const float vertical = FovVerticalCampoIW(vista.fov);
+      if (std::getenv("DBZ3_TEST_IWMINI") && vista.cuadro < 3.f)
+        REXLOG_INFO("dbz3 7DB vista 18B ELF: cuadro {:.3f} ojo ({:.3f},{:.3f},{:.3f}) objetivo ({:.3f},{:.3f},{:.3f}) fov {:.6f}->{:.6f} roll {:.6f}",
+                    vista.cuadro, vista.ojo[0], vista.ojo[1], vista.ojo[2], vista.objetivo[0], vista.objetivo[1], vista.objetivo[2],
+                    vista.fov, vertical, vista.roll);
+      CamaraFov(base, mgr, vista.ojo, vista.objetivo, vertical, vista.roll, vista.cuadro, c.nf, id);
+      return true;
+    }
+  }
   if (g_origen_ok.load() && !std::getenv("DBZ3_R14_ANCLA")) {   // DBZ3_R14_ANCLA: la camara vieja (ancla), para comparar
     float e[3], t[3], fov = 0.6f;
     float roll = 0.0f;
@@ -6969,6 +7325,22 @@ void SoltarAuraB3(uint8_t* base) {
     REXLOG_INFO("dbz3 r14: aura original: {} efectos del aura de B3 soltados", n);
   }
 }
+bool Eventos7DbOriginal() { return REXCVAR_GET(dbz3_iw_7db_eventos_original); }
+
+float CuadroCuerpoIntroD5(uint32_t x, uint32_t codigo) {
+  if (!dbz3::boca::Activo() || !g_corre_b.load() || !g_nave880.load() ||
+      codigo != AliasB(kPosesNB007, kPosesNB007.intro) || x != Luchador(0)) return -1.f;
+  std::lock_guard<std::mutex> lk(g_plano_intro_d5_mu);
+  return g_plano_intro_d5.cuadro_cuerpo;
+}
+
+bool BocaIntroD5(uint32_t x, dbz3::boca::CampoIW& b) {
+  if (!dbz3::boca::Activo() || !g_corre_b.load() || !g_nave880.load() || x != Luchador(0)) return false;
+  std::lock_guard<std::mutex> lk(g_plano_intro_d5_mu);
+  b = g_plano_intro_d5.boca_iw;
+  return b.mascara != 0;
+}
+
 void PasoBotones(uint8_t* base) {
   AmbienteNB006(base);
   if (g_corre_b.load()) {
@@ -6981,8 +7353,15 @@ void PasoBotones(uint8_t* base) {
       // 31/10: PINE MSN019: el actor en el origen con matriz identidad en toda la escena; sin esto salia de perfil.
       const uint32_t x0 = mgr + kX0;
       static constexpr float kId[12] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0};
+      float pos[3]{};
+      if (g_nave880.load() && dbz3::boca::Activo()) {
+        std::lock_guard<std::mutex> lk(g_plano_intro_d5_mu);
+        if (g_plano_intro_d5.cuadro_cuerpo >= 0)
+          std::copy_n(g_plano_intro_d5.posicion, 3, pos);
+      }
       for (uint32_t i = 0; i < 12; ++i) StoreF(base, x0 + 4 * i, kId[i]);
-      for (uint32_t o : {48u, 64u, 80u}) StoreF(base, x0 + o, 0), StoreF(base, x0 + o + 4, 0), StoreF(base, x0 + o + 8, 0);
+      for (uint32_t o : {48u, 64u, 80u})
+        for (uint32_t i = 0; i < 3; ++i) StoreF(base, x0 + o + 4*i, pos[i]);
     }
     return;
   }

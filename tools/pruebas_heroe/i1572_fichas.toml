@@ -1,0 +1,20 @@
+schema = "dbz3-cac/3"
+activo = 0
+
+[[heroe]]
+id = "i1572fri"
+nombre = "Cian"
+raza = 3
+cuerpo = 0
+traje = 0
+saga = 3
+partes = [[209, 18, -20], [220, -95, 69], [189, 45, 48], [214, 9, 21]]
+
+[[heroe]]
+id = "i1572nmc"
+nombre = "Musgo"
+raza = 2
+cuerpo = 0
+traje = 2
+saga = 3
+partes = [[89, -3, 12], [18, -25, 57], [43, -9, 44], [213, 6, 26]]

@@ -82,9 +82,16 @@ def patch_file(path, apply):
         print("  %s:%d  %s (bctr via %s)" % (os.path.basename(path), idx + 1, fn, reg))
     if apply and sites:
         for (idx, fn, reg) in sorted(sites, reverse=True):
+            # ctr_as_local = true (RECOMP 26/11) deja el mtctr en la variable local `ctr`, no en ctx.ctr
+            ctr = "ctx.ctr"
+            for j in range(idx - 1, max(idx - 40, -1), -1):
+                m = re.match(r"^\t((?:ctx\.)?ctr)\.u64 = ", lines[j])
+                if m:
+                    ctr = m.group(1)
+                    break
             lines[idx:idx + 8] = [
                 "\t// bctr (function-pointer table dispatch; NOT a jump table)",
-                "\tREX_CALL_INDIRECT_FUNC(ctx.ctr.u32);",
+                "\tREX_CALL_INDIRECT_FUNC(%s.u32);" % ctr,
                 "\treturn;",
             ]
         open(path, "w", encoding="utf-8", newline="").write("\n".join(lines))

@@ -69,11 +69,13 @@ struct Salida {
   int fase = 0, sub = 0, paso = 0, ronda = -1, n = 0, cuenta = 0, aciertos = 0, rango = 0, n_ev = 0;
   float reloj = 0, tiempo = 0, total = 0;   // +8 reloj de la fase, +0x7C tiempo de la ronda, +0x44 total
   uint8_t seq[10]{};
+  int ronda_cs[10]{};   // centesimas del HUD, no el contador de espera +8 ni el parcial entero +0x7C
+  bool marcado[10]{};
   uint8_t w80 = 0;   // IW-F02: +0x80 (fallo en curso): MiniGame_UpdateSlotIcons 0x2930E0 ensena la cruz 0x15 con el y +4 == 1
   Evento ev[16];
 };
 inline bool (*g_campo)(const Entrada&, Salida&, uint32_t& semilla) = nullptr;
-inline bool (*g_activa)() = nullptr;   // cvar dbz3_iw_7d5_original (de serie apagada) y dbz3_iw_logica_original
+inline bool (*g_activa)() = nullptr;   // cvar dbz3_iw_7d5_original y dbz3_iw_logica_original
 }  // namespace nb007
 }  // namespace dbz3::iwmips
 #endif
@@ -82,12 +84,12 @@ inline bool (*g_activa)() = nullptr;   // cvar dbz3_iw_7d5_original (de serie ap
 #ifndef IWB_IMPL_HECHA
 #define IWB_IMPL_HECHA
 
-REXCVAR_DEFINE_BOOL(dbz3_iw_7d5_original, false, "DBZ3/IW",
-                    "IW 0x7D5 (NB007): rondas, tecleo, tiempo y rango con la logica original del ELF (en pruebas; requiere dbz3_iw_logica_original)");
+REXCVAR_DEFINE_BOOL(dbz3_iw_7d5_original, true, "DBZ3/IW",
+                    "IW 0x7D5 (NB007): rondas, tecleo, tiempo y rango con la logica original del ELF (requiere dbz3_iw_logica_original)");
 REXCVAR_DEFINE_BOOL(dbz3_iw_7d4_original, true, "DBZ3/IW",
                     "IW 0x7D4 (NB006): carriles, marca, remate, juicio, vida y rango con la logica original del ELF (en pruebas; requiere dbz3_iw_logica_original)");
-REXCVAR_DEFINE_BOOL(dbz3_iw_botones_ui_anim_d4, false, "DBZ3/IW",
-                    "IW 0x7D4 (NB006): extender a 7D4 la correccion de animaciones de UI probada en 7DB (en pruebas)");
+REXCVAR_DEFINE_BOOL(dbz3_iw_botones_ui_anim_d4, true, "DBZ3/IW",
+                    "IW 0x7D4 (NB006): reloj y final de las animaciones de los iconos como en el ELF");
 // IWFIN/IW-F14: UI_UpdateFrame EU 0x2F1190 iba mudo: sin UI_AdvanceAnimations (0x2F2F40) el icono acertado no soltaba sus
 // bits 2/4 al acabar la animacion 0x0C (retorno Ui_ClearObjectFlags 0x351020) y la marca +0x1F8 se ponia al salir de la
 // caja, no a los 11 cuadros: igual por casualidad en dificultad 2 (dorado 0 DIF), distinto con iconos lentos (dificultad 0:
@@ -182,7 +184,7 @@ bool CampoBot(const DirDB& d, const char* nombre, const nb013::Entrada& in, nb01
   const bool ui_anim = es_d4 ? (ui::g_dur_ok && REXCVAR_GET(dbz3_iw_botones_ui_anim_d4))
                              : ((d.update == kEuDB.update || d.update == kUsaDB.update) && ui::g_dur_ok &&
                                 REXCVAR_GET(dbz3_iw_botones_ui_anim));
-  amb.Puente(kUiUpd, [&fase_ui, ui_anim, es_d4](Ee& c) {
+  amb.Puente(kUiUpd, [&fase_ui, ui_anim, es_d4, &in](Ee& c) {
     fase_ui = 2;
     if (!ui_anim) return;
     // IWFIN/IW-F14: UI_AdvanceAnimations (reloj +0x1C >= duracion +0x168: siguiente animacion +0x16C o, si no hay, el
@@ -190,25 +192,51 @@ bool CampoBot(const DirDB& d, const char* nombre, const nb013::Entrada& in, nb01
     // ponytail: el unico retorno que pone NB013 es Ui_ClearObjectFlags (EU 0x351020: quita los bits 2 y 4 y devuelve 1); se
     // aplica aqui en vez de llamar al invitado desde dentro de un puente.
     const float dt = c.Rf(kPasoT);
+    const uint32_t paso = c.R32(kPasoT);
+    const bool traza_d4 = es_d4 && std::getenv("DBZ3_TEST_IW_D4_RELOJ");
+    std::string antes;
+    bool vistos[0x60] = {};
+    auto registrar = [&](std::string& s, bool posterior) {
+      for (uint32_t k = 0; k < 0x60; ++k) {
+        const uint32_t b = kUiDA + k * 400, fl = c.R32(b + 0x150);
+        if (posterior ? !vistos[k] : (!(fl & 1) || (!(fl & 4) && c.R32(b + 0x16C) == 0xFFFFFFFFu && !c.R32(b + 0x184)))) continue;
+        vistos[k] = true;
+        Hx(s, k);
+        for (uint32_t off : {0x150u, 0x158u, 0x1Cu, 0x16Cu, 0x184u}) Hx(s, c.R32(b + off));
+      }
+    };
+    if (traza_d4) registrar(antes, false);
     for (uint32_t k = 0; k < 0x60; ++k) {
       const uint32_t b = kUiDA + k * 400, an = c.R32(b + 0x158);
       if (!(c.R32(b + 0x150) & 1) || an >= 256 || ui::g_dur[an] < 0 || c.Rf(b + 0x1C) < ui::g_dur[an]) continue;
-      // R23: NB006 no pone retorno (+0x184 solo lo escribe NB013 con 0x351020), asi que en 7D4 solo encadena +0x16C.
+      // NB006 Mg_ProcessLaneHits registra UiObj_ClearFlags24 (EU 0x376D90 / USA 0x376EC0).
       static int n_d4 = 0;
-      if (es_d4 && n_d4 < 8) {
+      if (traza_d4 && n_d4 < 8 && (c.R32(b + 0x16C) != 0xFFFFFFFFu || c.R32(b + 0x184))) {
         ++n_d4;
         REXLOG_INFO("dbz3 r23 ui_anim 7d4: objeto {} anim {:X} fin a {:.1f} (sig {:X} ret {:X})", k, an, c.Rf(b + 0x1C),
                     c.R32(b + 0x16C), c.R32(b + 0x184));
       }
       if (const uint32_t sig = c.R32(b + 0x16C); sig != 0xFFFFFFFFu) {
         c.W32(b + 0x158, sig); c.Wf(b + 0x1C, 0.f); c.W32(b + 0x150, c.R32(b + 0x150) | 6); c.W32(b + 0x16C, 0xFFFFFFFFu);
-      } else if (c.R32(b + 0x184)) {
+      } else if (const uint32_t ret = c.R32(b + 0x184); ret &&
+                 (!es_d4 || ret == (kGp == 0x4A35F0 ? 0x376EC0u : 0x376D90u))) {
         c.W32(b + 0x150, c.R32(b + 0x150) & ~6u); c.W32(b + 0x184, 0);
       }
     }
     for (uint32_t k = 0; k < 0x60; ++k) {
       const uint32_t b = kUiDA + k * 400;
-      if ((c.R32(b + 0x150) & 5) == 5) c.Wf(b + 0x1C, c.Rf(b + 0x1C) + dt);
+      if ((c.R32(b + 0x150) & 5) != 5) continue;
+      if (es_d4) {
+        uint32_t fcr = 0;
+        c.W32(b + 0x1C, Fpu(kAdd, c.R32(b + 0x1C), paso, 0, FpuHwActivas(), false, fcr));
+      } else {
+        c.Wf(b + 0x1C, c.Rf(b + 0x1C) + dt);
+      }
+    }
+    if (traza_d4 && !antes.empty()) {
+      std::string despues;
+      registrar(despues, true);
+      REXLOG_INFO("dbz3 e1572 d4 reloj t={} paso={} antes={} despues={}", in.t, dt, antes, despues);
     }
   });
   ObservarUi(e, fase_ui);
@@ -347,6 +375,11 @@ bool CampoBot(const DirDB& d, const char* nombre, const nb013::Entrada& in, nb01
   out.marca_x[1] = e.Rf(kUiDA + 0x2B * 400 + 0x20); out.marca_x[2] = e.Rf(kUiDA + 0x2C * 400 + 0x20);
   out.marca_indice = int(e.R32(kB94DB + 0x7C)); out.marca_lado = int(e.R32(kB94DB + 0x80));
   LeerUi(e, kUiDA, 0x60);   // IW-FX-04
+  if (es_d4 && ui_anim) {
+    ui::g_tabla.reloj_d4 = true;
+    for (int k = 0; k < ui::g_tabla.n; ++k)
+      ui::g_tabla.o[k].reloj = e.Rf(kUiDA + uint32_t(k) * 400 + 0x1C);
+  }
   if (es_d4) {
     out.qte_boton = int(e.R32(kUiDA + 0x2F * 400 + 0x44));
   } else if (out.marca_indice >= 0 && out.marca_indice < 50 && (out.marca_lado == 0 || out.marca_lado == 1)) {
@@ -525,7 +558,14 @@ bool CampoD5(const nb007::Entrada& in, nb007::Salida& out, uint32_t& semilla) {
   out.ronda = int(int32_t(e.R32(kWD5 + 0x54))); out.n = int(e.R32(kWD5 + 0xB8));
   out.cuenta = int(e.R32(kWD5 + 0x5C)); out.aciertos = int(e.R32(kWD5 + 0x60)); out.tiempo = e.Rf(kWD5 + 0x7C);
   out.total = e.Rf(kWD5 + 0x44); out.rango = e.R8(kWD5 + 0x88);
-  for (int i = 0; i < 10; ++i) out.seq[i] = e.R8(kQDA + 0x28 + uint32_t(i));
+  for (uint32_t i = 0; i < 10; ++i) {
+    out.seq[i] = e.R8(kQDA + 0x28 + i);
+    // MiniGame_FinishRound / CheckInputStep: copia de QTE_GetTimer a +0x1C[i], y
+    // QTE_ScaleByTimer(100) para el HUD (trunca). La caducidad escribe el limite.
+    if (const float s = e.Rf(kWD5 + 0x1C + 4 * i); s >= 0.f && s < 100.f)
+      out.ronda_cs[i] = int(s * 100.f);
+    out.marcado[i] = e.R8(kWD5 + 0x60 + i) != 0;
+  }
   LeerUi(e, kUiDA, 0x60);
   out.w80 = e.R8(kWD5 + 0x80);
   st->Cuenta(us);

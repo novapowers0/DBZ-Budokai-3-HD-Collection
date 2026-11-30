@@ -851,11 +851,12 @@ bool EmpezarPractica(int jugador, int rival) {   // con g_mu
   dbz3::hub::NoCapsulesNext();   // sin capsulas: las medidas del laboratorio son las del golpe sin modificadores
   if (!dbz3::hub::RequestBattleEx(jugador, rival, 5, true, -1, 0, 0, 0, 0)) return false;
   g_muneco_antes = rex::cvar::GetFlagByName(kCvarMuneco);
-  rex::cvar::SetFlagByName(kCvarMuneco, g_muneco ? "guardia" : "quieto");
+  const bool guardia = g_muneco && !std::getenv("DBZ3_TEST_LAB_FUSION");
+  rex::cvar::SetFlagByName(kCvarMuneco, guardia ? "guardia" : "quieto");
   g_practica = true;
   GuardarDatos();
   REXLOG_INFO("dbz3 modos: laboratorio: practica id {} contra el muneco id {} ({})", jugador, rival,
-              g_muneco ? "guardia" : "quieto");
+              guardia ? "guardia" : "quieto");
   return true;
 }
 void FinPractica() {   // hilo del juego, fin de un combate nuestro
@@ -1851,7 +1852,16 @@ class ModosPanel : public rex::ui::ImGuiDialog {
         g_lab_captura = !g_lab_captura;
         GuardarDatos();
       } else if (lab_fila_ <= 2 && (pulsado & kA)) {   // practica: el luchador elegido contra el rival elegido
-        if (!EmpezarPractica(lab_jug_, lab_riv_)) REXLOG_WARN("dbz3 modos: laboratorio: no se pudo pedir la practica");
+        int jugador = lab_jug_, rival = lab_riv_;
+        // Prueba de fusiones: misma entrada y muñeco del laboratorio, con la pareja de la fixture.
+        if (const char* prueba = std::getenv("DBZ3_TEST_LAB_FUSION")) {
+          int a = -1, b = -1;
+          if (std::sscanf(prueba, "%d,%d", &a, &b) == 2 && a != b && Jugable(a) && Jugable(b)) {
+            jugador = a;
+            rival = b;
+          }
+        }
+        if (!EmpezarPractica(jugador, rival)) REXLOG_WARN("dbz3 modos: laboratorio: no se pudo pedir la practica");
       }
       lab = g_lab;
       captura = g_lab_captura;
@@ -2134,6 +2144,16 @@ const bool g_test = [] {
       std::this_thread::sleep_for(std::chrono::milliseconds(25));
     }
     PedirPanel();
+    if (std::strcmp(name, "practica_fusion") == 0) {
+      const char* pareja = std::getenv("DBZ3_TEST_LAB_FUSION");
+      int a = -1, b = -1;
+      if (!pareja || std::sscanf(pareja, "%d,%d", &a, &b) != 2 || a == b || !Jugable(a) || !Jugable(b)) return;
+      std::lock_guard<std::mutex> lk(g_mu);
+      CargarDatos();
+      g_lab_abierto = true;
+      if (!EmpezarPractica(a, b)) REXLOG_WARN("dbz3 modos: prueba: no se pudo pedir la practica de fusion");
+      return;
+    }
     if (tipo == kHeroe) {   // DBZ3_TEST_MODO=heroe,jugador[,traje]: abre la creacion del Modo Heroe (entrada propia)
       dbz3::rpg::AbrirHeroe();
       REXLOG_INFO("dbz3 modos: prueba: Modo Heroe (entrada propia del HUB)");

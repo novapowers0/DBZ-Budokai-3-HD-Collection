@@ -1,0 +1,19 @@
+# TRG1-F2 (29/11): SIN EJECUTAR. Prueba en juego del paso 4 de TRG1/ABRIR_B1.md. Todo tras dbz3_historia_b1(+_cine), OFF.
+# Reglas: copia de prueba fija (sol/opus), SIN --forzar, un solo capitulo por ejecucion, capturas escala reducida.
+# Se corre con: python tools\pruebas.py correr opus "docs\14_frentes\escenarios_pruebas\b1_f2\NOMBRE.toml"
+# START en pruebas = tecla Return (si no responde, usar Space como el resto de cines; ver cine_salto.toml).
+# Paso 4c + 7. Capitulo 6 (Saiyan; escena 1923 delante y 1925 al final). 'auto' lo recorre; al terminar el log debe traer
+# "capitulo 6 de la saga 1 superado (7 abiertos)" y el Contents vuelve (fase contenidos). El progreso va a
+# user_data\dbz3\pasarela\progreso.toml: b1_cap0=7, b1_hecho0 con el bit 5, b1_ultimo=6 (comprobar el archivo despues).
+descripcion = "B1 F2: cap 6 completo; progreso (b1_cap0/b1_hecho0/b1_ultimo) y vuelta al Contents"
+env = [
+  "DBZ3_TEST_MISIONES=0,auto,reset,cap=6",
+  "DBZ3_TEST_RINGOUT=1",
+  "DBZ3_TEST_CFG=dbz3_historia_b1=true;dbz3_historia_b1_cine=true",
+]
+pasos = [
+  "log \"historia B1: capitulo 6 escena 1923 en el paso\" 60",
+  "log \"reproduciendo escena 1923\" 120",
+  "log \"capitulo 6 de la saga 1 superado\" 900",
+  "captura 01_vuelta_contents",
+]

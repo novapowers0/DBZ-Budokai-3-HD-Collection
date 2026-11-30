@@ -35,6 +35,8 @@ from pathlib import Path
 import shutil
 import struct
 import subprocess
+import os
+os.environ.setdefault('DBZ3_B1_JUEZ_SIN_0X38', '1')   # el Blender de referencia no aplica 0x38 ni dibuja la sombra 0x3c
 import sys
 import tempfile
 import time
@@ -1268,10 +1270,12 @@ int wmain(int argc, wchar_t** argv) {
   SetErrorMode(SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX);
   if (int ec = PruebaSintetica()) return ec;
   if (argc == 1) return 0;
-  if (argc != 3 || !CargarFixture()) return 2;
+  if ((argc != 3 && argc != 4) || !CargarFixture()) return 2;
+  std::string toml_nombre = "escena_1910.toml";
+  if (argc == 4) { toml_nombre.clear(); for (const wchar_t* c = argv[3]; *c; ++c) toml_nombre.push_back(char(*c)); }
   using namespace dbz3::pasarela::cine1910;
-  auto p = Cargar(argv[1], argv[2], 5);
-  if (!p || p->tomas.size() != 14) return 3;
+  auto p = Cargar(argv[1], argv[2], 5, toml_nombre.c_str());
+  if (!p || p->tomas.empty()) return 3;
   const auto actores = p->actores;
   const auto entorno = p->entorno;
   const auto eventos = p->eventos;
@@ -1280,7 +1284,7 @@ int wmain(int argc, wchar_t** argv) {
   std::vector<double> times;
   double val = 0;
   while (plan >> val) times.push_back(val);
-  if (times.size() != 14) return 4;
+  if (times.size() != p->tomas.size()) return 4;
 
   // Volcar los 14 cortes en los instantes PAL exactos
   std::erase_if(p->eventos, [](const Evento& e) { return e.tipo == Voz; });
@@ -1293,12 +1297,20 @@ int wmain(int argc, wchar_t** argv) {
     p->actores = actores;
     p->entorno = entorno;
     p->Avanzar(times[i]);
+    std::cerr << "[arnes] corte " << i << " t=" << times[i] << std::endl;
     const auto t0 = std::chrono::steady_clock::now();
-    if (!p->Render3D(times[i]) || p->dibujo.orden.empty()) return 25;
+    if (const char* pa = std::getenv("DBZ3_B1_PANO_ANCHO")) p->ancho = std::atoi(pa);   // TRG1-F2-PANO: render panoramico offline (el juez no lo usa)
+    const bool render_ok = p->Render3D(times[i]);
+    if (!render_ok) {   // un corte sin triangulos (negro/fundido) es valido
+      size_t vivos = 0; for (const auto& ac : p->actores) vivos += (ac.dibujo || ac.dibujo_b);
+      std::cerr << "corte " << i << " t=" << times[i] << " render=" << render_ok << " orden=" << p->dibujo.orden.size()
+                << " toma=" << p->toma << " actores_dibujados=" << vivos << " t0=" << p->tomas.front().t << std::endl;
+      return 25;
+    }
     const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
     char fn[64];
     std::snprintf(fn, sizeof(fn), "corte_%02zu.ppm", i);
-    if (!GuardarPpm1910(fn, raster::W, raster::H, reinterpret_cast<const uint8_t*>(p->dibujo.rgba.data()))) return 27;
+    if (!GuardarPpm1910(fn, p->dibujo.W, raster::H, reinterpret_cast<const uint8_t*>(p->dibujo.rgba.data()))) return 27;
     std::vector<int> vis;
     for (size_t s = 0; s < p->actores.size(); ++s)
       if (p->actores[s].dibujo || p->actores[s].dibujo_b) vis.push_back(int(s));
@@ -1642,10 +1654,13 @@ def compilar_arnes_generico(src_dir: Path, bin_dir: Path) -> Path:
     return exe
 
 
-def _payload_1910(cache: Path, iso_path: Path, times_str: str) -> bytes:
+def _payload_1910(cache: Path, iso_path: Path, times_str: str, spx: int = 1910) -> bytes:
     iso = Iso(iso_path)
     chunks: dict[str, bytes] = {"cuadros.txt": times_str.encode("ascii")}
-    for bank, ids in [("data_en.afs", [1909]), ("data_sp.afs", [1909]), ("adx_jp.afs", range(699, 706))]:
+    doc = tomllib.loads((cache / f"escena_{spx}.toml").read_text(encoding="utf-8"))
+    voz_ids = [v["entry"] for v in doc["voces"]]
+    ambs = {doc["amb"], doc.get("amc_amb", doc["amb"]), doc.get("sub_amb", doc["amb"]), *doc.get("luz_amb", [])}
+    for bank, ids in [("data_en.afs", sorted(ambs)), ("data_sp.afs", sorted(ambs)), ("adx_jp.afs", voz_ids)]:
         path = iso.find(bank)
         head = iso.read(path, 0, 8)
         tab = iso.read(path, 8, struct.unpack_from("<I", head, 4)[0] * 8)
@@ -1654,17 +1669,16 @@ def _payload_1910(cache: Path, iso_path: Path, times_str: str) -> bytes:
         for i in ids:
             off, n = struct.unpack_from("<II", tab, i * 8)
             chunks[f"{bank}:{off}"] = iso.read(path, off, n)
-    doc = tomllib.loads((cache / "escena_1910.toml").read_text(encoding="utf-8"))
     names = (
-        {"escena_1910.toml"}
-        | {r["matrices"] for r in doc["retarget"]}
+        {f"escena_{spx}.toml"}
+        | {r["matrices"] for r in doc.get("retarget", [])}
         | {r["file"] for r in doc["clips"] if r["kind"] in ("amm", "amp")}
     )
     for actor in doc["actores"]:
         if "hd_skin" in actor:
             names.add(actor["hd_skin"])
         else:
-            names.update((actor["model"], actor["texture"]))
+            names.update(x for x in (actor["model"], actor.get("texture")) if x)
     for name in sorted(names):
         chunks[name] = (cache / name).read_bytes()
     out = bytearray(struct.pack("<I", len(chunks)))
@@ -1681,8 +1695,9 @@ def ejecutar_arnes_1910_hd(
     plan_1910: dict,
     out_dir: Path,
     parche: Path | None = None,
+    spx: int = 1910,
 ) -> dict:
-    """Compila y ejecuta el arnes C++ real de src/escena_b1_1910.inl en los 14 cortes."""
+    """Compila y ejecuta el arnes C++ real de src/escena_b1_1910.inl en los cortes del plan (spx: escena, cache escena_<spx>.toml)."""
     out_dir.mkdir(parents=True, exist_ok=True)
     stage_root = out_dir / "stage"
     stage = stage_root / "src"
@@ -1800,11 +1815,11 @@ class Iso {
     )
     subprocess.run([str(exe)], cwd=stage, check=True, timeout=15)
     times_str = "".join(f"{c['t_u']}\n" for c in plan_1910["cortes"])
-    payload = _payload_1910(cache_1910, iso_path, times_str)
+    payload = _payload_1910(cache_1910, iso_path, times_str, spx)
     log_path = out_dir / "eventos_1910_hd.log"
     with log_path.open("wb") as lf:
         subprocess.run(
-            [str(exe), str(cache_1910.resolve()), str(iso_path.resolve())],
+            [str(exe), str(cache_1910.resolve()), str(iso_path.resolve())] + ([f"escena_{spx}.toml"] if spx != 1910 else []),
             cwd=stage,
             input=payload,
             stdout=lf,

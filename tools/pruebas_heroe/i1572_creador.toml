@@ -1,0 +1,21 @@
+descripcion = "I1572 CaC: Freezer y Namekiano con colores separados en vista previa"
+turbo = false
+apartar = ["user_data/dbz3/cac.toml*", "user_data/dbz3/hub_heroe.toml*", "user_data/dbz3/rpg.toml*", "dbz3_user.toml*", "dbz3_user.test_keys"]
+poner = ["tools/pruebas_heroe/i1572_fichas.toml -> user_data/dbz3/cac.toml", "mod center hd/cac/razas_b3.py -> mod center hd/cac/razas_b3.py", "mod center hd/cac/vista_heroe.py -> mod center hd/cac/vista_heroe.py"]
+env = ["DBZ3_TEST_MODO=heroe,0", "DBZ3_HUB_MODE=5", "DBZ3_TEST_HEROE_ABRIR=2", "DBZ3_TEST_PREPARAR_CAMPOS=0", "DBZ3_TEST_HEROE_YAW=23", "DBZ3_TEST_HEROE_ANIM=0:0", 'DBZ3_TEST_CFG=dbz3_heroe_ui_nueva=true;dbz3_cac_xv2=false;dbz3_cac2_pestanas=true;dbz3_keybind_back="Z";dbz3_update_check=false']
+pasos = [
+  'log "Create abierto .*ficha 1, cuerpo 27, traje 1" 210',
+  # Claves de las dos recetas de esta ficha. El log «vista de la ficha» se
+  # omite con caché caliente; «cargada» también acredita ese camino.
+  'log "vista previa 3D f_b070dd05 cargada" 95',
+  'hasta_log "CAC2 pestana 1" 40', 'tecla Z:150 1000', 'fin',
+  'captura freezer_creador 0.5',
+  'hasta_log "Create: atras" 30', 'tecla Backspace:150 1000', 'fin',
+  'hasta_log "fichas abiertas" 30', 'tecla Return:150 1000', 'fin',
+  'tecla D:150 900', 'tecla Space:150 900', 'log "ficha elegida 2/2" 30',
+  'tecla S:150 900', 'tecla S:150 900', 'tecla Space:150 900',
+  'log "Create abierto .*ficha 2, cuerpo 11, traje 3" 45',
+  'log "vista previa 3D f_dc84024d cargada" 95',
+  'hasta_log "CAC2 pestana 1" 40 2', 'tecla Z:150 1000', 'fin',
+  'captura namek_creador 0.5',
+]

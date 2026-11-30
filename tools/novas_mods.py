@@ -98,6 +98,15 @@ def _looks_like_pack_dump(folder):
 def pack(src, mod_id, version, name, out_zip, author=None):
     """Zip con la carpeta <id>/ (InstallModFromZip la desenvuelve); el manifest lleva la version."""
     src_abs = os.path.normcase(os.path.abspath(src))
+    # retratos que se rehacen en el equipo del jugador (campana.toml [retratos_reparar]): arte del juego, no va
+    skip = set()
+    try:
+        import tomllib
+        with open(os.path.join(src, "campana.toml"), "rb") as f:
+            for e in tomllib.load(f).get("retratos_reparar", {}).get("entradas", []):
+                skip.add("us/data_cmn.afs/%d/geom.bin" % int(e))
+    except (OSError, ValueError):
+        pass
     with zipfile.ZipFile(out_zip, "w", zipfile.ZIP_DEFLATED) as z:
         for d, ds, fs in os.walk(src):
             ds[:] = [x for x in ds if x not in ("respaldo", "_respaldo")]   # copias de trabajo del mod, no van
@@ -113,7 +122,7 @@ def pack(src, mod_id, version, name, out_zip, author=None):
                     continue
                 p = os.path.join(d, f)
                 rel = os.path.relpath(p, src).replace("\\", "/")
-                if rel == "manifest.txt" or rel == ".disabled" or f.endswith((".bak", ".log")):
+                if rel in skip or rel == "manifest.txt" or rel == ".disabled" or f.endswith((".bak", ".log")):
                     continue
                 kind = zipfile.ZIP_STORED if f.lower().endswith(STORED) else zipfile.ZIP_DEFLATED
                 z.write(p, mod_id + "/" + rel, compress_type=kind)

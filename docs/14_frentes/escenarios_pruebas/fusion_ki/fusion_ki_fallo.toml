@@ -1,0 +1,7 @@
+escenario = "fusion_ki"
+descripcion = "Laboratorio: Gotenks fallido conserva el reloj original incluso con solo ki y un ajuste de duración"
+turbo = false
+env = ["DBZ3_TEST_MODO=practica_fusion", "DBZ3_HUB_MODE=5", "DBZ3_TEST_LAB_FUSION=6,7", "DBZ3_TEST_CAPS=150,151,152", "DBZ3_TEST_ARRANQUE_CORTO=1", "DBZ3_TEST_PREPARAR_CAMPOS=0", "DBZ3_TEST_FUSION=2,1", "DBZ3_TEST_FUSION_KI=1", 'DBZ3_TEST_CFG=dbz3_fusion_solo_ki=true;dbz3_fusion_duracion="todas=sin"']
+[caso]
+fusion = "gotenks"
+modo = "fallo"

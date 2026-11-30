@@ -1,0 +1,49 @@
+{
+ "clave": "f_cresta_cell",
+ "raza": "freezer",
+ "zona": "cresta",
+ "indice": 2,
+ "nombre_es": "Cresta de Cell",
+ "nombre_en": "Cell crest",
+ "nativa": {
+  "fid": 146,
+  "huesos": [
+   "HEADA",
+   "HEADB"
+  ],
+  "ancla": "HEAD"
+ },
+ "quita": {
+  "volumenes": [
+   {
+    "hueso": "HEAD",
+    "centro": [
+     2.9,
+     1.9,
+     -0.2
+    ],
+    "radio": [
+     1.9,
+     2.0,
+     1.7
+    ],
+    "solo_hueso": false
+   },
+   {
+    "hueso": "HEAD",
+    "centro": [
+     -2.9,
+     1.9,
+     -0.2
+    ],
+    "radio": [
+     1.9,
+     2.0,
+     1.7
+    ],
+    "solo_hueso": false
+   }
+  ]
+ },
+ "licencia": "Receta: la malla y la textura salen del juego del jugador"
+}

@@ -443,6 +443,10 @@ def validar_receta(receta, filas=None, us=None):
     if fuera:
         av.append("aviso: los golpes del destino caen en los fotogramas %s y el clip nuevo acaba en el %d: "
                   "esos golpes no llegaran a salir" % (fuera, nuevo[2] - 1))
+    if marcas and nuevo[2] > 1.5 * max(orig[2], 1):
+        av.append("aviso: los golpes del destino salen en los fotogramas %s (tiempos del destino, de %d) y el clip "
+                  "nuevo dura %d: el contacto del clip puede caer mucho despues y el golpe no tocar; recorta con "
+                  "desde/hasta o re-temporiza con duracion" % (marcas, orig[2], nuevo[2]))
     cine = lambda c: CINE_RANGO[0] <= int(c) < CINE_RANGO[1]  # noqa: E731
     if cine(dst["codigo"]) and nuevo[2] != orig[2]:
         av.append("aviso: %#x es de una cinematica: su camara dura %d fotogramas y el clip %d (desincronizado)"

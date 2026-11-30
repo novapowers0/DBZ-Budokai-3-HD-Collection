@@ -60,9 +60,11 @@ struct MandoIntro {
 };
 inline std::mutex mando_mu;
 inline MandoIntro mando;
+inline std::atomic<bool> choque{false};
 inline void Limpiar() {
   { std::lock_guard lk(mando_mu); mando = {}; }
   escena = false;
+  choque = false;
   for (int i = 0; i < 2; ++i) { cuerpo[i] = 0; cara[i] = 0; }
 }
 inline void Publicar(int r, uint32_t x, uint32_t alias, float f) {
@@ -70,7 +72,7 @@ inline void Publicar(int r, uint32_t x, uint32_t alias, float f) {
       (uint64_t(x) << 32) | (uint64_t(alias) << 20) | uint32_t(f * 256.f) : 0;
 }
 inline float ParaCuerpo(uint32_t x, uint32_t alias) {
-  if (!escena.load()) return -1.f;
+  if (!escena.load() && !choque.load()) return -1.f;
   for (auto& a : cuerpo) {
     const uint64_t v = a.load();
     if (v && uint32_t(v >> 32) == x && ((v >> 20) & 4095) == alias) return float(v & 0xFFFFF) / 256.f;

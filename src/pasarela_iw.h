@@ -80,6 +80,7 @@ struct EscenaIW {
   bool despues = false;
 };
 struct DragonMissionIW {
+  bool pal50 = false;          // reloj del ELF de IW del jugador; independiente del nucleo HD
   Imagen piezas[4][4];         // mapas de 334/3 (4 piezas de 640x480): Tierra azul, Namek, sepia (GT), espacio
   std::vector<Imagen> hud;     // el resto de 334/3 que se usa: robot y cinta, nombres de saga, Bulma, Bolas, CLEAR...
   Imagen goku;                 // Goku del mapa (334/5 t90) a 4x con Scale2x (pixel art sin borrones)
@@ -109,6 +110,8 @@ struct DragonMissionIW {
   // Edit: fondo, marcos, frascos de capsula y el Shenron de los deseos), DATA_USA 370 (opciones: fondo, rotulos y
   // deslizador del brillo) y DATA_USA 62 (frases de los deseos de Shenron, una textura por indice del banco).
   std::vector<Imagen> sala;
+  std::vector<Imagen> tienda_dialogos;        // DATA_USA/ENG107
+  std::vector<uint8_t> tienda_nombres;       // DATA_USA/ENG1483, atlas indexado por ID SCD
   std::vector<Imagen> skill_ui;                // DATA_USA/ENG372, bandeja nativa (NO Warrior's Room65)
   std::array<int, 57> skill_bancos{};          // SkillEditCharacterIDs del ELF
   std::vector<Imagen> opciones;
@@ -206,6 +209,11 @@ struct InfoDM {
   std::string regla;                   // ficha: la condicion en el idioma del juego (texto propio)
   bool road = false;                   // Fighter's Road: casillas_road y frases_road; logo de 333/0 en vez de la saga
 };
+std::string ClaveRegistroIW(const char* base, int id, int dificultad);
+struct MarcaMiniIW { int score = 0, rango = 0; };   // score = centésimas en los tres recorridos cronometrados
+bool MarcaCronometradaIW(int clave);
+MarcaMiniIW LeerMarcaMiniIW(int clave, int dificultad);
+bool GuardarMarcaMiniIW(int clave, int dificultad, int score, int rango);
 class PantallaDM {
  public:
   enum Accion { kNada, kElegir, kSalir, kEmpezar, kVolver, kMinijuego, kRoad };
@@ -237,7 +245,9 @@ class PantallaDM {
   float IntroMapa() const { return t_intro_; }           // 0..1 (+0,01 por cuadro, como el original)
   int NivelCom() const;                 // dificultad elegida -> nivel del COM de B3 (0..2)
   int Pista(const InfoDM& in) const;    // musica del mapa: entrada de ADX_CMN.AFS (-1 sin casilla)
-  int Dificultad() const { return dificultad_; }   // 0 Very Easy .. 4 Very Hard (multiplica el Zenie)
+  int Dificultad() const { return dificultad_; }   // 0 Very Easy .. 5 Z (multiplica el Zenie)
+  int DificultadMiniLanzada() const { return mini_dificultad_lanzada_; }
+  int TomarPruebaRegistroMini() { const int clave = mini_prueba_registro_; mini_prueba_registro_ = 0; return clave; }
   // Escena de la historia sobre el mapa (subtitulos del video de IW en bandas de cine; A pasa de linea, B la salta):
   // la dibuja Mapa() hasta acabar: el video original (SFD, video_sfd.h) y, si falta, sus subtitulos sobre el mapa (sin
   // tiempos de linea: no estan en el ELF ni en el #AMT; pasan con A). El video final de un minijuego (tabla de despues,
@@ -285,7 +295,16 @@ class PantallaDM {
   float t_vuelta_ = 0;                    // cuadros de la fase de vuelta (sin reinicio en modo anterior)
   bool reloj_vuelta_original_ = false;
   bool res_delay_hecho_ = false, recarga_hecha_ = false;
-  int dificultad_ = 2;                  // 0 Very Easy .. 4 Very Hard (lista de 334/1 t16)
+  int dificultad_ = 2;                  // 0 Very Easy .. 5 Z (lista de 334/1 t16)
+  int mini_dificultad_lanzada_ = 2;      // no se vuelve a consultar el selector al cerrar el resultado
+  int mini_prueba_registro_ = 0;
+  void SeleccionarDificultad(int id, uint16_t pulsado);
+  bool tienda_abierta_ = false;
+  int tienda_tab_ = 0, tienda_sel_ = 0, tienda_inicio_ = 0, tienda_dialogo_ = 0;
+  int tienda_confirmar_ = 0;
+  bool tienda_no_ = false;
+  std::map<int, Imagen> tienda_nombres_;
+  void Tienda(ImDrawList* dl, const ImGuiIO& io, uint16_t pulsado, const InfoDM& in);
   float t_ultimo_ = 0;
   bool guia_ = true;                    // SELECT: Bulma y su globo
   bool globo_visto_ = false;            // IWFIN/HUECOS-09: ultimo estado del globo (solo para el registro)

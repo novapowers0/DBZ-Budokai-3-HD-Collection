@@ -269,6 +269,7 @@ struct Efecto2D {   // proyectil o efecto visible (los de logica van aparte)
   // logica
   float vx = 0, vy = 0, dano = 0, empuje = 0, t = 0;
   int perfora = 0, objetivo = -1;
+  int16_t skc_jefe = -1;   // carta del disparo, fijada al nacer, no la del siguiente ataque
   bool golpea = true;          // false: solo dibujo (el dano lo hizo la tecnica al crearlo)
 };
 struct Jugador {

@@ -1,0 +1,11 @@
+escenario = "cac_traje"
+descripcion = "Kit 1572 (b): el traje hecho con el Kit (kit1572_traje) cuenta como traje extra y se transforma"
+turbo = false
+env = ["DBZ3_TEST_FORMAS_FORCE=1"]
+
+[caso]
+mod = "kit1572_traje"
+cid = "0"
+seg = "150"
+trajes_nativos = "5"
+formas_min = "3"

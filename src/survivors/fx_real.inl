@@ -21,7 +21,12 @@ struct Instancia {
   uint32_t raiz=0, marca=0, ace=0;
   std::vector<uint8_t> gestor;
   bool suspendida=false;
+  uint8_t prio=2; // 0=jefe (lado 1), 1=jugador FX, 2=rafaga comun (7:9)
 };
+uint8_t PrioPedido(const Pedido& p) {
+  if((p.id & (1ull<<60))!=0)return 0;
+  return p.banco==7 && p.ace==9 ? 2 : 1;
+}
 std::vector<Instancia> instancias;
 // 8214F0C8 inicializa esta region US: indices/listas, 2048 particulas,
 // 256 componentes/enlaces, 128 raices y sus tablas; termina en control+112.
@@ -151,10 +156,36 @@ Vertice Normal(Vertice a) {
   return l>1e-6f ? Por(a,1/l) : Vertice{};
 }
 Vertice Vector(uint8_t* base,uint32_t p) { return {Fl(base,p),Fl(base,p+4),Fl(base,p+8)}; }
+// 8212C350..8212C37C: conservar el tamano hasta los ultimos 12 cuadros;
+// se reduce el ancho, no el periodo UV ni el alcance del ataque.
+float FactorRayoJefe(float cuadros) {
+  const float f=std::min(cuadros*(1.0f/12.0f),1.0f);
+  return f*f;
+}
+
+void OrigenCSTRayo(uint8_t* base,const Pedido& p,uint32_t d,float factor,std::vector<Cuadro>& salida) {
+  // 8212C4BC..8212C534 -> 82085998 -> 82096910: +0x44 es tamano completo
+  // en ambos ejes; +0x40 desplaza sobre el eje visual (no cambia XY ortografico).
+  const int textura=int16_t(REX_LOAD_U16(d+0x48));
+  const float medio=Fl(base,d+0x44)*factor*.5f;
+  if(textura<0 || textura>=512 || !std::isfinite(medio) || medio<=0 || medio>1000 || salida.size()>=2048)return;
+  Cuadro q{}; q.id=p.id; q.bsp=p.bsp; q.textura=textura; q.aditiva=true;
+  q.frontal=true; q.origen_rayo=true; q.centro={0,0,-p.largo_rayo};
+  q.v[0]={-medio,medio,0}; q.v[1]={medio,medio,0};
+  q.v[2]={medio,-medio,0}; q.v[3]={-medio,-medio,0};
+  q.uv[2]=q.uv[3]=1;
+  for(auto& color:q.rgba)for(float& c:color)c=1;
+  salida.push_back(q);
+}
+
 void CuerpoRayo(uint8_t* base,const Pedido& p,uint32_t d,std::vector<Cuadro>& salida) {
   if(!d || REX_LOAD_U16(d+16)!=0 || !(p.largo_rayo>0) || !std::isfinite(p.largo_rayo))return;
   // 8212C2F8 usa CST +0x20/+0x22 para el recurso de dibujo, no son el
   // selector del ACE de punta. Banco 1 es habitual (Cell, Freezer, Cooler).
+  const bool jefe=(p.id&(1ull<<60))!=0;
+  if(jefe && !(p.cuadros_rayo_jefe>0))return;
+  const float factor=jefe ? FactorRayoJefe(p.cuadros_rayo_jefe) : 1.0f;
+  if(jefe)OrigenCSTRayo(base,p,d,factor,salida);
   const int textura=int16_t(REX_LOAD_U16(d+74));
   const float ancho=Fl(base,d+76), repeticion=Fl(base,d+84);
   if(textura<0 || textura>=512 || !std::isfinite(ancho) || ancho<=0 || ancho>1000 ||
@@ -164,8 +195,9 @@ void CuerpoRayo(uint8_t* base,const Pedido& p,uint32_t d,std::vector<Cuadro>& sa
   // este plano: una sola evita sumar dos veces el brillo al aplanarlo en la UI.
   const Vertice origen{0,0,-p.largo_rayo};
   const auto vista=Sumar(origen,Por(p.ojo,-1));
-  const auto lado=Por(Normal(Vertice{-vista.y,vista.x,0}),ancho);
-  if(lado.x*lado.x+lado.y*lado.y<1e-8f)return;
+  const auto normal=Normal(Vertice{-vista.y,vista.x,0});
+  if(normal.x*normal.x+normal.y*normal.y<1e-8f)return;
+  const auto lado=Por(normal,ancho*factor);
   // U_fin-U_inicio = largo/(CST[0x54]*CST[0x4C]*2), 8212C550..8212C5B0.
   // Cortar en periodos mantiene el wrap original con el sampler clamp de ImGui.
   const float periodos=p.largo_rayo/(repeticion*ancho*2);
@@ -353,18 +385,28 @@ void Paso(PPCContext& ctx,uint8_t* base) {
       Quitar(ctx,base,*it);
     }
     // Destruir el turno ANTES de mover/borrar la imagen a la que hace referencia.
-    if(retirar)it=instancias.erase(it); else ++it;
+    if(retirar)it=instancias.erase(it);
+    else { if(p!=pedidos.end())it->prio=PrioPedido(*p); ++it; }
   }
-  // Con ocho plazas, las rafagas no deben impedir para siempre la admision
-  // de la cabeza del rayo, aura, explosion o impacto publicados despues.
+  // Solo un rayo de jefe con un ACE valido puede desalojar FX activos.
+  // Si el toggle esta apagado, se conserva el orden y el tope anteriores.
   std::stable_sort(pedidos.begin(),pedidos.end(),[](const Pedido& a,const Pedido& b) {
-    return (a.banco==7 && a.ace==9) < (b.banco==7 && b.ace==9);
+    return PrioPedido(a) < PrioPedido(b);
   });
   for(const auto& p:pedidos) {
-    if(instancias.size()>=8)break;
     if(std::any_of(instancias.begin(),instancias.end(),[&](const Instancia& i){return i.id==p.id;}))continue;
+    const uint8_t pr=PrioPedido(p);
+    if(instancias.size()>=8 && pr!=0)break;
     const uint32_t ace=ace_de(p);
     if(!ace)continue;
+    if(instancias.size()>=8) {
+      auto victima=instancias.end();
+      for(auto it=instancias.begin();it!=instancias.end();++it)
+        if(it->prio>pr && (victima==instancias.end() || it->prio>victima->prio))victima=it;
+      if(victima==instancias.end())break;
+      { TurnoPrivado turno(ctx,foto,victima->gestor); Quitar(ctx,base,*victima); }
+      instancias.erase(victima);
+    }
     Instancia nueva{p.id};
     nueva.ace=ace;
     {
@@ -376,6 +418,7 @@ void Paso(PPCContext& ctx,uint8_t* base) {
       nueva.suspendida=!Ptr(nueva.raiz) || !Presupuesto(base);
     }
     const uint32_t raiz=nueva.raiz;
+    nueva.prio=pr;
     instancias.push_back(std::move(nueva));
     static std::vector<uint32_t> fuentes;
     const int lado=Lado(p);

@@ -11,11 +11,13 @@
 #include <rex/logging.h>
 
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <cctype>
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <mutex>
 #include <string>
 #include <vector>
@@ -26,7 +28,10 @@
 
 namespace dbz3::tag { void OnScreen(int screen); }
 namespace dbz3::campaigns { void ForgetStoryBattle(); void DuAuto(int slot); void DuSesionFin(); }
-namespace dbz3::escenarios { int Total(); }   // escenarios.cpp: 17 de serie + altas de mods
+namespace dbz3::escenarios {
+int Total();   // escenarios.cpp: 17 de serie + altas de mods
+int AltaNieveD12Prueba();
+}
 
 namespace dbz3::hub {
 namespace {
@@ -42,6 +47,8 @@ struct Request {
                           // inicial (-hp), la maxima la de serie (vida que no se recupera: la barra no se acorta)
   int form[2] = {0, 0};   // forma inicial (rec+20; 0 la base)
   int mode = 0;           // DS170: modo de la CFG (CFG+338); 0 = el de siempre (1 = presentacion del Duelo)
+  bool b2 = false;        // equipo Custom HD o cápsula fija de la fusión del tablero
+  int cap1 = 0;
 };
 Request g_req;
 // 0 nada; 1 pedido (lo recoge la espera del menu principal); 3 combate nuestro en curso; 4 encadenado: el
@@ -52,6 +59,12 @@ std::atomic<bool> g_chain{false}, g_hold{false}, g_nocaps{false};
 // (pasarela.cpp) para no gastar 2,65 s de vuelo de entrada que el negro tapa: con el modo 5 el combate va directo
 // al READY (hub.cpp, comentario de Launch; medido en las pruebas de D1_final). Se consume al pedir.
 std::atomic<int> g_mode_next{0};
+std::atomic<bool> g_editor_b2{false};
+struct EquipoEditor {
+  bool confirmado = false;
+  std::array<uint16_t, 7> ids{};
+};
+std::array<EquipoEditor, 105> g_equipo_editor_b2;  // Solo lo lee/escribe el hilo del juego.
 
 Request Make(int id1, int id2, int stage, bool p2_com, int time_s, int hp1, int hp2, int form1, int form2) {
   Request r;
@@ -82,20 +95,32 @@ bool PersonajeValido(int id) {
   REXLOG_WARN("dbz3 hub: combate rechazado: personaje {} sin plaza en la rueda (validos 0..104): combate no lanzado", id);
   return false;
 }
+bool PedirCombate(Request req) {
+  if (g_phase.load() != 0 || !EscenarioValido(req.stage) || !PersonajeValido(req.id[0]) || !PersonajeValido(req.id[1])) {
+    g_nocaps = false;
+    return false;
+  }
+  req.mode = g_mode_next.exchange(0);
+  g_req = req;
+  g_phase = 1;
+  return true;
+}
 }  // namespace
 
 // Pide un combate desde el menu principal (cualquier hilo; lo lanza el hilo del juego en su siguiente tick).
 // Con tiempo, vida y forma inicial por combate (Leyenda de Mr. Satan, retos): 0 = lo normal en cada uno.
 bool RequestBattleEx(int id1, int id2, int stage, bool p2_com, int time_s, int hp1, int hp2, int form1, int form2) {
-  if (g_phase.load() != 0 || !EscenarioValido(stage) || !PersonajeValido(id1) || !PersonajeValido(id2)) {
-    g_nocaps = false;   // pedido sin combate: NoCapsulesNext no pasa al siguiente
-    return false;
-  }
-  g_req = Make(id1, id2, stage, p2_com, time_s, hp1, hp2, form1, form2);
-  g_req.mode = g_mode_next.exchange(0);   // DS170
-  g_phase = 1;
-  return true;
+  return PedirCombate(Make(id1, id2, stage, p2_com, time_s, hp1, hp2, form1, form2));
 }
+bool RequestBattleB2(int id1, int id2, int stage, int hp1, int hp2, int form1, int form2, int suit1, int suit2, int cap1) {
+  Request q = Make(id1, id2, stage, true, 0, hp1, hp2, form1, form2);
+  q.b2 = true;
+  q.suit[0] = suit1;
+  q.suit[1] = suit2;
+  q.cap1 = cap1;
+  return PedirCombate(q);
+}
+void EditSkillsB2(bool activo) { g_editor_b2 = activo; }
 bool RequestBattle(int id1, int id2, int stage, bool p2_com) {
   return RequestBattleEx(id1, id2, stage, p2_com, 0, 0, 0, 0, 0);
 }
@@ -169,7 +194,7 @@ void Launch(PPCContext& ctx, uint8_t* base, bool from_menu) {
   const PPCContext saved = ctx;
   DBZ3_CALL_EU(sub_82179408)(ctx, base);   // CFG por defecto (modo 5, tiempo de las opciones)
   const bool nocaps = g_nocaps.exchange(false);
-  const bool custom1 = g_custom1.exchange(false);
+  const bool custom1 = g_custom1.exchange(false) || (q.b2 && !q.cap1);
   for (uint32_t k = 0; k < 2; ++k) {
     const uint32_t rec = kCfg + 16 + 80 * k;
     REX_STORE_U16(rec + 16, uint16_t(q.id[k]));
@@ -181,22 +206,37 @@ void Launch(PPCContext& ctx, uint8_t* base, bool from_menu) {
     if (q.form[k] > 0) REX_STORE_U16(rec + 22, uint16_t(q.form[k]));
     if (q.hp[k] != 0) REX_STORE_U32(rec + 36, uint32_t(q.hp[k] > 0 ? q.hp[k] : -q.hp[k]));
     if (q.hp[k] > 0) REX_STORE_U32(rec + 40, uint32_t(q.hp[k]));
-    if (custom1 && k == 0 && uint32_t(q.id[0]) < 38 && !nocaps) {   // lista Custom del jugador 1 (casilla del select = ID)
-      const dbz3::GA lst = dbz3::GA(0x824BA110) + 4928u + 4624u * uint32_t(q.id[0]);
-      if (const char* tc = std::getenv("DBZ3_TEST_CUSTOM1"); tc) {   // PRUEBA: pone esta lista Custom (hasta 7 IDs) en la partida de id 0
+    uint32_t slot_custom = uint32_t(q.id[0]);
+    if (q.b2 && slot_custom < 44) {   // El editor indexa por casilla del selector, no por ID de combate.
+      const uint32_t id_a_casilla = dbz3::GuestAddr(0x82020668, 0x82020670);
+      slot_custom = REX_LOAD_U16(id_a_casilla + 2 * slot_custom);
+    }
+    const EquipoEditor* edit = q.b2 && uint32_t(q.id[0]) < g_equipo_editor_b2.size()
+        ? &g_equipo_editor_b2[size_t(q.id[0])] : nullptr;
+    if (custom1 && k == 0 && (slot_custom < 38 || (edit && edit->confirmado)) && !nocaps) {
+      const uint32_t lst = slot_custom < 38 ? uint32_t(kGame) + 4928u + 4624u * slot_custom : 0;
+      if (const char* tc = std::getenv("DBZ3_TEST_CUSTOM1"); tc && lst && !q.b2) {
         int c[7] = {-1, -1, -1, -1, -1, -1, -1};
         std::sscanf(tc, "%d,%d,%d,%d,%d,%d,%d", &c[0], &c[1], &c[2], &c[3], &c[4], &c[5], &c[6]);
         for (uint32_t i = 0; i < 7; ++i) REX_STORE_U16(lst + 2 * i, uint16_t(c[i] < 0 ? 0xFFFF : c[i]));
       }
       uint16_t ids[7] = {};
       uint32_t n = 0;
-      for (uint32_t c = 0; c < 7; ++c)
-        if (const uint16_t cap = REX_LOAD_U16(lst + 2 * c); cap != 0xFFFF && cap != 0) ids[n++] = cap;
+      for (uint32_t c = 0; c < 7; ++c) {
+        const uint16_t cap = edit && edit->confirmado ? edit->ids[c] : REX_LOAD_U16(lst + 2 * c);
+        if (cap != 0xFFFF && cap != 0) ids[n++] = cap;
+      }
       if (n) {
         REX_STORE_U16(rec + 52, uint16_t(n));
         for (uint32_t c = 0; c < 7; ++c) REX_STORE_U16(rec + 54 + 2 * c, ids[c]);
       }
       REXLOG_INFO("dbz3 hub: jugador 1 (id {}): lista Custom con {} capsulas ({} {} {})", q.id[0], n, ids[0], ids[1], ids[2]);
+    }
+    if (k == 0 && q.cap1 && !nocaps) {
+      REX_STORE_U16(rec + 52, 1);
+      REX_STORE_U16(rec + 54, uint16_t(q.cap1));
+      for (uint32_t i = 1; i < 7; ++i) REX_STORE_U16(rec + 54 + 2 * i, 0);
+      REXLOG_INFO("dbz3 hub: fusion de tablero id {} forma {} traje {} capsula {}", q.id[0], q.form[0], q.suit[0], q.cap1);
     }
     if (k == 0) {   // HEROE-TEC T4: las pedidas con CapsulesNext mandan (rec+52 cuantas, rec+54 IDs)
       std::vector<int> c;
@@ -297,6 +337,34 @@ void Launch(PPCContext& ctx, uint8_t* base, bool from_menu) {
 }
 }  // namespace
 
+// El juego llama a este exportador al confirmar la bandeja (estado 9, p. ej. 0x82180E90).
+// No esperar a que la pantalla de guardado HD vuelque su copia al perfil activo.
+REX_EXTERN(sub_821B6D80);
+REX_EXTERN(dbz3eu_sub_821B5B68);
+DBZ3_HOOK(sub_821B6D80, dbz3eu_sub_821B5B68) {
+  using namespace dbz3::hub;
+  const uint32_t mando = ctx.r3.u32, salida = ctx.r4.u32;
+  uint32_t actor = 105;
+  if (g_editor_b2.load() && REX_LOAD_U8(kGame) == 22 && mando <= 3) {
+    const uint32_t editor = REX_LOAD_U32(dbz3::GuestAddr(0x8247971C, 0x8247970C));
+    if (editor >= 0x40000000u && editor < 0xA0000000u)
+      actor = REX_LOAD_U32(editor + 460 * (mando >> 1) + 68 + 28);
+  }
+  orig(ctx, base);
+  if (actor >= g_equipo_editor_b2.size()) return;
+  const uint32_t n = REX_LOAD_U32(salida);
+  if (n > 7) return;
+  EquipoEditor e;
+  e.confirmado = true;
+  for (uint32_t i = 0; i < n; ++i) {
+    const uint32_t cap = REX_LOAD_U32(salida + 4 + 4 * i);
+    if (cap >= 0x2000) return;
+    e.ids[i] = uint16_t(cap & 0xFFF);  // +0x1000 del exportador indica asignación fija, no es parte del ID.
+  }
+  g_equipo_editor_b2[actor] = e;
+  REXLOG_INFO("dbz3 hub: editor B2 confirmó equipo para id {} ({} capsulas, primera {})", actor, n, e.ids[0]);
+}
+
 namespace {
 // Con el menu principal entero (creado y fuera de su entrada) su destruccion (sub_8218BA00, dentro de
 // Launch) y el arranque del combate son seguros. Si un modo pide el combate siguiente nada mas acabar el
@@ -383,6 +451,10 @@ DBZ3_HOOK_EU(sub_821D7C30) {
       lanzado = true;
       int a = 0, b = 7, st = 0, t = 0, h1 = 0, h2 = 0, f1 = 0, f2 = 0;   // ",tiempo,vida1,vida2,forma1,forma2" opcional
       std::sscanf(tb, "%d,%d,%d,%d,%d,%d,%d,%d", &a, &b, &st, &t, &h1, &h2, &f1, &f2);
+      if (st == 5007) {
+        const char* prueba = std::getenv("DBZ3_TEST_NIEVE_D12");
+        if (prueba && std::strcmp(prueba, "1") == 0) st = dbz3::escenarios::AltaNieveD12Prueba();
+      }
       if (RequestBattleEx(a, b, st, true, t, h1, h2, f1, f2)) ++done;
     }
   }

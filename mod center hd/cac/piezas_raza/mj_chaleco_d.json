@@ -1,0 +1,39 @@
+{
+ "clave": "mj_chaleco_d",
+ "raza": "majin",
+ "zona": "espalda",
+ "indice": 1,
+ "nombre_es": "Chaleco de Majin Buu",
+ "nombre_en": "Majin Buu vest",
+ "cuerpos": [
+  35,
+  36
+ ],
+ "nativa": {
+  "fid": 128,
+  "draws": [
+   0,
+   1,
+   16
+  ],
+  "ancla": "CHEST",
+  "copias": [
+   {
+    "escala": [
+     0.7,
+     0.8,
+     0.68
+    ],
+    "pivote": [
+     0,
+     0.3,
+     0
+    ]
+   }
+  ],
+  "holgura": 0.14
+ },
+ "quita": {},
+ "diseno": "propio: remodelado parametrico de una parte nativa",
+ "licencia": "Receta + deformacion propias; la malla y la textura salen del juego del jugador"
+}

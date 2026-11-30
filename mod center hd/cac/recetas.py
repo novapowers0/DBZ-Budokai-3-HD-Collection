@@ -431,6 +431,8 @@ def modelo_receta_forma(juego, ficha, afs, forma, txt):
     if g.get("cuerpo") != cuerpo:
         return None
     g["donante"] = ficha.get("donante", cuerpo)
+    if "_cejas_ssj3" in ficha:
+        g["_cejas_ssj3"] = ficha["_cejas_ssj3"]
     if vh.XV2_CUERPO[0] <= cuerpo <= vh.XV2_CUERPO[1]:
         datos, r = vh.modelo_xv2(afs, g, juego, forma=forma)
     else:

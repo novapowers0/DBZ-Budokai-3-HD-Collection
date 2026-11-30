@@ -2079,7 +2079,7 @@ bool DibujarFiguraB2En(ps2::Escena* comp, ImDrawList* dl, int id_b2, ImVec2 pie,
       else m_b2.tris.push_back(tr);
     }
   }
-  if (cb) {   // A1c: camara de B2 tal cual (ojo, objetivo, fov del #AMC del banco; centro y media pantalla en px; escala S y desplazamiento y)
+  if (cb && cb[6] >= 0) {   // A1c: camara de B2 tal cual (ojo, objetivo, fov del #AMC del banco; centro y media pantalla en px; escala S y desplazamiento y)
     // cb = {ojo xyz, objetivo xyz, fov, cx, cy, hy, S, dy, giro_extra, dx}; vista como la de combate.cpp: filas (d, u, -f), delante z < 0
     float fw[3] = {cb[3] - cb[0], cb[4] - cb[1], cb[5] - cb[2]};
     const float lf = std::sqrt(fw[0] * fw[0] + fw[1] * fw[1] + fw[2] * fw[2]);
@@ -2120,6 +2120,30 @@ bool DibujarFiguraB2En(ps2::Escena* comp, ImDrawList* dl, int id_b2, ImVec2 pie,
     return true;
   }
   const float alto_modelo = ymax - ymin + 1.1f;
+  if (cb && cb[6] < 0) {   // G1572 #20: origen del modelo en (cb[7], cb[8]) px, cb[9] px por unidad a la distancia cb[10] (camara PAL de la tarjeta)
+    ps2::Camara cam;
+    const float d = cb[10], fl = cb[9] * d;
+    cam.fov = 2.0f * std::atan(450.0f / fl);
+    cam.c = ImVec2(cb[7], cb[8]);
+    cam.h = ImVec2(450, 450);
+    cam.m[0] = cam.m[5] = cam.m[10] = cam.m[15] = 1;
+    cam.m[14] = -d;
+    cam.ok = true;
+    ps2::Escena esc_propia;
+    ps2::Escena& esc = comp ? *comp : esc_propia;
+    if (!comp) esc.Empezar();
+    ps2::Escena::Toon toon;
+    toon.borde = alto_f * BordeFig(estado_b3);
+    toon.rampa = estado_b3 == 2 ? rampa : nullptr;
+    if (toon.rampa) for (float& tono : toon.tonos) tono = 1.0f;
+    // La malla puede ser la de B3 (otras unidades): se pasa a unidades de B2 con la relacion de altos en reposo.
+    const float k = alto_f > 0 && f.alto > 0 ? f.alto / alto_f : 1.0f;
+    static float dicho = -1;
+    if (dicho != k) { dicho = k; REXLOG_INFO("dbz3 figb2 tarjeta: id {} escala B2/malla {:.4f} (alto B2 {:.2f}, malla {:.2f}, pose {:.2f}..{:.2f})", id_b2, k, f.alto, alto_f, ymin, ymax); }
+    esc.Poner(cam, m, *txp, {0, cb[11], 0}, giro + cb[12], k, toon);
+    if (!comp) esc.Pintar(dl);
+    return true;
+  }
   // la camara de la rueda (fov 0,785 sobre 900 px) a ~2,9 alturas del modelo; aqui, con cualquier tamano de ventana, la misma
   // distancia relativa (misma perspectiva) y el campo que da `alto_px`
   ps2::Camara cam;
@@ -2146,6 +2170,12 @@ void BocaB2(int id_b2, int pose) {
   if (id_b2 < 0) g_boca_b2.clear();   // fin de la escena: nadie habla
   else if (pose < 0) g_boca_b2.erase(id_b2);
   else g_boca_b2[id_b2] = pose;
+}
+// G1572 #20: banco de la guardia que la tarjeta usa sin camara (para pasarlo cuando se da camara).
+int BancoTarjetaB2(int id_b2) {
+  if (g_iso.empty()) g_iso = BuscarJuego("budokai 2");
+  const int b = BancoHistoria(FigDe(id_b2, 0));
+  return b > 0 ? b : id_b2 == 33 ? 827 : 0;
 }
 bool DibujarFiguraB2(ImDrawList* dl, int id_b2, ImVec2 pie, float alto_px, float giro, float t, int traje, int pbank, int panim, const float* cb) {
   return DibujarFiguraB2En(nullptr, dl, id_b2, pie, alto_px, giro, t, traje, pbank, panim, cb);
@@ -2401,6 +2431,16 @@ float AltoRelFiguraB3(int b3, int forma, int fid) {
   if (TkEstado(b3, forma, &sk, &tk, fid) != 2) return 0.0f;
   return std::clamp(sk->alto / 19.6f, 0.62f, 1.3f);
 }
+static float EscalaMallaB3(float alto, float alto_malla) {
+  return alto * std::clamp(alto_malla / 19.6f, 0.62f, 1.3f) / std::max(alto_malla, 1e-3f);
+}
+
+float EscalaUnidadesFiguraB3(int b3, int forma, int fid, float alto) {
+  const SkB3* sk = nullptr;
+  const Tk* tk = nullptr;
+  return TkEstado(b3, forma, &sk, &tk, fid) == 2 ? EscalaMallaB3(alto, sk->alto) : 0.0f;
+}
+
 // La figura de pie en `suelo` (mundo) con `alto` de alto, girada `giro` (0 = de cara a +z), vista con la camara `cam` del tablero y puesta en la
 // `esc` comun (todas las figuras se ordenan juntas); clip 0 espera, 1 andar, 2 ataque, 3 tecnica, 4 dano, 5 derrota, 6 levantarse, 7 victoria;
 // `t` = segundos dentro del clip (60 cuadros por segundo; los que se repiten dan la vuelta, el resto se queda en el ultimo cuadro).
@@ -2447,7 +2487,7 @@ bool DibujarFiguraB3En(ps2::Escena* esc, const ps2::Camara& cam, int b3, int for
     }
   }
   sk->posada_de = nullptr;   // la cache de la nave (por animacion de B2) ya no vale
-  const float e = alto * std::clamp(sk->alto / 19.6f, 0.62f, 1.3f) / std::max(sk->alto, 1e-3f);   // escala fija por modelo (no la altura de cada pose); `alto` = la de un luchador normal, cada modelo guarda su proporcion real
+  const float e = EscalaMallaB3(alto, sk->alto);   // escala fija por modelo (no la altura de cada pose); `alto` = la de un luchador normal, cada modelo guarda su proporcion real
   ps2::Escena::Toon toon;
   toon.borde = sk->alto * BordeFig(2);
   toon.rampa = sk->rampa.empty() ? nullptr : &sk->rampa;

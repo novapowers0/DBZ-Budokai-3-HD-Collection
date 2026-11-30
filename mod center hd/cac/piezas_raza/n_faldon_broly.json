@@ -1,0 +1,17 @@
+{
+ "clave": "n_faldon_broly",
+ "raza": "namek",
+ "zona": "cintura",
+ "indice": 2,
+ "nombre_es": "Faldón de Broly",
+ "nombre_en": "Broly loincloth",
+ "nativa": {
+  "fid": 119,
+  "draws": [
+   3
+  ],
+  "ancla": "WAIST"
+ },
+ "quita": {},
+ "licencia": "Receta: la malla y la textura salen del juego del jugador"
+}

@@ -1,0 +1,63 @@
+{
+ "clave": "f_cresta_cooler",
+ "raza": "freezer",
+ "zona": "cresta",
+ "indice": 1,
+ "nombre_es": "Cresta de Cooler",
+ "nombre_en": "Cooler crest",
+ "nativa": {
+  "fid": 167,
+  "huesos": [
+   "HEAD"
+  ],
+  "ancla": "HEAD",
+  "cajas": [
+   {
+    "hueso": "HEAD",
+    "min": [
+     -9,
+     1.7,
+     -9
+    ],
+    "max": [
+     9,
+     9,
+     9
+    ]
+   }
+  ]
+ },
+ "quita": {
+  "volumenes": [
+   {
+    "hueso": "HEAD",
+    "centro": [
+     2.9,
+     1.9,
+     -0.2
+    ],
+    "radio": [
+     1.9,
+     2.0,
+     1.7
+    ],
+    "solo_hueso": false
+   },
+   {
+    "hueso": "HEAD",
+    "centro": [
+     -2.9,
+     1.9,
+     -0.2
+    ],
+    "radio": [
+     1.9,
+     2.0,
+     1.7
+    ],
+    "solo_hueso": false
+   }
+  ]
+ },
+ "licencia": "Receta: la malla y la textura salen del juego del jugador"
+}

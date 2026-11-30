@@ -230,6 +230,7 @@ using Contacto = bubbles::EntradaIA::Contacto;
 // codigo -> [indice][almacen]; #AMM por almacen: 0 = 915/0, 1 = 915/1, 3 = 925/1, 4 = 925/2 (2 vacio).
 struct RaizDatos {
   std::vector<uint8_t> bsk[2], amm[5];
+  std::vector<float> lut;
 };
 struct Entrada {
   bool inicio = false;               // primera llamada de la partida: prepara el espejo y entra en el estado 13
@@ -255,7 +256,7 @@ struct Salida {
 };
 // Ronda5: cadena de objetivo 7DD, en imagen propia. El host llama una vez por campo logico, con el contexto de la
 // fase anterior a la CPU (Salida::distancia_ctx/codigo); el orden con el motor completo aun necesita su dorado.
-// Apagada de serie. No usa estado del port como autoridad de captura: solo la entrada9 ejecutada desde el ELF.
+// Solo la entrada9 ejecutada desde el ELF es autoridad de captura.
 struct EntradaObjetivo {
   bool inicio = false, aire = false, pausa = false;
   int jugador = 1, piccolo = 13, limite = 0;  // limite y tiempo en cuadros originales, NO segundos/milisegundos
@@ -270,9 +271,9 @@ struct SalidaObjetivo {
   bool bloqueo = false, pausa_gestor = false;  // se conservan hasta que el consumidor del aviso confirme su fin
 };
 inline bool (*g_tick)(const Entrada&, Salida&, uint32_t& semilla) = nullptr;
-inline bool (*g_activa)() = nullptr;   // cvars dbz3_iw_7dd_original (de serie apagada: decision del usuario 7/11 21h) y dbz3_iw_logica_original
+inline bool (*g_activa)() = nullptr;   // cvars dbz3_iw_7dd_original y dbz3_iw_logica_original
 inline bool (*g_objetivo)(const EntradaObjetivo&, SalidaObjetivo&, uint32_t& semilla) = nullptr;
-inline bool (*g_objetivo_activa)() = nullptr;  // ademas dbz3_iw_7dd_captura_original, de serie false
+inline bool (*g_objetivo_activa)() = nullptr;  // ademas dbz3_iw_7dd_captura_original
 }  // namespace persecucion
 
 // IW-F02 (11/11): objetos UI del invitado tras cada campo (tabla *(0x49CD8C), 400 B por objeto) para dibujar los efectos
@@ -280,9 +281,9 @@ inline bool (*g_objetivo_activa)() = nullptr;  // ademas dbz3_iw_7dd_captura_ori
 // #AMA) se observa y `puesto` dice si fue antes (1) o despues (2) del UI_UpdateFrame 0x2F1190 del campo, que suma el paso
 // al reloj +0x1C de los objetos con el bit 4. Lo rellenan CampoDA (7DA) y CampoD5 (7D5); lo lee iw_mini_botones.cpp.
 namespace ui {
-struct Obj { uint32_t anim = 0, flags = 0; float x = 0, y = 0, t0 = 0; uint8_t puesto = 0; };
+struct Obj { uint32_t anim = 0, flags = 0; float x = 0, y = 0, t0 = 0, reloj = 0; uint8_t puesto = 0; };
 constexpr int kN = 0x60;
-struct Tabla { Obj o[kN]; int n = 0; };
+struct Tabla { Obj o[kN]; int n = 0; bool reloj_d4 = false; };
 inline Tabla g_tabla;   // ponytail: una sola tabla global (un minijuego a la vez, hilo del juego)
 // IWFIN/IW-F14: duracion (+0x168 = Anim_GetMaxValueRec EU 0x2F3090) de cada objeto del #AMA de la UI de botones; -1 = no
 // existe. La rellena iw_mini_botones.cpp al cargar el #AMA; la lee el UI_UpdateFrame minimo de CampoBot.

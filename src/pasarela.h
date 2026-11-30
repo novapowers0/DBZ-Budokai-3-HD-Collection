@@ -93,6 +93,7 @@ std::filesystem::path BuscarIsoB1();
 // 2 = Infinite World, 3 = Shin Budokai (PSP), 4 = Another Road (PSP). Registrar: "" si vale; si no, el motivo para el jugador (su ISO es de otro juego...).
 std::filesystem::path CarpetaPs2();        // donde se buscan (ajuste dbz3_ps2_games_dir; vacio = ps2_games junto al juego)
 std::filesystem::path IsoPs2(int juego);   // la que usara el juego (vacia = falta)
+std::string SeriePs2(const std::filesystem::path& iso);  // serie de SYSTEM.CNF, en minusculas
 std::string RegistrarIsoPs2(int juego, const std::filesystem::path& iso);
 // Dialogo para elegirla (Windows); bloquea hasta que el jugador cierra. "" = elegida y valida, "-" = cancelado.
 std::string ElegirIsoPs2(int juego);
@@ -108,17 +109,22 @@ int B1aB3(int id_b1);
 // presentacion 1261): las lee, decodifica y suena en otro hilo, una tras otra (corta la anterior). Volumen 0..1.
 void OirVozB1(const std::filesystem::path& iso, std::vector<int> entradas, float volumen);
 void CallarVozB1();
-// F5: entrada `entrada` (ADX) del AFS `afs` del juego `juego` (AfsPs2), en otro hilo por su propio waveOut (se mezcla
-// con lo demas). Volumen 0..1. CallarAdxPs2 corta todos los que suenan.
-void OirAdxPs2(const std::filesystem::path& juego, const std::string& afs, int entrada, float volumen);
+// F5: entrada ADX del AFS de la copia del jugador. Volumen 0..1; NB006 usa el
+// volumen vivo del launcher y un slot que conserva el cursor durante la pausa.
+// CallarAdxPs2 corta todos los que suenan.
+void OirAdxPs2(const std::filesystem::path& juego, const std::string& afs, int entrada, float volumen,
+              bool voz_nb006 = false);
 void CallarAdxPs2();
+uint64_t MezclarAdxPs2(const std::filesystem::path& juego, const std::string& afs, int entrada,
+                      float ganancia, uint64_t slot, bool notificar_fin);
+void PausarVocesNB006(bool pausa);
+void SonarEventoMapaIW(const std::filesystem::path& juego, uint32_t clave, int id, int extra);
 // Musica (ADX estereo en bucle) de los modos de PS2: una a la vez; la nueva corta la anterior.
 void OirMusicaPs2(const std::filesystem::path& juego, const std::string& afs, int entrada, float volumen, float desde_s = 0);
 void CallarMusicaPs2();
-// Fundido B2: bajada de la anterior y despues subida de la nueva; -1 = silencio.
-// Experimental: la anterior se reconstruye desde su principio, sin conservar su posicion.
-void FundirMusicaPs2(const std::filesystem::path& juego, const std::string& afs,
-                     int antes, int nueva, float volumen, float bajada_s, float subida_s);
+// Tarea BGM de B2 PAL (WinMM): actualizar cada cuadro del tablero, fuera de su candado.
+// -1 pide silencio diferido; CallarMusicaPs2 cancela la tarea y corta inmediatamente.
+void MusicaTableroPal(const std::string& iso, int destino, float volumen, float t);
 // Efecto corto PS-ADPCM (VAG) de un banco IECS: entrada `cuerpo` del AFS = datos, `cuerpo`+1 = indice; `id` = sonido del
 // banco. Los del mismo `tipo` (0..7) se cortan entre si. periodo_ms > 0: se repite cada tanto hasta cortarlo.
 // solo_decodificar: valida y registra el recurso sin abrir salida de audio (pruebas silenciadas).

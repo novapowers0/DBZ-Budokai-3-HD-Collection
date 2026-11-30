@@ -379,13 +379,17 @@ def capturar(n, filas, inicio, dir_clave):
                     os.environ[var] = antes
             ss, = (tmp / 'captura_estados').glob('*.p2s')
             ss.rename(tmp / 'cuadro.p2s')
-            cuadro, _ = datos_estado(tmp / 'cuadro.p2s', ficha['crc'], ficha['contador'], dir_clave, True)
+            completa = tmp / 'cuadro_completa.png'   # G1572: estado sin Screenshot.png -> ventana de PCSX2 en pausa
+            cuadro, _ = datos_estado(tmp / 'cuadro.p2s', ficha['crc'], ficha['contador'], dir_clave, not completa.exists())
             exigir(cuadro == objetivo == d['cuadro'], 'el cuadro capturado no coincide con el objetivo')
             # Cuadros.captura produce también una vista al 50 %. Publicar el PNG
             # original del estado, igual que en el camino de reutilización.
             (tmp / 'cuadro.png').rename(tmp / 'vista_50.png')
-            with zipfile.ZipFile(tmp / 'cuadro.p2s') as z:
-                (tmp / 'cuadro.png').write_bytes(z.read('Screenshot.png'))
+            if completa.exists():
+                completa.rename(tmp / 'cuadro.png')
+            else:
+                with zipfile.ZipFile(tmp / 'cuadro.p2s') as z:
+                    (tmp / 'cuadro.png').write_bytes(z.read('Screenshot.png'))
             publicar(destino, ficha, tmp, d['metodo'])
 
 

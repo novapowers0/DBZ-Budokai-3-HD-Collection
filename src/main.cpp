@@ -133,6 +133,9 @@ bool OverlayOpen() { return g_overlay_open.load() || rex::ui::QuickMenuDialog::I
 #include <filesystem>
 #include <utility>
 #include <thread>
+#include <condition_variable>
+#include <mutex>
+#include <string_view>
 #include <exception>
 #include <cstdio>
 #include <csignal>
@@ -414,8 +417,68 @@ double UptimeMs() {
   static const auto t0 = std::chrono::steady_clock::now();
   return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
 }
+// Vigilante de arranque (29/11): algunos arranques se quedan 40-180 s parados con la CPU plana entre la creacion
+// del device D3D12 y el menu rapido, o al lanzar el modulo. Si una fase armada pasa de 10 s (y otra vez a 30 s),
+// guarda logs\arranque_lento_*.dmp con las pilas de todos los hilos para ver en que espera esta.
+std::mutex g_vigia_mutex;
+std::condition_variable g_vigia_cv;
+const char* g_vigia_fase = nullptr;   // fase armada (nullptr = desarmado)
+uint32_t g_vigia_gen = 0;
+
+void VigiaVolcar(const char* fase, int seg) {
+  CreateDirectoryA("logs", nullptr);
+  char ruta[MAX_PATH];
+  snprintf(ruta, sizeof(ruta), "logs\\arranque_lento_%lu_%s_%ds.dmp", GetCurrentProcessId(), fase, seg);
+  HANDLE f = CreateFileA(ruta, GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+  if (f == INVALID_HANDLE_VALUE) return;
+  MiniDumpWriteDump(GetCurrentProcess(), GetCurrentProcessId(), f,
+                    MINIDUMP_TYPE(MiniDumpNormal | MiniDumpWithThreadInfo | MiniDumpWithUnloadedModules), nullptr,
+                    nullptr, nullptr);
+  CloseHandle(f);
+  REXLOG_WARN("dbz3 arranque: fase '{}' parada {} s; pilas en {}", fase, seg, ruta);
+}
+
+void VigiaArmar(const char* fase) {
+  static std::once_flag hilo;
+  std::call_once(hilo, [] {
+    std::thread([] {
+      std::unique_lock<std::mutex> lk(g_vigia_mutex);
+      for (;;) {
+        g_vigia_cv.wait(lk, [] { return g_vigia_fase != nullptr; });
+        const uint32_t gen = g_vigia_gen;
+        const char* fase = g_vigia_fase;
+        for (int seg : {10, 30}) {
+          const auto hasta = std::chrono::steady_clock::now() + std::chrono::seconds(seg == 10 ? 10 : 20);
+          if (g_vigia_cv.wait_until(lk, hasta, [gen] { return g_vigia_gen != gen; })) break;
+          lk.unlock();
+          VigiaVolcar(fase, seg);
+          lk.lock();
+          if (g_vigia_gen != gen) break;
+        }
+        if (g_vigia_gen == gen) g_vigia_cv.wait(lk, [gen] { return g_vigia_gen != gen; });
+      }
+    }).detach();
+  });
+  std::lock_guard<std::mutex> lk(g_vigia_mutex);
+  g_vigia_fase = fase;
+  ++g_vigia_gen;
+  g_vigia_cv.notify_all();
+}
+
 void PhaseLog(const char* name) {
   REXLOG_INFO("dbz3: phase '{}' at {:.0f} ms since start", name, UptimeMs());
+  const std::string_view n = name;
+  if (n == "OnPreSetup" || n == "OnPreLaunchModule") {
+    VigiaArmar(name);
+    if (n == "OnPreSetup" && std::getenv("DBZ3_TEST_VIGIA")) Sleep(12000);   // prueba del vigilante (pruebas.py --env)
+  } else if (n == "OnCreateDialogs" || n == "OnPostLaunchModule") {
+    std::lock_guard<std::mutex> lk(g_vigia_mutex);
+    if (g_vigia_fase) {
+      g_vigia_fase = nullptr;
+      ++g_vigia_gen;
+      g_vigia_cv.notify_all();
+    }
+  }
 }
 }  // namespace
 
@@ -1298,6 +1361,13 @@ protected:
                         dbz3::RelocateGameData(dbz3::EffectiveGameRoot());
                     }
                 }
+            }
+            // Arranque rapido: el mismo modo de pantalla que aplica JUGAR (arriba se fuerza ventana para el
+            // launcher; sin esto, quien eligio pantalla completa jugaba siempre en ventana).
+            dbz3::settings::ApplyWindowSizeToSdk();
+            if (auto* w = window()) {
+                const bool full = dbz3::settings::FullscreenMode() != "windowed";
+                if (full != w->IsFullscreen()) w->SetFullscreen(full);
             }
             REXLOG_INFO("dbz3: skip_launcher set, booting directly");
             ReXApp::LaunchModule();

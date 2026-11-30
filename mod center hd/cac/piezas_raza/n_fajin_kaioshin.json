@@ -1,0 +1,17 @@
+{
+ "clave": "n_fajin_kaioshin",
+ "raza": "namek",
+ "zona": "cintura",
+ "indice": 1,
+ "nombre_es": "Fajín de Kaioshin",
+ "nombre_en": "Supreme Kai sash",
+ "nativa": {
+  "fid": 339,
+  "draws": [
+   3
+  ],
+  "ancla": "STMC"
+ },
+ "quita": {},
+ "licencia": "Receta: la malla y la textura salen del juego del jugador"
+}

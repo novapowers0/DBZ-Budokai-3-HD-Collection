@@ -8,6 +8,7 @@
 #include <rex/logging.h>
 #include <rex/runtime.h>
 #include <rex/ui/immediate_drawer.h>
+#include <rex/ui/imgui_drawer.h>   // G1572: kImDrawBlendAdditive
 
 #include <algorithm>
 #include <cmath>
@@ -72,7 +73,7 @@ Giro LeerGiro(const std::vector<uint8_t>& b) {
 }
 
 bool LeerAmo(const std::vector<uint8_t>& b, int variante, Malla& out, Esqueleto* esq, bool colores, bool material,
-             uint32_t piel_rampas, bool material_b1) {
+             uint32_t piel_rampas, bool material_b1, bool gs_b2_bolas) {
   auto u32 = [&](size_t o) -> uint32_t {
     if (o + 4 > b.size()) return 0;
     uint32_t v;
@@ -94,9 +95,10 @@ bool LeerAmo(const std::vector<uint8_t>& b, int variante, Malla& out, Esqueleto*
   std::vector<M34> mundo(nb);
   std::vector<uint32_t> dirs;   // (con esq) direccion de cada vertice de cada triangulo, para casar los pesos
   int siguiente_parte = 0;
-  if (esq) esq->padre.assign(nb, -1), esq->local.assign(nb, M34{});
+  if (esq) esq->padre.assign(nb, -1), esq->local.assign(nb, M34{}), esq->banderas.assign(nb, 0);
   for (uint32_t i = 0; i < nb; ++i) {
     const size_t e = a + ejes + 80 * i;
+    if (esq) esq->banderas[i] = u32(e + 0x30);
     const float x = f32(e), y = f32(e + 4), z = f32(e + 8), w = f32(e + 12);
     const float sx = f32(e + 32), sy = f32(e + 36), sz = f32(e + 40);
     M34 l;
@@ -148,14 +150,28 @@ bool LeerAmo(const std::vector<uint8_t>& b, int variante, Malla& out, Esqueleto*
         std::vector<uint32_t> dv(cnt);   // direccion del vertice desde el #AMG (la que llevan los pesos)
         // sin textura (B2: el pelo de Goku, vtype 0x190, textura -1): el color de material de la parte (+0x30, RGBA)
         const bool sin_tex = colores && (!(vtype & 4) || tex == 0xFFFFFFFFu);
-        auto mat8 = [&](size_t q2) {
-           return int(std::clamp(f32(q2)/(material_b1 ? 128.f : 1.f),0.f,1.f)*255.f+0.5f);
+        // B1MAT-3 (b1.c FUN_00145c60:43761-43803): unidad RGB 128 con textura (TME) y 255 sin ella; unidad A 255 con highlight2
+        // activo ((vtype&0x4000) && !(vtype&0x2000) && (vtype&9)==9) y 128 si no; fuente de material 0x400 = unidad (blanco, A 1)
+        const float u_rgb = (vtype & 0x20) ? 128.f : 255.f;
+        const float u_a = ((vtype & 0x4000) && !(vtype & 0x2000) && (vtype & 9) == 9) ? 255.f : 128.f;
+        const bool mat_unidad = material_b1 && (vtype & 0x700) == 0x400;
+        auto mat8 = [&](size_t q2, bool alfa = false) {
+           if (mat_unidad) return 255;
+           return int(std::clamp(f32(q2)/(material_b1 ? (alfa ? u_a : u_rgb) : 1.f),0.f,1.f)*255.f+0.5f);
          };
         const bool tinte = sin_tex || (material_b1 && !(vtype & 2)) || (colores && material && !(vtype & 2));   // F1: material sobre la textura
         std::vector<ImU32> vc(cnt, piel    ? IM_COL32(255, 210, 170, 255)
-                                   : tinte ? IM_COL32(mat8(po + 0x30), mat8(po + 0x34), mat8(po + 0x38), mat8(po + 0x3C))
+                                   : tinte ? IM_COL32(mat8(po + 0x30), mat8(po + 0x34), mat8(po + 0x38), mat8(po + 0x3C, true))
                                            : IM_COL32_WHITE);
         const bool con_color = colores && ((vtype & 2) || tinte || piel);
+        // EU1397C0: en 328/7 los vtypes sin bit 8 toman RGBA de +0x30;
+        // la cupula (0x800009FD) lleva bit 8: color de la luz VU1 (b2.elf tabla 0x33D200[7] variante 0x4D, tools/vu_dis.py):
+        // min(128*(sum Ci*max(0,Li.N) + amb*N.w), 128), material = unidad 128 (no +0x30). En la escena de las Bolas
+        // (RAM PCSX2 20835, 0x3B2800-0x3B287F) no hay luces direccionales y amb = 0,8; N.w = 1 en sus 4230 vertices:
+        // GS 102 = 203/255 aqui, alfa 128 = 255. El bit 0x80 es niebla, apagada ahi (gp-0x7B58 = 0). fabrica/VU1/INFORME.md
+        const ImU32 gs_color = gs_b2_bolas && !(vtype & 8)
+            ? IM_COL32(mat8(po + 0x30), mat8(po + 0x34), mat8(po + 0x38), mat8(po + 0x3C, true))
+            : gs_b2_bolas ? IM_COL32(203, 203, 203, 255) : IM_COL32_WHITE;
         for (uint32_t x = 0; x < cnt; ++x) {
           const size_t o = vp + size_t(x) * paso;
           const V3 p{f32(o), f32(o + 4), f32(o + 8)};
@@ -163,7 +179,7 @@ bool LeerAmo(const std::vector<uint8_t>& b, int variante, Malla& out, Esqueleto*
           const ImVec2 uv = vtype & 4 ? ImVec2(f32(q), f32(q + 4)) : ImVec2(0, 0);
           vs[x] = {mundo[i].por(p), uv};
           dv[x] = uint32_t(o - a);
-          if (vtype & 1) vn[x] = Unitaria(mundo[i].gira(V3{f32(o + 16), f32(o + 20), f32(o + 24)}));
+          if ((vtype & 1) && !(material_b1 && !(vtype & 0x48))) vn[x] = Unitaria(mundo[i].gira(V3{f32(o + 16), f32(o + 20), f32(o + 24)}));
           if (con_color && (vtype & 2)) {   // RGBA en floats 0..1 tras la normal
             const size_t cc = o + 16 + (vtype & 1 ? 16 : 0);
             auto c8 = [&](size_t q2) { return int(std::clamp(f32(q2), 0.0f, 1.0f) * 255.0f + 0.5f); };
@@ -182,15 +198,19 @@ bool LeerAmo(const std::vector<uint8_t>& b, int variante, Malla& out, Esqueleto*
           }
            tr.tex = int(tex);
            tr.parte = parte_actual;
-           if (material_b1) {
+           if (material_b1 || gs_b2_bolas) {
              tr.b1_flags = vtype;
              tr.b1_alpha = uint64_t(u32(po + 0x60)) | (uint64_t(u32(po + 0x64)) << 32);
+             tr.b1_clamp = (u32(po + 0x58) & 0xFF) == 0x08 ? u32(po + 0x50) : 0u;   // CLAMP_1 (registro 0x08)
              tr.b1_centro = mundo[i].por({f32(po+0x10),f32(po+0x14),f32(po+0x18)});
              tr.b1_radio = f32(po+0x1c);
+             tr.gs_b2_color = gs_color;
            }
           // B2 (colores): el bit alto es mezcla con el alfa de la textura (la carta de las fichas del tablero), opaca; la
           // translucidez de B2 viene del alfa del color de vertice (nubes de la escena de Shenron)
           tr.trans = (vtype & 0x80000000u) != 0 && !colores;
+          tr.gs_alpha = u32(po + 0x60);
+          { const float a = f32(po + 0x3c); tr.mat_a = std::isfinite(a) && a >= 0.0f && a <= 2.0f ? std::min(a, 1.0f) : 1.0f; }
           tr.con_color = con_color;
           tr.hueso[0] = tr.hueso[1] = tr.hueso[2] = uint8_t(i);
           out.tris.push_back(tr);
@@ -282,6 +302,16 @@ Anim LeerAnim(const std::vector<uint8_t>& b, uint32_t anim, size_t nb) {
         a.pos[j].push_back(c);
       }
     }
+    if (const uint32_t p = per == 3 ? u32(off + 4 * (per * j + 2)) : 0; p) {   // H1572 #22: pista de escala (mismo formato)
+      if (a.esc.size() != nb) a.esc.resize(nb);
+      const uint32_t nk = std::min<uint32_t>(u32(p + 8), 4096);
+      for (uint32_t k = 0; k < nk && p + 12 + 16 * (k + 1) <= b.size(); ++k) {
+        std::array<float, 4> c;
+        std::memcpy(c.data(), &b[p + 12 + 16 * k], 16);
+        c[0] = float(u32(p + 12 + 16 * k));
+        a.esc[j].push_back(c);
+      }
+    }
   }
   return a;
 }
@@ -334,6 +364,20 @@ std::vector<M34> Locales(const Esqueleto& esq, const Anim& an, float t) {   // B
         l.m[3] = esq.local[i].m[3] + c[1], l.m[7] = esq.local[i].m[7] + c[2], l.m[11] = esq.local[i].m[11] + c[3];
       } else {
         l.m[3] = c[1], l.m[7] = c[2], l.m[11] = c[3];
+      }
+    }
+    if (an.escala && i < an.esc.size() && !an.esc[i].empty()) {   // H1572 #22: escala absoluta de la pista (R*S: por columnas)
+      const auto& ks = an.esc[i];
+      size_t ia = 0;
+      while (ia + 1 < ks.size() && ks[ia + 1][0] <= fc) ++ia;
+      const size_t ib = ia + 1 < ks.size() ? ia + 1 : ia;
+      const float u = ks[ib][0] > ks[ia][0] ? std::clamp((fc - ks[ia][0]) / (ks[ib][0] - ks[ia][0]), 0.0f, 1.0f) : 0.0f;
+      for (int e = 0; e < 3; ++e) {
+        const float s = ks[ia][size_t(e + 1)] + u * (ks[ib][size_t(e + 1)] - ks[ia][size_t(e + 1)]);
+        float n2 = 0;
+        for (int f = 0; f < 3; ++f) n2 += l.m[f * 4 + e] * l.m[f * 4 + e];
+        const float k = n2 > 1e-12f ? s / std::sqrt(n2) : 0.0f;
+        for (int f = 0; f < 3; ++f) l.m[f * 4 + e] *= k;
       }
     }
     locales[i] = l;
@@ -426,10 +470,10 @@ uint32_t RampasPiel(const std::vector<uint8_t>& amt) {
 
 // #AMO y #AMT sueltos (entradas propias de DATA_CMN: personajes de IW como Bubbles 118/119 o Piccolo 573/574).
 Modelo CargarSuelto(const std::vector<uint8_t>& amo, const std::vector<uint8_t>& amt, bool animable, bool colores,
-                    bool material, bool opaca_sin_alfa, bool material_b1) {
+                    bool material, bool opaca_sin_alfa, bool material_b1, bool gs_b2_bolas) {
   Modelo m;
   if (animable) m.esq = std::make_shared<Esqueleto>();
-  if (!LeerAmo(amo, 0, m.malla, m.esq.get(), colores, material, material ? RampasPiel(amt) : 0, material_b1)) return m;
+  if (!LeerAmo(amo, 0, m.malla, m.esq.get(), colores, material, material ? RampasPiel(amt) : 0, material_b1, gs_b2_bolas)) return m;
   if (m.esq) {   // el mismo centro x/z que Centrar
     float x0 = 1e9f, x1 = -1e9f, z0 = 1e9f, z1 = -1e9f;
     for (const auto& t : m.malla.tris)
@@ -656,9 +700,15 @@ void Escena::PonerT(const Camara& cam, const Malla& malla, const std::vector<Tex
     tp.tex = tr.tex >= 0 && tr.tex < int(tx.size()) && tx[size_t(tr.tex)] ? tx[size_t(tr.tex)].id() : ImTextureID{};
     tp.prof = tp.tex ? tx[size_t(tr.tex)].prof : prof_sin_tex;
     tp.tapable = tapable_;   // DS179: la aureola (parte del luchador) no la tapa el propio luchador
-    tp.col = tr.trans ? IM_COL32(255, 255, 255, 110) : IM_COL32_WHITE;
+    tp.col = tr.trans && !tr.suma ? IM_COL32(255, 255, 255, 110) : IM_COL32_WHITE;
     tp.vcol = tr.con_color;
+    tp.suma = tr.suma;
     for (int c = 0; c < 3; ++c) tp.cols[c] = tr.col[c];
+    if (tr.suma) {   // G1572: ALPHA 0x48 = Cs*As + Cd; As incluye el alfa del material de la parte
+      auto pesa = [&](ImU32 c) { return (c & 0x00FFFFFFu) | (ImU32(float(c >> 24) * tr.mat_a + 0.5f) << 24); };
+      tp.col = pesa(tp.col);
+      for (int c = 0; c < 3; ++c) tp.cols[c] = pesa(tp.cols[c]);
+    }
     auto luz_cine=[&](int c) {
       std::array<float,3> v{1.f,1.f,1.f};
       if (!entorno || entorno->sin_luz) return v;
@@ -930,8 +980,13 @@ void Escena::Pintar(ImDrawList* dl) {
     if (hay) dl->PopTextureID();
     hay = false;
   };
+  bool en_suma = false;   // G1572: ALPHA 0x48 del #AMO (Cs*As + Cd) por triangulo marcado
   for (size_t it = i0; it < i1; ++it) {
     const Tri& tp = tris_[orden_[it]];
+    if (tp.suma != en_suma) {
+      en_suma = tp.suma;
+      dl->AddCallback(en_suma ? rex::ui::kImDrawBlendAdditive : rex::ui::kImDrawBlendAlpha, nullptr);
+    }
     const bool probado = tp.prof && tp.z[0] >= 0;
     pedir |= probado;
     const float cx = (tp.p[0].x + tp.p[1].x + tp.p[2].x) / 3.0f, cy = (tp.p[0].y + tp.p[1].y + tp.p[2].y) / 3.0f;
@@ -1012,6 +1067,7 @@ void Escena::Pintar(ImDrawList* dl) {
     for (int c = 0; c < 3; ++c) dl->PrimVtx(tp.p[c], tp.uv[c], tp.vcol ? tp.cols[c] : tp.col);
     niebla_cine();
   }
+  if (en_suma) dl->AddCallback(rex::ui::kImDrawBlendAlpha, nullptr);
   suelta();
   };
   // PrimReserve abre otro rango al cruzar 64K: conserva el clip y orden de esta lista.
