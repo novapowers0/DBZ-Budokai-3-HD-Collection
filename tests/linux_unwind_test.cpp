@@ -19,11 +19,9 @@ static void ExitFromCxxFrame() {
 }
 
 static void* ThreadBody(void*) {
-  try {
-    ExitFromCxxFrame();
-  } catch (...) {
-    throw;  // forced unwind must be rethrown
-  }
+  // No try/catch here: libc++abi aborts ("uncaught foreign exception") when a catch(...) rethrows glibc's
+  // forced unwind; the guest threads only need their destructors run while the stack unwinds.
+  ExitFromCxxFrame();
   return nullptr;
 }
 
