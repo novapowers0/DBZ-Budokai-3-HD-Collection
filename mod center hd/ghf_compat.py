@@ -20,9 +20,11 @@ def firma(b):
 
 
 def conocido(nombre, cfg, modelos):
+    voces, gritos = cfg.get('voces'), cfg.get('gritos')
+    voz_port = cfg.get('origen_fuente', 'sb2') == 'sb2' and voces == gritos == 'sb2:GHF'
+    voz_nativa = nombre == 'GHF' and voces == gritos == 'donante'
     return (nombre in _MODELOS and cfg.get('nombre') == 'Future Gohan'
-            and cfg.get('origen_fuente', 'sb2') == 'sb2' and cfg.get('origen_clave', 'GHF') == 'GHF'
-            and cfg.get('voces') == cfg.get('gritos') == 'sb2:GHF'
+            and cfg.get('origen_clave', 'GHF') == 'GHF' and (voz_port or voz_nativa)
             and cfg.get('donante') == cfg.get('formas') == cfg.get('modelos_por_traje') == 4
             and cfg.get('modelo_forma') == [0, 1, 2, 3] and not cfg.get('formas_port')
             and tuple(map(firma, modelos)) == _MODELOS[nombre])
