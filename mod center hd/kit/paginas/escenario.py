@@ -182,9 +182,8 @@ class EscenarioPage(Page):
         txt, col = self._etiqueta(e)
         tk.Label(fila, text=txt, bg=C["card_hi"], fg=col, font=F["small"]).pack(side="right")
         sitio = TILE[0] - 24 - tkfont.Font(font=F["small"]).measure(txt)     # nombre largo: en dos lineas, no cortado
-        tk.Label(fila, text=e["es"] if not self.ingles else e["en"], bg=C["card_hi"], wraplength=max(80, sitio),
-                 justify="left", fg=C["dim"] if apagada else C["text"], font=F["bold"], anchor="w").pack(side="left",
-                                                                                                     fill="x")
+        label(fila, e["es"] if not self.ingles else e["en"], fg=C["dim"] if apagada else C["text"], font=F["bold"],
+              wrap=max(80, sitio)).pack(side="left", fill="x", expand=True)
         self.casillas[e["grupo"]] = (img, apagada)
         self._poner_foto(e["grupo"], iso)
         if not apagada:

@@ -1,0 +1,35 @@
+# Escenas 3D de la plantilla. Copialo como whatif_NOMBRE.escenas3d.toml; las claves empiezan por el nombre del mod.
+
+# Las dibuja el motor del juego: de 1 a 4 figuras, cada una en su linea, con escenario y sin bolas. OBLIGATORIO en cada figura:
+# `nat` = [luchador, traje, forma, banco, animacion] (sin el, `montar` lo calcula con `clip`, y no monta si no puede) y
+# `habla` = [desde, hasta] en segundos ([0, 0] si calla).
+# La caja del narrador tapa desde el 74 % de la altura: los pies tienen que quedar por encima.
+
+# miniatura del catalogo: camara baja, figuras contra el cielo
+[whatif_mi_historia_mini]
+escenario = 64                      # 60 Namek, 62 llanuras, 64 desierto, 66 ciudad en ruinas, 68 ciudad
+partes = [0, 1, 2]
+gira = 270                          # gira el escenario: cambialo si algo sale de la cabeza de alguien
+fov = 22
+ojo0 = [0, 4, 54]                   # donde esta la camara
+mira0 = [0, 9.6, 0]                 # a donde mira
+ojo1 = [0, 4, 54]
+mira1 = [0, 9.6, 0]
+fig = [                             # fid = modelo: 264 Goku, 350 Piccolo, 360 Raditz
+  { fid = 350, pos = [-7, 0, 2], giro = 40, clip = 0 },
+  { fid = 360, pos = [8, 0, -1], giro = -40, clip = 0 },
+]
+
+# fondo del narrador: camara mas alta, para que la caja no tape los pies
+[whatif_mi_historia_llegada]
+escenario = 62
+partes = [0, 1, 2]
+gira = 60                           # con 180-200 la sombra cae a la izquierda y se corta
+planos = [                          # un encuadre por frase, con corte seco; cada uno en su linea. habla = figura que habla, -1 = como diga cada una
+  { ojo0 = [8, 12, 66], mira0 = [0, 7.2, 0], ojo1 = [-4, 12, 62], mira1 = [0, 7.2, 0], fov = 34, habla = -1 },   # general: situa
+  { ojo0 = [-16, 17, -9], mira0 = [9, 11, 3], ojo1 = [-15, 17, -8], mira1 = [9, 11, 3], fov = 30, habla = 1 },   # sobre el hombro: habla Raditz
+]
+fig = [
+  { fid = 350, pos = [-8, 0, 0], giro = 72, clip = 0, habla = [0, 0] },
+  { fid = 360, pos = [9, 0, 3], giro = -100, clip = 0, habla = [0, 0] },
+]

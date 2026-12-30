@@ -6,7 +6,7 @@ Medido sobre los 44 nativos: en los bloques de entrada (starters) del #CCM, w0 =
 y la condicion 0x0008 = definitiva (P+K+G+E en modo hiper). Escribe <juego>/ingame_ui/heroe_vista/tecnicas_tipo_v2.txt con
 lineas `capsula tipo donante` (tipo 0 = definitiva, 1 = E+derecha, 2 = E+izquierda). Lo lee heroe.cpp (TipoTecnica):
 un unico ultimate activo, una tecnica en E+derecha y otra en E+izquierda.
-  python tecnicas_tipo.py --juego D:/DBZ3HD/copia [--us carpeta_us]
+  python tecnicas_tipo.py --juego <juegos>/copia [--us carpeta_us]
 """
 import argparse
 import os
@@ -49,18 +49,19 @@ def main():
     ap.add_argument("--juego", required=True)
     ap.add_argument("--us")
     a = ap.parse_args()
-    afs = rb.Afs(os.path.join(rb.us_dir(a.us), "data_cmn.afs"), tempfile.mkdtemp(prefix="tec_tipo_"))
-    todos = {}
-    t = tipos(afs, todos)
-    d = os.path.join(a.juego, "ingame_ui", "heroe_vista")
-    os.makedirs(d, exist_ok=True)
-    destino = os.path.join(d, "tecnicas_tipo_v2.txt")
-    with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", newline="\n", dir=d, delete=False) as f:
-        for (cap, cid), tipo in sorted(todos.items()):
-            f.write("%d %d %d\n" % (cap, tipo, cid))   # donante menor primero: mismo respaldo que antes
-    os.replace(f.name, destino)   # TiposListos no debe observar un fichero a medio escribir
-    print("tecnicas_tipo: %d capsulas (%d definitivas, %d E+der, %d E+izq)" % (
-        len(t), sum(1 for v in t.values() if v[0] == 0), sum(1 for v in t.values() if v[0] == 1),
+    with tempfile.TemporaryDirectory(prefix="tec_tipo_") as work:
+        afs = rb.Afs(os.path.join(rb.us_dir(a.us), "data_cmn.afs"), work)
+        todos = {}
+        t = tipos(afs, todos)
+        d = os.path.join(a.juego, "ingame_ui", "heroe_vista")
+        os.makedirs(d, exist_ok=True)
+        destino = os.path.join(d, "tecnicas_tipo_v2.txt")
+        with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", newline="\n", dir=d, delete=False) as f:
+            for (cap, cid), tipo in sorted(todos.items()):
+                f.write("%d %d %d\n" % (cap, tipo, cid))   # donante menor primero: mismo respaldo que antes
+        os.replace(f.name, destino)   # TiposListos no debe observar un fichero a medio escribir
+        print("tecnicas_tipo: %d capsulas (%d definitivas, %d E+der, %d E+izq)" % (
+            len(t), sum(1 for v in t.values() if v[0] == 0), sum(1 for v in t.values() if v[0] == 1),
         sum(1 for v in t.values() if v[0] == 2)))
 
 

@@ -15,6 +15,7 @@
 #include <imgui.h>
 
 #include <rex/logging.h>
+#include "heroe_puntos.h"
 
 #include <toml++/toml.hpp>
 
@@ -28,7 +29,9 @@
 #include <filesystem>
 #include <fstream>
 #include <map>
+#include <set>
 #include <mutex>
+#include <optional>
 #include <sstream>
 #include <string>
 #include <vector>
@@ -40,8 +43,11 @@
 #include "cinematica.h"
 #include "escenarios.h"
 #include "heroe_api.h"
+#include "heroe_creador_3d.h"
 #include "modos.h"
+#include "roster_ext.h"
 #include "mods.h"
+#include "pasarela.h"
 #include "rogue.h"   // ROG-02: cartas de Dragon Rogue
 #include "tagteam.h"
 #include "cac/cac.h"
@@ -116,14 +122,15 @@ int MaestroDeSaga(int saga);
 bool EsCombateMaestro(int saga, int k);
 int MaestroEnCombate(int saga, int k);   // ID del maestro que entra de relevo, -1 si no
 int Combates(int saga);                 // combates de la saga (res/heroe/sagas.toml)
-bool CambioBloqueado();                 // no se pudo cambiar de maestro (60% del actual)
 std::string DetalleMaestros();          // pantalla de maestros: % y modificadores de cada uno
 void Mover(int fila, int dir);
 std::string Fila(int fila);
 std::string Detalle();
 std::string DetalleEstilo(int id);   // bonus y tecnicas del estilo (2 lineas)
 std::string LineaNivel(int pendientes);   // "Nivel 2  XP 1/3" (+ los combates ganados de la saga en curso)
-const char* NombreSaga(int saga);
+const char* NombreSaga(int saga, bool tramo);
+const char* NombreSagaEnCurso();
+std::string AvisoSiguienteSaga();
 int EstiloVecino(int d);   // luchador del estilo elegido +- d (carrusel)
 bool EsMaestro(int id);
 void ElegirEstilo(int id);   // el estilo de la partida es el elegido
@@ -165,8 +172,12 @@ void PruebaPerder(bool en_combate);   // DBZ3_TEST_HEROE_PERDER
 void MigrarProgreso(int slot);        // studies 8 H1: progreso global -> ficha (una vez, progreso = 2)
 void CargarProgreso(int slot);        // studies 8 H1: progreso de la ficha -> partida
 }  // namespace dbz3::heroe
-namespace dbz3::hub { bool RequestDu(int slot); }   // hub.cpp: abre Dragon Universe del Heroe sin su rueda de personajes
+namespace dbz3::hub { bool RequestDu(int slot); void QueueSe(int id); }   // hub.cpp: abre Dragon Universe del Heroe sin su rueda de personajes
+namespace dbz3::heroe_ui { bool Montando(); bool Ocupado(float* frac); }
+namespace dbz3::heroe { bool SinConfirmar(); }   // heroe_ui.cpp
+namespace dbz3::campaigns { bool DuCover(); bool WhatIfCargando(); }   // campaigns.cpp: tapa negra mientras se entra solo en DU
 namespace dbz3::rpg {
+void PedirReinicio();
 namespace {
 namespace M = dbz3::modos;
 namespace S = dbz3::ingame::style;
@@ -177,6 +188,18 @@ using M::L;
 // i18n::T (clave = texto ingles en res/ingame_ui/i18n_modos.toml, o kTable por el espanol).
 const char* Tr(const char* es, const char* en) {
   return !std::strcmp(dbz3::i18n::LangCode(), "es") ? es : dbz3::i18n::T(es, en);
+}
+const char* L7(const char* es, const char* en, const char* fr, const char* de, const char* it, const char* pt,
+               const char* ja) {
+  const char* c = dbz3::i18n::LangCode();
+  if (!c) return en;
+  if (c[0] == 'e' && c[1] == 's') return es;
+  if (c[0] == 'f') return fr;
+  if (c[0] == 'd') return de;
+  if (c[0] == 'i') return it;
+  if (c[0] == 'p') return pt;
+  if (c[0] == 'j') return ja;
+  return en;
 }
 // Heroe: sagas de 3 combates en heroe.cpp (Mision, MisionTexto)
 // Torres del Tiempo (26): catalogo (version 1). La de la semana rota cada lunes (semana UTC); 0 y 1, siempre.
@@ -209,9 +232,9 @@ const Torre kTorres[] = {
     {"Torre Ginyu", "Ginyu Tower", {21, 20, 27}, 75, R(100, 150, 0, 0), 0, "Golpes duros: +50% de daño recibido",
      "Hard hits: +50% damage taken", "Coups durs : +50% de dégâts subis", "Harte Treffer: +50% erlittener Schaden",
      "Colpi duri: +50% di danni subiti"},
-    {"Torre Majin", "Majin Tower", {34, 35, 36}, 99, R(100, 100, 30, 0), 0, "Rivales blindados: -30% de daño",
-     "Armored rivals: -30% damage", "Adversaires blindés : -30% de dégâts", "Gepanzerte Gegner: -30% Schaden",
-     "Avversari corazzati: -30% di danni"},
+    {"Torre Majin", "Majin Tower", {34, 35, 36}, 99, R(100, 100, 30, 0), 0, "Rivales blindados: reciben -30 % de daño",
+     "Armored rivals: take -30% damage", "Adversaires blindés : subissent -30 % de dégâts", "Gepanzerte Gegner: erleiden -30 % Schaden",
+     "Avversari corazzati: subiscono -30% di danni"},
 };
 constexpr int kNumTorres = int(std::size(kTorres));
 int SemanaUtc() {   // PRUEBA: DBZ3_TEST_SEMANA=N simula otra semana (otra fecha)
@@ -358,7 +381,7 @@ const char* const kTitulos[100][2] = {
     {"El salvador del mundo", "Savior of the world"}, {"Nuevo discípulo", "New disciple"},
     {"Talento oculto", "Hidden talent"}, {"Relevo generacional", "Next generation"},
     {"Furia de Broly", "Broly's rage"}, {"El regreso de Cooler", "Cooler returns"},
-    {"Dragón de una estrella", "One-Star Dragon"}, {"Esferas corruptas", "Corrupted Dragon Balls"},
+    {"Dragón de una estrella", "One-Star Dragon"}, {"Bolas de Dragón corruptas", "Corrupted Dragon Balls"},
     {"Energía negativa", "Negative energy"}, {"Último asalto", "Final assault"},
     {"Caos primigenio", "Primal chaos"}, {"El dragón definitivo", "The ultimate dragon"},
     {"Gigante de las sombras", "Shadow giant"}, {"Misión cumplida", "Mission complete"},
@@ -419,6 +442,17 @@ struct Run {
 std::mutex g_mu;
 std::map<int, Run> g_runs;   // por modo
 int g_zeni = 0;              // monedero del HUB (premios)
+bool g_rpg_principal_leido = false;
+bool g_rpg_marcado = false;    // este saldo proviene de un escritor que conserva los recibos
+bool g_saldo_leido = false;
+bool g_aviso_saldo_legado = false;
+int64_t g_recibo_anterior = 0; // testigo del respaldo inmediato al abrir un principal escrito por R1
+struct PuntoMonedero {
+  std::string ficha;
+  int punto = 0, antes = 0, despues = 0, zeni = 0;
+};
+std::optional<PuntoMonedero> g_punto_monedero;
+int64_t g_rogue_cobro = 0;    // ultimo movimiento Rogue conciliado con este monedero
 int g_tienda_record = 0;     // mas Zenie sin gastar al acabar una partida de la Tienda
 int g_heroe_variante = 0, g_heroe_tecnicas = 3;   // receta del heroe (la ultima elegida)
 bool g_leido = false, g_solo_lectura = false;
@@ -430,20 +464,60 @@ bool g_sim_guardada = false;    // MODOS-07: aviso de "Partida guardada" al sali
 std::filesystem::path Ruta() { return dbz3::settings::UserDataRoot() / "rpg.toml"; }
 std::filesystem::path CacRuta() { return dbz3::settings::UserDataRoot() / "cac.toml"; }
 
-bool Leer(const std::filesystem::path& p, bool* nueva) {
+bool Leer(const std::filesystem::path& p, bool* protegida) {
+  std::error_code ec;
+  const auto tam = std::filesystem::file_size(p, ec);
+  if (ec == std::errc::no_such_file_or_directory) return false;
   std::ifstream f(p, std::ios::binary);
-  if (!f) return false;
   std::stringstream ss;
-  ss << f.rdbuf();
+  if (!ec && f && tam) ss << f.rdbuf();
+  if (ec || !f || ss.view().size() != tam) {
+    *protegida = true;
+    return false;
+  }
   try {
     const toml::table t = toml::parse(ss.str());
     const int64_t v = t["version"].value_or(int64_t(0));
     if (v > 1) {   // de una version mas nueva del port: no se reinterpreta ni se pisa
-      *nueva = true;
+      *protegida = true;
       return false;
     }
     if (v != 1) return false;
-    g_zeni = std::clamp(int(t["zeni"].value_or(int64_t(0))), 0, 9999999);
+    const auto cobro = t["rogue_cobro"].value_exact<int64_t>();
+    if (t.contains("rogue_cobro") && (!cobro || *cobro <= 0)) {
+      REXLOG_WARN("dbz3 rpg: {}: formato incorrecto del recibo de Dragon Rogue", p.filename().string());
+      return false;
+    }
+    const auto* sello = t["rogue_recibos"].as_array();
+    const auto saldo = t["zeni"].value_exact<int64_t>();
+    if (t.contains("rogue_recibos") &&
+        (!sello || sello->size() != 3 || !saldo || *saldo < 0 || *saldo > 9999999 ||
+         (*sello)[0].value_exact<int64_t>() != cobro.value_or(0) ||
+         (*sello)[1].value_exact<int64_t>() != saldo ||
+         (*sello)[2].value_exact<bool>() != t.contains("punto_monedero"))) {
+      REXLOG_WARN("dbz3 rpg: {}: el monedero no coincide con los recibos guardados", p.filename().string());
+      return false;
+    }
+    std::optional<PuntoMonedero> punto;
+    if (t.contains("punto_monedero")) {
+      const auto* x = t["punto_monedero"].as_table();
+      if (!x || !sello) return false;
+      const auto ficha = (*x)["ficha"].value_exact<std::string>();
+      const auto n = (*x)["punto"].value_exact<int64_t>();
+      const auto antes = (*x)["antes"].value_exact<int64_t>();
+      const auto despues = (*x)["despues"].value_exact<int64_t>();
+      const auto zeni_punto = (*x)["zeni"].value_exact<int64_t>();
+      if (!ficha || ficha->empty() || !n || *n < 1 || *n > H::puntos::kMax ||
+          !antes || *antes < 0 || !despues || *despues > 15 || *despues <= *antes ||
+          !zeni_punto || *zeni_punto < -9999999 || *zeni_punto > 9999999 || !*zeni_punto ||
+          !t["zeni"].is_integer()) return false;
+      punto = PuntoMonedero{*ficha, int(*n), int(*antes), int(*despues), int(*zeni_punto)};
+    }
+    g_punto_monedero = std::move(punto);
+    g_rogue_cobro = cobro.value_or(0);
+    g_rpg_marcado = sello != nullptr;
+    g_saldo_leido = saldo && *saldo >= 0 && *saldo <= 9999999;
+    g_zeni = int(std::clamp(t["zeni"].value_or(int64_t(0)), int64_t(0), int64_t(9999999)));
     g_tienda_record = int(t["tienda_record"].value_or(int64_t(0)));
     g_heroe_variante = std::clamp(int(t["heroe_variante"].value_or(int64_t(0))), 0, 2);
     g_heroe_tecnicas = int(t["heroe_tecnicas"].value_or(int64_t(3))) & 7;
@@ -484,26 +558,57 @@ bool Leer(const std::filesystem::path& p, bool* nueva) {
       }
     }
     return true;
-  } catch (const toml::parse_error&) {
+  } catch (const toml::parse_error& e) {
+    REXLOG_WARN("dbz3 rpg: {}: TOML inválido en línea {}, columna {}",
+                p.filename().string(), e.source().begin.line, e.source().begin.column);
     return false;
   }
 }
 
 void CargarRpg() {   // con g_mu (lo llama Cargar)
   const auto p = Ruta();
-  bool nueva = false;
-  if (Leer(p, &nueva)) return;
-  if (nueva) {
+  bool protegida = false;
+  if (Leer(p, &protegida)) {
+    g_rpg_principal_leido = true;
+    if (!g_rpg_marcado && !g_rogue_cobro) {
+      auto bak = p;
+      bak += ".bak";
+      std::error_code ec;
+      const auto tam = std::filesystem::file_size(bak, ec);
+      if (!ec && tam <= 4 * 1024 * 1024) {
+        try {
+          const auto copia = toml::parse_file(bak.string());
+          if (copia["version"].value_exact<int64_t>() == 1 && copia["zeni"].is_integer())
+            g_recibo_anterior = copia["rogue_cobro"].value_exact<int64_t>().value_or(0);
+        } catch (const toml::parse_error&) {
+          // Un respaldo ilegible no demuestra que se aplicara el movimiento.
+        }
+      }
+    }
+    return;
+  }
+  if (protegida) {
     g_solo_lectura = true;
-    REXLOG_WARN("dbz3 rpg: {} es de una version mas nueva: no se usa ni se toca", p.string());
+    REXLOG_WARN("dbz3 rpg: {} no se pudo leer completo o pertenece a una version posterior", p.string());
     return;
   }
   std::error_code ec;
-  if (std::filesystem::exists(p, ec)) {   // roto: se aparta para mirarlo y se prueba la copia
-    std::filesystem::rename(p, p.string() + ".roto", ec);
-    REXLOG_WARN("dbz3 rpg: {} no se puede leer: apartado a .roto", p.string());
+  if (std::filesystem::exists(p, ec)) {
+    auto roto = p;
+    roto += ".roto";
+    for (int i = 1; std::filesystem::exists(roto, ec); ++i) {
+      roto = p;
+      roto += ".roto." + std::to_string(i);
+    }
+    if (!ec) std::filesystem::rename(p, roto, ec);
+    if (!ec) REXLOG_WARN("dbz3 rpg: guardado dañado apartado en {}", roto.filename().string());
   }
-  if (Leer(p.string() + ".bak", &nueva)) REXLOG_WARN("dbz3 rpg: se usa la copia de seguridad {}.bak", p.string());
+  if (ec) {
+    g_solo_lectura = true;
+    return;
+  }
+  if (Leer(p.string() + ".bak", &protegida)) REXLOG_WARN("dbz3 rpg: se usa la copia de seguridad {}.bak", p.string());
+  if (protegida) g_solo_lectura = true;
 }
 
 // Fichas de heroe (cac.toml): van despues de rpg.toml y hub_heroe.toml; el heroe de la partida es el de la ficha
@@ -551,6 +656,17 @@ void CargarCac() {   // con g_mu
     return;
   }
   H::Exportar(dbz3::cac::SlotEditable(0));   // sin cac.toml: el heroe y su progreso pasan a la ficha 1
+  // La ausencia de cac.toml por sí sola puede ser una migración. Ante una
+  // partida, un respaldo o un error de acceso conservar el aspecto anterior.
+  bool primera = !g_solo_lectura && !ec;
+  for (const auto& partida : {p, Ruta(), p.parent_path() / "hub_heroe.toml"}) {
+    for (const auto* suf : {"", ".bak", ".roto", ".v1.bak"}) {
+      auto ruta_previa = partida;
+      ruta_previa += suf;
+      if (std::filesystem::exists(ruta_previa, ec) || ec) primera = false;
+    }
+  }
+  if (primera) H::PrimeraFichaPropia();
   REXLOG_INFO("dbz3 heroe: sin cac.toml: el heroe actual y su progreso pasan a la ficha 1 (progreso = 2)");
   H::CargarProgreso(0);   // las pruebas fijan su progreso tambien sin cac.toml; sin ellas no cambia nada
   g_cac_ok = dbz3::cac::Guardar(ruta);
@@ -561,7 +677,8 @@ void Cargar() {   // con g_mu, una vez
   g_leido = true;
   CargarRpg();
   g_runs.erase(M::kRogue);   // ROG-01: la partida de Dragon Rogue vive en rogue.toml (rogue.cpp), no en rpg.toml
-  if (dbz3::rogue::Partida p; dbz3::rogue::LeerPartida(&p) && M::EsJugable(p.jugador)) {
+  dbz3::rogue::ConfirmarCobro(g_rogue_cobro);
+  if (dbz3::rogue::Partida p; dbz3::rogue::LeerPartida(&p)) {
     Run r;
     r.modo = M::kRogue;
     r.jugador = p.jugador;
@@ -575,33 +692,75 @@ void Cargar() {   // con g_mu, una vez
   CargarCac();
 }
 
-bool Guardar() {   // con g_mu; el resultado confirma la ficha (los otros ficheros son caches)
-  if (g_cac_ok) {   // la ficha activa de cac.toml = el heroe de la partida
-    H::Exportar(dbz3::cac::SlotEditable(dbz3::cac::SlotActivo()));
-    const auto& ficha = dbz3::cac::Slot(dbz3::cac::SlotActivo());
-    if (ficha.desbloqueos.size() > 128 || std::any_of(ficha.desbloqueos.begin(), ficha.desbloqueos.end(),
-        [](const std::string& id) { return id.size() >= 48; })) {
-      REXLOG_WARN("dbz3 heroe: ficha sin espacio para confirmar el evento; se conserva el guardado anterior");
-      return false;
-    }
-    if (!dbz3::cac::Guardar(CacRuta().string())) {
-      REXLOG_WARN("dbz3 heroe: no se puede guardar la ficha; evento no confirmado: {}", CacRuta().string());
-      return false;
-    }
+// El recibo del punto se decide consultando el progreso guardado en la ficha.
+std::optional<int> ImportePuntoGuardado(const PuntoMonedero& p) {
+  if (!g_cac_ok) return std::nullopt;
+  const dbz3::cac::Heroe* ficha = nullptr;
+  for (int i = 0; i < dbz3::cac::NumSlots(); ++i) {
+    const auto& h = dbz3::cac::Slot(i);
+    if (h.id == p.ficha) ficha = &h;
   }
-  if (const auto it = g_runs.find(M::kRogue); it != g_runs.end()) {   // ROG-01: a rogue.toml (solo escribe si cambia)
-    const Run& x = it->second;
-    const dbz3::rogue::Partida p{x.jugador, x.traje, x.semilla, x.ganados, x.vida, x.vida_max};
-    dbz3::rogue::GuardarPartida(&p);
-  } else {
-    dbz3::rogue::GuardarPartida(nullptr);
+  for (const auto& h : dbz3::cac::Archivados())
+    if (h.id == p.ficha) ficha = &h;
+  if (!ficha) return std::nullopt;
+
+  char prefijo[16];
+  std::snprintf(prefijo, sizeof prefijo, "pts_%02d_", (p.punto - 1) / 32);
+  const std::string_view pre(prefijo);
+  int estado = 0;
+  for (const auto& s : ficha->desbloqueos) {
+    if (!s.starts_with(pre) || s.size() != pre.size() + 32) continue;
+    const char c = s[pre.size() + size_t((p.punto - 1) % 32)];
+    if (c >= '0' && c <= '9') estado = c - '0';
+    else if (c >= 'a' && c <= 'f') estado = c - 'a' + 10;
+    else return std::nullopt;
   }
-  if (g_solo_lectura) return g_cac_ok;
+  if (estado == p.antes) return 0;
+  if (estado == p.despues) return p.zeni;
+  return std::nullopt;
+}
+
+dbz3::rogue::Conciliacion CobrosMonedero() {
+  const auto cobros = dbz3::rogue::ConciliarMonedero(g_rogue_cobro, g_rpg_marcado, g_recibo_anterior,
+                                                    g_rpg_principal_leido, g_saldo_leido);
+  if (cobros.legado_apartado) g_aviso_saldo_legado = true;
+  return cobros;
+}
+
+bool GuardarRpg(bool resolver_punto = true, int premio = 0) {
+  if (g_solo_lectura) return false;
+  const auto cobros = CobrosMonedero();
+  if (cobros.dudosa) return false;
+  int zeni = g_zeni;
+  auto aplicado = g_rogue_cobro;
+  if (resolver_punto && g_punto_monedero) {
+    const auto importe = ImportePuntoGuardado(*g_punto_monedero);
+    if (!importe || zeni + *importe < 0) return false;
+    zeni = std::min(zeni + *importe, 9999999);
+  }
+  for (const auto& cobro : cobros.movimientos) {
+    if (zeni + cobro.zeni < 0) return false;
+    zeni = std::min(zeni + cobro.zeni, 9999999);
+    aplicado = cobro.numero;
+  }
+  if (cobros.por_apartar.numero) {
+    if (!dbz3::rogue::ApartarCobroLegado(cobros.por_apartar)) return false;
+    g_aviso_saldo_legado = true;
+  }
+  zeni += std::min(premio, 9999999 - zeni);
   std::ostringstream o;
   o << "# Retos de rol del HUB (src/rpg.cpp): monedero de Zenie y partidas a medias. No editar con el juego abierto.\n"
        "version = 1\nzeni = "
-    << g_zeni << "\ntienda_record = " << g_tienda_record << "\nheroe_variante = " << g_heroe_variante
+    << zeni << "\ntienda_record = " << g_tienda_record << "\nheroe_variante = " << g_heroe_variante
     << "\nheroe_tecnicas = " << g_heroe_tecnicas << "\n";
+  if (aplicado) o << "rogue_cobro = " << aplicado << "\n";
+  const bool hay_punto = !resolver_punto && g_punto_monedero.has_value();
+  if (hay_punto) {
+    const auto& p = *g_punto_monedero;
+    o << "punto_monedero = { ficha = " << toml::value<std::string>(p.ficha) << ", punto = " << p.punto
+      << ", antes = " << p.antes << ", despues = " << p.despues << ", zeni = " << p.zeni << " }\n";
+  }
+  o << "rogue_recibos = [" << aplicado << ", " << zeni << ", " << (hay_punto ? "true" : "false") << "]\n";
   H::Escribir(o);
   o << "mision100 = " << toml::value<std::string>(g_m100) << "\n";
   for (const auto& [modo, r] : g_runs) {
@@ -621,14 +780,66 @@ bool Guardar() {   // con g_mu; el resultado confirma la ficha (los otros ficher
   {
     std::ofstream f(tmp, std::ios::binary | std::ios::trunc);
     f << o.str();
-    if (!f.flush()) {
+    f.close();
+    if (!f) {
       REXLOG_WARN("dbz3 rpg: no se puede escribir {}", tmp.string());
-      return g_cac_ok;
+      return false;
     }
   }
-  if (std::filesystem::exists(p, ec)) std::filesystem::copy_file(p, bak, std::filesystem::copy_options::overwrite_existing, ec);
-  std::filesystem::rename(tmp, p, ec);
-  if (ec) REXLOG_WARN("dbz3 rpg: no se puede guardar {} ({})", p.string(), ec.message());
+  if (std::filesystem::exists(p, ec) && g_recibo_anterior <= g_rogue_cobro) {
+    auto copia_tmp = bak;
+    copia_tmp += ".tmp";
+    std::filesystem::copy_file(p, copia_tmp, std::filesystem::copy_options::overwrite_existing, ec);
+    if (!ec) std::filesystem::rename(copia_tmp, bak, ec);
+  }
+  if (!ec) std::filesystem::rename(tmp, p, ec);
+  if (ec) {
+    REXLOG_WARN("dbz3 rpg: no se puede guardar {} ({})", p.string(), ec.message());
+    return false;
+  }
+  g_zeni = zeni;
+  g_saldo_leido = true;
+  g_rogue_cobro = aplicado;
+  g_rpg_principal_leido = true;
+  g_rpg_marcado = true;
+  g_recibo_anterior = 0;
+  if (resolver_punto) g_punto_monedero.reset();
+  if (!cobros.movimientos.empty()) dbz3::rogue::ConfirmarCobro(aplicado);
+  return true;
+}
+
+bool PrepararMonedero() {
+  if (g_solo_lectura) return false;
+  const auto cobros = CobrosMonedero();
+  if (cobros.dudosa) return false;
+  return (g_rpg_marcado && cobros.movimientos.empty() && !g_punto_monedero) || GuardarRpg();
+}
+
+bool GuardarFicha() {
+  if (g_cac_ok) {   // la ficha activa de cac.toml = el heroe de la partida
+    H::Exportar(dbz3::cac::SlotEditable(dbz3::cac::SlotActivo()));
+    const auto& ficha = dbz3::cac::Slot(dbz3::cac::SlotActivo());
+    if (ficha.desbloqueos.size() > 256 || std::any_of(ficha.desbloqueos.begin(), ficha.desbloqueos.end(),
+        [](const std::string& id) { return id.size() >= 48; })) {
+      REXLOG_WARN("dbz3 heroe: ficha sin espacio para confirmar el evento; se conserva el guardado anterior");
+      return false;
+    }
+    if (!dbz3::cac::Guardar(CacRuta().string())) {
+      REXLOG_WARN("dbz3 heroe: no se puede guardar la ficha; evento no confirmado: {}", CacRuta().string());
+      return false;
+    }
+  }
+  return g_cac_ok;
+}
+
+bool Guardar() {   // el resultado confirma la ficha; el monedero tiene su propio resultado
+  if (const auto it = g_runs.find(M::kRogue); it != g_runs.end()) {
+    const Run& x = it->second;
+    const dbz3::rogue::Partida p{x.jugador, x.traje, x.semilla, x.ganados, x.vida, x.vida_max};
+    dbz3::rogue::GuardarPartida(&p);
+  }
+  if (g_cac_ok && !GuardarFicha()) return false;
+  GuardarRpg();
   return g_cac_ok;
 }
 
@@ -859,24 +1070,39 @@ int PremioDe(int modo, int extra = 0) {
 }
 
 // ---- Pantallas ----
-enum Vista { kCerrada, kSelector, kSimDia, kHeroeP, kTorresP, kCuadro, kMisionP, kHeroeCrear, kHeroeMaestro, kHeroeMoveset, kHeroeMapa, kHeroeLista, kHeroeHabitacion, kHeroeEvolucion, kHeroeColeccion };
+enum Vista { kCerrada, kSelector, kSimDia, kHeroeP, kTorresP, kCuadro, kMisionP, kHeroeCrear, kHeroeMaestro, kHeroeMoveset, kHeroeMapa, kHeroeLista, kHeroeHabitacion, kHeroeEvolucion, kHeroeColeccion, kHeroeIntro };
 Vista g_vista = kCerrada;
-bool g_hab_mapa = false;   // la Habitacion se abrio desde el mapa de DU: B la cierra y devuelve el mapa
+std::atomic<long long> g_a_mapa_ms{0};   // hora en que se pidio el mapa de DU (0 = no se espera)
+long long Ms() {
+  return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
+}
+std::atomic<bool> g_hab_mapa{false};   // la Habitacion se abrio desde el mapa de DU: B la cierra y devuelve el mapa
 bool g_hab = false;   // Habitacion (dbz3_heroe_habitacion): la pantalla en curso se abrio desde ella; al acabar vuelve a ella en vez de a la ficha
 int g_entrada = 0, g_sel = 0, g_cursor = 0, g_cursor2 = 0;   // selector, pantallas, torre
 int g_jugador = 0, g_traje = 0;
 std::string g_aviso;          // lo que dice el bocadillo tras una accion
-constexpr const char* kAvisoMontajeEs = "La historia del héroe no se pudo montar (hace falta Python y los archivos del juego). Pulsa A otra vez para jugar solo las misiones; detalle en ingame_ui/heroe_vista/montaje.log.";
-constexpr const char* kAvisoMontajeEn = "The hero story could not be built (Python and the game files are needed). Press A again to play missions only; details in ingame_ui/heroe_vista/montaje.log.";
+constexpr const char* kAvisoMontajeEs = "No se pudo preparar la historia. Pulsa A de nuevo para jugar solo las misiones.";
+constexpr const char* kAvisoMontajeEn = "Could not prepare the story. Press A again to play missions only.";
 std::string g_rango;          // rango del jugador (ficha 01), al abrir el selector
 int g_reto_visto = -1;        // Estado::ganados ya contado (resultados)
 bool g_fin = false;           // pantalla final de un reto propio
+using RelojRogue = std::chrono::steady_clock;
+struct EsperaGuardadoRogue {
+  RelojRogue::time_point desde{}, reintento{};
+  bool Activa() const { return desde != RelojRogue::time_point{}; }
+  void Fallo(RelojRogue::time_point ahora) {
+    if (!Activa()) desde = ahora;
+    reintento = ahora + std::chrono::seconds(1);
+  }
+};
+EsperaGuardadoRogue g_rogue_fin, g_rogue_entre;
 bool g_fin_hecho = false;     // ... ya vista (hasta el siguiente StartPropio)
 M::Estado g_fin_st;           // ... su estado
 Run g_fin_run;
 std::string g_fin_texto;
 // studies 8 H6: pantalla final del heroe tras completar una saga: primero su cierre (y el epilogo tras la ultima)
 std::vector<std::string> g_fin_cierre;
+bool g_fin_avisado = false;   // SONIDO48: aviso de nivel/recompensa ya pedido en este resultado
 int g_fin_pagina = 1, g_fin_saga = 0;
 bool g_fin_epilogo = false, g_fin_pierde = false, g_fin_cierre_dicho = false;
 int g_pagina = 0, g_m100_sel = 0;   // Mision 100: pagina a la vista y mision elegida
@@ -1071,8 +1297,10 @@ std::string TextoMision(int n, int jugador) {
                                  " di fila con la stessa vita.");
       return Lang("Tú y ", "You and ", "Toi et ", "Du und ", "Tu e ") + M::Nombre(x.aliado) +
              Lang(" contra el equipo de ", " against the team of ", " contre l'équipe de ", " gegen das Team von ",
-                  " contro la squadra di ") + rivales + Lang(". SELECT: relevo.", ". SELECT: tag.", ". SELECT : relais.",
-                                                            ". SELECT: Wechsel.", ". SELECT: cambio.");
+                  " contro la squadra di ") + rivales + [] {
+               const std::string s = Lang(". SELECT: relevo.", ". SELECT: tag.", ". SELECT : relais.", ". SELECT: Wechsel.", ". SELECT: cambio.");
+               return std::string(T::T(s.c_str(), s.c_str()));   // con teclado, el nombre de la tecla
+             }();
   }
 }
 
@@ -1145,11 +1373,11 @@ void EscenaJefe(const Run& r, dbz3::cinematica::Escena& e) {
   p.linea = !propia.empty() ? propia
             : nota == "gigante"
                 ? std::string(T::T("¡Grrraaah! ¡El cielo tiembla!", "Grrraaah! The sky shakes!"))
-                : std::string(L("Asi que tu eres el que busca las Esferas. ¡No te dejare cambiar este mundo!",
+                : std::string(L("Así que tú eres el que busca las Bolas de Dragón. ¡No te dejaré cambiar este mundo!",
                                 "So you are the one hunting the Dragon Balls. I will not let you change this world!",
                                 "Alors c'est toi qui cherches les Boules de Cristal. Je ne te laisserai pas changer ce monde !",
-                                "Du bist also derjenige, der die Dragon Balls sucht. Ich lasse dich diese Welt nicht verandern!",
-                                "Quindi sei tu quello che cerca le Sfere del Drago. Non ti lascero cambiare questo mondo!"));
+                                "Du bist also derjenige, der die Dragon Balls sucht. Ich lasse dich diese Welt nicht verändern!",
+                                "Quindi sei tu quello che cerca le Sfere del Drago. Non ti lascerò cambiare questo mondo!"));
   e.pasos.push_back(p);
   p = C::Paso{};
   p.segundos = 4.5f;
@@ -1159,61 +1387,82 @@ void EscenaJefe(const Run& r, dbz3::cinematica::Escena& e) {
   p.cara_alt = H::Cuerpo();
   p.linea = L("¡Voy a devolver la paz a la Tierra, cueste lo que cueste!",
               "I will bring peace back to Earth, whatever it takes!",
-              "Je ramenerai la paix sur Terre, quoi qu'il en coute !",
-              "Ich bringe den Frieden zuruck auf die Erde, koste es, was es wolle!",
-              "Riportero la pace sulla Terra, costi quel che costi!");
+              "Je ramènerai la paix sur Terre, quoi qu'il en coûte !",
+              "Ich bringe den Frieden zurück auf die Erde, koste es, was es wolle!",
+              "Riporterò la pace sulla Terra, costi quel che costi!");
   e.pasos.push_back(p);
   REXLOG_INFO("dbz3 rpg: heroe: escena de jefe (saga {}, combate {}, rival {}, forma {}, nota '{}')", r.tecnicas,
               r.ganados + 1, id, forma, nota);
 }
 
-// Intro de la saga antes de su primer combate: subtitulos sobre el plano general. studies 8 H6: el cierre de cada
-// saga ya no va aqui (salia al empezar la SIGUIENTE, y el de la ultima no salia nunca): sale en la pantalla final.
-void EscenaSaga(const Run& r, dbz3::cinematica::Escena& e) {
-  namespace C = dbz3::cinematica;
-  const std::vector<std::string> lineas = H::SagaTextos(r.tecnicas, true);
-  for (const auto& l : lineas) {
-    C::Paso p;
-    p.segundos = 4.5f;
-    p.plano = C::kGeneral;
-    p.cara = CaraHeroe();
-    p.cara_alt = H::Cuerpo();
-    p.linea = l;
-    e.pasos.push_back(p);
-  }
-  REXLOG_INFO("dbz3 rpg: heroe: escena de saga {} ({} lineas)", r.tecnicas, lineas.size());
-}
-// Una sola escena antes del combate: la intro de la saga (combate 1) y, si es combate de jefe, su entrada.
+// Entrada del jefe. La intro de la saga va antes, en su pagina (kHeroeIntro); al reintentar tras caer no se repite nada.
 void EscenasHeroe(const Run& r) {
+  if (const M::Estado st = M::Get(); st.fase == M::kEntre && st.resultado == M::kDerrota) return;
   dbz3::cinematica::Escena e;
-  if (r.ganados == 0) EscenaSaga(r, e);
   if (CombateDeJefe(r)) EscenaJefe(r, e);
   if (!e.pasos.empty()) dbz3::cinematica::Empezar(e);
 }
 
 // ---- Arranque de los combates ----
+bool FaltaLince(int modo) {
+  if (modo != M::kHeroe || !H::LinceSinMontar()) return false;
+  g_aviso = T::T("Revisa el proveedor de Lince, confirma en Apariencia y reinicia.",
+                 "Check Lince's provider, confirm in Look and restart.");
+  return true;
+}
+// Solo al entrar: entre combates se puede cambiar de estilo sin volver a montar el modelo.
+bool FaltaModelo(int modo) {
+  if (FaltaLince(modo)) return true;
+  const char* aviso = modo == M::kHeroe ? H::AvisoModelo() : nullptr;
+  if (aviso) g_aviso = aviso;
+  if (modo == M::kHeroe) {   // hecho (o haciendose) pero sin cargar: solo entra al abrir el juego
+    static std::string dicho;   // sin modelo por piezas se puede jugar con lo de antes: se ofrece una vez por ficha
+    int st = 0;
+    H::TrajeCombate(&st);
+    // Sin confirmar: se prepara solo, como en el mapa. Los demas avisos (region, estilo roto) siguen mandando.
+    if (st == 3 && aviso && H::SinConfirmar() && !dbz3::heroe_ui::Montando()) dbz3::heroe_ui::PedirCombate(true);
+    if (st == 2 || (st == 3 && dbz3::heroe_ui::Montando())) {
+      if (st == 3) g_aviso.clear();
+      const std::string ficha = H::ArgsPropio();
+      if (aviso || ficha != dicho) {
+        dicho = ficha;
+        PedirReinicio();
+        return true;
+      }
+    }
+  }
+  return aviso != nullptr;
+}
 // Lanza el combate `r.ganados` de la partida (con g_mu). Primera vez: StartPropio; despues, Continue.
+// La saga con un combate "pierde" (Omega) sigue adelante al caer: esa no ofrece reintentar.
+bool DerrotaDelGuion(const Run& r) {
+  const int n = int(PeleasDe(r).size());
+  for (int k = 0; k < n; ++k)
+    if (H::NotaCombate(r.tecnicas, k) == "pierde") return true;
+  return false;
+}
 bool Lanzar(Run& r, bool primero, bool pausado = false) {
+  if (!primero && FaltaLince(r.modo)) return false;
   if (r.modo == M::kHeroe && !pausado && H::MovesetEsperandoPagina()) {
     H::PedirPaginaMoveset();
-    g_aviso = T::T("Preparando el moveset. Pulsa A de nuevo.", "Preparing the moveset. Press A again.");
+    g_aviso = T::T("Preparando los golpes. Pulsa A de nuevo.", "Preparing the moveset. Press A again.");
     return false;
   }
   const M::Reglas g = ReglasDe(r);
   if (r.modo == M::kMision || r.modo == M::kHeroe) Equipos(r);
   bool ok;
   if (primero) {
-    if (r.modo == M::kHeroe && !pausado) EscenasHeroe(r);   // intro de la saga y/o entrada del jefe
+    if (r.modo == M::kHeroe && !pausado) EscenasHeroe(r);   // entrada del jefe
     // studies 9: el heroe pelea como su personaje con ID propio (heroe.cpp IdPropio); si no esta montado, como el estilo
     const int luchador = r.modo == M::kHeroe ? H::Luchador(r.jugador) : r.jugador;
     const int traje_luch = luchador != r.jugador ? 0 : r.traje;
     // MODOS-04: con el ajuste, Misión 100 paga en rpg.cpp según el rango (modos.cpp no da premio por combate).
     const int premio_combate = (M::PremioUnico() && r.modo == M::kMision) ? 0 : PremioDe(r.modo, r.extra);
     ok = M::StartPropio(r.modo, M::NombreModo(r.modo), Palabra(r.modo), luchador, traje_luch, r.vida, r.vida_max,
-                        PeleasDe(r), r.ganados, r.modo == M::kTorres || r.modo == M::kJefes || r.modo == M::kMision,
+                        PeleasDe(r), r.ganados,
+                        r.modo == M::kTorres || r.modo == M::kJefes || r.modo == M::kMision || (r.modo == M::kHeroe && !DerrotaDelGuion(r)),
                         premio_combate,
-                        pausado);
-    if (ok) M::SetReglas(g);   // tras StartPropio: es para el combate que se acaba de pedir
+                        pausado, g);
     if (ok) g_fin_hecho = false;
   } else {
     M::SetVida(r.vida, r.vida_max);
@@ -1240,9 +1489,39 @@ uint32_t Semilla() {
   return uint32_t(std::chrono::steady_clock::now().time_since_epoch().count()) ^ uint32_t(std::time(nullptr));
 }
 
+bool PrepararRogue(Run& r, bool sigue) {
+  dbz3::rogue::Partida p{r.jugador, r.traje, r.semilla, r.ganados, r.vida, r.vida_max};
+  // Deja el saldo de partida con su recibo antes de pedir el combate.
+  // Si el disco falla después del último golpe, el diario aún puede
+  // confirmar la victoria y conservar su premio pendiente para reabrir.
+  if ((sigue && !M::EsJugable(r.jugador)) || !PrepararMonedero() ||
+      !dbz3::rogue::PrepararPartida(&p, sigue)) {
+    g_aviso = L("No se pudo abrir la partida de Dragon Rogue. Se conservan los guardados.",
+                "Could not open the Dragon Rogue run. Save files were kept.",
+                "Impossible d’ouvrir la partie Dragon Rogue. Les sauvegardes sont conservées.",
+                "Dragon Rogue konnte nicht geöffnet werden. Die Spielstände bleiben erhalten.",
+                "Impossibile aprire la partita di Dragon Rogue. I salvataggi sono conservati.");
+    return false;
+  }
+  r.jugador = p.jugador;
+  r.traje = p.traje;
+  r.semilla = p.semilla;
+  r.ganados = p.ganados;
+  r.vida = p.vida;
+  r.vida_max = p.vida_max;
+  return true;
+}
+
 // Empieza (o sigue) un reto del selector (con g_mu).
+// Intro de la saga: una vez por ficha y saga en cada sesion.
+std::set<std::pair<int, int>> g_intros;
+bool IntroVista(const Run& r) { return g_intros.count({dbz3::cac::SlotActivo(), r.tecnicas}) != 0; }
+
 void Empezar(int modo) {
   g_aviso.clear();
+  // Antes de modificar o reanudar la partida. Un fallo de lanzamiento puede descartar el progreso.
+  const auto previa = g_runs.find(modo);
+  if ((g_vista == kHeroeP || (previa != g_runs.end() && previa->second.ganados > 0)) && FaltaModelo(modo)) return;
   // G06a: nunca sustituir silenciosamente el cuerpo CaC por el luchador del estilo.
   if (modo == M::kHeroe && g_vista == kHeroeP && H::CuerpoPropio(H::Cuerpo()) && H::IdPropio() < 0) {
     g_aviso = T::T("Confirma el cuerpo UT en Apariencia antes de jugar. Si acaba de montarse, reinicia el juego.",
@@ -1271,7 +1550,7 @@ void Empezar(int modo) {
     r.jugador = g_jugador;
     r.traje = g_traje;
     r.semilla = Semilla();
-    if (modo == M::kRogue) dbz3::rogue::PartidaNueva(&r.semilla, &r.jugador, &r.vida, &r.vida_max);   // ROG-06/07: diario o ventajas
+    if (modo == M::kRogue && !PrepararRogue(r, false)) return;
     if (modo == M::kHeroe) {   // la receta de la pantalla de creacion (heroe.cpp)
       if (g_vista != kHeroeP) {   // desde el selector: primero se crea el heroe
         g_vista = kHeroeP;
@@ -1301,6 +1580,8 @@ void Empezar(int modo) {
       for (int id = 0; id < 44; ++id) {
         if (id != r.jugador && M::EsJugable(id) && id != 42 && id != 43) pool.push_back(id);
       }
+      if (M::Anadidos())
+        for (int id : dbz3::roster::HeroRosterIds()) if (id != r.jugador) pool.push_back(id);
       for (int k = 0; k < 3 && !pool.empty(); ++k) {
         const size_t i = Hash(r.semilla, uint32_t(k)) % pool.size();
         r.bots[k] = pool[i];
@@ -1312,11 +1593,19 @@ void Empezar(int modo) {
     REXLOG_INFO("dbz3 rpg: {}: partida nueva (id {}, semilla {})", M::NombreModo(modo), r.jugador, r.semilla);
   }
   Run& r = it->second;
+  if (modo == M::kRogue && sigue && !PrepararRogue(r, true)) return;
   if (modo == M::kHeroe) H::EmpezarRun();
-  if (sigue && r.ganados > 0 && modo != M::kSimulacion) {   // reanudar: primero su pantalla entre combates
+  if ((sigue && r.ganados > 0 && modo != M::kSimulacion) ||
+      (modo == M::kRogue && dbz3::rogue::nuevo::Activo())) {   // Rogue nuevo: siempre desde el mapa; reanudar: primero su pantalla entre combates
     g_cursor = 0;
     if (Lanzar(r, true, true)) {
       g_vista = kCerrada;
+    } else if (modo == M::kRogue) {
+      g_aviso = L("No se pudo reanudar Dragon Rogue. La partida sigue guardada.",
+                  "Could not resume Dragon Rogue. The run is still saved.",
+                  "Impossible de reprendre Dragon Rogue. La partie reste sauvegardée.",
+                  "Dragon Rogue konnte nicht fortgesetzt werden. Der Spielstand bleibt erhalten.",
+                  "Impossibile riprendere Dragon Rogue. La partita resta salvata.");
     } else if (const int f = M::Get().fase; f != M::kCombate && f != M::kEntre) {
       // MODOS 11/11: partida que ya no se puede seguir (rival de un mod quitado, guardado tocado): antes A no hacia
       // nada y el reto quedaba cerrado para siempre. Se avisa y se suelta (rpg.toml.bak conserva la anterior).
@@ -1341,6 +1630,10 @@ void Empezar(int modo) {
       g_vista = kCuadro;
       break;
     default:
+      if (modo == M::kHeroe && r.ganados == 0 && !IntroVista(r) && !H::SagaTextos(r.tecnicas, true).empty()) {
+        g_vista = kHeroeIntro;   // A en esa pagina vuelve aqui y lanza el combate
+        break;
+      }
       if (Lanzar(r, true)) g_vista = kCerrada;
       else g_aviso = L("No se pudo empezar el reto.", "The challenge could not start.", "Le défi n'a pas pu commencer.",
                        "Die Herausforderung konnte nicht starten.", "Impossibile avviare la sfida.");   // sin callejon mudo
@@ -1348,13 +1641,29 @@ void Empezar(int modo) {
   }
 }
 
+bool ConfirmarRogue(const Run& r) {
+  return dbz3::rogue::ConfirmarPartida({r.jugador, r.traje, r.semilla, r.ganados, r.vida, r.vida_max});
+}
+
+const char* AvisoGuardadoRogue() {
+  return L("Dragon Rogue espera a que se pueda guardar.", "Dragon Rogue is waiting for the save to become writable.",
+           "Dragon Rogue attend de pouvoir sauvegarder.", "Dragon Rogue wartet, bis der Spielstand gespeichert werden kann.",
+           "Dragon Rogue è in attesa di poter salvare.");
+}
+
 // ---- Resultados: lo que pasa en modos.cpp se apunta aqui (con g_mu, al volver al menu) ----
 void Sincronizar() {
   Cargar();
-  if (const int p = g_premio.exchange(0); p > 0) {
-    g_zeni = std::min(g_zeni + p, 9999999);
-    Guardar();
-    REXLOG_INFO("dbz3 rpg: premio de {} Zenie (monedero {})", p, g_zeni);
+  const auto ahora = std::chrono::steady_clock::now();
+  static auto reintento_cobro = ahora;
+  if (ahora >= reintento_cobro) {
+    const auto cobros = CobrosMonedero();
+    if (g_punto_monedero || !cobros.movimientos.empty() || g_premio.load() > 0) {
+      const int premio = g_premio.exchange(0);
+      if ((premio && g_cac_ok && !GuardarFicha()) || !GuardarRpg(true, premio)) g_premio += premio;
+      else if (premio) REXLOG_INFO("dbz3 rpg: premio de {} Zenie (monedero {})", premio, g_zeni);
+    }
+    reintento_cobro = ahora + std::chrono::seconds(1);
   }
   const M::Estado st = M::Get();
   H::Sync(st.propio && st.tipo == M::kHeroe && (st.fase == M::kCombate || st.fase == M::kEntre));
@@ -1401,6 +1710,25 @@ void Sincronizar() {
     REXLOG_INFO("dbz3 rpg: {}: combate {} ganado (vida {}/{}, dano recibido {}, zeni {})", M::NombreModo(r.modo),
                 r.ganados, r.vida, r.vida_max, st.recibido, r.zeni);
   } else if (st.fase == M::kFin && !g_fin && !g_fin_hecho) {   // fin del reto: su pantalla, y la partida se cierra (o se guarda)
+    int premio_rogue = 0;
+    if (r.modo == M::kRogue) {
+      if (ahora < g_rogue_fin.reintento) return;
+      Run guardado = r;
+      guardado.ganados = st.ganados;
+      if (st.ganados > r.ganados) {
+        guardado.vida = st.vida;
+        guardado.vida_max = st.vida_max;
+      }
+      const bool queda_activa = st.resultado == M::kGuardado || st.resultado == M::kAbandono;
+      const bool confirmado = queda_activa ? ConfirmarRogue(guardado)
+                                           : (g_rpg_marcado || PrepararMonedero()) &&
+                                                 dbz3::rogue::TerminarPartida(r.jugador, st.ganados, &premio_rogue);
+      if (!confirmado) {
+        g_rogue_fin.Fallo(ahora);
+        return;
+      }
+      g_rogue_fin = {};
+    }
     g_fin = true;
     g_fin_st = st;
     // MODOS 11/11: la ultima victoria de la Tienda no sumaba su Zenie (solo se sumaba entre combates) y el record salia corto
@@ -1410,6 +1738,7 @@ void Sincronizar() {
     g_fin_pagina = 1;   // studies 8 H6: la pagina del cierre solo para el heroe con saga completada
     g_fin_cierre.clear();
     g_fin_cierre_dicho = false;
+    g_fin_avisado = false;
     if (r.modo == M::kMision) {   // los equipos eran de esta mision; el rango, el mejor de cada una
       g_equipos = false;
       dbz3::tag::ClearDynamicTeams();
@@ -1442,10 +1771,7 @@ void Sincronizar() {
       r.ganados = st.ganados;
     } else {
       if (r.modo == M::kTienda) g_tienda_record = std::max(g_tienda_record, r.zeni);
-      if (r.modo == M::kRogue) {   // ROG-01: record en rogue.toml y Zenie por piso al monedero
-        g_fin_run.zeni = dbz3::rogue::Fin(r.jugador, st.ganados);
-        g_zeni = std::min(g_zeni + g_fin_run.zeni, 9999999);
-      }
+      if (r.modo == M::kRogue) g_fin_run.zeni = premio_rogue;
       if (r.modo == M::kHeroe) {   // nivel y saga siguiente
         bool victoria = st.resultado == M::kVictoria;
         g_fin_cierre.clear();
@@ -1483,6 +1809,12 @@ void Sincronizar() {
     }
     Guardar();
     REXLOG_INFO("dbz3 rpg: fin de {} ({}; {} de {})", M::NombreModo(st.tipo), st.resultado, st.ganados, st.total);
+    if (st.tipo == M::kHeroe && st.resultado == M::kAbandono) {   // B entre combates: directo a su ficha, sin resultados vacios
+      g_fin = false;
+      g_fin_hecho = true;
+      M::CerrarFin();
+      g_vista = kHeroeP;
+    }
   }
 }
 
@@ -1577,14 +1909,14 @@ float Lineas(ImDrawList* dl, const S::Area& a, float y0, const std::vector<std::
   const float pad = D::kPad - 4, paso = 44, y1 = y0 + 2 * pad + paso * float(l.size());
   S::Frame(dl, a.At(D::kX0, y0), a.At(D::kX1, y1), a.s);
   for (size_t i = 0; i < l.size(); ++i) {
-    S::MenuText(dl, a.At(D::kCx, y0 + pad + paso * (float(i) + 0.5f)), D::kRow * a.s, l[i].c_str(), i == 0, false,
+    S::MenuTextB3(dl, a.At(D::kCx, y0 + pad + paso * (float(i) + 0.5f)), D::kRow * a.s, l[i].c_str(), i == 0, false,
                 (D::kX1 - D::kX0 - 2 * D::kText) * a.s);
   }
   return y1;
 }
 void Bocadillo(ImDrawList* dl, const S::Area& a, const std::string& s) { D::Bubble(dl, a, s.c_str()); }
 void Cara(ImDrawList* dl, const S::Area& a, int id, float x, float y, float h, int alfa = 255) {
-  if (const S::Pic p = S::Img(("caras/" + Num(id)).c_str())) {
+  if (const S::Pic p = S::Img(("caras_cab/" + Num(id)).c_str())) {
     const float w = h * p.w / std::max(p.h, 1.0f);
     S::DrawPic(dl, p, a.At(x - w * 0.5f, y - h * 0.5f), a.At(x + w * 0.5f, y + h * 0.5f), ImVec4(0, 0, 0, 0),
                IM_COL32(255, 255, 255, alfa));
@@ -1619,7 +1951,7 @@ void CarruselEstilos(ImDrawList* dl, const S::Area& a, float y0, float y1, float
     const float x = D::kCx + paso * float(i), h = i == 0 ? hc : hl;
     Cara(dl, a, id, x, yf, h, i == 0 ? 255 : (i == -1 || i == 1 ? 170 : 110));
     if (H::EsMaestro(id)) {
-      const S::Pic p = S::Img(("caras/" + Num(id)).c_str());
+      const S::Pic p = S::Img(("caras_cab/" + Num(id)).c_str());
       const float w = p ? h * p.w / std::max(p.h, 1.0f) : h;
       Estrella(dl, a.At(x + w * 0.5f - 3, yf - h * 0.5f + 5), (i == 0 ? 9.0f : 7.0f) * a.s);
     }
@@ -1632,26 +1964,45 @@ const char* Atras() { return L("Atrás", "Back", "Retour", "Zurück", "Indietro"
 std::string Vida(int v, int m) { return Lang("Vida ", "Health ", "Vie ", "Leben ", "Vita ") + Num(v) + " / " + Num(m); }
 
 // Siguiente luchador jugable (dir +1/-1) para el selector.
-int Siguiente(int id, int dir) {
-  for (int k = 0; k < 64; ++k) {
-    id = (id + dir + 64) % 64;
-    if (M::EsJugable(id)) return id;
-  }
-  return id;
+int Siguiente(int id, int dir) { return M::SiguienteJugable(id, dir); }
+
+// Rogue nuevo: guardar y salir o acabar una partida devuelve a la pantalla de caminos, con el mismo luchador.
+void VolverACaminos(int jugador, int traje) {
+  if (!dbz3::rogue::nuevo::Activo()) return;   // el clasico vuelve al menu principal, como siempre
+  g_entrada = 5;
+  g_sel = 0;
+  g_jugador = jugador;
+  g_traje = traje;
+  g_vista = kSelector;
+  REXLOG_INFO("dbz3 rpg: Dragon Rogue: de vuelta a los caminos ({})", g_runs.count(M::kRogue) ? "partida a medias" : "sin partida");
+}
+
+const char* AvisoSaldoLegado() {
+  return L("Hay un movimiento antiguo de Zenie sin verificar.", "An old Zenie transaction could not be verified.",
+           "Une ancienne transaction de Zenie n'a pas pu être vérifiée.",
+           "Eine alte Zenie-Buchung konnte nicht geprüft werden.",
+           "Impossibile verificare un vecchio movimento in Zenie.");
 }
 
 void DibujarSelector(ImDrawList* dl, const S::Area& a, float t, uint16_t p) {
   if (g_entrada == 5) {   // ROG-05: pantalla 01 de Dragon Rogue (rogue_caminos.cpp): camino, luchador y Retos clasicos
     const auto rog = g_runs.find(M::kRogue);
-    const bool a_medias = rog != g_runs.end();
+    const bool a_medias = rog != g_runs.end() || dbz3::rogue::RecuperacionPendiente();
     if (!a_medias && (p & kLeft)) g_jugador = Siguiente(g_jugador, -1), g_traje = 0;
     if (!a_medias && (p & kRight)) g_jugador = Siguiente(g_jugador, +1), g_traje = 0;
-    switch (dbz3::rogue::PantallaCaminos(dl, a, t, p, a_medias ? rog->second.jugador : g_jugador, a_medias, g_zeni, g_aviso.c_str())) {
-      case 1: Guardar(); g_aviso.clear(); Empezar(M::kRogue); break;
+    const char* aviso = g_aviso.empty() && g_aviso_saldo_legado ? AvisoSaldoLegado() : g_aviso.c_str();
+    switch (dbz3::rogue::PantallaCaminos(dl, a, t, p, rog != g_runs.end() ? rog->second.jugador : g_jugador,
+                                        a_medias, g_zeni, aviso)) {
+      case 1: Empezar(M::kRogue); break;
       case 2: Guardar(); g_vista = kCerrada; break;
       case 3: g_entrada = 6; g_sel = 0; g_aviso.clear(); break;   // Retos clasicos: el selector de siempre (B vuelve)
       case 4: dbz3::rogue::AbrirDiario(); break;   // ROG-07 (rogue_resultado.cpp)
       case 5: dbz3::rogue::AbrirKami(); break;     // ROG-06
+      case 6:   // Rogue nuevo: X dos veces abandona la partida a medias
+        REXLOG_INFO("dbz3 rpg: Dragon Rogue: partida abandonada con confirmacion");
+        g_runs.erase(M::kRogue);
+        Guardar();
+        break;
       default: break;
     }
     return;
@@ -1706,25 +2057,33 @@ void DibujarSelector(ImDrawList* dl, const S::Area& a, float t, uint16_t p) {
   S::Arrows(dl, ImVec2(g0.x - 18 * a.s, g0.y), ImVec2(g1.x + 18 * a.s, g1.y), 40 * a.s, t);
   // la lista de retos
   std::vector<std::string> filas;
-  for (const int m : lista) {
+  // Entre el selector y el bocadillo caben cinco filas. En Retos clásicos hay nueve.
+  constexpr int visibles = 5;
+  const int inicio = std::clamp(g_sel - visibles / 2, 0, std::max(0, n - visibles));
+  for (int i = inicio; i < std::min(n, inicio + visibles); ++i) {
+    const int m = lista[size_t(i)];
     std::string f = M::NombreModo(m);
+    if (n > visibles && i == g_sel) f += " (" + Num(i + 1) + "/" + Num(n) + ")";
     if (m == M::kHeroe) f += " (beta)";   // el Heroe se anuncia como beta tambien en la lista del Kumite
     int gid = 0, gg = 0;
     if (g_runs.count(m) || (m <= M::kKumite && M::Guardado(m, &gid, &gg))) f += Lang("  (a medias)", "  (in progress)", "  (en cours)", "  (läuft)", "  (in corso)");
     filas.push_back(f);
   }
-  Lista(dl, a, D::kTop + kSelH + D::kGap, filas, g_sel, t);
+  Lista(dl, a, D::kTop + kSelH + D::kGap, filas, g_sel - inicio, t);
   // bocadillo: que es, record y Zenie (y la torre / las tecnicas)
   std::string s = Descripcion(modo);
   if (torres) {
     const int sem = SemanaUtc(), tw = TorreDeLaSemana(sem);
     const int elegida = g_runs.count(modo) ? g_runs[modo].extra : g_cursor2 == 0 ? tw : g_cursor2 - 1;
     const Torre& tr = kTorres[elegida];
-    s += "\n" + Lang("LB/RB: ", "LB/RB: ", "LB/RB : ", "LB/RB: ", "LB/RB: ") +
+    const std::string idx_torre = g_runs.count(modo) ? std::string()
+                                                     : " (" + Num(g_cursor2 + 1) + "/3)";
+    s += "\n" + std::string(T::T("LB/RB", "LB/RB")) + idx_torre + ": " +
          (g_cursor2 == 0 && !g_runs.count(modo) ? Lang("de la semana: ", "weekly: ", "de la semaine : ", "Wochenturm: ",
                                                         "della settimana: ")
                                                 : std::string()) +
-         Tr(tr.es, tr.en) + std::string(" (") + L(tr.mod_es, tr.mod_en, tr.mod_fr, tr.mod_de, tr.mod_it) + ")";
+         Tr(tr.es, tr.en) + " - " + Num(tr.tiempo) + " s (" +
+         L(tr.mod_es, tr.mod_en, tr.mod_fr, tr.mod_de, tr.mod_it) + ")";
   } else if (modo == M::kHeroe && g_runs.count(modo) && g_runs[modo].ganados > 0) {   // a medias: su estilo y su saga
     const Run& hr = g_runs[modo];   // en lugar de la descripcion (que ya se leyo): cabe todo con letra grande
     s = Lang("Estilo: ", "Style: ", "Style : ", "Stil: ", "Stile: ") + M::Nombre(hr.jugador) + "  -  " +
@@ -1748,10 +2107,20 @@ void DibujarSelector(ImDrawList* dl, const S::Area& a, float t, uint16_t p) {
                      "(rpg.toml è di una versione più recente: non viene salvato)");
   }
   if (!g_aviso.empty()) s = g_aviso;
+  else if (g_aviso_saldo_legado) {
+    s += "\n";
+    s += AvisoSaldoLegado();
+  }
   Bocadillo(dl, a, s);
-  D::Help(dl, a, {{"A", modo == M::kHeroe ? (g_runs.count(modo) && g_runs[modo].ganados > 0 ? T::T("Continuar", "Continue") : T::T("Crear héroe", "Create hero"))
-                                          : L("Empezar", "Start", "Commencer", "Starten", "Inizia")},
-                  {"B", Atras()}});
+  std::vector<std::pair<const char*, const char*>> ayuda = {
+      {"A", modo == M::kHeroe ? (g_runs.count(modo) && g_runs[modo].ganados > 0 ? T::T("Continuar", "Continue") : T::T("Crear héroe", "Create hero"))
+                                : L("Empezar", "Start", "Commencer", "Starten", "Inizia")}};
+  if (torres && !g_runs.count(modo)) {
+    ayuda.push_back({"LB", ""});
+    ayuda.push_back({"RB", L7("Torre", "Tower", "Tour", "Turm", "Torre", "Torre", "塔")});
+  }
+  ayuda.push_back({"B", Atras()});
+  D::Help(dl, a, ayuda);
 }
 
 // Mision 100: LB/RB la pagina, arriba/abajo la mision, izquierda/derecha el luchador, A empieza, B sale.
@@ -1843,7 +2212,7 @@ void DibujarM100(ImDrawList* dl, const S::Area& a, float t, uint16_t p) {
                                  "Pagina chiusa: supera 3 missioni della precedente.");
   b += "\n" + Lang("Superadas ", "Cleared ", "Réussies ", "Geschafft ", "Superate ") + Num(hechas) + "/" + Num(kNumMisiones) +
        Lang("   Rango S ", "   S rank ", "   Rang S ", "   Rang S ", "   Grado S ") + Num(eses) + "   Z " + Num(zetas) +
-       "   LB/RB: " + Lang("página", "page", "page", "Seite", "pagina");
+       "   " + std::string(T::T("LB/RB:", "LB/RB:")) + " " + Lang("página", "page", "page", "Seite", "pagina");
   if (!g_aviso.empty()) b = g_aviso;
   Bocadillo(dl, a, b);
   D::Help(dl, a, {{"A", L("Empezar", "Start", "Commencer", "Starten", "Inizia")}, {"B", Atras()}});
@@ -1879,7 +2248,7 @@ void NuevaFicha() {
   }
   if (FichaBloqueada()) return;
   Guardar();
-  H::Importar(dbz3::cac::NuevoSlot());
+  H::Importar(H::NuevaFichaPropia());
   Guardar();
 }
 
@@ -1946,8 +2315,6 @@ void DibujarHeroe(ImDrawList* dl, const S::Area& a, float t, uint16_t p) {
                               "You awakened Super Saiyan! Equipped in your fights: P+K+G with full ki.")
                        : ssj == 2 ? T::T("¡Has alcanzado el Super Saiyan 2!", "You reached Super Saiyan 2!")
                                   : T::T("¡Has alcanzado el Super Saiyan 3!", "You reached Super Saiyan 3!");
-  if (H::CambioBloqueado()) g_aviso = T::T("Para cambiar de maestro, completa al menos el 60% del entrenamiento con el actual.",
-                                          "To switch master, complete at least 60% of training with the current one.");
   if (p & kY) CambiarFicha(+1);   // ficha de heroe (cac.toml): Y la siguiente, X una nueva
   const bool ui_nueva = dbz3::heroe_ui::v2::Activa();   // HEROE-V05-B: con el aspecto nuevo X = "Ranuras" (la lista)
   if ((p & kX) && !ui_nueva) NuevaFicha();
@@ -2001,7 +2368,9 @@ void DibujarHeroe(ImDrawList* dl, const S::Area& a, float t, uint16_t p) {
       g_vista = kHeroeMaestro;
       return;
     }
-    if (g_cursor != kFilas - 1) {
+    if (g_cursor == 6 && H::DeshacerPH()) {
+      // fila Puntos: A recupera el ultimo punto gastado; sin nada que recuperar baja de fila, como siempre
+    } else if (g_cursor != kFilas - 1) {
       const std::vector<int> v = filas_tab();
       const auto it = std::find(v.begin(), v.end(), g_cursor);
       if (it != v.end() && it + 1 != v.end()) g_cursor = *(it + 1);
@@ -2025,7 +2394,14 @@ void DibujarHeroe(ImDrawList* dl, const S::Area& a, float t, uint16_t p) {
                             "/" + std::to_string(dbz3::cac::NumSlots());
   std::vector<std::string> filas;   // C4: la pantalla la dibuja heroe_ui::Principal (antes: lista centrada + Kaio + carrusel)
   for (int f = 0; f <= kFilas + 1; ++f) filas.push_back(H::Fila(f));
-  std::string b = g_aviso.empty() ? (g_cursor == 7 ? H::DetalleMaestros() : g_cursor == kFilas + 1 ? std::string() : H::Detalle()) : g_aviso;
+  // La ficha nueva ya muestra las estadísticas. Deja el pie para la acción de la fila.
+  std::string b = g_aviso;
+  if (b.empty()) {
+    if (g_cursor == 7) b = H::DetalleMaestros();
+    else if (g_cursor == 6) b = H::DetallePH();
+    else if (!ui_nueva && g_cursor != kFilas + 1) b = H::Detalle();
+    else if (g_cursor == kFilas - 1) b = H::NombreSagaEnCurso();
+  }
   if (g_aviso.empty()) {   // F3: que es cada fila (ayudas_tutoriales.md, seccion 5)
     static const char* const kAyuda[kFilas][5] = {
         {"Raza: decide qué cuerpos y trajes puedes elegir.", "Race: decides which bodies and costumes you can pick.",
@@ -2049,11 +2425,11 @@ void DibujarHeroe(ImDrawList* dl, const S::Area& a, float t, uint16_t p) {
          "Points : gauche = vie (+100), droite = dégâts (+2 %). On les gagne en gagnant.",
          "Punkte: links für Leben (+100), rechts für Schaden (+2 %). Gibt es für Siege.",
          "Punti: sinistra per la vita (+100), destra per i danni (+2%). Si ottengono vincendo."},
-        {"Maestros: A abre la elección de maestro. Con el 60% de entrenamiento puedes cambiar; entrenado, da su cápsula en cada combate.",
-         "Masters: A opens Select Master. At 60% training you can switch; trained, it gives its capsule in every fight.",
-         "Maîtres : chaque saga terminée en entraîne un. À 60 % d'entraînement tu peux changer de maître ; entraîné, il donne sa technique (une capsule) à chaque combat.",
-         "Meister: jede abgeschlossene Saga trainiert einen. Ab 60 % Training kannst du den Meister wechseln; trainiert, gibt er seine Technik (eine Kapsel) in jedem Kampf.",
-         "Maestri: ogni saga completata ne allena uno. Con il 60% di allenamento puoi cambiare maestro; allenato, dà la sua tecnica (una capsula) in ogni combattimento."},
+        {"Maestros: A abre la elección de maestro. Al 60% de entrenamiento abres su técnica clave; entrenado, da su cápsula en cada combate.",
+         "Masters: A opens Select Master. At 60% training you unlock their key technique; trained, they give their capsule in every fight.",
+         "Maîtres : chaque saga terminée en entraîne un. À 60 % d'entraînement tu débloques sa technique clé ; entraîné, il donne sa technique (une capsule) à chaque combat.",
+         "Meister: jede abgeschlossene Saga trainiert einen. Ab 60 % Training erhältst du seine Schlüsseltechnik; trainiert, gibt er seine Technik (eine Kapsel) in jedem Kampf.",
+         "Maestri: ogni saga completata ne allena uno. Al 60% di allenamento sblocchi la sua tecnica chiave; allenato, dà la sua tecnica (una capsula) in ogni combattimento."},
         {"Empieza la misión. Cada victoria da experiencia y sube el nivel.",
          "Start the mission. Each win gives experience and raises the level.",
          "Commence la mission. Chaque victoire donne de l'expérience et fait monter le niveau.",
@@ -2061,11 +2437,14 @@ void DibujarHeroe(ImDrawList* dl, const S::Area& a, float t, uint16_t p) {
          "Inizia la missione. Ogni vittoria dà esperienza e fa salire il livello."}};
     const auto& h = kAyuda[std::clamp(g_cursor, 0, kFilas - 1)];
     const bool fila_ki = g_cursor == kFilas;
-    b += std::string(1, '\n') +
-         (g_cursor == kFilas + 1
+    if (!b.empty()) b += '\n';
+    b += (g_cursor == kFilas + 1
               ? (H::Xv2Instalado()
                      ? T::T("Piezas: Budokai 3 usa las de tus personajes nativos. Xenoverse 2 usa las de tu juego (EXPERIMENTAL).",
                             "Parts: Budokai 3 uses your native characters' parts. Xenoverse 2 uses your game's (EXPERIMENTAL).")
+                     : dbz3::settings::Xv2Instalado()
+                     ? T::T("Falta el lector de XV2. Descarga «Herramientas y datos de conversión» en Nova's Mods.",
+                            "The XV2 reader is missing. Download \"Conversion tools and data\" in Nova's Mods.")
                      : T::T("Piezas: Xenoverse 2 requiere tenerlo instalado. Usas las piezas de Budokai 3.",
                             "Parts: Xenoverse 2 requires it to be installed. You are using Budokai 3 parts."))
           : fila_ki ? T::T("Ki: el color de los efectos de tus técnicas. Se abren con los maestros (p. ej. ki dorado con Goku).",
@@ -2074,12 +2453,12 @@ void DibujarHeroe(ImDrawList* dl, const S::Area& a, float t, uint16_t p) {
                                "un maestro, que da bonus.",
                                "Style: how you fight (another fighter's moves). The star marks a "
                                "master, who gives a bonus.")
-          : g_cursor == 4 ? T::T("Moveset: de quién son los golpes (animaciones, combos y cámara). A: lista de movesets. "
+          : g_cursor == 4 ? T::T("Golpes: de quién son (animaciones, combos y cámara). A: lista. "
                                  "El estilo pone la vida, el daño y las transformaciones.",
                                  "Moveset: whose moves you use (animations, combos and camera). A: moveset list. The style "
                                  "keeps health, damage and transformations.")
           : g_cursor == kFilas - 1 ? T::T("A: empieza la saga siguiente. Derecha: el mapa del mundo (las sagas, "
-                                          "tu héroe y el radar de las Esferas).",
+                                          "tu héroe y el radar de las Bolas de Dragón).",
                                           "A: start the next saga. Right: the world map (sagas, your hero and the "
                                           "Dragon Ball radar).")
                                    : L(h[0], h[1], h[2], h[3], h[4]));
@@ -2093,11 +2472,13 @@ void DibujarHeroe(ImDrawList* dl, const S::Area& a, float t, uint16_t p) {
     const int nf = dbz3::cac::NumSlots();
     const std::string ranuras = std::string(T::T("Ranuras", "Slots")) +
                                 (nf > 1 ? " " + std::to_string(dbz3::cac::SlotActivo() + 1) + "/" + std::to_string(nf) : std::string());
-    dbz3::heroe_ui::v2::BarraAyuda(dl, dbz3::heroe_ui::v2::Lienzo(a),
-                                   {{"A", g_cursor == kFilas - 1 ? L("Empezar", "Start", "Commencer", "Starten", "Inizia")
+    std::vector<std::pair<const char*, const char*>> ayuda = {{"A", g_cursor == kFilas - 1 ? L("Empezar", "Start", "Commencer", "Starten", "Inizia")
+                                          : g_cursor == 6 && H::PuedeDeshacerPH() ? L("Deshacer", "Undo", "Annuler", "Zurück", "Annulla")
                                                                  : T::T("Elegir", "Select")},
                                     {"X", ranuras.c_str()},
-                                    {"B", Atras()}});
+                                    {"B", Atras()}};
+    if (dbz3::heroe_ui::HabitacionActiva()) ayuda.insert(ayuda.end() - 1, {"BACK", T::T("Habitación", "Room")});
+    dbz3::heroe_ui::v2::BarraAyuda(dl, dbz3::heroe_ui::v2::Lienzo(a), ayuda);
     return;
   }
   S::HelpLine(dl, a.At(600, 868), 38 * a.s,
@@ -2289,12 +2670,68 @@ void DibujarTorneo(ImDrawList* dl, const S::Area& a, float t, uint16_t p) {
 }
 
 // Entre combates de un reto propio: tienda, cartas, cuadro o el aviso del siguiente; A = siguiente combate.
+void DibujarGuardadoRogue(ImDrawList* dl, const S::Area& a, uint16_t p, const EsperaGuardadoRogue& espera) {
+  S::Banner(dl, a, M::NombreModo(M::kRogue));
+  const bool puede_salir = RelojRogue::now() - espera.desde >= std::chrono::seconds(3);
+  Lineas(dl, a, D::kTop,
+         {L7("Guardado pendiente", "Save pending", "Sauvegarde en attente", "Speichern ausstehend",
+             "Salvataggio in sospeso", "Salvamento pendente", "保存待ち"),
+          puede_salir ? L7("Puedes reintentar o volver al HUB sin perder tu último punto guardado.",
+                           "You can wait to retry or return to the HUB without losing your last saved point.",
+                           "Tu peux attendre ou revenir au HUB sans perdre ton dernier point sauvegardé.",
+                           "Du kannst warten oder zum HUB zurückkehren, ohne den letzten Stand zu verlieren.",
+                           "Puoi attendere o tornare all'HUB senza perdere l'ultimo punto salvato.",
+                           "Você pode aguardar ou voltar ao HUB sem perder o último ponto salvo.",
+                           "待って再試行するか、前回の保存地点を保ったままHUBへ戻れます。")
+                      : L7("Reintentando en unos segundos...", "Retrying in a few seconds...",
+                           "Nouvelle tentative dans quelques secondes...", "Neuer Versuch in einigen Sekunden...",
+                           "Nuovo tentativo tra qualche secondo...", "Tentando novamente em alguns segundos...",
+                           "数秒後に再試行します…")});
+  Bocadillo(dl, a, AvisoGuardadoRogue());
+  if (!puede_salir) return;
+  D::Help(dl, a, {{"B", L("Volver al HUB", "Return to the HUB", "Revenir au HUB",
+                          "Zum HUB", "Torna all'HUB")}});
+  if (!(p & kB)) return;
+
+  // Reanudar desde el último punto confirmado, sin cerrar la partida en el diario.
+  const bool fin = g_rogue_fin.Activa();
+  auto it = g_runs.find(M::kRogue);
+  dbz3::rogue::Partida guardada;
+  if (dbz3::rogue::RecuperarGuardado(&guardada) && it != g_runs.end()) {
+    Run& r = it->second;
+    r.ganados = guardada.ganados;
+    r.vida = guardada.vida;
+    r.vida_max = guardada.vida_max;
+  }
+  g_rogue_fin = {};
+  g_rogue_entre = {};
+  g_vista = kCerrada;
+  g_fin = false;
+  g_fin_hecho = true;
+  g_aviso.clear();
+  M::SalirRogueSinGuardar();
+  REXLOG_INFO("dbz3 rpg: Dragon Rogue: salida con guardado pendiente ({})", fin ? "fin" : "entre combates");
+}
+
 void DibujarEntre(ImDrawList* dl, const S::Area& a, float t, uint16_t p, const M::Estado& st, Run& r) {
   if (r.modo == M::kRogue && st.fase != M::kCombate) {   // ROG-02: antes de "Siguiente", elegir 1 de 3 (rogue.cpp)
-    const int e = dbz3::rogue::Eleccion(dl, a, p, r.semilla, r.ganados, &r.vida, &r.vida_max);
-    if (e == 2) Guardar();   // carta, salto o cambio: queda guardado
+    const auto ahora = RelojRogue::now();
+    if (ahora < g_rogue_entre.reintento) return DibujarGuardadoRogue(dl, a, p, g_rogue_entre);
+    const bool reintento = g_rogue_entre.Activa();
+    const int e = dbz3::rogue::Eleccion(dl, a, reintento ? 0 : p, r.semilla, r.ganados, &r.vida, &r.vida_max);
+    if (e == dbz3::rogue::kGuardarPendiente ||
+        ((reintento || e == 2 || (p & kB) || (e == 0 && (p & kA))) && !ConfirmarRogue(r))) {
+      g_rogue_entre.Fallo(ahora);
+      return DibujarGuardadoRogue(dl, a, p, g_rogue_entre);
+    }
+    g_rogue_entre = {};
+    if (reintento) return;
     if (e != 0) {
-      if (e == 1 && (p & kB)) M::Abort();   // deja el reto (la partida queda guardada, con la eleccion pendiente)
+      if (e == 1 && (p & kB)) M::Abort();
+      return;
+    }
+    if (dbz3::rogue::nuevo::Activo()) {   // su aviso ya se vio
+      Lanzar(r, false);
       return;
     }
     if (dbz3::rogue::AvisoJefe(dl, a, r.semilla, r.jugador, r.ganados)) {   // ROG-03: el siguiente es un jefe
@@ -2418,7 +2855,12 @@ void DibujarEntre(ImDrawList* dl, const S::Area& a, float t, uint16_t p, const M
     std::vector<std::string> l = {paso, siguiente, Vida(r.vida, r.vida_max)};
     if (r.modo == M::kTorres) {
       const Torre& tr = kTorres[std::clamp(r.extra, 0, kNumTorres - 1)];
-      l.push_back(L(tr.mod_es, tr.mod_en, tr.mod_fr, tr.mod_de, tr.mod_it));
+      l[0] = std::string(Tr(tr.es, tr.en)) + "  -  " + paso;
+      std::string mod = L(tr.mod_es, tr.mod_en, tr.mod_fr, tr.mod_de, tr.mod_it);
+      if (tr.tiempo > 0)
+        mod += std::string("  -  ") + L7("Tiempo límite: ", "Time limit: ", "Temps limite : ", "Zeitlimit: ",
+                                          "Tempo limite: ", "Tempo limite: ", "制限時間：") + Num(tr.tiempo) + " s";
+      l.push_back(mod);
     } else if (r.modo == M::kJefes) {
       const Jefe& j = kJefes[std::clamp(r.ganados, 0, 2)];
       l.push_back(j.objetivo ? Lang("Objetivo: aguanta ", "Goal: survive ", "Objectif : tiens ", "Ziel: überlebe ",
@@ -2487,8 +2929,9 @@ void DibujarEntre(ImDrawList* dl, const S::Area& a, float t, uint16_t p, const M
   }
   // MODOS-03: pantalla de derrota de los retos con revancha (Torres, Jefes y Misión 100). A reintenta el mismo
   // combate (ya pedido arriba con Lanzar) y B lo deja guardado, como en la pantalla de entre combates.
-  if (!cargando && st.resultado == M::kDerrota && M::RevanchaPropios() &&
-      (r.modo == M::kTorres || r.modo == M::kJefes || r.modo == M::kMision)) {
+  // El Heroe la tiene siempre: al caer se repite el mismo combate y B vuelve a su ficha.
+  if (!cargando && st.resultado == M::kDerrota &&
+      (r.modo == M::kHeroe || (M::RevanchaPropios() && (r.modo == M::kTorres || r.modo == M::kJefes || r.modo == M::kMision)))) {
     Bocadillo(dl, a, L("Has caído. Pulsa A para reintentar este combate o B para dejarlo.",
                           "You have fallen. Press A to retry this fight or B to leave it.",
                           "Tu es tombé. Appuie sur A pour réessayer ce combat ou sur B pour l'abandonner.",
@@ -2509,8 +2952,8 @@ void DibujarEntre(ImDrawList* dl, const S::Area& a, float t, uint16_t p, const M
     if (r.modo == M::kHeroe) {   // LB/RB cambian el estilo del carrusel; X/Y, el moveset donante (frente 10)
       ayuda.push_back({"LB", T::T("Estilo -", "Style -")});
       ayuda.push_back({"RB", T::T("Estilo +", "Style +")});
-      ayuda.push_back({"X", T::T("Moveset -", "Moveset -")});
-      ayuda.push_back({"Y", T::T("Moveset +", "Moveset +")});
+      ayuda.push_back({"X", T::T("Golpes -", "Moveset -")});
+      ayuda.push_back({"Y", T::T("Golpes +", "Moveset +")});
     }
     D::Help(dl, a, ayuda);
   }
@@ -2521,6 +2964,24 @@ namespace v2 = dbz3::heroe_ui::v2;
 #include "heroe_v2_hud.inl"
 #include "heroe_v2_resultado.inl"
 
+void PartirLineas(const std::vector<std::string>& textos, std::vector<std::string>& l) {   // por palabras: el marco reduce la letra si no caben
+  for (const std::string& x : textos) {
+    std::string fila;
+    size_t i = 0;
+    while (i < x.size()) {
+      size_t j = x.find(' ', i);
+      if (j == std::string::npos) j = x.size();
+      const std::string w = x.substr(i, j - i);
+      if (!fila.empty() && fila.size() + 1 + w.size() > 52) {
+        l.push_back(fila);
+        fila.clear();
+      }
+      fila += (fila.empty() ? "" : " ") + w;
+      i = j + 1;
+    }
+    if (!fila.empty()) l.push_back(fila);
+  }
+}
 void DibujarFin(ImDrawList* dl, const S::Area& a, float t, uint16_t p) {
   const M::Estado& st = g_fin_st;
   const Run& r = g_fin_run;
@@ -2540,33 +3001,15 @@ void DibujarFin(ImDrawList* dl, const S::Area& a, float t, uint16_t p) {
                                                 : T::T("Fin de la saga", "End of the saga")};
     if (g_fin_pierde)
       l.push_back(T::T("Omega era demasiado fuerte... pero la historia sigue.", "Omega was too strong... but the story goes on."));
-    for (const std::string& x : g_fin_cierre) {   // partidas por palabras: el marco reduce la letra si no caben
-      std::string fila;
-      size_t i = 0;
-      while (i < x.size()) {
-        size_t j = x.find(' ', i);
-        if (j == std::string::npos) j = x.size();
-        const std::string w = x.substr(i, j - i);
-        if (!fila.empty() && fila.size() + 1 + w.size() > 52) {
-          l.push_back(fila);
-          fila.clear();
-        }
-        fila += (fila.empty() ? "" : " ") + w;
-        i = j + 1;
-      }
-      if (!fila.empty()) l.push_back(fila);
-    }
-    const std::string pie = H::Saga() >= H::kSagasJugables
-                                ? std::string(T::T("Saga completada. Las siguientes sagas estan en desarrollo.", "Saga cleared. The next sagas are in development."))
-                                : std::string(T::T("Próxima saga: ", "Next saga: ")) + H::NombreSaga(H::Saga());
+    PartirLineas(g_fin_cierre, l);
+    const std::string pie = H::AvisoSiguienteSaga();
     if (v2::Activa()) return CierreV2(dl, a, H::NombreSaga(g_fin_saga), l, pie);   // POST 12/11: diseño del Resultado
     Lineas(dl, a, D::kTop, l);
     S::Frame(dl, a.At(D::kCornerX0 + 120, D::kCornerY0), a.At(D::kX1, D::kTop - 24), a.s);   // el heroe, en su marco
     Cara(dl, a, r.extra >= 1000 ? CaraHeroe() : H::CuerpoDe(r.extra, r.jugador), D::kCornerX0 + 200, (D::kCornerY0 + D::kTop - 24) * 0.5f, 62);
     S::MenuText(dl, a.At((D::kCornerX0 + 280 + D::kX1) * 0.5f, (D::kCornerY0 + D::kTop - 24) * 0.5f), D::kRow * a.s,
                 (std::string(T::T("Nivel ", "Level ")) + Num(H::Nivel())).c_str(), true, false);
-    Bocadillo(dl, a, H::Saga() >= H::kSagasJugables ? std::string(T::T("Saga completada. Las siguientes sagas estan en desarrollo.", "Saga cleared. The next sagas are in development."))
-                                                    : std::string(T::T("Próxima saga: ", "Next saga: ")) + H::NombreSaga(H::Saga()));
+    Bocadillo(dl, a, H::AvisoSiguienteSaga());
     D::Help(dl, a, {{"A", Aceptar()}});
     return;
   }
@@ -2587,6 +3030,8 @@ void DibujarFin(ImDrawList* dl, const S::Area& a, float t, uint16_t p) {
         g_vista = kSelector;
         if (e == RG::Accion::kKami) RG::AbrirKami();
         else Empezar(M::kRogue);
+      } else {
+        VolverACaminos(r.jugador, r.traje);
       }
       return;
     }
@@ -2596,6 +3041,8 @@ void DibujarFin(ImDrawList* dl, const S::Area& a, float t, uint16_t p) {
     g_fin_hecho = true;
     g_aviso.clear();
     M::CerrarFin();   // el HUB vuelve
+    if (st.tipo == M::kHeroe) g_vista = kHeroeP;   // a su ficha, no a la lista de modos
+    if (st.tipo == M::kRogue) VolverACaminos(r.jugador, r.traje);
     if (st.tipo == M::kMision) {   // Mision 100: de vuelta a su pagina, en la siguiente mision si la supero
       const int sig = std::min(r.extra + (st.resultado == M::kVictoria ? 1 : 0), kNumMisiones - 1);
       g_pagina = sig / 5;
@@ -2619,6 +3066,14 @@ void DibujarFin(ImDrawList* dl, const S::Area& a, float t, uint16_t p) {
     titulo = Lang("Derrota", "Defeat", "Défaite", "Niederlage", "Sconfitta");
   }
   std::vector<std::string> l = {titulo, M::Nombre(r.jugador) + ": " + Num(st.ganados) + " / " + Num(st.total)};
+  if (st.tipo == M::kTorres) {
+    const Torre& tr = kTorres[std::clamp(r.extra, 0, kNumTorres - 1)];
+    if (st.resultado == M::kVictoria)
+      l[0] = std::string(Tr(tr.es, tr.en)) + ": " +
+             L7("¡superada!", "cleared!", "réussie !", "geschafft!", "superata!", "concluída!", "制覇！");
+    l[1] = std::string(Tr(tr.es, tr.en)) + "  -  " + Palabra(st.tipo) + " " + Num(st.ganados) + " / " +
+           Num(st.total) + "  (" + M::Nombre(r.jugador) + ")";
+  }
   if (st.tipo == M::kRogue && st.resultado != M::kGuardado && st.resultado != M::kAbandono) {   // ROG-01
     titulo = Lang("Fin del camino", "End of the path", "Fin du chemin", "Ende des Weges", "Fine del cammino");
     l = {titulo, M::Nombre(r.jugador) + ": " + Lang("pisos superados ", "floors cleared ", "étages franchis ",
@@ -2687,7 +3142,7 @@ void DibujarFin(ImDrawList* dl, const S::Area& a, float t, uint16_t p) {
              "Questa partita è finita. Riprova!");
   }
   if (st.tipo == M::kHeroe && st.resultado == M::kVictoria) {   // la saga siguiente (heroe.cpp FinRun ya la avanzo)
-    b += "\n" + std::string(T::T("Próxima saga: ", "Next saga: ")) + H::NombreSaga(H::Saga());
+    b += "\n" + H::AvisoSiguienteSaga();
   }
   b += "\n" + Lang("Monedero: ", "Wallet: ", "Porte-monnaie : ", "Geldbörse: ", "Portafoglio: ") + Num(g_zeni) + " Zenie";
   if (nueva) return ResultadoV2(dl, a, st, r, titulo, l, b);
@@ -2712,21 +3167,62 @@ void Premio(int zeni) { g_premio += std::max(zeni, 0); }
 bool Activa() {
   std::lock_guard<std::mutex> lk(g_mu);
   Sincronizar();
-  if (g_vista != kCerrada || g_fin) return true;
+  if (g_vista != kCerrada || g_fin || g_rogue_fin.Activa()) return true;
   const M::Estado st = M::Get();
   return st.propio && (st.fase == M::kEntre || st.fase == M::kCombate) && g_runs.count(st.tipo);
+}
+
+// De la lamina de la saga al mapa de DU: el juego pasa solo por su titulo, su menu y su rueda (~9 s). Negro con aviso de
+// carga desde el primer fotograma; campaigns.cpp quita su tapa (DuCover) en la primera escena.
+bool EsperandoMapa() { return g_a_mapa_ms.load() != 0; }
+static void Cargando(ImDrawList* dl, const ImGuiIO& io, float ve = 1) {
+  const int n = dl->VtxBuffer.Size;
+  const S::Area q = v2::Lienzo(S::GameArea(io));
+  const float y = 800 - 8 * std::fabs(std::sin(float(ImGui::GetTime()) * 4));
+  if (const S::Pic bola = S::Img(v2::kPiezaEstrella)) S::DrawPic(dl, bola, q.At(1300, y - 26), q.At(1352, y + 26));
+  v2::Texto(dl, q, 1370, 800, v2::kLetraFila, Lang("Cargando...", "Loading...", "Chargement...", "Laden...", "Caricamento..."), 0, 0);
+  if (ve < 1)
+    for (int i = n; i < dl->VtxBuffer.Size; ++i) {
+      ImU32& c = dl->VtxBuffer[i].col;
+      c = (c & ~IM_COL32_A_MASK) | (ImU32(float(c >> IM_COL32_A_SHIFT) * ve) << IM_COL32_A_SHIFT);
+    }
+}
+// What-If: el mismo aviso mientras el juego carga en negro. Lo que dura menos de 0,3 s no llega a sacarlo.
+static void EsperaWhatIf(ImDrawList* dl, const ImGuiIO& io) {
+  static float ve = 0, lleva = 0;
+  const bool si = dbz3::campaigns::WhatIfCargando();
+  lleva = si ? lleva + io.DeltaTime : 0;
+  ve = std::clamp(ve + (si ? (lleva > .3f ? io.DeltaTime / .25f : 0) : -io.DeltaTime / .12f), 0.f, 1.f);
+  if (ve > 0) Cargando(dl, io, ve);
+}
+void EsperaMapa(ImDrawList* dl, const ImGuiIO& io) {
+  static bool tapado = false;
+  const long long t0 = g_a_mapa_ms.load();
+  if (!t0) return EsperaWhatIf(dl, io);
+  const bool tapa = dbz3::campaigns::DuCover();
+  tapado |= tapa;
+  if ((tapado && !tapa) || Ms() - t0 > (tapado ? 40000 : 8000)) {   // topes: nunca un negro sin salida
+    REXLOG_INFO("dbz3 rpg: heroe: entrada al mapa en {} ms", Ms() - t0);
+    g_a_mapa_ms = 0;
+    tapado = false;
+    return;
+  }
+  dl->AddRectFilled(ImVec2(0, 0), io.DisplaySize, IM_COL32_BLACK);
+  Cargando(dl, io);
 }
 
 bool EnHabitacionMapa() {
   std::lock_guard<std::mutex> lk(g_mu);
   return g_hab_mapa && g_vista != kCerrada;
 }
-void AbrirHabitacionMapa() {   // SELECT en el mapa de DU del Heroe (campaigns.cpp, dbz3_heroe_habitacion)
+bool HabitacionSobreMapa() { return g_hab_mapa; }
+void AbrirHabitacionMapa(bool tecnicas) {   // SELECT en el mapa de DU del Heroe (campaigns.cpp, dbz3_heroe_habitacion)
   std::lock_guard<std::mutex> lk(g_mu);
   if (g_vista != kCerrada || g_fin) return;
   g_hab_mapa = g_hab = true;
   dbz3::heroe_ui::AbrirHabitacion();
-  g_vista = kHeroeHabitacion;
+  if (tecnicas) dbz3::heroe_ui::AbrirTecnicas();   // B vuelve a la Habitacion y de ahi al mapa
+  g_vista = tecnicas ? kHeroeMoveset : kHeroeHabitacion;
   REXLOG_INFO("dbz3 rpg: Habitacion abierta desde el mapa de Dragon Universe");
 }
 
@@ -2741,10 +3237,12 @@ bool Mision100() {
   return g_vista == kMisionP;
 }
 
+bool FiguraEnFin() { return g_fin && g_fin_figura; }   // CAC_XP_POSES: el resultado del Heroe ya pinta al heroe creado (sin anfitrion de arte fijo)
+
 bool Heroe() {
   std::lock_guard<std::mutex> lk(g_mu);
   const std::vector<int>& r = Retos(g_entrada);
-  if (g_vista == kHeroeP || g_vista == kHeroeCrear || g_vista == kHeroeMaestro || g_vista == kHeroeMoveset || g_vista == kHeroeMapa || g_vista == kHeroeLista || g_vista == kHeroeHabitacion || g_vista == kHeroeEvolucion || g_vista == kHeroeColeccion || (g_vista == kSelector && g_sel >= 0 && g_sel < int(r.size()) && r[size_t(g_sel)] == M::kHeroe))
+  if (g_vista == kHeroeP || g_vista == kHeroeCrear || g_vista == kHeroeMaestro || g_vista == kHeroeMoveset || g_vista == kHeroeMapa || g_vista == kHeroeLista || g_vista == kHeroeHabitacion || g_vista == kHeroeEvolucion || g_vista == kHeroeColeccion || g_vista == kHeroeIntro || (g_vista == kSelector && g_sel >= 0 && g_sel < int(r.size()) && r[size_t(g_sel)] == M::kHeroe))
     return true;
   const M::Estado st = M::Get();
   return st.propio && st.tipo == M::kHeroe && (st.fase == M::kEntre || st.fase == M::kCombate || g_fin);
@@ -2817,6 +3315,11 @@ void AbrirHeroe() {
     if (v == "crear" || v == "editar") {
       dbz3::heroe_ui::AbrirCrear(v == "editar");
       g_vista = kHeroeCrear;
+    } else if (v == "pruebatelo" || v == "foto") {   // CAC-12
+      dbz3::heroe_ui::AbrirCrear(false);
+      if (v == "foto") dbz3::heroe_ui::AbrirModoFoto();
+      else dbz3::heroe_ui::AbrirPruebatelo();
+      g_vista = kHeroeCrear;
     } else if (v == "maestros") {
       dbz3::heroe_ui::AbrirMaestros();
       g_vista = kHeroeMaestro;
@@ -2845,17 +3348,105 @@ void AbrirHeroe() {
   }
 }
 
+void PrepararFondoSala() {
+  std::lock_guard<std::mutex> lk(g_mu);
+  dbz3::heroe_ui::PrepararFondoSala(!g_hab_mapa && !g_fin && g_vista == kHeroeHabitacion,
+                                   !g_hab_mapa && !g_fin && g_vista == kHeroeMoveset);
+}
+
+// "Reiniciar ahora" / "Mas tarde" (con g_mu, solo el hilo de dibujo). Se abre encima de la pantalla que avisa.
+enum class Reinicio { kNo, kPregunta, kEspera, kAbrir };
+static Reinicio g_reinicio = Reinicio::kNo;
+static const char* g_reinicio_error = nullptr;
+void PedirReinicio() {
+  g_reinicio = Reinicio::kPregunta;
+  g_reinicio_error = nullptr;
+  REXLOG_INFO("dbz3 heroe: reinicio: se pregunta al jugador");
+}
+static float g_reinicio_t0 = 0;
+static void DibujarReinicio(ImDrawList* dl, const S::Area& a, float t, uint16_t p) {
+  namespace v2 = dbz3::heroe_ui::v2;
+  float frac = -1;
+  const bool ocupado = dbz3::heroe_ui::Ocupado(&frac);
+  if (p & kB) {   // Mas tarde (o dejar de esperar): todo sigue como estaba
+    REXLOG_INFO("dbz3 heroe: reinicio: mas tarde");
+    g_reinicio = Reinicio::kNo;
+    return;
+  }
+  const auto falla = [](const char* por_que) { g_reinicio = Reinicio::kPregunta, g_reinicio_error = por_que; };
+  if (g_reinicio == Reinicio::kAbrir) {   // el fotograma anterior ya decia que se cierra
+    if (!Guardar())
+      falla(T::T("No se pudo guardar tu héroe. El juego sigue abierto.", "Your hero could not be saved. The game stays open."));
+    else if (!dbz3::ReiniciarEnHeroe())
+      falla(T::T("No se pudo volver a abrir el juego. Tu héroe está guardado: ciérralo y ábrelo tú.",
+                 "The game could not be reopened. Your hero is saved: close it and open it yourself."));
+  } else if (g_reinicio == Reinicio::kPregunta && (p & kA)) {
+    g_reinicio = Reinicio::kEspera, g_reinicio_error = nullptr, g_reinicio_t0 = t;
+  }
+  if (g_reinicio == Reinicio::kEspera && !ocupado) {
+    int st = 0;
+    H::TrajeCombate(&st);
+    if (st == 3 && dbz3::heroe_ui::MontajeFallido()) falla(T::T("No se pudo preparar tu héroe. Vuelve a confirmarlo en Apariencia.", "Your hero could not be prepared. Confirm it again in Appearance."));
+    else g_reinicio = Reinicio::kAbrir;
+  }
+  const S::Area q = v2::Lienzo(a);
+  const S::Imagen g = S::GuestImage(ImGui::GetIO());
+  dl->AddRectFilled(g.p0, g.p1, IM_COL32(0, 6, 20, 170));
+  v2::Panel(dl, q, 360, 290, 1240, 600);
+  v2::Texto(dl, q, 800, 345, v2::kLetraTitulo, T::T("Reiniciar el juego", "Restart the game"), 1, 2);
+  v2::Explicacion(dl, q, 400, 385, 1200,
+                  g_reinicio_error ? g_reinicio_error
+                  : g_reinicio == Reinicio::kAbrir
+                      ? T::T("Guardado. El juego se cierra y vuelve a abrirse. No cierres la ventana de inicio.", "Saved. The game will close and open again. Keep the launcher window open.")
+                  : g_reinicio == Reinicio::kEspera
+                      ? T::T("Terminando de preparar tu héroe. Se reiniciará solo.", "Finishing your hero. It will restart by itself.")
+                      : T::T("Tu héroe entra en combate al reiniciar. El juego vuelve solo a su ficha. Puede tardar varios minutos.",
+                             "Your hero joins battle after a restart. The game returns to their sheet by itself. It can take several minutes."), 3);
+  if (g_reinicio == Reinicio::kEspera)
+    v2::Progreso(dl, q, 440, 505, 1160, frac >= 0 ? frac : 1 - std::exp((g_reinicio_t0 - t) / 20));
+  if (g_reinicio == Reinicio::kPregunta)
+    v2::BarraAyuda(dl, q, {{"A", T::T("Reiniciar ahora", "Restart now")}, {"B", T::T("Más tarde", "Later")}}, 1200, 555);
+  else if (g_reinicio == Reinicio::kEspera)
+    v2::BarraAyuda(dl, q, {{"B", T::T("Más tarde", "Later")}}, 1200, 555);
+}
+
+static void DibujarPantalla(ImDrawList* dl, const S::Area& a, float t, uint16_t pulsado);
 void Dibujar(ImDrawList* dl, const S::Area& a, float t, uint16_t pulsado) {
   std::lock_guard<std::mutex> lk(g_mu);
+  const bool antes = g_reinicio != Reinicio::kNo;   // la pulsacion que lo abre no contesta
+  const int v0 = dl->VtxBuffer.Size;
+  DibujarPantalla(dl, a, t, antes ? 0 : pulsado);
+  // La pulsacion que cambia de pantalla no dibuja nada ese fotograma y se veia el fondo con el anfitrion solo.
+  if (dl->VtxBuffer.Size == v0 && (g_vista != kCerrada || g_fin)) DibujarPantalla(dl, a, t, 0);
+  if (dl->VtxBuffer.Size == v0) dl->AddRectFilled(ImVec2(0, 0), ImGui::GetIO().DisplaySize, IM_COL32_BLACK);
+  if (g_reinicio != Reinicio::kNo) DibujarReinicio(dl, a, t, antes ? pulsado : 0);
+}
+static void DibujarPantalla(ImDrawList* dl, const S::Area& a, float t, uint16_t pulsado) {
+  // Se puede volver a la ficha mientras se cierra el fondo. Espera al menú
+  // nativo antes de que esa ficha pueda lanzar mapa, reto o combate.
+  if (dbz3::heroe_creador_3d::SalaOcupada() && g_vista != kHeroeHabitacion && g_vista != kHeroeMoveset)
+    pulsado = 0;
+  if (g_rogue_fin.Activa()) return DibujarGuardadoRogue(dl, a, pulsado, g_rogue_fin);
   // ROG-06/07: Entrenamiento de Kami, reto diario y "ver mis mejoras" (rogue_resultado.cpp), encima de lo demas
-  if (const auto e = dbz3::rogue::Pantalla(dl, a, t, pulsado, &g_zeni); e != dbz3::rogue::Accion::kNada) {
-    if (e == dbz3::rogue::Accion::kZenie) Guardar();   // el monedero bajo
-    if (e == dbz3::rogue::Accion::kJugarDiario) {     // la partida del dia (PartidaNueva pone semilla y luchador)
+  dbz3::rogue::CompraRegistrada compra;
+  if (const auto e = dbz3::rogue::Pantalla(dl, a, t, pulsado, &g_zeni, PrepararMonedero, compra);
+      e != dbz3::rogue::Accion::kNada) {
+    if (e == dbz3::rogue::Accion::kZenie) {
+      // La operación ya está anotada. Solo anunciamos el saldo tras escribir el monedero.
+      if (GuardarRpg()) {
+        REXLOG_INFO("dbz3 rogue: kami: compra {} por {} Zenie (quedan {})", compra.clave, compra.precio, g_zeni);
+      } else {
+        REXLOG_WARN("dbz3 rogue: kami: compra registrada, monedero pendiente ({}, {} Zenie)", compra.clave, compra.precio);
+        g_aviso = AvisoGuardadoRogue();
+      }
+    }
+    if (e == dbz3::rogue::Accion::kJugarDiario) {
       g_entrada = 5;
       g_jugador = dbz3::rogue::JugadorDiario(dbz3::rogue::DiaUtc());
       g_traje = 0;
       g_vista = kSelector;
       Empezar(M::kRogue);
+      dbz3::rogue::CancelarPeticionDiario();
     }
     return;
   }
@@ -2864,6 +3455,19 @@ void Dibujar(ImDrawList* dl, const S::Area& a, float t, uint16_t pulsado) {
     case kSelector: return DibujarSelector(dl, a, t, pulsado);
     case kSimDia: return DibujarSim(dl, a, t, pulsado);
     case kHeroeP: return DibujarHeroe(dl, a, t, pulsado);
+    case kHeroeIntro: {
+      if (pulsado & (kA | kB)) {
+        g_vista = kHeroeP;
+        if (pulsado & kA) {
+          g_intros.insert({dbz3::cac::SlotActivo(), H::Saga()});
+          Empezar(M::kHeroe);
+        }
+        return;
+      }
+      std::vector<std::string> l;
+      PartirLineas(H::SagaTextos(H::Saga(), true), l);
+      return IntroV2(dl, a, H::NombreSaga(H::Saga()), l);
+    }
     case kHeroeLista: {   // K: lista de fichas; A elige, X duplica, Y archiva, B vuelve
       const auto r = dbz3::heroe_ui::SlotsUI(dl, a, t, pulsado);
       if (r == dbz3::heroe_ui::Accion::kConfirmar) {
@@ -2886,6 +3490,7 @@ void Dibujar(ImDrawList* dl, const S::Area& a, float t, uint16_t pulsado) {
       if (r == dbz3::heroe_ui::Accion::kNada) return;
       g_vista = kHeroeP;
       if (r == dbz3::heroe_ui::Accion::kConfirmar) {
+        if (FaltaModelo(M::kHeroe)) return;
         if (H::ColeccionVueltasOn() && H::RutaCompletada() && H::DuDisponible()) {
           auto antes = dbz3::cac::Slot(dbz3::cac::SlotActivo());
           H::Exportar(antes);
@@ -2906,6 +3511,7 @@ void Dibujar(ImDrawList* dl, const S::Area& a, float t, uint16_t pulsado) {
         const bool entrar_du = (H::ColeccionVueltasOn() && H::Rutas()) ? (H::Tramo() >= 0) : (H::Saga() < H::SagasTotal());
         if (entrar_du && H::DuDisponible() && dbz3::hub::RequestDu(H::CasillaDu())) {
           REXLOG_INFO("dbz3 rpg: el Heroe entra en el mapa de Dragon Universe");
+          g_a_mapa_ms = Ms();
           g_vista = kCerrada;
           return;
         }
@@ -2917,7 +3523,7 @@ void Dibujar(ImDrawList* dl, const S::Area& a, float t, uint16_t pulsado) {
     case kHeroeMoveset:
     case kHeroeMaestro: {   // studies 8 H3/H4 (heroe_ui.cpp): Confirmar guarda la ficha; todas vuelven a la creacion
       namespace U = dbz3::heroe_ui;
-      const U::Accion r = g_vista == kHeroeCrear     ? U::Crear(dl, a, t, pulsado)
+      const U::Accion r = g_vista == kHeroeCrear     ? U::Crear(dl, a, t, pulsado, g_hab_mapa)
                           : g_vista == kHeroeMoveset ? U::MovesetsUI(dl, a, t, pulsado)
                                                      : U::Maestros(dl, a, t, pulsado);
       if (r == U::Accion::kConfirmar) Guardar();
@@ -2989,6 +3595,7 @@ void Hud(ImDrawList* dl, const S::Area& a, float y) {
   if (r.modo == M::kHeroe) H::PruebaPerder(st.fase == M::kCombate);   // studies 8 H6: DBZ3_TEST_HEROE_PERDER
   if (r.modo == M::kHeroe && v2::Activa()) return HudV2(dl, st, r);   // HEROE-V04: esquinas (heroe_v2_hud.inl)
   std::string s;
+  if (r.modo == M::kRogue && dbz3::rogue::nuevo::HudCombate(dl, a, y)) return;   // cartas que saltan y regla del jefe
   if ((r.modo == M::kJefes && kJefes[std::clamp(r.ganados, 0, 2)].armadura > 0) ||
       (r.modo == M::kRogue && dbz3::rogue::ReglasPartida(r.semilla, r.jugador, r.ganados).armadura > 0)) {   // POST/ROG 12/11: jefe de Rogue
     const bool on = M::ArmaduraActiva();
@@ -3013,7 +3620,7 @@ void Hud(ImDrawList* dl, const S::Area& a, float y) {
     if (r.modo == M::kHeroe) {   // DS144: bajo el marcador se ve el estilo y el moveset con los que se pelea
       const int mov = H::MovesetId() < 0 ? H::EstiloId() : H::MovesetId();
       s += std::string(s.empty() ? "" : "  ") + T::T("Estilo: ", "Style: ") + M::Nombre(H::EstiloId()) + "  " +
-           T::T("Moveset: ", "Moveset: ") + M::Nombre(mov);
+           T::T("Golpes: ", "Moveset: ") + M::Nombre(mov);
     }
   }
   if (r.modo == M::kRogue) s = dbz3::rogue::TextoHud(r.ganados) + (s.empty() ? std::string() : "   " + s);   // r23 ROG-05: "Piso 4 - jefe en 1"
@@ -3055,8 +3662,63 @@ void DuVictoria(int saga, int k) {
   std::lock_guard<std::mutex> lk(g_mu);
   Cargar();
   const auto antes = AntesDeEventoHeroe();
+  H::FotoGanado();
   H::DuVictoria(saga, k);
   ConfirmarEventoHeroe(antes);
+}
+// Lo que dio el ultimo cobro, para el aviso en vuelo (heroe_puntos.inl); premios = tambien retos y recompensas de la historia.
+std::vector<std::string> GanadoHeroe(bool premios) {
+  std::lock_guard<std::mutex> lk(g_mu);
+  auto v = H::Ganado();
+  if (premios)
+    for (const H::InfoPremio& p : H::PremiosAviso())
+      if (!p.repetido && v.size() < 5) v.push_back(EtiquetaPremioV2(p) + ": " + p.nombre);
+  return v;
+}
+// Puntos de interes del mapa (heroe_puntos.inl): estado de la ficha y cobro de un paso, confirmado en disco o deshecho entero.
+dbz3::heroe::puntos::Vista PuntosVer() {
+  std::lock_guard<std::mutex> lk(g_mu);
+  Cargar();
+  auto v = H::puntos::Ver();
+  v.zenie = g_zeni;
+  return v;
+}
+bool PuntoGuardar(int n, int estado, const dbz3::heroe::puntos::Premio& p, int precio, int rival, int forma) {
+  std::lock_guard<std::mutex> lk(g_mu);
+  Cargar();
+  if (n < 1 || n > H::puntos::kMax || estado < 1 || estado > 15 || precio < 0 || !g_cac_ok)
+    return false;
+  if (g_punto_monedero && !PrepararMonedero()) return false;
+  const auto antes = AntesDeEventoHeroe();
+  const int previo = H::puntos::Ver().estado[size_t(n)];
+  if (previo >= estado) return true;
+  H::FotoGanado();
+  if (!precio && !p.zenie) {
+    H::puntos::Cobrar(n, estado, p, rival, forma);
+    return ConfirmarEventoHeroe(antes);
+  }
+  if (!PrepararMonedero() || precio > g_zeni || antes.id.empty()) return false;
+  const int importe = p.zenie - precio;
+  if (importe) {
+    g_punto_monedero = PuntoMonedero{antes.id, n, previo, estado, importe};
+    if (!GuardarRpg(false)) {
+      g_punto_monedero.reset();
+      return false;
+    }
+    // El segundo reemplazo guarda la misma intención también en .bak.
+    if (!GuardarRpg(false)) return false;
+  }
+
+  H::puntos::Cobrar(n, estado, p, rival, forma);
+  if (!GuardarFicha()) {
+    dbz3::cac::SlotEditable(dbz3::cac::SlotActivo()) = antes;
+    H::ImportarProgreso(antes);
+    if (importe) GuardarRpg();
+    return false;
+  }
+  H::GuardarRutaActual();
+  GuardarRpg();
+  return true;
 }
 // Evento 38 del mapa (la Esfera de la saga, campaigns.cpp): la de la saga en curso; si no se recoge, DuVictoria la da al acabarla.
 void EsferaDelMapa(int evento) {
@@ -3067,6 +3729,10 @@ void EsferaDelMapa(int evento) {
     if (!H::EsferaMapaRuta(evento)) return;   // marcas antiguas y callbacks repetidos no fabrican Esferas
   } else H::GanarEsfera(H::Saga());
   ConfirmarEventoHeroe(antes);
+}
+int ViajeroDelMapa(int slot, int cual) {
+  std::lock_guard<std::mutex> lk(g_mu);
+  return H::AcompananteDu(slot, cual);
 }
 int EsferasDeCasilla(int casilla) {
   std::lock_guard<std::mutex> lk(g_mu);

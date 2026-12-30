@@ -6,7 +6,7 @@
 // dos lados) y el resultado se lee al acabar (sub_820FEBA8, antes de que el juego suelte el combate: ganador
 // mgr+35136, vida del jugador X+6080). Vida en el registro de 80 B (sub_82109638, leido en el codigo):
 // rec+36 = vida con la que empieza, rec+40 = maxima (se usa la mayor de las dos).
-// Tras ganar no sale el menu del final (se elige solo "Reselect", sub_820FF750) y se pasa al combate siguiente;
+// Tras ganar no sale el menu del final (hub.cpp, sub_820FF578) y se pasa al combate siguiente;
 // tras perder sale (Battle Again? = reintentar). Salir desde la pausa guarda el reto: se sigue en ese combate.
 // Entre combates el juego vuelve al menu principal: encima, una pantalla propia con el resultado. Entradas
 // "torre", "supervivencia", "kumite" y "ranking" del HUB (hub_panel.h, RegisterMode). Docs: docs/14_frentes/modos.md.
@@ -39,6 +39,7 @@
 #include <fstream>
 #include <map>
 #include <mutex>
+#include <random>
 #include <sstream>
 #include <string>
 #include <thread>
@@ -51,6 +52,7 @@
 #include "ingame/hub_panel.h"
 #include "ingame/tutorial.h"
 #include "heroe_ui.h"
+#include "heroe_vuelo_du.h"
 #include "launcher/i18n.h"
 #include "launcher/launcher_state.h"
 #include "launcher/settings.h"
@@ -63,15 +65,24 @@
 #include "rogue.h"   // ROG-07: pestana del Ranking
 #include "ranking_online.h"     // RANK-ONLINE: paginas del ranking mundial (beta)
 #include "survivors/entrada.h"  // RANK-ONLINE: la de Survivors, con el modo encendido
+#include "another_road/puente_b3.h"
+#include "another_road/trunks20.h"
 #include "mods.h"
+#include "ids_registry.h"
 #include "roster_ext.h"
 #include "heroe_v2_shenron.inl"   // HEROE-V04 (08): menu de deseos del Heroe, aspecto nuevo (solo con dbz3_heroe_ui_nueva)
+#include "heroe_escena3d.h"
+namespace dbz3::vuelo_du::nativo::escena { bool MenuListo(); }   // heroe_escena_nativa.inl
 #include "heroe_v2_cruce.inl"     // rutas del Heroe: cruce de caminos sobre el mapa de DU (solo con dbz3_heroe_rutas)
+#include "heroe_puntos_dibujo.inl"   // puntos de interes del mapa (solo con dbz3_heroe_puntos)
+#include "heroe_creador_3d.h"     // H2-08: escena 3D nativa detras del creador del Heroe (dbz3_heroe_creador_3d)
 
 namespace dbz3 {
 bool GameDimmed();
 bool OverlayOpen();
 }  // namespace dbz3
+namespace dbz3::rpg { void EsperaMapa(ImDrawList* dl, const ImGuiIO& io); bool EsperandoMapa(); }   // rpg.cpp: negro con aviso mientras se entra al mapa del Heroe
+namespace dbz3::i18n { const char* Teclas(const char* s); }   // i18n.cpp
 namespace dbz3::hub {
 bool RequestBattle(int id1, int id2, int stage, bool p2_com);   // hub.cpp
 bool RequestBattleEx(int id1, int id2, int stage, bool p2_com, int time_s, int hp1, int hp2, int form1, int form2);
@@ -79,15 +90,19 @@ bool OwnBattle();
 // encadenado (coordinador): pedido durante un combate nuestro, el siguiente sale sin el menu principal; HoldChain
 // lo retiene en negro tras el combate (la pantalla entre combates va encima)
 bool ChainBattleEx(int id1, int id2, int stage, bool p2_com, int time_s, int hp1, int hp2, int form1, int form2);
-void NoCapsulesNext();
-void CapsulesNext(const std::vector<int>& caps);   // HEROE-TEC (hub.cpp)
+bool RequestPractice(int id1, int id2, const std::vector<int>* caps, int traje);
 void HoldChain(bool hold);
-void SetPendingForm1(int form);   // ROG-04 (hub.cpp)
+bool ActualizarEncadenado(int id, int stage, int forma1, int forma2);
 void CancelChain();   // tambien en la espera en negro: vuelve al menu principal
 }  // namespace dbz3::hub
 namespace dbz3::ingame {
 int GameScreen();
 }
+namespace dbz3::heroe { void RetosCuadro(uint8_t* base, uint32_t mgr, uint32_t combate, int combo); }   // heroe_retos.inl
+namespace dbz3::ingame { std::string TeamFighterName(int id); }   // tagteam_panel.cpp
+namespace dbz3::rpg { void PrepararFondoSala(); }
+namespace dbz3::net { void InyectarPad(uint32_t usuario, int32_t botones); }   // net/netplay_hooks.cpp
+namespace dbz3::hub { bool CombateFondoSala(); }
 namespace dbz3::heroe_ui { void VistaTecnicaLanzada(); }   // heroe_ui.cpp (R23 HER-07)
 namespace dbz3::modos {
 
@@ -118,12 +133,17 @@ REXCVAR_DEFINE_BOOL(dbz3_modos_un_rango, true,  // 12/11 encendido de serie (HOJ
 REXCVAR_DEFINE_BOOL(dbz3_modos_pulido, true, "DBZ3/Mods",
                     "MODOS-07: pulido de rótulos de los retos (p. ej. «¡Gigante!» pasa a explicar que el rival es enorme)");
 
+// LIMITES 26/12: los retos, el Torneo y los sorteos solo conocian a los 38 originales y a las plazas fijas.
+REXCVAR_DEFINE_BOOL(dbz3_modos_anadidos, true, "DBZ3/Mods",
+                    "MODOS-08: los personajes añadidos también salen de rivales en la Torre, Supervivencia, Kumite, el "
+                    "Torneo, Dragon Rogue y la casilla «?». Apagado, los rivales son los originales");
+
 // Texto en el idioma del juego (es, en, fr, de, it; el resto en ingles).
 const char* L(const char* es, const char* en, const char* fr, const char* de, const char* it) {
-  if (const char* o = dbz3::i18n::Otro(en)) return o;   // pt / ja
+  if (const char* o = dbz3::i18n::Otro(en)) return dbz3::i18n::Teclas(o);   // pt / ja
   const char* c = dbz3::i18n::LangCode();
-  return !std::strcmp(c, "es") ? es : !std::strcmp(c, "fr") ? fr : !std::strcmp(c, "de") ? de
-                                      : !std::strcmp(c, "it") ? it : en;
+  return dbz3::i18n::Teclas(!std::strcmp(c, "es") ? es : !std::strcmp(c, "fr") ? fr : !std::strcmp(c, "de") ? de
+                                                  : !std::strcmp(c, "it") ? it : en);
 }
 
 namespace {
@@ -132,7 +152,6 @@ namespace S = dbz3::ingame::style;
 namespace D = dbz3::ingame::style::mode;   // esquema comun de las pantallas de modo
 
 constexpr dbz3::GA kGame = 0x824BA110, kCfg = 0x8245EFC0, kReqCur = 0x8247A990, kMgrPtr = 0x823D6CF4, kResult = 0x823D6CE0;
-constexpr dbz3::GA kHud = 0x82324064;   // marcador del combate (su menu: +4272, +4292)
 constexpr dbz3::GA kWt = 0x8245F270, kWtScreen = 0x824681D0, kSlotToId = 0x82020618, kIdToSlot = 0x82020668;
 constexpr int kVidaNormal = 3000, kVidaTope = 7000;   // CFG por defecto: 3000; 7000 = rec+48 (tope de barras)
 const char* const kNombres[kTipos] = {"torre", "supervivencia", "kumite", "simulacion", "tienda",
@@ -171,6 +190,7 @@ struct Reto {
   int recupera = 0;          // vida que recupera entre combates (si arrastra)
   bool pausa = false;        // entre combates espera a Continue() (pantalla de resultados del HUB)
   int premio = 0;            // Zenie del HUB al completarlo (rpg.cpp, monedero propio)
+  bool de_serie = true;      // sin <tipo>.toml del jugador
   bool propio = false;       // de rpg.cpp: su pantalla entre combates, su guardado y sus reglas
   bool reintentar = true;    // tras perder, "Battle Again?" (false: el reto acaba, sin repetir premios)
   std::string palabra;       // del marcador ("Dia", "Piso"...); vacio = la del tipo
@@ -217,6 +237,9 @@ std::string LeerTexto(const std::filesystem::path& p) {
   return ss.str();
 }
 
+// Un personaje en un fichero: plaza fija (0-63) o ID logico de un anadido. Las plazas 52-63 cambian de personaje.
+bool IdGuardable(int id) { return id >= 0 && (id < 64 || id >= int(dbz3::ids::kFirstLogicalId)); }
+
 // user_data/dbz3/modos/<tipo>.toml (modos_reto.py nativo); sin el, el reto por defecto.
 Reto Cargar(int tipo) {
   Reto r = PorDefecto(tipo);
@@ -225,6 +248,7 @@ Reto Cargar(int tipo) {
   if (text.empty()) return r;
   try {
     const toml::table t = toml::parse(text);
+    r.de_serie = false;
     r.vida = std::clamp(int(t["vida"].value_or(int64_t(r.vida))), 1, kVidaTope);
     r.vida_inicial = int(t["vida_inicial"].value_or(int64_t(0)));
     r.arrastra = t["arrastra_vida"].value_or(r.arrastra);
@@ -253,7 +277,7 @@ Reto Cargar(int tipo) {
         x.intro = (*c)["intro"].value_or(t["intro"].value_or(false));
         x.gigante = float((*c)["gigante"].value_or(t["gigante"].value_or(0.0)));
         if (x.gigante > 0) x.gigante = std::clamp(x.gigante, 0.5f, 3.0f);
-        if (x.id >= 0 && x.id < 64) cs.push_back(x);
+        if (IdGuardable(x.id)) cs.push_back(x);
       }
     }
     if (!cs.empty()) r.combates = std::move(cs);
@@ -291,9 +315,30 @@ uint8_t* Base() {
 
 // Se puede pelear con el: los de serie (sin los recortados 22-26 y 31) o un ID con mod de roster.
 bool Jugable(int id) {
+  if (dbz3::roster::IsLogicalRosterId(id)) return true;   // anadido de pagina: hub.cpp le da plaza al lanzar
   if (id < 0 || id >= 64) return false;
   if (dbz3::roster::DonorOf(uint32_t(id)) >= 0) return true;
   return id < 44 && (id < 22 || id > 26) && id != 31;
+}
+
+// Plaza de pagina -> su ID logico (la plaza la ocupa otro al cambiar de pagina); los demas, tal cual.
+int IdEstable(int id) {
+  const int64_t l = dbz3::roster::LogicalForProxy(id);
+  return l >= 0 ? int(l) : id;
+}
+
+// MODOS-08: en los retos de serie, uno de cada dos rivales (nunca el ultimo) pasa a ser un anadido. El sorteo sale de
+// los intentos ya guardados: seguir un reto a medias da los mismos rivales.
+void PonerAnadidos(Reto& r, int tipo, int jugador, int intento) {
+  std::vector<int> pool = dbz3::roster::HeroRosterIds();
+  std::erase(pool, jugador);
+  std::mt19937 azar(uint32_t(tipo * 1000003 + jugador * 101 + intento));
+  for (size_t k = 1; k + 1 < r.combates.size() && !pool.empty(); k += 2) {
+    const size_t i = azar() % pool.size();
+    r.combates[k].id = pool[i];
+    r.combates[k].forma = 0;
+    pool.erase(pool.begin() + std::ptrdiff_t(i));
+  }
 }
 
 const Combate& Actual() { return g_reto.combates[size_t(g_st.ganados)]; }   // con g_mu
@@ -410,7 +455,7 @@ bool LeerDatos(const std::filesystem::path& p) {
         r.intentos = int((*x)["intentos"].value_or(int64_t(0)));
         r.completados = int((*x)["completados"].value_or(int64_t(0)));
         r.reto = (*x)["reto"].value_or(std::string());
-        if (r.tipo >= 0 && r.id >= 0 && r.id < 64) m.push_back(r);
+        if (r.tipo >= 0 && IdGuardable(r.id)) m.push_back(r);
       }
     }
     if (const toml::array* a = t["en_curso"].as_array()) {
@@ -424,9 +469,9 @@ bool LeerDatos(const std::filesystem::path& p) {
         r.ganados = int((*x)["ganados"].value_or(int64_t(0)));
         r.vida = int((*x)["vida"].value_or(int64_t(0)));
         r.total = int((*x)["total"].value_or(int64_t(0)));
-        r.traje = r.traje < 0 || r.traje > 3 ? 0 : r.traje;   // MODOS 11/11: como UltimoDuelo
+        r.traje = r.traje < 0 || r.traje >= std::max(4, dbz3::roster::TrajesTotales(uint32_t(std::max(0, r.id)))) ? 0 : r.traje;   // como UltimoDuelo
         // MODOS 11/11: `ganados` negativo (guardado tocado o roto) indexaba combates[-1] al seguir el reto
-        if (r.tipo >= 0 && r.id >= 0 && r.id < 64 && r.ganados >= 0) c.push_back(r);
+        if (r.tipo >= 0 && IdGuardable(r.id) && r.ganados >= 0) c.push_back(r);
       }
     }
     g_lab_captura = t["laboratorio"].value_or(false);
@@ -594,7 +639,10 @@ void Terminar(int res) {
 bool Lanzar() {   // con g_mu: pide el combate g_st.ganados
   const Combate& c = g_reto.combates[size_t(g_st.ganados)];
   if (g_encadenado.exchange(false)) {   // ya pedido al acabar el anterior: sale de la espera en negro
-    dbz3::hub::HoldChain(false);
+    if (!dbz3::hub::ActualizarEncadenado(c.id, c.escenario, g_reglas.forma1, c.forma)) {
+      dbz3::hub::CancelChain();
+      return false;
+    }
   } else if (!dbz3::hub::RequestBattleEx(g_st.jugador, c.id, c.escenario, true, 0, 0, 0, g_reglas.forma1, c.forma)) {   // ROG-04
     return false;
   }
@@ -650,11 +698,11 @@ void FinCombate(int raw, int winner, int reason, int hp, int rival_hp) {
   REXLOG_INFO("dbz3 modos: fin del combate {}/{}: gana el lado {} (motivo {}, resultado del juego {}), vida del "
               "jugador {}, del rival {}", g_st.ganados + 1, g_st.total, winner + 1, reason, raw, hp, rival_hp);
   g_st.recibido = int(g_lab.lado[1].dano);   // dano del rival al jugador (resumen del laboratorio)
-  if (hp <= 0 || !Gana(winner, reason)) {
-    if (winner < 0 && raw == 2) return Terminar(kGuardado);   // salir desde la pausa: guardado
+  if (winner < 0 && raw == 2) return Terminar(kGuardado);   // salir desde la pausa: guardado
+  if ((hp <= 0 && reason != 4) || !Gana(winner, reason)) {   // 4 = ring out: ganarlo con 0 de vida es ganar
     // MODOS-03: los retos propios con reintentar (Torres, Jefes, Mision 100) tambien esperan al mismo combate;
     // rpg.cpp dibuja la pantalla de derrota con A (reintentar) y B (dejarlo). Abyss y Tienda no lo piden.
-    if (g_reto.propio && g_reto.reintentar && dbz3::modos::RevanchaPropios()) {
+    if (g_reto.propio && g_reto.reintentar && (dbz3::modos::RevanchaPropios() || g_st.tipo == kHeroe)) {
       g_st.fase = kEntre;
       g_st.resultado = kDerrota;
       g_reintento = true;
@@ -700,7 +748,7 @@ void LabCuadro(uint8_t* base, uint32_t mgr) {   // hilo del juego, cada fotogram
   const uint32_t x[2] = {mgr + 2096, mgr + 2096 + 8240};
   std::lock_guard<std::mutex> lk(g_mu);
   g_lab_hoy = true;   // MODOS-06: hay un combate de esta sesion (el resumen ya no es de una sesion anterior)
-  const int id0 = int(REX_LOAD_U32(x[0] + 7420)), id1 = int(REX_LOAD_U32(x[1] + 7420));
+  const int id0 = IdEstable(int(REX_LOAD_U32(x[0] + 7420))), id1 = IdEstable(int(REX_LOAD_U32(x[1] + 7420)));
   if (g_lab_visto != g_lab_combate) {   // combate nuevo (un relevo del Tag Team sigue en el mismo)
     g_lab_visto = g_lab_combate;
     CargarDatos();   // antes de empezar el resumen: el fichero trae el del combate anterior
@@ -771,6 +819,7 @@ void LabCuadro(uint8_t* base, uint32_t mgr) {   // hilo del juego, cada fotogram
     victima.vida_prev = hp;
   }
   g_lab.accion = {act[0], act[1]};
+  dbz3::heroe::RetosCuadro(base, mgr, g_lab_combate, g_lab.lado[0].combo_mejor);
   if (g_lab_csv) {
     std::fprintf(g_lab_csv, "%d,%d,%u,%.0f,%.2f,%.2f,%.2f,%d,%u,%.0f,%.2f,%.2f,%.2f\n", f, id0, REX_LOAD_U16(x[0] + 3244),
                  LoadF(base, x[0] + 6080), LoadF(base, x[0] + 64), LoadF(base, x[0] + 68), LoadF(base, x[0] + 72), id1,
@@ -843,17 +892,33 @@ void AplicarReglas(uint8_t* base, uint32_t mgr) {
     if (mx > 0) StoreF(base, x[0] + 6100, std::clamp(ki - mx * float(r.ki_drena) / 6000.0f, 0.0f, mx));   // % del tope/s
     if (f % 300 == 0) REXLOG_INFO("dbz3 modos: reglas: ki del jugador {:.2f} / {:.2f} ({}%/s)", ki, mx, -r.ki_drena);
   }
+  // Dragon Rogue: cartas y trucos del jefe; lo que cambien no cuenta como golpe ni gasto en el fotograma siguiente
+  if (g_st.tipo == kRogue && dbz3::rogue::nuevo::MotorCuadro(base, mgr, g_ef.combate, &g_reglas)) {
+    for (int v = 0; v < 2; ++v) {
+      g_ef.prev[v] = LoadF(base, x[v] + 6080);
+      g_ef.ki_prev[v] = LoadF(base, x[v] + 6100);
+    }
+  }
 }
 
 // Practica del laboratorio: el luchador del Duelo contra el muneco (quieto o en guardia), sin tiempo, en el prado.
 // Al acabar (salir desde la pausa o tras el menu final) se vuelve a la pantalla del laboratorio.
-bool EmpezarPractica(int jugador, int rival) {   // con g_mu
-  dbz3::hub::NoCapsulesNext();   // sin capsulas: las medidas del laboratorio son las del golpe sin modificadores
-  if (!dbz3::hub::RequestBattleEx(jugador, rival, 5, true, -1, 0, 0, 0, 0)) return false;
+bool EmpezarPractica(int jugador, int rival, const std::vector<int>* caps = nullptr, int traje = 0) {   // con g_mu
+  if (g_practica.load() || g_st.fase == kCombate) return false;
+  const Reglas reglas_antes = g_reglas;
   g_muneco_antes = rex::cvar::GetFlagByName(kCvarMuneco);
-  const bool guardia = g_muneco && !std::getenv("DBZ3_TEST_LAB_FUSION");
+  const bool guardia = !caps && g_muneco && !std::getenv("DBZ3_TEST_LAB_FUSION");
   rex::cvar::SetFlagByName(kCvarMuneco, guardia ? "guardia" : "quieto");
+  g_reglas = {};
+  g_probar = caps != nullptr;
   g_practica = true;
+  if (!dbz3::hub::RequestPractice(jugador, rival, caps, traje)) {
+    g_practica = false;
+    g_probar = false;
+    g_reglas = reglas_antes;
+    rex::cvar::SetFlagByName(kCvarMuneco, g_muneco_antes);
+    return false;
+  }
   GuardarDatos();
   REXLOG_INFO("dbz3 modos: laboratorio: practica id {} contra el muneco id {} ({})", jugador, rival,
               guardia ? "guardia" : "quieto");
@@ -933,6 +998,7 @@ bool Start(int tipo, int jugador, int traje) {
     NuevaMarca(m);
     ++m.intentos;
   }
+  if (REXCVAR_GET(dbz3_modos_anadidos) && g_reto.de_serie) PonerAnadidos(g_reto, tipo, jugador, MarcaDe(tipo, jugador).intentos);
   g_traje = traje;
   g_fin_visible = false;
   g_tras_victoria = false;
@@ -944,7 +1010,7 @@ bool Start(int tipo, int jugador, int traje) {
 // Reto de rpg.cpp (tipo 3-9): sus combates desde el `ganados` (lo guarda rpg.cpp), siempre con pausa entre ellos
 // (rpg.cpp dibuja su pantalla y llama a Continue o Abort). Hilo del juego o de la interfaz, menu principal.
 bool StartPropio(int tipo, const std::string& nombre, const std::string& palabra, int jugador, int traje, int vida,
-                 int vida_max, const std::vector<Pelea>& peleas, int ganados, bool reintentar, int premio, bool pausado) {
+                 int vida_max, const std::vector<Pelea>& peleas, int ganados, bool reintentar, int premio, bool pausado, const Reglas& reglas) {
   if (tipo <= kKumite || tipo >= kTipos || !Jugable(jugador)) return false;
   std::lock_guard<std::mutex> lk(g_mu);
   if (g_st.fase == kCombate || g_st.fase == kEntre) return false;
@@ -980,6 +1046,7 @@ bool StartPropio(int tipo, const std::string& nombre, const std::string& palabra
   g_traje = traje;
   g_fin_visible = false;
   g_tras_victoria = false;
+  g_reglas = reglas;
   if (pausado) {   // partida reanudada: entre combates (Continue la sigue, Abort la deja guardada)
     g_st.fase = kEntre;
     g_st.rival = g_reto.combates[size_t(ganados)].id;
@@ -989,6 +1056,7 @@ bool StartPropio(int tipo, const std::string& nombre, const std::string& palabra
     return true;
   }
   if (Lanzar()) return true;
+  g_reglas = {};
   g_st.fase = kNada;
   return false;
 }
@@ -1002,7 +1070,6 @@ void SetVida(int vida, int vida_max) {
 void SetReglas(const Reglas& r) {
   std::lock_guard<std::mutex> lk(g_mu);
   g_reglas = r;
-  if (r.forma1 > 0) dbz3::hub::SetPendingForm1(r.forma1);   // ROG-04: el combate ya pedido arranca en esa forma
 }
 void SetJugador(int id) {
   std::lock_guard<std::mutex> lk(g_mu);
@@ -1015,6 +1082,16 @@ void SetJugador(int id) {
 }
 // La pantalla del final del reto ya se vio (rpg.cpp): el HUB vuelve.
 void CerrarFin() { g_fin_visible = false; }
+void SalirRogueSinGuardar() {
+  std::lock_guard<std::mutex> lk(g_mu);
+  if (g_st.tipo != kRogue || (g_st.fase != kEntre && g_st.fase != kFin)) return;
+  if (g_encadenado.exchange(false)) dbz3::hub::CancelChain();
+  g_st = {};
+  g_reglas = {};
+  g_fin_visible = false;
+  g_reintento = false;
+  g_tras_victoria = false;
+}
 // Rival del combate siguiente de un reto propio (entre combates).
 void SetSiguiente(const Pelea& p) {
   std::lock_guard<std::mutex> lk(g_mu);
@@ -1022,6 +1099,15 @@ void SetSiguiente(const Pelea& p) {
   g_reto.combates[size_t(g_st.ganados)] = {p.rival, p.traje, p.escenario, std::clamp(p.vida, 0, kVidaTope), p.tiempo,
                                            p.regen, p.objetivo, p.clima, p.gigante, p.intro, std::clamp(p.forma, 0, 7)};
   g_st.rival = p.rival;
+}
+// Dragon Rogue: total de combates del reto en curso (entre combates); los de mas repiten el ultimo hasta SetSiguiente.
+void AjustarTotal(int total) {
+  std::lock_guard<std::mutex> lk(g_mu);
+  if (g_st.fase != kEntre || !g_reto.propio || g_reto.combates.empty()) return;
+  const int t = std::max(g_st.ganados + 1, total);
+  while (int(g_reto.combates.size()) < t) g_reto.combates.push_back(g_reto.combates.back());
+  g_st.total = t;
+  REXLOG_INFO("dbz3 modos: total de combates ajustado a {}", t);
 }
 bool ArmaduraActiva() {
   std::lock_guard<std::mutex> lk(g_mu);
@@ -1201,7 +1287,10 @@ namespace {
 std::string NombrePj(int id);
 }
 // Nombre del luchador en el idioma del juego (mods incluidos). Para el HUB.
-std::string Nombre(int id) { return NombrePj(id); }
+std::string Nombre(int id) {
+  if (id == 27 && std::string_view(dbz3::i18n::LangCode()) == "es") return "Freezer";
+  return NombrePj(id);
+}
 
 namespace {
 
@@ -1210,19 +1299,6 @@ namespace {
 // (piezas de native_ui, sacadas del AFS del jugador). Mientras se ven, el juego no recibe el mando.
 constexpr uint16_t kUp = 0x0001, kDown = 0x0002, kLeft = 0x0004, kRight = 0x0008, kLb = 0x0100, kRb = 0x0200,
                    kA = 0x1000, kB = 0x2000;
-
-const char* const kPjEn[44] = {"Goku", "Kid Goku", "Kid Gohan", "Teen Gohan", "Gohan", "Great Saiyaman", "Goten",
-                               "Vegeta", "Trunks", "Kid Trunks", "Krillin", "Piccolo", "Tien", "Yamcha", "Hercule",
-                               "Videl", "Supreme Kai", "Uub", "Raditz", "Nappa", "Ginyu", "Recoome", nullptr,
-                               nullptr, nullptr, nullptr, nullptr, "Frieza", "Android 16", "Android 17", "Android 18",
-                               nullptr, "Dr. Gero", "Cell", "Majin Buu", "Super Buu", "Kid Buu", "Dabura", "Cooler",
-                               "Bardock", "Broly", "Omega Shenron", "Saibaman", "Cell Jr."};
-const char* const kPjEs[44] = {"Goku", "Goku niño", "Gohan niño", "Gohan joven", "Gohan", "Gran Saiyaman", "Goten",
-                               "Vegeta", "Trunks", "Trunks niño", "Krilin", "Piccolo", "Ten Shin Han", "Yamcha",
-                               "Mr. Satán", "Videl", "Kaio-shin", "Oob", "Raditz", "Nappa", "Ginyu", "Reacum", nullptr,
-                               nullptr, nullptr, nullptr, nullptr, "Freezer", "C-16", "C-17", "C-18", nullptr,
-                               "Dr. Gero", "Cell", "Majin Buu", "Super Buu", "Buu niño", "Dabra", "Cooler", "Bardock",
-                               "Broly", "Omega Shenron", "Saibaman", "Cell Jr."};
 
 // Nombres de los personajes de mods (mods/_roster/roster.toml, `nombre` de cada [[personaje]]): los IDs recortados
 // 22-26 y 31 conservan en el juego el nombre del recortado (GULDO...), el del mod es el bueno.
@@ -1250,13 +1326,21 @@ const std::map<int, std::string>& NombresMod() {
 }
 
 std::string NombrePj(int id) {
-  const bool es = std::strcmp(T::LangCode(), "es") == 0;
+  if (dbz3::roster::IsLogicalRosterId(id)) return dbz3::roster::HeroRosterName(id);
   if (dbz3::roster::DonorOf(uint32_t(id)) >= 0) {   // personaje de un mod
-    if (const auto it = NombresMod().find(id); it != NombresMod().end()) return it->second;
-    if (std::string n = dbz3::roster::InternalName(uint32_t(id)); !n.empty()) return n;
+    if (const auto it = NombresMod().find(id); it != NombresMod().end()) return dbz3::roster::NombreLocalizado(it->second);
+    if (std::string n = dbz3::roster::InternalName(uint32_t(id)); !n.empty()) return dbz3::roster::NombreLocalizado(n);
   }
-  if (id >= 0 && id < 44 && kPjEn[id]) return es ? kPjEs[id] : kPjEn[id];
-  if (std::string n = dbz3::roster::InternalName(uint32_t(id)); !n.empty()) return n;
+  if (id >= 0 && id < 44 && (id < 22 || id > 26) && id != 31) return dbz3::ingame::TeamFighterName(id);   // como en su placa
+  if (std::string n = dbz3::roster::InternalName(uint32_t(id)); !n.empty()) {
+    // fusiones nativas (64 en adelante): "VEGITO (GOKOU)" -> "Vegito"
+    if (const size_t par = n.find(" ("); id >= 64 && par != std::string::npos) {
+      n.resize(par);
+      for (size_t i = 1; i < n.size(); ++i)
+        if (n[i - 1] != ' ' && n[i] >= 'A' && n[i] <= 'Z') n[i] = char(n[i] + 32);
+    }
+    return n;
+  }
   return "#" + std::to_string(id);
 }
 const char* NombreTipo(int tipo) {
@@ -1268,7 +1352,9 @@ const char* NombreTipo(int tipo) {
                            "Überleben mit Laden", "Sopravvivenza con negozio");
     case kHeroe: return L("Modo Héroe", "Hero Mode", "Mode Héros", "Heldenmodus", "Modalità Eroe");
     case kTorres: return L("Torres del Tiempo", "Time Towers", "Tours du Temps", "Zeittürme", "Torri del Tempo");
-    case kAbyss: return "Abyss";
+    case kAbyss:
+      if (const char* otro = T::Otro("The Abyss")) return otro;
+      return L("Abismo", "Abyss", "Abîme", "Abgrund", "Abisso");
     case kJefes: return L("Kumite de jefes", "Boss Kumite", "Kumite des boss", "Boss-Kumite", "Kumite dei boss");
     case kTorneo4: return L("Torneo de 4", "4-Fighter Tournament", "Tournoi à 4", "Turnier zu viert", "Torneo a 4");
     case kMision: return L("Misión 100", "Mission 100", "Mission 100", "Mission 100", "Missione 100");
@@ -1316,6 +1402,13 @@ class ModosPanel : public rex::ui::ImGuiDialog {
 
  protected:
   void OnDraw(ImGuiIO& io) override {
+    // El HUB pasa al final de la lista con su aviso de guardado y su negro taparia el «Cargando...» de la entrada al mapa:
+    // mientras se espera, este panel va el ultimo (el dibujante lo vuelve a llamar en este mismo fotograma).
+    if (static bool al_final = false; dbz3::rpg::EsperandoMapa() && !std::exchange(al_final, !al_final)) {
+      imgui_drawer()->RemoveDialog(this);
+      imgui_drawer()->AddDialog(this);
+      return;
+    }
     enum { kNinguna, kEntreP, kFinP, kRankP, kLabP, kRpgP } que = kNinguna;
     Estado st = Get();
     const bool menu = MenuPrincipal();
@@ -1333,7 +1426,9 @@ class ModosPanel : public rex::ui::ImGuiDialog {
     } else if (g_lab_abierto.load() && !g_practica.load()) {   // (durante la practica, el combate)
       que = kLabP;
     } else if ((menu || g_encadenado.load() ||
-                (st.propio && st.fase == kCombate && NowMs() - g_lanzado_ms.load() < 1500 && Pantalla() != 25)) &&
+                (st.propio && st.fase == kCombate && NowMs() - g_lanzado_ms.load() < 1500 && Pantalla() != 25) ||
+                dbz3::heroe_creador_3d::MantienePanel() ||
+                dbz3::heroe_creador_3d::SalaOcupada()) &&
                dbz3::rpg::Activa()) {   // selector y pantallas de los retos propios (rpg.cpp), tambien en la espera en negro
       que = kRpgP;
     } else if (dbz3::rpg::EnHabitacionMapa()) {   // la Habitacion encima del mapa de DU (SELECT; B vuelve al mapa)
@@ -1348,13 +1443,30 @@ class ModosPanel : public rex::ui::ImGuiDialog {
       que = kEntreP;
     }
     const bool tapado = dbz3::GameDimmed() || dbz3::OverlayOpen();
+    if (que == kRpgP && !tapado && !g_practica.load() && !g_encadenado.load() &&
+        st.fase != kCombate && st.fase != kEntre)
+      dbz3::rpg::PrepararFondoSala();
+    else
+      dbz3::heroe_creador_3d::SalirSala();
     Bloquear(que != kNinguna && !tapado);
     // el HUD del modo sale y se va con el marcador del juego (no en la presentacion ni en las definitivas)
     if (que == kNinguna && !tapado && st.fase == kCombate && Pantalla() == 25 && dbz3::combate::HudNativoVisible()) {
       const float info = Contador(io, st);
       if (st.propio) dbz3::rpg::Hud(ImGui::GetForegroundDrawList(), S::GameArea(io), info);
     }
+    dbz3::vuelo_du::Figura viajero;
+    if (dbz3::vuelo_du::Leer(viajero)) {
+      // En DU el byte de pantalla puede conservar el 5 del menú (campaigns.cpp).
+      const int pantalla_du = Pantalla();
+      if (tapado || que != kNinguna || (pantalla_du != 8 && pantalla_du != 5))
+        dbz3::vuelo_du::Cortar();
+      else
+        dbz3::pasarela::nave::PintarViajeroDu(io,viajero);
+    }
+    dbz3::heroe_escena3d::Cuadro(!tapado && Pantalla() == 8 ? ImGui::GetForegroundDrawList() : nullptr);   // narracion del Heroe: escena 3D sobre la imagen
+    if (!tapado && Pantalla() == 8) dbz3::heroe_ui::v2::DibujarPieNarracion(ImGui::GetForegroundDrawList());   // historia del Heroe: botones de "Continuar/Saltar"
     if (!tapado) dbz3::heroe_ui::v2::DibujarCruce(ImGui::GetForegroundDrawList());    // rutas: sin cruce en el mapa, no dibuja
+    if (!tapado) dbz3::heroe_ui::v2::DibujarPuntos(ImGui::GetForegroundDrawList());   // puntos del mapa: sin el ajuste, no dibuja
     if (!tapado) dbz3::heroe_ui::v2::DibujarDeseos(ImGui::GetForegroundDrawList());   // HEROE-V04: sin el ajuste, no dibuja
     else dbz3::heroe_ui::v2::DeseosTapados();   // HEROE-V05: deja dicho en el registro (una vez) que el menu salio tapado
     if (que != ultima_) {
@@ -1363,6 +1475,7 @@ class ModosPanel : public rex::ui::ImGuiDialog {
       esperar_suelta_ = true;
       if (que == kRankP) Refrescar();
     }
+    if (que == kNinguna && !tapado) dbz3::rpg::EsperaMapa(ImGui::GetForegroundDrawList(), io);
     if (que == kNinguna || tapado) return;
     uint16_t pulsado = Pad();
     if (esperar_suelta_ || fingida) {   // el boton que abrio la pantalla no cuenta hasta soltarlo todo
@@ -1383,24 +1496,34 @@ class ModosPanel : public rex::ui::ImGuiDialog {
     ImDrawList* dl = ImGui::GetForegroundDrawList();
     const float t = float(dbz3::RelojT(ImGui::GetTime()));
     const float in = std::clamp((t - abierta_) / 0.2f, 0.0f, 1.0f);
-    const int v0 = dl->VtxBuffer.Size;
     // fondos propios 16:9 (assets_propios/png/add): Laboratorio, Modo Heroe y, en el resto, el del HUB (sin ellos, el
     // del Duelo). Esquema comun de colocacion: S::mode (game_style.h); el laboratorio va sin anfitrion (tabla ancha).
     // Pack Dragon HUB del autor (assets_propios/png/add/dragon_hub): fondo y anfitrion de cada pantalla; si falta
     // la pieza, el fondo del HUB y el Kaio del Duelo como antes
     const bool heroe = que == kRpgP && dbz3::rpg::Heroe(), m100 = que == kRpgP && dbz3::rpg::Mision100();
-    const char* fondo = que == kLabP ? "hub/fondo_lab" : heroe ? "hub/fondo_heroe" : m100 ? "hub/fondo_mision"
+    const bool tapar_3d = heroe && (dbz3::heroe_creador_3d::TapaFondo() ||
+                                   dbz3::heroe_creador_3d::SalaVisible() || dbz3::vuelo_du::nativo::escena::MenuListo());
+    // Entra desde negro: con solo el fundido se transparentaban el menu original o el HUB.
+    if (heroe && in < 1) dl->AddRectFilled(ImVec2(0, 0), io.DisplaySize, IM_COL32(0, 0, 0, tapar_3d ? int(255 * (1 - in)) : 255));
+    const int v0 = dl->VtxBuffer.Size;
+    const char* fondo = que == kLabP ? "hub/fondo_lab" : heroe ? "heroe_kami" : m100 ? "hub/fondo_mision"
                         : que == kRankP ? "hub/fondo_ranking" : que == kEntreP || que == kFinP ? "hub/fondo_retos"
                                                                                                : "hub/fondo";
-    if (!S::Img(fondo)) fondo = "hub/fondo";
-    S::Backdrop(dl, a, S::Img(fondo) ? fondo : "fondo_duelo");
-    // de pie, pies abajo, ~437 px de alto (S::Host): Heroe su anfitrion, Mision 100 Vegeta, Ranking Whis, entre
-    // combates y final Goku, el selector de retos Trunks
-    const char* host = heroe ? "hub/anfitrion_heroe" : m100 ? "hub/anfitrion_vegeta"
-                       : que == kRankP ? "hub/anfitrion_whis" : que == kEntreP || que == kFinP ? "hub/anfitrion_goku"
-                                                                                              : "hub/anfitrion_trunks";
-    if (!S::Img(host)) host = "anfitrion_tagteam_a";
-    if (que != kLabP) S::Host(dl, a, host, D::kHostX, D::kHostY, false);
+    if (!S::Img(fondo)) fondo = "hub/fondo";   // Heroe usa siempre el Palacio de Kami (arte del juego)
+    if (!tapar_3d) {
+      S::Backdrop(dl, a, S::Img(fondo) ? fondo : "fondo_duelo");
+      // de pie, pies abajo, ~437 px de alto (S::Host): Heroe su anfitrion, Mision 100 Vegeta, Ranking Whis, entre
+      // combates y final Goku, el selector de retos Trunks
+      const char* host = heroe ? "anfitrion_online" : m100 ? "hub/anfitrion_vegeta"
+                         : que == kRankP ? "hub/anfitrion_whis" : que == kEntreP || que == kFinP ? "hub/anfitrion_goku"
+                                                                                                : "hub/anfitrion_trunks";
+      if (!S::Img(host)) host = "anfitrion_tagteam_a";
+      // Paso() puede abrir el escenario durante este mismo dibujo. La transición
+      // conserva el Palacio de Kami, sin mezclar al presentador con el avatar.
+      if (que != kLabP && !(que == kRpgP && dbz3::rpg::FiguraEnFin()) &&
+          !(heroe && dbz3::heroe_creador_3d::MantienePanel()))
+        S::Host(dl, a, host, D::kHostX, D::kHostY, false);
+    }
     S::Sides(dl, a);
     if (que == kEntreP) DibujarEntre(dl, a, st, pulsado);
     else if (que == kRpgP) dbz3::rpg::Dibujar(dl, a, t, pulsado);
@@ -1423,15 +1546,16 @@ class ModosPanel : public rex::ui::ImGuiDialog {
     }
   }
 
-  // Botones recien pulsados del mando 1 (la palanca izquierda cuenta como cruceta).
+  // Botones recién pulsados de los mandos y del teclado.
   uint16_t Pad() {
     if (!g_pad_pendiente.exchange(true)) {
       dbz3::launcher::DeferUi([]() {
         uint16_t b = 0;
         if (auto* inp = Input()) {
-          rex::input::X_INPUT_STATE s = {};
-          if (inp->GetStateForUI(0, &s) == 0) {
-            b = static_cast<uint16_t>(s.gamepad.buttons);
+          for (uint32_t i = 0; i < 4; ++i) {
+            rex::input::X_INPUT_STATE s{};
+            if (inp->GetStateForUI(i, &s) != 0) continue;
+            b |= static_cast<uint16_t>(s.gamepad.buttons);
             const int lx = int16_t(s.gamepad.thumb_lx), ly = int16_t(s.gamepad.thumb_ly);
             if (ly > 16000) b |= kUp;
             if (ly < -16000) b |= kDown;
@@ -1443,7 +1567,14 @@ class ModosPanel : public rex::ui::ImGuiDialog {
         g_pad_pendiente = false;
       });
     }
-    const uint16_t b = g_pad.load(), pulsado = uint16_t(b & ~ultimo_);
+    uint16_t b = g_pad.load();
+    if (ImGui::IsKeyDown(ImGuiKey_Enter)) b |= kA;
+    if (ImGui::IsKeyDown(ImGuiKey_Escape) || ImGui::IsKeyDown(ImGuiKey_Backspace)) b |= kB;
+    if (ImGui::IsKeyDown(ImGuiKey_UpArrow)) b |= kUp;
+    if (ImGui::IsKeyDown(ImGuiKey_DownArrow)) b |= kDown;
+    if (ImGui::IsKeyDown(ImGuiKey_LeftArrow)) b |= kLeft;
+    if (ImGui::IsKeyDown(ImGuiKey_RightArrow)) b |= kRight;
+    const uint16_t pulsado = uint16_t(b & ~ultimo_);
     ultimo_ = b;
     return pulsado;
   }
@@ -1472,7 +1603,8 @@ class ModosPanel : public rex::ui::ImGuiDialog {
     {
       std::lock_guard<std::mutex> lk(g_mu);
       aguanta = g_st.fase == kCombate && Objetivo() > 0;
-      if (g_st.fase == kCombate) mods = Modificadores();
+      // Dragon Rogue ya ensena las reglas en el aviso previo: aqui caian sobre los pies de los luchadores.
+      if (g_st.fase == kCombate && !(g_st.tipo == kRogue && dbz3::rogue::nuevo::Activo())) mods = Modificadores();
       propia = g_reto.palabra;
     }
     // retos de rpg.cpp: su palabra y el marcador del modo parecido (torre: pisos; supervivencia: rondas; kumite)
@@ -1492,7 +1624,8 @@ class ModosPanel : public rex::ui::ImGuiDialog {
     // MODOS-07 (5): con el pulido, el marcador va a la esquina de abajo a la derecha (centrado rozaba el pie del rival)
     const float cx = REXCVAR_GET(dbz3_modos_pulido) ? 1010.0f : 600.0f;
     const S::Pic m = S::Img((std::string("retos/marcador_") + kNombres[base_tipo]).c_str());
-    const std::string cifras = std::to_string(st.ganados + 1) + "/" + std::to_string(st.total);
+    std::string cifras = st.tipo == kRogue ? dbz3::rogue::nuevo::PisoHud() : std::string();   // Dragon Rogue: el piso del mapa
+    if (cifras.empty()) cifras = std::to_string(st.ganados + 1) + "/" + std::to_string(st.total);
     // cifras: las del marcador del juego (native_ui "cifras_hud", data_usi 0: 0-9 y "/" blancas con perfil, en naranja
     // como el "2/2" del contador de rivales); sin ellas, las doradas propias retos/num_*
     struct Cifra {
@@ -1522,7 +1655,7 @@ class ModosPanel : public rex::ui::ImGuiDialog {
       }
     }
     if (!m || nums.empty()) {   // sin las piezas: solo la letra del menu
-      const std::string txt = std::string(palabra) + " " + std::to_string(st.ganados + 1) + "/" + std::to_string(st.total);
+      const std::string txt = std::string(palabra) + " " + cifras;
       S::MenuText(dl, a.At(cx, D::kHudY + D::kHudH * 0.5f), 30 * a.s, txt.c_str(), true, false, 360 * a.s);
       return info;
     }
@@ -1579,7 +1712,8 @@ class ModosPanel : public rex::ui::ImGuiDialog {
       D::Help(dl, a, {{"A", T::T("Continuar", "Continue")},
                       {"B", L("Guardar y salir", "Save and exit", "Sauver et quitter", "Speichern und raus", "Salva ed esci")}});
     }
-    std::vector<std::string> l = {Paso(st.tipo, st.ganados, st.total) + T::T(": ¡superado!", ": cleared!"),
+    std::vector<std::string> l = {st.ganados > 0 ? Paso(st.tipo, st.ganados, st.total) + T::T(": ¡superado!", ": cleared!")
+                                                 : Paso(st.tipo, 1, st.total),
                                   std::string(T::T("Siguiente: ", "Next: ")) + NombrePj(st.rival) + "  (" +
                                       dbz3::escenarios::Nombre(st.escenario) + ")"};
     if (arrastra) l.push_back(std::string(T::T("Vida ", "Health ")) + std::to_string(st.vida) + " / " +
@@ -1647,6 +1781,7 @@ class ModosPanel : public rex::ui::ImGuiDialog {
   struct Fila {
     std::string pos, nombre, valor, extra;
     int medalla = 0;   // 1 bronce .. 5 diamante (retos/medalla_*), 0 = sin medalla
+    int luchador = -1;
   };
   struct Pagina {
     std::string titulo, dice;
@@ -1694,12 +1829,12 @@ class ModosPanel : public rex::ui::ImGuiDialog {
       // medalla por Elo: menos de 1000 bronce, 1000 plata, 1100 oro, 1200 platino, 1300 diamante
       elo.filas.push_back({std::to_string(i + 1), NombrePj(top[size_t(i)].id), std::to_string(top[size_t(i)].elo),
                            std::to_string(top[size_t(i)].ganados) + "-" + std::to_string(top[size_t(i)].perdidos),
-                           TramoDe(top[size_t(i)].elo) + 1});
+                           TramoDe(top[size_t(i)].elo) + 1, top[size_t(i)].id});
     }
     paginas_.push_back(std::move(elo));
     if (dbz3::rogue::Activo()) {   // ROG-07: pestana Dragon Rogue (reto diario: ultimos dias, racha y codigo)
       Pagina rg{"Dragon Rogue", {}, {}, -1, true};
-      for (const auto& f : dbz3::rogue::RankingRogue(&rg.dice)) rg.filas.push_back({f.pos, f.nombre, f.valor, f.extra, f.medalla});
+      for (const auto& f : dbz3::rogue::RankingRogue(&rg.dice)) rg.filas.push_back({f.pos, f.nombre, f.valor, f.extra, f.medalla, f.luchador});
       paginas_.push_back(std::move(rg));
     }
     if (dbz3::rank::Activo()) {   // RANK-ONLINE: ranking mundial (beta)
@@ -1725,7 +1860,7 @@ class ModosPanel : public rex::ui::ImGuiDialog {
         pg.filas.push_back(
             {std::to_string(i + 1), NombrePj(v[i].id), std::to_string(v[i].mejor) + " / " + std::to_string(v[i].total),
              v[i].completados > 0 ? "x" + std::to_string(v[i].completados) : "-",
-             std::min(v[i].completados, 5)});   // medalla por veces completado
+             std::min(v[i].completados, 5), v[i].id});   // medalla por veces completado
       }
       if (const EnCurso* c = tipo <= kKumite ? CursoDe(tipo) : nullptr) {
         pg.dice += std::string("\n") + T::T("Guardado: ", "Saved: ") + Paso(tipo, c->ganados + 1, c->total) + " (" +
@@ -1751,11 +1886,15 @@ class ModosPanel : public rex::ui::ImGuiDialog {
     if (pulsado & kB) g_rank_abierto = false;   // vuelve el HUB
     if (paginas_.empty()) return;
     const Pagina& pg = paginas_[size_t(pagina_)];
-    // encargo 4: gradas del torneo de cabecera (arte propio) a todo el ancho, bajo la cinta del titulo
+    // La foto de serie ya muestra las gradas. Se conserva la cabecera de los packs personalizados.
     if (const S::Pic cab = S::Img("hub/ranking_cabecera")) {
-      const float W = ImGui::GetIO().DisplaySize.x, h = W * cab.h / std::max(1.0f, cab.w);   // a todo el ancho de la ventana
-      S::DrawPic(dl, cab, ImVec2(0, a.p0.y), ImVec2(W, a.p0.y + h));
-      dl->AddRectFilledMultiColor(ImVec2(0, a.p0.y + h * 0.75f), ImVec2(W, a.p0.y + h), 0, 0, IM_COL32(0, 0, 0, 90), IM_COL32(0, 0, 0, 90));
+      // El alto sale de la imagen del juego (16:9); si el fondo llega más allá (21:9), se recorta arriba y abajo.
+      const S::Imagen im = S::ImagenFondo(ImGui::GetIO());
+      const float W = im.Size().x, w = S::GuestImage(ImGui::GetIO()).Size().x, h = w * cab.h / std::max(1.0f, cab.w);
+      const float v = cab.h * std::min(1.0f, w / std::max(1.0f, W)), v0 = (cab.h - v) * 0.5f;
+      const ImVec2 q0(im.p0.x, a.p0.y), q1(im.p1.x, a.p0.y + h);
+      S::DrawPic(dl, cab, q0, q1, ImVec4(0, v0, cab.w, v0 + v));
+      dl->AddRectFilledMultiColor(ImVec2(q0.x, a.p0.y + h * 0.75f), q1, 0, 0, IM_COL32(0, 0, 0, 90), IM_COL32(0, 0, 0, 90));
     }
     S::Banner(dl, a, L("Ranking", "Ranking", "Classement", "Rangliste", "Classifica"));   // como la fila del HUB
     // pagina: el selector de formato del juego (marco, letra y flechas)
@@ -1775,7 +1914,7 @@ class ModosPanel : public rex::ui::ImGuiDialog {
     S::Frame(dl, f0, f1, a.s);
     if (pg.diario_rogue) {
       const float y = cuerpo - cabecera * 0.5f, k = D::kSmall * a.s;
-      const float nx = S::Img("hub/ranking_avatares") ? 290.0f : 265.0f;
+      const float nx = 290.0f;
       S::MenuText(dl, a.At(x0 + 58, y), k, L("Fecha", "Date", "Date", "Datum", "Data"), false, false, 110 * a.s);
       S::MenuText(dl, a.At(x0 + nx, y), k, L("Luchador", "Fighter", "Combattant", "Kämpfer", "Lottatore"), false, false, 185 * a.s);
       S::MenuText(dl, a.At(x0 + 480, y), k, L("Puntos", "Points", "Points", "Punkte", "Punti"), false, false, 112 * a.s);
@@ -1800,13 +1939,25 @@ class ModosPanel : public rex::ui::ImGuiDialog {
           S::DrawPic(dl, md, a.At(x0 + mx - r, y - r), a.At(x0 + mx + r, y + r));
         }
       }
-      // encargo 4: avatar redondo de la fila (8 de la tira, fijo por nombre para que cada jugador conserve el suyo)
+      // Se muestra la cara del luchador guardado. Los packs pueden seguir utilizando su tira de ocho.
       float nx = 265, nw = 240;
-      if (const S::Pic av = filas[i].pos.empty() ? S::Pic{} : S::Img("hub/ranking_avatares")) {   // solo en las listas con puesto
-        uint32_t h = 2166136261u;
-        for (const char ch : filas[i].nombre) h = (h ^ uint8_t(ch)) * 16777619u;
-        const float u = 128.0f * float(h % 8), r = paso * 0.44f;
-        S::DrawPic(dl, av, a.At(x0 + 150 - r, y - r), a.At(x0 + 150 + r, y + r), ImVec4(u, 0, u + 128, 128));
+      if (!filas[i].pos.empty()) {
+        const float r = paso * 0.44f;
+        const auto izq = a.At(x0 + 150 - r, y - r), der = a.At(x0 + 150 + r, y + r);
+        if (const S::Pic av = S::Img("hub/ranking_avatares")) {
+          uint32_t h = 2166136261u;
+          for (const char ch : filas[i].nombre) h = (h ^ uint8_t(ch)) * 16777619u;
+          const float u = 128.0f * float(h % 8);
+          S::DrawPic(dl, av, izq, der, ImVec4(u, 0, u + 128, 128));
+        } else if (filas[i].luchador >= 0) {
+          // Igual que en la clasificación en línea, con los ojos centrados en la pieza del jugador.
+          const auto c = a.At(x0 + 150, y);
+          const float radio = r * a.s;
+          dl->AddCircleFilled(c, radio, IM_COL32(20, 44, 66, 255), 40);
+          if (const S::Pic cara = S::Img(("caras_cab/" + std::to_string(filas[i].luchador)).c_str()))
+            dl->AddImageRounded(cara.tex, izq, der, ImVec2(0, 0), ImVec2(1, 1), IM_COL32_WHITE, radio);
+          dl->AddCircle(c, radio, IM_COL32(250, 168, 45, 255), 40, 1.5f * a.s);
+        }
         nx = 290, nw = 190;
       }
       S::MenuText(dl, a.At(x0 + nx, y), k, filas[i].nombre.c_str(), i == 0, false, nw * a.s);
@@ -1827,19 +1978,23 @@ class ModosPanel : public rex::ui::ImGuiDialog {
     if (pulsado & kUp) lab_fila_ = (lab_fila_ + 4) % 5;
     if (pulsado & kDown) lab_fila_ = (lab_fila_ + 1) % 5;
     if (lab_jug_ < 0) {   // al abrir: los del ultimo Duelo
-      int traje = 0;
-      UltimoDuelo(&lab_jug_, &traje);
+      UltimoDuelo(&lab_jug_, &lab_traje_);
       uint8_t* base = Base();
-      lab_riv_ = base ? int8_t(REX_LOAD_U8(kGame + 32)) : -1;
+      if (base && IdEstable(int8_t(REX_LOAD_U8(kGame + 31))) == lab_jug_)
+        lab_traje_ = REX_LOAD_U8(kGame + 33);
+      lab_riv_ = base ? IdEstable(int8_t(REX_LOAD_U8(kGame + 32))) : -1;
       if (!Jugable(lab_riv_) || lab_riv_ == lab_jug_) lab_riv_ = lab_jug_ == 7 ? 0 : 7;
     }
     const int lado = pulsado & kRight ? 1 : pulsado & kLeft ? -1 : 0;
-    auto otro = [](int id, int dir) {
-      for (int k = 0; k < 64; ++k)
-        if (Jugable(id = (id + dir + 64) % 64)) break;
-      return id;
-    };
-    if (lado && lab_fila_ == 0) lab_jug_ = otro(lab_jug_, lado);
+    auto otro = [](int id, int dir) { return SiguienteJugable(id, dir); };
+    if (lado && lab_fila_ == 0) {
+      const int siguiente = otro(lab_jug_, lado);
+      if (siguiente != lab_jug_) lab_traje_ = 0;
+      lab_jug_ = siguiente;
+    }
+    const int guest = dbz3::roster::IsLogicalRosterId(lab_jug_)
+        ? dbz3::roster::ActiveGuestForLogical(lab_jug_) : lab_jug_;
+    if (guest < 0 || lab_traje_ >= dbz3::roster::TrajesTotales(uint32_t(guest))) lab_traje_ = 0;
     if (lado && lab_fila_ == 1) lab_riv_ = otro(lab_riv_, lado);
     {
       std::lock_guard<std::mutex> lk(g_mu);
@@ -1861,13 +2016,16 @@ class ModosPanel : public rex::ui::ImGuiDialog {
             rival = b;
           }
         }
-        if (!EmpezarPractica(jugador, rival)) REXLOG_WARN("dbz3 modos: laboratorio: no se pudo pedir la practica");
+        if (!EmpezarPractica(jugador, rival, nullptr, jugador == lab_jug_ ? lab_traje_ : 0)) REXLOG_WARN("dbz3 modos: laboratorio: no se pudo pedir la practica");
       }
       lab = g_lab;
       captura = g_lab_captura;
       muneco = g_muneco;
     }
-    if (pulsado & kB) g_lab_abierto = false;   // vuelve el HUB
+    if (pulsado & kB) {
+      g_lab_abierto = false;
+      lab_jug_ = -1;  // en la próxima apertura se relee el último duelo
+    }
     S::Banner(dl, a, T::T("Laboratorio", "Laboratory"));
     const float t = float(dbz3::RelojT(ImGui::GetTime()));
     // resumen del ultimo combate (marco compacto)
@@ -1953,8 +2111,20 @@ class ModosPanel : public rex::ui::ImGuiDialog {
         std::string(L("Captura por fotograma: ", "Frame capture: ", "Capture image par image : ", "Bild-für-Bild-Aufnahme: ",
                       "Cattura per fotogramma: ")) +
         (captura ? L("SÍ", "ON", "OUI", "AN", "SÌ") : L("NO", "OFF", "NON", "AUS", "NO"));
+    if (!g_lab_abierto) return;
+    std::string traje;
+    if (lab_traje_) {
+      traje = dbz3::roster::NombreTraje(uint32_t(guest), lab_traje_);
+      if (traje.empty()) {
+        const std::string_view idioma = T::LangCode();
+        const char* etiqueta = idioma == "pt" ? "Traje" : idioma == "ja" ? "衣装"
+            : L("Traje", "Costume", "Tenue", "Kostüm", "Costume");
+        traje = std::string(etiqueta) + " " + std::to_string(lab_traje_ + 1);
+      }
+      traje = " · " + traje;
+    }
     const std::string filas[5] = {
-        std::string(L("Luchador: ", "Fighter: ", "Combattant : ", "Kämpfer: ", "Lottatore: ")) + NombrePj(lab_jug_),
+        std::string(L("Luchador: ", "Fighter: ", "Combattant : ", "Kämpfer: ", "Lottatore: ")) + NombrePj(lab_jug_) + traje,
         std::string(L("Rival: ", "Rival: ", "Adversaire : ", "Gegner: ", "Avversario: ")) + NombrePj(lab_riv_),
         L("Practicar contra el muñeco", "Practice against the dummy", "S'entraîner contre le mannequin",
           "Gegen die Puppe üben", "Allenarsi col manichino"),
@@ -2004,7 +2174,7 @@ class ModosPanel : public rex::ui::ImGuiDialog {
                  {"B", L("Atrás", "Back", "Retour", "Zurück", "Indietro")}});
   }
 
-  int ultima_ = -1, pagina_ = 0, lab_fila_ = 0, lab_jug_ = -1, lab_riv_ = -1;
+  int ultima_ = -1, pagina_ = 0, lab_fila_ = 0, lab_jug_ = -1, lab_riv_ = -1, lab_traje_ = 0;
   float abierta_ = 0;
   bool esperar_suelta_ = true, bloqueado_ = false;
   uint16_t ultimo_ = 0;
@@ -2035,15 +2205,26 @@ const bool g_prueba_r6 = std::getenv("DBZ3_TEST_R6_PANTALLA") && (std::thread([]
 void UltimoDuelo(int* id, int* traje) {
   int jugador = 0, t = 0;
   if (uint8_t* base = Base()) {
-    jugador = int8_t(REX_LOAD_U8(kGame + 31));
+    jugador = IdEstable(int8_t(REX_LOAD_U8(kGame + 31)));
     t = int8_t(REX_LOAD_U8(kGame + 33));
   }
   if (!Jugable(jugador)) jugador = t = 0;
-  if (t < 0 || t > 3) t = 0;
+  if (t < 0 || t >= std::max(4, dbz3::roster::TrajesTotales(uint32_t(jugador)))) t = 0;
   *id = jugador;
   *traje = t;
 }
 bool EsJugable(int id) { return Jugable(id); }
+bool Anadidos() { return REXCVAR_GET(dbz3_modos_anadidos); }
+int SiguienteJugable(int id, int dir) {
+  std::vector<int> ids;
+  for (int k = 0; k < 64; ++k)
+    if (Jugable(k) && IdEstable(k) == k) ids.push_back(k);   // las plazas de pagina salen abajo, con su ID logico
+  for (int l : dbz3::roster::HeroRosterIds()) ids.push_back(l);
+  if (ids.empty()) return id;
+  const auto it = std::find(ids.begin(), ids.end(), IdEstable(id));
+  const int n = int(ids.size()), i = it == ids.end() ? (dir > 0 ? -1 : 0) : int(it - ids.begin());
+  return ids[size_t((i + dir + n) % n)];
+}
 namespace {
 void RegistrarRogue();   // ROG-01 (abajo)
 bool RetoEnCurso() {
@@ -2085,16 +2266,16 @@ const bool g_hub = dbz3::hub::RegisterMode("torre", [] { AbrirSelector(kTorre); 
                                              "e Tag Team. Ottieni il grado S in tutte!"},
                                             [] { AbrirSelector(3); }, &RetoEnCurso) &&
                    dbz3::hub::RegisterEntry("heroe", {"Modo Héroe", "Hero Mode", "Mode Héros", "Heldenmodus", "Modalità Eroe"},
-                                            {"Tu heroe con su historia propia: crea su cuerpo y su estilo, entrena con "
-                                             "maestros y sube de nivel. Entrada propia, fuera del Kumite.",
+                                            {"Tu héroe con su historia propia: crea su cuerpo y su estilo, entrena con "
+                                             "maestros y sube de nivel.",
                                              "Your own hero and story: create his body and style, train with masters and "
-                                             "level up. Its own entry, outside the Kumite.",
-                                             "Ton heros et son histoire : cree son corps et son style, entraine-toi avec "
-                                             "des maitres et monte de niveau. Entree propre, hors du Kumite.",
-                                             "Dein Held mit eigener Geschichte: erstelle Koerper und Stil, trainiere bei "
-                                             "Meistern und steige auf. Eigener Eintrag, ausserhalb des Kumite.",
+                                             "level up.",
+                                             "Ton héros et son histoire : crée son corps et son style, entraîne-toi avec "
+                                             "des maîtres et monte de niveau.",
+                                             "Dein Held mit eigener Geschichte: erstelle Körper und Stil, trainiere bei "
+                                             "Meistern und steige auf.",
                                              "Il tuo eroe con la sua storia: crea corpo e stile, allenati con i maestri "
-                                             "e sali di livello. Voce propria, fuori dal Kumite."},
+                                             "e sali di livello."},
                                             [] { PedirPanel(); dbz3::rpg::AbrirHeroe(); }, &RetoEnCurso);
 // ROG-01: Dragon Rogue con el ajuste dbz3_rogue (encendido de serie; apagado = sin entrada). Los ajustes aun no estan leidos en los
 // inicializadores estaticos: la entrada se registra la primera vez que el HUB pregunta por los retos (RetoEnCurso, en
@@ -2202,6 +2383,33 @@ const bool g_test = [] {
   }).detach();
   return true;
 }();
+
+// "Reiniciar ahora" del Modo Heroe: se pasa el titulo como lo haria el jugador (START y A, asi carga su partida) y se
+// abre la ficha del heroe en cuanto sale el menu principal.
+const bool g_reinicio = [] {
+  if (!dbz3::ReinicioFicha()) return false;
+  std::thread([] {
+    using namespace std::chrono_literals;
+    int quieto = 0, en_titulo = 0, antes = -99;
+    bool menu = false;
+    for (int n = 0; quieto < 20; ++n) {   // 0,5 s en el menu principal
+      std::this_thread::sleep_for(25ms);
+      const int pantalla = dbz3::ingame::GameScreen();
+      if (pantalla != antes) REXLOG_INFO("dbz3 modos: reinicio del heroe: pantalla {}", antes = pantalla);
+      quieto = pantalla == 5 ? quieto + 1 : 0;
+      menu |= pantalla == 5;
+      if (pantalla == 4) ++en_titulo;
+      // Antes del menu (video de entrada y titulo): 0,1 s de cada segundo, START y A por turnos. Entre pulsaciones se
+      // suelta con -1 y no con 0: con el mando inyectado GameScreen() no se refresca y la A seguiria dentro del menu.
+      const bool pulsar = !menu && pantalla >= 0 && pantalla <= 4 && en_titulo < 1600 && n % 40 < 4;   // 40 s de titulo; luego, el jugador
+      dbz3::net::InyectarPad(0, !pulsar ? -1 : (n / 40) % 2 && pantalla == 4 ? 0x1000 : 0x0010);
+    }
+    PedirPanel();
+    dbz3::rpg::AbrirHeroe();
+    REXLOG_INFO("dbz3 modos: reinicio del heroe: abierta su ficha");
+  }).detach();
+  return true;
+}();
 }  // namespace
 
 // HEROE-V05: el menu de deseos de Shenron (heroe_ui.cpp) se dibuja desde este panel; sin un modo abierto antes no existia
@@ -2209,9 +2417,42 @@ void AsegurarPanel() { PedirPanel(); }
 
 // S5-I1: ID que de verdad juega la plaza `plaza` del cuadro del Torneo cuando es un personaje de mod sin casilla propia
 // (torneo.toml); -1 = el de su casilla.
-int TorneoIdReal(int plaza) {
+int TorneoIdElegido(int plaza) {
   std::lock_guard<std::mutex> lk(g_mu);
   return plaza >= 0 && plaza < 32 ? g_t_id[size_t(plaza)] : -1;
+}
+int TorneoIdReal(int plaza) {
+  std::lock_guard<std::mutex> lk(g_mu);
+  const int id = plaza >= 0 && plaza < 32 ? g_t_id[size_t(plaza)] : -1;
+  return id > 63 ? dbz3::roster::ActiveGuestForLogical(id) : id;   // anadido: la plaza que ocupa ahora, o -1 si no esta cargado
+}
+// La pareja del cuadro (G+36688/36689) aun tiene que pelear: ninguno de los dos esta eliminado (entrada +4 = 3).
+// obj+104 no sirve: tambien vale 1 al salir del cuadro hacia cada combate, no solo al acabar el Torneo.
+bool TorneoPorPelear() {
+  uint8_t* base = Base();
+  const uint32_t obj = base ? REX_LOAD_U32(kWtScreen) : 0;
+  if (!obj) return false;
+  for (uint32_t p = 0; p < 2; ++p) {
+    const int i = int8_t(REX_LOAD_U8(kWt + 36688 + p));
+    if (i < 0 || i >= 32 || REX_LOAD_U8(obj + 748 + 20 * uint32_t(i) + 4) == 3) return false;
+  }
+  return true;
+}
+int TorneoPlaza(int plaza) {
+  int id = -1, otro = -1;
+  {
+    std::lock_guard<std::mutex> lk(g_mu);
+    if (plaza < 0 || plaza >= 32) return -1;
+    id = g_t_id[size_t(plaza)];
+    uint8_t* base = Base();
+    for (uint32_t p = 0; base && p < 2; ++p) {   // el rival del cuadro conserva su plaza
+      const int i = int8_t(REX_LOAD_U8(kWt + 36688 + p));
+      if (i >= 0 && i < 32 && i != plaza) otro = g_t_id[size_t(i)];
+    }
+  }
+  if (id < 64) return id;
+  const int guest = dbz3::roster::ActiveGuestForLogical(id);
+  return guest >= 0 ? guest : dbz3::roster::BindLogicalForLaunch(id, otro);
 }
 
 }  // namespace dbz3::modos
@@ -2229,7 +2470,8 @@ DBZ3_HOOK_EU(sub_821D7400) {
       REX_STORE_U16(p1 + 18, uint16_t(g_traje));
       REX_STORE_U32(p1 + 36, uint32_t(g_st.vida));
       REX_STORE_U32(p1 + 40, uint32_t(g_st.vida_max));
-      REX_STORE_U16(p2 + 16, uint16_t(c.id));       // el del reto (el encadenado lo pidio al acabar el anterior)
+      // el del reto (el encadenado lo pidio al acabar el anterior); un anadido va por su plaza, ya prestada en Launch
+      if (const int id = c.id < 64 ? c.id : dbz3::roster::ActiveGuestForLogical(c.id); id >= 0) REX_STORE_U16(p2 + 16, uint16_t(id));
       REX_STORE_U16(kCfg + 340, uint16_t(c.escenario));
       REX_STORE_U16(p2 + 18, uint16_t(c.traje));
       if (c.vida > 0) {
@@ -2279,6 +2521,15 @@ DBZ3_HOOK_EU(sub_821D7400) {
                   int32_t(REX_LOAD_U32(p2 + 36)), Tiempo(), Regen(), Objetivo());
     } else {
       dbz3::gigantes::Activar(1, 0);   // sin combate de reto en marcha no queda regla de gigante pegada
+      if (dbz3::another_road::b3::CombateEnCurso() && g_reglas.ncaps >= 0) {
+        constexpr dbz3::GA p1 = kCfg + 16;
+        int n = g_reglas.reemplazar ? 0 : std::min<int>(REX_LOAD_U16(p1 + 52), 7);
+        for (int i = 0; i < g_reglas.ncaps && n < 7; ++i, ++n) {
+          REX_STORE_U16(p1 + 54 + 2 * uint32_t(n), uint16_t(g_reglas.caps[i]));
+        }
+        for (int i = n; i < 7; ++i) REX_STORE_U16(p1 + 54 + 2 * uint32_t(i), 0);
+        REX_STORE_U16(p1 + 52, uint16_t(n));
+      }
     }
   } else if (int32_t(REX_LOAD_U32(kReqCur)) == 25) {
     // combate suelto: un reto abandonado a medias (sin pasar por Terminar) dejaba el gigante puesto para siempre
@@ -2288,11 +2539,16 @@ DBZ3_HOOK_EU(sub_821D7400) {
   orig(ctx, base);
 }
 
+namespace dbz3::campaigns { void PuntoFinCombate(bool ganado); }   // heroe_puntos.inl
 // Fin de combate (antes de soltarlo): ganador y vida del jugador para el reto.
 DBZ3_HOOK_EU(sub_820FEBA8) {
+  if (dbz3::hub::CombateFondoSala()) return orig(ctx, base);
   using namespace dbz3::modos;
   bool mine = false;
+  const bool ar_mine = dbz3::hub::OwnBattle() && dbz3::another_road::b3::CombateEnCurso();
   int raw = 0, winner = -1, reason = 0, hp = 0, rival_hp = 0;
+  if (!dbz3::hub::OwnBattle())
+    if (const uint32_t mgr = REX_LOAD_U32(kMgrPtr)) dbz3::campaigns::PuntoFinCombate(int32_t(REX_LOAD_U32(mgr + 35136)) == 0);
   if (dbz3::hub::OwnBattle()) {
     std::lock_guard<std::mutex> lk(g_mu);
     mine = g_st.fase == kCombate;
@@ -2308,7 +2564,23 @@ DBZ3_HOOK_EU(sub_820FEBA8) {
     }
   }
   // antes de soltarlo: dentro va el fin de la escena (sub_821D3628, hub.cpp), que ya debe saber si hay encadenado
+  if (ar_mine && !mine) {
+    g_base = base;
+    raw = int32_t(REX_LOAD_U32(kResult));
+    if (const uint32_t mgr = REX_LOAD_U32(kMgrPtr)) {
+      winner = int32_t(REX_LOAD_U32(mgr + 35136));
+      reason = int32_t(REX_LOAD_U32(mgr + 35132));
+      hp = int(LoadF(base, mgr + 2096 + 6080));
+      rival_hp = int(LoadF(base, mgr + 2096 + 8240 + 6080));
+    }
+  }
+  // Sin menu final (hub.cpp), el 4 solo llega de "Elegir personajes" en la pausa: abandono, como "Menu principal" (2).
+  if (raw == 4 && winner < 0) raw = 2;
   if (mine) FinCombate(raw, winner, reason, hp, rival_hp);
+  if (ar_mine) {
+    dbz3::roster::CerrarRemateAR();
+    dbz3::another_road::b3::NotificarFinCombate(raw, winner, reason, hp, rival_hp);
+  }
   if (dbz3::hub::OwnBattle() && g_practica.load()) FinPractica();
   orig(ctx, base);
   LabFinCombate();
@@ -2318,6 +2590,10 @@ DBZ3_HOOK_EU(sub_820FEBA8) {
 DBZ3_HOOK_EU(sub_821A28A8) {
   using namespace dbz3::modos;
   orig(ctx, base);
+  static std::mt19937 azar{std::random_device{}()};
+  // MODOS-08: sin lista propia, cerca de la mitad de los COM son anadidos (TorneoPlaza los carga al ir a pelear).
+  std::vector<int> anadidos;
+  if (REXCVAR_GET(dbz3_modos_anadidos)) anadidos = dbz3::roster::HeroRosterIds();
   std::lock_guard<std::mutex> lk(g_mu);
   g_t_id.fill(-1);
   std::vector<int> lista = g_torneo;
@@ -2334,15 +2610,23 @@ DBZ3_HOOK_EU(sub_821A28A8) {
       REXLOG_WARN("dbz3 modos: torneo.toml no se puede leer ({})", e.description());
     }
   }
-  if (lista.empty()) return;
+  if (!lista.empty()) anadidos.clear();
+  if (lista.empty() && anadidos.empty()) return;
   const uint32_t obj = REX_LOAD_U32(kWtScreen);
   const int rounds = int8_t(REX_LOAD_U8(kWt + 36690));
   if (!obj || rounds < 1 || rounds > 5) return;
   size_t k = 0;
-  for (int i = 0; i < (1 << rounds) && k < lista.size(); ++i) {
+  for (int i = 0; i < (1 << rounds) && (k < lista.size() || !anadidos.empty()); ++i) {
     const uint32_t e = obj + 748 + 20 * uint32_t(i);
     if (int16_t(REX_LOAD_U16(e + 10)) >= 0) continue;   // humano
-    const int id = lista[k++];
+    int id = -1;
+    if (anadidos.empty()) {
+      id = lista[k++];
+    } else if (azar() & 1) {
+      const size_t n = azar() % anadidos.size();
+      id = anadidos[n];
+      anadidos.erase(anadidos.begin() + std::ptrdiff_t(n));
+    }
     if (!Jugable(id)) continue;
     int slot = SlotOf(base, id);
     if (slot >= 0) REX_STORE_U16(e + 8, uint16_t(slot));
@@ -2359,7 +2643,7 @@ DBZ3_HOOK_EU(sub_821A28A8) {
 DBZ3_HOOK_EU(sub_821A5A30) {
   using namespace dbz3::modos;
   orig(ctx, base);
-  std::lock_guard<std::mutex> lk(g_mu);
+  std::unique_lock<std::mutex> lk(g_mu);
   const uint32_t obj = REX_LOAD_U32(kWtScreen);
   if (!obj) return;
   {   // TOR01: marca del final del Torneo (obj+104) para el diagnostico del #55 (una linea por torneo)
@@ -2375,19 +2659,32 @@ DBZ3_HOOK_EU(sub_821A5A30) {
   }
   for (uint32_t p = 0; p < 2; ++p) {
     const int i = int8_t(REX_LOAD_U8(kWt + 36688 + p));
-    if (i < 0 || i >= 32 || g_t_id[size_t(i)] < 0) continue;
-    // El byte de partida (+31/+32) es un ID de casilla del juego (0-63); un ID logico fuera de ahi no se escribe.
-    if (g_t_id[size_t(i)] > 63) continue;
+    if (i < 0 || i >= 32) continue;
+    // El jugador, igual que los COM: el cuadro solo sabe el anfitrion de su casilla; aqui se pone el que eligio.
+    if (const int mando = int16_t(REX_LOAD_U16(obj + 748 + 20 * uint32_t(i) + 10)); mando >= 0) {
+      const int suyo = dbz3::roster::TorneoPickFor(mando, REX_LOAD_U8(kGame + 31 + p));
+      if (suyo >= 0 && suyo < 64 && TorneoPorPelear()) {
+        REX_STORE_U8(kGame + 31 + p, uint8_t(suyo));
+        REXLOG_INFO("dbz3 modos: torneo: lado {} (mando {}) juega con la plaza {}", p + 1, mando, suyo);
+      }
+      continue;
+    }
+    if (g_t_id[size_t(i)] < 0) continue;
     // DS193 (issue #55): este gancho corre en el tick del cuadro. Con el torneo ya terminado (obj+104 = 1, lo pone
     // sub_821A3260 tras el ultimo combate) el objeto puede seguir vivo mientras la tarea del cuadro se apaga: no se
     // toca `partida+31/32` ahi. Escribir un ID de otra ronda despues del final dejaba al juego cargando el modelo.
     // (El objeto del cuadro es 1388 B y +104 es el aviso de "terminado", docs/12_conectores/12_torneo_como_motor.md s2.2.)
     // Se mira solo con un participante de mod en juego: sin lista propia este gancho no toca nada, como antes.
-    if (REX_LOAD_U32(obj + 104)) return;
+    if (!TorneoPorPelear()) return;
     if (REX_LOAD_U16(obj + 748 + 20 * uint32_t(i) + 8) != uint32_t(g_t_cell[size_t(i)])) continue;
-    if (REX_LOAD_U8(kGame + 31 + p) != uint32_t(g_t_id[size_t(i)])) {
-      REX_STORE_U8(kGame + 31 + p, uint8_t(g_t_id[size_t(i)]));
-      REXLOG_INFO("dbz3 modos: torneo: lado {} juega con id {}", p + 1, g_t_id[size_t(i)]);
+    // El byte de partida (+31/+32) es una plaza (0-63): un ID logico de anadido se carga antes y se escribe su plaza.
+    lk.unlock();
+    const int guest = TorneoPlaza(i);
+    lk.lock();
+    if (guest < 0) continue;
+    if (REX_LOAD_U8(kGame + 31 + p) != uint32_t(guest)) {
+      REX_STORE_U8(kGame + 31 + p, uint8_t(guest));
+      REXLOG_INFO("dbz3 modos: torneo: lado {} juega con id {} (plaza {})", p + 1, g_t_id[size_t(i)], guest);
     }
   }
 }
@@ -2408,12 +2705,7 @@ bool LabSesionAnterior() { return REXCVAR_GET(dbz3_modos_lab_nombres) && !g_lab_
 bool PracticaConCapsulas(int jugador, const std::vector<int>& caps) {
   std::lock_guard<std::mutex> lk(g_mu);
   CargarDatos();
-  const int muneco_antes = g_muneco;
-  g_muneco = 0;   // quieto: la tecnica se ve entera
-  const bool ok = EmpezarPractica(jugador, jugador == 0 ? 7 : 0);
-  g_muneco = muneco_antes;
-  if (ok) dbz3::hub::CapsulesNext(caps);
-  if (ok) g_reglas = Reglas{}, g_probar = true;   // sin modificadores; AplicarReglas solo anota capsulas y tecnicas
+  const bool ok = EmpezarPractica(jugador, jugador == 0 ? 7 : 0, &caps);
   REXLOG_INFO("dbz3 modos: probar tecnicas: id {} con {} capsulas ({})", jugador, caps.size(), ok ? "pedido" : "no se pudo");
   return ok;
 }
@@ -2450,36 +2742,26 @@ const char* TipoGolpeLab(int codigo) {
 }
 }  // namespace dbz3::modos
 
-// Menu del final del combate (estado 7 del combate, sub_820FF750 cada fotograma): sub_820DF568 lee la fila elegida
-// del menu del marcador (B = *0x82324064: +4272 bit 0 = aun eligiendo, +4292 = fila). Fila 2 ("Reselect
-// Characters") = R 4 y salir (sub_820FF820). En los combates del HUB (retos, pasarela, laboratorio) no sale nunca:
-// tras el WINNER! se sale y cada modo ensena su pantalla (siguiente combate, revancha o resultado).
-DBZ3_HOOK_EU(sub_820FF750) {
-  if (dbz3::hub::OwnBattle()) {
-    const uint32_t hud = REX_LOAD_U32(dbz3::modos::kHud);
-    if (hud && (REX_LOAD_U32(hud + 4272) & 1)) {
-      REX_STORE_U32(hud + 4272, REX_LOAD_U32(hud + 4272) & ~1u);
-      REX_STORE_U16(hud + 4292, 2);
-      REXLOG_INFO("dbz3 modos: sin menu final (pantalla propia del modo)");
-    }
-  }
-  orig(ctx, base);
-}
-
 // Comprobacion de cada fotograma de la pelea (sub_820FD678: KO, fuera del ring y tiempo; medido 2026-10-15 en el
 // modo 5: una llamada por fotograma del estado 4). Con `regen`, el rival del reto recupera vida mientras no ha caido.
 namespace dbz3::escenarios {
 void ComprobarZonaB(PPCContext& ctx, uint8_t* base);   // escenarios.cpp: ring out -> zona B (dbz3_escenarios_zonas_b)
 }
+namespace dbz3::tag { void MantenerRelojNave(uint8_t* base, uint32_t gestor); }
 DBZ3_HOOK_EU(sub_820FD678) {
   using namespace dbz3::modos;
+  if (dbz3::hub::CombateFondoSala()) {
+    dbz3::heroe_creador_3d::CuadroSala(base, REX_LOAD_U32(kMgrPtr));
+    return orig(ctx, base);
+  }
+  dbz3::tag::MantenerRelojNave(base, REX_LOAD_U32(kMgrPtr));
   // X1esc: el aviso de ring out (mgr+35569) lo consume esta funcion y pasa el combate al estado 5; el gancho de
   // sub_82114910 llegaba ya con el estado 5 y nunca cambiaba de zona. Aqui el estado aun es 4.
   dbz3::escenarios::ComprobarZonaB(ctx, base);
   if (dbz3::hub::OwnBattle()) {   // reglas del reto propio (antes del laboratorio: ve la vida final)
     const uint32_t mgr = REX_LOAD_U32(kMgrPtr);
     std::lock_guard<std::mutex> lk(g_mu);
-    if (mgr && ((g_st.fase == kCombate && g_reto.propio) || (g_probar && g_practica)) && REX_LOAD_U32(mgr + 35128) == 4) AplicarReglas(base, mgr);
+    if (mgr && ((g_st.fase == kCombate && g_reto.propio) || (g_probar && g_practica) || dbz3::another_road::b3::CombateEnCurso()) && REX_LOAD_U32(mgr + 35128) == 4) AplicarReglas(base, mgr);
   }
   {   // laboratorio: resumen de cualquier combate
     const uint32_t mgr = REX_LOAD_U32(kMgrPtr);

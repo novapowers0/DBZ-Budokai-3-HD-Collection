@@ -1,0 +1,130 @@
+# Escenas 3D de whatif_freezer. Formato y encuadres: APOYO45/H2/ENCUADRES.md y campanas/whatif_broly.escenas3d.toml.
+# La caja del narrador tapa desde el 74 % de la altura: los pies quedan por encima. Todas con `nat` y `habla`.
+
+[whatif_freezer_mini]
+escenario = 64
+partes = [0, 1, 2]
+gira = 270
+fov = 22
+ojo0 = [0, 4, 54]
+mira0 = [0, 9.6, 0]
+ojo1 = [0, 4, 54]
+mira1 = [0, 9.6, 0]
+fig = [
+  { nat = [0, 0, 2, 292, 135], fid = 266, pos = [-7.0, 0.0, 2.0], giro = 40, clip = 3, cuadro = 70 },
+  { nat = [27, 0, 4, 202, 133], fid = 185, pos = [8.0, 0.0, -1.0], giro = -40, clip = 0, habla = [0, 0], cuadro = 67, desde = 43, vaiven = 3 },
+]
+
+[whatif_freezer_llegada]
+escenario = 60
+partes = [0, 1, 2]
+gira = 130
+planos = [
+  { ojo0 = [-11.96, 2.9, 54.52], mira0 = [-5.0, 6.73, 0.0], ojo1 = [-11.54, 3.13, 51.25], mira1 = [-5.0, 6.73, 0.0], fov = 32, habla = -1 },
+  { ojo0 = [9.8, 4.4, 40.0], mira0 = [5.0, 4.4, 0.0], ojo1 = [9.51, 4.4, 37.6], mira1 = [5.0, 4.4, 0.0], fov = 32, habla = -1 },
+]
+fig = [
+  { nat = [27, 0, 0, 202, 133], fid = 181, pos = [-5.0, 0.0, 0.0], giro = 50, habla = [0, 0], cuadro = 60, desde = 36, vaiven = 2 },
+  { nat = [2, 1, 0, 251, 71], fid = 247, pos = [5.0, 0.0, 0.0], giro = -45, desde = 26, cuadro = 50, habla = [0, 0] },
+]
+
+[whatif_freezer_piccolo]
+escenario = 60
+partes = [0, 1, 2]
+gira = 130
+planos = [
+  { ojo0 = [-5.8, 7.7, 63.5], mira0 = [0.5, 7.7, 0.5], ojo1 = [-5.42, 7.7, 59.72], mira1 = [0.5, 7.7, 0.5], fov = 32, habla = -1 },
+]
+fig = [
+  { nat = [11, 0, 0, 358, 126], fid = 350, pos = [-5.0, 0.0, 0.0], giro = 50, habla = [0, 0], cuadro = 19, desde = 0, vaiven = 6 },
+  { nat = [2, 1, 0, 251, 71], fid = 247, pos = [6.0, 0.0, 1.0], giro = -45, desde = 26, cuadro = 50, habla = [0, 0] },
+]
+
+[whatif_freezer_final]
+escenario = 60
+partes = [0, 1, 2]
+gira = 130
+planos = [
+  { ojo0 = [-12.14, 2.98, 55.93], mira0 = [-5.0, 6.9, 0.0], ojo1 = [-11.71, 3.21, 52.57], mira1 = [-5.0, 6.9, 0.0], fov = 32, habla = -1 },
+  { ojo0 = [12.08, 6.49, 59.0], mira0 = [5.0, 6.49, 0.0], ojo1 = [11.66, 6.49, 55.46], mira1 = [5.0, 6.49, 0.0], fov = 32, habla = -1 },
+]
+fig = [
+  { nat = [27, 0, 3, 202, 133], fid = 184, pos = [-5.0, 0.0, 0.0], giro = 35, habla = [0, 0], cuadro = 60, desde = 36, vaiven = 3 },
+  { nat = [7, 3, 0, 435, 124], fid = 427, pos = [5.0, 0.0, 0.0], giro = -40, desde = 36, cuadro = 60, habla = [0, 0] },
+]
+
+[whatif_freezer_vegeta]
+escenario = 60
+partes = [0, 1, 2]
+gira = 130
+planos = [
+  { ojo0 = [-12.08, 2.95, 55.46], mira0 = [-5.0, 6.84, 0.0], ojo1 = [-11.66, 3.18, 52.13], mira1 = [-5.0, 6.84, 0.0], fov = 32, habla = -1 },
+  { ojo0 = [0.31, 7.79, 34.22], mira0 = [-5.0, 7.32, 0.0], ojo1 = [-0.01, 7.76, 32.17], mira1 = [-5.0, 7.32, 0.0], fov = 32, habla = -1 },
+]
+fig = [
+  { nat = [7, 3, 0, 435, 124], fid = 427, pos = [-5.0, 0.0, 0.0], giro = 35, desde = 36, cuadro = 60, habla = [0, 0] },
+]
+
+[whatif_freezer_krilin]
+escenario = 60
+partes = [0, 1, 2]
+gira = 130
+planos = [
+  { ojo0 = [8.16, 6.55, 59.64], mira0 = [2.33, 6.55, 1.33], ojo1 = [7.81, 6.55, 56.14], mira1 = [2.33, 6.55, 1.33], fov = 32, habla = -1 },
+  { ojo0 = [-14.14, 2.98, 55.93], mira0 = [-7.0, 6.9, 0.0], ojo1 = [-13.71, 3.21, 52.57], mira1 = [-7.0, 6.9, 0.0], fov = 32, habla = -1 },
+]
+fig = [
+  { nat = [27, 0, 3, 202, 129], fid = 184, pos = [-7.0, 0.0, 0.0], giro = 45, habla = [0, 0], cuadro = 74, desde = 50, vaiven = 4 },
+  { nat = [10, 0, 0, 333, 0], fid = 327, pos = [5.0, 0.0, 0.0], giro = -50, habla = [0, 0] },
+  { nat = [2, 1, 0, 251, 71], fid = 247, pos = [9.0, 0.0, 4.0], giro = -50, desde = 26, cuadro = 50, habla = [0, 0] },
+]
+
+[whatif_freezer_goku]
+escenario = 60
+partes = [0, 1, 2]
+gira = 130
+planos = [
+  { ojo0 = [-23.32, 6.71, 61.0], mira0 = [-16.0, 6.71, 0.0], ojo1 = [-22.88, 6.71, 57.34], mira1 = [-16.0, 6.71, 0.0], fov = 32, habla = -1 },
+  { ojo0 = [35.62, 8.25, 36.25], mira0 = [30.0, 7.75, 0.0], ojo1 = [35.29, 8.22, 34.08], mira1 = [30.0, 7.75, 0.0], fov = 32, habla = -1 },
+]
+fig = [
+  { nat = [0, 0, 0, 292, 134], fid = 264, pos = [-16.0, 0.0, 0.0], giro = 30, desde = 42, cuadro = 44, habla = [0, 0] },
+  { nat = [0, 0, 2, 292, 130], fid = 266, pos = [30.0, 0.0, 0.0], giro = -30, desde = 16, cuadro = 40, habla = [0, 0] },
+]
+
+[whatif_freezer_victoria]
+escenario = 60
+partes = [0, 1, 2]
+gira = 130
+planos = [
+  { ojo0 = [-9.8, 1.26, 22.4], mira0 = [-7.0, 1.4, 0.0], ojo1 = [-9.63, 1.27, 21.06], mira1 = [-7.0, 1.4, 0.0], fov = 32, habla = -1 },
+  { ojo0 = [19.38, 3.08, 57.81], mira0 = [12.0, 7.13, 0.0], ojo1 = [18.94, 3.32, 54.34], mira1 = [12.0, 7.13, 0.0], fov = 32, habla = -1 },
+]
+fig = [
+  { nat = [27, 0, 4, 202, 129], fid = 185, pos = [12.0, 0.0, 0.0], giro = 35, habla = [0, 0], cuadro = 74, desde = 50, vaiven = 4 },
+  { nat = [0, 0, 0, 292, 137], fid = 264, pos = [-7.0, 0.0, 0.0], giro = -45, desde = 36, cuadro = 60, habla = [0, 0] },
+]
+
+[whatif_freezer_deseo]
+escenario = 60
+partes = [0, 1, 2]
+gira = 130
+planos = [
+  { ojo0 = [-12.38, 6.77, 61.5], mira0 = [-5.0, 6.77, 0.0], ojo1 = [-11.94, 6.77, 57.81], mira1 = [-5.0, 6.77, 0.0], fov = 32, habla = -1 },
+  { ojo0 = [2.38, 3.08, 57.81], mira0 = [-5.0, 7.13, 0.0], ojo1 = [1.94, 3.32, 54.34], mira1 = [-5.0, 7.13, 0.0], fov = 32, habla = -1 },
+]
+fig = [
+  { nat = [27, 0, 4, 202, 133], fid = 185, pos = [-5.0, 0.0, 0.0], giro = 20, habla = [0, 0], cuadro = 60, desde = 36, vaiven = 3 },
+]
+
+[whatif_freezer_trono]
+escenario = 60
+partes = [0, 1, 2]
+gira = 130
+planos = [
+  { ojo0 = [-10.54, 8.12, 35.67], mira0 = [-5.0, 7.63, 0.0], ojo1 = [-10.2, 8.09, 33.53], mira1 = [-5.0, 7.63, 0.0], fov = 32, habla = -1 },
+  { ojo0 = [2.38, 6.77, 61.5], mira0 = [-5.0, 6.77, 0.0], ojo1 = [1.94, 6.77, 57.81], mira1 = [-5.0, 6.77, 0.0], fov = 32, habla = -1 },
+]
+fig = [
+  { nat = [27, 0, 4, 202, 129], fid = 185, pos = [-5.0, 0.0, 0.0], giro = 20, habla = [0, 0], cuadro = 74, desde = 50, vaiven = 4 },
+]

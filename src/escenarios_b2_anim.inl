@@ -27,7 +27,9 @@ struct B2AnimHD {
       {152,0,118,157},{152,0,118,163},{152,0,118,256},{137,0,94,131},{137,0,94,38},
       // RESCATE B2-TRANS: golpe del atacante del dorado de Kami (traza g2 0911: clip 0x1010A = banco0 clip 266 = BSK 234).
       // Solo con dbz3_b2_golpe_real en Kami (Salta/ForzarAtaque). Ciudad = 573 (0x20062); Nieve 0x30010 (banco 2, no viaja en el B2TZ).
-      {234,0,266,574}};
+      {234,0,266,574},
+      // Base robot, SPX0: traza PAL g0/e0 231257, relojes 1.2 y 7.2.
+      {140,0,124,0},{34,0,104,0}};
   static bool IdleB2() {
     static const bool v=[]{const char* e=std::getenv("DBZ3_TEST_B2_IDLE_B2");return (e&&*e=='1')||::dbz3::original::Arreglo("idle_b2");}();
     return v;
@@ -53,7 +55,7 @@ struct B2AnimHD {
   static bool SoloBase(const Mapa& m) {return m.ranura==157||m.ranura==163||m.ranura==256||m.ranura==131||m.ranura==38;}
   static bool GolpeReal() {return REXCVAR_GET(dbz3_b2_golpe_real);}
   static uint32_t CodigoGolpeB2() {return GolpeReal()&&g_b2.grupo==2?234u:573u;}
-  static bool Salta(const Mapa& m) {return (m.codigo==234&&CodigoGolpeB2()!=234)||(m.codigo==0&&!IdleB2())||(m.ranura&&!(m.ranura==574?AtaqueB2():LevantarB2()))||(m.ranura&&SoloBase(m)&&g_b2.grupo!=0);}
+  static bool Salta(const Mapa& m) {return ((m.codigo==140||m.codigo==34)&&(g_b2.grupo!=0||!REXCVAR_GET(dbz3_b2_transicion_base)))||(m.codigo==234&&CodigoGolpeB2()!=234)||(m.codigo==0&&!IdleB2())||(m.ranura&&!(m.ranura==574?AtaqueB2():LevantarB2()))||(m.ranura&&SoloBase(m)&&g_b2.grupo!=0);}
   struct Banco { uint32_t acm=0, n=0, tabla=0, nueva=0, primer=0; bool rel=false; };
   struct Cuerpo { uint32_t a=0, antes=0, nuevo=0; };
   std::vector<Banco> bancos;
@@ -73,6 +75,10 @@ struct B2AnimHD {
     const size_t j=n.find('_');return j==std::string::npos ? n : n.substr(j+1);
   }
   bool Preparar(uint8_t* base,const b2::Recurso& r) {
+    // El motor y los buffers sobreviven a la escena. El estado de
+    // reproduccion no: un 44 inicial no puede heredar el rebote anterior.
+    aterr_ini=-1;aterr_prev=0;aterr_run=0;base_fase=0;
+    atq_primero=false;fin_golpe=false;
     const auto bsk=r.Bloque(11);
     if(!bsk.Rango(0,32)||std::memcmp(bsk.p,"#BSK",4))return false;
     const uint32_t n=bsk.U(16),tabla=bsk.U(20);

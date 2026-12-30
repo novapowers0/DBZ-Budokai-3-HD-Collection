@@ -758,7 +758,7 @@ void Caja(ImDrawList* dl, ImVec2 p0, ImVec2 p1, float u, bool brillo = false, Im
 }
 void Cara(ImDrawList* dl, int id, ImVec2 c, float r) {   // retrato redondo con la cara del juego
   dl->AddCircleFilled(c, r, IM_COL32(20, 44, 66, 255), 40);
-  if (const S::Pic cara = S::Img(("caras/" + Num(id)).c_str()))
+  if (const S::Pic cara = S::Img(("caras_cab/" + Num(id)).c_str()))
     dl->AddImageRounded(cara.tex, ImVec2(c.x - r, c.y - r), ImVec2(c.x + r, c.y + r), ImVec2(0, 0), ImVec2(1, 1), IM_COL32_WHITE, r);
   dl->AddCircle(c, r, kNaranja, 40, 1.5f);
 }
@@ -867,7 +867,7 @@ void Ficha(ImDrawList* dl, const S::Area& a, uint16_t p, const Tab& t) {
   const Fila& f = g_ficha;
   const Perfil& pf = g_ficha_perfil;
   const bool r = f.m == 'r';
-  S::Backdrop(dl, a, S::Img("hub/fondo") ? "hub/fondo" : nullptr);
+  S::Backdrop(dl, a, S::Img("hub/fondo_ranking") ? "hub/fondo_ranking" : "hub/fondo");
   S::Sides(dl, a);
   dl->AddRectFilled(S::GuestImage(ImGui::GetIO()).p0, S::GuestImage(ImGui::GetIO()).p1, IM_COL32(6, 20, 30, 120));
   S::BannerBeta(dl, a, r ? "Dragon Rogue" : "Dragon Budokai Survivors");
@@ -1305,7 +1305,7 @@ bool Encima(ImDrawList* dl, const S::Area& a, float t, uint16_t pulsado) {
     if (cierra) g_vista = g_vuelta;
     return true;
   }
-  S::Backdrop(dl, a, S::Img("hub/fondo") ? "hub/fondo" : nullptr);
+  S::Backdrop(dl, a, S::Img("hub/fondo_ranking") ? "hub/fondo_ranking" : "hub/fondo");
   S::Sides(dl, a);
   if (g_consent != 1 && !TablaLocal()) {   // R16: sin el Si no se dibuja ni se toca la cache
     S::BannerBeta(dl, a, M::L("Ranking", "Ranking", "Classement", "Rangliste", "Classifica"));

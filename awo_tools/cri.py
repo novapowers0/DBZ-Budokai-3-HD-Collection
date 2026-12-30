@@ -109,7 +109,7 @@ def awb_split(d):
     return {ids[i]: d[(offs[i] + align - 1) // align * align:offs[i + 1]] for i in range(n)}
 
 
-def acb_waves(acb):
+def acb_waves(acb, *, con_id=False):
     """(sonido, id del awb) por nombre: sonido -> secuencia -> pista -> orden 0x07D0 (sintetizador) -> onda."""
     top = utf(acb)[1][0]
 
@@ -119,25 +119,36 @@ def acb_waves(acb):
 
     cue, names, seq, trk, syn, wav = (tab(k) for k in ("CueTable", "CueNameTable", "SequenceTable", "TrackTable",
                                                          "SynthTable", "WaveformTable"))
-    ev = tab("EventTable") or tab("CommandTable")      # las versiones antiguas guardan los eventos en CommandTable
+    ev = tab('TrackEventTable') or tab('EventTable') or tab('CommandTable')
     out = []
     for r in names:
+        if not 0 <= r['CueIndex'] < len(cue):
+            continue
         c = cue[r["CueIndex"]]
-        if c["ReferenceType"] != 3:
+        if c["ReferenceType"] != 3 or not 0 <= c['ReferenceIndex'] < len(seq):
             continue
         s = seq[c["ReferenceIndex"]]
-        for k in range(s["NumTracks"]):
-            b = ev[trk[struct.unpack(">H", s["TrackIndex"][2 * k:2 * k + 2])[0]]["EventIndex"]]["Command"]
+        indices = s['TrackIndex'] or b''
+        for k in range(min(s["NumTracks"], len(indices) // 2)):
+            ti = struct.unpack_from('>H', indices, 2 * k)[0]
+            # Hay pistas sin evento (0xffff); no perder el resto del banco.
+            if ti >= len(trk) or not 0 <= trk[ti]['EventIndex'] < len(ev):
+                continue
+            b = ev[trk[ti]['EventIndex']]['Command'] or b''
             p = 0
             while p + 3 <= len(b):
                 code, n = struct.unpack(">HB", b[p:p + 3])
+                if p + 3 + n > len(b):
+                    break
                 if code == 0x07D0 and n >= 4 and struct.unpack(">H", b[p + 3:p + 5])[0] == 2:
-                    ri = syn[struct.unpack(">H", b[p + 5:p + 7])[0]]["ReferenceItems"]
+                    si = struct.unpack_from('>H', b, p + 5)[0]
+                    ri = (syn[si]['ReferenceItems'] or b'') if si < len(syn) else b''
                     for j in range(0, len(ri) - 3, 4):
                         ty, ix = struct.unpack(">HH", ri[j:j + 4])
-                        if ty == 1:
+                        if ty == 1 and ix < len(wav):
                             w = wav[ix]
-                            out.append((r["CueName"], w["StreamAwbId"] if w.get("Streaming") else w["MemoryAwbId"]))
+                            pair = (r['CueName'], w['StreamAwbId'] if w.get('Streaming') else w['MemoryAwbId'])
+                            out.append((c['CueId'], *pair) if con_id else pair)
                 p += 3 + n
     return out
 
@@ -156,9 +167,12 @@ def hca_pcm(hca, rate=16000):
     return np.frombuffer(r.stdout, "<i2").astype(np.int16)
 
 
-def voces_sdbh(cpks, clave):
+def voces_sdbh(cpks, clave, *, alias=(), max_ms=None):
     """Voces (sonidos B<CLAVE>_*) de los CueSheet_BC<CLAVE>*.acb/.awb de Heroes, sin repetir."""
-    pre, want, files = "bc%s/" % clave.lower(), "B%s_" % clave.upper(), {}
+    pre, files = "bc%s/" % clave.lower(), {}
+    # Solo alias declarados y solo dentro del banco de este personaje.
+    want = re.compile(r'(?:B%s(?:[a-z]|P\d{2})?%s)_\d+(?:_\d+)*' % (
+        re.escape(clave), ''.join('|' + re.escape(a) + r'\d*' for a in alias)), re.I)
     for cpk in cpks:
         for name, size, off in cpk_toc(cpk):
             if name.lower().startswith(pre) and name.lower().endswith((".acb", ".awb")):
@@ -175,10 +189,12 @@ def voces_sdbh(cpks, clave):
         waves, used = awb_split(awb), set()
         for cue, wid in acb_waves(files[name]):
             # BGRDa_003_0 (Guldo, Burter, Jeice) o BKMS_003_0 (Roshi): letra de variante opcional
-            if re.match(re.escape(want[:-1]) + r"[a-z]?_", cue, re.I) and cue not in seen and wid in waves and wid not in used:
+            if want.fullmatch(cue) and cue not in seen and wid in waves and wid not in used:
                 seen.add(cue)
                 used.add(wid)   # BKMS_003_0 y BKMS_003_1 suenan con la misma onda
-                out.append((cue, hca_pcm(waves[wid])))
+                pcm = hca_pcm(waves[wid])
+                if len(pcm) and (max_ms is None or len(pcm) <= 16 * max_ms):
+                    out.append((cue, pcm))
     return out
 
 

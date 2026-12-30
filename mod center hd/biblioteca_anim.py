@@ -31,7 +31,7 @@ import sys
 import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-_DEF_ROOT = "C:/Users/javie/Desktop/PROYECTOS IA/DBZ Budokai 3 HD Collection"
+_DEF_ROOT = os.path.dirname(HERE)
 
 
 def _bootstrap():
@@ -469,7 +469,7 @@ def _anm_mod(fid, mod_dir, us=None):
 def anm_con_clip(anm, code, clip):
     """ANM HD con `clip` anadido al #ACM propio y el codigo apuntandolo (sub-bloques con el mismo clip
     que el primero; los de otros clips, p.ej. la version en el aire, se quedan). -> (bin, n sub-bloques)."""
-    from sb_tecnicas import amb_hd, kids  # noqa: PLC0415
+    from b3_formato import amb_hd, kids  # noqa: PLC0415
     ks = list(kids(anm, ">"))
     ci = next(i for i, (x, _) in enumerate(ks) if x[:4] == b"#CSK")
     ai = next(i for i, (_x, t) in enumerate(ks) if t == 3)
@@ -518,7 +518,9 @@ def aplicar_receta(receta, mod_dir, us=None):
     sc.backup(mod_dir, [ruta, reg, man], when)
     sc.atomic_write(ruta, comp + bytes(tam - len(comp)))
     with open(ruta, "rb") as fh:
-        if base.lzx_bytes(fh.read(), False) != out:
+        vuelta = base.lzx_bytes(fh.read(), False)
+        # sin XDK el override va crudo y relleno con ceros hasta el to_read del juego
+        if vuelta[:len(out)] != out or vuelta[len(out):].strip(b"\0"):
             raise RuntimeError("la comprobacion del override fallo (LZX)")
     hist = []
     if os.path.isfile(reg):

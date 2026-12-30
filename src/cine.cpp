@@ -119,7 +119,8 @@ bool Encendida() {
 // DR05 (#65): camara de seguimiento detras del luchador humano. Cede en las cinematicas (codigos 0x400..0x4FF:
 // Rush, expulsion y definitivas) y mientras dura la intro; el resto del tiempo sigue al humano mirando al rival.
 struct SigV3 {
-  V3 ojo{}, obj{};
+  V3 pie{}, obj{};
+  float rumbo = 0, signo = 1;
   bool antes = false;
 };
 SigV3 g_sig;
@@ -145,17 +146,29 @@ void Seguir(uint8_t* base, uint32_t mgr) {
   const uint32_t x = mgr + 2096 + 8240 * uint32_t(lado), r = mgr + 2096 + 8240 * uint32_t(1 - lado);
   const V3 p = LeeV(base, x + 48), q = LeeV(base, r + 48);
   const float s = std::max(1.0f, dbz3::gigantes::EscalaDe(base, lado));
-  const V3 f = Unit(V3{q.x - p.x, 0, q.z - p.z});             // del humano al rival, horizontal
-  const V3 ojo = p + f * (-5.0f * s) + V3{0, 2.6f * s, 0};    // detras del humano y algo alto
-  const V3 obj = Mezcla(p + V3{0, 1.7f * s, 0}, q + V3{0, 1.7f * s, 0}, 0.35f);
+  const V3 h{q.x - p.x, 0, q.z - p.z};                        // del humano al rival, horizontal
+  float e0[3], o0[3];
+  LeerCamara(base, e0, o0);                                   // la del juego en este fotograma (la rehace siempre)
+  const V3 der = Cruz(V3{o0[0] - e0[0], 0, o0[2] - e0[2]}, {0, 1, 0});
+  // Mismo lado que la del juego: si el rival esta a la derecha en la original, tambien aqui (adelante sigue siendo adelante).
+  if (Punto(h, der) != 0.0f) g_sig.signo = Punto(h, der) > 0 ? 1.0f : -1.0f;
+  const bool juntos = Punto(h, h) < 4.0f;                     // uno encima del otro: se conserva el rumbo
+  // Por encima del hombro (0,5 rad) para que el luchador no tape al rival; 1 luchador = unas 18 unidades.
+  const float rumbo = juntos ? g_sig.rumbo : std::atan2(h.z, h.x) - 0.5f * g_sig.signo;
+  const float sep = std::sqrt(Punto(q - p, q - p));
+  const V3 obj = p + (q - p) * (std::min(sep, 40.0f) * 0.5f / std::max(sep, 1.0f)) + V3{0, 9.0f * s, 0};
   if (!g_sig.antes) {
-    g_sig.ojo = ojo;
+    g_sig.rumbo = rumbo;
+    g_sig.pie = p;
     g_sig.obj = obj;
     g_sig.antes = true;
   }
-  g_sig.ojo = Mezcla(g_sig.ojo, ojo, 0.35f);   // suaviza sin lag perceptible
+  g_sig.rumbo += 0.12f * std::remainder(rumbo - g_sig.rumbo, 6.2831853f);   // gira alrededor, sin cruzar al luchador
+  g_sig.pie = Mezcla(g_sig.pie, p, 0.35f);
   g_sig.obj = Mezcla(g_sig.obj, obj, 0.35f);
-  const float e[3] = {g_sig.ojo.x, g_sig.ojo.y, g_sig.ojo.z}, o[3] = {g_sig.obj.x, g_sig.obj.y, g_sig.obj.z};
+  const float d = 34.0f * s + 0.3f * std::min(sep, 60.0f);
+  const float e[3] = {g_sig.pie.x - d * std::cos(g_sig.rumbo), g_sig.pie.y + 19.0f * s, g_sig.pie.z - d * std::sin(g_sig.rumbo)};
+  const float o[3] = {g_sig.obj.x, g_sig.obj.y, g_sig.obj.z};
   Camara(base, e, o);
 }
 
@@ -365,15 +378,21 @@ void Fotograma(uint8_t* base, uint32_t estado, uint32_t frames_pelea) {
       const V3 p = LeeV(base, mgr + 2096 + 48);
       const V3 rival = LeeV(base, mgr + 2096 + 8240 + 48);
       const V3 frente = Unit(V3{rival.x - p.x, 0, rival.z - p.z});   // de cara al luchador: se empieza viendole la cara
-      const float a = std::atan2(frente.z, frente.x) + 6.2831853f * (float(g_vitrina_frame) / 60.0f) / vuelta;
+      // Solo campaña CaC: ángulo constante respecto al rival, en vez de órbita.
+      static const char* cac_yaw = std::getenv("DBZ3_TEST_CAC_VITRINA_YAW");
+      const float yaw = cac_yaw ? float(std::atof(cac_yaw)) * (6.2831853f / 360.0f)
+                                : 6.2831853f * (float(g_vitrina_frame) / 60.0f) / vuelta;
+      const float a = std::atan2(frente.z, frente.x) + yaw;
       const V3 o{p.x, p.y + alto, p.z};
       const V3 e{o.x + dist * std::cos(a), o.y, o.z + dist * std::sin(a)};
       const float ef[3] = {e.x, e.y, e.z}, of[3] = {o.x, o.y, o.z};
       Camara(base, ef, of);
       dbz3::combate::OcultarHud(true);
       g_vitrina_hud = true;
-      if (g_vitrina_frame++ == 0)
+      if (g_vitrina_frame++ == 0) {
         REXLOG_INFO("dbz3 cine: vitrina empieza (vuelta {:.1f} s, distancia {:.1f}, alto {:.1f})", vuelta, dist, alto);
+        if (cac_yaw) REXLOG_INFO("dbz3 cine: CAC vitrina fija yaw {:.1f}", float(std::atof(cac_yaw)));
+      }
       return;
     }
   }

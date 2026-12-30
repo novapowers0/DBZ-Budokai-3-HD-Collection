@@ -4,6 +4,7 @@
 #include "launcher/launcher_state.h"
 #include "pasarela.h"
 #include "iw_gs_blend.h"
+#include "iw_tras_pausa.h"
 #include <rex/runtime.h>
 #include <rex/system/interfaces/graphics.h>
 #include <rex/ui/imgui_drawer.h>
@@ -47,7 +48,7 @@ class Drawer : public rex::ui::UIDrawer {
     static const bool medir=std::getenv("DBZ3_TEST_IW_ENVIO_PERFIL")!=nullptr;
     const double intervalo=io.DeltaTime;
     const auto inicio=medir?std::chrono::steady_clock::now():std::chrono::steady_clock::time_point{};
-    OnDraw(io);
+    { const iwtrad::TrasPausaB3 tras(io); OnDraw(io); }
     const auto medio=medir?std::chrono::steady_clock::now():std::chrono::steady_clock::time_point{};
     ImGui::Render();
     Pintar(*ImGui::GetDrawData(),context);

@@ -12,6 +12,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <climits>
 #include <cstdlib>
 #include <cstring>
 #include <unordered_map>
@@ -24,6 +25,8 @@
 // F7 (B2H): los triangulos SIN textura que traen color por vertice (columna de luz, brillos y nubes de la escena de
 // Shenron de B2) se pintan con un vertice por color en vez de un color plano por triangulo. El color plano tomaba el
 // del primer vertice (alfa 0-1 segun el vertice): bordes duros y velo de un solo tono. Apagado de serie.
+REXCVAR_DEFINE_BOOL(dbz3_cac100_vista, false, "DBZ3/Mods",
+                    "CaC: neutral preview with combat outline and per-pixel rim ramp");
 REXCVAR_DEFINE_BOOL(dbz3_ps2_alfa_vertice, true, "DBZ3/Dev",
                     "Triangulos sin textura con color por vertice interpolados (bordes suaves de la luz de B2)");
 
@@ -118,6 +121,13 @@ bool LeerAmo(const std::vector<uint8_t>& b, int variante, Malla& out, Esqueleto*
     mundo[i] = padre && ip < i ? mundo[ip] * l : l;
     if (esq) esq->padre[i] = padre && ip < i ? int(ip) : -1, esq->local[i] = l;
   }
+  std::vector<uint8_t> singular(nb, 0);   // OPUS-B1-08B: eje de reposo sin volumen (escala 0)
+  for (uint32_t i = 0; i < nb; ++i) {
+    const float* m = mundo[i].m;
+    const float det = m[0] * (m[5] * m[10] - m[6] * m[9]) - m[1] * (m[4] * m[10] - m[6] * m[8]) + m[2] * (m[4] * m[9] - m[5] * m[8]);
+    singular[i] = std::abs(det) < 1e-12f;
+  }
+  if (esq) esq->singular = singular, esq->rigido_local.clear();
   for (uint32_t i = 0; i < nb; ++i) {
     const uint32_t brazo = u32(a + ejes + 80 * i + 0x34);
     const uint32_t grupo = brazo ? u32(a + brazo + 4) : 0;
@@ -146,6 +156,7 @@ bool LeerAmo(const std::vector<uint8_t>& b, int variante, Malla& out, Esqueleto*
         uint32_t esperado = 16 + (vtype & 1 ? 16 : 0) + (vtype & 2 ? 16 : 0) + (vtype & 4 ? 16 : 0);
         if (esperado != paso || vp + size_t(cnt) * paso > b.size()) break;
         std::vector<std::pair<V3, ImVec2>> vs(cnt);
+        std::vector<V3> vl(singular[i] ? cnt : 0);   // OPUS-B1-08B: posicion local (hueso de escala 0)
         std::vector<V3> vn(cnt);          // normales (vtype & 1: xyz tras la posicion), giradas como el hueso
         std::vector<uint32_t> dv(cnt);   // direccion del vertice desde el #AMG (la que llevan los pesos)
         // sin textura (B2: el pelo de Goku, vtype 0x190, textura -1): el color de material de la parte (+0x30, RGBA)
@@ -178,6 +189,7 @@ bool LeerAmo(const std::vector<uint8_t>& b, int variante, Malla& out, Esqueleto*
           size_t q = o + 16 + (vtype & 1 ? 16 : 0) + (vtype & 2 ? 16 : 0);
           const ImVec2 uv = vtype & 4 ? ImVec2(f32(q), f32(q + 4)) : ImVec2(0, 0);
           vs[x] = {mundo[i].por(p), uv};
+          if (singular[i]) vl[x] = p;
           dv[x] = uint32_t(o - a);
           if ((vtype & 1) && !(material_b1 && !(vtype & 0x48))) vn[x] = Unitaria(mundo[i].gira(V3{f32(o + 16), f32(o + 20), f32(o + 24)}));
           if (con_color && (vtype & 2)) {   // RGBA en floats 0..1 tras la normal
@@ -204,7 +216,10 @@ bool LeerAmo(const std::vector<uint8_t>& b, int variante, Malla& out, Esqueleto*
              tr.b1_clamp = (u32(po + 0x58) & 0xFF) == 0x08 ? u32(po + 0x50) : 0u;   // CLAMP_1 (registro 0x08)
              tr.b1_centro = mundo[i].por({f32(po+0x10),f32(po+0x14),f32(po+0x18)});
              tr.b1_radio = f32(po+0x1c);
-             tr.gs_b2_color = gs_color;
+              tr.gs_b2_color = gs_color;
+              tr.gs_b2_rampa = gs_b2_bolas && vtype == 0x21b5 && rampa == 1 && u32(po + 4) == 0x29bd &&
+                               (u32(po + 0x70) == 1 || u32(po + 0x70) == 5) &&
+                               u32(po + 0x78) == 9 && u32(po + 0x80) == 0x44 && u32(po + 0x84) == 0;
            }
           // B2 (colores): el bit alto es mezcla con el alfa de la textura (la carta de las fichas del tablero), opaca; la
           // translucidez de B2 viene del alfa del color de vertice (nubes de la escena de Shenron)
@@ -213,6 +228,10 @@ bool LeerAmo(const std::vector<uint8_t>& b, int variante, Malla& out, Esqueleto*
           { const float a = f32(po + 0x3c); tr.mat_a = std::isfinite(a) && a >= 0.0f && a <= 2.0f ? std::min(a, 1.0f) : 1.0f; }
           tr.con_color = con_color;
           tr.hueso[0] = tr.hueso[1] = tr.hueso[2] = uint8_t(i);
+          if (esq && singular[i]) {
+            esq->rigido_local.resize(out.tris.size() + 1);
+            esq->rigido_local.back() = {vl[i0], vl[i1], vl[i2], V3{f32(po + 0x10), f32(po + 0x14), f32(po + 0x18)}};
+          }
           out.tris.push_back(tr);
         };
         if (ft == 1) {
@@ -318,12 +337,12 @@ Anim LeerAnim(const std::vector<uint8_t>& b, uint32_t anim, size_t nb) {
 
 // Malla de `esq` en el cuadro `t` (segundos, en bucle a 60 por segundo) de `an`, con el mismo centro que Centrar en x/z
 // (en la animacion el suelo ya es y = 0: la pista de BBR_WAIST lleva la altura).
-std::vector<M34> Locales(const Esqueleto& esq, const Anim& an, float t) {   // B2-P13-HD: los ejes locales de Posar
+static void CalcularLocales(const Esqueleto& esq, const Anim& an, float t, std::vector<M34>& locales) {
   const size_t nb = esq.padre.size();
   // cuadro con fraccion: entre dos claves se interpola (antes se quedaba en la ultima clave y la pose iba a saltos;
   // auditoria7/G: Goku y las fichas del tablero de B2, Shenron, el Goku del mapa de IW)
   const float fc = std::fmod(t * 60.0f, float(std::max(an.cuadros, 1)));
-  std::vector<M34> locales(nb);
+  locales.resize(nb);
   for (size_t i = 0; i < nb; ++i) {
     M34 l = esq.local[i];
     if (i < an.ang.size() && !an.ang[i].empty()) {
@@ -337,11 +356,39 @@ std::vector<M34> Locales(const Esqueleto& esq, const Anim& an, float t) {   // B
         const int d = int(int16_t(uint16_t(ks[ib][size_t(e)] - ks[ia][size_t(e)])));
         return (float(ks[ia][size_t(e)]) + u * float(d)) * 9.5873799e-5f;
       };
-      const float x = ang(1), y = ang(2), z = ang(3);
-      const float cx = std::cos(x), sx = std::sin(x), cy = std::cos(y), sy = std::sin(y), cz = std::cos(z), sz = std::sin(z);
-      const float r[9] = {cz * cy, cz * sy * sx - sz * cx, cz * sy * cx + sz * sx,   // Rz Ry Rx
-                          sz * cy, sz * sy * sx + cz * cx, sz * sy * cx - cz * sx,
-                          -sy,     cy * sx,                cy * cx};
+      auto euler = [](float x, float y, float z, float* r) {   // Rz Ry Rx
+        const float cx = std::cos(x), sx = std::sin(x), cy = std::cos(y), sy = std::sin(y), cz = std::cos(z), sz = std::sin(z);
+        const float m[9] = {cz * cy, cz * sy * sx - sz * cx, cz * sy * cx + sz * sx,
+                            sz * cy, sz * sy * sx + cz * cx, sz * sy * cx - cz * sx,
+                            -sy,     cy * sx,                cy * cx};
+        std::copy(m, m + 9, r);
+      };
+      float r[9];
+      if (an.cuaternion && u > 0.0f && ib != ia) {
+        auto cuat = [&](size_t k, float* q) {   // matriz de la clave -> cuaternion (w, x, y, z)
+          float m[9];
+          const float e = 9.5873799e-5f;
+          euler(float(ks[k][1]) * e, float(ks[k][2]) * e, float(ks[k][3]) * e, m);
+          const float tr = m[0] + m[4] + m[8];
+          if (tr > 0) { const float s = std::sqrt(tr + 1) * 2; q[0] = s / 4; q[1] = (m[7] - m[5]) / s; q[2] = (m[2] - m[6]) / s; q[3] = (m[3] - m[1]) / s; }
+          else if (m[0] > m[4] && m[0] > m[8]) { const float s = std::sqrt(1 + m[0] - m[4] - m[8]) * 2; q[0] = (m[7] - m[5]) / s; q[1] = s / 4; q[2] = (m[1] + m[3]) / s; q[3] = (m[2] + m[6]) / s; }
+          else if (m[4] > m[8]) { const float s = std::sqrt(1 + m[4] - m[0] - m[8]) * 2; q[0] = (m[2] - m[6]) / s; q[1] = (m[1] + m[3]) / s; q[2] = s / 4; q[3] = (m[5] + m[7]) / s; }
+          else { const float s = std::sqrt(1 + m[8] - m[0] - m[4]) * 2; q[0] = (m[3] - m[1]) / s; q[1] = (m[2] + m[6]) / s; q[2] = (m[5] + m[7]) / s; q[3] = s / 4; }
+        };
+        float qa[4], qb[4], q[4];
+        cuat(ia, qa); cuat(ib, qb);
+        const float sg = qa[0] * qb[0] + qa[1] * qb[1] + qa[2] * qb[2] + qa[3] * qb[3] < 0 ? -1.0f : 1.0f;
+        float n = 0;
+        for (int k = 0; k < 4; ++k) { q[k] = (1 - u) * qa[k] + u * sg * qb[k]; n += q[k] * q[k]; }
+        n = n > 0 ? 1 / std::sqrt(n) : 1;
+        const float w = q[0] * n, x = q[1] * n, y = q[2] * n, z = q[3] * n;
+        const float m[9] = {1 - 2 * (y * y + z * z), 2 * (x * y - z * w),     2 * (x * z + y * w),
+                            2 * (x * y + z * w),     1 - 2 * (x * x + z * z), 2 * (y * z - x * w),
+                            2 * (x * z - y * w),     2 * (y * z + x * w),     1 - 2 * (x * x + y * y)};
+        std::copy(m, m + 9, r);
+      } else {
+        euler(ang(1), ang(2), ang(3), r);
+      }
       if (an.relativa && !an.absoluta) {   // B2: giro de reposo por el de la clave
         const M34& rep = esq.local[i];
         for (int f = 0; f < 3; ++f)
@@ -382,13 +429,24 @@ std::vector<M34> Locales(const Esqueleto& esq, const Anim& an, float t) {   // B
     }
     locales[i] = l;
   }
+}
+std::vector<M34> Locales(const Esqueleto& esq, const Anim& an, float t) {
+  std::vector<M34> locales;
+  CalcularLocales(esq, an, t, locales);
   return locales;
 }
-void Posar(const Esqueleto& esq, const Anim& an, float t, Malla& out) { PosarMatrices(esq, Locales(esq, an, t), an.relativa, out); }
+void Posar(const Esqueleto& esq, const Anim& an, float t, Malla& out) {
+  // La carga y la interfaz pueden posar simultáneamente. Sin punteros al modelo entre cuadros.
+  thread_local std::vector<M34> locales;
+  CalcularLocales(esq, an, t, locales);
+  PosarMatrices(esq, locales, an.relativa, out);
+}
 void PosarMatrices(const Esqueleto& esq, const std::vector<M34>& locales, bool relativa, Malla& out) {
   const size_t nb = esq.padre.size();
   if(locales.size()!=nb || esq.inv_mundo.size()!=nb) {out.tris.clear();return;}
-  std::vector<M34> w(nb), piel(nb);
+  thread_local std::vector<M34> w, piel;
+  w.resize(nb);
+  piel.resize(nb);
   for(size_t i=0;i<nb;++i){
     const M34& l=locales[i];
     w[i] = esq.padre[i] >= 0 ? w[size_t(esq.padre[i])] * l : l;
@@ -397,6 +455,16 @@ void PosarMatrices(const Esqueleto& esq, const std::vector<M34>& locales, bool r
   out.tris = esq.crudo.tris;
   for (size_t t = 0; t < out.tris.size(); ++t) {
     Malla::Tri& tr = out.tris[t];
+    if (esq.eje_cero_b1 && t < esq.rigido_local.size() && tr.hueso[0] < nb && esq.singular[tr.hueso[0]]) {   // OPUS-B1-08B
+      const auto& lc = esq.rigido_local[t];
+      const M34& eje = w[tr.hueso[0]];
+      for (int c = 0; c < 3; ++c) {
+        const V3 p = eje.por(lc[size_t(c)]);
+        tr.p[c] = {p.x - esq.centro.x, p.y, p.z - esq.centro.z};   // ponytail: sin normal (las piezas PEFT de escala 0 no la traen)
+      }
+      tr.b1_centro = eje.por(lc[3]);
+      continue;
+    }
     if (tr.b1_flags) tr.b1_centro = piel[tr.hueso[0] < nb ? tr.hueso[0] : 0].por(tr.b1_centro);
     for (int c = 0; c < 3; ++c) {
       V3 p, nn;   // posicion y normal (la normal, con el giro del mismo eje)
@@ -420,7 +488,7 @@ void PosarMatrices(const Esqueleto& esq, const std::vector<M34>& locales, bool r
           nn = {nn.x + rn.x * k, nn.y + rn.y * k, nn.z + rn.z * k};
         } else if (sw > 1e-6f) {
           p = {p.x / sw, p.y / sw, p.z / sw};
-        } else if (relativa && esq.peso0_al_padre && !esq.pesos[size_t(lp)].empty()) {   // bigotes: primer anillo, peso 0 en la lista
+        } else if ((relativa || esq.peso0_b1) && esq.peso0_al_padre && !esq.pesos[size_t(lp)].empty()) {   // bigotes: primer anillo, peso 0 en la lista
           const int h0 = esq.pesos[size_t(lp)][0].hueso < nb ? esq.pesos[size_t(lp)][0].hueso : 0, pa = esq.padre[h0];
           const M34& rp = piel[pa >= 0 && size_t(pa) < nb ? size_t(pa) : size_t(h0)];
           p = rp.por(tr.p[c]);
@@ -468,6 +536,21 @@ uint32_t RampasPiel(const std::vector<uint8_t>& amt) {
   return m ? m : 1u << 3;
 }
 
+// OPUS-B1-08B: textura PSMCT32 del #AMT (RGBA lineal, alfa 0..128; GS TEX0 PSM 0 en el volcado de PCSX2 de 1946c1, el
+// resplandor PEFT de Freezer). Textura() de pasarela_b1 solo lee 4/8 bits con paleta y la dejaba vacia (parte sin textura).
+static P::Imagen TexturaCt32(const std::vector<uint8_t>& amt, int j) {
+  P::Imagen im;
+  auto u32 = [&](size_t o) -> uint32_t { uint32_t v = 0; if (o + 4 <= amt.size()) std::memcpy(&v, &amt[o], 4); return v; };
+  if (amt.size() < 0x20 || j < 0 || uint32_t(j) >= u32(0x10)) return im;
+  const uint32_t e = u32(u32(0x14) + 4 * uint32_t(j));
+  if (!e || e + 0x30 > amt.size() || u32(e + 8) != 0) return im;
+  const uint32_t w = u32(e + 0x10) & 0xFFFF, h = u32(e + 0x10) >> 16, data = u32(e + 0x14) + 0x20;
+  if (!w || !h || w > 2048 || h > 2048 || u32(e + 0x18) < w * h * 4 || data + size_t(w) * h * 4 > amt.size()) return im;
+  im.w = int(w), im.h = int(h);
+  im.rgba.assign(amt.begin() + data, amt.begin() + data + size_t(w) * h * 4);
+  for (size_t i = 3; i < im.rgba.size(); i += 4) im.rgba[i] = uint8_t(std::min(255, im.rgba[i] * 2));
+  return im;
+}
 // #AMO y #AMT sueltos (entradas propias de DATA_CMN: personajes de IW como Bubbles 118/119 o Piccolo 573/574).
 Modelo CargarSuelto(const std::vector<uint8_t>& amo, const std::vector<uint8_t>& amt, bool animable, bool colores,
                     bool material, bool opaca_sin_alfa, bool material_b1, bool gs_b2_bolas) {
@@ -483,6 +566,7 @@ Modelo CargarSuelto(const std::vector<uint8_t>& amo, const std::vector<uint8_t>&
   Centrar(m.malla);
   for (int j = 0, n = P::CuantasAmt(amt); j < n; ++j) {
     P::Imagen im = P::TexturaAmt(amt, j);
+    if (material_b1 && amt_ct32_b1 && im.rgba.empty()) im = TexturaCt32(amt, j);   // OPUS-B1-08B
     uint32_t idx = 0, e = 0, fl = 0x80000000u;
     if (amt.size() > 0x18) {
       std::memcpy(&idx, &amt[0x14], 4);
@@ -576,6 +660,11 @@ std::vector<Tex> Texturas(const Modelo& m) {
   return v;
 }
 
+namespace {
+const LuzCombate* g_luz_combate = nullptr;
+}
+void PonerLuzCombate(const LuzCombate* l) { g_luz_combate = l; }
+
 // Modelo 3D de IW en `pos` (girado `giro` en vertical): sus triangulos, proyectados, a la cola de este cuadro.
 void Escena::Poner(const Camara& cam, const Malla& malla, const std::vector<Tex>& tx, const V3& pos, float giro,
                    float esc) {
@@ -591,8 +680,10 @@ void Escena::PonerCine(const Camara& cam, const Malla& malla, const std::vector<
   // (335e50+20), no el 1 del combate. Un triangulo cruzado no desaparece entero.
   Camara vis=cam;
   vis.corte_cercano=.099f;  // tolerancia para el redondeo al evaluar el punto recortado
-  Malla recortada;
-  recortada.tris.reserve(malla.tris.size());
+  auto& recortada = recortada_;
+  recortada.tris.clear();
+  if (recortada.tris.capacity() < malla.tris.size())
+    recortada.tris.reserve(std::max(malla.tris.size(), recortada.tris.capacity() * 2));
   const float fy=vis.Foco(), fx=fy*(vis.foco_x/vis.foco_y);
   const float sx=fx/vis.h.x, sy=fy/vis.h.y;
   struct Vert { V3 p,n; ImVec2 uv; ImU32 col; };
@@ -650,6 +741,8 @@ void Escena::PonerCine(const Camara& cam, const Malla& malla, const std::vector<
 void Escena::PonerT(const Camara& cam, const Malla& malla, const std::vector<Tex>& tx, const V3& pos, float giro,
                     float esc, const Toon* toon, const Entorno* entorno) {
   const size_t i0 = tris_.size();
+  if (i0 + malla.tris.size() > tris_.capacity())
+    tris_.reserve(std::max(i0 + malla.tris.size(), tris_.capacity() * 2));
   const float cg = std::cos(giro), sg = std::sin(giro);
   auto amundo = [&](const V3& v) {
     return V3{pos.x + (v.x * cg + v.z * sg) * esc, pos.y + v.y * esc, pos.z + (-v.x * sg + v.z * cg) * esc};
@@ -660,7 +753,8 @@ void Escena::PonerT(const Camara& cam, const Malla& malla, const std::vector<Tex
     return V3{cam.m[0] * n.x + cam.m[4] * n.y + cam.m[8] * n.z, cam.m[1] * n.x + cam.m[5] * n.y + cam.m[9] * n.z,
               cam.m[2] * n.x + cam.m[6] * n.y + cam.m[10] * n.z};
   };
-  constexpr V3 kLuz{-0.4512f, 0.5514f, 0.7018f};   // luz de B3 en vista (la de los iconos, memoria b3hd-toon-render)
+  // luz de B3 en vista (la de los iconos, memoria b3hd-toon-render), o la del combate si la vista previa la pide
+  const V3 kLuz = toon && g_luz_combate ? g_luz_combate->luz : V3{-0.4512f, 0.5514f, 0.7018f};
   auto tonado = [](ImU32 c, float f) {
     auto ch = [&](int s) { return ImU32(std::clamp(float((c >> s) & 0xFF) * f, 0.0f, 255.0f)) << s; };
     return ch(0) | ch(8) | ch(16) | (c & 0xFF000000u);
@@ -668,16 +762,18 @@ void Escena::PonerT(const Camara& cam, const Malla& malla, const std::vector<Tex
   // R15: los triangulos sin textura (y el borde toon) se prueban contra el z-buffer con una textura blanca
   const bool prof_sin_tex = cam.za > 0 && EstadoProfundidad() >= 1;
   const float foco = cam.Foco();   // una vez por modelo (antes: una tan por vertice y otra por su profundidad)
+  const ImVec2 ds = ImGui::GetIO().DisplaySize;
   for (const Malla::Tri& tr : malla.tris) {
     Tri tp;
+    V3 mundo[3];   // los vertices ya colocados: la niebla, el borde y las caras de espaldas usan los mismos
     bool ok = true;
     float ks = 0;
     // DS179: centro en mundo del triangulo (media de sus 3 vertices ya colocados). Lo usa la prueba de tapado para
     // exigir que el triangulo este DENTRO de la esfera del luchador en 3D, no solo dentro de su circulo en pantalla.
     V3 wm{};
     for (int c = 0; c < 3 && ok; ++c) {
-      float k;
-      const V3 w = amundo(tr.p[c]);
+      float k = 0;
+      const V3 w = mundo[c] = amundo(tr.p[c]);
       wm.x += w.x, wm.y += w.y, wm.z += w.z;
       ok = cam.P(w, tp.p[c], k, foco);
       ks += k;
@@ -688,7 +784,6 @@ void Escena::PonerT(const Camara& cam, const Malla& malla, const std::vector<Tex
     // mas de 45 px por unidad (a menos de ~19 de la camara del combate): el disco recien lanzado (R13) no se veia.
     if (!ok) continue;
     if (toon && toon->recortar) {
-      const ImVec2 ds = ImGui::GetIO().DisplaySize;
       const float m = 0.05f * ds.y;   // margen: el borde toon sobresale un poco de su triangulo
       auto fuera = [&](auto f) { return f(tp.p[0]) && f(tp.p[1]) && f(tp.p[2]); };
       if (fuera([&](const ImVec2& q) { return q.x < -m; }) || fuera([&](const ImVec2& q) { return q.x > ds.x + m; }) ||
@@ -733,7 +828,7 @@ void Escena::PonerT(const Camara& cam, const Malla& malla, const std::vector<Tex
         (!tr.con_color || ((tr.col[0]&tr.col[1]&tr.col[2])>>24)==255)) {
       const auto rgb=entorno->color;
       for (int c=0;c<3;++c) {
-        const V3 w=amundo(tr.p[c]);
+        const V3& w=mundo[c];
         const float d=-(cam.m[2]*w.x+cam.m[6]*w.y+cam.m[10]*w.z+cam.m[14]);
         const auto ds=entorno->distancia, a=entorno->densidad;
         const float f=std::clamp((d-ds[0])/(ds[1]-ds[0]),0.f,1.f);
@@ -747,15 +842,17 @@ void Escena::PonerT(const Camara& cam, const Malla& malla, const std::vector<Tex
     if (toon) {
       // toon: 3 tonos por vertice segun n.l en vista; y el borde: si la cara mira hacia atras (normal media en vista con
       // z < 0), una copia empujada `borde` por las normales, negra y un poco mas lejos (se pinta antes)
-      V3 nv[3];
+      V3 ng[3], nv[3];   // normal girada y en vista
+      float luz[3];
       float zm = 0;
       bool normales = true;
       for (int c = 0; c < 3; ++c) {
         const bool con_n = tr.n[c].x != 0 || tr.n[c].y != 0 || tr.n[c].z != 0;
         normales = normales && con_n;
-        nv[c] = vista(gira(tr.n[c]));
+        nv[c] = vista(ng[c] = gira(tr.n[c]));
         zm += nv[c].z;
         const float d = nv[c].x * kLuz.x + nv[c].y * kLuz.y + nv[c].z * kLuz.z;
+        luz[c] = 0.5f + 0.5f * d;
         // sin normal (aros, monedas y nave de IW: vtype 0x36/0xB6, sin el bit 1): su color, sin tono ni borde
         const float f = !con_n ? 1.0f : d > toon->cortes[0] ? toon->tonos[0] : d > toon->cortes[1] ? toon->tonos[1] : toon->tonos[2];
         tp.cols[c] = entorno ? color_cine(c,tr.con_color ? tr.col[c] : tp.col)
@@ -766,7 +863,7 @@ void Escena::PonerT(const Camara& cam, const Malla& malla, const std::vector<Tex
         Tri b;
         bool okb = true;
         for (int c = 0; c < 3 && okb; ++c) {
-          const V3 n = gira(tr.n[c]), w = amundo(tr.p[c]);
+          const V3 &n = ng[c], &w = mundo[c];
           float k;
           okb = cam.P(V3{w.x + n.x * toon->borde * esc, w.y + n.y * toon->borde * esc, w.z + n.z * toon->borde * esc},
                       b.p[c], k, foco);
@@ -788,7 +885,7 @@ void Escena::PonerT(const Camara& cam, const Malla& malla, const std::vector<Tex
       if (toon->sin_traseras && normales && zm < 0 && !tr.trans) {   // de espaldas: sin cortar la rampa
         // ...pero de espaldas DE VERDAD: la cara geometrica (orientada como sus normales) tambien mira hacia atras. Con solo las
         // normales de vertice (suavizadas) se quitaban caras visibles de los pliegues y quedaba su borde: cunas negras (13/11).
-        const V3 a = amundo(tr.p[0]), b1 = amundo(tr.p[1]), c1 = amundo(tr.p[2]);
+        const V3 &a = mundo[0], &b1 = mundo[1], &c1 = mundo[2];
         const V3 e1{b1.x - a.x, b1.y - a.y, b1.z - a.z}, e2{c1.x - a.x, c1.y - a.y, c1.z - a.z};
         V3 nf = vista(V3{e1.y * e2.z - e1.z * e2.y, e1.z * e2.x - e1.x * e2.z, e1.x * e2.y - e1.y * e2.x});
         const V3 ns{nv[0].x + nv[1].x + nv[2].x, nv[0].y + nv[1].y + nv[2].y, nv[0].z + nv[1].z + nv[2].z};
@@ -824,11 +921,6 @@ void Escena::PonerT(const Camara& cam, const Malla& malla, const std::vector<Tex
       }
       if (!entorno && tramos && tramos->size() > 1) {
         struct Pt { ImVec2 p, uv; float z, l; };
-        Pt v[3];
-        for (int c = 0; c < 3; ++c) {
-          const float d = nv[c].x * kLuz.x + nv[c].y * kLuz.y + nv[c].z * kLuz.z;
-          v[c] = {tp.p[c], tp.uv[c], tp.z[c], 0.5f + 0.5f * d};
-        }
         auto mezcla = [](const Pt& a, const Pt& b, float t) {
           return Pt{ImVec2(a.p.x + (b.p.x - a.p.x) * t, a.p.y + (b.p.y - a.p.y) * t),
                     ImVec2(a.uv.x + (b.uv.x - a.uv.x) * t, a.uv.y + (b.uv.y - a.uv.y) * t), a.z + (b.z - a.z) * t,
@@ -841,19 +933,47 @@ void Escena::PonerT(const Camara& cam, const Malla& malla, const std::vector<Tex
           Poli out;
           for (int i = 0; i < in.n; ++i) {
             const Pt& a = in.v[i];
-            const Pt& b = in.v[(i + 1) % in.n];
+            const Pt& b = in.v[i + 1 == in.n ? 0 : i + 1];
             const bool da = arriba ? a.l >= x : a.l < x, db = arriba ? b.l >= x : b.l < x;
             if (da) out.v[out.n++] = a;
             if (da != db && std::fabs(b.l - a.l) > 1e-9f) out.v[out.n++] = mezcla(a, b, (x - a.l) / (b.l - a.l));
           }
           return out;
         };
+        const bool atajo = std::isfinite(luz[0]) && std::isfinite(luz[1]) && std::isfinite(luz[2]);
+        const float lmin = atajo ? std::min({luz[0], luz[1], luz[2]}) : 0.0f;
+        const float lmax = atajo ? std::max({luz[0], luz[1], luz[2]}) : 0.0f;
         for (size_t s = 0; s < tramos->size(); ++s) {
           const int ti = (*tramos)[s].second;
+          const bool hay_inf = s > 0, hay_sup = s + 1 < tramos->size();
+          const float inf = hay_inf ? (*tramos)[s].first : 0.0f;
+          const float sup = hay_sup ? (*tramos)[s + 1].first : 0.0f;
+          if (atajo && hay_inf && lmax < inf) continue;
+          const bool cortar_inf = hay_inf && !(atajo && lmin >= inf);
+          // Los extremos originales solo aplican al segundo plano si el
+          // primero no recortó. Los cruces conservan el cálculo original.
+          const bool limites_validos = atajo && !cortar_inf;
+          if (limites_validos && hay_sup && lmin >= sup) continue;
+          // Sin cruces: el recorte sólo copiaría los tres vértices en el mismo orden.
+          // No suponer que los umbrales de una malla externa están ordenados.
+          if (limites_validos && (!hay_sup || lmax < sup)) {
+            Tri q = tp;
+            if (ti >= 0 && ti < int(tx.size()) && tx[size_t(ti)]) q.tex = tx[size_t(ti)].id();
+            q.vcol = false;
+            tris_.push_back(q);
+            continue;
+          }
           Poli poli;
-          for (int c = 0; c < 3; ++c) poli.v[poli.n++] = v[c];
-          if (s > 0) poli = corta(poli, (*tramos)[s].first, true);
-          if (s + 1 < tramos->size() && poli.n >= 3) poli = corta(poli, (*tramos)[s + 1].first, false);
+          // Materializar el poligono solo cuando haya que recortar.
+          for (int c = 0; c < 3; ++c) poli.v[poli.n++] = {tp.p[c], tp.uv[c], tp.z[c], luz[c]};
+          if (cortar_inf) poli = corta(poli, inf, true);
+          if (hay_sup && cortar_inf && poli.n >= 3) {
+            // Después del primer corte cuentan los valores interpolados (redondeo).
+            bool fuera = true;
+            for (int j = 0; j < poli.n; ++j) fuera &= poli.v[j].l >= sup;
+            if (fuera) continue;
+          }
+          if (hay_sup && poli.n >= 3) poli = corta(poli, sup, false);
           if (poli.n < 3) continue;
           Tri q = tp;
           q.tex = ti >= 0 && ti < int(tx.size()) && tx[size_t(ti)] ? tx[size_t(ti)].id() : tp.tex;
@@ -868,6 +988,118 @@ void Escena::PonerT(const Camara& cam, const Malla& malla, const std::vector<Tex
       }
     }
     tris_.push_back(tp);
+  }
+  // Brillo HD de borde del combate, sumado encima: x = |N.V|, 0,5 (1-x)^2 + 1 si (1-x)^6 >= 0,5. Segunda pasada: con
+  // la misma k, el orden de pintor (estable) lo deja justo sobre su triangulo y debajo de los de delante.
+  if (toon && g_luz_combate && g_luz_combate->brillo > 0) {
+    static const Tex blanco = [] {
+      P::Imagen im;
+      im.w = im.h = 1;
+      im.rgba = {255, 255, 255, 255};
+      return Crear(im, false);
+    }();
+    constexpr float kEscalon = 1.0f - 0.890899f;   // (1-x)^6 = 0,5
+    // La coordenada U interpola el coseno con signo. El muestreo por píxel evalúa
+    // abs, el escalón y el cuadrado DESPUÉS de interpolar. V es la escala del SDK.
+    // Sin textura nueva por cuadro ni un corte geométrico por escalón.
+    static const auto rampa = []() -> const Tex& {
+      static const Tex tex = [] {
+        P::Imagen im;
+        im.w = 1024;
+        im.h = 129;
+        im.rgba.resize(4 * im.w * im.h, 255);
+        for (int x = 0; x < im.w; ++x) {
+          const float c = std::abs(2.f * x / (im.w - 1) - 1.f);
+          const float u = 1.f - c;
+          const float f = 0.5f*u*u + (u*u*u*u*u*u >= 0.5f ? 1.f : 0.f);
+          for (int y = 0; y < im.h; ++y) {
+            const float a = std::min(1.f, f*y/32.f);
+            im.rgba[4*(y*im.w+x)+3] = uint8_t(a*255.f+0.5f);
+          }
+        }
+        return Crear(im, false, false);
+      }();
+      return tex;
+    };
+    const Tex* pixel = g_luz_combate->por_pixel && g_luz_combate->brillo <= 4.f ? &rampa() : nullptr;
+    struct Pt { ImVec2 p; float x; };
+    struct Poli { Pt v[8]; int n = 0; };
+    for (const Malla::Tri& tr : malla.tris) {
+      if (!blanco || tr.trans || tr.suma) continue;
+      Tri tp;
+      Poli t;
+      t.n = 3;
+      float ks = 0, zm = 0;
+      bool ok = true;
+      V3 nv[3];
+      for (int c = 0; c < 3 && ok; ++c) {
+        ok = tr.n[c].x != 0 || tr.n[c].y != 0 || tr.n[c].z != 0;   // el VS no da brillo sin normal
+        nv[c] = vista(gira(tr.n[c]));
+        zm += nv[c].z;
+      }
+      if (!ok || zm < -1.5f) continue;   // de espaldas de verdad: lo tapa lo de delante (antes de proyectar)
+      for (int c = 0; c < 3 && ok; ++c) {
+        float k = 0;
+        const V3 w = amundo(tr.p[c]);
+        ok = cam.P(w, t.v[c].p, k, foco);
+        if (!ok) break;
+        ks += k;
+        const V3& n = nv[c];
+        const V3 p = vista(w);
+        const V3 v{-(p.x + cam.m[12]), -(p.y + cam.m[13]), -(p.z + cam.m[14])};
+        const float l = std::sqrt((v.x * v.x + v.y * v.y + v.z * v.z) * (n.x * n.x + n.y * n.y + n.z * n.z));
+        const float cosine = l > 1e-6f ? (n.x * v.x + n.y * v.y + n.z * v.z) / l : 1.0f;
+        t.v[c].x = pixel && *pixel ? cosine : std::fabs(cosine);
+      }
+      if (!ok) continue;
+      tp.k = ks / 3.0f;
+      tp.tex = blanco.id();
+      tp.tapable = tapable_;
+      tp.vcol = true;
+      tp.suma = true;
+      if (pixel && *pixel) {
+        tp.tex = pixel->id();
+        const float v = (0.5f + g_luz_combate->brillo*32.f)/129.f;
+        for (int c = 0; c < 3; ++c) {
+          const float u = (0.5f + (std::clamp(t.v[c].x, -1.f, 1.f)+1.f)*511.5f)/1024.f;
+          tp.p[c] = t.v[c].p;
+          tp.uv[c] = ImVec2(u,v);
+          tp.cols[c] = IM_COL32_WHITE;
+          tp.z[c] = -1.f;
+        }
+        tris_.push_back(tp);
+        continue;
+      }
+      for (int lado = 0; lado < 2; ++lado) {   // 0: dentro del escalon (x <= kEscalon), 1: fuera
+        Poli o;
+        for (int i = 0; i < t.n; ++i) {
+          const Pt& a = t.v[i];
+          const Pt& b = t.v[(i + 1) % t.n];
+          const bool da = (a.x <= kEscalon) == (lado == 0), db = (b.x <= kEscalon) == (lado == 0);
+          if (da) o.v[o.n++] = a;
+          if (da != db && std::fabs(b.x - a.x) > 1e-9f) {
+            const float f = (kEscalon - a.x) / (b.x - a.x);
+            o.v[o.n++] = {ImVec2(a.p.x + (b.p.x - a.p.x) * f, a.p.y + (b.p.y - a.p.y) * f), kEscalon};
+          }
+        }
+        if (o.n < 3) continue;
+        ImU32 col[8];
+        ImU32 maximo = 0;
+        for (int i = 0; i < o.n; ++i) {
+          const float u = 1.0f - o.v[i].x;
+          const float a = g_luz_combate->brillo * (0.5f * u * u + (lado == 0 ? 1.0f : 0.0f));
+          const ImU32 al = ImU32(std::clamp(a, 0.0f, 1.0f) * 255.0f + 0.5f);
+          maximo = std::max(maximo, al);
+          col[i] = IM_COL32(255, 255, 255, al);
+        }
+        if (maximo < 8) continue;   // por debajo de 8/255 no se ve y cada trozo cuesta un cambio de mezcla
+        for (int k = 1; k + 1 < o.n; ++k) {
+          const int ids[3] = {0, k, k + 1};
+          for (int c = 0; c < 3; ++c) tp.p[c] = o.v[ids[c]].p, tp.cols[c] = col[ids[c]], tp.uv[c] = ImVec2(0.5f, 0.5f), tp.z[c] = -1.0f;
+          tris_.push_back(tp);
+        }
+      }
+    }
   }
   if (toon && toon->agrupar && tris_.size() > i0) {   // la pieza entera va junta en el orden de pintor (ver Toon::agrupar)
     float kc = 0;
@@ -916,45 +1148,90 @@ ImVec2 Empaquetar(ImVec2 uv, float z) {   // IW-FX-LAVADO2: tambien la usa iw_am
   std::memcpy(&u, &p, 4);
   return ImVec2(u, z);
 }
-void Escena::Pintar(ImDrawList* dl) {
+// Las dos opciones dan la misma lista de dibujo byte a byte (cotejado en Tactics y en el banco de RENDIMIENTO 26/12): para todos.
+void Escena::Pintar(ImDrawList* dl) { Pintar(dl, true, true); }
+
+void Escena::Pintar(ImDrawList* dl, bool radix_un_barrido, bool reservar_tramos) {
   // Indices de ImGui de 16 bits: una lista de dibujo pasada de 65535 vertices da la vuelta y une vertices que no son
   // (abanicos enormes por toda la pantalla: el Shenron de B2 con el borde toon, 11325 triangulos + bordes, medido).
   // Si no caben en la lista que se da, TODO el cuadro va en tandas consecutivas del orden de pintor (de lejos a cerca),
   // cada una en su propia ventana de ImGui sin entrada ni fondo (cada ventana tiene su lista y su buffer de vertices);
   // las ventanas se dibujan en el orden en que se crean (sin NoBringToFrontOnFocus: con esa bandera ImGui las mete al FONDO de
   // la pila y salen al reves). Sin tirar nada: antes se perdian los bordes y los lejanos.
-  // Orden de pintor = estable por k creciente, sobre una lista de indices (mover los Tri de ~120 B costaba el 25 % del cuadro): radix LSD
-  // de 3 pasadas de 11 bits sobre los bits de k (float -> uint ordenable); estable, o sea, el mismo orden que std::stable_sort.
-  {
-    const size_t n = tris_.size();
-    static std::vector<uint32_t> clave, clave2, orden2;
-    clave.resize(n), clave2.resize(n), orden2.resize(n), orden_.resize(n);
-    for (size_t i = 0; i < n; ++i) {
-      uint32_t u;
-      std::memcpy(&u, &tris_[i].k, 4);
-      clave[i] = u ^ ((u >> 31) ? 0xFFFFFFFFu : 0x80000000u);
-      orden_[i] = uint32_t(i);
-    }
-    for (int pasada = 0; pasada < 3; ++pasada) {
-      const int sh = pasada * 11;
-      uint32_t cuenta[2049] = {};
-      for (size_t i = 0; i < n; ++i) ++cuenta[((clave[i] >> sh) & 2047u) + 1];
-      for (int b = 0; b < 2048; ++b) cuenta[b + 1] += cuenta[b];
-      for (size_t i = 0; i < n; ++i) {
-        const uint32_t d = cuenta[(clave[i] >> sh) & 2047u]++;
-        clave2[d] = clave[i], orden2[d] = orden_[i];
-      }
-      clave.swap(clave2), orden_.swap(orden2);
-    }
-  }
   // vertices de cada triangulo: 3 por PrimReserve (con textura o con profundidad); AddTriangleFilled (sin textura: los bordes toon) con el
   // antialiasing de relleno de ImGui saca 6 (los 3 y su franja). Medido: con 3 por triangulo los bordes hacian dar la vuelta a los indices.
   const size_t sin_tex = (dl->Flags & ImDrawListFlags_AntiAliasedFill) ? 6 : 3;
   auto tiene_fog=[](const Tri& t) { return ((t.fog[0]|t.fog[1]|t.fog[2])>>24)!=0; };
   auto coste = [&](const Tri& t) { return (t.prof || t.tex ? size_t(3) : sin_tex)+(tiene_fog(t) ? 3 : 0); };
   const bool offsets = (dl->Flags & ImDrawListFlags_AllowVtxOffset) != 0;
-  size_t vert = offsets ? size_t(dl->VtxBuffer.Size) : size_t(dl->_VtxCurrentIdx);
-  for (const Tri& t : tris_) vert += coste(t);   // (la suma no depende del orden)
+  const size_t inicial = offsets ? size_t(dl->VtxBuffer.Size) : size_t(dl->_VtxCurrentIdx);
+  size_t vert = inicial;
+  // Una sola lectura secuencial de los Tri para presupuesto, claves e histogramas.
+  // El radix estable mantiene los empates (incluido el brillo) sin mover geometría.
+  const size_t n = tris_.size();
+  size_t indices = 0;
+  // PintarSinAA: detectar durante la lectura secuencial si todas las caras
+  // admiten el mismo emisor. El clip no cambia dentro de pinta().
+  bool simple = n > 1 && sin_tex == 3 && tapas_.empty();
+  bool necesita_blanca = false;
+  orden_.resize(n);
+  if (n == 1) {
+    orden_[0] = 0;
+    vert += coste(tris_[0]);
+    indices = coste(tris_[0]) + ((!tris_[0].prof && !tris_[0].tex && sin_tex == 6) ? 15 : 0);
+  } else if (n) {
+    claves_.resize(n);
+    uint32_t cuenta[2048 + 2048 + 1024] = {};
+    uint32_t varia = 0;
+    bool ordenado = radix_un_barrido;
+    for (size_t i = 0; i < n; ++i) {
+      const Tri& t = tris_[i];
+      const size_t v = coste(t);
+      simple &= !t.prof && !t.suma && v == 3 && (t.tex || t.vcol);
+      necesita_blanca |= !t.tex;
+      vert += v;
+      // AddTriangleFilled con AA: 3 interiores y tres quads de franja.
+      indices += v + ((!t.prof && !t.tex && sin_tex == 6) ? 15 : 0);
+      uint32_t u;
+      std::memcpy(&u, &t.k, 4);
+      const uint32_t k = u ^ ((u >> 31) ? 0xFFFFFFFFu : 0x80000000u);
+      claves_[i] = k;
+      varia |= k ^ claves_[0];
+      if (ordenado && i && k < claves_[i - 1]) ordenado = false;
+      ++cuenta[k & 2047u];
+      ++cuenta[2048 + ((k >> 11) & 2047u)];
+      ++cuenta[4096 + (k >> 22)];
+    }
+    // El primer origen de índices es implícito. No escribir claves tras el último dígito.
+    if (!varia || ordenado) {
+      for (size_t i = 0; i < n; ++i) orden_[i] = uint32_t(i);
+    } else {
+      orden_aux_.resize(n);
+      claves_aux_.resize(n);
+      bool primero = true;
+      for (int sh = 0; sh <= 22; sh += 11) {
+        if (!((varia >> sh) & 2047u)) continue;
+        auto* pos = cuenta + (sh / 11) * 2048;
+        uint32_t ini = 0;
+        const int limite = sh == 22 ? 1024 : 2048;
+        for (int b = 0; b < limite; ++b) {
+          const uint32_t cantidad = pos[b];
+          pos[b] = ini;
+          ini += cantidad;
+        }
+        const bool ultimo = sh == 22 || !(varia >> (sh + 11));
+        for (size_t i = 0; i < n; ++i) {
+          const uint32_t k = claves_[i];
+          const uint32_t destino = pos[(k >> sh) & 2047u]++;
+          orden_aux_[destino] = primero ? uint32_t(i) : orden_[i];
+          if (!ultimo) claves_aux_[destino] = k;
+        }
+        primero = false;
+        orden_.swap(orden_aux_);
+        if (!ultimo) claves_.swap(claves_aux_);
+      }
+    }
+  }
   vertices_ = vert;
   tandas_ = 1;
   static Tex blanca;                            // 1x1 blanca para los triangulos sin textura con profundidad
@@ -965,6 +1242,15 @@ void Escena::Pintar(ImDrawList* dl) {
     dicho_alfa = true;
     REXLOG_INFO("dbz3 ps2: alfa por vertice activo (dbz3_ps2_alfa_vertice)");
   }
+  if (simple && necesita_blanca) {
+    if (alfa_vertice && !blanca_color) {
+      P::Imagen im;
+      im.w = im.h = 1;
+      im.rgba = {255, 255, 255, 255};
+      blanca_color = Crear(im, false);
+    }
+    simple = alfa_vertice && blanca_color;
+  }
   bool pedir = false;
   auto pinta = [&](ImDrawList* dl, size_t i0, size_t i1) {
   // la textura se cambia solo cuando cambia (un Push/Pop por triangulo abria una orden de dibujo por triangulo)
@@ -972,20 +1258,81 @@ void Escena::Pintar(ImDrawList* dl) {
   bool hay = false;
   auto usa = [&](ImTextureID id) {
     if (hay && puesta == id) return;
-    if (hay) dl->PopTextureID();
-    dl->PushTextureID(id);
+    if (hay) dl->_SetTexture(id);   // cambiar el tope propio sin intercalar la textura de la fuente
+    else dl->PushTextureID(id);
     puesta = id, hay = true;
   };
   auto suelta = [&] {
     if (hay) dl->PopTextureID();
     hay = false;
   };
+  if (simple) {
+    // Solo corridas contiguas. PrimReserve reinicia VtxOffset al comienzo de
+    // la corrida si no cabe entera: no partir un comando por el limite de 16 bits.
+    const ImTextureID blanco = necesita_blanca ? blanca_color.id() : ImTextureID{};
+    constexpr size_t max_tris = sizeof(ImDrawIdx) == 2 ? 65535 / 3 : INT_MAX / 3;
+    for (size_t it = i0; it < i1;) {
+      const auto tex = tris_[orden_[it]].tex;
+      size_t fin = it + 1;
+      const size_t limite = it + std::min(max_tris, i1 - it);
+      while (fin < limite && tris_[orden_[fin]].tex == tex) ++fin;
+      usa(tex ? tex : blanco);
+      const int nv = int(fin - it) * 3;
+      dl->PrimReserve(nv, nv);
+      auto* vtx = dl->_VtxWritePtr;
+      auto* idx = dl->_IdxWritePtr;
+      unsigned base = dl->_VtxCurrentIdx;
+      for (; it < fin; ++it, vtx += 3, idx += 3, base += 3) {
+        const Tri& t = tris_[orden_[it]];
+        for (int c = 0; c < 3; ++c) {
+          idx[c] = ImDrawIdx(base + c);
+          vtx[c].pos = t.p[c];
+          vtx[c].uv = tex ? t.uv[c] : ImVec2(0.5f, 0.5f);
+          vtx[c].col = t.vcol ? t.cols[c] : t.col;
+        }
+      }
+      dl->_VtxCurrentIdx = base;
+      dl->_IdxWritePtr = idx;
+      dl->_VtxWritePtr = vtx;
+    }
+    pintados_ += i1 - i0;
+    suelta();
+    return;
+  }
   bool en_suma = false;   // G1572: ALPHA 0x48 del #AMO (Cs*As + Cd) por triangulo marcado
   for (size_t it = i0; it < i1; ++it) {
     const Tri& tp = tris_[orden_[it]];
     if (tp.suma != en_suma) {
       en_suma = tp.suma;
       dl->AddCallback(en_suma ? rex::ui::kImDrawBlendAdditive : rex::ui::kImDrawBlendAlpha, nullptr);
+    }
+    if (reservar_tramos && tapas_.empty() && tp.tex && (tp.prof || !tiene_fog(tp))) {   // con profundidad la niebla no se pinta
+      // No reagrupar: solo reservar de una vez los triángulos consecutivos de
+      // la misma orden de dibujo. En el límite de VtxOffset, dejar que la ruta
+      // original abra el siguiente rango en exactamente el mismo triángulo.
+      constexpr size_t kMaxTramo = 256;
+      size_t max_tramo = std::min(kMaxTramo, i1 - it);
+      if (sizeof(ImDrawIdx) == 2 && (dl->Flags & ImDrawListFlags_AllowVtxOffset))
+        max_tramo = std::min(max_tramo, size_t(65535u - dl->_VtxCurrentIdx) / 3);
+      size_t fin = it + 1;
+      for (; fin < it + max_tramo; ++fin) {
+        const Tri& q = tris_[orden_[fin]];
+        if (q.tex != tp.tex || q.prof != tp.prof || q.suma != en_suma || (!q.prof && tiene_fog(q))) break;
+      }
+      if (fin > it + 1) {
+        usa(tp.tex);
+        const int n = int((fin - it) * 3);
+        dl->PrimReserve(n, n);
+        pintados_ += fin - it;
+        for (; it < fin; ++it) {
+          const Tri& q = tris_[orden_[it]];
+          pedir |= q.prof && q.z[0] >= 0;
+          for (int c = 0; c < 3; ++c)
+            dl->PrimVtx(q.p[c], q.prof ? Empaquetar(q.uv[c], q.z[c]) : q.uv[c], q.vcol ? q.cols[c] : q.col);
+        }
+        --it;
+        continue;
+      }
     }
     const bool probado = tp.prof && tp.z[0] >= 0;
     pedir |= probado;
@@ -1072,13 +1419,38 @@ void Escena::Pintar(ImDrawList* dl) {
   };
   // PrimReserve abre otro rango al cruzar 64K: conserva el clip y orden de esta lista.
   if (offsets || vert <= 65535) {
+    // reserve no cambia Size ni el rango de índices. Refrescar los punteros si
+    // cambia Data, también cuando todas las caras acaben tapadas.
+    auto reservar = [](auto& buf, auto& ptr, size_t extra) {
+      const size_t total = size_t(buf.Size) + extra;
+      if (total > size_t(buf.Capacity) && total <= size_t(INT_MAX)) {
+        const size_t margen = size_t(buf.Capacity) + size_t(buf.Capacity) / 2;
+        buf.reserve(int(std::max(total, std::min(margen, size_t(INT_MAX)))));
+        ptr = buf.Data + buf.Size;
+      }
+    };
+    reservar(dl->VtxBuffer, dl->_VtxWritePtr, vert - inicial);
+    reservar(dl->IdxBuffer, dl->_IdxWritePtr, indices);
     pinta(dl, 0, tris_.size());
   } else {
     static int cuadro = -1, n_ventana = 0;   // nombre propio por tanda y cuadro: dos Pintar en un cuadro no comparten lista
     if (cuadro != ImGui::GetFrameCount()) cuadro = ImGui::GetFrameCount(), n_ventana = 0;
     tandas_ = 0;
     for (size_t i0 = 0, i1 = 0; i0 < tris_.size(); i0 = i1) {
-      for (size_t v = 0; i1 < tris_.size() && v + coste(tris_[orden_[i1]]) <= 65535; ++i1) v += coste(tris_[orden_[i1]]);
+      if (simple) {
+        // Las ventanas de tanda tienen el mismo lienzo y clip. Solo adelantar
+        // el corte si el resto sigue cabiendo en el mismo numero de ventanas.
+        constexpr size_t capacidad = 65535 / 3;
+        i1 = std::min(n, i0 + capacidad);
+        if (i1 < n) {
+          size_t corte = i1;
+          const size_t margen = (capacidad - (n - i1) % capacidad) % capacidad;
+          while (i1 - corte < margen && tris_[orden_[corte - 1]].tex == tris_[orden_[i1]].tex) --corte;
+          if (tris_[orden_[corte - 1]].tex != tris_[orden_[i1]].tex) i1 = corte;
+        }
+      } else {
+        for (size_t v = 0; i1 < n && v + coste(tris_[orden_[i1]]) <= 65535; ++i1) v += coste(tris_[orden_[i1]]);
+      }
       char nombre[32];
       std::snprintf(nombre, sizeof nombre, "##dt_tanda%d", n_ventana++);
       ++tandas_;

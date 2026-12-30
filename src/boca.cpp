@@ -19,7 +19,7 @@
 #include <map>
 #include <mutex>
 
-REXCVAR_DEFINE_BOOL(dbz3_boca, false, "DBZ3/Mods",
+REXCVAR_DEFINE_BOOL(dbz3_boca, true, "DBZ3/Mods",   // ON 4/12: reloj/visema/pose = PAL (IW09); solo la malla HD abre algo menos
                     "Boca con la voz (pruebas): reloj y poses de IW en la intro PAL 7D5; boca nativa en los demas modos");
 
 namespace dbz3::iwmini {

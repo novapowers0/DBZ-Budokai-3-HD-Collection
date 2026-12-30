@@ -10,7 +10,7 @@ Piezas (data_usi entrada:textura, medidas en la copia US):
   anillo   2041:1  aro luminoso del selector de personajes (cian)  -> dorado
   esfera   2041:2  esfera de la ficha (azul)                       -> dorada
   agua     2039:17 franja azul del texto elegido                   -> esmeralda
-Uso: python heroe_arte.py --juego D:\\DBZ3HD\\copia
+Uso: python heroe_arte.py --juego <juegos>\\copia
 """
 import argparse
 import colorsys
@@ -72,7 +72,7 @@ def main():
     ap.add_argument("--juego", required=True)
     ap.add_argument("--us", default=None)
     a = ap.parse_args()
-    work = tempfile.mkdtemp(prefix="heroe_arte_", dir="D:/tmp" if os.path.isdir("D:/tmp") else None)   # no llenar el C:
+    work = tempfile.mkdtemp(prefix="heroe_arte_", dir="_trabajo" if os.path.isdir("_trabajo") else None)   # no llenar el C:
     usi = rb.Afs(os.path.join(rb.us_dir(a.us), "data_usi.afs"), work)
     salida = os.path.join(a.juego, "ingame_ui", "heroe_arte")
     os.makedirs(salida, exist_ok=True)

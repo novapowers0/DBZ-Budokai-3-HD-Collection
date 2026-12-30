@@ -9,6 +9,40 @@ import sys
 
 # (regex, que paso ES, que hacer ES, que paso EN, que hacer EN, accion); la primera que case gana.
 REGLAS = [
+    (r"cannot import name|No module named '?kit",
+     "El Kit está incompleto o mezclado con una versión antigua.",
+     "Descomprime el Kit de modding entero en una carpeta nueva, sin copiarlo encima del anterior.",
+     "The Mod Kit is incomplete or mixed with an older version.",
+     "Unzip the whole modding kit into a new folder, not on top of the old one.", None),
+    (r"0x82153984",
+     "El juego se cerró porque se cargaron demasiados efectos a la vez (tiene sitio para 256 en toda la pelea).",
+     "Quita efectos del personaje o de su definitiva, o no juntes dos mods con muchos efectos.",
+     "The game closed because too many effects were loaded at once (it holds 256 for the whole fight).",
+     "Remove effects from the character or its ultimate, or do not combine two effect-heavy mods.", None),
+    (r"0xC0000005|access violation",
+     "El juego se cerró solo (fallo 0xC0000005). Con mods, casi siempre es un archivo mal formado.",
+     "Desactiva en «Mis mods» el último que activaste y prueba de nuevo; luego pásale «Revisar este mod».",
+     "The game closed by itself (error 0xC0000005). With mods it is almost always a malformed file.",
+     "Disable the last mod you enabled in 'My mods' and try again; then run 'Review this mod' on it.", None),
+    (r"sin lzx_libre ni xbcompress|comprobacion del override fallo",
+     "El compresor de archivos del juego falta o ha fallado.",
+     "Descomprime otra vez el Kit de modding completo en una carpeta nueva.",
+     "The game file compressor is missing or failed.",
+     "Unzip the full modding kit again into a new folder.", None),
+    (r"sin_plaza|No queda plaza",
+     "No queda plaza libre en la rueda de personajes.", "Desactiva otro personaje en «Mis mods» y vuelve a montar.",
+     "There is no free slot left on the character wheel.",
+     "Disable another character in 'My mods' and build again.", None),
+    (r"no es un #AMB|no es un AFS|BadZipFile|not a zip file",
+     "El archivo elegido no es del tipo que pide este paso (o está a medio descargar).",
+     "Elige el archivo correcto o vuelve a descargarlo.",
+     "The chosen file is not the kind this step needs (or the download is incomplete).",
+     "Pick the right file or download it again.", None),
+    (r"Herramientas y datos de conversion",
+     "Falta el paquete «Herramientas y datos de conversión».",
+     "Descárgalo en el lanzador, pestaña Nova's Mods, y vuelve a intentarlo.",
+     "The \"Conversion tools and data\" package is missing.",
+     "Download it in the launcher, Nova's Mods tab, and try again.", None),
     (r"No module named|ModuleNotFoundError|ImportError",
      "Falta una librería de Python (numpy, Pillow o scipy).", "Pulsa «Instalar librerías» y vuelve a intentarlo.",
      "A Python library is missing (numpy, Pillow or scipy).", "Press 'Install libraries' and try again.", "pip"),
@@ -123,6 +157,9 @@ EJEMPLOS = [
     "Traceback (most recent call last):\nZeroDivisionError: division by zero",
     "ModuleNotFoundError: No module named 'numpy'",
     "",
+    "ImportError: cannot import name 'prueba' from 'kit'",
+    "Unhandled exception 0xC0000005 lr=0x82153984",
+    "RuntimeError: la comprobacion del override fallo (LZX)",
 ]
 
 
@@ -134,6 +171,8 @@ def prueba(extra=()):
             q, h, _ = explicar(t, en)
             assert q and h and "traceback" not in (q + h).lower(), (t, q, h)
             n += 1
+    assert explicar("ImportError: cannot import name 'x' from 'kit'")[2] is None      # no es «instalar librerías»
+    assert "256" in explicar("0xC0000005 lr=0x82153984")[0] and "0xC0000005" in explicar("0xC0000005")[0]
     return n
 
 

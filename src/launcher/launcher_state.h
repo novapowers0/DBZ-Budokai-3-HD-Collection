@@ -7,6 +7,7 @@
 #include <filesystem>
 #include <functional>
 #include <map>
+#include <set>
 #include <memory>
 #include <string>
 #include <vector>
@@ -175,6 +176,12 @@ class LauncherDialog : public rex::ui::ImGuiDialog {
   int nrec_estado_ = 0;   // 0 sin leer, 1 leyendo la lista, 2 lista leida, 3 construyendo
   std::string nrec_msg_;
   void DrawVideosHd();   // Nova's Mods: opening y final HD (descarga opcional)
+  void DrawPaquetes();   // Nova's Mods: personajes de Heroes y Another Road (paquetes.inl)
+  void DrawPaquetesTrabajo(bool another_road);
+  std::map<std::string, std::string> paq_puestos_;   // lo que hay en la carpeta (se relee al cambiar paq_gen_)
+  std::set<std::string> paq_no_;                      // casillas quitadas: de entrada van todas marcadas
+  int paq_gen_ = 0;
+  bool paq_ir_ar_ = false, paq_falta_ar_ = false;     // viene del menu del juego sin tener Another Road
   bool dlcb1_job_ = false;
   int dlcb1_done_ = 0;   // D8: resultado del ultimo trabajo del DLC (0 ninguno, 1 ok, 2 fallo); no lo cambian tareas posteriores
   void DrawMusicaT3();   // Nova's Mods: musica de Tenkaichi 3 creada con la ISO del jugador
@@ -273,6 +280,7 @@ class LauncherDialog : public rex::ui::ImGuiDialog {
   std::shared_ptr<PadShared> pad_ = std::make_shared<PadShared>();
   uint16_t pad_last_buttons_ = 0;
   bool pad_mode_ = false;          // last input: true = controller, false = keyboard/mouse
+  bool nav_added_ = false;        // restaurar el teclado del SDK al cerrar
   int tab_index_ = 0;              // tab drawn this frame
   int tab_request_ = -1;           // tab to select next frame (LB/RB, Ctrl+Tab)
   bool pad_play_ = false;          // START pressed
@@ -352,6 +360,16 @@ class LauncherDialog : public rex::ui::ImGuiDialog {
   };
   std::shared_ptr<ModsScan> mods_scan_;
   void PollModsScan();
+  int mods_filter_ = 0;
+  int novas_filter_ = 0;
+  bool mods_bulk_on_ = false;
+  std::string mods_pair_a_, mods_pair_b_;
+  std::string nova_replace_id_, nova_replace_text_;
+  std::string profile_overwrite_;
+  // Solo la última selección manual de casillas, sin guardar ni modificar perfiles.
+  using ModSelection = std::map<std::string, bool>;
+  ModSelection mods_undo_;
+  void SetSelection(const ModSelection& changes, bool undo = false, bool stamp = false);
   char mods_search_buf_[128] = {};
   char profiles_search_[128] = {};
   char novas_search_[128] = {};

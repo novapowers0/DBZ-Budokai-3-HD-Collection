@@ -170,9 +170,16 @@ struct FiguraTableroB2 {
 };
 void PonerFigurasB2(void (*f)(const std::vector<FiguraTableroB2>&));
 bool CuadroBucle(uint16_t botones);   // iw_trad_bucle.cpp: una vuelta del bucle principal del IW original
-bool PausaIW();
+// Solo durante el control de MSN016. Un envio aceptado exige una recogida antes
+// de consultar la RAM, la pausa o la vibracion del mismo paso.
+bool Enviar15IW(uint16_t botones);
+bool Recoger15IW();
+bool PausaB3();                       // menu de pausa de B3 abierto
+bool PausaIW();                       // detenido por cualquiera de los dos
+bool PausaFinIW();                    // la pausa abierta es la del final de la mision del original, no el START del jugador
 bool VueloInvertidoIW();
 bool RecogerReinicioVueloIW();
+bool RecogerSalidaIW();               // el jugador eligio "Map" o "Main Menu" en la pausa del original: una vez por mision
 std::vector<int> RecogerVibracionDisparoIW();
 // TRAD/5c: con el arranque desde el ELF, la ronda de 0x7D5 que se juega es la del original. Arrancando() = el ELF aun va
 // por sus menus (el port espera); LeerD5 = el trabajo de MiniGame (*0x49CBA8) y la QTE (*0x49CD70) del original.
@@ -187,6 +194,7 @@ struct EstadoD5 {
   } plano_intro;
 };
 bool Arrancando();
+bool EsperaControl();   // campos y vuelos: el original aun no ha dado el control de esta entrada (READY?)
 void NuevaEntrada();   // TRAD/5e: entrar en 7D5 otra vez = el original vuelve a la foto de tras el arranque
 bool Precalentar();   // TRAD/5d: arranca el original en segundo plano (al entrar en el mapa de IW); idempotente
 bool LeerD5(EstadoD5& s, uint32_t pw = 0x49CBA8);   // pw: puntero al trabajo (7D5 0x49CBA8, 7DA 0x49CDC8)
@@ -227,6 +235,11 @@ bool LeerPalabra(uint32_t direccion, uint32_t& valor);
 uint32_t DirIW(uint32_t eu);   // R23 IW-07: direccion EU del original -> la del ELF arrancado (EU o USA)   // R22: RAM del original, solo sin trabajador (7DD, cotejos)
 // R23 BOCA-02: llamadas del original a MinigameMouthAnimations (EU 0x207080): lado = personaje +0x1380, clip del banco 0
 bool TomarBoca(int& lado, int& clip);
+bool TomarFrase(int& lado, int& linea);   // IW2: voz de NB014, linea del perfil ADX del luchador de ese lado
+// IW-08: s_PLY_CUTIN (EU 0x2A53C0) del original traducido: linea del aviso de campo (a2), para sincronizar su voz
+bool TomarCutin(int& linea);
+// IW-08: aviso de Kaio de 7D3 (Timelapse_Vegeta_GotenMeter_ObjectsCountVisuals EU 0x346E00 / USA 0x346900, a0 = aviso)
+bool TomarAvisoKaio(int& aviso);
 // R23 IW-06: 'C' camara (UiAnim_Start EU 0x2ED8F0) y 'V' vibracion (s_UTL_ACTUATE EU 0x2EFA10) del original; con dbz3_iw_r23_eventos
 bool TomarEvBot(char& tipo, int& n);
 // MSN019 desde el ELF: el original decide juicio, puntos y rango; la UI solo alimenta el piloto de pruebas.

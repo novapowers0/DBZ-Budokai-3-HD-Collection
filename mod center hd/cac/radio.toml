@@ -1,0 +1,35 @@
+# Escenario original: "kaioshin", "namek" o "torneo". El cambio se aplica al reabrir Radio.
+escenario = "kaioshin"
+
+# Solo si el audio no tiene un pulso claro. Valores >120 se marcan a medio tempo.
+tempo_defecto = 88
+[tempo_b3]
+# "132" = 100  # ID de entrada en la lista de pistas
+[tempo_propio]
+# "Mi canción" = 96  # título exacto del Kit
+
+# Tres plazas. ID nativo del selector y traje de base (desde 0).
+# Offset x/y/z en fracciones de la altura; giro x/y/z en grados, alrededor de HEAD.
+[[personaje]]
+nombre = "Goku"
+id = 0
+traje = 0
+offset = [0.0, -0.024, 0.005]
+escala = 1.10
+rotacion = [-5.0, 0.0, 0.0]
+
+[[personaje]]
+nombre = "Vegeta"
+id = 7
+traje = 0
+offset = [0.0, -0.002, -0.003]
+escala = 1.03
+rotacion = [8.0, 0.0, 0.0]
+
+[[personaje]]
+nombre = "Gohan (adulto)"
+id = 4
+traje = 0
+offset = [0.0, -0.014, 0.004]
+escala = 1.00
+rotacion = [1.0, 0.0, 0.0]

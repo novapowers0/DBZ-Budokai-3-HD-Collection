@@ -3,26 +3,58 @@
 #include "game_style.h"
 
 #include <algorithm>
+#include <array>
+#include <atomic>
+#include <cctype>
 #include <cfloat>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
 #include <map>
 #include <memory>
+#include <string_view>
+#include <thread>
+#include <unordered_set>
+#include <mutex>
 
+#ifdef _WIN32
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#endif
+#include <rex/hash.h>
 #include <rex/logging.h>
 #include <rex/cvar.h>
 #include <rex/ui/image_decode.h>
 #include <rex/ui/immediate_drawer.h>
+#include <rex/ui/overlay/quick_menu.h>
+#include <imgui_internal.h>   // FindWindowByName: el menu F1
 
+#include "../launcher/i18n.h"
 #include "../launcher/launcher_state.h"
 #include "../launcher/settings.h"   // S1-F06: AspectMode (GuestImage)
+
+namespace dbz3::i18n {
+void PonerTeclas(const char* (*f)(const char*));   // i18n.cpp
+}
 #include "../launcher/ui_kit.h"
 #include "../mods.h"
+#include "../region.h"
+#include "../roster_ext.h"
+#include "hud_forma.h"
+#include "iconos_mando.h"
+#include "iconos_texturas_tabla.h"
 #include "native_ui.h"
+#include <rex/input/input_system.h>
+#include <rex/runtime.h>
+#ifdef _WIN32
+#include <Xinput.h>   // despues de rex/input: sus macros XINPUT_* chocan con los enum del SDK
+#endif
 
 REXCVAR_DECLARE(bool, dbz3_ui_side_borders);   // launcher/settings.cpp; lectura directa en cada fondo pintado
 
@@ -65,6 +97,12 @@ void NineSlice(ImDrawList* dl, const Pic& p, ImVec4 src, float m, ImVec2 q0, ImV
                    tint);
     }
 }
+
+// Botones escritos dentro de una frase ("A: aplicar", "Pulsa B..."): con mando se ve su icono, como en las barras.
+struct IconoTexto { size_t pos; std::string boton; };
+std::string ConIconos(ImFont* font, const char* s, std::vector<IconoTexto>& iconos);
+void PintarIconos(ImDrawList* dl, ImFont* font, float size, ImVec2 pos, const std::string& t, size_t ini, size_t fin,
+                  const std::vector<IconoTexto>& iconos);
 
 // Texto con perfil y relleno en dos tonos (arriba/abajo), como las letras del juego.
 void OutlinedText(ImDrawList* dl, ImFont* font, float size, ImVec2 pos, const char* text, ImU32 top,
@@ -143,57 +181,247 @@ Area GameArea(const ImGuiIO& io) {
   return a;
 }
 
+namespace {
+struct HojaCaras {
+  std::array<std::unique_ptr<rex::ui::ImmediateTexture>, 8> formas;
+  std::unique_ptr<rex::ui::ImmediateTexture> cabeza;   // 120x120 centrada en los ojos (caras_cab, caras_rec)
+};
+Pic DeTex(const std::unique_ptr<rex::ui::ImmediateTexture>& t, float w, float h) {
+  return t ? Pic{reinterpret_cast<ImTextureID>(t.get()), w, h} : Pic{};
+}
+const HojaCaras* LeerHoja(int fid) {
+  static std::map<int, HojaCaras> cache;
+  auto* drawer = dbz3::launcher::PreviewDrawer();
+  if (fid <= 0 || !drawer) return nullptr;
+  auto [it, nueva] = cache.try_emplace(fid);
+  if (!nueva) return &it->second;
+  // el montador guarda las entradas comunes en us para las dos regiones
+  auto bytes = native_ui::LeerBancoHud(dbz3::ModsRoot() / "_roster/us/data_cmn.afs" / std::to_string(fid) / "geom.bin", 4u << 20);
+  if (bytes.empty()) {
+    bytes = native_ui::LeerEntrada(dbz3::HostDataRoot() / (dbz3::settings::Region() == "eu" ? "eu" : "us") / "data_cmn.afs", fid);
+    bytes.erase(bytes.begin(), std::search(bytes.begin(), bytes.end(), "#AZT", "#AZT" + 4));
+  }
+  int n = 0;
+  for (int f = 0; f < 8; ++f) {
+    const auto dds = native_ui::FormaHud(bytes, f);
+    native_ui::Image im;
+    if (dds.empty() || !native_ui::DecodificarDds(dds, im) || im.w != 256 || im.h != 128) continue;
+    auto sube = [&](const native_ui::Image& i) {
+      return drawer->CreateTexture(uint32_t(i.w), uint32_t(i.h), rex::ui::ImmediateTextureFilter::kLinear, false, i.rgba.data());
+    };
+    it->second.formas[size_t(f)] = sube(im);
+    if (!n++) it->second.cabeza = sube(native_ui::Cabeza(im));
+  }
+  if (!n) REXLOG_WARN("dbz3 estilo: hoja de caras {} ilegible: sin cara", fid);
+  return &it->second;
+}
+// caras/<id>[/f<n>], caras_rec/<id> y caras_cab/<id> de un personaje anadido (ID logico o plaza: la plaza cambia de dueno, asi que
+// se resuelve cada vez y no se guarda por nombre)
+Pic CaraAnadido(const char* name) {
+  if (std::strncmp(name, "caras", 5)) return {};
+  int id = -1, forma = 0;
+  const bool entera = std::sscanf(name, "caras/%d/f%d", &id, &forma) >= 1;
+  if (!entera && std::sscanf(name, "caras_rec/%d", &id) != 1 && std::sscanf(name, "caras_cab/%d", &id) != 1) return {};
+  const int fid = dbz3::roster::HudFace(id);
+  if (fid <= 0) return {};
+  if (entera) return CaraHoja(fid, forma);
+  const HojaCaras* h = LeerHoja(fid);
+  return h ? DeTex(h->cabeza, 120, 120) : Pic{};
+}
+}  // namespace
+
+Pic CaraHoja(int fid, int forma) {
+  const HojaCaras* h = LeerHoja(fid);
+  if (!h) return {};
+  if (forma > 0 && forma < 8 && h->formas[size_t(forma)]) return DeTex(h->formas[size_t(forma)], 256, 128);
+  for (const auto& t : h->formas)   // las hojas de fusion empiezan en la 2 o la 3
+    if (t) return DeTex(t, 256, 128);
+  return {};
+}
+
+void DibujarCara(ImDrawList* dl, ImTextureID cara, ImVec2 a, ImVec2 b, bool espejo, ImU32 tinte) {
+  if (!cara || b.y <= a.y) return;
+  constexpr float kAlto = 84, kY = 8, kOjos = 96;   // de la coronilla a la barbilla; ojos centrados
+  const float medio = kAlto * (b.x - a.x) / (b.y - a.y) * 0.5f;
+  float u0 = (kOjos - medio) / 256, u1 = (kOjos + medio) / 256;
+  if (espejo) std::swap(u0, u1);
+  dl->AddImage(cara, a, b, ImVec2(u0, kY / 128), ImVec2(u1, (kY + kAlto) / 128), tinte);
+}
+
+// Imágenes de serie antiguas, tal como estaban en las dos ediciones (el ZIP publico recomprimia los PNG).
+// No se borra nada al actualizar. Un pack o cualquier imagen distinta conserva la prioridad.
+static bool ImagenAnterior(const std::vector<uint8_t>& datos) {
+  switch (XXH3_64bits(datos.data(), datos.size())) {
+    case 0xe40076775bfda343ull: case 0x0661c88991d97871ull:  // HUB
+    case 0x7f3ce5ab6ee48472ull: case 0x0686e4d8e9ec0904ull:  // diario
+    case 0xd5091dc314c32edcull: case 0xc2a51e5105e6f61cull:  // Kami
+    case 0x2811ec01ac58a577ull: case 0xc710450aba41e562ull:  // online
+    case 0xc7cd8484e6da1e8bull:  // hub/ranking_cabecera
+    case 0x6e213073dc88bba6ull:  // hub/ranking_cabecera
+    case 0x49fa303feb753b34ull:  // hub/ranking_avatares
+    case 0x2757296b92efbb17ull:  // tac_casilla
+    case 0x669e0eb2f24ae9abull:  // tac_casilla
+    case 0x7dcb91a187065a91ull:  // tac_zenis
+    case 0xb2e410a8bcd416e1ull:  // tac_zenis
+    case 0x587da6612444eea4ull:  // modo_tactics
+    case 0x2d89cea38c6b5061ull:  // modo_tactics
+    case 0x752abf8f7c758756ull:  // tac_carta_v2_1
+    case 0x45c7426d3bdb023bull:  // tac_carta_v2_1
+    case 0xe50d5935f4462e9eull:  // tac_carta_v2_2
+    case 0x9eed21da0f167a8aull:  // tac_carta_v2_2
+    case 0xe0a51ef9e614c61bull:  // tac_carta_v2_3
+    case 0xe04ceab0ff67bd36ull:  // tac_carta_v2_3
+    case 0xc0a289a361f9f826ull:  // tac_carta_v2_4
+    case 0xba56d80d9d06cfe7ull:  // tac_carta_v2_4
+    case 0x8b94a781cbc71e22ull:  // hub/rango_01
+    case 0xf988f8af02631bc2ull:  // hub/rango_01_vacia
+    case 0x38d32ddd170fdee3ull:  // hub/rango_02
+    case 0x5a1f80442b141e92ull:  // hub/rango_02_vacia
+    case 0xcbc03f6f2682d4b6ull:  // hub/rango_03
+    case 0xf86a022ce9d1be64ull:  // hub/rango_03_vacia
+    case 0xc6d2e55c8b7d8a6bull:  // hub/rango_04
+    case 0xc1f86ff494bcd131ull:  // hub/rango_04_vacia
+    case 0xd9eae886e8946a68ull:  // hub/rango_05
+    case 0xde88ccf716c6dd6bull:  // hub/rango_05_vacia
+    case 0xe87ffa764d37b722ull:  // hub/rango_06
+    case 0x59e31b6f60c25359ull:  // hub/rango_06_vacia
+    case 0xc120f82173f29a0cull:  // hub/rango_07
+    case 0xc947049b4f98983cull:  // hub/rango_07_vacia
+    case 0x699c73deac06cf4dull:  // hub/rango_08
+    case 0xb03d9d685cde8cb9ull:  // hub/rango_08_vacia
+    case 0x25048b8068a0b43bull:  // hub/rango_09
+    case 0x6ed4422ca1d7fc28ull:  // hub/rango_09
+    case 0xc6157307b5304242ull:  // hub/rango_09_vacia
+    case 0x42d7d0feecf38d8dull:  // hub/rango_09_vacia
+    case 0xa83f80e2d18c52e3ull:  // hub/rango_10
+    case 0x1baf562abd0725afull:  // hub/rango_10
+    case 0x179fa726fcfe411eull:  // hub/rango_10_vacia
+    case 0xb4852f2e10bac590ull:  // hub/rango_11
+    case 0x00912f3a3a103776ull:  // hub/rango_11
+    case 0x017ff75c989278ffull:  // hub/rango_11_vacia
+      return true;
+    default: return false;
+  }
+}
+
+// Las pantallas dibujan estas piezas a partir de la interfaz del jugador.
+// Las imágenes personalizadas siguen siendo opcionales y tienen prioridad.
+static bool PiezaOpcional(const std::string& ruta) {
+  return ruta.starts_with("hub/rango_") || ruta == "hub/ranking_cabecera.png" || ruta == "hub/ranking_avatares.png" ||
+         ruta.starts_with("tac_carta_v2_") || ruta == "tac_casilla.png" || ruta == "tac_zenis.png" || ruta == "modo_tactics.png";
+}
+
 Pic Img(const char* name) {
+  if (const Pic p = CaraAnadido(name)) return p;
   struct Entry {
     std::unique_ptr<rex::ui::ImmediateTexture> tex;
     Pic pic;
+    bool pendiente_nativa = false;
+    double reintentar = 0;
   };
   static std::map<std::string, Entry> cache;
   auto* drawer = dbz3::launcher::PreviewDrawer();
   if (!drawer) return {};
   auto [it, fresh] = cache.try_emplace(name);
-  if (!fresh) return it->second.pic;
+  auto& entry = it->second;
+  if (!fresh && (!entry.pendiente_nativa ||
+                 (!native_ui::Ready() && ImGui::GetTime() < entry.reintentar)))
+    return entry.pic;
+  entry.pendiente_nativa = false;
+  auto esperar_ui_nativa = [&] {
+    // Conserva la prioridad de las fuentes y reintenta al terminar el AFS.
+    // Mientras tanto permite detectar un PNG que llegue a disco sin sondearlo cada cuadro.
+    entry.pendiente_nativa = true;
+    entry.reintentar = ImGui::GetTime() + 0.25;
+    return Pic{};
+  };
   auto upload = [&](const uint8_t* px, int w, int h) {
     it->second.tex = drawer->CreateTexture(uint32_t(w), uint32_t(h), rex::ui::ImmediateTextureFilter::kLinear, false, px);
     if (it->second.tex) it->second.pic = {reinterpret_cast<ImTextureID>(it->second.tex.get()), float(w), float(h)};
   };
   const std::filesystem::path root = dbz3::ModsRoot();
-  const std::string file = std::string(name) + ".png";
+  const std::string_view clave(name);
+  const bool retrato_survivors = clave.starts_with("survivors/retratos/");
+  // Los PNG existentes conservan la ruta convencional retratos/<id>.png.
+  const std::string file = std::string(retrato_survivors ? clave.substr(sizeof("survivors/") - 1) : clave) + ".png";
   std::vector<std::filesystem::path> cands;
   std::error_code ec;
-  for (const auto& e : std::filesystem::directory_iterator(root, ec)) {
-    const std::string n = e.path().filename().string();
-    const bool off = n.size() > 9 && n.compare(n.size() - 9, 9, ".disabled") == 0;
-    if (e.is_directory(ec) && !off && !std::filesystem::exists(e.path() / ".disabled", ec)) {
-      cands.push_back(e.path() / "ui_ingame" / file);
+  // RND1: solo los mods activos con ui_ingame, mirados una vez cada 2 s. Recorrer 154 mods por imagen costaba 3,9 ms.
+  static std::vector<std::filesystem::path> con_arte;
+  static double mirado = -10;
+  if (const double t = ImGui::GetTime(); t < mirado || t - mirado > 2) {
+    con_arte.clear();
+    for (const auto& e : std::filesystem::directory_iterator(root, ec)) {
+      const std::string n = e.path().filename().string();
+      const bool off = n.size() > 9 && n.compare(n.size() - 9, 9, ".disabled") == 0;
+      if (e.is_directory(ec) && !off && std::filesystem::is_directory(e.path() / "ui_ingame", ec) &&
+          !std::filesystem::exists(e.path() / ".disabled", ec))
+        con_arte.push_back(e.path() / "ui_ingame");
     }
+    std::sort(con_arte.begin(), con_arte.end());   // como los mods de AFS: gana el primero por nombre
+    mirado = t;
   }
-  std::sort(cands.begin(), cands.end());   // como los mods de AFS: gana el primero por nombre
-  // sin mod: la pieza del juego (native_ui, sacada de los AFS del jugador) y si no, ingame_ui/
-  // (lo nuestro: titulos). Mientras se extrae no se guarda el fallo, se reintenta.
-  const bool in_mod = std::any_of(cands.begin(), cands.end(), [&](const auto& f) { return std::filesystem::exists(f, ec); });
-  if (!in_mod && std::strncmp(name, "hub/", 4) != 0) {   // hub/*: siempre nuestras (pack Dragon HUB), tambien en el launcher
-    if (!native_ui::Ready()) {
-      cache.erase(it);
-      return {};
+  for (const auto& d : con_arte) cands.push_back(d / file);
+  const bool fondo_hub = file.starts_with("hub/fondo");
+  const bool opcional = PiezaOpcional(file);
+  auto cargar_png = [&](const std::filesystem::path& f, bool instalado) {
+    std::ifstream in(f, std::ios::binary);
+    if (!in) return false;
+    const std::vector<uint8_t> data((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    if (data.empty() || (instalado && (fondo_hub || opcional) && ImagenAnterior(data))) return false;
+    int w = 0, h = 0;
+    const auto px = rex::ui::DecodeImageRGBA(data.data(), data.size(), w, h);
+    if (px.empty()) return false;
+    upload(px.data(), w, h);
+    return bool(it->second.pic);
+  };
+  auto probar_png = [&](const std::filesystem::path& f, bool instalado) {
+    if (cargar_png(f, instalado)) return true;
+    if (retrato_survivors) {
+      std::error_code error;
+      if (std::filesystem::exists(f, error) || error)
+        REXLOG_WARN("dbz3 survivors: no se pudo cargar el retrato '{}'", f.string());
     }
+    return false;
+  };
+  // Primero los mods activos. Si una pieza está dañada, se prueba la siguiente o la del juego.
+  for (const auto& f : cands)
+    if (probar_png(f, false)) return it->second.pic;
+  auto del_juego = [&]() {
     native_ui::Image img;
     if (native_ui::Take(name, img)) {
       upload(img.rgba.data(), img.w, img.h);
-      return it->second.pic;
+      if (fondo_hub && it->second.pic) REXLOG_INFO("dbz3 estilo: fondo nativo {} {}x{}", name, img.w, img.h);
     }
+    return bool(it->second.pic);
+  };
+  // Las piezas nativas se prefieren al pack instalado, salvo las fotos del HUB. Un fallo
+  // mientras se está leyendo el AFS no debe quedarse en la caché toda la partida.
+  if (!file.starts_with("hub/") && !opcional) {
+    if (!retrato_survivors && !native_ui::Ready()) return esperar_ui_nativa();
+    if (del_juego()) return it->second.pic;
   }
-  cands.push_back(root.parent_path() / "ingame_ui" / file);
-  cands.push_back(root.parent_path() / "ingame_ui" / (file + ".png"));   // pack del jugador con doble extension (x.png.png)
-  for (const auto& f : cands) {
-    std::ifstream in(f, std::ios::binary);
-    if (!in) continue;
-    const std::vector<uint8_t> data((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-    int w = 0, h = 0;
-    const std::vector<uint8_t> px = rex::ui::DecodeImageRGBA(data.data(), data.size(), w, h);
-    if (px.empty()) continue;
-    upload(px.data(), w, h);
-    break;
+  const auto local = root.parent_path() / "ingame_ui";
+  for (const auto& f : {local / file, local / (file + ".png")}) {
+    cands.push_back(f);
+    if (probar_png(f, true)) return it->second.pic;
+  }
+  if (opcional || retrato_survivors) return {};
+  if (fondo_hub && file != "hub/fondo_menu.png" && file != "hub/fondo_tagteam.png") {
+    if (!native_ui::Ready()) return esperar_ui_nativa();
+    if (del_juego()) return it->second.pic;
+  }
+  // El pack puede omitir los fondos de menú y Tag Team, los logos y los ocho vuelos.
+  // Si existe un candidato ilegible o no se pudo consultar, conservar el aviso.
+  if (!it->second.pic && (file == "hub/fondo_menu.png" || file == "hub/fondo_tagteam.png" ||
+      file == "hub/logo.png" || file == "hub/logo_512.png" ||
+      (file.size() == sizeof("hub/vuelo_1.png") - 1 && file.compare(0, 10, "hub/vuelo_") == 0 &&
+       file[10] >= '1' && file[10] <= '8' && file.compare(11, 4, ".png") == 0))) {
+    const bool present = std::any_of(cands.begin(), cands.end(), [](const auto& path) {
+      std::error_code error;
+      return std::filesystem::exists(path, error) || bool(error);
+    });
+    if (!present) return {};
   }
   if (!it->second.pic) REXLOG_WARN("dbz3 estilo: imagen de interfaz '{}' no encontrada o ilegible: se usa otra o un panel simple", name);
   return it->second.pic;
@@ -205,6 +433,17 @@ void DrawPic(ImDrawList* dl, const Pic& p, ImVec2 p0, ImVec2 p1, ImVec4 src, ImU
   ImVec2 uv0(src.x / p.w, src.y / p.h), uv1(src.z / p.w, src.w / p.h);
   if (mirror) std::swap(uv0.x, uv1.x);
   dl->AddImage(p.tex, p0, p1, uv0, uv1, tint);
+}
+
+bool PlacaCerrada(ImDrawList* dl, ImVec2 p0, ImVec2 p1, ImU32 tint) {
+  const Pic pl = Img("edit_placa");
+  if (!pl) return false;
+  // extremo a su proporcion (62 px de alto en la pieza), centro estirado y el mismo extremo en espejo
+  const float e = std::min((p1.y - p0.y) * 40.0f / 62.0f, (p1.x - p0.x) * 0.5f);
+  DrawPic(dl, pl, p0, ImVec2(p0.x + e, p1.y), ImVec4(20, 2, 60, 64), tint);
+  DrawPic(dl, pl, ImVec2(p0.x + e, p0.y), ImVec2(p1.x - e, p1.y), ImVec4(60, 2, 340, 64), tint);
+  DrawPic(dl, pl, ImVec2(p1.x - e, p0.y), p1, ImVec4(20, 2, 60, 64), tint, true);
+  return true;
 }
 
 void Frame(ImDrawList* dl, ImVec2 p0, ImVec2 p1, float s, bool interior) {
@@ -263,28 +502,9 @@ void Highlight(ImDrawList* dl, ImVec2 p0, ImVec2 p1, float t) {
   }
 }
 
+// Texto de todas las pantallas propias. El turquesa con aro claro no se leia sobre el panel azul: blanco, y amarillo lo elegido.
 void MenuText(ImDrawList* dl, ImVec2 center, float size, const char* text, bool selected, bool disabled, float max_w) {
-  ImFont* font = MenuFont();
-  ImVec2 ts = font->CalcTextSizeA(size, FLT_MAX, 0, text);
-  if (max_w > 0 && ts.x > max_w) {   // no se sale del marco: letra mas pequena
-    size *= max_w / ts.x;
-    ts = font->CalcTextSizeA(size, FLT_MAX, 0, text);
-  }
-  const ImVec2 pos(center.x - ts.x * 0.5f, center.y - ts.y * 0.5f);
-  // como las filas del juego (data_usi 2055): turquesa, perfil negro fino y aro claro por fuera
-  const float th = size * 0.05f;
-  auto draw = [&](ImU32 top, ImU32 bottom, ImU32 ring) {
-    OutlinedText(dl, font, size, pos, text, ring, ring, ring, th * 2.0f);
-    OutlinedText(dl, font, size, pos, text, top, bottom, IM_COL32(0, 0, 0, 255), th);
-  };
-  // las no elegidas, un turquesa algo mas apagado pero legible sobre el panel oscuro; las apagadas, gris claro
-  if (disabled) {
-    draw(IM_COL32(150, 158, 172, 235), IM_COL32(118, 126, 142, 235), IM_COL32(40, 44, 58, 170));
-  } else if (selected) {
-    draw(IM_COL32(2, 210, 231, 255), IM_COL32(2, 182, 200, 255), IM_COL32(223, 223, 223, 210));
-  } else {
-    draw(IM_COL32(40, 178, 195, 255), IM_COL32(22, 148, 165, 255), IM_COL32(185, 198, 205, 175));
-  }
+  MenuTextB3(dl, center, size, text, selected, disabled, max_w);
 }
 
 float MenuTextFitSize(float size, const char* text, float max_w) {
@@ -294,6 +514,9 @@ float MenuTextFitSize(float size, const char* text, float max_w) {
 
 void MenuTextB3(ImDrawList* dl, ImVec2 center, float size, const char* text, bool selected, bool disabled, float max_w) {
   ImFont* font = MenuFont();
+  std::vector<IconoTexto> iconos;
+  const std::string frase = ConIconos(font, text, iconos);
+  text = frase.c_str();
   ImVec2 ts = font->CalcTextSizeA(size, FLT_MAX, 0, text);
   if (max_w > 0 && ts.x > max_w) {
     size *= max_w / ts.x;
@@ -303,6 +526,7 @@ void MenuTextB3(ImDrawList* dl, ImVec2 center, float size, const char* text, boo
   const ImU32 top = disabled ? IM_COL32(170, 176, 188, 255) : selected ? IM_COL32(255, 232, 64, 255) : IM_COL32(255, 255, 255, 255);
   const ImU32 bottom = disabled ? IM_COL32(140, 146, 160, 255) : selected ? IM_COL32(255, 200, 24, 255) : IM_COL32(255, 255, 255, 255);
   OutlinedText(dl, font, size, pos, text, top, bottom, IM_COL32(17, 12, 8, 255), size * 0.075f);
+  PintarIconos(dl, font, size, pos, frase, 0, frase.size(), iconos);
 }
 
 void BannerBeta(ImDrawList* dl, const Area& a, const char* text, const char* title, float escala, float beta_dy) {
@@ -380,6 +604,9 @@ void Speech(ImDrawList* dl, ImVec2 p0, ImVec2 p1, float s, const char* text, flo
     dl->AddRectFilled(p0, p1, IM_COL32(248, 246, 236, 235), 26 * s);
     dl->AddRect(p0, p1, IM_COL32(80, 130, 110, 255), 26 * s, 0, 3 * s);
   }
+  std::vector<IconoTexto> iconos;
+  const std::string frase = ConIconos(font, text, iconos);
+  text = frase.c_str();
   float size = 40.0f * s;
   const float wrap = (p1.x - p0.x) - 70 * s;   // como el Duelo
   ImVec2 ts = font->CalcTextSizeA(size, FLT_MAX, wrap, text);
@@ -390,8 +617,16 @@ void Speech(ImDrawList* dl, ImVec2 p0, ImVec2 p1, float s, const char* text, flo
   }
   // si aun no cabe (aleman, frances, codigos largos), se recorta dentro del bocadillo y no se sale
   dl->PushClipRect(p0, p1, true);
-  dl->AddText(font, size, ImVec2(p0.x + ((p1.x - p0.x) - ts.x) * 0.5f, p0.y + ((p1.y - p0.y) - ts.y) * 0.5f),
-              IM_COL32(25, 25, 25, 255), text, nullptr, wrap);
+  ImVec2 pos(p0.x + ((p1.x - p0.x) - ts.x) * 0.5f, p0.y + ((p1.y - p0.y) - ts.y) * 0.5f);
+  dl->AddText(font, size, pos, IM_COL32(25, 25, 25, 255), text, nullptr, wrap);
+  // los iconos, linea a linea: mismos cortes que AddText
+  for (size_t i = 0; !iconos.empty() && i < frase.size(); pos.y += size) {
+    size_t fin = size_t(font->CalcWordWrapPosition(size, text + i, text + frase.size(), wrap) - text);
+    fin = std::min(std::max(fin, i + 1), std::max(i, frase.find('\n', i)));
+    PintarIconos(dl, font, size, pos, frase, i, fin, iconos);
+    for (i = fin; i < frase.size() && frase[i] == ' ';) ++i;
+    if (i < frase.size() && frase[i] == '\n') ++i;
+  }
   dl->PopClipRect();
 }
 
@@ -401,7 +636,7 @@ void Stripe(ImDrawList* dl, const Area& a, float x0, float y0, float x1, float y
 }
 void Bubble(ImDrawList* dl, const Area& a, const char* text) {
   // a la derecha del anfitrion (no le tapa el cuerpo), con el pico hacia el
-  Speech(dl, a.At(400, 652), a.At(kX1, 848), a.s, text, 0.14f);   // (0.14: el pico no sale del borde)
+  Speech(dl, a.At(400, 652), a.At(kX1, 838), a.s, text, 0.14f);   // (0.14: el pico no sale del borde)
 }
 void Help(ImDrawList* dl, const Area& a, const std::vector<std::pair<const char*, const char*>>& items) {
   HelpLine(dl, a.At(600, 872), 38 * a.s, items);
@@ -479,48 +714,397 @@ void Sides(ImDrawList* dl, const Area& a) {
   DrawPic(dl, p, g.p0, ImVec2(g.p0.x + w, g.p0.y + h), src, IM_COL32_WHITE, true);
 }
 
+static std::string Tecla(const std::string& b);
+
+// "A: copiar", "(X: cambiar)", "Pulsa START"... -> la tecla asignada. Solo donde se ve que es un boton: detras de
+// punto, coma, parentesis o al principio y seguido de ":", "para", "to"...; o detras de "Pulsa", "Press"...
+// "Tipo A: confiado" no se toca. Llama a f(donde, boton) con cada uno.
+// f(donde, nombre de Xbox, bytes que ocupa en el texto).
+static bool g_nombres_ps = false;   // los textos traen ×, ○, L1...: hay que reconocerlos tambien
+template <class F>
+static void CadaBoton(std::string_view v, F f) {
+  const auto letra = [&](size_t i) {
+    return i < v.size() && (std::isalnum(static_cast<unsigned char>(v[i])) || static_cast<unsigned char>(v[i]) >= 0x80);
+  };
+  using Boton = std::pair<std::string_view, size_t>;
+  const auto boton = [&](size_t i) -> Boton {
+    if (i >= v.size()) return {};
+    if (std::strchr("ABLRSXY", v[i]))
+      for (std::string_view b : {"SELECT", "START", "BACK", "LB", "RB", "LT", "RT", "LS", "RS", "A", "B", "X", "Y"})
+        if (v.compare(i, b.size(), b) == 0 && !letra(i + b.size())) return {b, b.size()};
+    if (g_nombres_ps) {
+      const Boton ps = dbz3::iconos::DeNombrePS(v.substr(i));
+      if (ps.second && !letra(i + ps.second)) return ps;
+    }
+    return {};
+  };
+  for (size_t i = 0; i < v.size(); ++i) {
+    if ((i && std::isalnum(static_cast<unsigned char>(v[i - 1]))) || !boton(i).second) continue;
+    const char nombre = boton(i).first[0];
+    size_t fin = i + boton(i).second;
+    while (fin < v.size() && v[fin] == '/' && boton(fin + 1).second) fin += 1 + boton(fin + 1).second;
+    const std::string_view antes = v.substr(0, i), despues = v.substr(fin);
+    bool es = antes.ends_with("+ ") || antes.ends_with("＋");   // "Arriba + B"
+    for (const char* p : {"Pulsa ", "pulsa ", "Press ", "press ", "sur ", "Drücke ", "drücke ", "Premi ", "premi ",
+                          "cancelar con ", "plantilla con ", "botón ", "button ", "bouton ", "tasto "})
+      es |= antes.ends_with(p);
+    es |= antes.ends_with("(") && despues.starts_with(")");   // "Aplicar (A)"
+    // El selector de torre compone el contador después de traducir los dos botones.
+    if (v.substr(i, fin - i) == "LB/RB" && (antes.empty() || antes.ends_with("\n")))
+      es |= despues.empty() || despues.starts_with(" (");
+    bool inicio = antes.empty();
+    for (const char* p : {". ", ", ", "(", "· ", "\n", "  ", " o ", " or ", "; ", ": "}) inicio |= antes.ends_with(p);
+    for (const char* p : {":", " :", " para ", " to ", " button", "-Taste", " pour ", " zum "})
+      es |= inicio && despues.starts_with(p);
+    // "A confirma. B cancela.": con verbo y sin dos puntos. "A" e "Y" también son palabras: "A" solo ante estos
+    // verbos; "Y", nunca.
+    if (inicio && nombre != 'Y' && nombre != 'A' && despues.size() > 1 && despues[0] == ' ')
+      es |= despues[1] >= 'a' && despues[1] <= 'z';
+    if (inicio && nombre == 'A')
+      for (const char* p : {" confirm", " conferma", " bestätig", " cambia", " change", " deja ", " leaves ", " quita ", " removes ", " elige", " choose",
+                            " pone ", " applies ", " reintenta", " retries"})
+        es |= despues.starts_with(p);
+    if (es)
+      for (size_t j = i; j < fin;) {
+        const Boton b = boton(j);
+        f(j, b.first, b.second);
+        j += b.second + 1;
+      }
+    i = fin - 1;
+  }
+}
+
+// punteros estables: quien llama se queda el char*
+static const char* Fijo(std::string texto) {
+  static std::mutex m;
+  static std::unordered_set<std::string> hechas;
+  const std::lock_guard lock(m);
+  return hechas.insert(std::move(texto)).first->c_str();
+}
+
+static const char* ConTeclas(const char* s) {
+  const std::string_view v(s);
+  std::string out;
+  size_t copiado = 0;
+  CadaBoton(v, [&](size_t j, std::string_view b, size_t len) {
+    const std::string t = Tecla(b == "SELECT" ? "BACK" : std::string(b));
+    if (t.empty()) return;
+    out.append(v.substr(copiado, j - copiado));
+    out += t;
+    copiado = j + len;
+  });
+  if (!copiado) return s;
+  out.append(v.substr(copiado));
+  return Fijo(std::move(out));
+}
+
+static const char* ConXbox(const char* s) {
+  if (!std::strstr(s, "SELECT")) return s;
+  std::string out = s;
+  return dbz3::iconos::SelectEsBack(out) ? Fijo(std::move(out)) : s;
+}
+
+// Con mando de PlayStation: "Pulsa A" -> "Pulsa ×", "LB/RB" -> "L1/R1". Las letras sueltas solo donde se ve que
+// son un boton (CadaBoton); LB, RB, LT, RT y LS son boton esten donde esten.
+static const char* ConOtroMando(const char* s, std::string_view (*nombre)(std::string_view), const char* combo) {
+  const std::string_view v(s);
+  std::string out;
+  size_t copiado = 0;
+  CadaBoton(v, [&](size_t j, std::string_view b, size_t len) {
+    const std::string_view ps = nombre(b);
+    if (ps.empty() || v.substr(j, len) == ps) return;
+    out.append(v.substr(copiado, j - copiado));
+    out += ps;
+    copiado = j + len;
+  });
+  out.append(v.substr(copiado));
+  bool cambiado = copiado != 0;
+  if (const size_t p = out.find("Back + Start"); p != std::string::npos) out.replace(p, 12, combo), cambiado = true;
+  const auto palabra = [&](size_t i) { return i < out.size() && std::isalnum(static_cast<unsigned char>(out[i])); };
+  for (size_t i = 0; i + 1 < out.size(); ++i) {
+    if ((i && palabra(i - 1)) || palabra(i + 2)) continue;
+    for (std::string_view x : {"LB", "RB", "LT", "RT", "LS"})
+      if (out.compare(i, 2, x) == 0 && !nombre(x).empty()) {
+        out.replace(i, 2, nombre(x));
+        cambiado = true;
+        break;
+      }
+  }
+  return cambiado ? Fijo(std::move(out)) : s;
+}
+
+static const char* ConPS(const char* s) { return ConOtroMando(s, dbz3::iconos::NombrePS, "SELECT + START"); }
+// Nintendo: la letra que ese mando pone en la misma posicion (GlyphOtroMando dibuja las mismas).
+static const char* ConNintendo(const char* s) { return ConOtroMando(s, dbz3::iconos::NombreNintendo, "Minus + Plus"); }
+
+// botones del mando apretados en este cuadro, en bits de XInput (LT = 0x10000, RT = 0x20000)
+static unsigned g_apretados = 0;
+
+// Mandos de Sony y Nintendo enchufados: XInput no los ve, se preguntan a Windows por su fabricante.
+static dbz3::iconos::Mandos OtrosMandos() {
+  dbz3::iconos::Mandos m;
+#ifdef _WIN32
+  // Prueba sin mando fisico (solo tools/pruebas.py): DBZ3_TEST_PADS="sony", "nintendo,xinput"...
+  static const char* prueba = std::getenv("DBZ3_TEST_PADS");
+  if (prueba) {
+    // "@ruta": la lista se relee del fichero cada vez (enchufar y desenchufar en las pruebas)
+    char texto[64] = {};
+    if (prueba[0] == '@') {
+      if (std::FILE* f = std::fopen(prueba + 1, "rb")) {
+        std::fread(texto, 1, sizeof(texto) - 1, f);
+        std::fclose(f);
+      }
+    }
+    const char* lista = prueba[0] == '@' ? texto : prueba;
+    m.sony = std::strstr(lista, "sony");
+    m.nintendo = std::strstr(lista, "nintendo");
+    m.xinput = std::strstr(lista, "xinput");
+    return m;
+  }
+  UINT n = 0;
+  if (GetRawInputDeviceList(nullptr, &n, sizeof(RAWINPUTDEVICELIST)) != 0 || !n) return m;
+  std::vector<RAWINPUTDEVICELIST> lista(n);
+  n = GetRawInputDeviceList(lista.data(), &n, sizeof(RAWINPUTDEVICELIST));
+  if (n == UINT(-1)) return m;
+  for (UINT i = 0; i < n; ++i) {
+    if (lista[i].dwType != RIM_TYPEHID) continue;
+    RID_DEVICE_INFO d{};
+    d.cbSize = sizeof(d);
+    UINT tam = sizeof(d);
+    if (GetRawInputDeviceInfoW(lista[i].hDevice, RIDI_DEVICEINFO, &d, &tam) == UINT(-1)) continue;
+    if (d.hid.usUsagePage != 1 || (d.hid.usUsage != 4 && d.hid.usUsage != 5)) continue;   // mando o joystick
+    if (d.hid.dwVendorId == 0x054C) m.sony = true;
+    if (d.hid.dwVendorId == 0x057E) m.nintendo = true;
+  }
+#endif
+  return m;
+}
+
+// Lo que el juego recibe de los mandos que no son XInput (backend SDL). Consultarlo puede bombear eventos de SDL:
+// se hace entre pintados y se usa en el cuadro siguiente.
+static std::atomic<bool> g_otro_tocado{false};
+static std::atomic<unsigned> g_otro_botones{0};
+static void LeerOtroMando() {
+  static std::atomic<bool> leyendo{false};
+  if (leyendo.exchange(true)) return;
+  dbz3::launcher::DeferUi([] {
+    auto* rt = rex::Runtime::instance();
+    auto* in = rt ? static_cast<rex::input::InputSystem*>(rt->input_system()) : nullptr;
+    rex::input::X_INPUT_STATE st{};
+    unsigned b = 0;
+    bool toca = false;
+    if (in && in->GetStateForUI(0, &st) == 0) {
+      const auto& g = st.gamepad;
+      b = uint16_t(g.buttons) | (g.left_trigger > 30 ? 0x10000u : 0u) | (g.right_trigger > 30 ? 0x20000u : 0u);
+      toca = b || std::abs(int(int16_t(g.thumb_lx))) > 12000 || std::abs(int(int16_t(g.thumb_ly))) > 12000;
+    }
+    g_otro_botones = b;
+    g_otro_tocado = toca;
+    leyendo = false;
+  });
+}
+
+// La unica deteccion: que mando hay en la mano y si se esta usando el teclado. Una vez por cuadro.
+// ponytail: solo se mira mientras se dibuja algo; lo pulsado con la pantalla cerrada no cuenta.
+static std::string g_real = "xbox";   // mando reconocido
+static std::string g_mando = "xbox";  // lo que toca dibujar para un mando (ajuste aplicado, sin teclado)
+static void SincronizarTexturas(const std::string& mando);
+static const std::string& Iconos() {
+  static std::string set = "xbox";
+  static bool teclado = false;
+  static int cuadro = -1;
+  static ULONGLONG mirar = 0;
+  static dbz3::iconos::Mandos hay;
+  static DWORD plazas = 0;
+  const int ahora = ImGui::GetFrameCount();
+  if (ahora == cuadro) return set;
+  cuadro = ahora;
+  bool tecla = false, toca_xinput = false;
+  g_apretados = 0;
+  for (int k = ImGuiKey_NamedKey_BEGIN; k < ImGuiKey_GamepadStart; ++k)   // sin F1..F24: atajos, no juegan
+    if (!(k >= ImGuiKey_F1 && k <= ImGuiKey_F24)) tecla |= ImGui::IsKeyDown(ImGuiKey(k));
+#ifdef _WIN32
+  static const auto estado = []() -> decltype(&XInputGetState) {
+    for (auto nombre : {L"xinput1_4.dll", L"xinput9_1_0.dll"})
+      if (HMODULE m = LoadLibraryExW(nombre, nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32))
+        if (auto p = GetProcAddress(m, "XInputGetState")) return reinterpret_cast<decltype(&XInputGetState)>(p);
+    return nullptr;
+  }();
+  const bool revisar = GetTickCount64() >= mirar;   // preguntar por plazas vacias cuesta: una vez por segundo
+  if (revisar) {
+    mirar = GetTickCount64() + 1000;
+    hay = OtrosMandos();
+  }
+  for (DWORD u = 0; estado && u < 4; ++u) {
+    if (!revisar && !(plazas & (1u << u))) continue;
+    XINPUT_STATE st{};
+    if (estado(u, &st) != ERROR_SUCCESS) {
+      plazas &= ~(1u << u);
+      continue;
+    }
+    plazas |= 1u << u;
+    const auto& g = st.Gamepad;
+    const unsigned b = g.wButtons | (g.bLeftTrigger > 30 ? 0x10000u : 0u) | (g.bRightTrigger > 30 ? 0x20000u : 0u);
+    g_apretados |= b;
+    toca_xinput |= b || std::abs(int(g.sThumbLX)) > 12000 || std::abs(int(g.sThumbLY)) > 12000;
+  }
+#endif
+  LeerOtroMando();
+  static const bool simulado = std::getenv("DBZ3_TEST_PADS");   // pruebas: las teclas del guion no tapan el mando simulado
+  if (simulado) tecla = false;
+  dbz3::iconos::Mandos todos = hay;
+  todos.xinput |= plazas != 0;
+  // lo de SDL incluye al teclado emulado y al propio XInput: solo cuenta si no es ninguno de los dos
+  const bool toca_otro = !tecla && !toca_xinput && g_otro_tocado.load() && (todos.sony || todos.nintendo);
+  if (toca_otro) g_apretados |= g_otro_botones.load();
+  g_real = dbz3::iconos::Reconocer(g_real, todos, toca_xinput, toca_otro);
+  const bool mando = toca_xinput || toca_otro;
+  const bool hay_mando = todos.xinput || todos.sony || todos.nintendo;
+  if (mando) teclado = false;
+  else if (settings::MnkMode() && (tecla || !hay_mando)) teclado = true;
+  else if (!settings::MnkMode()) teclado = false;
+  const std::string elegido = dbz3::settings::InputGlyphs();
+  set = dbz3::iconos::Resolver(elegido, teclado, g_real);
+  g_mando = dbz3::iconos::Resolver(elegido, false, g_real);
+  if (g_mando == "keyboard") g_mando = g_real;
+  g_nombres_ps = set == "playstation";
+  SincronizarTexturas(g_mando);
+  dbz3::i18n::PonerTeclas(set == "keyboard" ? &ConTeclas : g_nombres_ps ? &ConPS : set == "xbox" ? &ConXbox
+                                                      : set == "switch" ? &ConNintendo : nullptr);
+  return set;
+}
+
+const std::string& JuegoIconos() { return Iconos(); }
+const std::string& IconosMando() {
+  Iconos();
+  return g_mando;
+}
+
+#include "iconos_texturas.inl"
+
+// Tecla asignada a un boton del mando (la de la pestana Controles); vacio si no tiene.
+static std::string Tecla(const std::string& b) {
+  static const std::pair<const char*, const char*> kCvar[] = {
+      {"A", "a"}, {"B", "b"}, {"X", "x"}, {"Y", "y"}, {"LB", "left_shoulder"}, {"RB", "right_shoulder"},
+      {"LT", "left_trigger"}, {"RT", "right_trigger"}, {"BACK", "back"}, {"START", "start"}, {"PAD", "dpad_up"},
+      {"RS", "rstick_up"}, {"R3", "rstick_press"}, {"LS", "lstick_press"}};
+  std::string v;
+  for (const auto& [boton, cvar] : kCvar)
+    if (b == boton) v = settings::Keybind(cvar);
+  if (v.empty()) return v;
+  if (v == "Shift+Up") return i18n::T("Shift+Flechas", "Shift+Arrows");   // la cruceta de serie
+  if (v == "Up") return i18n::T("Flechas", "Arrows");                     // la palanca derecha
+  for (const char* con_nombre : {"Space", "Backspace", "Tab"})   // "Semicolon,Space": la que se entiende
+    if (v.find(con_nombre) != std::string::npos) v = con_nombre;
+  v = v.substr(0, v.find(','));
+  if (v == "Space") return i18n::T("Espacio", "Space");
+  if (v == "Backspace") return i18n::T("Retroceso", "Bksp");
+  if (v == "Return") return "Enter";
+  if (v == "Semicolon") return ";";
+  if (v == "Quote") return "'";
+  return v;
+}
+
+// Cambia cada boton por un hueco de su ancho (y se come los dos puntos: "[A] aplicar"). Con teclado la frase ya trae
+// el nombre de la tecla (ConTeclas) y se queda igual.
+namespace {
+std::string ConIconos(ImFont* font, const char* s, std::vector<IconoTexto>& iconos) {
+  const std::string_view v(s);
+  std::string out;
+  size_t copiado = 0;
+  const char* esp = font->IsGlyphInFont(0xA0) ? "\xC2\xA0" : " ";   // el duro no se parte al final de la linea
+  const float ancho = font->CalcTextSizeA(100, FLT_MAX, 0, esp).x;
+  if (ancho <= 0) return s;
+  CadaBoton(v, [&](size_t j, std::string_view b, size_t len) {
+    if (Iconos() == "keyboard") return;
+    out.append(v.substr(copiado, j - copiado));
+    iconos.push_back({out.size(), b == "SELECT" ? "BACK" : std::string(b)});
+    for (int n = int(std::ceil(Glyph(nullptr, iconos.back().boton.c_str(), ImVec2(), 100) / ancho)); n > 0; --n) out += esp;
+    iconos.push_back({out.size(), {}});   // donde acaba el hueco
+    copiado = j + len;
+    for (std::string_view p : {" :", ":"})
+      if (v.substr(copiado).starts_with(p)) copiado += p.size();
+  });
+  out.append(v.substr(copiado));
+  return out;
+}
+
+void PintarIconos(ImDrawList* dl, ImFont* font, float size, ImVec2 pos, const std::string& t, size_t ini, size_t fin,
+                  const std::vector<IconoTexto>& iconos) {
+  const auto x = [&](size_t i) { return i <= ini ? 0.0f : font->CalcTextSizeA(size, FLT_MAX, 0, t.c_str() + ini, t.c_str() + i).x; };
+  for (size_t k = 0; k + 1 < iconos.size(); k += 2) {
+    if (iconos[k].pos < ini || iconos[k].pos >= fin) continue;
+    const char* b = iconos[k].boton.c_str();
+    const float w = Glyph(nullptr, b, ImVec2(), size);
+    Glyph(dl, b, ImVec2(pos.x + (x(iconos[k].pos) + x(iconos[k + 1].pos) - w) * 0.5f, pos.y + size * 0.5f), size);
+  }
+}
+}  // namespace
+
+// El boton de una ayuda se hunde mientras se aprieta (su tecla o el del mando).
+static bool Apretado(const char* button) {
+  static const std::pair<const char*, unsigned> kBits[] = {{"A", 0x1000u}, {"B", 0x2000u}, {"X", 0x4000u},
+      {"Y", 0x8000u}, {"LB", 0x100u}, {"RB", 0x200u}, {"START", 0x10u}, {"BACK", 0x20u}, {"LT", 0x10000u},
+      {"RT", 0x20000u}};
+  const std::string& set = Iconos();
+  if (set != "keyboard") {
+    for (const auto& [b, bit] : kBits)
+      if (std::strcmp(b, button) == 0) return (g_apretados & bit) != 0;
+    return false;
+  }
+  std::string t = Tecla(button);
+  if (t == i18n::T("Espacio", "Space")) t = "Space";
+  if (t == i18n::T("Retroceso", "Bksp")) t = "Backspace";
+  if (t == ";") t = "Semicolon";
+  if (t.empty()) return false;
+  for (int k = ImGuiKey_NamedKey_BEGIN; k < ImGuiKey_GamepadStart; ++k)
+    if (t == ImGui::GetKeyName(ImGuiKey(k))) return ImGui::IsKeyDown(ImGuiKey(k));
+  return false;
+}
+
 // Iconos de otro mando (ajuste "Tipo de mando" del launcher): dibujados por nosotros, sin arte de terceros.
-// Se elige por POSICION fisica del boton: A de Xbox = X de PlayStation = B de Nintendo.
+// Se elige por POSICION fisica del boton: A de Xbox = B de Nintendo.
 // Devuelve el ancho, o <0 si el boton no tiene version propia (se usa el de Xbox).
 static float GlyphOtroMando(ImDrawList* dl, const std::string& set, const char* button, ImVec2 pos, float h) {
-  const bool ps = set == "playstation";
   const std::string b = button;
   ImFont* font = MenuFont();
   const ImU32 oscuro = IM_COL32(30, 30, 36, 255), blanco = IM_COL32(245, 245, 245, 255);
   const float r = h * 0.45f;
-  // cara: A B X Y -> posicion; PS = simbolo de color, Nintendo = letra cambiada de sitio
+  if (set == "keyboard") {   // una tecla: placa oscura con canto claro
+    const std::string t = Tecla(b);
+    if (t.empty()) return -1.0f;
+    const float fs = h * (t.size() > 3 ? 0.42f : 0.55f);
+    const ImVec2 ts = font->CalcTextSizeA(fs, FLT_MAX, 0, t.c_str());
+    const float w = std::max(h * 0.9f, ts.x + h * 0.4f);
+    if (dl) {
+      const ImVec2 p0(pos.x, pos.y - h * 0.44f), p1(pos.x + w, pos.y + h * 0.44f);
+      // chapa azul de los paneles de B3 con canto dorado (antes placa gris de PC)
+      dl->AddRectFilled(ImVec2(p0.x + 1, p0.y + 2), ImVec2(p1.x + 1, p1.y + 2), IM_COL32(10, 8, 6, 160), h * 0.16f);
+      dl->AddRectFilled(p0, p1, IM_COL32(20, 75, 100, 255), h * 0.16f);
+      dl->AddRectFilled(ImVec2(p0.x + h * 0.08f, p0.y + h * 0.06f), ImVec2(p1.x - h * 0.08f, p0.y + h * 0.36f), IM_COL32(41, 124, 160, 255), h * 0.1f);
+      dl->AddRect(p0, p1, IM_COL32(235, 195, 111, 255), h * 0.16f, 0, std::max(1.2f, h * 0.055f));
+      dl->AddText(font, fs, ImVec2(pos.x + (w - ts.x) * 0.5f, pos.y - ts.y * 0.5f), blanco, t.c_str());
+    }
+    return w;
+  }
+  // cara: A B X Y -> posicion; Nintendo = letra cambiada de sitio
   if (b == "A" || b == "B" || b == "X" || b == "Y") {
     if (!dl) return 2 * r;
     const ImVec2 c(pos.x + r, pos.y);
     dl->AddCircleFilled(c, r, oscuro, 24);
-    if (ps) {
-      const float q = r * 0.5f, t = r * 0.14f + 1.0f;
-      if (b == "A") {   // cruz
-        dl->AddLine(ImVec2(c.x - q, c.y - q), ImVec2(c.x + q, c.y + q), IM_COL32(120, 160, 240, 255), t * 1.4f);
-        dl->AddLine(ImVec2(c.x - q, c.y + q), ImVec2(c.x + q, c.y - q), IM_COL32(120, 160, 240, 255), t * 1.4f);
-      } else if (b == "B") {   // circulo
-        dl->AddCircle(c, q * 1.1f, IM_COL32(235, 95, 95, 255), 20, t * 1.4f);
-      } else if (b == "X") {   // cuadrado
-        dl->AddRect(ImVec2(c.x - q, c.y - q), ImVec2(c.x + q, c.y + q), IM_COL32(230, 140, 200, 255), 0, 0, t * 1.4f);
-      } else {   // triangulo
-        dl->AddTriangle(ImVec2(c.x, c.y - q * 1.15f), ImVec2(c.x - q * 1.1f, c.y + q * 0.8f),
-                        ImVec2(c.x + q * 1.1f, c.y + q * 0.8f), IM_COL32(100, 210, 160, 255), t * 1.4f);
-      }
-    } else {
-      const char* letra = b == "A" ? "B" : b == "B" ? "A" : b == "X" ? "Y" : "X";
-      const float fs = h * 0.6f;
-      const ImVec2 ts = font->CalcTextSizeA(fs, FLT_MAX, 0, letra);
-      dl->AddText(font, fs, ImVec2(c.x - ts.x * 0.5f, c.y - ts.y * 0.5f), blanco, letra);
-    }
+    const char* letra = b == "A" ? "B" : b == "B" ? "A" : b == "X" ? "Y" : "X";
+    const float fs = h * 0.6f;
+    const ImVec2 ts = font->CalcTextSizeA(fs, FLT_MAX, 0, letra);
+    dl->AddText(font, fs, ImVec2(c.x - ts.x * 0.5f, c.y - ts.y * 0.5f), blanco, letra);
     return 2 * r;
   }
   const char* txt = nullptr;
-  if (b == "LB") txt = ps ? "L1" : "L";
-  else if (b == "RB") txt = ps ? "R1" : "R";
-  else if (b == "LT") txt = ps ? "L2" : "ZL";
-  else if (b == "RT") txt = ps ? "R2" : "ZR";
-  else if (b == "BACK") txt = ps ? "SHARE" : "-";
-  else if (b == "START") txt = ps ? "OPTIONS" : "+";
+  if (b == "LB") txt = "L";
+  else if (b == "RB") txt = "R";
+  else if (b == "LT") txt = "ZL";
+  else if (b == "RT") txt = "ZR";
+  else if (b == "BACK") txt = "-";
+  else if (b == "START") txt = "+";
   if (!txt) return -1.0f;
   const float fs = h * (std::strlen(txt) > 3 ? 0.36f : 0.5f);
   const ImVec2 ts = font->CalcTextSizeA(fs, FLT_MAX, 0, txt);
@@ -530,6 +1114,28 @@ static float GlyphOtroMando(ImDrawList* dl, const std::string& set, const char* 
     dl->AddText(font, fs, ImVec2(pos.x + (w - ts.x) * 0.5f, pos.y - ts.y * 0.5f), blanco, txt);
   }
   return w;
+}
+
+// Icono de PlayStation (dibujo propio de iconos_mando.h) como textura. Devuelve el ancho, o <0 si no lo hay.
+// ponytail: una textura por boton y alto en pixeles; no se vacia (salen pocas, al cambiar de tamano la ventana).
+static float GlyphPS(ImDrawList* dl, const char* button, ImVec2 pos, float h) {
+  const float alto = h * 0.8f;   // como las caras del juego dentro de su recorte
+  const float ancho = alto * dbz3::iconos::Proporcion(button);
+  struct Icono { dbz3::iconos::Lienzo dibujo; std::unique_ptr<rex::ui::ImmediateTexture> tex; };
+  static std::map<std::pair<std::string, int>, Icono> hechos;
+  const int px = std::clamp(int(alto + 0.5f), 12, 192);
+  auto [it, nuevo] = hechos.try_emplace({button, px});
+  Icono& i = it->second;
+  if (nuevo) i.dibujo = dbz3::iconos::DibujarPS(button, int(px * dbz3::iconos::Proporcion(button) + 0.5f), px);
+  if (i.dibujo.rgba.empty()) return -1.0f;
+  if (!dl) return ancho;
+  if (auto* drawer = dbz3::launcher::PreviewDrawer(); drawer && !i.tex)
+    i.tex = drawer->CreateTexture(uint32_t(i.dibujo.w), uint32_t(i.dibujo.h), rex::ui::ImmediateTextureFilter::kLinear, false,
+                                  i.dibujo.rgba.data());
+  if (i.tex)
+    dl->AddImage(reinterpret_cast<ImTextureID>(i.tex.get()), ImVec2(pos.x, pos.y - alto * 0.5f),
+                 ImVec2(pos.x + ancho, pos.y + alto * 0.5f));
+  return ancho;
 }
 
 float Glyph(ImDrawList* dl, const char* button, ImVec2 pos, float h) {
@@ -545,8 +1151,8 @@ float Glyph(ImDrawList* dl, const char* button, ImVec2 pos, float h) {
     w += ps.x + 4;
     return w + Glyph(dl, plus + 1, ImVec2(pos.x + w, pos.y), h);
   }
-  if (const std::string set = dbz3::settings::InputGlyphs(); set != "xbox") {
-    const float w = GlyphOtroMando(dl, set, button, pos, h);
+  if (const std::string& set = Iconos(); set != "xbox") {
+    const float w = set == "playstation" ? GlyphPS(dl, button, pos, h) : GlyphOtroMando(dl, set, button, pos, h);
     if (w >= 0) return w;
   }
   // botones del juego: tira LB LT RB RT Y B A X (data_usi 2062), BACK (2033) y START (2062)
@@ -592,25 +1198,120 @@ float Glyph(ImDrawList* dl, const char* button, ImVec2 pos, float h) {
   return w;
 }
 
-void HelpLine(ImDrawList* dl, ImVec2 center, float h, const std::vector<std::pair<const char*, const char*>>& items) {
+// El menu F1 lo dibuja el motor con letras de Xbox: se tapan, ya dibujadas, con las del mando que toca.
+// ponytail: se reconocen por color y medida (quick_menu.cpp del SDK); si cambian alli, F1 vuelve a salir en Xbox.
+void TaparBotonesF1() {
+  const std::string& set = IconosMando();
+  if (set == "xbox" || !rex::ui::QuickMenuDialog::IsOpen()) return;
+  const ImGuiWindow* w = ImGui::FindWindowByName("##rex_quick_menu");
+  if (!w || !w->WasActive) return;
+  const auto trozos = [&](ImU32 color) {   // tiradas seguidas de vertices de ese color (opacas)
+    std::vector<ImRect> v;
+    ImRect r;
+    unsigned alfa = 0;
+    bool dentro = false;
+    const auto cierra = [&] {
+      if (dentro && alfa >= 200) v.push_back(r);
+      dentro = false;
+      alfa = 0;
+    };
+    for (const ImDrawVert& x : w->DrawList->VtxBuffer) {
+      if ((x.col & ~IM_COL32_A_MASK) != (color & ~IM_COL32_A_MASK)) { cierra(); continue; }
+      if (!dentro) r = ImRect(x.pos, x.pos), dentro = true;
+      else r.Add(x.pos);
+      alfa = std::max(alfa, unsigned((x.col & IM_COL32_A_MASK) >> IM_COL32_A_SHIFT));
+    }
+    cierra();
+    return v;
+  };
+  const bool ps = set == "playstation";
+  ImDrawList* dl = ImGui::GetForegroundDrawList();
+  const auto pinta = [&](const char* b, const ImRect& r, float h) {
+    const auto icono = [&](ImDrawList* d, float x) {
+      return ps ? GlyphPS(d, b, ImVec2(x, r.GetCenter().y), h) : GlyphOtroMando(d, set, b, ImVec2(x, r.GetCenter().y), h);
+    };
+    icono(dl, r.GetCenter().x - icono(nullptr, 0.0f) * 0.5f);
+  };
+  float u = 0.0f;   // escala del menu: el circulo A mide 32
+  static const std::pair<const char*, ImU32> kCaras[] = {
+      {"A", IM_COL32(22, 150, 62, 255)}, {"B", IM_COL32(206, 44, 44, 255)}, {"Y", IM_COL32(222, 168, 18, 255)}};
+  for (const auto& [b, color] : kCaras) {
+    const std::vector<ImRect> v = trozos(color);
+    if (v.empty()) continue;
+    const ImRect& r = v.back();   // el pie se dibuja lo ultimo
+    const float d = r.GetWidth();
+    if (std::fabs(d - r.GetHeight()) > 2.0f) continue;
+    if (b[0] == 'A') u = (d - 1.0f) / 32.0f;
+    dl->AddCircleFilled(r.GetCenter(), d * 0.5f, IM_COL32(30, 30, 36, 255), 32);
+    pinta(b, r, d / (ps ? 0.8f : 0.9f));
+  }
+  if (u <= 0.0f) return;
+  int k = 0;   // fichas LB, RB (arriba) y LB, RB (pie), en ese orden
+  for (const ImRect& r : trozos(IM_COL32(44, 49, 61, 255))) {
+    if (std::fabs(r.GetHeight() - 1.0f - 30.0f * u) > 2.0f * u) continue;   // las de valores miden 34
+    dl->AddRectFilled(ImVec2(r.Min.x + 2.0f, r.Min.y + 2.0f), ImVec2(r.Max.x - 2.0f, r.Max.y - 2.0f),
+                      IM_COL32(44, 49, 61, 255), 6.0f * u);
+    pinta(k++ % 2 ? "RB" : "LB", r, r.GetHeight() * 0.9f / (ps ? 0.8f : 0.76f));
+  }
+}
+
+// Mismo orden en todas las pantallas: A, cruceta, X, Y, hombros, gatillos, SELECT, START y B al final. Un boton sin
+// texto va pegado al siguiente ("LB RB Pestana") y se mueve con el.
+std::vector<std::pair<const char*, const char*>> OrdenBotones(const std::vector<std::pair<const char*, const char*>>& items0) {
+  const auto puesto = [](const char* b) {
+    int i = 0;
+    for (const char* o : {"A", "PAD", "X", "Y", "LB", "RB", "LT", "RT", "BACK", "START"}) {
+      if (std::strcmp(b, o) == 0) return i;
+      ++i;
+    }
+    return std::strcmp(b, "B") == 0 ? 99 : i;
+  };
+  using Item = std::pair<const char*, const char*>;
+  std::vector<std::vector<Item>> grupos;
+  bool abierto = false;
+  for (const Item& it : items0) {
+    if (!abierto) grupos.emplace_back();
+    grupos.back().push_back(it);
+    abierto = !*it.second;
+  }
+  std::stable_sort(grupos.begin(), grupos.end(),
+                   [&](const auto& x, const auto& y) { return puesto(x.back().first) < puesto(y.back().first); });
+  std::vector<Item> items;
+  for (const auto& g : grupos) items.insert(items.end(), g.begin(), g.end());
+  return items;
+}
+
+void HelpLine(ImDrawList* dl, ImVec2 center, float h, const std::vector<std::pair<const char*, const char*>>& items0) {
   // como "BACK : Help" del juego: boton y texto amarillo con perfil oscuro
+  const auto items = OrdenBotones(items0);
   ImFont* font = MenuFont();
-  const float fs = h * 0.62f, gap = h * 0.8f;
-  float total = 0;
-  for (const auto& [b, t] : items) {
-    total += Glyph(nullptr, b, ImVec2(), h) + (*t ? h * 0.2f + font->CalcTextSizeA(fs, FLT_MAX, 0, t).x + gap : h * 0.15f);
+  float fs = 0, gap = 0, total = 0;
+  const auto medir = [&] {
+    fs = h * 0.62f, gap = h * 0.8f, total = 0;
+    for (const auto& [b, t] : items)
+      total += Glyph(nullptr, b, ImVec2(), h) + (*t ? h * 0.2f + font->CalcTextSizeA(fs, FLT_MAX, 0, t).x + gap : h * 0.15f);
+  };
+  medir();
+  // en idiomas largos o a 4:3 la linea no puede salirse de la pantalla: se encoge entera
+  // (solo el ancho, no la posicion: la marquesina del mapa de Another Road repite esta linea fuera de la pantalla)
+  const float cabe = ImGui::GetIO().DisplaySize.x - h;
+  if (total - gap > cabe && cabe > 0) {
+    h *= cabe / (total - gap);
+    medir();
   }
   float x = center.x - (total - gap) * 0.5f;
   for (const auto& [b, t] : items) {
-    x += Glyph(dl, b, ImVec2(x, center.y), h);
+    const float w = Glyph(nullptr, b, ImVec2(), h), k = Apretado(b) ? 0.82f : 1.0f;
+    Glyph(dl, b, ImVec2(x + w * (1 - k) * 0.5f, center.y), h * k);
+    x += w;
     if (!*t) {   // boton sin texto: el siguiente va pegado ("LB RB Pestaña")
       x += h * 0.15f;
       continue;
     }
     x += h * 0.2f;
     const ImVec2 ts = font->CalcTextSizeA(fs, FLT_MAX, 0, t);
-    OutlinedText(dl, font, fs, ImVec2(x, center.y - ts.y * 0.5f), t, IM_COL32(240, 200, 60, 255),
-                 IM_COL32(220, 150, 30, 255), IM_COL32(30, 20, 10, 255), fs * 0.07f);
+    OutlinedText(dl, font, fs, ImVec2(x, center.y - ts.y * 0.5f), t, IM_COL32(255, 232, 64, 255),
+                 IM_COL32(255, 200, 24, 255), IM_COL32(17, 12, 8, 255), fs * 0.09f);
     x += ts.x + gap;
   }
 }
@@ -642,9 +1343,7 @@ void PartnerCard(ImDrawList* dl, ImVec2 p0, float s, bool mirror, const char* na
   // cara: la del marcador del juego (gris si cayo); sin textura, la inicial
   const ImVec2 f0(std::min(X(0), X(face)), p0.y + 1 * s), f1(std::max(X(0), X(face)), p0.y + h - 1 * s);
   if (face_tex) {
-    // recorte con la proporcion de la ficha (64x40 = 1.6, como la textura de 192x120)
-    const ImVec2 uv0(mirror ? 0.80f : 0.05f, 0.0f), uv1(mirror ? 0.05f : 0.80f, 0.75f);
-    dl->AddImage(face_tex, f0, f1, uv0, uv1, down ? IM_COL32(110, 110, 120, 255) : IM_COL32(255, 255, 255, 255));
+    DibujarCara(dl, face_tex, f0, f1, mirror, down ? IM_COL32(110, 110, 120, 255) : IM_COL32_WHITE);
   } else {
     const ImVec2 c((f0.x + f1.x) * 0.5f, (f0.y + f1.y) * 0.5f);
     dl->AddCircleFilled(c, h * 0.45f, down ? IM_COL32(80, 80, 90, 255) : IM_COL32(245, 140, 30, 255), 24);
@@ -690,18 +1389,22 @@ void PartnerCard(ImDrawList* dl, ImVec2 p0, float s, bool mirror, const char* na
   }
 }
 
-void TeamStrip(ImDrawList* dl, ImVec2 p0, float s, bool mirror, int slots, const std::vector<std::string>& names,
-               const std::vector<ImTextureID>& faces, bool active, bool done, float t) {
+namespace {
+// `columna`: las casillas bajan desde p0 en vez de ir en fila
+void Tira(ImDrawList* dl, ImVec2 p0, float s, bool mirror, bool columna, int slots, const std::vector<std::string>& names,
+          const std::vector<ImTextureID>& faces, bool active, bool done, float t) {
   const float w = 84 * s, h = 84 * s, gap = 8 * s, tab = 22 * s;
   ImFont* font = MenuFont();
   const ImU32 base_top = mirror ? IM_COL32(200, 40, 60, 235) : IM_COL32(30, 90, 210, 235);
   const ImU32 base_bot = mirror ? IM_COL32(110, 10, 30, 235) : IM_COL32(10, 40, 120, 235);
   const float pulse = active ? 0.5f + 0.5f * std::sin(t * 5.0f) : 0.0f;
   for (int i = 0; i < slots; ++i) {
-    const float x = mirror ? p0.x - (i + 1) * w - i * gap : p0.x + i * (w + gap);
-    const ImVec2 b0(x, p0.y + tab), b1(x + w, p0.y + tab + h);
+    const int en_fila = columna ? 0 : i;
+    const float x = mirror ? p0.x - (en_fila + 1) * w - en_fila * gap : p0.x + en_fila * (w + gap);
+    const float y = p0.y + (columna ? i * (tab + h + gap) : 0.0f);
+    const ImVec2 b0(x, y + tab), b1(x + w, y + tab + h);
     // pestana con el numero (como la de Tenkaichi 3)
-    const ImVec2 t0(x + w * 0.25f, p0.y), t1(x + w * 0.75f, p0.y + tab + 2 * s);
+    const ImVec2 t0(x + w * 0.25f, y), t1(x + w * 0.75f, y + tab + 2 * s);
     dl->AddRectFilled(t0, t1, IM_COL32(150, 170, 190, 255), 5 * s, ImDrawFlags_RoundCornersTop);
     char num[4];
     std::snprintf(num, sizeof(num), "%d", i + 1);
@@ -714,8 +1417,7 @@ void TeamStrip(ImDrawList* dl, ImVec2 p0, float s, bool mirror, int slots, const
     const ImTextureID tex = i < int(faces.size()) ? faces[size_t(i)] : ImTextureID{};
     if (filled && tex) {
       const ImVec2 i0(b0.x + 2 * s, b0.y + 2 * s), i1(b1.x - 2 * s, b1.y - 20 * s);
-      // 80x62 (1.29): recorte de 0.62x0.75 de 192x120 (1.32)
-      dl->AddImage(tex, i0, i1, ImVec2(mirror ? 0.70f : 0.08f, 0.0f), ImVec2(mirror ? 0.08f : 0.70f, 0.75f));
+      DibujarCara(dl, tex, i0, i1, mirror);
     }
     if (filled) {
       const char initial[2] = {names[size_t(i)].empty() ? '?' : names[size_t(i)][0], 0};
@@ -728,8 +1430,14 @@ void TeamStrip(ImDrawList* dl, ImVec2 p0, float s, bool mirror, int slots, const
                      IM_COL32(255, 255, 255, 255), IM_COL32(255, 220, 140, 255), IM_COL32(60, 25, 0, 255), 1.5f * s);
       }
       std::string nm = names[size_t(i)];
-      float fs = 15 * s;
-      while (nm.size() > 3 && font->CalcTextSizeA(fs, FLT_MAX, 0, nm.c_str()).x > w - 6 * s) nm.pop_back();
+      float fs = 15 * s;   // el nombre largo se encoge; solo si ni asi cabe se corta (por letras enteras, UTF-8)
+      if (const float ancho = font->CalcTextSizeA(fs, FLT_MAX, 0, nm.c_str()).x; ancho > w - 6 * s)
+        fs = std::max(10 * s, fs * (w - 6 * s) / ancho);
+      while (nm.size() > 3 && font->CalcTextSizeA(fs, FLT_MAX, 0, nm.c_str()).x > w - 5 * s) {
+        while (nm.size() > 1 && (uint8_t(nm.back()) & 0xC0) == 0x80) nm.pop_back();
+        nm.pop_back();
+        while (!nm.empty() && (nm.back() == ' ' || nm.back() == '(')) nm.pop_back();
+      }
       const ImVec2 ts = font->CalcTextSizeA(fs, FLT_MAX, 0, nm.c_str());
       OutlinedText(dl, font, fs, ImVec2((b0.x + b1.x - ts.x) * 0.5f, b1.y - ts.y - 3 * s), nm.c_str(),
                    IM_COL32(255, 255, 255, 255), IM_COL32(200, 225, 255, 255), IM_COL32(5, 15, 50, 255), 1.1f * s);
@@ -738,8 +1446,9 @@ void TeamStrip(ImDrawList* dl, ImVec2 p0, float s, bool mirror, int slots, const
     dl->AddRect(b0, b1, border, 4 * s, 0, (next ? 4.0f : 2.5f) * s);
   }
   if (done) {   // placa de equipo listo (la "END" de Tenkaichi 3)
-    const float total = slots * w + (slots - 1) * gap;
-    const ImVec2 e0(mirror ? p0.x - total : p0.x, p0.y + tab + h + 8 * s);
+    const float total = columna ? w : slots * w + (slots - 1) * gap;
+    const float alto = columna ? slots * (tab + h) + (slots - 1) * gap : tab + h;
+    const ImVec2 e0(mirror ? p0.x - total : p0.x, p0.y + alto + 8 * s);
     const ImVec2 e1(e0.x + total, e0.y + 34 * s);
     dl->AddRectFilledMultiColor(e0, e1, IM_COL32(255, 235, 90, 240), IM_COL32(255, 235, 90, 240),
                                 IM_COL32(220, 160, 20, 240), IM_COL32(220, 160, 20, 240));
@@ -749,6 +1458,16 @@ void TeamStrip(ImDrawList* dl, ImVec2 p0, float s, bool mirror, int slots, const
     OutlinedText(dl, font, 26 * s, ImVec2((e0.x + e1.x - ts.x) * 0.5f, e0.y + 3 * s), txt, IM_COL32(255, 120, 20, 255),
                  IM_COL32(200, 60, 10, 255), IM_COL32(60, 20, 0, 255), 1.5f * s);
   }
+}
+}  // namespace
+
+void TeamStrip(ImDrawList* dl, ImVec2 p0, float s, bool mirror, int slots, const std::vector<std::string>& names,
+               const std::vector<ImTextureID>& faces, bool active, bool done, float t) {
+  Tira(dl, p0, s, mirror, false, slots, names, faces, active, done, t);
+}
+void TeamColumn(ImDrawList* dl, ImVec2 p0, float s, bool mirror, int slots, const std::vector<std::string>& names,
+                const std::vector<ImTextureID>& faces, bool active, bool done, float t) {
+  Tira(dl, p0, s, mirror, true, slots, names, faces, active, done, t);
 }
 
 }  // namespace dbz3::ingame::style

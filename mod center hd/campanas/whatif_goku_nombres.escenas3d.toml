@@ -1,0 +1,96 @@
+# Escenas 3D de whatif_goku_nombres (CIERRE50-H3: encuadres corregidos y verificados en vista previa 3D).
+[whatif_goku_nombres_mini]
+escenario = 64
+partes = [0, 1, 2]
+gira = 270
+fov = 22
+ojo0 = [0, 4, 65]
+mira0 = [0, 10.2, 0]
+ojo1 = [0, 4, 65]
+mira1 = [0, 10.2, 0]
+fig = [
+  { nat = [29,0,0,79,102], fid = 75, pos = [-10,0,0], giro = 39, desde = 0, cuadro = 0, habla = [0, 0] },
+  { nat = [0,0,2,292,130], fid = 266, pos = [0,0,2], giro = -16, desde = 0, cuadro = 35, habla = [0, 0] },
+  { nat = [30,0,0,85,118], fid = 80, pos = [10,0,-1], giro = -40, desde = 0, cuadro = 35, habla = [0, 0] },
+]
+
+[whatif_goku_nombres_plazo]
+escenario = 68
+partes = [0, 1, 2]
+gira = 55
+planos = [{ ojo0 = [-7,11,69], mira0 = [0,7,0], ojo1 = [-6,11,67], mira1 = [0,7,0], fov = 34, habla = -1 }, { ojo0 = [20,9.5,64], mira0 = [0,6.8,0], ojo1 = [19,9.5,61], mira1 = [0,6.8,0], fov = 34, habla = -1 }]
+fig = [
+  { nat = [0,0,0,292,130], fid = 264, pos = [-6,0,1], giro = 44, desde = 0, cuadro = 35, habla = [0, 0] },
+  { nat = [8,0,0,399,111], fid = 390, pos = [7,0,-1], giro = -38, desde = 0, cuadro = 35, habla = [0, 0] },
+]
+
+[whatif_goku_nombres_rastro]
+escenario = 68
+partes = [0, 1, 2]
+gira = 100
+planos = [{ ojo0 = [15,7,62], mira0 = [7,6.8,0], ojo1 = [14,7,60], mira1 = [7,6.8,0], fov = 33, habla = -1 }, { ojo0 = [9,6,66], mira0 = [0,7,0], ojo1 = [8,6,64], mira1 = [0,7,0], fov = 34, habla = -1 }]
+fig = [
+  { nat = [32,0,0,95,96], fid = 91, pos = [7,0,0], giro = -38, desde = 0, cuadro = 35, habla = [0, 0] },
+  { nat = [0,0,0,292,0], fid = 264, pos = [-7,0,1], giro = 43, desde = 0, cuadro = 35, habla = [0, 0] },
+]
+
+[whatif_goku_nombres_mando]
+escenario = 64
+partes = [0, 1, 2]
+gira = 60
+planos = [{ ojo0 = [-7,11,69], mira0 = [0,7,0], ojo1 = [-6,11,67], mira1 = [0,7,0], fov = 34, habla = -1 }, { ojo0 = [-13,3,61], mira0 = [-6,6.9,1], ojo1 = [-12,3,59], mira1 = [-6,6.9,1], fov = 33, habla = -1 }]
+fig = [
+  { nat = [29,0,0,79,102], fid = 75, pos = [-6,0,1], giro = 40, desde = 0, cuadro = 0, habla = [0, 0] },
+  { nat = [30,0,0,85,118], fid = 80, pos = [6,0,-1], giro = -42, desde = 0, cuadro = 35, habla = [0, 0] },
+]
+
+[whatif_goku_nombres_puerta]
+escenario = 64
+partes = [0, 1, 2]
+gira = 100
+planos = [{ ojo0 = [9,6,66], mira0 = [0,7,0], ojo1 = [8,6,64], mira1 = [0,7,0], fov = 34, habla = -1 }, { ojo0 = [-22,9.5,64], mira0 = [0,6.8,0], ojo1 = [-21,9.5,61], mira1 = [0,6.8,0], fov = 34, habla = -1 }]
+fig = [
+  { nat = [0,0,0,292,130], fid = 264, pos = [-7,0,1], giro = 40, desde = 0, cuadro = 35, habla = [0, 0] },
+  { nat = [30,0,0,85,118], fid = 80, pos = [6,0,0], giro = -46, desde = 0, cuadro = 35, habla = [0, 0] },
+]
+
+[whatif_goku_nombres_sotano]
+escenario = 64
+partes = [0, 1, 2]
+gira = 65
+planos = [{ ojo0 = [-14,7,63], mira0 = [-6,6.8,1], ojo1 = [-13,7,61], mira1 = [-6,6.8,1], fov = 33, habla = -1 }, { ojo0 = [-7,11,69], mira0 = [0,7,0], ojo1 = [-6,11,67], mira1 = [0,7,0], fov = 34, habla = -1 }]
+fig = [
+  { nat = [8,0,0,399,111], fid = 390, pos = [-6,0,1], giro = 47, desde = 0, cuadro = 35, habla = [0, 0] },
+  { nat = [11,0,0,358,126], fid = 350, pos = [7,0,0], giro = -48, desde = 0, cuadro = 35, habla = [0, 0] },
+]
+
+[whatif_goku_nombres_caza]
+escenario = 68
+partes = [0, 1, 2]
+gira = 95
+planos = [{ ojo0 = [15,7,74], mira0 = [6,8.5,-1], ojo1 = [14,7,71], mira1 = [6,8.5,-1], fov = 33, habla = -1 }, { ojo0 = [9,8,76], mira0 = [1,8.5,0], ojo1 = [8,8,73], mira1 = [1,8.5,0], fov = 34, habla = -1 }]
+fig = [
+  { nat = [33,0,0,159,0], fid = 146, pos = [8,0,-1], giro = -47, desde = 0, cuadro = 35, habla = [0, 0] },
+  { nat = [11,0,0,358,126], fid = 350, pos = [-6,0,0], giro = 45, desde = 0, cuadro = 35, habla = [0, 0] },
+]
+
+[whatif_goku_nombres_salto]
+escenario = 68
+partes = [0, 1, 2]
+gira = 70
+planos = [{ ojo0 = [-15,7,63], mira0 = [-7,6.8,1], ojo1 = [-14,7,61], mira1 = [-7,6.8,1], fov = 33, habla = -1 }, { ojo0 = [-7,11,69], mira0 = [0,7,0], ojo1 = [-6,11,67], mira1 = [0,7,0], fov = 34, habla = -1 }]
+fig = [
+  { nat = [0,0,2,292,130], fid = 266, pos = [-7,0,1], giro = 46, desde = 0, cuadro = 35, habla = [0, 0] },
+  { nat = [11,0,0,358,126], fid = 350, pos = [7,0,0], giro = -40, desde = 0, cuadro = 35, habla = [0, 0] },
+]
+
+[whatif_goku_nombres_mesa]
+escenario = 52
+partes = [0, 1, 2]
+gira = 95
+planos = [{ ojo0 = [0,12,74], mira0 = [0,7.5,0], ojo1 = [1,12,72], mira1 = [0,7.5,0], fov = 33, habla = -1 }, { ojo0 = [-24,10,72], mira0 = [0,7.2,0], ojo1 = [-22,10,69], mira1 = [0,7.2,0], fov = 33, habla = 0 }, { ojo0 = [24,10,72], mira0 = [0,7.2,0], ojo1 = [22,10,69], mira1 = [0,7.2,0], fov = 33, habla = 2 }]
+fig = [
+  { nat = [29,0,0,79,102], fid = 75, pos = [-10,0,-2], giro = 44, desde = 0, cuadro = 0, habla = [0, 0] },
+  { nat = [0,0,0,292,136], fid = 264, pos = [0,0,2], giro = -30, habla = [0, 0], cuadro = 93, desde = 69, vaiven = 6 },
+  { nat = [30,0,0,85,118], fid = 80, pos = [10,0,-1], giro = -49, desde = 0, cuadro = 35, habla = [0, 0] },
+]

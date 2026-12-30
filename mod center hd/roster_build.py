@@ -49,9 +49,9 @@ Un personaje nuevo es un mod "fuente" con `personaje.toml` (sin numeros de entra
     retrato_fuente = "modelo"      # modelo | imagen (ui/retrato.png) | terminado (ui/retrato_p1/p2.png)
     icono_ajuste = [1.0, 0, 0, 12]     # zoom, dx, dy (fraccion), giro (grados)
     retrato_ajuste = [1.0, 0, 0, 50]
-    hud_ajuste = [1.0, 0, 0, 0]    # cara de la barra de vida (render del modelo, una por forma;
+    # hud_ajuste = [1.0, 0, 0, 0]  # manual (zoom, dx, dy, giro). Omitir para centrar los ojos por forma; uno por forma: [[], [0.4, 0, 0.1]] ([] = automatico).
     hud_centrado_ps2 = true        # centra la cara en 64/128 px de PS2; false conserva el encuadre 360 antiguo
-                                   # o ui/hud.png / ui/hud_1.png... terminadas de 256x128)
+                                   # ui/hud.png / ui/hud_1.png... terminadas de 256x128 tienen prioridad
     capsulas_nativas = [6, 7]      # opcional: capsulas de B3 que pide el moveset de un port de B3
     voces = "iw:JANENBA"           # opcional: voces de combate (iw:NOMBRE | b3:ID | donante | ninguna)
     gritos = "iw:JANENBA"          # opcional ("wav:gritos" = los .wav de esa carpeta del mod): gritos de los golpes (por defecto, la fuente de `voces`;
@@ -109,9 +109,12 @@ esqueleto. El runtime (src/roster_ext.cpp + select_ext.cpp) lee `_roster/roster.
 Necesita el runtime con entradas AFS anadidas (AfsVirtualSize, handback 2026-10-03).
 """
 import argparse
+import glob
+import perezoso  # noqa: F401  (S2-01: numpy y PIL solo si hay algo que construir; antes que los demas)
 from hornada_support import TreePublish, retire_tree, validate_roster
 import hashlib
 import io
+import itertools
 import json
 import re
 import os
@@ -122,6 +125,7 @@ import tempfile
 import threading
 import time
 import tomllib
+import unicodedata
 import zlib
 
 import numpy as np
@@ -147,6 +151,8 @@ for p in (os.path.join(HERE, "lib"), os.path.join(ROOT, "awo_tools")):
     if os.path.isdir(p) and p not in sys.path:
         sys.path.append(p)
 sys.path.insert(0, HERE)
+import ojos_capsulas
+import conversion  # noqa: E402,F401  (aviso claro si falta el paquete de conversion)
 import swap_b3  # noqa: E402  (LZX + AFS)
 import capsulas  # noqa: E402  (catalogo de capsulas, BCM, nombres)
 import voces  # noqa: E402  (voces de combate: tabla por ID + ADX nuevos)
@@ -155,8 +161,12 @@ import colores  # noqa: E402  (color del aura y del ki)
 
 VERSION = 1
 OUT_MOD = "_roster"
-DB = json.load(open(os.path.join(HERE, "roster_db.json"), encoding="utf-8"))
+with open(os.path.join(HERE, "roster_db.json"), encoding="utf-8") as _catalogo:
+    DB = json.load(_catalogo)
 IDS = {e["id"]: e for e in DB["ids"]}
+# La fila de tipo 8 de C-17 carga a C-18 durante la definitiva 107.
+ACCEL_DANCE = 107
+ACCEL_AYUDANTE = (30, 0)
 # Plazas: los 6 IDs recortados de fabrica (22-26, 31) y los 20 IDs extra (44-63), vacios en
 # todas las tablas por ID del juego (char96/char372 tienen 105 entradas; 44-63 sin usar).
 ALL_IDS = list(DB["free_ids"]) + list(DB.get("extra_ids", []))
@@ -169,6 +179,7 @@ TOURN_STRIP_TEX = 14           # plantilla de las tiras de iconos (DDS 512x128 A
 # Todo lo que se escribe en data_usi se repite en ellas (sin esto, en espanol las casillas
 # nuevas salian sin icono y el juego se cerraba al pasar por ellas).
 DATA_LANGS = ("eng", "spn", "fra", "ger", "ita", "por", "jpn")   # por/jpn: copias de data_usi (pt y ja, el juego en ingles; ver asegurar_copias_pt_ja)
+POSE_CODIGO_BASE = int(os.environ.get("DBZ3_POSE_CODIGO_BASE", "105"))   # primer codigo de pose del select para ids logicos
 SELECT_POSES = (3881, 3882)    # data_cmn: poses del select (#ACM, una por ID; #CSK codigo = ID)
 ICON_TEX = 11                  # textura 1024x1024 del marco de la rueda (45 % libre)
 FONT = "C:/Windows/Fonts/comicbd.ttf"
@@ -176,11 +187,12 @@ PORTRAIT_SCALE = 1.3
 
 
 def work_dir(prefix):
-    """Carpeta de trabajo temporal: fuera de C: si existe alguna de DBZ3_TMP, E:/DBZ3HD_trabajo/tmp o D:/tmp
-    (C: va lleno; antes quedaban carpetas importar_* de cientos de MB en %TEMP%) y se borra al salir del proceso."""
+    """Carpeta de trabajo temporal: DBZ3_TMP o tmp/ dentro de la carpeta del juego (antes quedaban carpetas
+    importar_* de cientos de MB en %TEMP%); se borra al salir del proceso."""
     import atexit  # noqa: PLC0415
-    base = next((c for c in (os.environ.get("DBZ3_TMP"), "E:/DBZ3HD_trabajo/tmp", "D:/tmp")
-                 if c and os.path.isdir(c)), None)
+    import afs_pair  # noqa: F401, PLC0415  (carga rutas_locales.ruta en una copia de desarrollo)
+    base = os.environ.get("DBZ3_TMP") or os.path.join(ROOT, "tmp")
+    os.makedirs(base, exist_ok=True)
     d = tempfile.mkdtemp(prefix=prefix, dir=base)
     atexit.register(shutil.rmtree, d, True)
     return d
@@ -228,7 +240,7 @@ def asegurar_copias_pt_ja(us):
 def us_dir(us=None):
     """La carpeta us/ del Budokai 3 HD: `us` si su data_cmn.afs es el bueno; si no, la que encuentre
     swap_b3.find_us (carpeta del launcher, DBZ3/us...). Sin ninguna: swap_b3.NoGameData (mensaje claro)."""
-    return os.path.dirname(swap_b3.b3_afs(os.path.join(us or default_us(), "data_cmn.afs")))
+    return os.path.normpath(os.path.dirname(swap_b3.b3_afs(os.path.join(us or default_us(), "data_cmn.afs"))))   # entra en sello_sin_heroe: C:/x y C:\x son la misma
 
 
 # ---------------------------------------------------------------- AFS / LZX
@@ -238,6 +250,18 @@ class Afs:
         # cambia por el bueno o da un error claro (antes: IndexError en la vista previa)
         self.path, self.work = swap_b3.b3_afs(path), work
         self.index = swap_b3.read_afs_index(self.path)
+        # Solo el AFS del creador conoce el contexto de la vista. Cargar el
+        # adaptador despues de que vista_heroe termine de definir su API.
+        if type(self) is not Afs:
+            vista = sys.modules.get("vista_heroe")
+            if type(self) is getattr(vista, "AfsRoster", None) and not getattr(vista, "_ajuste_ropa_b3", False):
+                import importlib.util
+                adaptador = os.path.join(os.path.dirname(HERE), "src", "cac", "ajuste_ropa_b3.py")
+                if os.path.isfile(adaptador):
+                    spec = importlib.util.spec_from_file_location("ajuste_ropa_b3", adaptador)
+                    ropa = importlib.util.module_from_spec(spec)
+                    spec.loader.exec_module(ropa)
+                    ropa.conectar(vista)
 
     def raw(self, n):
         if not 0 <= n < len(self.index):
@@ -314,7 +338,7 @@ def _mem_cache_max():
 
 
 _MEM_MAX = _mem_cache_max()         # tope de la cache en memoria (lo demas, en disco)
-_PRUNE = [0]
+_PRUNE = {}
 _TAGS = {}
 
 
@@ -345,8 +369,8 @@ def _mem_store(folder, key, data):
 
 def _prune(folder, cap_mb):
     """Poda la cache en disco (si paso del tope) por fecha: el dato se regenera si vuelve a hacer falta."""
-    _PRUNE[0] += 1
-    if _PRUNE[0] % 64 or not CACHE_DIR:
+    n = _PRUNE[folder] = _PRUNE.get(folder, 0) + 1
+    if n % 64 != 1 or not CACHE_DIR:   # la 1a escritura de cada arranque tambien poda: con pocas por sesion la cache crecia sin tope
         return
     d = os.path.join(CACHE_DIR, folder)
     try:
@@ -403,8 +427,8 @@ def _cached(folder, key, make, cap_mb=512):
 def unlzx(b, work):
     if b[:4] != LZX:
         return bytes(b)
-    return _cached("lzx_d", _content_key(_file_tag(swap_b3.XBDECOMPRESS), b),
-                   lambda: _unlzx_raw(b, work), cap_mb=1024)
+    return _cached("lzx_d", _content_key(swap_b3.base.LZX_EMPAQUETADOR, b),
+                   lambda: _unlzx_raw(b, work), cap_mb=2048)
 
 
 def _unlzx_raw(b, work):
@@ -418,7 +442,7 @@ def _unlzx_raw(b, work):
 # tardaba ~10 min). Fuera de construir, write_entry sigue siendo sincrono.
 _POOL = None
 _PENDING = {}
-_SEQ = [0]
+_SEQ = itertools.count(1)   # next() es atomico: write_entry se llama tambien desde los hilos de idioma
 
 
 def _file_sha256(path):
@@ -442,8 +466,9 @@ def _compress(raw, dst, work, key=None, data=None):
     # Clave por contenido sin duplicar el bin en memoria (antes se leia entero solo para
     # hashearlo y se tenia otra copia en el llamador).
     if key is None:
-        key = "%s-%s" % (_file_tag(swap_b3.XBCOMPRESS), _file_sha256(raw))
-    blob = _cached("lzx_c", key, comprimir, cap_mb=256)
+        key = "%s-%s" % (swap_b3.base.LZX_EMPAQUETADOR, _file_sha256(raw))
+    # El reparto completo comprimido pasa de 600 MB: con 256 cada montaje expulsaba lo del anterior y no acertaba nunca.
+    blob = _cached("lzx_c", key, comprimir, cap_mb=1536)
     with open(dst, "wb") as fh:
         fh.write(blob)
     if os.path.exists(raw):
@@ -456,6 +481,10 @@ def _compress(raw, dst, work, key=None, data=None):
 _SIN_ATAJO = os.environ.get("DBZ3_ROSTER_SIN_CACHE") == "1"
 
 
+_EN_CRUDO = (getattr(swap_b3.base, "lzx_libre", None) is not None and swap_b3.base.lzx_libre.disponible()
+             and not (os.environ.get("DBZ3_LZX_COMPRIMIR") and os.path.exists(swap_b3.base.XBCOMPRESS)))
+
+
 def write_entry(mod_dir, afs, n, data, work):
     d = os.path.join(mod_dir, "us", afs, str(n))
     os.makedirs(d, exist_ok=True)
@@ -463,11 +492,14 @@ def write_entry(mod_dir, afs, n, data, work):
     prev = _PENDING.pop(dst, None)
     if prev is not None:
         prev.result()                  # la misma entrada otra vez: primero la anterior
-    _SEQ[0] += 1
-    raw = os.path.join(work, "raw_%d.bin" % _SEQ[0])
+    if _EN_CRUDO and not _SIN_ATAJO:   # sin compresor no hay nada que recordar: el bin relleno va directo a su sitio
+        with open(dst, "wb") as fh:
+            fh.write(swap_b3.base.lzx_libre.empaquetar(data))
+        return
+    raw = os.path.join(work, "raw_%d.bin" % next(_SEQ))
     key, hit = None, None
     if not _SIN_ATAJO:
-        key = "%s-%s" % (_file_tag(swap_b3.XBCOMPRESS), hashlib.sha256(data).hexdigest())
+        key = "%s-%s" % (swap_b3.base.LZX_EMPAQUETADOR, hashlib.sha256(data).hexdigest())
         if ("lzx_c", key) in _MEM or (CACHE_DIR and os.path.isfile(os.path.join(CACHE_DIR, "lzx_c", key))):
             hit = bytes(data)          # acierto: el bin solo hace falta si la poda borra la entrada
     if hit is None:
@@ -514,86 +546,430 @@ def acm_read(b):
     return names, anims
 
 
+def anm_giros_dos_claves(amb):
+    """Un giro de UNA clave prolongada deja sin pose esa rama en combate (matrices no finitas entre el primer y el
+    ultimo cuadro); si es el cuello, el rival que lo mira pierde ademas la cabeza (Goku Xeno, 21/12). El juego no
+    trae ninguno. Se repite la clave en el ultimo cuadro. -> amb (el mismo objeto si no habia nada que tocar)."""
+    for k, (off, size, _, _) in enumerate(capsulas.amb_children(amb)):
+        if amb[off:off + 4] == b"#ACM":
+            break
+    else:
+        return amb
+    b = bytearray(amb[off:off + size])
+    n, t, nb, no = struct.unpack_from(">4I", b, 0x10)
+    huecos = {}             # puntero a la pista de giro -> cuadros (las tablas pueden compartirse)
+    for i in range(n):
+        flags, _, nf, tabla = struct.unpack_from(">4I", b, t + 16 * i)
+        if not tabla or nf < 2:
+            continue
+        for j in range(nb):
+            h = tabla + 4 * (3 if flags & 0x10 else 2) * j
+            p = struct.unpack_from(">I", b, h)[0]
+            if p and struct.unpack_from(">I", b, p + 8)[0] == 1:
+                huecos[h] = max(nf, huecos.get(h, 0))
+    if not huecos:
+        return amb
+    extra, hechas = bytearray(), {}
+    for h, nf in huecos.items():
+        p = struct.unpack_from(">I", b, h)[0]
+        if (p, nf) not in hechas:
+            hechas[p, nf] = no + len(extra)
+            extra += b[p:p + 8] + struct.pack(">I", 2) + b[p + 12:p + 20] + struct.pack(">H", nf - 1) + b[p + 14:p + 20]
+        struct.pack_into(">I", b, h, hechas[p, nf])
+    extra += bytes((-len(extra)) % 32)
+    b[no:no] = extra        # la tabla de nombres sigue al final
+    struct.pack_into(">I", b, 0x1C, no + len(extra))
+    return capsulas.amb_rebuild(amb, {k: bytes(b)})
+
+
 def acm_append(b, new):
     """#ACM HD con las animaciones `new` [(flags, var, frames, {sufijo: pistas})] anadidas al
-    final (las pistas se asignan a los huesos de la tabla por sufijo; sin escala)."""
+    final (las pistas se asignan a los huesos de la tabla por sufijo; sin escala). Si alguna
+    pista usa un sufijo ausente de la tabla, ese hueso se anade al final de la tabla."""
     n, t, nb, no = struct.unpack(">4I", b[0x10:0x20])
     names = [b[no + 32 * i:no + 32 * i + 32].split(b"\0")[0].decode("latin1") for i in range(nb)]
-    old_start = t + 16 * n
-    start = (t + 16 * (n + len(new)) + 15) // 16 * 16
-    shift = start - (old_start + 15) // 16 * 16
+    suf = [_suffix(nm) for nm in names]
+    pref = names[0].split("_", 1)[0] + "_" if names and "_" in names[0] else ""
+    extra = []
+    for _, _, _, bones in new:
+        for s in sorted(bones):
+            if s not in suf and s not in extra:
+                extra.append(s)
+    names2 = names + [pref + s for s in extra]
+    suf2 = suf + extra
+    nb2 = len(names2)
     out = bytearray(b[:t])
-    for k in range(n):
-        flags, var, nf, off = struct.unpack_from(">4I", b, t + 16 * k)
-        out += struct.pack(">4I", flags, var, nf, off + shift if off else 0)
-    out += bytes(16 * len(new))
-    out += bytes(start - len(out))
-    data = bytearray(b[(old_start + 15) // 16 * 16:no])
+    out += bytes(16 * (n + len(new)))
+    movido = {}
     for k in range(n):
         flags, var, nf, off = struct.unpack_from(">4I", b, t + 16 * k)
         if not off:
+            struct.pack_into(">4I", out, t + 16 * k, flags, var, nf, 0)
             continue
         per = 3 if flags & 0x10 else 2
-        base = off - (old_start + 15) // 16 * 16
-        for q in range(nb * per):
-            p = struct.unpack_from(">I", data, base + 4 * q)[0]
-            if p:
-                struct.pack_into(">I", data, base + 4 * q, p + shift)
-    out += data
+        out += bytes((-len(out)) % 16)
+        blk = len(out)
+        out += bytes(4 * per * nb2)
+        struct.pack_into(">4I", out, t + 16 * k, flags, var, nf, blk)
+        for j in range(nb):
+            for c in range(per):
+                p = struct.unpack_from(">I", b, off + 4 * (per * j + c))[0]
+                if not p:
+                    continue
+                key = (p, c)
+                if key not in movido:
+                    out += bytes((-len(out)) % 4)
+                    movido[key] = len(out)
+                    out += b[p:p + 12 + (8 if c == 0 else 16) * struct.unpack_from(">I", b, p + 8)[0]]
+                struct.pack_into(">I", out, blk + 4 * (per * j + c), movido[key])
     for k, (flags, var, nf, bones) in enumerate(new):
         out += bytes((-len(out)) % 16)
         blk = len(out)
-        out += bytes(8 * nb)
-        for j, nm in enumerate(names):
-            for i, tr in enumerate((bones.get(_suffix(nm)) or [None, None])[:2]):
+        out += bytes(8 * nb2)
+        for j, s in enumerate(suf2):
+            trs = bones.get(s) or [None, None]
+            if isinstance(trs, (bytes, bytearray)):
+                trs = [trs]
+            for i, tr in enumerate(list(trs)[:2]):
                 if tr:
                     out += bytes((-len(out)) % 4)
                     struct.pack_into(">I", out, blk + 4 * (2 * j + i), len(out))
                     out += tr
         struct.pack_into(">4I", out, t + 16 * (n + k), flags & ~0x10, var, nf, blk)
     out += bytes((-len(out)) % 16)
-    struct.pack_into(">2I", out, 0x10, n + len(new), t)
-    struct.pack_into(">I", out, 0x1C, len(out))
-    for nm in names:
+    no_new = len(out)
+    struct.pack_into(">4I", out, 0x10, n + len(new), t, nb2, no_new)
+    for nm in names2:
         out += nm.encode("latin1")[:31].ljust(32, b"\0")
     return bytes(out)
+
+
+# Bancos base de combate US comprobados en motor. Las huellas corresponden
+# al #AMB montado con su relleno de lectura, antes y después de la corrección.
+_REPOSO_SDBH_US = {
+    ("GXO", 0): ("786f1338789cc46112b85b9f877e5498704d62f35c8e29312a64e8e33d50f8ec",
+                   "04741a59121610eb30d4ebaa0468b966597a3e7b15f11693e17a2768823aebba"),
+    ("BLS", 0): ("917844003e7508962190f1a19d04127d0c1396e5d75bcafab32c59b336dd95c4",
+                   "65c6850d953580b14ce6b50798ad4cf520f4486bf42a8a6851af80ef2d058a1d"),
+    ("21G", 30): ("e56709124575ac27a7bc6f8625245906ab7935374ce1b166706763e6a2c862b0",
+                   "17daa05c0cf0ab15e59ff74d00c5ea1b681d615776d37c66460e503d3ae856e7"),
+    ("TWA", 15): ("85e4d1d10393e99805b7294d7f65aec54618e77730e2567ce4fc290d01798f81",
+                   "f7d1b18673081d9455045d937d4e1c1e26002314c7d65f4c3c21c784538cba10"),
+}
+
+
+# C2. Corrección local (x, y, z, w) de las piernas al mezclar reposo y guardia.
+# Solo son válidos los bancos indicados arriba. No cambian tiempos ni posiciones.
+_APOYO_SDBH_US = {
+    "21G": {
+        0: {
+            "LLEGROT": (-0.0035553654840, -0.1142777772865, -0.0273611747338, 0.9930656147063),
+            "LLEG1": (-0.0205069184892, 0.0136538772183, 0.1046743489407, 0.9942013471148),
+            "LLEG2": (0.0843554022896, -0.0038857201922, 0.0312802422454, 0.9959370530953),
+            "LFOOT1": (0.0069739345275, -0.0503592684777, 0.0249462072998, 0.9983952098528),
+            "RLEGROT": (-0.0108785963510, -0.1725447591155, 0.0447817618834, 0.9839230437620),
+            "RLEG1": (0.0704957382348, -0.0226315569492, 0.1506261977225, 0.9858143395592),
+            "RLEG2": (-0.1981229784161, 0.0389208020369, 0.0654526033675, 0.9772146198787),
+            "RFOOT1": (0.0744271117316, 0.0937149626694, 0.0673929249487, 0.9905232478231),
+        },
+        2: {
+            "LLEGROT": (-0.1068740091584, 0.0263678066177, 0.0414611823871, 0.9930577300921),
+            "LLEG1": (-0.0240091371982, -0.0475825266435, -0.0043808628135, 0.9985691125457),
+            "LLEG2": (-0.1310882849537, 0.0555217955581, -0.0083274583052, 0.9897796952878),
+            "LFOOT1": (-0.0257563497537, 0.0343246023325, 0.0105584451637, 0.9990229984129),
+            "RLEGROT": (0.2456542226678, 0.1403247779780, -0.1222740922181, 0.9513211896847),
+            "RLEG1": (0.0642707351470, 0.1654590566573, -0.0653494336317, 0.9819480763756),
+            "RLEG2": (0.2026598200727, -0.1371898905095, 0.0169561102755, 0.9694433565683),
+            "RFOOT1": (0.0256639411522, -0.0621595469369, 0.0035126535190, 0.9977300306768),
+        },
+    },
+    "TWA": {
+        0: {
+            "LLEGROT": (-0.0901652383776, 0.0797347118886, 0.1182813719551, 0.9856582179218),
+            "LLEG1": (-0.0952008318407, -0.1199606257029, -0.0827773446729, 0.9847305017652),
+            "LLEG2": (-0.0737675137690, 0.0190673542748, 0.0076476884129, 0.9970638408724),
+            "LFOOT1": (0.0364665289723, 0.0577651196068, 0.0069471382348, 0.9976397749147),
+        },
+        2: {
+            "LLEGROT": (0.1694402372294, -0.0046609012182, 0.0232621508615, 0.9852548677093),
+            "LLEG1": (0.1563769879630, 0.0152719273672, 0.0027576647638, 0.9875755166847),
+            "LLEG2": (0.0711264813930, -0.0720834624003, 0.0113574697657, 0.9947944541329),
+            "LFOOT1": (-0.0568385220158, -0.0941683106614, -0.0123430639778, 0.9938558046587),
+        },
+    },
+}
+
+
+def _apoyo_sdbh_us(acm, csk, donante, ajustes):
+    """En estos dos bancos el motor escala la cadera según el autor del clip."""
+    import math
+    import altura
+
+    _, tabla, huesos, nombres = struct.unpack_from(">4I", acm, 16)
+    for codigo, giros in ajustes.items():
+        indice, = struct.unpack_from(">H", csk, capsulas.csk_block_at(csk, codigo))
+        desc = tabla + 16 * indice
+        struct.pack_into(">I", acm, desc + 4, donante)
+        pistas, = struct.unpack_from(">I", acm, desc + 12)
+        for j in range(huesos):
+            inicio = nombres + 32 * j
+            nombre = acm[inicio:inicio + 32].split(b"\0", 1)[0].decode("latin1")
+            ajuste = giros.get(_suffix(nombre))
+            if ajuste is None:
+                continue
+            pista, = struct.unpack_from(">I", acm, pistas + 8 * j)
+            n, = struct.unpack_from(">I", acm, pista + 8)
+            for pos in range(pista + 14, pista + 14 + 8 * n, 8):
+                q = altura.euler(struct.unpack_from(">3H", acm, pos))
+                x, y, z, w = altura.qmul(q, ajuste)
+                # Volver a Euler Z*Y*X de #ACM, con una vuelta por 65536 unidades.
+                rx = math.atan2(2 * (w*x + y*z), 1 - 2 * (x*x + y*y))
+                ry = math.asin(max(-1., min(1., 2 * (w*y - z*x))))
+                rz = math.atan2(2 * (w*z + x*y), 1 - 2 * (y*y + z*z))
+                angulos = [round(a * 32768 / math.pi) & 0xffff for a in (rx, ry, rz)]
+                struct.pack_into(">3H", acm, pos, *angulos)
+
+
+# char96.formas[k]+0 de los personajes del juego cuya identidad de movimientos cambia con la forma; el resto, su propio ID.
+_FORMAS_MOV = {7: (7, 7, 7, 93), 27: (27, 94, 95, 96, 97, 96), 33: (33, 99, 100, 100), 38: (38, 102, 38), 40: (40, 104)}
+_FORMAS_N = (5, 1, 2, 3, 4, 1, 2, 4, 3, 2, 2, 3, 1, 1, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 1, 6, 1, 1, 1, 1, 1, 4, 1, 1, 1,
+             2, 3, 1, 2, 1, 1, 1)
+
+
+def talla_motor(c, k):
+    """ID con el que el motor escala la cadera de la forma k de un clon (la del donante: src/roster_ext.cpp). None: sin donante."""
+    de, fd, src = c.get("formas_de") or [], c.get("formas_donante") or [], c.get("donante")
+    if len(de) >= 4:
+        src, k = de[2 * min(k, len(de) // 2 - 1):][:2]
+    elif fd:
+        k = fd[min(k, len(fd) - 1)]
+    if not isinstance(src, int) or not 0 <= src < len(_FORMAS_N):
+        return None
+    if fd or len(de) >= 4:
+        k = min(k, _FORMAS_N[src] - 1)
+    return _FORMAS_MOV.get(src, (src,) * _FORMAS_N[src])[k] if k < _FORMAS_N[src] else 0
+
+
+def apoyo_sdbh(banco, c, k):
+    """Factor de cadera 1 tambien cuando el donante tiene otra talla: autor = el ID que usa el motor."""
+    yo = talla_motor(c, k) if c.get("origen_fuente") == "sdbh" else None
+    if yo is None:
+        return banco
+    import altura  # noqa: PLC0415
+    return banco if altura.H[yo] == 1 else altura.autor_destino(banco, yo)[0]
+
+
+def caras_sdbh(banco, modelo):
+    """Cara propia en los gestos del donante que el modelo no tiene (Vados se quedaba con los ojos abiertos en la risa de la victoria).
+    Tipo 6, grupo 2 del #CSK = cambio de cara. 23 = ojos cerrados de risa -> 1.
+    El resto (2, 10, 18, 24, 28, 55) se deja: sin comprobar en el juego."""
+    tiene = {int(n) for n in re.findall(rb"_L(\d+)(?:_S\d+)?_FACE", modelo)}
+    cambio = {a: b for a, b in ((23, 1),) if a not in tiene and b in tiene}
+    i = banco.find(b"#CSK")
+    if i < 0 or not cambio:
+        return banco
+    out, fin = bytearray(banco), len(banco) - i
+    for k in range(0x480):
+        a, = struct.unpack_from(">I", banco, i + 0x20 + 4 * k)
+        if not 0 < a < fin - 48:
+            continue
+        n, t = struct.unpack_from(">2I", banco, i + a + 0x28)
+        if not 0 < n < 40 or not 0 < t < fin - 8 * n:
+            continue
+        for j in range(n):
+            tipo, lineas, off = struct.unpack_from(">2HI", banco, i + t + 8 * j)
+            if tipo != 6 or lineas > 200 or off + 16 * lineas > fin:
+                continue
+            for q in range(i + off, i + off + 16 * lineas, 16):
+                grupo, _, cara = struct.unpack_from(">3H", banco, q + 6)
+                if grupo == 2 and cara in cambio:
+                    struct.pack_into(">H", out, q + 10, cambio[cara])
+    return bytes(out)
+
+
+def _acm_copias(b, copias):
+    """#ACM HD con una fila mas por cada (fila, autor) de `copias`: mismas pistas, tabla propia, otro autor."""
+    n, t, nb, no = struct.unpack_from(">4I", b, 0x10)
+    fin, m = t + 16 * n, 16 * (len(copias) + len(copias) % 2)
+    mueve = lambda p: p + m if p >= fin else p
+    out = bytearray(b[:fin]) + bytes(m) + b[fin:]
+    struct.pack_into(">4I", out, 0x10, n + len(copias), t, nb, mueve(no))
+    hechos = set()
+    for k in range(n):
+        flags, var, nf, off = struct.unpack_from(">4I", b, t + 16 * k)
+        if not off:
+            continue
+        struct.pack_into(">I", out, t + 16 * k + 12, mueve(off))
+        if off not in hechos:
+            hechos.add(off)
+            for j in range(nb * (3 if flags & 0x10 else 2)):
+                p, = struct.unpack_from(">I", b, off + 4 * j)
+                struct.pack_into(">I", out, mueve(off) + 4 * j, mueve(p) if p else 0)
+    for i, (k, autor) in enumerate(copias):
+        flags, _, nf, off = struct.unpack_from(">4I", out, t + 16 * k)
+        # tabla de punteros propia: el motor la relocaliza una vez POR FILA; compartida, suma la base dos veces y cierra el juego
+        out += bytes(-len(out) % 16)
+        struct.pack_into(">4I", out, fin + 16 * i, flags, autor, nf, len(out))
+        out += out[off:off + 4 * nb * (3 if flags & 0x10 else 2)]
+    return bytes(out)
+
+
+def apoyo_formas(bancos, c):
+    """Los clips de todas las formas estan en el banco de la 1 (sub_821093C8) y apoyo_sdbh los firma con la talla de la 1. Si la
+    forma k tiene otra (Freezer .72 -> 1.12), el motor le sube la cadera un 56 %: Frost y Golden Freezer flotaban media pierna.
+    Se le da a esa forma su propia fila de cada clip que usa, firmada con su ID. bancos = uno por forma, ya con apoyo_sdbh."""
+    yos = [talla_motor(c, k) for k in range(len(bancos))] if c.get("origen_fuente") == "sdbh" else [None]
+    if None in yos:
+        return bancos
+    import altura  # noqa: PLC0415
+    if all(altura.H[yo] == altura.H[yos[0]] for yo in yos):
+        return bancos
+    base, res, nuevas = capsulas.amb_children(bancos[0]), list(bancos), {1: {}, 2: {}}
+    # Los mods antiguos pueden no tener los dos bancos de clips. Conserva su montaje original.
+    if len(base) < 3 or any(tam < 32 or off + tam > len(bancos[0]) or bancos[0][off:off+4] != b"#ACM"
+                            for off, tam, *_ in base[1:3]):
+        return bancos
+    acm = {h: bancos[0][base[h][0]:base[h][0] + base[h][1]] for h in (1, 2)}
+    filas = {h: struct.unpack_from(">2I", acm[h], 0x10) for h in (1, 2)}
+    for k, yo in enumerate(yos):
+        if not k or altura.H[yo] == altura.H[yos[0]] or bancos[k] == bancos[0]:
+            continue
+        combates = capsulas.csk_child(bancos[k])
+        if not combates:
+            continue
+        _, o, size = combates
+        out, vistos = bytearray(bancos[k]), set()
+        csk = bancos[k][o:o + size]
+        for codigo in range(struct.unpack_from(">I", csk, 0x10)[0]):
+            p = capsulas.csk_block_at(csk, codigo)
+            if not p or p in vistos:
+                continue
+            vistos.add(p)
+            clip, pool, guardia = *struct.unpack_from(">2H", csk, p), struct.unpack_from(">i", csk, p + 0x20)[0]
+            for h, i, donde, forma in ((1, clip if pool == 3 else -1, p, ">H"), (2, guardia, p + 0x20, ">i")):
+                n, t = filas[h]
+                if 0 <= i < n and struct.unpack_from(">I", acm[h], t + 16 * i + 12)[0]:
+                    fila = nuevas[h].setdefault((i, yo), n + len(nuevas[h]))
+                    if forma == ">H" and fila >= 0xffff:
+                        raise ValueError("Demasiadas animaciones para el índice de la técnica")
+                    struct.pack_into(forma, out, o + donde, fila)
+        res[k] = bytes(out)
+    if nuevas[1] or nuevas[2]:
+        res[0] = capsulas.amb_rebuild(res[0], {h: _acm_copias(acm[h], list(nuevas[h])) for h in (1, 2) if nuevas[h]})
+    return res
+
+
+def reposo_sdbh_us(banco, c, us):
+    """En reposo un giro con una sola clave pierde la rama animada entre extremos."""
+    clave, donante = c.get("origen_clave"), c.get("donante")
+    if (c.get("origen_fuente") != "sdbh" or not isinstance(clave, str) or type(donante) is not int
+            or os.path.basename(os.path.normpath(us)).lower() != "us"):
+        return banco
+    par = _REPOSO_SDBH_US.get((clave, donante))
+    if not par:
+        return banco
+    # El empaquetador añade los ceros al final. No aceptar truncados ni otros bancos.
+    tam = (len(banco) + 4095) & ~4095
+    if hashlib.sha256(banco.ljust(tam, b"\0")).hexdigest() != par[0]:
+        return banco
+    hijos = capsulas.amb_children(banco)
+    if len(banco) not in (sum(hijos[-1][:2]), tam):
+        return banco
+    inicio, longitud = hijos[0][:2]
+    csk = banco[inicio:inicio + longitud]
+    indice, grupo = struct.unpack_from(">HH", csk, capsulas.csk_block_at(csk, 0))
+    inicio, longitud = hijos[1][:2]
+    acm = bytearray(banco[inicio:inicio + longitud])
+    _, tabla, huesos, nombres = struct.unpack_from(">4I", acm, 16)
+    desc = tabla + 16 * indice
+    flags, _, cuadros, pistas = struct.unpack_from(">4I", acm, desc)
+    if grupo != 3 or flags != 9 or not 2 <= cuadros <= 65536:
+        return banco
+    # Tabla privada del código 0 para los giros de una sola clave.
+    nueva = acm[pistas:pistas + 8 * huesos]
+    for j in range(huesos):
+        giro = struct.unpack_from(">I", nueva, 8 * j)[0]
+        if giro and struct.unpack_from(">I", acm, giro + 8)[0] == 1:
+            struct.pack_into(">I", nueva, 8 * j, nombres + len(nueva))
+            nueva += acm[giro:giro + 8] + struct.pack(">I", 2) + acm[giro + 12:giro + 20]
+            nueva += struct.pack(">H", cuadros - 1) + acm[giro + 14:giro + 20]
+    nueva += bytes(-len(nueva) % 32)
+    struct.pack_into(">I", acm, desc + 12, nombres)
+    struct.pack_into(">I", acm, 28, nombres + len(nueva))
+    acm[nombres:nombres] = nueva
+    ajustes = _APOYO_SDBH_US.get(clave)
+    if ajustes:
+        _apoyo_sdbh_us(acm, csk, donante, ajustes)
+    salida = capsulas.amb_rebuild(banco, {1: acm}).ljust(tam, b"\0")
+    if hashlib.sha256(salida).hexdigest() != par[1]:
+        log("   %s: reposo sin modificar, resultado distinto del verificado" % clave)
+        return banco
+    if ajustes:
+        log("   %s: apoyo corregido en reposo y guardia" % clave)
+    log("   %s: reposo de combate con giros constantes en ambos extremos" % clave)
+    return salida
+
+
+def reposo(anm):
+    """Animacion de reposo (codigo 0) de un moveset HD: lo unico que select_poses necesita de el. None si no la trae."""
+    kids = capsulas.amb_children(anm)
+    bsk = anm[kids[0][0]:kids[0][0] + kids[0][1]]
+    own = anm[kids[1][0]:kids[1][0] + kids[1][1]]
+    a0 = struct.unpack_from(">I", bsk, struct.unpack(">II", bsk[0x10:0x18])[1])[0]
+    anim, pool = struct.unpack_from(">HH", bsk, a0)
+    if not a0 or pool != 3:
+        return None
+    pose = acm_read(own)[1][anim]
+    return None if pose[3] is None else pose
 
 
 def select_poses(cmn, poses):
     """Poses del select de los IDs nuevos: el reposo (codigo 0) de su moveset se anade al
     banco comun (#ACM 3881) y el #CSK 3882 apunta el codigo = ID a un bloque como el de Goku.
-    Sin pose propia el runtime usa la del donante. poses: [(ID, anm HD)] -> (acm, csk)."""
+    Sin pose propia el runtime usa la del donante. poses: [(ID, reposo(anm HD), donante)] -> (acm, csk)."""
     acm, csk = cmn.entry(SELECT_POSES[0]), bytearray(cmn.entry(SELECT_POSES[1]))
     n_acm = struct.unpack(">I", acm[0x10:0x14])[0]
     n, lst, n_hr, hr = struct.unpack(">4I", csk[0x10:0x20])
     tpl = csk[struct.unpack_from(">I", csk, lst)[0]:][:48]
     new, out = [], bytearray(csk[:hr])
-    for cid, anm in poses:
-        kids = capsulas.amb_children(anm)
-        bsk = anm[kids[0][0]:kids[0][0] + kids[0][1]]
-        own = anm[kids[1][0]:kids[1][0] + kids[1][1]]
-        bn, blst = struct.unpack(">II", bsk[0x10:0x18])
-        a0 = struct.unpack_from(">I", bsk, blst)[0]
-        anim, pool = struct.unpack_from(">HH", bsk, a0)
-        if cid >= n or not a0 or pool != 3:
+    codigos = {}      # id logico (>= n) -> codigo de pose propio en el #CSK (el runtime lo sustituye por el id del proxy)
+    libre = POSE_CODIGO_BASE
+    for cid, pose, donante in poses:
+        if pose is None:
             continue
-        flags, var, nf, bones = acm_read(own)[1][anim]
-        if bones is None:
-            continue
-        new.append((flags, cid, nf, bones))
+        code = cid
+        if cid >= n:
+            # Id logico de la rueda paginada: los proxies cambian de dueno en cada pagina, asi que la pose no puede ir
+            # en el codigo del proxy. Codigo propio (fuera de 0..63) que el hook de roster_ext pone en lugar del proxy.
+            while libre < n and struct.unpack_from(">I", csk, lst + 4 * libre)[0]:
+                libre += 1
+            if libre >= n:
+                continue
+            code = libre
+        flags, var, nf, bones = pose
+        if cid >= n:
+            codigos[cid] = code
+            libre += 1
+        # autor (campo `var`): el motor escala la cadera con H[quien]/H[autor] y la tabla acaba en 105. En la rueda paginada
+        # `quien` es el donante si tiene pose (gancho sub_82136328) y si no el proxy (H 1, como 44); con el codigo 105+
+        # se leia fuera de la tabla (Gogeta Xeno flotaba x1,7 y Gotenks Xeno se hundia x0,56).
+        autor = code
+        if cid >= n:
+            autor = donante if 0 <= donante < 64 and struct.unpack_from(">I", csk, lst + 4 * donante)[0] else 44
+        new.append((flags, autor, nf, bones))
         blk = bytearray(tpl)
         struct.pack_into(">H", blk, 0, n_acm + len(new) - 1)
         # sin tabla AP: el juego reubica cada tabla una vez por bloque que la usa, y una
         # compartida con la de Goku acababa apuntando a basura (cierre al entrar al select)
         struct.pack_into(">3I", blk, 0x24, 0, 0, 0)
         out += bytes((-len(out)) % 16)
-        struct.pack_into(">I", out, lst + 4 * cid, len(out))
+        struct.pack_into(">I", out, lst + 4 * code, len(out))
         out += blk
     if not new:
-        return None, None
+        return None, None, {}
     out += bytes((-len(out)) % 16)
     struct.pack_into(">I", out, 0x1C, len(out))
-    return acm_append(acm, new), bytes(out + csk[hr:])
+    return acm_append(acm, new), bytes(out + csk[hr:]), codigos
 
 
 _COMMON_FX = None
@@ -746,7 +1122,65 @@ def donor_b2_moveset(cmn, dn, raws, out_dir, next_fid, work, name, orig_donor=No
     return afid, anm_hd, cam_hd, next_fid
 
 
-def donor_moveset_fixed(cmn, dn, model_hd, out_dir, next_fid, work, name):
+def cac18_giros(texto, pecho=0):
+    import re
+    giros = {("CHEST", 1): pecho} if type(pecho) is int and 0 < abs(pecho) <= 45 else {}
+    if isinstance(texto, str) and len(texto) <= 4096:
+        for token in texto.split("|"):
+            m = re.fullmatch(r"([A-Z0-9_]{1,31}),([012]),(-?[0-9]{1,2})", token)
+            if m and abs(int(m[3])) <= 45:
+                giros[m[1], int(m[2])] = int(m[3])
+    return {k: v for k, v in giros.items() if v}
+
+
+def cac18_idle(anm):
+    """Resuelve el código 0 del propio donante, no un índice de otro personaje."""
+    import biblioteca_anim as ba
+    csk, _ = ba.sc.csk_of(anm)
+    acm, _ = ba.sc.anim_pool(anm)
+    subs = ba._subbloques(csk, 0) if csk else []
+    if not subs or not acm:
+        raise ValueError("espera sin banco de animacion")
+    anim, pool = struct.unpack_from(">HH", csk, subs[0])
+    if pool != 3 or anim >= struct.unpack_from(">I", acm, 0x10)[0]:
+        raise ValueError("espera fuera del banco propio")
+    return acm, anim
+
+
+def cac18_postura(anm, giros):
+    """Devuelve el ANM privado y las pistas editables; no toca los clips de ataque."""
+    import biblioteca_anim as ba
+    acm, anim = cac18_idle(anm)
+    _, clips = acm_read(acm)
+    flags, var, cuadros, huesos = clips[anim]
+    if flags & 0x10 or not huesos:
+        raise ValueError("espera con escalas o sin pistas")
+    editables = {nombre for nombre, (giro, _) in huesos.items() if giro and len(giro) > 12}
+    nuevos = dict(huesos)
+    for (nombre, eje), grados in giros.items():
+        if nombre not in editables:
+            continue
+        giro, pos = nuevos[nombre]
+        nuevo = bytearray(giro)
+        delta = round(grados * (65536 / 360))
+        for offset in range(14 + eje * 2, len(giro), 8):
+            valor, = struct.unpack_from(">H", giro, offset)
+            struct.pack_into(">H", nuevo, offset, (valor + delta) & 0xffff)
+        nuevos[nombre] = (bytes(nuevo), pos)
+    clip = flags, var, cuadros, nuevos
+    # Sonda de campaña: ambos consumidores (ANI1 de previa y ANM de combate)
+    # reciben la misma espera nativa muestreada, sin depender del reloj de captura.
+    fijo = os.environ.get("DBZ3_TEST_CAC18_CUADRO")
+    if fijo is not None and nuevos != huesos:
+        cuadro = int(fijo)
+        if not 0 <= cuadro < cuadros:
+            raise ValueError(f"CAC18 cuadro fijo {cuadro} fuera de 0..{cuadros - 1}")
+        clip = ba.cambiar_duracion(ba.recortar(clip, cuadro, cuadro), cuadros)
+        log(f"CAC18 cuadro fijo {cuadro} del codigo 0 ({cuadros} muestras)")
+    return (ba.anm_con_clip(anm, 0, clip)[0] if nuevos != huesos else anm), editables
+
+
+def donor_moveset_fixed(cmn, dn, model_hd, out_dir, next_fid, work, name, giros=None, apoyo_general=None):
     """Movesets del donante (uno por forma) con la cadera escalada al largo de pierna del
     modelo nuevo (awo_tools/altura.py) -> (fids por forma, next_fid, primero); ([], .., None)
     si ya cuadra (diferencia < 3 % / 0.15)."""
@@ -757,22 +1191,90 @@ def donor_moveset_fixed(cmn, dn, model_hd, out_dir, next_fid, work, name):
     base = cmn.entry(fids[0])
     s, dy = altura.correccion(altura.skeleton(model_hd), altura.skeleton(cmn.entry(dn["models"][0])),
                               altura.any_tracks(base))
-    if abs(s - 1.0) < 0.03 and abs(dy) < 0.15:
+    ajustar = abs(s - 1.0) >= 0.03 or abs(dy) >= 0.15
+    cambios = {}
+    if giros:
+        for f in dict.fromkeys(fids):
+            original = base if f == fids[0] else cmn.entry(f)
+            try:
+                espera, _ = cac18_postura(original, giros)
+            except (ValueError, StopIteration, KeyError, struct.error) as e:
+                log("   %s: CAC18 espera original (banco %d: %s)" % (name, f, e))
+                continue
+            if espera != original:
+                cambios[f] = espera
+                log("   %s: CAC18 espera (banco %d): %s" % (name, f, giros))
+    if apoyo_general:
+        try:
+            generales, directas = apoyo_donante(cmn, dn, s, dy, ajustar, cambios, apoyo_general)
+        except (ValueError, KeyError, IndexError, OSError, ImportError, struct.error) as error:
+            log("   %s: apoyo CaC conservado (%s)" % (name, error))
+        else:
+            if directas:
+                escritos, salida = {}, []
+                for f, fid in enumerate(dn["anm"]):
+                    nuevo = generales[f] if f < len(generales) else None
+                    if nuevo is None:
+                        if not 0 < fid < 0xFFFFFFFF or (not ajustar and fid not in cambios):
+                            salida.append(fid)
+                            continue
+                        nuevo = cambios[fid] if fid in cambios else cmn.entry(fid)
+                        if ajustar:
+                            nuevo = altura.scale_hips(nuevo, s, dy)
+                    if nuevo not in escritos:
+                        write_entry(out_dir, "data_cmn.afs", next_fid, nuevo, work)
+                        escritos[nuevo] = next_fid
+                        next_fid += 1
+                    salida.append(escritos[nuevo])
+                log("   %s: apoyo CaC medido en %d órdenes" % (name, len(directas)))
+                return salida, next_fid, generales[0]
+    if not ajustar and not cambios:
         log("   %s: altura: el moveset del donante ya cuadra (x%.3f %+.2f)" % (name, s, dy))
         return [], next_fid, None
     new, first = {}, None
     for f in fids:
         if f not in new:
-            fixed = altura.scale_hips(cmn.entry(f), s, dy)
-            first = first or fixed
+            if not ajustar and f not in cambios:
+                new[f] = f
+                continue
+            fixed = cambios[f] if f in cambios else (base if f == fids[0] else cmn.entry(f))
+            if ajustar:
+                fixed = altura.scale_hips(fixed, s, dy)
+            if f == fids[0]:
+                first = fixed
             write_entry(out_dir, "data_cmn.afs", next_fid, fixed, work)
             new[f] = next_fid
             next_fid += 1
-    log("   %s: altura: cadera de las animaciones del donante x%.3f %+.2f" % (name, s, dy))
+    if ajustar:
+        log("   %s: altura: cadera de las animaciones del donante x%.3f %+.2f" % (name, s, dy))
     return [new.get(f, 0xFFFFFFFF) for f in dn["anm"]], next_fid, first
 
 
-def donor_cam_scaled(cmn, dn, model_hd, out_dir, next_fid, work, name):
+def apoyo_donante(cmn, dn, s, dy, ajustar, cambios, ficha_cuerpos):
+    import altura  # noqa: PLC0415
+    import apoyo_cac26  # noqa: PLC0415
+
+    ficha, modelos = ficha_cuerpos
+    fids = dn["anm"][:len(modelos)]
+    if len(fids) != len(modelos) or any(not 0 < fid < 0xFFFFFFFF for fid in fids):
+        raise ValueError("alguna forma comparte banco con un origen implícito")
+    fuentes = [cmn.entry(fid) for fid in fids]
+    bancos = [cambios.get(fid, raw) for fid, raw in zip(fids, fuentes)]
+    if ajustar:
+        bancos = [altura.scale_hips(raw, s, dy) for raw in bancos]
+    referencias = []
+    for f in range(len(modelos)):
+        id_ref, modelo_ref = dn["form_models"][f]
+        referencias.append(cmn.entry(IDS[id_ref]["models"][modelo_ref]))
+    tallas = [talla_motor(ficha, f) for f in range(len(modelos))]
+    nuevo, medidas, omitidas = apoyo_cac26.aplicar(
+        sys.modules[__name__], cmn.entry(165), bancos, fuentes, modelos, referencias, tallas)
+    if omitidas:
+        log("   %s: %d órdenes sin apoyo CaC verificable" % (ficha.get("nombre", "?"), len(omitidas)))
+    return nuevo, medidas
+
+
+def donor_cam_scaled(cmn, dn, model_hd, out_dir, next_fid, work, name, cam_base=None):
     """solo_modelos (#36): la camara #ACC del donante esta encuadrada para sus piernas; con el modelo nuevo
     (moveset del donante) la definitiva -Big Bang de Vegeta- pierde al luchador. Se escala igual que la
     cadera: x/z * s e y * s + dy en las pistas ojo/objetivo, sin tocar roll, fov ni los cuadros.
@@ -787,7 +1289,7 @@ def donor_cam_scaled(cmn, dn, model_hd, out_dir, next_fid, work, name):
             return None, next_fid
         sys.path.insert(0, os.path.join(HERE, "studio"))
         import studio_core  # noqa: PLC0415
-        cam = studio_core.CamBin(cmn.entry(dn["cam"]))
+        cam = studio_core.CamBin(cmn.entry(dn["cam"]) if cam_base is None else cam_base)
         n = 0
         for clip in cam.clips:
             for t in studio_core.VEC:
@@ -1127,7 +1629,7 @@ FORMAS_PORT_AUTO = {"c:gogeta": ["", "c:gogeta ss4"]}
 
 # Fusionados del juego (ficha_nativa): nombre, donante de la casilla (A de la fila nativa de sub_821007E8),
 # modelos data_cmn por forma fusionada (uno por traje: char96[ID del modelo] +8, indice char372 +212+20f +4) y
-# bocas (char96 +12). Leido del default.xex US (E:\DBZ3HD_trabajo\kit_07b\us_img.bin, KIT-14). La primera forma
+# bocas (char96 +12). Leido del default.xex US (<trabajo>\kit_07b\us_img.bin, KIT-14). La primera forma
 # es la de por defecto.
 FICHAS_NATIVAS = {
     64: ("Gotenks", 6, {3: [305, 308], 4: [306, 309], 5: [307, 310]}, 311),
@@ -1293,32 +1795,31 @@ def bsp_resources(bsp):
 
 def bsp_efectos_gaps(bsp):
     """Huecos del BSP de tecnicas, offline: cada enlace #CST (rayos/bolas, 0xF0 B) y #CSE (efectos,
-    0xD0 B) -origen 2 = hijo de su propio #AMB, 1 = del #AMB de los #CSE- debe apuntar a un #ACE, y
+    0xD0 B) debe apuntar a un #ACE, y
     las texturas que piden sus particulas deben existir en el #AZT grande. Es la "textura que falta
-    en el banco" del especial de Super 17 (dsPOR #57). -> (huecos, n_texturas, n_efectos)."""
+    en el banco" del especial de Super 17 (dsPOR #57). -> (huecos, n_texturas, n_efectos).
+    Cada ficha guarda primero los TIPOS y despues los INDICES: tipo 0 = hijo del #AMB de los #CSE,
+    1 = primer nivel del BSP, 2 = hijo del #AMB de los #CST, 3 o mas = bancos comunes; indice 0 = sin
+    enlace. links = (sitio del tipo, sitio del indice)."""
     from colores import _ace_nodes  # noqa: PLC0415
-    from sb_tecnicas import azt_entries, kids  # noqa: PLC0415
+    from b3_formato import azt_entries, kids  # noqa: PLC0415
     top = kids(bsp, ">")
     ambs = [list(kids(top[0][0], ">")), list(kids(top[1][0], ">"))]
     gaps = []
 
-    def tabla(tab, size, code_off, links, which, a):
+    def tabla(tab, size, code_off, links, which):
         n, s0 = struct.unpack_from(">II", tab, 8)
         for k in range(n):
             o = s0 + k * size
             code = struct.unpack_from(">H", tab, o + code_off)[0]
-            typ = struct.unpack_from(">H", tab, o + 0x10)[0]
-            for lk in links:
-                src, idx = struct.unpack_from(">HH", tab, o + lk)
-                if lk == 0x68 and typ != 1:
-                    continue
-                if src in (1, 2):
-                    tgt = a if src == 2 else 1
-                    if idx >= len(ambs[tgt]):      # fuera de la tabla de recursos que carga el juego
-                        gaps.append("%s %#x: enlace %#x -> %d (solo hay %d)"
-                                    % (which, code, lk, idx, len(ambs[tgt])))
-    tabla(ambs[0][0][0], 0xF0, 0x12, (0x34, 0x5C, 0x68, 0x78, 0xB4), "rayo/bola", 0)
-    tabla(ambs[1][0][0], 0xD0, 0x6A, (0x5C,), "efecto", 1)
+            for lt, lk in links:
+                src, idx = (struct.unpack_from(">H", tab, o + x)[0] for x in (lt, lk))
+                tgt = {0: ambs[1], 1: top, 2: ambs[0]}.get(src)
+                if tgt is not None and idx >= len(tgt):      # fuera de la tabla de recursos que carga el juego
+                    gaps.append("%s %#x: enlace %#x -> %d (solo hay %d)"
+                                % (which, code, lk, idx, len(tgt)))
+    tabla(ambs[0][0][0], 0xF0, 0x12, ((0x30, 0x36), (0x58, 0x5E), (0x64, 0x6A), (0x72, 0x7A), (0x8E, 0x96), (0xAE, 0xB6)), "rayo/bola")
+    tabla(ambs[1][0][0], 0xD0, 0x6A, ((0x54, 0x5E),), "efecto")
     zs = [(None, i) for i, (x, _) in enumerate(top) if x[:4] == b"#AZT"]
     zs += [(a, i) for a in (0, 1) for i, (x, _) in enumerate(ambs[a]) if x[:4] == b"#AZT"]
     ntex = 0
@@ -1536,37 +2037,45 @@ def azt_append(b, items):
 # y0, x1, y1]`; el gancho de sub_821B8FC8 (roster_ext.cpp) clona el descriptor del donante con esa textura y rect.
 OJOS_ENTRY = 2064
 OJOS_POR_TEX = 20
-OJOS_LOGICO = (168, 40)
-OJOS_HD = (252, 60)
+OJOS_LOGICO = ojos_capsulas.LOGICO
+OJOS_HD = ojos_capsulas.HD
 
 
-def eye_strip(img):
-    """Retrato (PIL o ndarray RGBA) -> franja de ojos RGBA de OJOS_HD (alto x ancho): recorte de la banda de los ojos
-    (ojos a ~42% del alto y 60% del ancho, 72% del ancho del retrato) con la proporcion 168:40."""
-    im = img if isinstance(img, Image.Image) else Image.fromarray(np.asarray(img))
-    im = im.convert("RGBA")
-    W, H = im.size
-    cw = 0.66 * W
-    ch = cw * OJOS_LOGICO[1] / OJOS_LOGICO[0]
-    cx, cy = 0.56 * W, 0.44 * H
-    box = (int(cx - cw / 2), int(cy - ch / 2), int(cx + cw / 2), int(cy + ch / 2))
-    out = im.crop(box).resize(OJOS_HD, Image.LANCZOS)
-    a = np.array(out)
-    a[..., 3] = 255
-    return a
+def franja_ojos(ui, nombre):
+    try:
+        im = ojos_capsulas.preparar(ui)
+    except (OSError, ValueError, TypeError, KeyError) as e:
+        log("   %s: franja neutra (%s)" % (nombre, e))
+        return None
+    return np.array(im) if im is not None else None
+
+
+def ojos_marca(strips, imagen):
+    n = len(strips)
+    strips.append(imagen)
+    return "@o%d" % n
+
+
+def ojos_variantes(ui, nombre, strips, trajes=True):
+    items = []
+    for traje, forma, ruta in ojos_capsulas.variantes(ui, trajes):
+        franja = franja_ojos(ruta, nombre)
+        if franja is not None:
+            items.append("[%d, %d, %s]" % (traje, forma, ojos_marca(strips, franja)))
+    return ["ojos_variantes = [" + ", ".join(items) + "]"] if items else []
 
 
 def ojos_toml(toml, tex, n):
-    """Cambia los marcadores [@oK] de las lineas `ojos` por [textura, x0, y0, x1, y1] (rect logico); sin textura, las quita."""
-    if tex is None:
-        return [ln for ln in toml if not ln.startswith("ojos = ")]
-    out = []
-    for ln in toml:
-        for k in range(n if ln.startswith("ojos = ") else 0):
-            y = OJOS_LOGICO[1] * (k % OJOS_POR_TEX)
-            ln = ln.replace("[@o%d]" % k, "[%d, 0, %d, %d, %d]" % (tex + k // OJOS_POR_TEX, y, OJOS_LOGICO[0], y + OJOS_LOGICO[1]))
-        out.append(ln)
-    return out
+    """Convierte cada marcador en la textura y los cuatro límites del corte lógico."""
+    def resolver(marker):
+        k = int(marker[1])
+        if k >= n:
+            raise ValueError("franja de ojos fuera del atlas")
+        y = OJOS_LOGICO[1] * (k % OJOS_POR_TEX)
+        return "%d, 0, %d, %d, %d" % (tex + k // OJOS_POR_TEX, y, OJOS_LOGICO[0], y + OJOS_LOGICO[1])
+
+    return [re.sub(r"@o(\d+)", resolver, ln) if ln.startswith(("ojos = ", "ojos_variantes = ")) else ln
+            for ln in toml if tex is not None or not ("@o" in ln and ln.startswith(("ojos = ", "ojos_variantes = ")))]
 
 
 def ojos_append(afs, out_dir, afs_name, strips, work):
@@ -1591,7 +2100,7 @@ def ojos_append(afs, out_dir, afs_name, strips, work):
         b, idx = azt_append(b, items)
         write_entry(out_dir, afs_name, OJOS_ENTRY, bytes(b), work)
         return idx[0]
-    except Exception as e:  # noqa: BLE001 (sin franja propia: la del donante, como antes)
+    except Exception as e:  # noqa: BLE001 (el panel conserva el fondo neutro)
         log("aviso: franjas de ojos (%s): %s" % (afs_name, e))
         return None
 
@@ -1625,14 +2134,49 @@ def tornament_append(afs, out_dir, afs_name, icons, name_items, work):
         return None
 
 
+# Presupuesto de imagenes residentes, no de personajes. No engordar el destino
+# fisico del LZX de 2027, 2047 y 2064 al montar paginas que no estan en pantalla.
+RUEDA_RESIDENTES = 128
+RUEDA_DISCO = 0x40000000
+
+
+def imagenes_rueda(out_dir, ic, nm, ojos):
+    """Registros de 8 + 64 KiB, sin punteros ni cabeceras guest (select_ext.cpp).
+    Icono y rotulo se reutilizan en Torneo; la franja de ojos es opcional."""
+    if nm.ndim != 3 or nm.shape[0] != 48 or nm.shape[2] != 4 or not 1 <= nm.shape[1] <= 256 or not nm[..., 3].any():
+        raise ValueError('Rótulo de rueda vacío o incompatible con RWD1')
+    with open(os.path.join(out_dir, 'rueda.bin'), 'ab') as f:
+        if f.tell() % 65544:
+            raise ValueError('rueda.bin incompleto, reconstruye el roster')
+        def guardar(tipo, img, w, h):
+            alto, ancho = img.shape[:2]
+            lienzo = np.zeros((h, w, 4), dtype=np.uint8)
+            lienzo[:alto, :ancho] = img
+            tex = RUEDA_DISCO + f.tell() // 65544
+            f.write(struct.pack('>4scBH', b'RWD1', tipo, alto, ancho))
+            f.write(lienzo[..., [2, 1, 0, 3]].tobytes())  # BGRA del DDS
+            return toml_list([tex, 0, 0, (2 * ancho + 2) // 3, (2 * alto + 2) // 3])
+
+        icono = guardar(b'I', ic, 128, 128)
+        rotulo = guardar(b'N', nm, 256, 64)
+        lineas = ['icono = ' + icono, 'rotulo = ' + rotulo,
+                  'torneo_icono = ' + icono, 'torneo_rotulo = ' + rotulo]
+        if ojos is not None:
+            lineas.append('ojos = ' + guardar(b'E', ojos, 256, 64))
+        return lineas
+
+
+def indice_textura(ln, indices, offset=0):
+    # Un marcador por linea. No recorrer todas las lineas una vez por cada textura.
+    return re.sub(r"\[@[sta]?(\d+),", lambda m: "[%d," % indices[offset + int(m[1])], ln, count=1)
+
+
 def torneo_indices(ln, tor_idx):
     """Cambia los marcadores [@sN, / [@tN, de las lineas torneo_* por los indices reales de textura."""
     if ln.startswith("torneo_icono"):
-        for i, t in enumerate(tor_idx[0]):
-            ln = ln.replace("[@s%d," % i, "[%d," % t)
+        return indice_textura(ln, tor_idx[0])
     elif ln.startswith("torneo_rotulo"):
-        for i, t in enumerate(tor_idx[1]):
-            ln = ln.replace("[@t%d," % i, "[%d," % t)
+        return indice_textura(ln, tor_idx[1])
     return ln
 
 
@@ -1771,7 +2315,8 @@ def adjust(c, kind):
 # aura de cada transformacion (personaje.toml aura_tipos_forma): la fila de tipo de aura (0x82321A38) es la misma
 # en todos los personajes para la misma clase de forma (medido: el SSJ y el SSJ2 de Gohan adulto = los de Goku),
 # asi que cada nombre es la forma de Goku (ID 0) que se copia; "ninguna" deja la forma sin aura.
-AURA_TIPOS = {"base": -3, "ninguna": -1, "normal": 0, "kaioken": 1, "ssj": 2, "ssj2": 3, "ssj3": 4, "ssj4": 5}
+AURA_TIPOS = {"base": -3, "ninguna": -1, "normal": 0, "kaioken": 1, "ssj": 2, "ssj2": 3, "ssj3": 4, "ssj4": 5,
+              "ssj2_sin_rayos": 19, "ssj3_sin_rayos": 20, "ssj4_sin_rayos": 21}   # +16 = sin rayos (roster_ext.cpp)
 
 CACHE_IMAGENES = None   # carpeta de la cache de iconos/retratos (la pone construir: <juego>/mods_cache/retratos)
 
@@ -1793,6 +2338,8 @@ def select_images(c, ui, hd_model, portrait_size, want=("icono", "retrato"), fet
     """select_images con cache en disco: el render de iconos y retratos era casi todo el tiempo de un montaje
     completo (12 min con ~25 personajes) y se repetia en cada actualizacion del Kit aunque nada del personaje
     cambiase. La clave son solo las entradas del render (modelo, imagenes del mod, ajustes, model_render.py)."""
+    if c.get("origen_fuente") == "sdbh":
+        fetch = None   # 27/12: heredan la etiqueta de hueso del donante y se les pegaba su rastreador o el afro de Satan
     if not CACHE_IMAGENES:
         return _select_images(c, ui, hd_model, portrait_size, want, fetch)
     import pickle  # noqa: PLC0415
@@ -1901,13 +2448,21 @@ def load_bin(path, work):
 
 
 def portrait_ready(template, img):
-    """Bin HD de retrato con una imagen ya terminada del tamano de la textura."""
+    """Bin HD de retrato con una imagen ya terminada del tamano de la textura.
+    Aplica la mascara alfa de la plantilla nativa (igual que portrait_bin): un PNG
+    terminado opaco (p. ej. ui/retrato_p1.png de un mod) no debe saltarse el recorte."""
     h = bytearray(template)
     o = struct.unpack(">I", h[0x20:0x24])[0]
     e = struct.unpack(">3I2H2H7I", h[o:o + 0x30])
     do, ds = e[7], e[8]
-    W, H = struct.unpack("<II", h[do + 12:do + 20])[::-1]
+    blob = bytes(h[do:do + ds])
+    tpl = _dds_rgba(blob)
+    if tpl is None:
+        tpl = np.array(Image.open(io.BytesIO(blob)).convert("RGBA"))
+    H, W = tpl.shape[:2]
     a = np.array(img.convert("RGBA").resize((W, H), Image.LANCZOS))
+    a[..., 3] = tpl[..., 3]                    # misma mascara que el retrato nativo
+    a[a[..., 3] == 0] = 0
     px = a[..., [2, 1, 0, 3]].tobytes()
     assert len(px) == ds - 128
     h[do + 128:do + ds] = px
@@ -1985,29 +2540,83 @@ def mr_hud_h():
     return mr.HUD_SIZE[1]
 
 
-def hud_dy(m):
-    """Bajada automatica de la cara de la barra de vida (fraccion del alto) para cabezas muy
-    altas: las oficiales dejan el hueso HEAD a 12-29 px sobre el menton (camara fija); Fat
-    Gotenks (45) con el menton en su sitio dejaba los ojos fuera de la barra y solo se veian
-    boca y barbilla. Se baja lo que pase de 28 px (las oficiales y los ports de antes, igual)."""
+def _hud_auto(m, pose, yaw):
+    """Centra HEAD en la vista de make_hud. Los ojos quedan unos 8 px por encima
+    del pivote, en la franja central del HUD oficial (y ~60 de 120 px HD).
+    En algunos ports la caja del craneo incluye pelo hasta las piernas, por
+    lo que su minimo no sirve de menton ni se puede limitar la correccion."""
     import model_render as mr  # noqa: PLC0415
-    try:
-        pose = m.arms_down()
-        pose.update(m.mouth_closed())
-        lo, _, hb = mr.head_info(m, pose, core=True)
-        up = (m.worlds(pose)[hb][1, 3] - lo[1]) * mr.HUD_PX_PER_UNIT if hb is not None else 0.0
-    except Exception:  # noqa: BLE001 (modelo raro: sin ajuste)
-        return 0.0
-    return float(np.clip(up - 28.0, 0.0, 30.0)) / mr.HUD_SIZE[1]
+    lo, hi, hb = mr.head_info(m, pose, core=True)
+    if hb is None:
+        return 0.0, 0.0   # sin pivote, mantener el encuadre geometrico
+    view = mr.rot_x(mr.HUD_PITCH) @ mr.rot_y(yaw)
+    head = view @ m.worlds(pose)[hb][:3, 3]
+    if not np.isfinite(head).all():
+        return 0.0, 0.0
+    # make_hud fija el centro X de la caja y su minimo Y antes de aplicar
+    # dx/dy. Compensar en pixeles de camara conserva el eje 96 (o 91 en 360).
+    w, h = mr.HUD_SIZE
+    dx = ((lo[0] + hi[0]) / 2 - head[0]) * mr.HUD_PX_PER_UNIT
+    dy = h / 2 + 8.0 - mr.HUD_CHIN_Y + (head[1] - lo[1]) * mr.HUD_PX_PER_UNIT
+    return float(dx / w), float(dy / h)
+
+
+def hud_boca(m):
+    """Boca cerrada para la cara del marcador. En las caras cortas (Goku GT, Goku Super, Trunks nino) mouth_closed se
+    rinde por angulo excesivo y la boca quedaba como una raya negra: con un giro corto basta y no aplasta la barbilla."""
+    return m.mouth_closed() or m.mouth_closed(0.15)
+
+
+def hud_tonos(m):
+    """Las caras oficiales pintan al Super Saiyan con la piel normal y el pelo amarillo. Los modelos de Infinite World
+    traen la rampa "encendida" (la luz casi no resta) y la cara salia blanca. True si ha cambiado algo."""
+    nuevas = {((90, 154, 206), (0, 16, 33)): ((74, 138, 189), (54, 106, 156), (30, 60, 109)),   # piel
+              ((132, 166, 231), (0, 4, 33)): ((49, 93, 214), (30, 60, 170), (0, 16, 123))}      # pelo rubio
+    hecho = False
+    for i in {x["shader"] for x in m.mats}:
+        if i < len(m.tex):
+            fila = m.tex[i][0, :, :3]
+            tono = nuevas.get(tuple(tuple(int(v * 255 + 0.01) for v in fila[x]) for x in (0, -1)))
+            if tono:
+                t = m.tex[i] = m.tex[i].copy()
+                n = t.shape[1]
+                for a, b, rgb in zip((0, n // 4, 3 * n // 4), (n // 4, 3 * n // 4, n), tono):
+                    t[0, a:b, :3] = np.array(rgb) / 255.0
+                hecho = True
+    return hecho
+
+
+def _hud_cambia(form_models):
+    """Alguna de estas formas necesita hud_tonos o el cierre corto de hud_boca: su cara guardada de antes no vale."""
+    import model_render as mr  # noqa: PLC0415
+    ms = [mr.Model(x) for x in form_models]
+    return any(hud_tonos(m) or (not m.mouth_closed() and m.mouth_closed(0.15)) for m in ms)
+
+
+def _hud_bordes(imgs):
+    """Funde los lados de la cara: un pelo largo (Super Saiyan 3) llega al borde de la imagen y se veia cortado en recto."""
+    import model_render as mr  # noqa: PLC0415
+    w = mr.HUD_SIZE[0]
+    x = np.arange(mr.HUD_CANVAS[0]) + 0.5
+    k = np.clip(np.minimum(x, w - x) / 48.0, 0, 1)
+    for im in imgs:
+        if im[:, 0, 3].max() > 8:   # las que no tocan el borde se quedan como estaban
+            im[..., 3] = im[..., 3] * (k * k * (3 - 2 * k)) + 0.5
+    return imgs
 
 
 def hud_images(c, ui, form_models, fetch=None):
     """Caras de la barra de vida, una por forma: ui/hud.png (o hud_1.png, hud_2.png... por
     forma) terminadas de 256x128, o render de cada modelo (hud_ajuste = [zoom, dx, dy, giro]).
     Con cache en disco (como los iconos/retratos): el render se repite en cada montaje."""
+    if c.get("origen_fuente") == "sdbh":
+        fetch = None   # 27/12: heredan la etiqueta de hueso del donante y se les pegaba su rastreador o el afro de Satan
+    # la cache guarda la cara sin fundir; una imagen terminada del autor del mod no se toca
+    fundir = (lambda r: r) if glob.glob(os.path.join(glob.escape(ui), "hud*.png")) else _hud_bordes
     if CACHE_IMAGENES:
         import pickle  # noqa: PLC0415
         h = hashlib.sha1(open(os.path.join(HERE, "model_render.py"), "rb").read())
+        h.update(b"hud-head-v1")  # no reutilizar recortes anteriores basados en el menton
         h.update(b"".join(form_models))
         if foto := cac_foto(c):
             h.update(repr(("cac-foto1", foto)).encode())
@@ -2017,12 +2626,19 @@ def hud_images(c, ui, form_models, fetch=None):
                 p = os.path.join(ui, fn)
                 if os.path.isfile(p) and fn.startswith("hud"):
                     h.update(fn.encode() + open(p, "rb").read())
+        vieja = os.path.join(CACHE_IMAGENES, "hud_" + h.hexdigest()[:24] + ".pkl")
+        h.update(b"cara-v2")   # 23/12: tono y boca; lo guardado antes sigue valiendo para quien no los necesita
         f = os.path.join(CACHE_IMAGENES, "hud_" + h.hexdigest()[:24] + ".pkl")
-        try:
-            with open(f, "rb") as fh:
-                return pickle.load(fh)
-        except Exception:  # noqa: BLE001  (sin cache o cache rota: se renderiza)
-            pass
+        for g in (f, vieja):
+            try:
+                if g == f or (os.path.isfile(g) and not _hud_cambia(form_models)):
+                    with open(g, "rb") as fh:
+                        r = pickle.load(fh)
+                    if g != f:
+                        shutil.copyfile(g, f)
+                    return fundir(r)
+            except Exception:  # noqa: BLE001  (sin cache o cache rota: se renderiza)
+                pass
     else:
         f = None
     out = _hud_images(c, ui, form_models, fetch)
@@ -2034,15 +2650,13 @@ def hud_images(c, ui, form_models, fetch=None):
             os.replace(f + ".tmp", f)
         except OSError:
             pass
-    return out
+    return fundir(out)
 
 
 def _hud_images(c, ui, form_models, fetch=None):
     import model_render as mr  # noqa: PLC0415
-    z, dx, dy, yaw = 1.0, 0.0, 0.0, 0.0
-    v = c.get("hud_ajuste")
-    if isinstance(v, list):
-        z, dx, dy, yaw = ([float(x) for x in v] + [1.0, 0.0, 0.0, 0.0][len(v):])[:4]
+    ajuste = c.get("hud_ajuste")
+    por_forma = isinstance(ajuste, list) and any(isinstance(x, list) for x in ajuste)
     out, cache = [], {}
     center_ps2 = c.get("hud_centrado_ps2", True) is not False
     for f, hd in enumerate(form_models):
@@ -2051,16 +2665,30 @@ def _hud_images(c, ui, form_models, fetch=None):
         if ready:
             out.append(np.array(Image.open(ready).convert("RGBA").resize(mr.HUD_CANVAS, Image.LANCZOS)))
             continue
-        if id(hd) not in cache:
+        # Ajuste por forma: monstruos con los ojos lejos del pivote o muy separados (Shenron 7,
+        # Rumsshi, Janemba...) no los ensenan en la ventana del marcador con el encuadre automatico.
+        v = ((ajuste[f] if f < len(ajuste) else []) or None) if por_forma else ajuste
+        z, dx, dy, yaw = 1.0, 0.0, 0.0, 0.0
+        if isinstance(v, list):
+            z, dx, dy, yaw = ([float(x) for x in v] + [1.0, 0.0, 0.0, 0.0][len(v):])[:4]
+        clave = (id(hd), repr(v))
+        if clave not in cache:
             m = mr.Model(hd)
             acc = mr.native_accessory(m)
             if acc is not None and fetch is not None:
                 m.attach(fetch(acc[0]), acc[1])
             foto = cac_foto(c)
-            cache[id(hd)] = mr.make_hud(m, yaw=foto[1] if foto else yaw, zoom=z, dx=dx,
-                                        pose=cac_foto_huesos(m, foto) if foto else None,
-                                       dy=dy if isinstance(v, list) else hud_dy(m), center_ps2=center_ps2)
-        out.append(cache[id(hd)])
+            hud_tonos(m)
+            giro = foto[1] if foto else yaw
+            pose = cac_foto_huesos(m, foto) if foto else None
+            if pose is None:
+                pose = m.arms_down()
+                pose.update(hud_boca(m))
+            if not isinstance(v, list):
+                dx, dy = _hud_auto(m, pose, giro)
+            cache[clave] = mr.make_hud(m, yaw=giro, zoom=z, dx=dx, dy=dy,
+                                       pose=pose, center_ps2=center_ps2)
+        out.append(cache[clave])
     return out
 
 
@@ -2088,12 +2716,91 @@ def traje_mods(mods_dir):
     return out
 
 
-def build_trajes(trajes, cmn, out_dir, next_fid, work, toml, manifest, ids=None):
+def fisica_traje(c):
+    """fisica_modelo = FID en traje.toml: el traje lleva la tela y los colgantes de ese modelo (src/roster_ext.cpp, FisicaDeTraje)."""
+    return ["%s = %s" % (k, toml_list(v) if isinstance(v, list) else v) for k, v in c.items()
+            if k.startswith(("fisica_", "capa_")) and all(type(x) in (int, float) for x in (v if isinstance(v, list) else [v]))] if "fisica_modelo" in c else []
+
+
+def cara_armadura_ar(cmn, modelos):
+    """La forma avanzada de Trunks comparte el segundo modelo con el Super Saiyan."""
+    import model_render as mr
+    plantilla = cmn.entry(IDS[8]["hud_face"])
+    n = len(azt_textures(plantilla))
+    if n not in (2, 3) or len(modelos) != 2:
+        raise ValueError("formas incompatibles en la cara de armadura")
+    caras = []
+    for datos, material in zip(modelos, (21, 20)):
+        modelo = mr.Model(datos)
+        # En las dos mallas verificadas el flequillo fino comparte material con
+        # todo el pelo. Dibujar solo los dos mechones en la pasada sin contorno
+        # evita que el borde negro tape las cejas. No cambia la malla de juego.
+        x, y, z = modelo.posed()[0].T
+        frente = (np.abs(x) < .46) & (z > 1.16) & (y < 7.15)
+        mechones = (modelo.tri_mat == material) & frente[modelo.tris].all(axis=1)
+        modelo.tri_mat[mechones] = len(modelo.mats)
+        modelo.mats.append(dict(modelo.mats[material], blend=True))
+        caras.append(mr.make_hud(modelo, zoom=1.15))
+    return hud_bin(plantilla, [caras[min(i, 1)] for i in range(n)])
+
+
+def traje_hud(d, dn, cmn, out_dir, next_fid, work, name):
+    """Cara de la barra de vida propia de un traje extra, si el autor la puso en su carpeta (o en su ui/):
+    hud.png (todas las formas) y/o hud_1.png..hud_8.png (por forma; hud_1 = forma 0). Imagen de 256x128 RGBA
+    terminada -> se usa tal cual (como ui/hud.png de un personaje anadido); otro tamano -> model_render.make_hud
+    le pone encuadre 192x120, elipse, halo azul, alfa 205 y fundido. Las formas sin imagen propia conservan su
+    textura nativa (plantilla = hoja _HUD.amt del personaje). Hoja nueva con hud_bin en data_cmn (out_dir).
+    Devuelve (next_fid, fid de la hoja) o (next_fid, None) si no hay imagenes (todo igual que hoy)."""
+    def _busca(nombre):
+        for base in (os.path.join(d, "ui"), d):
+            p = os.path.join(base, nombre)
+            if os.path.isfile(p):
+                return p
+        return None
+    general = _busca("hud.png")
+    por_forma = [_busca("hud_%d.png" % (f + 1)) for f in range(8)]
+    if general is None and not any(por_forma):
+        return next_fid, None
+    tpl = dn.get("hud_face")
+    if not tpl:
+        log("!! %s: cara de barra de vida del traje: el personaje no tiene hoja nativa (hud_face); se queda la de fabrica" % name)
+        return next_fid, None
+    template = cmn.entry(int(tpl))
+    texs = azt_textures(template)
+    nf = len(texs)
+    if not 1 <= nf <= 8:
+        raise ValueError("la hoja nativa %s no es un #AZT de caras (texturas %d)" % (tpl, nf))
+    import model_render as mr  # noqa: PLC0415
+    imgs, hechas = [], []
+    for f in range(nf):
+        p = (por_forma[f] if f < len(por_forma) else None) or general
+        if p is None:
+            imgs.append(azt_read(template, texs[f]))
+            continue
+        im = Image.open(p).convert("RGBA")
+        if im.size == mr.HUD_CANVAS:
+            imgs.append(np.array(im))
+        else:
+            imgs.append(mr.make_hud(None, art=im))
+        hechas.append("%d:%s" % (f, os.path.basename(p)))
+    write_entry(out_dir, "data_cmn.afs", next_fid, hud_bin(template, imgs), work)
+    log("   %s: cara de barra de vida propia del traje (data_cmn %d, %d forma(s); %s)" % (name, next_fid, nf, ", ".join(hechas)))
+    return next_fid + 1, next_fid
+
+
+def build_trajes(trajes, cmn, out_dir, next_fid, work, toml, manifest, ojos_strips, ids=None, *, rueda_ar=False):
     """Trajes extra: un modelo por forma (en el orden de las formas del personaje). El
     runtime coloca cada uno donde lo busca el juego (incluidas las formas que son otro
     ID, como Goku SSJ4 = ID 91) y suma el traje al select."""
     extra_n = {}
+    armadura_ar = None
     for name, d, c in trajes:
+        privado_ar = name.casefold() == "ar_trunks20"
+        if privado_ar and (armadura_ar is not None or type(c.get("personaje")) is not int or
+                           c.get("personaje") != 8 or
+                           c.get("enlazado") or c.get("receta") or "prenda" in c):
+            log("!! %s: traje de campaña incompatible o repetido, omitido" % name)
+            continue
         mod_char = isinstance(c.get("personaje"), str)    # personaje = "<carpeta del mod>": un port/mod como personaje propio
         if mod_char:
             cid = (ids or {}).get(c["personaje"])
@@ -2102,8 +2809,11 @@ def build_trajes(trajes, cmn, out_dir, next_fid, work, toml, manifest, ids=None)
                 continue
             try:
                 pc = dict(toml_file(os.path.join(os.path.dirname(d), c["personaje"], "personaje.toml")).get("personaje", {}))
-                dn = {"name": str(pc.get("nombre", c["personaje"])).upper(),
+                dn = {"name": str(pc.get("nombre", c["personaje"])),
                       "costumes": max(1, len(pc.get("modelos", [])) // max(1, int(pc.get("modelos_por_traje", 1))))}
+                # El traje de GHF necesita la hoja de cuatro caras del donante, como su personaje base.
+                if c["personaje"] == "GHF" and pc.get("donante") == 4:
+                    dn["hud_face"] = IDS[4].get("hud_face")
             except (OSError, ValueError, TypeError) as exc:
                 log("!! %s: no leo el personaje.toml de %r (%s): omitido" % (name, c["personaje"], exc))
                 continue
@@ -2152,6 +2862,10 @@ def build_trajes(trajes, cmn, out_dir, next_fid, work, toml, manifest, ids=None)
                     key, nat = preparar_forma_traje(c, d, files, n_mod, rel, cmn, work, name, cache,
                                                   (xv, fuente) if n_mod in prendas else None)
                     preparados.append((key, nat))
+            if privado_ar and (len(preparados) != 3 or any(k is None for k, _ in preparados)
+                               or preparados[0][0] == preparados[1][0] or preparados[1][0] != preparados[2][0]
+                               or type(next_fid) is not int or not 0 < next_fid < (65534 if rueda_ar else 8191)):
+                raise ValueError("se requieren dos modelos de campaña, base y transformado repetido")
         except Exception as exc:  # noqa: BLE001 -- error del mod, no fallo de escritura
             log("!! %s: traje omitido ANTES de publicar referencias (%s)" % (name, exc))
             continue
@@ -2162,10 +2876,21 @@ def build_trajes(trajes, cmn, out_dir, next_fid, work, toml, manifest, ids=None)
                 continue
             if key not in publicados:
                 # Si falla escribir, aborta TreePublish: nunca se publica un roster parcial.
-                write_entry(out_dir, "data_cmn.afs", next_fid, cache[key], work)
+                if privado_ar and os.path.isdir(os.path.join(d, "combate")) and os.path.isfile(swap_b3.base.XBCOMPRESS):
+                    import ar_remate21
+                    ar_remate21.escribir_lzx(out_dir, next_fid, cache[key], work, swap_b3.base.XBCOMPRESS)
+                else:
+                    write_entry(out_dir, "data_cmn.afs", next_fid, cache[key], work)
                 publicados[key] = next_fid
                 next_fid += 1
             fids.append(publicados[key])
+        if privado_ar:
+            # El puente de Another Road instala la tabla sólo durante el duelo.
+            # No consumir un número de traje ni desviar enlaces de VS o de IW.
+            armadura_ar = fids
+            manifest.append("Another Road (id 8): traje privado, modelos por forma %s" % fids)
+            log("+ " + manifest[-1])
+            continue
         numero = dn.get("costumes", 1) + extra_n.get(cid, 0)     # numero del traje en el select (0 = el 1.o)
         extra_n[cid] = extra_n.get(cid, 0) + 1
         link = []
@@ -2179,11 +2904,28 @@ def build_trajes(trajes, cmn, out_dir, next_fid, work, toml, manifest, ids=None)
             else:
                 link = ["traje_enlazado = [%d, %d]" % (numero, tid)]
                 log("   %s: traje %d de %s enlazado al personaje %d (%s)" % (name, numero + 1, dn["name"], tid, enl))
+        ui = os.path.join(d, "ui")
+        franja = franja_ojos(ui, name)
+        ojos = ["ojos = [%s]" % ojos_marca(ojos_strips, franja)] if franja is not None else []
+        ojos += ojos_variantes(ui, name, ojos_strips, trajes=False)
+        cara = []
+        try:
+            next_fid, cara_fid = traje_hud(d, dn, cmn, out_dir, next_fid, work, name)
+            if cara_fid is not None:
+                cara = ["traje_cara = %d" % cara_fid]
+        except Exception as exc:  # noqa: BLE001 -- error del mod: el traje sale como siempre, sin cara propia
+            log("!! %s: cara de barra de vida del traje omitida (%s)" % (name, exc))
         toml += ["[[personaje]]", "# %s: traje extra (mod %s)" % (dn["name"], name), "id = %d" % cid,
-                 "traje_formas = %s" % toml_list(fids)] + link + [""]
+                 "traje_formas = %s" % toml_list(fids),
+                 "traje_nombre = %s" % json.dumps(str(c.get("nombre", ""))[:40], ensure_ascii=False)] + link + fisica_traje(c) + ojos + cara
+        if c.get("premio_de"):   # traje que se gana en una historia What-If: bloqueado hasta completarla (src/roster_ext.cpp)
+            toml.append("traje_premio = %s" % json.dumps(str(c["premio_de"])))
+        toml.append("")
         manifest.append("%s (id %d): traje extra %s, modelos por forma %s"
                         % (dn["name"], cid, c.get("nombre", name), fids))
         log("+ " + manifest[-1])
+    if armadura_ar is not None:
+        toml += ["[ar_trunks20]", "modelos_ar = %s" % toml_list(armadura_ar), ""]
     return next_fid
 
 
@@ -2276,6 +3018,10 @@ def source_mods(mods_dir):
         except (OSError, ValueError, TypeError) as exc:
             log("!! %s: personaje.toml no valido (%s): omitido" % (name, exc))
             continue
+        if "biblioteca" in doc:   # El índice del perfil proporciona la carpeta de datos.
+            if not os.environ.get("DBZ3_CATALOGO_PERSONAJES"):
+                raise ValueError(f"{name} necesita el acceso con biblioteca local o desactivar su ficha.")
+            continue
         cfg["_capsulas"] = doc.get("capsula", [])
         out.append((name, d, cfg))
     return out
@@ -2324,6 +3070,11 @@ FIJOS = 14
 LOGICO_BASE = 10000
 
 
+def sin_plaza(n, c):
+    """Absorciones de Bu: solo prestan sus archivos (src/fusion.cpp). Numero logico: ni gastan plaza ni cuentan en FIJOS."""
+    return c.get("celda") is False and n.startswith(("bu_abs_", "nova_bu_"))
+
+
 def ids_del_roster(mods_dir):
     """Migracion: carpeta -> ID del _roster ya montado (lineas '# Nombre (mod X)' + 'id = N')."""
     out, mod = {}, None
@@ -2346,16 +3097,33 @@ def plan_ids_paginas(srcs, mapa, trajes):
         len(srcs), MAX_CELDAS, FIJOS))
     orden = sorted(srcs, key=lambda s: (s[2].get("celda") is not False and not s[2].get("equipo"),
                                         s[0] not in mapa or mapa[s[0]] not in ALL_IDS))
-    ids, usados = {}, set()
-    for n, _, c in orden:
-        if len(usados) >= FIJOS and c.get("celda") is not False and not c.get("equipo"):
-            continue
+    ids, usados, fijos = {}, set(), 0
+    # Quien ya tiene plaza la conserva SIEMPRE, por muchos ocultos que lleguen. Solo la primera vez que se pasa a paginas
+    # (ningun logico en el mapa) los que exceden FIJOS dejan la suya: sin eso no quedaria ninguna para prestar.
+    en_paginas = any(v >= LOGICO_BASE for v in mapa.values())
+    for n, _, c in orden if en_paginas else ():
         i = mapa.get(n)
+        if i in ALL_IDS and i not in usados:
+            ids[n] = i
+            usados.add(i)
+            fijos += n != "heroe_propio" and not sin_plaza(n, c)
+    # Las listas Custom, los favoritos y el online guardan el ID: crear el Heroe no puede correr a los demas.
+    # No toma un ID ya repartido, el Heroe no gasta sitio de FIJOS y un ID logico no vuelve a ser fisico.
+    ocupados = {i for i in mapa.values() if i in ALL_IDS}
+    activos = {mapa.get(n) for n, _, _ in srcs}
+    for n, _, c in orden:
+        i = mapa.get(n)
+        necesita = n == "heroe_propio" or c.get("equipo")
+        if n in ids or sin_plaza(n, c) or (not necesita and (fijos >= FIJOS or (i or 0) >= LOGICO_BASE)):
+            continue
         if i not in ALL_IDS or i in usados:
-            i = next((x for x in ALL_IDS if x not in usados), None)
+            i = next((x for x in ALL_IDS if x not in usados | ocupados), None)
+            if i is None and necesita:   # solo a un mod ausente
+                i = next((x for x in ALL_IDS if x not in usados | activos), None)
         if i is not None:
             ids[n] = i
             usados.add(i)
+            fijos += n != "heroe_propio"
     logicos = {v for v in mapa.values() if v >= LOGICO_BASE}
     siguiente = max(logicos, default=LOGICO_BASE - 1) + 1
     for n, _, _ in orden:
@@ -2368,6 +3136,77 @@ def plan_ids_paginas(srcs, mapa, trajes):
     nuevo = dict(mapa)
     nuevo.update(ids)
     return ids, nuevo, trajes
+
+
+def rueda_ampliada(mods_dir):
+    try:
+        return toml_file(os.path.join(os.path.dirname(os.path.abspath(mods_dir)),
+                                      'dbz3_user.toml')).get('dbz3_rueda_sin_topes') is True
+    except (OSError, ValueError):
+        return False
+
+
+def plan_rueda(srcs, mapa, trajes):
+    """Reservar espacio para los dos equipos. Un lógico no vuelve a ser físico al quitar otros mods."""
+    heroes = {n for n, d, c in srcs if c.get('escenas_heroes') or os.path.isfile(os.path.join(d, 'moveset', 'heroes.sdb'))}
+    miembros = {i for _, _, c in srcs for i in (c.get('equipo') or []) if i in ALL_IDS}
+    grandes = len(srcs) > MAX_CELDAS or len(heroes) > 20 or any(mapa.get(n, 0) >= LOGICO_BASE for n, _, _ in srcs)
+    # Con mas de 24 dejar como minimo 14 bancos de voz disponibles (10 anclados + 4 visibles).
+    fijos = 6 if grandes else MAX_CELDAS
+    def requiere_fila(c, i):
+        # La voz de la definitiva de este port lleva el ID fisico en un argumento s8 del guion.
+        return ((c.get('celda') is False and (i or 0) < LOGICO_BASE) or i in miembros or
+                (c.get('origen_fuente') == 'iw' and c.get('origen_clave') == 'c:super baby vegeta 2'))
+
+    def prioridad(fila):
+        n, _, c = fila
+        i = mapa.get(n, c.get('id'))
+        return (n not in mapa, not requiere_fila(c, i), n not in heroes if not grandes else n in heroes,
+                i not in ALL_IDS)
+
+    ids, usados = {}, set()
+    reservas = {i for i in mapa.values() if i in ALL_IDS}
+    reservados = {i for i in mapa.values() if LOGICO_BASE <= i <= 0x7fffffff}
+    reservados.update(c['id'] for _, _, c in srcs if isinstance(c.get('id'), int) and c['id'] >= LOGICO_BASE)
+    siguiente = LOGICO_BASE
+    for n, _, c in sorted(srcs, key=prioridad):
+        anterior = mapa.get(n, c.get('id'))
+        estable = requiere_fila(c, anterior) and not sin_plaza(n, c)
+        i = None
+        if n in mapa and anterior in ALL_IDS and anterior not in usados:
+            i = anterior        # un numero ya repartido no se mueve: listas Custom, favoritos y online lo guardan
+        elif not estable and isinstance(anterior, int) and LOGICO_BASE <= anterior <= 0x7fffffff and anterior not in usados:
+            i = anterior
+        elif not sin_plaza(n, c) and (len(usados.intersection(ALL_IDS)) < fijos or (estable and len(usados.intersection(ALL_IDS)) < 16)):
+            libres = [x for x in ALL_IDS if x not in usados and (n not in heroes or x >= 44)]
+            if anterior in libres:
+                i = anterior
+            elif libres:
+                i = next((x for x in libres if x not in reservas), libres[0] if estable else None)
+        if i is None:
+            while siguiente in reservados:
+                siguiente += 1
+            if siguiente > 0x7fffffff:
+                raise ValueError('Revisar IDs fuera de rango en roster_ids.toml')
+            i, siguiente = siguiente, siguiente + 1
+        usados.add(i)
+        ids[n] = i
+    return ids, {**mapa, **ids}, trajes
+
+
+def inicio_cmn_rueda(mods_dir):
+    """Los mapas y los personajes crecen en el mismo AFS. Saltar sus entradas en ambas regiones."""
+    ultimo = -1
+    for mod in os.scandir(mods_dir):
+        if mod.name == OUT_MOD or not mod.is_dir() or mod_off(mods_dir, mod.name):
+            continue
+        for region in ('us', 'eu'):
+            d = os.path.join(mod.path, region, 'data_cmn.afs')
+            if os.path.isdir(d):
+                for nombre in os.listdir(d):
+                    if nombre.isascii() and nombre.isdecimal() and int(nombre) < 0xffff:
+                        ultimo = max(ultimo, int(nombre))
+    return ultimo + 1
 
 
 def plan_ids(mods_dir, srcs):
@@ -2386,7 +3225,9 @@ def plan_ids(mods_dir, srcs):
         mapa = {str(k): v for k, v in doc.get("ids", {}).items() if isinstance(v, int)}
         trajes = {str(k): v for k, v in doc.get("trajes", {}).items() if isinstance(v, int)}
     activos = [n for n, _, _ in srcs]
-    if len(activos) > MAX_CELDAS:
+    if rueda_ampliada(mods_dir):
+        return plan_rueda(srcs, mapa, trajes)
+    if len(activos) > MAX_CELDAS or any(i >= LOGICO_BASE for i in mapa.values()):   # quitar mods tampoco los mueve
         return plan_ids_paginas(srcs, mapa, trajes)
     mapa = {k: v for k, v in mapa.items() if v in ALL_IDS}
     req = {n: c.get("id") for n, _, c in srcs if c.get("id") in ALL_IDS}
@@ -2444,16 +3285,78 @@ def ordenar_trajes(trajes, orden):
     return sorted(trajes, key=lambda t: (orden[t[0]], t[0])), orden
 
 
+# S7-09: capsulas que solo cambiaron de nombre: conservan su numero, que es lo que guarda la partida.
+CAPSULAS_ALIAS = {
+    "fab_bgn_127|especial|Energy Shot": "fab_bgn_127|especial|Ki Shot",
+    "fab_hoi_152|especial|Dark Rush": "fab_hoi_152|especial|Dark Blast",
+    "fab_ner_190|especial|Namekian Rush": "fab_ner_190|especial|Namekian Blast",
+    "sdbh_gohan_xeno|especial|Unrelenting Barrage": "sdbh_gohan_xeno|especial|Masenko",
+    "sdbh_hit|especial|Ultimate Time Skip": "sdbh_hit|especial|Zekku",
+    "sdbh_pikkon|especial|Hyper Tornado": "sdbh_pikkon|especial|Thunder Flash",
+    "sdbh_piccolo_daimaku|especial|Light Grenade": "sdbh_piccolo_daimaku|especial|Destructive Wave",
+    "sdbh_jiren|definitiva|Meteor Impact a plena potencia": "sdbh_jiren|definitiva|Meteor Impact",
+    "sdbh_v2_cooler_metal|transformacion|Forma 3": "sdbh_v2_cooler_metal|transformacion|Meta-Cooler",
+    "sdbh_v2_golden_freezer|transformacion|Forma 6": "sdbh_v2_golden_freezer|transformacion|Mecha Frieza",
+    "sdbh_piccolo_daimaku|transformacion|Demon King Piccolo": "sdbh_piccolo_daimaku|transformacion|Youth Restored",
+    "sdbh_towa|transformacion|Towa": "sdbh_towa|transformacion|Dark Towa",
+    "sdbh_towa|transformacion|Towa#2": "sdbh_towa|transformacion|Demon Goddess Towa",
+    "sdbh_demigra|transformacion|Demigra": "sdbh_demigra|transformacion|Demon God Demigra",
+    "sdbh_broly_super|transformacion|Base": "sdbh_broly_super|transformacion|Super Saiyan",
+    "sdbh_a21|transformacion|Android 21": "sdbh_a21|transformacion|Android 21 (Transformed)",
+    "sdbh_goku_xeno_gko|especial|TELEPO KAME": "sdbh_goku_xeno_gko|especial|Instant Transmission Kamehameha",
+    "sdbh_goku_xeno_gko|especial|TELE 10KAME": "sdbh_goku_xeno_gko|especial|Super Dragon Fist",
+    "GJR|especial|Impacto oscuro": "GJR|especial|Dark Impact",
+    "GJR|especial|Danza oscura": "GJR|especial|Darkness Dance",
+    "GJR|definitiva|Zona muerta": "GJR|definitiva|Dead Zone",
+    "GJR|definitiva|Zona muerta#2": "GJR|definitiva|Dead Zone#2",
+}
+
+
+def capsulas_del_roster(mods_dir):
+    """Migracion: "carpeta|tipo|nombre" -> ID de capsula del _roster ya montado (el tipo sale de su registro)."""
+    try:
+        with open(os.path.join(mods_dir, OUT_MOD, "roster.toml"), encoding="utf-8") as f:
+            lines = f.read().splitlines()
+    except OSError:
+        return {}
+    dueno, caps, mod, nombre, nid = {}, {}, None, None, None
+    for ln in lines:
+        if ln.startswith("# "):
+            nombre = ln[2:].strip()
+            if ln.endswith(")") and "(mod " in ln:
+                mod = ln[ln.rindex("(mod ") + 5:-1]
+        elif ln.startswith("capsulas = ["):
+            for i in ln[12:-1].split(","):
+                if i.strip().isdigit():
+                    dueno.setdefault(int(i), mod)
+        elif ln.startswith("id = "):
+            nid = int(ln[5:])
+        elif ln.startswith('registro = "') and nid in dueno:
+            r = bytes.fromhex(ln[12:-1])
+            tipo = "definitiva" if r[20] == 0x45 else "transformacion" if r[20] == 0 else "especial"
+            clave, base, k = "%s|%s|%s" % (dueno[nid], tipo, nombre), "%s|%s|%s" % (dueno[nid], tipo, nombre), 2
+            while clave in caps:
+                clave, k = "%s#%d" % (base, k), k + 1
+            caps[clave] = nid
+    return caps
+
+
 def capsulas_fijas(mods_dir):
     """[capsulas] de roster_ids.toml: "carpeta|tipo|nombre" -> ID de capsula (peticion d)."""
     try:
         doc = toml_file(os.path.join(mods_dir, IDS_FILE))
     except (OSError, ValueError):
-        return {}
-    return {str(k): v for k, v in doc.get("capsulas", {}).items() if isinstance(v, int)}
+        doc = {}
+    caps = {str(k): v for k, v in doc.get("capsulas", {}).items() if isinstance(v, int)} or capsulas_del_roster(mods_dir)
+    for viejo, nuevo in CAPSULAS_ALIAS.items():
+        if viejo in caps and nuevo not in caps:
+            caps[nuevo] = caps.pop(viejo)
+    return caps
 
 
 def guardar_reparto(mods_dir, mapa, orden, caps=None):
+    if caps is None:    # quien no las trae no las borra: la partida guarda las capsulas por este numero
+        caps = capsulas_fijas(mods_dir)
     txt = "\n".join(["# GENERADO por roster_build.py: ID fijo de cada personaje nuevo y orden de los trajes extra.",
                      "# No cambia al anadir o quitar mods (un mod quitado reserva su ID). Editar a mano solo",
                      "# para mover a alguien a proposito (con una copia de la partida guardada).",
@@ -2713,11 +3616,12 @@ def inputs_hash(srcs):
     h = hashlib.sha1(("v%d" % VERSION).encode())
     h.update(open(os.path.join(HERE, "roster_db.json"), "rb").read())
     h.update(open(os.path.abspath(__file__), "rb").read())
+    h.update(open(os.path.join(HERE, "ojos_capsulas.py"), "rb").read())
     h.update(open(os.path.join(HERE, "model_render.py"), "rb").read())
     h.update(open(os.path.join(HERE, "voces.py"), "rb").read())
     h.update(open(os.path.join(HERE, "gritos.py"), "rb").read())
     h.update(open(os.path.join(HERE, "capsulas.py"), "rb").read())
-    for extra in (os.path.join(HERE, "colores.py"), os.path.join(ROOT, "awo_tools", "altura.py"),
+    for extra in (os.path.join(HERE, "ghf_compat.py"), os.path.join(HERE, "colores.py"), os.path.join(ROOT, "awo_tools", "altura.py"),
                   os.path.join(ROOT, "awo_tools", "pies.py"), os.path.join(ROOT, "awo_tools", "rampas.py")):
         if os.path.isfile(extra):        # tambien cambian el resultado (efectos, pies al suelo)
             h.update(open(extra, "rb").read())
@@ -2753,21 +3657,55 @@ def toml_list(v):
 # especiales/definitivos se ligan, en orden, a sus capsulas de tipo especial/definitiva.
 CAP_TEMPLATES = {"especial": 13, "definitiva": 10, "transformacion": 140}
 EVERYONE = 0xFFFFFFFFFFF      # objetos comunes: bits de los IDs 0..43
+DEFINITIVA_BASE_CAC = {
+    11: (62, 'Special Beam Cannon', 0x04, 40, '3db5841538cfa7cecbb2c6373ab4532901e884e88b38e685aa5642ea6488f173'),
+    27: (102, 'Death Ball', 0x38, 50, '19c5ed722239e8c268e82963d3b0cb077d89f911d09d6ade74f21df3cbee28f7'),
+    38: (136, 'Supernova', 0x06, 50, 'c044cd1fd1b8aef1e50dec1364a2f44927f186ffa05bc9b38ccd20364d6abec6'),
+}
+
+
+def spx_definitiva_base_cac(cam, capsula, nueva):
+    """Publicar el prólogo de la ranura 0 con el ID nuevo y su subrutina nativa."""
+    k, off, tam = next((k, o, s) for k, (o, s, _, _) in enumerate(capsulas.amb_children(cam))
+                      if s and cam[o:o + 4] == b'#SPX')
+    spx = bytearray(cam[off:off + tam])
+    base, = struct.unpack_from('<I', spx, 20)
+    ranura, = struct.unpack_from('<I', spx, 32)
+    inicio = base + ranura
+    anterior = bytes((8, 16, capsula)) if capsula < 128 else struct.pack('<BBH', 8, 32, capsula)
+    p = inicio + len(anterior)
+    sufijo = spx[p:p + 21]
+    if (spx[inicio:p] != anterior or sufijo[:2] != b'\x08\x20' or sufijo[4:9] != b'\x08\x10\x00\x01\x30'
+            or sufijo[13:] != b'\x02\x73\x02\x12\x10\x0c\x0b\x76'):
+        raise ValueError('Prólogo de definitiva de CaC desconocido')
+    struct.pack_into('<I', spx, 32, len(spx) - base)
+    literal = struct.pack('<BBH', 8, 32, nueva) if nueva < 32768 else struct.pack('<BBI', 8, 48, nueva)
+    spx += literal + sufijo
+    return capsulas.amb_rebuild(cam, {k: bytes(spx)})
 
 
 class Capsules:
     """IDs nuevos (596+), registros del catalogo, bancos de nombres y lineas de roster.toml."""
 
-    def __init__(self, usi, cmn=None, fijas=None, sin_tope=False):
+    def __init__(self, usi, cmn=None, fijas=None, sin_tope=False, rueda=False, dispersas=()):
         self.usi = usi
         self.cmn = cmn
         self.recs = capsulas.skc_records(usi.entry(capsulas.SKC_ENTRY))
         self.next_id = len(self.recs)   # primera ID nueva (clean_custom_lists)
         # SLOTS_PJ-06: mas alla de las 1388 de siempre (requiere dbz3_capsulas_sin_tope en el juego)
-        self.sin_tope = bool(sin_tope)
+        self.sin_tope = bool(sin_tope or rueda)
         # peticion d: ID fija por capsula ("carpeta|tipo|nombre" -> ID, en roster_ids.toml [capsulas]); una capsula
         # conserva su ID aunque se anadan o quiten otros personajes (la partida guarda inventario y listas Custom por ID)
-        self.fijas = {k: v for k, v in (fijas or {}).items() if capsulas.id_nueva_valida(v, self.sin_tope)}
+        self.limite = 0xffff if rueda else (capsulas.ID_MAX_SIN_TOPE if sin_tope else capsulas.ID_MAX_NUEVA)
+        self.dispersas = set(dispersas)   # numero fijo en el exe (Prilin): si otra capsula ya lo tenia, ella cambia
+        self.fijas = {k: v for k, v in (fijas or {}).items()
+                      if isinstance(v, int) and self.next_id <= v < self.limite and v not in capsulas.UNIFICADAS
+                      and v not in self.dispersas}
+        reservas = set(self.fijas.values())
+        self._libres = (i for i in range(self.next_id, self.limite)
+                        if i not in capsulas.UNIFICADAS and i not in reservas and i not in self.dispersas
+                        and i not in self.usadas)
+        self._reserva = iter(sorted(reservas))
         self.usadas = set()
         self._claves = set()
         self.new = []                 # [(id, registro, nombre)]
@@ -2779,6 +3717,7 @@ class Capsules:
         self.grafts = {}              # forma -> {codigo: codigo de su variante} (IW, 0x1000)
         self.nforms = 1
         self.desc = {}                # id -> fid data_usi del panel de descripcion
+        self.buu_rotulos = {}
         self.buu_extra = set()        # capsulas que Super Bu hereda al absorber (src/fusion.cpp): su banco no trae sus nombres
 
     def _id_fija(self, mod, kind, cc):
@@ -2788,13 +3727,13 @@ class Capsules:
         while clave in self._claves:
             clave, k = "%s#%d" % (base, k), k + 1
         self._claves.add(clave)
-        nid = self.fijas.get(clave)
+        # paquete que aun trae el nombre antiguo: capsulas_fijas ya paso su numero al nuevo; se conserva ese
+        nid = self.fijas.get(clave, self.fijas.get(CAPSULAS_ALIAS.get(clave)))
         if nid is None or nid in self.usadas:
-            reservadas = set(self.fijas.values())
-            libres = [i for i in capsulas.ids_nuevas(self.sin_tope)
-                      if i >= self.next_id and i not in self.usadas]
+            nid = next(self._libres, None)
             # sin hueco libre: se reutiliza la reserva de una capsula que ya no esta (mod quitado o desactivado)
-            nid = next((i for i in libres if i not in reservadas), libres[0] if libres else None)
+            if nid is None:
+                nid = next((i for i in self._reserva if i not in self.usadas), None)
             if nid is None:
                 return None
         self.fijas[clave] = nid
@@ -2886,20 +3825,65 @@ class Capsules:
         dforms = dn.get("form_caps", [])
         if c.get("formas_donante"):     # formas elegidas del donante (Goku GT: sin Kaioken ni SSJ2)
             dforms = [dforms[int(i)] if 0 <= int(i) < len(dforms) else 0 for i in c["formas_donante"]]
-        for cc in c.get("_capsulas", []):
+        # Filas de arranque alternativo del donante (Mecha Freezer 405, Metal Cooler 406: solo desde la base) metidas
+        # en la cadena con formas_donante: la decision nativa se paraba ahi (Golden Freezer no llegaba a Golden). Cada
+        # una pasa a una capsula propia que se usa desde las formas anteriores, con el ki de la anterior.
+        propias, sueltas = list(c.get("_capsulas", [])), set()
+        definitiva_base = c.get('cac_definitiva_base')
+        bloqueadas = set()
+        if definitiva_base is not None:
+            nativo = DEFINITIVA_BASE_CAC.get(donor)
+            if (not nativo or definitiva_base != nativo[0] or not mod.startswith('heroe_')
+                    or c.get('celda') is False or self.nforms != 1 or c.get('formas') != 1
+                    or definitiva_base not in c.get('capsulas_nativas', ()) or propias or cam is not None
+                    or os.path.basename(os.path.dirname(cmn.path)).lower() != 'us'
+                    or any(c.get(k) for k in ('camara', 'moveset', 'origen_fuente', 'formas_de',
+                                               'formas_donante', 'equipo', 'ficha_nativa', 'marea20'))):
+                raise ValueError('Definitiva de base fuera de una exportación CaC US compatible')
+            _, nombre_base, mascara, coste, huella_cam = nativo
+            cam_base = cmn.entry(dn['cam'])
+            ficha_base = self.recs[definitiva_base]
+            if (hashlib.sha256(cam_base).hexdigest() != huella_cam or ficha_base[8] != 33
+                    or ficha_base[14:16] != bytes((mascara, coste))):
+                raise ValueError('La cámara o la cápsula nativa cambió desde la comprobación de CaC')
+            bloqueadas = set(dforms)
+            bloqueadas.update(i for i in dn['skills']['ataques'] if not self.recs[i][14] & 1)
+            propias.append(dict(tipo='definitiva', reemplaza=definitiva_base, nombre=nombre_base,
+                                ki=coste // 10, formas=[1]))
+        declaradas = {int(cc.get("forma", 1)) for cc in propias if cc.get("tipo") == "transformacion"}
+        cadena = []
+        for f in range(1, len(dforms) if c.get("formas_donante") else 0):
+            n = dforms[f]
+            if 0 < n < len(self.recs) and f not in declaradas and not self.recs[n][14] >> (f - 1) & 1:
+                antes = dforms[f - 1] or next((x for x in reversed(dforms[:f]) if x), 0)
+                cadena.append(dict(tipo="transformacion", forma=f, nombre=(list(c.get("nombres_forma", ())) + [""] * (f + 1))[f] or "Forma %d" % (f + 1),
+                                   ki=(self.recs[antes][15] // 10 if antes else 5)))
+                sueltas.add(n)
+                dforms = dforms[:f] + [0] + dforms[f + 1:]
+        for cc in cadena + propias:
             kind = cc.get("tipo", "especial")
+            # ASTRA-30 I: la definitiva de Heroes que ocupa la ranura de una nativa cuesta lo mismo que ella
+            # (Garlic 62 y Turles 139 = 4 barras), sin tocar la ficha base (opcion apagada).
+            rz = cc.get('reemplaza')
+            if c.get('_heroes_spx') and kind == 'definitiva' and isinstance(rz, int) and 0 < rz < len(self.recs):
+                # 595 es UNUSED_CAP (registro vacio): copiar su +15 deja coste 0.
+                # Solo heredar el coste si la capsula sustituida tiene coste real.
+                if self.recs[rz][15] > 0:
+                    cc = dict(cc, ki=self.recs[rz][15] // 10)
             if kind not in CAP_TEMPLATES:
                 notes.append("capsula '%s': tipo desconocido (%s)" % (cc.get("nombre"), kind))
                 continue
             nid = self._id_fija(mod, kind, cc)
             if nid is None:
-                tope = capsulas.ID_MAX_SIN_TOPE if self.sin_tope else capsulas.ID_MAX_NUEVA
+                tope = self.limite
                 notes.append("capsula '%s' omitida: sin IDs libres (hasta %d; activa [ajustes] capsulas_sin_tope)"
                              % (cc.get("nombre"), tope - 1))
                 continue
             req = last_tr if kind == "transformacion" else 0
             forma = int(cc.get("forma", 1))
             tpl = CAP_TEMPLATES[kind]
+            if definitiva_base is not None:
+                tpl = definitiva_base
             if kind == "transformacion" and 0 < forma < len(dforms) and 0 < dforms[forma] < len(self.recs):
                 tpl = dforms[forma]               # la nativa del donante para esa forma (rareza, ki)
             # un ID de pagina (>= LOGICO_BASE) no cabe en la mascara de dueno: el runtime pone el bit de la plaza (hereda)
@@ -2973,11 +3957,32 @@ class Capsules:
                     cam = capsulas.amb_rebuild(cam, {next(k for k, e in enumerate(capsulas.amb_children(cam))
                                                           if e[0] == at[0] and e[1] == at[1]): ccm})
         repl = {int(o["reemplaza"]): o["id"] for o in own if o.get("reemplaza") is not None}
+        # dos propias sobre la misma nativa: los golpes solo piden una (la ultima); el juego cambia las otras por ella al
+        # empezar el combate (roster_ext.cpp, CapsulaGemela). Tambien sus numeros antiguos "nombre#2".
+        gemelas = []
+        for o in own:
+            g = repl.get(int(o["reemplaza"])) if o.get("reemplaza") is not None else None
+            if g is None or g == o["id"] or o["tipo"] == "transformacion":
+                continue
+            raiz = "%s|%s|%s#" % (mod, o["tipo"], o["nombre"])
+            for x in [o["id"]] + [n for clave, n in self.fijas.items() if clave.startswith(raiz)]:
+                if x != g and x not in gemelas[::2]:
+                    gemelas += [x, g]
+        if gemelas:
+            lines.append("capsulas_gemelas = %s" % toml_list(gemelas))
+            notes.append("capsulas con la misma nativa: %s" % gemelas)
+        if definitiva_base is not None:
+            if definitiva_base not in repl:
+                raise ValueError('Sin ID libre para la definitiva de base de CaC')
+            lines.append('cac_capsula_base = %d' % repl[definitiva_base])
         for o in own:      # su transformacion sustituye a la del donante en esa forma
             if o["tipo"] == "transformacion" and 0 < o["forma"] < len(dforms) and dforms[o["forma"]]:
                 repl.setdefault(dforms[o["forma"]], o["id"])
         if repl:
-            src = cam if cam is not None else (cmn.entry(dn["cam"]) if dn.get("cam") is not None else None)
+            if definitiva_base is not None:
+                src = cam_base
+            else:
+                src = cam if cam is not None else (cmn.entry(dn["cam"]) if dn.get("cam") is not None else None)
             at = capsulas.ccm_child(src) if src is not None else None
             if at:
                 ccm = bytearray(src[at[0]:at[0] + at[1]])
@@ -2987,12 +3992,19 @@ class Capsules:
                     cam[at[0]:at[0] + at[1]] = ccm
                     cam = bytes(cam)
                     notes.append("%d golpes ligados a sus capsulas propias" % k)
+            # ASTRA-30 H: la entrada 0 del SPX de Heroes pide el ID de su capsula; sin esto recibe el anterior.
+            if c.get('_heroes_spx') and cam is not None:
+                cam = spx_remap_caps(bytes(cam), repl)
+                notes.append("SPX de Heroes con sus capsulas propias")
+            if definitiva_base is not None:
+                cam = spx_definitiva_base_cac(cam, definitiva_base, repl[definitiva_base])
+                notes.append('definitiva de base CaC: nativa %d -> privada %d' % (definitiva_base, repl[definitiva_base]))
         # capsulas del donante que tambien son suyas (si usa su moveset)
         inherit = []
         if not iw:
             inherit = [i for i, r in enumerate(self.recs)
                        if capsulas.skc_owner(r) >> donor & 1 and bin(capsulas.skc_owner(r)).count("1") < 40
-                       and i not in repl]
+                       and i not in repl and i not in bloqueadas]
         # con moveset propio, los golpes y transformaciones del donante ya no existen: no
         # se heredan sus capsulas (se podian equipar pero no hacian nada)
         dmoves = set()
@@ -3015,9 +4027,16 @@ class Capsules:
                 if dropped:
                     notes.append("no hereda las tecnicas del donante %s" % dropped)
         # capsulas de B3 que pide el moveset de un port de B3 (capsulas --importar b3)
-        nativas = [int(x) for x in c.get("capsulas_nativas", []) if 0 < int(x) < len(self.recs)]
-        if c.get("origen_clave") in BU_ABSORBIDO_CLAVES:
+        nativas = [int(x) for x in c.get("capsulas_nativas", [])
+                   if 0 < int(x) < len(self.recs) and int(x) not in sueltas and int(x) not in bloqueadas]
+        inherit = [x for x in inherit if x not in sueltas]
+        if c.get("origen_clave") in BU_ABSORBIDO_CLAVES or (mod.startswith("bu_abs_") and c.get("celda") is False):
             self.buu_extra |= set(nativas)
+            if mod.startswith("bu_abs_") and c.get("celda") is False:
+                sk = dn.get("skills") or {}
+                for cap in nativas:
+                    if cap in sk.get("ataques", []) and cap not in IDS[35]["skills"]["ataques"]:
+                        self.buu_rotulos[cap] = donor
         inherit += [x for x in nativas if x not in inherit]
         if not own and not iw and capsulas.UNUSED_CAP in nativas and cam and dn.get("cam") is not None:
             # Port de B2 sin capsula propia: su definitiva quedo en la capsula vacia 595 (coste 0, nadie la lleva) y no salia
@@ -3042,14 +4061,24 @@ class Capsules:
             # transformaciones del donante no se heredan: se podian equipar y "transformaban" sin cambiar de modelo
             one_form = int(self.nforms or 1) == 1
             trans = {x for x in dn.get("form_caps", []) if x} if one_form else set()
+            limitar_formas = bool(trans)
+            if (one_form and donor == 29 and ACCEL_DANCE in nativas
+                    and c.get("ayudantes") == list(ACCEL_AYUDANTE) and cam is None
+                    and not any(c.get(k) for k in ("camara", "moveset", "formas_de", "formas_donante", "equipo", "ficha_nativa"))):
+                trans.discard(ACCEL_DANCE)
             inherit = [x for x in inherit if x not in trans]
             lines.append("hereda = %s" % toml_list(inherit))
             if nativas or trans:
                 dflt = [x for x in (nativas + [x for x in dn.get("caps", []) if x not in nativas]) if x not in trans][:7]
                 lines.append("capsulas = %s" % toml_list(dflt))
-            if trans:
+            if limitar_formas:
                 lines.append("capsulas_forma = [0]")
-                notes.append("sin las transformaciones del donante %s (una sola forma)" % sorted(trans))
+                if trans:
+                    notes.append("sin las transformaciones del donante %s (una sola forma)" % sorted(trans))
+            elif int(self.nforms or 1) > 1 and dn.get("form_caps") and not c.get("absorciones_nativas"):
+                # lo que ya hace el juego (roster_ext.cpp): copia la fila del donante y la corta en `formas`
+                n = int(self.nforms)
+                lines.append("capsulas_forma = %s" % toml_list([0] + (list(dn["form_caps"]) + [0] * n)[1:n]))
             if dn.get("skills"):        # su ficha de habilidades (pausa y rotulos en combate)
                 lines.append("habilidades_indice = %d" % dn["skills"]["indice"])
             notes.append("capsulas: las del donante (%s)" % dn["name"])
@@ -3072,8 +4101,19 @@ class Capsules:
                     if o["id"] not in drop] + [x for x in nativas if x not in drop]
         if not iw:
             defaults += [repl.get(x, x) for x in dn.get("caps", [])
-                         if repl.get(x, x) not in defaults and repl.get(x, x) not in drop]
-        defaults = [x for x in defaults if x not in dmoves or x in {o["id"] for o in own}][:7]
+                         if x not in bloqueadas and repl.get(x, x) not in defaults and repl.get(x, x) not in drop]
+        # Vegeta tiene dos especiales en la misma direccion (38 y 39, adelante): si la propia reemplaza la 39, la 38
+        # heredada le gana y sale "Canon Galick". Fuera de serie las del donante que pisan una especial propia.
+        propias = {o["id"] for o in own}
+        occ = capsulas.ccm_child(cam) if cam is not None else None
+        if occ:
+            occm, dirs = cam[occ[0]:occ[0] + occ[1]], {}
+            for off, ini in capsulas.ccm_blocks(occm):
+                if ini and capsulas.w(occm, off, 1) == 8:       # filas iniciales con el boton de energia
+                    dirs.setdefault(capsulas.w(occm, off, 8), capsulas.w(occm, off, 0))
+            mias = {dirs.get(o["id"]) for o in own if o["equipada"] and o["tipo"] == "especial"} - {None}
+            defaults = [x for x in defaults if x in propias or dirs.get(x) not in mias]
+        defaults = [x for x in defaults if x not in dmoves or x in propias][:7]
         fcaps = [repl.get(x, x) for x in dforms] or [0]
         fcaps[0] = 0                # la forma inicial no exige capsula (Gogeta: el SSJ del donante)
         # nunca mas capsulas de forma que formas tiene el personaje: las que sobran del donante
@@ -3087,6 +4127,9 @@ class Capsules:
                 while len(fcaps) <= o["forma"]:
                     fcaps.append(0)
                 fcaps[o["forma"]] = o["id"]
+        # Las transformaciones nativas declaradas en `capsulas_nativas` van puestas de serie: si no, no pasa de la primera forma
+        faltan = [x for x in fcaps[1:] if x in nativas and x not in defaults]
+        defaults = (faltan + defaults)[:7]
         # Tecnica de serie solo en formas altas (Krillin SB1: definitiva en la forma 2): sin su transformacion de serie no sale nunca
         for cc in c.get("_capsulas", []):
             fs = [int(f) for f in cc.get("formas", [])]
@@ -3095,6 +4138,18 @@ class Capsules:
                 if faltan:
                     defaults = (faltan + defaults)[:7]
                     notes.append("capsula '%s' (formas %s): de serie tambien %s" % (cc.get("nombre"), fs, faltan))
+        # La tecnica de serie que no cabe entre las siete (Broly: 5 transformaciones; Gohan GT: 6) no salia nunca. Pasa a ser
+        # propia del personaje, como las nativas 169-190: con #SKC +30 = 1 y +32 = su identidad (X+2972), sub_82112088 la da
+        # por puesta sin gastar hueco, y conserva su nombre, su ki y su efecto.
+        fuera = {o["id"]: o["nombre"] for o in own if o["equipada"] and o["tipo"] == "especial" and not o["duenos"] and o["id"] not in drop
+                 and o["id"] not in defaults}
+        if fuera and not iw:        # los de Infinite World traen mas especiales que botones: esos se eligen en Edit Skills
+            # Freezer cambia de identidad en cada forma (X+2972) y solo la daba por puesta en la 1 y la 7: va colgada de su
+            # primera transformacion, que es de serie (+30 = 5 y +32 = esa capsula, como las nativas 178 y 184).
+            tr = next((x for x in fcaps[1:] if x and x in defaults), 0) if donor == 27 else 0
+            liga = struct.pack(">HH", 5, tr) if tr else struct.pack(">HH", 1, donor)
+            self.new = [(i, r[:30] + liga + r[34:] if i in fuera else r, n) for i, r, n in self.new]
+            notes.append("siempre puestas, sin gastar hueco: %s" % ", ".join(fuera.values()))
         lines += ["capsulas = %s" % toml_list(defaults), "capsulas_forma = %s" % toml_list(fcaps)]
         if cid >= LOGICO_BASE:
             inherit += [o["id"] for o in own if o["id"] not in drop]
@@ -3111,7 +4166,7 @@ class Capsules:
                 if bk != 0xFFFF:
                     self._owner_banks.setdefault(bk, {})[o["id"]] = own_imgs[o["id"]]
         self._add_hud(lines, dn, cid, set(inherit) | {o["id"] for o in own} | set(defaults) | set(fcaps), own_imgs)
-        lines += self._skills(dn, own, iw, repl, fcaps, cam, dmoves)
+        lines += self._skills(dn, own, iw, repl, fcaps, cam, dmoves | bloqueadas)
         # panel de descripcion de "Edit Skills" (textos propios o al estilo de las nativas)
         who = str(c.get("nombre") or mod)
         for o in own:
@@ -3250,13 +4305,35 @@ class Capsules:
         return ["habilidades = %d" % fid, "habilidades_ataques = %s" % toml_list(attacks),
                 "habilidades_transformaciones = %s" % toml_list(trans)]
 
-    def finish(self, out_dir, work, data_langs=()):
-        """Bancos de nombres, nombres en los menus y registros del catalogo.
-        data_langs: [(nombre del afs, Afs)] de los otros idiomas, que reciben lo mismo."""
+    ESTADO = ("usadas", "_claves", "new", "next_usi", "_names", "_owner_banks", "desc", "buu_extra", "buu_rotulos")
+
+    def escribir_bancos(self, out_dir, work, data_langs=()):
+        """Escribe (en todos los idiomas) los bancos de los personajes vistos hasta ahora, una sola vez."""
         for afs_name, afs in [("data_usi.afs", self.usi)] + list(data_langs):
             lang = capsulas.lang_of(afs_name)
             for fid, b in self.banks:      # bytes, o una funcion (afs, idioma) -> bytes
                 write_entry(out_dir, afs_name, fid, b(afs, lang) if callable(b) else b, work)
+        self.banks = []
+
+    def finish(self, out_dir, work, data_langs=()):
+        """Bancos de nombres, nombres en los menus y registros del catalogo.
+        data_langs: [(nombre del afs, Afs)] de los otros idiomas, que reciben lo mismo."""
+        self.escribir_bancos(out_dir, work, data_langs)
+        for afs_name, afs in [("data_usi.afs", self.usi)] + list(data_langs):
+            if self.buu_rotulos:
+                # El juego toma el nombre en combate de la pareja de imágenes
+                # de cada ataque en la ficha de pausa, no del banco de menús.
+                fid = IDS[35]["skills"]["scm"]
+                imgs, rows = capsulas.scm_parts(afs.entry(fid))
+                for cap, donor in sorted(self.buu_rotulos.items()):
+                    sk = IDS[donor]["skills"]
+                    origen, botones = capsulas.scm_parts(afs.entry(sk["scm"]))
+                    i = 2 * (len(sk["transformaciones"]) + sk["ataques"].index(cap))
+                    if len(origen) < i + 2:
+                        raise ValueError("Ficha incompleta del donante de Bu")
+                    imgs.extend(origen[i:i + 2])
+                    rows.extend(r for r in botones if struct.unpack(">I", r[:4])[0] == cap)
+                write_entry(out_dir, afs_name, fid, capsulas.build_scm(imgs, rows), work)
             if self.buu_extra:     # Bu absorbido pide sus capsulas ajenas: banco nativo + sus rotulos (del mismo idioma)
                 b, sh = afs.entry(BU_BANCO), afs.entry(capsulas.NAMES_SHORT)
                 ids, sids = self._bank_ids(b), self._bank_ids(sh)
@@ -3272,11 +4349,15 @@ class Capsules:
         out = []
         # huecos de capsulas reservadas de mods quitados: registro sin dueno (nadie la ve ni la equipa)
         hueco = capsulas.make_record(self.recs[CAP_TEMPLATES["especial"]], [])
-        for nid in sorted(i for i in capsulas.ids_nuevas(self.sin_tope)
-                          if self.next_id <= i < max(self.usadas, default=0) and i not in self.usadas):
+        for nid in range(self.next_id, max(self.usadas, default=0)):
+            if nid in self.usadas or nid in capsulas.UNIFICADAS or nid in self.dispersas:
+                continue
             out += ["[[capsula]]", "# hueco reservado", "id = %d" % nid, 'registro = "%s"' % hueco.hex(), ""]
         for nid, rec, nm in self.new:
             out += ["[[capsula]]", "# %s" % nm, "id = %d" % nid, 'registro = "%s"' % rec.hex()]
+            # la rejilla enseña el nombre de la transformación; uno de relleno no dice nada
+            if rec[20] == 0 and not re.search(r"\bTransformation$|^Forma? \d+$", nm):
+                out.append("nombre = %s" % json.dumps(nm, ensure_ascii=False))
             if nid in self.desc:
                 out.append("descripcion = %d" % self.desc[nid])
             out.append("")
@@ -3409,6 +4490,11 @@ def forms_config(c, dn, per, donor, name):
         fid = None
     if fid is not None:
         lines.append("fisica = %d" % fid)
+        if type(c.get("fisica_traje")) is int and "fisica_modelo" not in c:   # y de cual de sus trajes: el cinturon con cola de Goku solo esta en el 3
+            lines.append("fisica_traje = %d" % c["fisica_traje"])
+    lines += fisica_traje(c)   # capa ajustada al cuerpo: fisica_modelo + fisica_talla
+    if c.get("cola_cinturon") is True:
+        lines.append("cola_cinturon = true")
     return nforms, mforma, lines
 
 
@@ -3444,6 +4530,78 @@ def reparar_retratos_mods(mods, us):
         log("!! reparar retratos: %s" % exc)
 
 
+# ---------------------------------------------------------------- montar solo al Heroe
+# El personaje del Heroe se monta el ultimo y, justo antes, se guarda como iba el montaje (mods_cache/sin_heroe.pkl). Si solo
+# cambia el (crear, editar o borrar un heroe) se parte de ahi: los demas archivos se enlazan del _roster anterior.
+HEROE = "heroe_propio"
+
+
+def sello_sin_heroe(srcs, trajes, ids, fijas, *extras):
+    """Todo lo que decide el montaje de los demas. `fijas`: numeros de capsula, sin los del Heroe."""
+    h = hashlib.sha1(inputs_hash([s for s in srcs if s[0] != HEROE] + [(n, d, None) for n, d, _ in trajes]).encode())
+    for pieza in ("nimba_editor21.py", "nimba_curvas21.json", "apoyo_cac26.py", "remate_cac26.py", "hornada_support.py"):
+        h.update(_file_tag(os.path.join(HERE, pieza)).encode())
+    h.update(repr([sorted((k, v) for k, v in ids.items() if k != HEROE and v is not None),
+                   sorted((k, v) for k, v in fijas.items() if not k.startswith(HEROE + "|")),
+                   [t[0] for t in trajes], _EN_CRUDO, extras]).encode())
+    return h.hexdigest()
+
+
+def leer_sin_heroe(sello, publicado):
+    """Estado guardado, si es de este mismo montaje y sus archivos siguen intactos en el _roster publicado; si no, None."""
+    if os.environ.get("DBZ3_ROSTER_SIN_CACHE") == "1":
+        return None
+    try:
+        import pickle  # noqa: PLC0415
+        with open(os.path.join(CACHE_DIR, "sin_heroe.pkl"), "rb") as fh:
+            if fh.read(40).decode("ascii") != sello:
+                return None
+            est = pickle.load(fh)
+        for rel, tam, mt in est["archivos"]:
+            st = os.stat(os.path.join(publicado, rel))
+            if (st.st_size, st.st_mtime_ns) != (tam, mt):
+                return None
+        return est
+    except Exception as exc:  # noqa: BLE001 (sin estado o roto: montaje completo)
+        log("montaje completo: sin estado previo (%s)" % type(exc).__name__)
+        return None
+
+
+def guardar_sin_heroe(sello, est, out_dir):
+    import pickle  # noqa: PLC0415
+    flush_entries()
+    est["archivos"] = []
+    for base, _, files in os.walk(out_dir):
+        for fn in files:
+            p = os.path.join(base, fn)
+            st = os.stat(p)
+            est["archivos"].append((os.path.relpath(p, out_dir), st.st_size, st.st_mtime_ns))
+    try:
+        os.makedirs(CACHE_DIR, exist_ok=True)
+        tmp = os.path.join(CACHE_DIR, "sin_heroe.tmp")
+        with open(tmp, "wb") as fh:
+            fh.write(sello.encode("ascii"))
+            pickle.dump(est, fh, pickle.HIGHEST_PROTOCOL)
+        os.replace(tmp, os.path.join(CACHE_DIR, "sin_heroe.pkl"))
+    except (OSError, pickle.PicklingError, TypeError) as exc:
+        log("aviso: el proximo cambio del Heroe rehara todo el plantel (%s)" % exc)
+
+
+def enlazar_sin_heroe(est, publicado, out_dir):
+    """Los archivos de los demas, del _roster publicado al nuevo: enlace duro (sin ocupar) o copia si el disco no lo admite.
+    rueda.bin se copia: el montaje le anade registros al final. Lo demas no se vuelve a escribir."""
+    def poner(rel):
+        a, b = os.path.join(publicado, rel), os.path.join(out_dir, rel)
+        os.makedirs(os.path.dirname(b), exist_ok=True)
+        if rel != "rueda.bin":
+            try:
+                return os.link(a, b)
+            except OSError:
+                pass
+        shutil.copy2(a, b)
+    list(_POOL.map(poner, [x[0] for x in est["archivos"]]))
+
+
 def build(a):
     global CACHE_IMAGENES, CACHE_DIR
     mods = a.mods or default_mods()
@@ -3457,9 +4615,20 @@ def build(a):
     sb_voces.CACHE_DIR = os.path.join(CACHE_DIR, "adx")
     reparar_retratos_mods(mods, us)
     srcs = source_mods(mods)
+    biblioteca = os.environ.get("DBZ3_CATALOGO_PERSONAJES")
+    lecturas = set()
+    escenas_biblioteca = []
+    if biblioteca:
+        import biblioteca_personajes
+        prestados, firma_biblioteca = biblioteca_personajes.consultar(mods, biblioteca)
+        lecturas = {n for n, _, _ in prestados}
+        srcs.extend(prestados)
+        log("Biblioteca local en lectura: " + ", ".join(sorted(lecturas)))
     srcs = [s for s in srcs if ficha_nativa(s) is not False]
     trajes = traje_mods(mods)
-    if not srcs and not trajes:
+    import prilin20
+    danza = prilin20.preparar(mods, mod_off)
+    if not srcs and not trajes and not danza:
         # Fuentes presentes pero ilegibles: no retirar el roster que funcionaba.
         if any(not mod_off(mods, n) and
                any(os.path.isfile(os.path.join(mods, n, f)) for f in
@@ -3469,9 +4638,10 @@ def build(a):
             sin_reparto = not os.path.isfile(os.path.join(mods, IDS_FILE))
             if coherente:
                 reservas = ids_del_roster(mods) if sin_reparto else None
+                caps_previas = capsulas_del_roster(mods)    # antes de apartar el _roster
                 retiro = TreePublish(out_dir)
                 try:
-                    retiro.retire(lambda: guardar_reparto(mods, reservas, {}) if sin_reparto else None)
+                    retiro.retire(lambda: guardar_reparto(mods, reservas, {}, caps_previas) if sin_reparto else None)
                 finally:
                     retiro.finish()
             else:
@@ -3490,10 +4660,86 @@ def build(a):
     trajes, orden = ordenar_trajes(trajes, orden)
     try:      # ports de IW importados antes: barras de ki y golpes ajenos del ejecutable de IW (una vez, queda en su toml)
         import importar  # noqa: PLC0415
-        importar.iw_actualizar_mods(srcs)
+        importar.iw_actualizar_mods([s for s in srcs if s[0] not in lecturas])
     except Exception as e:  # noqa: BLE001
         log("aviso: datos de IW sin actualizar (%s)" % e)
     digest = inputs_hash(srcs + [(n, d, None) for n, d, _ in trajes])
+    if biblioteca:
+        digest = hashlib.sha1(f"{digest}|biblioteca:{firma_biblioteca}".encode()).hexdigest()
+    if danza:
+        if not os.path.isfile(os.path.join(us_dir(us), 'data_usi.afs')):
+            raise ValueError('Prilin requiere la versión US. Desactiva el paquete para jugar en otra región.')
+        digest = prilin20.huella(digest, danza[1])
+    # La técnica es opcional. build_trajes sigue siendo el único dueño del traje.
+    privado_ar = None
+    if any(n.casefold() == "ar_trunks20" for n, _, _ in trajes + srcs):
+        import ar_remate21
+        try:
+            privado_ar = ar_remate21.preparar(trajes, srcs)
+            if privado_ar and not os.path.isfile(swap_b3.base.XBCOMPRESS):
+                raise ValueError("falta el compresor LZX local")
+        except Exception as exc:  # noqa: BLE001 (pieza opcional: sin técnica, el elenco sigue)
+            log("aviso: ar_trunks20 sin Burning Attack (%s)" % exc)
+            privado_ar = None
+        if privado_ar:
+            inicio_ar = inicio_cmn_rueda(mods)
+            digest = ar_remate21.huella(digest, inicio_ar)
+    rueda = rueda_ampliada(mods)
+    # ACTA_9 (F2): saltar las entradas de data_cmn que ya usan otros mods (los mapas B2/IW ocupan 5000-5171). Antes solo con la
+    # rueda ancha: con ~100 paquetes los personajes de la ultima pagina caian en 5000-5008/5023/5031/5068 y el juego cargaba el
+    # fichero de un mapa en vez de su retrato/modelo (retrato sin cabecera #AZT -> cierre 0xC0000005 al pasar el cursor por ellos).
+    # Solo con rueda ancha o roster paginado (>MAX_CELDAS): en lotes pequenos no hay colision y el reparto de siempre se conserva (BDK_final lo exige).
+    # Nunca antes de 8192: 6000-8191 es de las historias del Heroe (campana.py CMN_HI). Si el reparto dependiera de donde caen,
+    # crear un heroe moveria los numeros de todos y obligaria a rehacer el plantel entero.
+    inicio_cmn = max(8192, inicio_cmn_rueda(mods)) if (rueda or len(srcs) > MAX_CELDAS) else 0
+    # El juego enciende la rueda sin topes si un recurso no cabe en 8192 (roster_ext.cpp): con data_cmn desde 8192 el traje AR tambien.
+    ancha = rueda or bool(inicio_cmn)
+    if rueda or inicio_cmn:
+        digest = hashlib.sha1((digest + f'|rueda=3:{inicio_cmn}').encode()).hexdigest()
+    escenas_heroes = False
+    if any(os.path.isfile(os.path.join(d, 'moveset', 'heroes.sdb')) for _, d, _ in srcs):
+        escenas_heroes = True  # de serie encendidas, igual que el cvar de sdbh.inl; solo las apaga el jugador
+        try:
+            cfg = toml_file(os.path.join(os.path.dirname(os.path.abspath(mods)), 'dbz3_user.toml'))
+            escenas_heroes = cfg.get('dbz3_sdbh_escenas') is not False
+        except (OSError, ValueError):
+            pass
+        digest = hashlib.sha1(f'{digest}|escenas_sdbh={int(escenas_heroes)}'.encode()).hexdigest()
+    marea_activa = False
+    if any(n == 'heroe_propio' and c.get('marea20') for n, _, c in srcs):
+        try:
+            ajustes = toml_file(os.path.join(os.path.dirname(os.path.abspath(mods)), 'dbz3_user.toml'))
+            marea_activa = (ajustes.get('dbz3_cac_majin_ult20') is True and
+                            ajustes.get('dbz3_heroe_tecnicas_v2', True) is True and
+                            ajustes.get('dbz3_modo_competitivo') is not True)
+        except (OSError, ValueError):
+            pass
+        h = hashlib.sha1((digest + '|marea20=' + str(marea_activa)).encode())
+        if marea_activa:
+            for pieza in ('marea20.py', 'marea_pose.py', 'marea_plano.py'):
+                with open(os.path.join(HERE, pieza), 'rb') as fuente:
+                    h.update(fuente.read())
+        digest = h.hexdigest()
+    if any(c.get('nimba21') for _, _, c in srcs):
+        h = hashlib.sha1(digest.encode())
+        for pieza in ('nimba_editor21.py', 'nimba_curvas21.json'):
+            try:
+                with open(os.path.join(HERE, pieza), 'rb') as fuente:
+                    h.update(fuente.read())
+            except OSError:
+                h.update(b'incompleto')
+        digest = h.hexdigest()
+    for clave, fuente in (("apoyo_cac26", "apoyo_cac26.py"), ("cac_genkidama26", "remate_cac26.py")):
+        if any(c.get(clave) is True for _, _, c in srcs):
+            digest = hashlib.sha1((digest + _file_tag(os.path.join(HERE, fuente))).encode()).hexdigest()
+    postura_cac18 = False
+    if any(c.get("cac18_giro_pecho") or c.get("cac18_postura") for _, _, c in srcs):
+        try:
+            cfg = toml_file(os.path.join(os.path.dirname(os.path.abspath(mods)), "dbz3_user.toml"))
+            postura_cac18 = cfg.get("dbz3_cac18_postura") is True
+        except (OSError, ValueError):
+            pass
+        digest = hashlib.sha1(f"{digest}|cac18v2={int(postura_cac18)}".encode()).hexdigest()
     if any("prenda" in c for _, _, c in trajes):
         try:
             xv = import_traje_xv2()
@@ -3534,7 +4780,7 @@ def build(a):
         txn = TreePublish(target_dir)
         out_dir = str(txn.stage)
         stamp = os.path.join(out_dir, "build.hash")
-        next_fid = len(cmn.index)
+        next_fid = max(inicio_cmn, len(cmn.index))
         sel = bytearray(usi.entry(SELECT_ENTRY))
         texs = azt_textures(sel)
         icon_tex = texs[ICON_TEX]
@@ -3550,7 +4796,9 @@ def build(a):
         toml = ["# GENERADO por mod center hd/roster_build.py (no editar: se regenera).", ""]
         manifest = []
         parejas_toml, ajustes_fp = formas_port_toml(mods)   # [ajustes] capsulas_sin_tope (SLOTS_PJ-06)
-        caps = Capsules(usi, cmn, capsulas_fijas(mods), sin_tope=ajustes_fp.get("capsulas_sin_tope") is True)
+        # La danza se escribe al final, pero su ID debe quedar libre desde el primer personaje.
+        caps = Capsules(usi, cmn, capsulas_fijas(mods), sin_tope=ajustes_fp.get("capsulas_sin_tope") is True,
+                        rueda=rueda, dispersas=(prilin20.ID,) if danza else ())
         own_caps, first_new = {}, caps.next_id
         voice_out = voces.VoiceWriter(us, out_dir)
         iw_voices = None
@@ -3571,7 +4819,38 @@ def build(a):
             if c.get("formas_port") and ajustes_fp.get("fx_mezcla") is True:
                 c["_fx_mezcla"] = True
         srcs = sorted(srcs, key=lambda s: bool(s[2].get("formas_port")))   # estable: solo mueve a los que lo usan
-        for k_src, (name, d, c) in enumerate(srcs):
+        # Los demas, un corte (None) y el Heroe. Con el estado guardado se entra directamente por el Heroe.
+        otros_idiomas = []   # cada uno con su carpeta de trabajo: se descomprimen a la vez (poner_idioma)
+        for lk in DATA_LANGS:
+            if os.path.isfile(os.path.join(us, "data_%s.afs" % lk)):
+                os.makedirs(os.path.join(work, lk))
+                otros_idiomas.append(("data_%s.afs" % lk, Afs(os.path.join(us, "data_%s.afs" % lk), os.path.join(work, lk))))
+
+        def sello_base(fijas):
+            return sello_sin_heroe(srcs, trajes, ids, fijas, us, biblioteca and firma_biblioteca, bool(danza), rueda, inicio_cmn,
+                                   escenas_heroes, postura_cac18, parejas_toml, ajustes_fp)
+        heroe = [s for s in srcs if s[0] == HEROE and not s[2].get("formas_port")]
+        est = None if a.force else leer_sin_heroe(sello_base(caps.fijas), target_dir)
+        orden_montaje = [s for s in srcs if s not in heroe] + [None] + heroe
+        if est:
+            enlazar_sin_heroe(est, target_dir, out_dir)
+            (next_fid, next_lang, voice_out.next, icons.slots, icon_img, name_items, atlas_extra, ojos_strips, tor_icons, toml,
+             manifest, own_caps, poses, escenas_biblioteca) = est["montaje"]
+            vars(caps).update(est["capsulas"])
+            AVISOS[:] = est["avisos"] + AVISOS
+            orden_montaje = heroe
+            log("solo el Heroe: %d archivos de los demas, del montaje anterior" % len(est["archivos"]))
+        for k_src, src in enumerate(orden_montaje, len(srcs) + 1 - len(orden_montaje)):
+            if src is None:
+                progress(k_src, steps, "trajes")
+                next_fid = build_trajes(trajes, cmn, out_dir, next_fid, work, toml, manifest, ojos_strips, ids, rueda_ar=ancha)
+                caps.escribir_bancos(out_dir, work, otros_idiomas)
+                guardar_sin_heroe(sello_base(caps.fijas), dict(
+                    montaje=(next_fid, next_lang, voice_out.next, icons.slots, icon_img, name_items, atlas_extra, ojos_strips,
+                             tor_icons, toml, manifest, own_caps, poses, escenas_biblioteca),
+                    capsulas={k: getattr(caps, k) for k in caps.ESTADO}, avisos=list(AVISOS)), out_dir)
+                continue
+            name, d, c = src
             nombre = c.get("nombre", name)
             progress(k_src, steps, nombre)
             cid = ids[name]
@@ -3620,7 +4899,9 @@ def build(a):
                         continue
                     with open(os.path.join(d, rel), "rb") as fh:
                         raws.append(fh.read())
-                if c.get("moveset") and c.get("altura", True):
+                # Heroes con un banco por forma: el kit ya pone cada banco a la talla de su modelo (importar.py).
+                if c.get("moveset") and c.get("altura", True) and not (
+                        c.get("origen_fuente") == "sdbh" and len(c["moveset"]) > 1):
                     try:
                         raws = forms_height_fixed(raws, per, load_bin(os.path.join(d, c["moveset"][0]), work),
                                                   cmn, dn, name)
@@ -3647,6 +4928,16 @@ def build(a):
                 write_entry(out_dir, "data_cmn.afs", next_fid, hdb, work)
                 model_fids.append(next_fid)
                 next_fid += 1
+            # ayudante de la definitiva con modelo propio (Giru en la de Pan): un modelo mas al final de cada traje
+            fid_ayudante = None
+            if c.get("ayudante"):
+                try:
+                    with open(os.path.join(d, c["ayudante"]), "rb") as fh:
+                        hdb = b3_ramps(to_hd(fh.read(), work), name, c)
+                    write_entry(out_dir, "data_cmn.afs", next_fid, hdb, work)
+                    fid_ayudante, next_fid = next_fid, next_fid + 1
+                except Exception as e:  # noqa: BLE001
+                    log("   %s: aviso: ayudante sin modelo (%s)" % (name, e))
             # bocas: misma estructura que el donante (trajes x bocas por traje); cada una
             # re-etiquetada con el prefijo de huesos de su forma (RCM_M_JAW -> GRD_M_JAW)
             ncos = max(1, len(files) // per)
@@ -3694,24 +4985,10 @@ def build(a):
                 continue
             for n_ in notes:
                 log("   %s: %s" % (name, n_))
-            try:
-                ix, iy = icons.take()
-                icon_tex_id = ICON_TEX
-                px, py = int(round(ix * icon_k)), int(round(iy * icon_k))
-                icon_img[py:py + ic.shape[0], px:px + ic.shape[1]] = ic
-            except RuntimeError:       # atlas nativo lleno: texturas nuevas del mismo tamano, solo iconos
-                ix, iy, icon_tex_id = icono_extra(atlas_extra, ic)
             # <= 256 px: la plantilla ancha (512) no se ve en la rueda (nombres largos sin rotulo, visto 2026-10-18);
             # un nombre largo se estrecha para caber en la de 256
-            nm = np.array(make_name(nombre, 48, 256))
-            tpl = NAME_TEX_TEMPLATES[0] if nm.shape[1] <= 256 else NAME_TEX_TEMPLATES[1]
-            canvas = np.zeros((64, 256 if tpl == NAME_TEX_TEMPLATES[0] else 512, 4), np.uint8)
-            canvas[:nm.shape[0], :nm.shape[1]] = nm
-            nw = int(np.ceil(nm.shape[1] / 1.5))
-            name_items.append((canvas, (nw, 32), (nm.shape[1], 48), tpl))
-            name_slot = len(name_items) - 1
-            tor_icons.append(ic)
-            tor_k = len(tor_icons) - 1
+            # 232 de esos 256: con mas, el final («Great Saiyaman 3») se sale de la placa del nombre (27/12)
+            nm = np.array(make_name(nombre, 48, 232))
             # retratos P1/P2 (plantilla: los del slot del donante)
             por = []
             for v in (0, 1):
@@ -3721,12 +4998,33 @@ def build(a):
                 write_entry(out_dir, "data_cmn.afs", next_fid, data, work)
                 por.append(next_fid)
                 next_fid += 1
-            try:   # franja de ojos de la bandeja Ability: recorte del retrato propio
-                ojos_strips.append(eye_strip(pors[0] if pors[0] is not None else Image.open(os.path.join(ui, "retrato_p1.png"))))
-                ojos_k = len(ojos_strips) - 1
-            except Exception as e:  # noqa: BLE001
-                ojos_k = None
-                log("   %s: sin franja de ojos propia (%s)" % (name, e))
+            franja = franja_ojos(ui, name)
+            # el Heroe va el ultimo y siempre tiene su sitio entre los residentes
+            if rueda and len(name_items) >= RUEDA_RESIDENTES - (name != HEROE):
+                imagenes = imagenes_rueda(out_dir, ic, nm, franja)
+            else:
+                try:
+                    ix, iy = icons.take()
+                    icon_tex_id = ICON_TEX
+                    px, py = int(round(ix * icon_k)), int(round(iy * icon_k))
+                    icon_img[py:py + ic.shape[0], px:px + ic.shape[1]] = ic
+                except RuntimeError:
+                    ix, iy, icon_tex_id = icono_extra(atlas_extra, ic)
+                tpl = NAME_TEX_TEMPLATES[0] if nm.shape[1] <= 256 else NAME_TEX_TEMPLATES[1]
+                canvas = np.zeros((64, 256 if tpl == NAME_TEX_TEMPLATES[0] else 512, 4), np.uint8)
+                canvas[:nm.shape[0], :nm.shape[1]] = nm
+                nw = int(np.ceil(nm.shape[1] / 1.5))
+                name_slot, tor_k = len(name_items), len(tor_icons)
+                name_items.append((canvas, (nw, 32), (nm.shape[1], 48), tpl))
+                tor_icons.append(ic)
+                tx = 56 * (tor_k % 5)
+                imagenes = ["icono = %s" % toml_list([icon_tex_id, ix, iy, ix + 56, iy + 56]),
+                            "rotulo = %s" % toml_list(["@%d" % name_slot, 0, 0, nw, 32]),
+                            "torneo_icono = %s" % toml_list(["@s%d" % (tor_k // 5), tx, 0, tx + 56, 56]),
+                            "torneo_rotulo = %s" % toml_list(["@t%d" % name_slot, 0, 0, nw, 32])]
+                if franja is not None:
+                    imagenes.append("ojos = [%s]" % ojos_marca(ojos_strips, franja))
+            imagenes += ojos_variantes(ui, name, ojos_strips)
             # cara de la barra de vida: una por forma (render de su modelo o ui/hud*.png)
             hud_tpl = cmn.entry(dn.get("hud_face") or IDS[0]["hud_face"])
             nf = nforms      # "formas" se escribe siempre: no hace falta contar las caras del molde
@@ -3743,7 +5041,42 @@ def build(a):
             extra = list(hud_line)
             # capsulas: propias ([[capsula]]), las del donante o las de un port de IW
             cam_fid_esc = None
-            cam = load_bin(os.path.join(d, c["camara"]), work) if c.get("camara") else None
+            cam_rel = c.get("camara")
+            import ghf_compat
+            ghf = ghf_compat.conocido(name, c, hds)
+            usar_escenas = escenas_heroes and (not ghf or (cam_rel and ghf_compat.escenas_completas(d)))
+            # ASTRA-30: con las escenas de Heroes (cvar dbz3_sdbh_escenas) la camara con el dano de la definitiva en su SPX,
+            # solo si el mod trae el juego completo (heroes.sdb, xml_camara.bin y un xml_formaN.bin por banco).
+            if usar_escenas and cam_rel and all(os.path.isfile(os.path.join(d, rel)) for rel in
+                    ['moveset/heroes.sdb', 'moveset/xml_camara.bin'] +
+                    ['moveset/xml_forma%d.bin' % (i + 1) for i in range(len(c.get("moveset", [])))]):
+                cam_rel = 'moveset/xml_camara.bin'
+                log('   %s: camara con el dano de las escenas de Heroes' % name)
+                # ASTRA-30 F: la capsula de definitiva propia tambien va tras la opcion.
+                extra_caps = os.path.join(d, 'moveset', 'xml_capsulas.toml')
+                if os.path.isfile(extra_caps):
+                    base, nuevas = list(c.get('_capsulas', [])), read_caps(extra_caps)
+                    if name == "TRF_v3":
+                        # Conserva el ID anterior y su gemela de combate para las partidas
+                        # guardadas. En la lista de serie se equipa solo la cápsula XML.
+                        xml = {(a.get("reemplaza"), a.get("nombre")) for a in nuevas if a.get("tipo") == "definitiva"}
+                        base = [dict(a, equipada=False)
+                                if a.get("tipo") == "definitiva" and (a.get("reemplaza"), a.get("nombre")) in xml
+                                else a for a in base]
+                    c = dict(c, _capsulas=ghf_compat.combinar(base, nuevas) if ghf else base + nuevas)
+                    log('   %s: capsulas de las escenas de Heroes (%s)' % (name, os.path.basename(extra_caps)))
+                if os.path.isfile(os.path.join(d, 'moveset', 'xml_focos.bin')):
+                    c = dict(c, _heroes_spx=True)
+            cam = load_bin(os.path.join(d, cam_rel), work) if cam_rel else None
+            banco_marea = None
+            if (marea_activa and name == 'heroe_propio' and c.get('marea20') and 44 <= cid < 64
+                    and os.path.basename(os.path.normpath(us)).lower() == 'us'):
+                region_marea = os.path.basename(os.path.normpath(us)).lower()
+                try:
+                    import marea20
+                    banco_marea, cam, c = marea20.compilar(name, d, c, cid, cmn, first_hd, region_marea)
+                except (ValueError, KeyError, OSError, ImportError) as error:
+                    log("!! %s: Nudo de Marea inactivo (%s)" % (name, error))
             if cam is not None and dn.get("cam") is not None:
                 cam, npad = cam_pad_clips(cam, cmn.entry(dn["cam"]))
                 if npad:
@@ -3751,16 +5084,50 @@ def build(a):
             n_new = len(caps.new)
             caps.nforms = nforms
             cap_lines, cam, notes = caps.character(name, cid, donor, c, cam, cmn)
+            cam_cac10 = None
+            if (cam is None and c.get("cac_genkidama26") is True and donor == 0
+                    and name.startswith("heroe_") and (c.get("celda") is not False or name == "heroe_propio")
+                    and os.path.basename(os.path.normpath(us)).lower() == "us"
+                    and not any(c.get(k) for k in ("moveset", "formas_de", "formas_donante",
+                                                  "equipo", "ficha_nativa", "marea20", "nimba21"))):
+                try:
+                    import remate_cac26
+                    cam_cac10 = remate_cac26.aplicar(cmn.entry(dn["cam"]), capsulas)
+                except (ValueError, KeyError, OSError, ImportError, struct.error) as error:
+                    log("   %s: Genki Dama nativa conservada (%s)" % (name, error))
+                else:
+                    notes.append("Genki Dama CaC: el remate ganador aplica daño nativo")
+            if banco_marea is not None:
+                if len(caps.new) != n_new + 1:
+                    raise ValueError("Nudo de Marea sin cápsula privada")
+                extra.append("marea20_capsula = %d" % caps.new[n_new][0])
             own_caps[cid] = {x[0] for x in caps.new[n_new:]}
             # moveset por forma; el mismo fichero en varias formas se escribe una vez (con uno
             # solo, las demas formas usan el de la forma 1, como el SSJ de Gohan adulto)
             anm_rels = list(c.get("moveset", []))
+            if usar_escenas and os.path.isfile(os.path.join(d, 'moveset', 'heroes.sdb')):
+                alternos = ['moveset/xml_forma%d.bin' % (i+1) for i in range(len(anm_rels))]
+                if alternos and all(os.path.isfile(os.path.join(d, rel)) for rel in alternos):
+                    anm_rels = alternos
+                    log('   %s: poses por pista XML de Heroes' % name)
             uniq = list(dict.fromkeys(anm_rels))
-            anm_bins = [load_bin(os.path.join(d, rel), work) for rel in uniq]
+            if banco_marea is not None:
+                anm_rels = uniq = ['marea20']
+                anm_bins = [banco_marea]
+            else:
+                anm_bins = [load_bin(os.path.join(d, rel), work) for rel in uniq]
             try:
                 anm_bins = anm_pies_fixed(anm_bins, c, cmn, dn, name, first_hd)
             except Exception as e:  # noqa: BLE001
                 log("   %s: aviso: pies (var) sin ajustar (%s)" % (name, e))
+            anm_bins = [anm_giros_dos_claves(b) for b in anm_bins]
+            if c.get("origen_fuente") == "sdbh" and anm_bins:
+                # El kit de Heroes deja el autor de cada clip = la casilla pedida (factor de cadera del motor 1,
+                # awo_tools/altura.autor_destino). Si la casilla final es otra, solo se reetiqueta: sin esto el motor
+                # aplicaria H[final]/H[pedida]. Una casilla de pagina (>= 64) corre en una casilla invitada (22-26, 31,
+                # 44-63, src/ids_registry.h), todas con H 1: ahi el autor es 44 (H[64..105] no es 1, daria x1,85).
+                import altura  # noqa: PLC0415
+                anm_bins = [altura.autor_destino(b, cid if cid < 64 else 44)[0] for b in anm_bins]
             if caps.grafts.get(-1) and anm_bins:     # golpes de IW que estaban en 0x258/0x358
                 moves = caps.grafts.pop(-1)
                 anm_bins = [csk_copy_codes(b, moves) for b in anm_bins]
@@ -3916,6 +5283,32 @@ def build(a):
                                 "de su definitiva no saldran" % name)
                 except Exception as e:  # noqa: BLE001
                     notes.append("aviso: guion de IW sin cambiar por el del donante (%s)" % e)
+            if ghf:
+                try:
+                    apoyo = c.get('altura', True) and c.get('pies', True) and not os.environ.get('DBZ3_SIN_PIES')
+                    anm_bins, cam, nota = ghf_compat.ajustar(name, c, hds, anm_bins, cam, cid, apoyo)
+                    notes.append(nota)
+                except (ImportError, ValueError, IndexError, KeyError, struct.error, ArithmeticError) as exc:
+                    notes.append('aviso: GHF sin calibrar (%s)' % exc)
+            # El marcador ya usa hud_images sobre el modelo elegido. Conservar su prioridad
+            # de foto y PNG. Sólo las posturas se añaden al banco privado de la plaza real.
+            if c.get('nimba21'):
+                try:
+                    import nimba_editor21
+                    banco_nimba = nimba_editor21.combate(sys.modules[__name__], name, c, cid, cmn,
+                                                          first_hd, anm_bins, banco_marea is not None)
+                except (ValueError, KeyError, OSError, ImportError, IndexError, struct.error) as error:
+                    if donor == 36:
+                        raise ValueError(f'{name}: montaje de Nimba con estilo 36 rechazado') from error
+                    log("!! %s: postura de Nimba inactiva (%s)" % (name, error))
+                else:
+                    if donor == nimba_editor21.ESTILO_EXPORTADO:
+                        cam_fid_esc, next_fid = donor_cam_scaled(cmn, dn, first_hd, out_dir, next_fid, work, name)
+                        if cam_fid_esc is None:
+                            raise ValueError(f'{name}: falta la cámara ajustada al cuerpo de Nimba')
+                    anm_rels = uniq = ['nimba21']
+                    anm_bins = [banco_nimba]
+                    log("   %s: Nimba 21, reposo y guardia en plaza %d" % (name, cid))
             # todos (ports de IW incluidos) deben poder entrar en modo hiper y lanzar su definitiva
             try:
                 fcam = cam if cam is not None else cmn.entry(dn["cam"])
@@ -3930,9 +5323,22 @@ def build(a):
             # pose del select desde su moveset; pose_select = false la deja en la del donante
             # (el reposo de Gohan del Futuro, port de Shin Budokai, cerraba el juego en el select)
             if anm_bins and c.get("pose_select", True):
-                poses.append((cid, anm_bins[0]))
-            fid_of = {}
+                poses.append((cid, reposo(anm_bins[0]), donor))
+            fid_of, firmados = {}, {}
             for rel, ab in zip(uniq, anm_bins):
+                if rel not in anm_rels:     # form_variants lo cambio por su copia injertada (SSJ4 de Goku GT)
+                    continue
+                # Solo la base XML. Otra forma puede ser idéntica (21G).
+                # El select y los injertos de otros personajes conservan su propio banco.
+                if not firmados and rel == "moveset/xml_forma1.bin":
+                    ab = reposo_sdbh_us(ab, c, us)
+                kf = anm_rels.index(rel)
+                if c.get("origen_fuente") == "sdbh":
+                    ab = caras_sdbh(ab, hds[min(len(hds) - 1, mforma[kf] if kf < len(mforma) else min(kf, per - 1))])
+                firmados[rel] = apoyo_sdbh(ab, c, kf)
+            if len(set(anm_rels)) == len(anm_rels) > 1:     # con dos formas en el mismo banco no hay fila propia que dar
+                firmados.update(zip(anm_rels, apoyo_formas([firmados[r] for r in anm_rels], c)))
+            for rel, ab in firmados.items():
                 write_entry(out_dir, "data_cmn.afs", next_fid, ab, work)
                 fid_of[rel] = next_fid
                 next_fid += 1
@@ -3947,18 +5353,29 @@ def build(a):
                         afid, anm_hd, cam_hd, next_fid = r
                         anm = [afid]
                         cam = cam_hd
-                        poses.append((cid, anm_hd))
+                        poses.append((cid, reposo(anm_hd), donor))
                 except Exception as e:  # noqa: BLE001
                     log("   %s: aviso: moveset de B2 del donante sin portar (%s)" % (name, e))
             if not anm and c.get("altura", True):
                 # moveset del donante: la cadera de sus animaciones esta hecha para sus piernas
                 # (Guldo con las de Recoome flotaba); copia con la cadera ajustada al modelo
                 try:
-                    anm, next_fid, first = donor_moveset_fixed(cmn, dn, first_hd, out_dir, next_fid, work, name)
+                    giros = cac18_giros(c.get("cac18_postura"), c.get("cac18_giro_pecho", 0)) if postura_cac18 else None
+                    apoyo_general = None
+                    if (c.get("apoyo_cac26") is True and len(hds) == per
+                            and not (c.get("formas_de") or c.get("formas_donante"))):
+                        formas_apoyo = [hds[mforma[f] if f < len(mforma) else min(f, per - 1)]
+                                        for f in range(nforms)]
+                        apoyo_general = c, formas_apoyo
+                    anm, next_fid, first = donor_moveset_fixed(
+                        cmn, dn, first_hd, out_dir, next_fid, work, name, giros, apoyo_general)
                     if first:
-                        poses.append((cid, first))
-                    if cam is None:   # solo_modelos: la camara del donante, a la altura del modelo (#36)
-                        cam_fid_esc, next_fid = donor_cam_scaled(cmn, dn, first_hd, out_dir, next_fid, work, name)
+                        poses.append((cid, reposo(first), donor))
+                    if cam is None:
+                        cam_fid_esc, next_fid = donor_cam_scaled(
+                            cmn, dn, first_hd, out_dir, next_fid, work, name, cam_cac10)
+                        if cam_fid_esc is not None:
+                            cam_cac10 = None
                 except Exception as e:  # noqa: BLE001
                     log("   %s: aviso: altura del donante sin ajustar (%s)" % (name, e))
                     anm = []
@@ -3990,6 +5407,19 @@ def build(a):
                 write_entry(out_dir, "data_cmn.afs", next_fid, bsp, work)
                 extra.append("tecnicas = %d" % next_fid)
                 next_fid += 1
+            # Paquete privado de escenas. Seguir la asignacion efectiva (no el id solicitado).
+            extra.append('mod_rueda = ' + json.dumps(name, ensure_ascii=False))   # saga en la rejilla (src/rueda_sagas.h)
+            if rueda:
+                extra += ['nombre_rueda = ' + json.dumps(nombre, ensure_ascii=False),
+                          'origen = ' + json.dumps(str(c.get('origen_fuente') or c.get('origen') or 'Mod'), ensure_ascii=False)]
+            if banco_marea is not None:
+                extra.append('escenas_heroes = "heroe_propio@marea20"')
+            elif (not ghf or usar_escenas) and os.path.isfile(os.path.join(d, 'moveset', 'heroes.sdb')):
+                extra.append('escenas_heroes = ' + json.dumps(name, ensure_ascii=False))
+                if name in lecturas:   # en mods/ solo esta la ficha: el juego lee la escena de aqui (CarpetaEscena, src/sdbh_util.h)
+                    escenas_biblioteca.append(name + '\t' + d)
+            if c.get('tele_tecnica'):   # la tecnica hacia delante reaparece detras del rival (TeleTecnica, src/tagteam.cpp)
+                extra.append('tele_tecnica = true')
             # aura: la de otro personaje (aura_de) y/o de otro color (aura_color)
             try:
                 aura_fid = colores.aura_fid(c["aura_de"]) if c.get("aura_de") is not None else dn["aura"]
@@ -4007,13 +5437,30 @@ def build(a):
                     log("   %s: aviso: aura_tipos_forma con nombres desconocidos (validos: %s)"
                         % (name, ", ".join(AURA_TIPOS)))
                 extra.append("aura_tipos_forma = %s" % toml_list([-3 if i == -2 else i for i in idx]))
-            if c.get("aura_color") is not None:
+            # color de cada transformacion: aura_colores_forma = ["", "#ff5030", "blanco"]; pinta el tipo que esa forma
+            # tenga en aura_tipos_forma, asi que cada color distinto necesita un tipo distinto
+            por_tipo = {}
+            for col, tip in zip(c.get("aura_colores_forma") or [], c.get("aura_tipos_forma") or []):
+                k = AURA_TIPOS.get(str(tip).strip().lower(), -2)
+                if not col or k < 0:
+                    if col:
+                        log("   %s: aviso: el color de aura %s necesita su tipo en aura_tipos_forma" % (name, col))
+                    continue
+                if por_tipo.setdefault(2 + k % 16, col) != col:
+                    log("   %s: aviso: dos colores para el aura %s; se queda %s" % (name, tip, por_tipo[2 + k % 16]))
+            if c.get("aura_color") is not None or por_tipo:
                 try:
-                    aura, cnt = colores.retint(cmn.entry(aura_fid), colores.tono(c["aura_color"]))
+                    aura, cnt = cmn.entry(aura_fid), {"texturas": 0, "por forma": len(por_tipo)}
+                    if c.get("aura_color") is not None:
+                        aura, cnt = colores.retint(aura, colores.tono(c["aura_color"]))
+                    if por_tipo:
+                        aura = colores.aura_por_tipo(aura, por_tipo)
+                        cnt["por forma"] = len(por_tipo)
                     write_entry(out_dir, "data_cmn.afs", next_fid, aura, work)
                     extra.append("aura = %d" % next_fid)
                     next_fid += 1
-                    log("   %s: color del aura %s (%d texturas)" % (name, c["aura_color"], cnt["texturas"]))
+                    log("   %s: color del aura %s (%d texturas, %d formas)" % (name, c.get("aura_color", "por forma"),
+                                                                               cnt["texturas"], len(por_tipo)))
                     if not any(cnt.values()):
                         log("   %s: aviso: el color del aura %s no cambio nada (aura clara o gris)"
                             % (name, c["aura_color"]))
@@ -4054,6 +5501,10 @@ def build(a):
                             log("   %s: definitiva con las voces de Baby (ID %d, ranuras 45/46)" % (name, cid))
                 except (ValueError, KeyError, struct.error) as e:
                     log("   %s: aviso: voz de la definitiva sin relocalizar (%s)" % (name, e))
+            if cam is None and cam_cac10 is not None:
+                # Es el CAM nativo con su SPX corregido. No debe activar
+                # antes las rutas reservadas a un moveset con cámara propia.
+                cam = cam_cac10
             if cam is not None:
                 write_entry(out_dir, "data_cmn.afs", next_fid, cam, work)
                 extra.append("cam = %d" % next_fid)
@@ -4102,7 +5553,7 @@ def build(a):
                                         rec = b1.record(int(gl[3:]))
                                         bank_b1 = gritos.scei_bank(b1.entry(rec["snd"][1]), b1.entry(rec["snd"][0]))
                                         b1_cache[gl] = [gritos.resample(x, r) for x, r in bank_b1]
-                                        if not os.path.exists(saved):
+                                        if name not in lecturas and not os.path.exists(saved):
                                             os.makedirs(os.path.dirname(saved), exist_ok=True)
                                             gritos.np.savez_compressed(saved, *b1_cache[gl])
                                     except Exception:  # noqa: BLE001
@@ -4112,8 +5563,8 @@ def build(a):
                                             b1_cache[gl] = [z["arr_%d" % i] for i in range(len(z.files))]
                                 sounds = gritos.fit(lens, b1_cache[gl])
                             elif gl.startswith("wav:"):
-                                # WAV propios del mod (p. ej. las voces de Heroes que saca importar.py), por duracion
-                                sounds = gritos.assign(lens, gritos.wav_pool(os.path.join(d, gspec[4:].strip())))
+                                # WAV propios del mod: por hueco (NN_nombre.wav) o por duracion
+                                sounds = gritos.wav_sounds(os.path.join(d, gspec[4:].strip()), lens)
                             elif gl.startswith("sdbh:"):
                                 # voces de Super Dragon Ball Heroes World Mission (su instalacion, como importar.py):
                                 # no se copian al mod; sin el juego, gritos del donante
@@ -4153,21 +5604,28 @@ def build(a):
             h = max(heights)
             scale = min(1.24, max(0.88, 1.4228 - 0.0201 * h))
             s = list(dn["select"])
-            s[3] = s[10] = round(scale, 3)
+            # rueda_ajuste = [talla, dy]: para una pose que llega al rotulo del nombre (Kibito)
+            talla_r, dy_r = c.get("rueda_ajuste") or (1.0, 0.0)
+            s[3] = s[10] = round(scale * talla_r, 3)
+            if dy_r:
+                s[1], s[8] = round(s[1] + dy_r, 2), round(s[8] + dy_r, 2)
+            ayud = [int(x) for x in c.get("ayudantes") or []]
+            ayud = [x for i, f in zip(ayud[::2], ayud[1::2]) if i >= 0 or fid_ayudante is not None
+                    for x in ((i, f) if i >= 0 else (-1, per))]
+            if ayud:
+                extra.append("ayudantes = %s" % toml_list(ayud))
+            if fid_ayudante is not None:
+                model_fids = [x for t0 in range(0, len(model_fids), per) for x in model_fids[t0:t0 + per] + [fid_ayudante]]
+                per += 1
             toml += (["[[personaje]]", "# %s (mod %s)" % (nombre, name), "id = %d" % cid, "donante = %d" % donor,
-                     'nombre = "%s"' % "".join(ch for ch in nombre.upper() if 32 <= ord(ch) < 127 and ch != '"'),
+                     'nombre = "%s"' % "".join(ch for ch in unicodedata.normalize("NFKD", nombre) if 32 <= ord(ch) < 127 and ch != '"'),
                      "modelos = %s" % toml_list(model_fids), "bocas = %s" % toml_list(lips_fids),
                      "modelos_por_traje = %d" % per] +
                     ["capsula_fusion = %d" % o["id"] for o in caps.own if o.get("fusion")][:1] +
                     (["anfitrion = %d" % dn["slot"]] if c.get("celda") is False else   # el Heroe: sin celda en ninguna rueda
                      ["celda = true", "tras_casilla = %d" % next(sl for sl in (IDS[int(c.get("despues_de", donor))]["slot"],
-                                                                               dn["slot"], 0) if sl < 38)]) + [
-                     "icono = %s" % toml_list([icon_tex_id, ix, iy, ix + 56, iy + 56]),
-                     "rotulo = %s" % toml_list(["@%d" % name_slot, 0, 0, nw, 32]),
-                     "torneo_icono = %s" % toml_list(["@s%d" % (tor_k // 5), 56 * (tor_k % 5), 0, 56 * (tor_k % 5) + 56, 56]),
-                     "torneo_rotulo = %s" % toml_list(["@t%d" % name_slot, 0, 0, nw, 32]),
-                     "retrato = %s" % toml_list(por)] +
-                    (["ojos = [@o%d]" % ojos_k] if ojos_k is not None else []) + [
+                                                                               dn["slot"], 0) if sl < 38)]) + imagenes + [
+                     "retrato = %s" % toml_list(por),
                      "select = %s" % toml_list([float(x) if i % 7 < 4 else int(x) for i, x in enumerate(s)])])
             if c.get("obj_cel") is True:
                 toml.append("obj_cel = true")
@@ -4175,38 +5633,33 @@ def build(a):
             manifest.append("%s: id %d, donante %d (%s), modelos %s, bocas %s, retratos %s, altura %.1f -> escala %.2f"
                             % (nombre, cid, donor, dn["name"], model_fids, sorted(set(lips_fids)), por, h, scale))
             log("+ " + manifest[-1])
-        progress(len(srcs), steps, "trajes")
-        next_fid = build_trajes(trajes, cmn, out_dir, next_fid, work, toml, manifest, ids)
+        progress(len(srcs), steps, "casillas")
         azt_write(sel, icon_tex, icon_img)
         # plantilla que cuadre en ESTE #AZT (con data_usi es la fija; con data_eng de base, EU, otra)
         items_extra = [(a["img"], ATLAS_LOGICO, (1024, 1024), ICON_TEX) for a in atlas_extra]
         sel, name_idx = azt_append(sel, [(im, lg, hd, azt_template(sel, tp, im.shape[1], im.shape[0]))
                                          for im, lg, hd, tp in name_items + items_extra])
-        for i, t in enumerate(name_idx):   # textura real de cada rotulo (y de los atlas de iconos, detras)
-            toml = [ln.replace("[@%d," % i, "[%d," % t) if ln.startswith("rotulo") else ln for ln in toml]
-        for a in range(len(atlas_extra)):
-            t = name_idx[len(name_items) + a]
-            toml = [ln.replace("[@a%d," % a, "[%d," % t) if ln.startswith("icono") else ln for ln in toml]
+        toml = [indice_textura(ln, name_idx, len(name_items) if ln.startswith('icono') else 0)
+                if ln.startswith(('rotulo', 'icono')) else ln for ln in toml]
         write_entry(out_dir, "data_usi.afs", SELECT_ENTRY, bytes(sel), work)
         ojos_tex = ojos_append(usi, out_dir, "data_usi.afs", ojos_strips, work)
         toml = ojos_toml(toml, ojos_tex, len(ojos_strips))
         tor_idx = tornament_append(usi, out_dir, "data_usi.afs", tor_icons, name_items, work)
         toml = ([torneo_indices(ln, tor_idx) for ln in toml] if tor_idx
-                else [ln for ln in toml if not ln.startswith("torneo_")])
+                else [ln for ln in toml if not (ln.startswith("torneo_") and "[@" in ln)])
         data_langs = []
         drawn = (icon_img != icon_orig).any(-1)
-        for lk in DATA_LANGS:
-            path = os.path.join(us, "data_%s.afs" % lk)
-            if not os.path.isfile(path):
-                continue
-            la = Afs(path, work)
+
+        def poner_idioma(afs_lk, la):
+            """El select, los ojos y el Torneo en otro idioma. -> True si queda con las casillas nuevas."""
+            lk = afs_lk[5:8]
             if ojos_append(la, out_dir, "data_%s.afs" % lk, ojos_strips, work) != ojos_tex:
                 log("aviso: data_%s.afs: franjas de ojos en otro indice (el juego protege la lectura)" % lk)
             s2 = bytearray(la.entry(SELECT_ENTRY))
             t2 = azt_textures(s2)
             if len(t2) != len(texs) or t2[ICON_TEX]["size"] != icon_tex["size"]:
                 log("aviso: data_%s.afs: texturas del select distintas, idioma sin casillas nuevas" % lk)
-                continue
+                return False
             img2 = azt_read(s2, t2[ICON_TEX])
             img2[drawn] = icon_img[drawn]
             azt_write(s2, t2[ICON_TEX], img2)
@@ -4214,28 +5667,76 @@ def build(a):
                       for im, lg, hd, tp in name_items + items_extra]
             if any(it[3] is None for it in items2):
                 log("aviso: data_%s.afs: sin plantilla para los rotulos, idioma sin casillas nuevas" % lk)
-                continue
+                return False
             s2, idx2 = azt_append(s2, items2)
             if idx2 != name_idx:
                 log("aviso: data_%s.afs: rotulos en otras texturas, idioma sin casillas nuevas" % lk)
-                continue
+                return False
             write_entry(out_dir, "data_%s.afs" % lk, SELECT_ENTRY, bytes(s2), work)
             if tor_idx and tornament_append(la, out_dir, "data_%s.afs" % lk, tor_icons, name_items, work) != tor_idx:
                 log("aviso: data_%s.afs: Torneo con otros indices (iconos/rotulos del cuadro del anfitrion)" % lk)
-            data_langs.append(("data_%s.afs" % lk, la))
+            return True
+        with ThreadPoolExecutor(4) as hilos:   # cada idioma es un archivo aparte
+            data_langs += [x for x, bien in zip(otros_idiomas, hilos.map(lambda x: poner_idioma(*x), otros_idiomas)) if bien]
         log("idiomas del select: usi + %s" % " ".join(n[5:8] for n, _ in data_langs))
         try:
-            acm, csk = select_poses(cmn, poses)
+            acm, csk, pose_codigos = select_poses(cmn, poses)
+            for cid_, code_ in pose_codigos.items():      # clave pose_select en el bloque del personaje (no en sus trajes extra)
+                i_ = next((i for i, l in enumerate(toml) if l == "id = %d" % cid_ and i >= 2 and toml[i - 2] == "[[personaje]]"
+                           and "traje extra" not in toml[i - 1]), None)
+                if i_ is not None:
+                    toml.insert(i_ + 1, "pose_select = %d" % code_)
             if acm:
                 write_entry(out_dir, "data_cmn.afs", SELECT_POSES[0], acm, work)
                 write_entry(out_dir, "data_cmn.afs", SELECT_POSES[1], csk, work)
-                log("poses del select propias: IDs %s" % [c for c, _ in poses])
+                log("poses del select propias: IDs %s" % [c for c, *_ in poses])
         except Exception as e:  # noqa: BLE001
             log("aviso: poses del select de los donantes (%s)" % e)
         progress(len(srcs) + 1, steps, "capsulas")
+        if danza:
+            futuras = ()
+            if privado_ar:
+                primero = max(next_fid, inicio_ar)
+                futuras = (primero, primero + 1)
+            prilin20.montar(danza, out_dir, caps, IDS, CAP_TEMPLATES['especial'], toml, futuras)
+            manifest.append("Prilin: fusión equipable por Krilin y Piccolo")
         toml += caps.finish(out_dir, work, data_langs)
+        if caps.buu_rotulos:
+            toml.insert(0, "bu_rotulos = %s" % toml_list(sorted(caps.buu_rotulos)))
         flush_entries()
-        open(os.path.join(out_dir, "roster.toml"), "w", encoding="utf-8").write("\n".join(toml))
+        if privado_ar and "[ar_trunks20]" in toml:
+            next_fid = ar_remate21.montar(
+                privado_ar, cmn, caps, out_dir, max(next_fid, inicio_ar),
+                lambda fid, data: ar_remate21.escribir_lzx(out_dir, fid, data, work, swap_b3.base.XBCOMPRESS),
+                flush_entries, swap_b3.base.lzx_libre, ancha, toml)
+            manifest.append("Another Road: Burning Attack privada, sólo con armadura")
+            # La ficha privada ya está sellada. Añadir la cara sin mover sus cuatro entradas.
+            if next_fid < (65535 if ancha else 8192):
+                try:
+                    cara = cara_armadura_ar(cmn, privado_ar[0])
+                except Exception as exc:
+                    log("!! Another Road: se mantiene la cara nativa de Trunks (%s)" % exc)
+                else:
+                    ar_remate21.escribir_lzx(out_dir, next_fid, cara, work, swap_b3.base.XBCOMPRESS)
+                    toml.insert(toml.index("[ar_trunks20]") + 1, "cara_ar = %d" % next_fid)
+                    manifest.append("Another Road: cara de armadura por forma (data_cmn %d)" % next_fid)
+                    next_fid += 1
+        texto_roster = "\n".join(toml)
+        open(os.path.join(out_dir, "roster.toml"), "w", encoding="utf-8").write(texto_roster)
+        personajes = tomllib.loads(texto_roster).get("personaje", [])
+        pendientes = [p for p in personajes if "ojos" not in p and ("nombre" in p or "traje_formas" in p)]
+        with open(os.path.join(out_dir, "ojos_pendientes.tsv"), "w", encoding="utf-8", newline="") as informe:
+            import csv
+            filas = csv.writer(informe, delimiter="\t", lineterminator="\n")
+            filas.writerow(("tipo", "id", "nombre", "mod"))
+            for p in pendientes:
+                traje = "traje_formas" in p
+                filas.writerow(("traje" if traje else "personaje", p["id"],
+                                p.get("traje_nombre" if traje else "nombre", ""), p.get("mod_rueda", "")))
+        log("franjas de ojos: %d personajes o trajes sin franja base; ver ojos_pendientes.tsv" % len(pendientes))
+        if escenas_biblioteca:
+            open(os.path.join(out_dir, "escenas_biblioteca.txt"), "w", encoding="utf-8", newline="\n").write(
+                "\n".join(escenas_biblioteca) + "\n")
         open(os.path.join(out_dir, "manifest.txt"), "w", encoding="utf-8").write(
             "Personajes nuevos (generado por roster_build.py)\n" + "\n".join(manifest) + "\n")
         open(stamp, "w").write(digest)
@@ -4263,6 +5764,9 @@ def build(a):
             if txn is not None:
                 txn.finish()
             shutil.rmtree(work, ignore_errors=True)
+            # ponytail: por fecha de creacion, no de uso; lo podado se rehace. Topes ~3x el plantel completo.
+            for carpeta, tope in (("retratos", 1024), ("gritos", 512), ("voces16", 256), ("adx", 256)):
+                _prune(carpeta, tope)
 
 
 def clean_custom_lists(mods, first_new, own_caps):
@@ -4879,6 +6383,26 @@ def caps_cmd(a):
     return 0
 
 
+def asegurar_rotulo_heroe(mods, us):
+    """Si el Heroe esta montado (historia_heroe_35..37 + heroe_propio/ficha.txt) y falta mods/heroe_nombres, lo genera con el nombre
+    de la ficha (cac/nombre_levelup.py). Sin el, la subida de nivel de DU sale con el recuadro de nombre vacio."""
+    try:
+        if os.path.isfile(os.path.join(mods, "heroe_nombres", "nombres.json")) or not os.path.isfile(os.path.join(mods, "historia_heroe_35", "campana.toml")):
+            return
+        with open(os.path.join(mods, "heroe_propio", "ficha.txt"), encoding="utf-8") as f:
+            ficha = f.readline().strip()
+        nombre = next((p[7:] for p in ficha.split(";") if p.startswith("nombre=")), "") or "Heroe"
+        sys.path.insert(0, os.path.join(HERE, "cac"))
+        try:
+            import nombre_levelup  # noqa: PLC0415
+        finally:
+            sys.path.pop(0)
+        rc = nombre_levelup.montar(mods, us, {c: nombre for c in nombre_levelup.CASILLAS})
+        log("rotulo de nombre del Heroe: generado (%r, rc %s)" % (nombre, rc))
+    except Exception as e:  # noqa: BLE001 (sin rotulo el juego sigue: recuadro vacio)
+        log("!! rotulo de nombre del Heroe no generado: %s" % e)
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -4951,6 +6475,10 @@ def main():
     if a.cmd == "construir" and a.b1_iso:
         import b1port  # noqa: PLC0415
         b1port.find_b1_iso = lambda: a.b1_iso
+    if a.cmd == "construir":   # el rotulo de nombre del Heroe en la subida de nivel de DU tiene que estar antes de que el juego cargue sus bancos
+        rc = build(a)
+        asegurar_rotulo_heroe(a.mods or default_mods(), a.us or default_us())
+        return rc
     try:
         return {"construir": build, "nuevo": new_char, "equipo": make_team, "estado": status, "vista": preview,
                 "capsulas": caps_cmd}[a.cmd](a)

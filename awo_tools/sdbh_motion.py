@@ -111,9 +111,12 @@ class Clip:
 
 
 class Ean:
-    def __init__(self, path):
+    def __init__(self, path, data=None):
         self.path = path
-        self.data = bytearray(open(path, "rb").read())
+        if data is None:
+            with open(path, 'rb') as f:
+                data = f.read()
+        self.data = bytearray(data)
         b = self.data
         if b[:4] != b"#EAN":
             raise ValueError("no es #EAN: %s" % path)
@@ -153,11 +156,13 @@ class Ean:
         c.id_size, c.val_size = b[a + 2], b[a + 3]
         c.frames, nb = struct.unpack_from(e + "II", b, a + 4)
         ob = a + struct.unpack_from(e + "I", b, a + 12)[0]
-        offs = list(struct.unpack_from(e + "%dI" % nb, b, a + 16))
+        offs = struct.unpack_from(e + "%dI" % nb, b, ob)
         for k in range(nb):
             bo = a + offs[k]
             bid, nc = struct.unpack_from(e + "HH", b, bo)
-            bid = bid - 1 if bid else -1          # 1-based en el fichero
+            # Indice ESK desde cero: Node de las camaras = 0, 'waist' de FIN_HOPE = 1.
+            if bid >= self.n_bones:
+                raise ValueError('EAN: hueso %d fuera del esqueleto' % bid)
             ot = bo + struct.unpack_from(e + "I", b, bo + 4)[0]
             ctrls = []
             for z in range(nc):
@@ -170,7 +175,8 @@ class Ean:
                     ids = list(b[oi:oi + n])
                 else:
                     ids = list(struct.unpack_from(e + "%dH" % n, b, oi))
-                ncomp = {0: 4, 1: 4, 2: 3}[canal]
+                # Incluso escala (en camara: giro/apertura) tiene cuatro componentes.
+                ncomp = 4
                 fmt = "e" if c.val_size == 1 else "f"
                 vals = np.array(struct.unpack_from(e + "%d%s" % (n * ncomp, fmt), b, ov),
                                 np.float64).reshape(n, ncomp)
@@ -213,6 +219,45 @@ def _euler_from_quat(q):
     return roll, pitch, yaw
 
 
+def muestras(ct, tiempo, giro=False):
+    """Claves dispersas EAN, en su espacio. En camara, foco NO es un cuaternion."""
+    ids, v = np.asarray(ct.ids), np.asarray(ct.vals, dtype=float)
+    if not len(ids) or len(ids) != len(v) or not np.isfinite(v).all() or np.any(np.diff(ids.astype(float)) < 0):
+        raise ValueError('Claves de EAN vacias, desordenadas o no finitas')
+    if not giro:
+        return np.column_stack([np.interp(tiempo, ids, col) for col in v.T])
+    norma = np.linalg.norm(v, axis=1)
+    if np.any(norma < 1e-6):
+        raise ValueError('Cuaternion nulo en EAN')
+    v = v / norma[:, None]
+    # SLERP por el arco corto. Aceptar claves repetidas (gana la ultima).
+    t = np.clip(tiempo, ids[0], ids[-1])
+    a = np.searchsorted(ids, t, side='right') - 1
+    b = np.minimum(a + 1, len(ids)-1)
+    u = ((t - ids[a])/np.maximum(ids[b]-ids[a], 1))[:, None]
+    producto = (v[a]*v[b]).sum(axis=1, keepdims=True)
+    ang = np.arccos(np.minimum(np.abs(producto), 1.0))/math.pi
+    q = (1-u)*np.sinc((1-u)*ang)*v[a] + u*np.sinc(u*ang)*np.where(producto < 0, -v[b], v[b])
+    return q/np.linalg.norm(q, axis=1, keepdims=True)
+
+
+def angulos_b3(q):
+    """El mismo espejo Z que Esk: S R S. Elegir la rama Euler mas cercana
+    para que la interpolacion de ACM no gire media vuelta al cruzar el polo."""
+    q = np.asarray(q) * [-1, -1, 1, 1]
+    ang = np.array([_euler_from_quat(x) for x in q])
+    for i, (x, y, z, w) in enumerate(q):
+        if abs(2*(w*y-z*x)) >= 1-1e-12:
+            ang[i] = (2*math.atan2(x, w), math.copysign(math.pi/2, w*y-z*x), 0)
+        if i:
+            a, b, c = ang[i]
+            alt = (a+math.pi, math.pi-b, c+math.pi)
+            # Distancia en el toro de tres angulos.
+            if np.cos(alt-ang[i-1]).sum() > np.cos(ang[i]-ang[i-1]).sum():
+                ang[i] = alt
+    return np.rint(ang*(32768/math.pi)).astype(np.uint16)
+
+
 def _awo():
     """Carpeta de awo_tools (aqui mismo; DBZ3_AWO_TOOLS para probar desde otra carpeta)."""
     p = os.environ.get("DBZ3_AWO_TOOLS") or HERE
@@ -238,29 +283,29 @@ def to_b3(ean, clip, plantilla, fps=60):
     tpl = S.Template(plantilla)
     labels = {S.bone_suffix(l): i for i, l in enumerate(tpl.labels)}
     c = ean.clips[clip]
-    dur = c.frames
-    step = 60.0 / fps
+    if not 0 < fps <= 240 or not c.frames:
+        raise ValueError('Frecuencia o duracion de EAN no valida')
+    dur = max(1, round(c.frames*fps/60))
+    tiempo = np.arange(dur)*60.0/fps
     out = {"clip": c.name, "frames": dur, "fps": fps, "huesos": {}, "sin_mapear": []}
     for bo in c.bones:
-        try:
-            suf = S.sdbh_suffix(bo.name)
-        except Exception:
-            suf = bo.name.upper()
+        suf = S.sdbh_suffix(bo.name)
         bid = labels.get(suf)
         if bid is None:
             out["sin_mapear"].append(bo.name)
             continue
         rot = next((ct for ct in bo.ctrls if ct.canal == 1), None)
         pos = next((ct for ct in bo.ctrls if ct.canal == 0), None)
-        row = {"hueso_b3": tpl.labels[bid], "indice": bid, "ang": [], "pos": []}
+        escala = next((ct for ct in bo.ctrls if ct.canal == 2), None)
+        row = {"hueso_b3": tpl.labels[bid], "indice": bid, "ang": [], "pos": [], "escala": []}
         if rot is not None:
-            for f, q in zip(rot.ids, rot.vals):
-                r, p, y = _euler_from_quat(q)
-                row["ang"].append([int(round(f * step)), int(round((r / (2 * math.pi)) % 1 * 65536)) & 0xFFFF,
-                                   int(round((p / (2 * math.pi)) % 1 * 65536)) & 0xFFFF,
-                                   int(round((y / (2 * math.pi)) % 1 * 65536)) & 0xFFFF])
+            row['ang'] = [[f, *v] for f, v in enumerate(angulos_b3(muestras(rot, tiempo, True)).tolist())]
         if pos is not None:
-            row["pos"] = [[int(f), [round(float(v), 5) for v in p]] for f, p in zip(pos.ids, pos.vals[:, :3])]
+            # EAN da posiciones locales; en ACM son desplazamientos respecto al bind.
+            p = muestras(pos, tiempo)[:, :3] @ S.MIRROR * S.SCALE - tpl.local[bid][:3, 3]
+            row['pos'] = [[f, v] for f, v in enumerate(p.round(5).tolist())]
+        if escala is not None:
+            row['escala'] = [[f, v] for f, v in enumerate(muestras(escala, tiempo)[:, :3].round(5).tolist())]
         out["huesos"][tpl.labels[bid]] = row
     return out
 
@@ -362,13 +407,7 @@ class EanBytes(Ean):
     """#EAN que vive dentro de un #EMB: se analiza en memoria."""
 
     def __init__(self, data, path="<emb>"):
-        import tempfile
-        fd, tmp = tempfile.mkstemp(suffix=".ean")
-        os.close(fd)
-        open(tmp, "wb").write(data)
-        super().__init__(tmp)
-        self.path = path
-        os.unlink(tmp)
+        super().__init__(path, data)
 
 
 if __name__ == "__main__":

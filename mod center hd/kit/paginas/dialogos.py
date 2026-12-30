@@ -380,7 +380,10 @@ class DocViewer(tk.Toplevel):
             text = str(ex)
         md = path.lower().endswith(".md")
         in_code = False
-        for ln in text.splitlines():
+        lineas = text.splitlines()
+        for i, ln in enumerate(lineas):
+            if md and not in_code:      # el visor no tiene enlaces ni imagenes: se queda el texto
+                ln = re.sub(r"\[([^\]]+)\]\([^)]*\)", r"\1", re.sub(r"!\[[^\]]*\]\([^)]*\)", "", ln))
             if not md:
                 t.insert("end", ln + "\n")
                 continue
@@ -396,9 +399,18 @@ class DocViewer(tk.Toplevel):
             elif ln.startswith("# "):
                 t.insert("end", ln[2:] + "\n", "h1")
             elif ln.lstrip().startswith("|"):
-                if re.match(r"^\s*\|[\s:|-]+\|\s*$", ln):
+                # una fila por parrafo: en monoespaciado las filas largas no se podian leer
+                separa = r"^\s*\|[\s:|-]+\|\s*$"
+                if re.match(separa, ln):
                     continue
-                t.insert("end", ln + "\n", "table")
+                celdas = [c.strip() for c in ln.strip().strip("|").split("|")]
+                cabecera = i + 1 < len(lineas) and re.match(separa, lineas[i + 1])
+                if cabecera:
+                    self._inline(t, "  —  ".join(celdas), "bold")
+                else:
+                    if celdas and not set("`*") & set(celdas[0]):
+                        celdas[0] = "**%s**" % celdas[0]
+                    self._inline(t, "  • " + "  —  ".join(c for c in celdas if c), "bullet")
             elif ln.startswith(">"):
                 self._inline(t, ln.lstrip("> "), "quote")
             elif re.match(r"^\s*([-*]|\d+\.)\s", ln):

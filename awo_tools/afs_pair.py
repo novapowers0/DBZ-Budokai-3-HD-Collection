@@ -53,10 +53,43 @@ XBDEC = next((p for p in (
                  "xbdecompress.exe"),
     os.path.join(ROOT, "mod center hd", "tools", "xbdecompress.exe"),   # kit de modding (release)
 ) if os.path.exists(p)), os.path.join(ROOT, "mod center hd", "tools", "xbdecompress.exe"))
-# fuera de C: si hay sitio de trabajo (mismo orden que roster_build.work_dir); si no, el TEMP de siempre
-CACHE = os.path.join(next((c for c in (os.environ.get("DBZ3_TMP"), "E:/DBZ3HD_trabajo/tmp", "D:/tmp")
-                          if c and os.path.isdir(c)), tempfile.gettempdir()), "afs_pair_cache")
+# Carpetas propias de una copia de desarrollo (no se distribuye): rutas_locales.ruta, una DBZ3_CLAVE=carpeta por línea.
+if os.path.isfile(os.path.join(ROOT, "rutas_locales.ruta")):
+    with open(os.path.join(ROOT, "rutas_locales.ruta"), encoding="utf-8-sig") as _f:
+        for _k, _s, _v in (linea.strip().partition("=") for linea in _f):
+            if _s and _k.startswith("DBZ3_"):
+                os.environ.setdefault(_k, _v)
+# carpeta de trabajo: DBZ3_TMP (mismo orden que roster_build.work_dir); si no, tmp/ dentro de la carpeta del juego
+CACHE = os.path.join(os.environ.get("DBZ3_TMP") or os.path.join(ROOT, "tmp"), "afs_pair_cache")
 LZX_MAGIC = b"\x0f\xf5\x12\xee"
+
+
+def _lzx_libre():
+    """Descompresor LZX libre del Kit (mod center hd/kit/lzx_libre.py), o None si no carga."""
+    kit = os.path.join(ROOT, "mod center hd")
+    if kit not in sys.path:
+        sys.path.append(kit)
+    try:
+        from kit import lzx_libre  # noqa: PLC0415
+    except ImportError:
+        return None
+    return lzx_libre if lzx_libre.disponible() else None
+
+
+def unlzx(raw):
+    """XMem/LZX -> bytes planos con el LZX libre; reserva a xbdecompress si falta la DLL."""
+    libre = _lzx_libre()
+    if libre is not None:
+        return libre.descomprimir(raw)
+    with tempfile.TemporaryDirectory() as d:
+        src, dst = os.path.join(d, "a.lzx"), os.path.join(d, "b.bin")
+        with open(src, "wb") as f:
+            f.write(raw)
+        subprocess.run([XBDEC, src, dst], check=True, capture_output=True,
+                       env=dict(os.environ, MSYS_NO_PATHCONV="1"))
+        with open(dst, "rb") as f:
+            return f.read()
+
 
 _tables = {}
 
@@ -113,12 +146,8 @@ def decompress(raw, key):
     os.makedirs(CACHE, exist_ok=True)
     out = os.path.join(CACHE, key + ".dec")
     if not os.path.exists(out):
-        src = os.path.join(CACHE, key + ".lzx")
-        with open(src, "wb") as f:
-            f.write(raw)
-        subprocess.run([XBDEC, src, out], capture_output=True,
-                       env=dict(os.environ, MSYS_NO_PATHCONV="1"))
-        os.remove(src)
+        with open(out, "wb") as f:
+            f.write(unlzx(raw))
     return open(out, "rb").read()
 
 

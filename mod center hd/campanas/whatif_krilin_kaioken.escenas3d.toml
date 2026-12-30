@@ -1,0 +1,94 @@
+# Escenas 3D de whatif_krilin_kaioken. Las claves empiezan por el nombre del mod.
+# La caja del narrador tapa desde el 74 % de la altura: los pies tienen que quedar por encima.
+# planos: un encuadre por frase, cada uno en UNA sola linea. Posiciones y camaras sin confirmar en juego.
+
+# miniatura del catalogo: Krilin en guardia y Goku sereno detras
+[whatif_krilin_kaioken_mini]
+escenario = 64
+partes = [0, 1, 2]
+gira = 270
+fov = 22
+ojo0 = [0, 4, 54]
+mira0 = [0, 9.6, 0]
+ojo1 = [0, 4, 54]
+mira1 = [0, 9.6, 0]
+fig = [
+  { nat = [10, 0, 0, 333, 4], fid = 327, pos = [-4, 0, 1], giro = 25, clip = 0 },
+  { nat = [0, 0, 0, 292, 0], fid = 264, pos = [5, 0, -1], giro = -25, clip = 0 },
+]
+
+# S1: sin Goku, la ciudad y Piccolo
+[whatif_krilin_kaioken_sin_goku]
+escenario = 68
+partes = [0, 1, 2]
+gira = 0
+planos = [{ ojo0 = [8, 12, 62], mira0 = [0, 8, 0], ojo1 = [7.2, 12, 58], mira1 = [0, 8, 0], fov = 32, habla = -1 }, { ojo0 = [12, 11, 26], mira0 = [-3, 7.6, 0.5], ojo1 = [11.4, 11, 24.5], mira1 = [-3, 7.6, 0.5], fov = 30, habla = -1 }]
+fig = [
+  { nat = [10, 0, 0, 333, 4], fid = 327, pos = [-6, 0, 1], giro = 35, clip = 0, habla = [0, 0] },
+  { nat = [11, 0, 0, 358, 0], fid = 350, pos = [7, 0, -1], giro = -35, clip = 0, habla = [0, 0] },
+]
+
+# S1: el ataque a la ciudad, Krilin decide salir
+[whatif_krilin_kaioken_ataque]
+escenario = 66
+partes = [0, 1, 2]
+gira = 60
+planos = [{ ojo0 = [16, 8.5, 42], mira0 = [0, 6.8, 0], ojo1 = [15, 8.6, 38], mira1 = [0, 6.8, 0], fov = 32, habla = -1 }, { ojo0 = [-7, 8.5, 23], mira0 = [0, 7.4, 0], ojo1 = [-6.4, 8.5, 21.5], mira1 = [0, 7.4, 0], fov = 30, habla = -1 }]
+fig = [
+  { nat = [10, 0, 0, 333, 92], fid = 327, pos = [0, 0, 0], giro = 10, habla = [0, 0], cuadro = 119, desde = 95, vaiven = 6 },
+]
+
+# S2: Vegeta pone a prueba a Krilin (traje 1 de Vegeta, SSJ: fid 421)
+[whatif_krilin_kaioken_dia]
+escenario = 64
+partes = [0, 1, 2]
+gira = 60
+planos = [{ ojo0 = [10, 12, 62], mira0 = [0, 8.8, 0], ojo1 = [9, 12, 58], mira1 = [0, 8.8, 0], fov = 32, habla = -1 }, { ojo0 = [11, 11, 34], mira0 = [1, 9, 0], ojo1 = [10.4, 11, 32.2], mira1 = [1, 9, 0], fov = 30, habla = -1 }]
+fig = [
+  { nat = [10, 0, 0, 333, 4], fid = 327, pos = [-7, 0, 1], giro = 40, clip = 0, habla = [0, 0] },
+  { nat = [7, 1, 1, 435, 0], fid = 421, pos = [7, 0, -1], giro = -35, clip = 0, habla = [0, 0] },
+]
+
+# S2: el permiso de un solo dia (Goku sin aureola nativa: se dice en el busto y el texto)
+[whatif_krilin_kaioken_permiso]
+escenario = 62
+partes = [0, 1, 2]
+gira = 0
+planos = [{ ojo0 = [4, 11, 48], mira0 = [0, 8.5, 0], ojo1 = [3.4, 11, 45], mira1 = [0, 8.5, 0], fov = 32, habla = -1 }]
+fig = [
+  { nat = [10, 0, 0, 333, 4], fid = 327, pos = [-6, 0, 2], giro = 38, clip = 0, habla = [0, 0] },
+  { nat = [0, 0, 0, 292, 0], fid = 264, pos = [6, 0, -1], giro = -35, clip = 0, habla = [0, 0] },
+]
+
+# S3: Cell Perfecto y Krilin en el ring
+[whatif_krilin_kaioken_torneo]
+escenario = 64
+partes = [0, 1, 2]
+gira = 90
+planos = [{ ojo0 = [10, 12, 76], mira0 = [0, 10, 0], ojo1 = [9, 12, 71], mira1 = [0, 10, 0], fov = 34, habla = -1 }, { ojo0 = [12, 5, 34], mira0 = [8, 11.5, -1], ojo1 = [11.4, 5.2, 32.3], mira1 = [8, 11.5, -1], fov = 33, habla = -1 }]
+fig = [
+  { nat = [10, 0, 0, 333, 4], fid = 327, pos = [-7, 0, 1], giro = 38, clip = 0, habla = [0, 0] },
+  { nat = [33, 0, 2, 159, 4], fid = 148, pos = [8, 0, -1], giro = -35, clip = 0, habla = [0, 0] },
+]
+
+# S3: Gohan cayo y Krilin sale a cubrirlo
+[whatif_krilin_kaioken_gohan]
+escenario = 62
+partes = [0, 1, 2]
+gira = 60
+planos = [{ ojo0 = [-9, 6.5, 25], mira0 = [6, 6.5, 1], ojo1 = [-8.4, 6.5, 23.8], mira1 = [6, 6.5, 1], fov = 31, habla = -1 }]
+fig = [
+  { nat = [10, 0, 0, 333, 4], fid = 327, pos = [3, 0, 0], giro = -65, clip = 0, habla = [0, 0] },
+  { nat = [3, 0, 0, 292, 137], fid = 235, pos = [12, 0, 2], giro = -60, habla = [0, 0], cuadro = 61, desde = 37, vaiven = 6 },
+]
+
+# Epilogo: la paz y la mano de la 18
+[whatif_krilin_kaioken_paz]
+escenario = 62
+partes = [0, 1, 2]
+gira = 0
+planos = [{ ojo0 = [0, 11, 56], mira0 = [0, 8, 0], ojo1 = [-0.8, 11, 53], mira1 = [0, 8, 0], fov = 32, habla = -1 }, { ojo0 = [-2, 9, 30], mira0 = [2.5, 8, 0.5], ojo1 = [-1.5, 9, 28.5], mira1 = [2.5, 8, 0.5], fov = 30, habla = -1 }]
+fig = [
+  { nat = [10, 0, 0, 333, 92], fid = 327, pos = [-5, 0, 1], giro = 32, habla = [0, 0], cuadro = 119, desde = 95, vaiven = 6 },
+  { nat = [30, 0, 0, 292, 141], fid = 80, pos = [5, 0, 0], giro = -32, desde = 0, cuadro = 20, habla = [0, 0] },
+]

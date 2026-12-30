@@ -18,12 +18,14 @@ TIPOS = ((3180, '11_sauce', 'Tipo N1 - Sauce'),
 
 
 def catalogo_b3():
+    return []   # RETIRADO (modelo deforme)
     return [dict(tipo='original_torso', id=i, nombre=nombre, idx_afs=-1,
                  archivo='original:ia_namek:'+clave, cuerpos=[11])
             for i, clave, nombre in TIPOS if (ROOT/clave/'malla.json').is_file()]
 
 
 def seleccion(ficha):
+    return []   # RETIRADO
     if int(ficha.get('cuerpo', -1)) != 11:
         return []
     ident = int(ficha.get('b3_torso', -1))

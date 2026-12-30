@@ -1,0 +1,105 @@
+[whatif_tenshinhan_mini]
+escenario = 64
+partes = [0, 1, 2]
+gira = 270
+fov = 23
+ojo0 = [0, 4.5, 72]
+mira0 = [0, 9.8, 0]
+ojo1 = [0, 4.5, 72]
+mira1 = [0, 9.8, 0]
+fig = [
+  { nat = [12,0,0,404,0], fid = 400, pos = [-10,0,1], giro = 32, desde = 0, cuadro = 35, habla = [0, 0] },
+  { nat = [28,0,0,74,95], fid = 70, pos = [10,0,-1], giro = -32, desde = 0, cuadro = 35, habla = [0, 0] },
+]
+
+[whatif_tenshinhan_deuda]
+escenario = 62
+partes = [0, 1, 2]
+gira = 65
+planos = [
+  { ojo0 = [8,3,62], mira0 = [1,7.0,0], ojo1 = [7,3,60], mira1 = [1,7.0,0], fov = 33, habla = -1 },
+  { ojo0 = [-5,9,54], mira0 = [1,7.5,0], ojo1 = [-4,9,52], mira1 = [1,7.5,0], fov = 34, habla = -1 },
+]
+fig = [
+  { nat = [12,0,0,404,101], fid = 400, pos = [1,0,0], giro = -22, desde = 0, cuadro = 35, habla = [0, 0] },
+]
+
+[whatif_tenshinhan_alumno]
+escenario = 62
+partes = [0, 1, 2]
+gira = 90
+planos = [
+  { ojo0 = [9,7,74], mira0 = [0,7.5,0], ojo1 = [8,7,72], mira1 = [0,7.5,0], fov = 34, habla = -1 },
+  { ojo0 = [0,9.5,64], mira0 = [2,7.5,0], ojo1 = [1,9.5,62], mira1 = [2,7.5,0], fov = 34, habla = 1 },
+]
+fig = [
+  { nat = [13,2,0,450,99], fid = 447, pos = [-11,0,1], giro = 32, habla = [0, 0], cuadro = 88, desde = 64, vaiven = 6 },
+  { nat = [12,0,0,404,101], fid = 400, pos = [10,0,0], giro = -30, desde = 0, cuadro = 35, habla = [0, 0] },
+]
+
+[whatif_tenshinhan_juegos]
+escenario = 64
+partes = [0, 1, 2]
+gira = 75
+planos = [
+  { ojo0 = [14,4,76], mira0 = [3,8.0,-1], ojo1 = [13,4,74], mira1 = [3,8.0,-1], fov = 34, habla = -1 },
+  { ojo0 = [9,7,74], mira0 = [1,7.8,0], ojo1 = [8,7,72], mira1 = [1,7.8,0], fov = 34, habla = -1 },
+]
+fig = [
+  { nat = [33,0,2,159,4], fid = 148, pos = [9,0,-2], giro = -32, desde = 0, cuadro = 35, habla = [0, 0] },
+  { nat = [43,0,0,164,0], fid = 160, pos = [-7,0,1], giro = 35, desde = 0, cuadro = 35, habla = [0, 0] },
+]
+
+[whatif_tenshinhan_paso]
+escenario = 64
+partes = [0, 1, 2]
+gira = 80
+planos = [
+  { ojo0 = [-7,10,82], mira0 = [-1,7.6,0], ojo1 = [-6,10,80], mira1 = [-1,7.6,0], fov = 34, habla = -1 },
+  { ojo0 = [10,9,78], mira0 = [1,7.6,1], ojo1 = [9,9,76], mira1 = [1,7.6,1], fov = 34, habla = -1 },
+]
+fig = [
+  { nat = [13,2,0,450,99], fid = 447, pos = [-14,0,0], giro = 30, habla = [0, 0], cuadro = 88, desde = 64, vaiven = 6 },
+  { nat = [12,0,0,404,0], fid = 400, pos = [-1,0,2], giro = 20, desde = 0, cuadro = 35, habla = [0, 0] },
+  { nat = [43,0,0,164,0], fid = 160, pos = [12,0,0], giro = -35, desde = 0, cuadro = 35, habla = [0, 0] },
+]
+
+[whatif_tenshinhan_rescate]
+escenario = 64
+partes = [0, 1, 2]
+gira = 100
+planos = [
+  { ojo0 = [-12,5,78], mira0 = [1,7.8,0], ojo1 = [-11,5,76], mira1 = [1,7.8,0], fov = 34, habla = -1 },
+  { ojo0 = [10,7,78], mira0 = [1,7.8,0], ojo1 = [9,7,76], mira1 = [1,7.8,0], fov = 34, habla = -1 },
+]
+fig = [
+  { nat = [12,0,0,404,0], fid = 400, pos = [-9,0,0], giro = 32, desde = 0, cuadro = 35, habla = [0, 0] },
+  { nat = [33,0,2,159,4], fid = 148, pos = [10,0,-1], giro = -34, desde = 0, cuadro = 35, habla = [0, 0] },
+]
+
+[whatif_tenshinhan_vuelta]
+escenario = 62
+partes = [0, 1, 2]
+gira = 65
+planos = [
+  { ojo0 = [-7,10,86], mira0 = [-1,7.6,0], ojo1 = [-6,10,84], mira1 = [-1,7.6,0], fov = 34, habla = -1 },
+  { ojo0 = [14,8,84], mira0 = [1,7.6,-1], ojo1 = [13,8,82], mira1 = [1,7.6,-1], fov = 34, habla = -1 },
+  { ojo0 = [12,9,78], mira0 = [2,7.6,-1], ojo1 = [11,9,76], mira1 = [2,7.6,-1], fov = 34, habla = 2 },
+]
+fig = [
+  { nat = [13,2,0,450,99], fid = 447, pos = [-14.5,0,-1], giro = 28, habla = [0, 0], cuadro = 88, desde = 64, vaiven = 6 },
+  { nat = [12,0,0,404,101], fid = 400, pos = [-1,0,2], giro = 22, desde = 0, cuadro = 35, habla = [0, 0] },
+  { nat = [28,0,0,74,95], fid = 70, pos = [12.5,0,-2], giro = -32, desde = 0, cuadro = 35, habla = [0, 0] },
+]
+
+[whatif_tenshinhan_hijo]
+escenario = 64
+partes = [0, 1, 2]
+gira = 55
+planos = [
+  { ojo0 = [-7,4,60], mira0 = [0,7.0,0], ojo1 = [-6,4,58], mira1 = [0,7.0,0], fov = 33, habla = -1 },
+  { ojo0 = [7,8,56], mira0 = [0,7.0,0], ojo1 = [6,8,54], mira1 = [0,7.0,0], fov = 34, habla = -1 },
+]
+fig = [
+  { nat = [3,0,2,245,1], fid = 237, pos = [0,0,0], giro = -15, desde = 0, cuadro = 35, habla = [0, 0] },
+]

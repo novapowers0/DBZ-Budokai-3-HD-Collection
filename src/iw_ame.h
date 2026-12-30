@@ -27,6 +27,8 @@ bool EfectosOriginalIW();   // iw_mini_botones.cpp: el ajuste dbz3_iw_efectos_or
 }
 namespace dbz3::iwame {
 using ps2::V3;
+// OPUS-7DB (pruebas): la toma congelada de 7DB pide un volcado de los nodos que se pintan (uno por Pintar, ver Pintar).
+inline std::atomic<int> g_volcar_nodos{0};
 inline V3 Mas(const V3& a, const V3& b) { return {a.x + b.x, a.y + b.y, a.z + b.z}; }
 inline V3 Por(const V3& a, float k) { return {a.x * k, a.y * k, a.z * k}; }
 inline float Largo(const V3& a) { return std::sqrt(a.x * a.x + a.y * a.y + a.z * a.z); }
@@ -78,7 +80,7 @@ inline Efecto Leer(const std::vector<uint8_t>& b, bool particulas_raiz = false) 
   Efecto e;
   if (b.size() < 0x20 || std::memcmp(b.data(), "#AME", 4) != 0) return e;
   auto u32 = [&](size_t o) { uint32_t v = 0; if (o + 4 <= b.size()) std::memcpy(&v, b.data() + o, 4); return v; };
-  auto f32 = [&](size_t o) { float v = 0; if (o + 4 <= b.size()) std::memcpy(&v, b.data() + o, 4); return v; };
+  auto f32 = [&](size_t o) { float v = 0; if (o + 4 <= b.size()) std::memcpy(&v, b.data() + o, 4); return std::isfinite(v) ? v : 0.f; };
   std::function<Nodo(size_t,int)> nodo = [&](size_t o,int profundidad) {
     Nodo n;
     const uint32_t t = u32(o + 4);
@@ -104,7 +106,7 @@ inline Efecto Leer(const std::vector<uint8_t>& b, bool particulas_raiz = false) 
     }
     // EU277830: hijos30000 se aplican despues del movimiento.
     if (!n.emisor)
-      for (size_t c=u32(o+0x24), k=0;c>=0x10&&c+0x44<=b.size()&&k<32;c=u32(c+0x28),++k)
+      for (size_t c=u32(o+0x24), k=0;c>=0x10&&c+0x4C<=b.size()&&k<32;c=u32(c+0x28),++k)
         if ((u32(c+4)>>16)==3)
           n.afectores.push_back({int(u32(c+4)&65535),u32(c+8),
               {f32(c+0x30),f32(c+0x34),f32(c+0x38)},f32(c+0x40),f32(c+0x44),f32(c+0x48)});
@@ -173,6 +175,10 @@ struct Instancia {
   std::vector<Hija> hijas;
   V3 velocidad;
   float giro_dibujo=0;
+  // OPUS-7DB: Effect_DrawAmoBillboardMoving (EU 0x1F0790) pinta con la rotacion de la vista (mgr+0x70): x local = derecha
+  // de la camara, y = arriba, z = hacia la camara. Con cartel, ese marco sustituye al giro de +Z a dir.
+  bool cartel = false;
+  V3 der{1, 0, 0}, arr{0, 1, 0}, atras{0, 0, 1};
 };
 // Memory(n), EU127CA0: registro de desplazamiento con taps31/4.
 inline uint32_t Mem(uint32_t& s,int bits) {
@@ -233,7 +239,8 @@ inline void PasoParticula(Particula& p,uint32_t& sem,const Instancia& in,const V
 }
 // EU271060..2715D0. Bit1=centro relativo, no una habilitacion.
 inline void Afectar(Particula& p,const Nodo::Afector& a,const V3& origen,
-                    const V3& r,const V3& u,const V3& f,float dt,uint32_t& sem) {
+                    const V3& r,const V3& u,const V3& f,float dt,[[maybe_unused]] uint32_t& sem) {
+  if(!std::isfinite(dt))return;
   auto rotar=[&](V3 v) { return Mas(Por(r,v.x),Mas(Por(u,v.y),Por(f,v.z))); };
   if(a.tipo==0||a.tipo==1) {
     V3 v=Por(a.v,a.fuerza);
@@ -275,8 +282,9 @@ inline void Morir(std::vector<Particula>& lista,const Instancia& in,uint32_t& se
   lista.insert(lista.end(), nuevas.begin(), nuevas.end());
 }
 // Un cuadro (60 por segundo): emision y particulas.
+inline thread_local bool g_quieto = false;   // B5: pausa abierta mientras pinta un panel (iw_tras_pausa.h)
 inline void Cuadro(Instancia& in, uint32_t& sem) {
-  if (!in.ef) return;
+  if (!in.ef || g_quieto) return;
   const size_t ng = in.ef->grupos.size() + (in.ef->raices.empty() ? 0 : 1);
   if (in.acum.size() != ng) {
     in.acum.assign(ng,0);in.ps.assign(ng,{});in.acum_hijos.assign(ng,{});
@@ -284,10 +292,11 @@ inline void Cuadro(Instancia& in, uint32_t& sem) {
   in.ps.resize(ng); // descartar solo la copia de dibujo de las hijas del cuadro anterior
   in.edad += 1;
   in.origen=Mas(in.origen,Por(in.velocidad,1.0f/60));
-  const V3 f = in.dir;
+  V3 f = in.dir;
   V3 r{f.z, 0, -f.x};
   r = Largo(r) < 1e-3f ? V3{1, 0, 0} : Por(r, 1.0f / Largo(r));
-  const V3 u{r.y * f.z - r.z * f.y, r.z * f.x - r.x * f.z, r.x * f.y - r.y * f.x};
+  V3 u{r.y * f.z - r.z * f.y, r.z * f.x - r.x * f.z, r.x * f.y - r.y * f.x};
+  if (in.cartel) r = in.der, u = in.arr, f = in.atras;   // OPUS-7DB: marco de la camara (billboard)
   bool queda = false;
   for (size_t g = 0; g < ng; ++g) {
     if (g == in.ef->grupos.size()) {
@@ -368,7 +377,7 @@ inline void Cuadro(Instancia& in, uint32_t& sem) {
             const size_t hijo=hi-gr.parts.size();
             auto a=std::make_shared<Instancia>();a->ef=gr.hijos[hijo].get();a->origen=Mas(base,off);
             a->velocidad=Mas(vel,Por(in.velocidad,a->ef->grupos[0].emisor.f[2]));
-            a->dir=in.dir;a->esc=in.esc;a->modelos=in.modelos;a->mezcla_gs=in.mezcla_gs;a->encadenar=in.encadenar;a->fiel=in.fiel;
+            a->dir=in.dir;a->cartel=in.cartel;a->der=in.der;a->arr=in.arr;a->atras=in.atras;a->esc=in.esc;a->modelos=in.modelos;a->mezcla_gs=in.mezcla_gs;a->encadenar=in.encadenar;a->fiel=in.fiel;
             in.hijas.push_back({g,hijo,std::move(a)});
           }
         }
@@ -443,6 +452,11 @@ inline void Pintar(const Instancia& in, const ps2::Camara& cam, const std::vecto
       const bool con_z=hay_z&&(n.flags&0x1000000)&&(n.estado==0||(n.estado==1&&z_suma))&&
                        size_t(n.tex)<atlas_z->size()&&(*atlas_z)[size_t(n.tex)];
       con_z_n+=con_z;
+      if(g_volcar_nodos.load()>0) {
+        ImVec2 s0;float k0=0;const bool vis=cam.P(p.p,s0,k0,foco);
+        REXLOG_INFO("dbz3 opus7db nodo: tipo {} flags {:08X} estado {} tex {} con_z {} hay_z {} p ({:.2f},{:.2f},{:.2f}) pant ({:.0f},{:.0f}) z {:.5f} a {}",
+                    n.tipo,n.flags,n.estado,n.tex,con_z,hay_z,p.p.x,p.p.y,p.p.z,s0.x,s0.y,vis?cam.Prof(k0,foco):-2.f,c>>24);
+      }
       const ImTextureID id = con_z ? (*atlas_z)[size_t(n.tex)].id() : atlas[size_t(n.tex)].id();
       const int nueva_mezcla=gs_propio ? n.estado : in.mezcla_gs&&n.estado==1 ? 1 : 0;
       // ALPHA0x48 = Cs*As+Cd: el backend ya lo admite. Restablecer siempre
@@ -521,6 +535,7 @@ inline void Pintar(const Instancia& in, const ps2::Camara& cam, const std::vecto
       }
     }
   if (mezcla) dl->AddCallback(rex::ui::kImDrawBlendAlpha,nullptr);
+  if(g_volcar_nodos.load()>0) --g_volcar_nodos;
   static int avisos_z=0;
   if(con_z_n&&avisos_z<4) {
     ++avisos_z;
@@ -654,6 +669,11 @@ inline constexpr int kAuraForma[3][4] = {{2, 0, 1, 2}, {3, 1, 5, 0}, {4, 2, 0, 3
 // `puntos`: [0] raiz, y los tramos 1-4, 1-5, 4-6, 5-7, 3-2 de la tabla EU 0x449D50 (PuntoCuerpo).
 inline void AuraPaso(AuraCuerpo& a, const V3 (&puntos)[8], const V3& ojo, float& alfa) {
   const V3 raiz = puntos[0];
+  if (g_quieto) {
+    const float q = Largo(Mas(ojo, Por(raiz, -1)));
+    alfa = q < 30 ? (q / 30) * (q / 30) : 1.0f;
+    return;
+  }
   // EU 0x1D2030 Aura_UpdateFollowPosition: la estela apunta hacia atras al moverse y vuelve a (0,1,0) parado.
   const V3 paso = a.hay_previa ? Mas(a.previa, Por(raiz, -1)) : V3{};
   const float dist = Largo(paso);

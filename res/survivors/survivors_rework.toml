@@ -1,0 +1,1191 @@
+# Dragon Survivors REWORK (S1) - datos que lee CargarRework (OP-S). Esquema: S1\rework\ESQUEMA.md.
+# Los ids de luchador son los de survivors_v3.toml; los de mapa, los de [[escenario]] de survivors_v3.toml.
+# Textos: es / en y desc_es / desc_en cortos (rotulo <= 28 letras, descripcion <= 90).
+version = 1
+
+# ------------------------------------------------------------------ horda: multiplicadores por minuto (15, sobre la oleada)
+# se suma a lo que ya suben las oleadas (vida hasta x1,69 y ritmo hasta x7,65): suave a proposito.
+[horda]
+vida = [1, 1, 1.1, 1.25, 1.5, 1.8, 2.1, 2.4, 2.7, 3, 3.3, 3.5, 3.7, 3.9, 4.1]
+ritmo = [2.2, 2.2, 1.9, 1.5, 1.35, 1.35, 1.4, 1.4, 1.4, 1.4, 1.4, 1.4, 1.4, 1.4, 1.4]
+dano = [1, 1, 1.2, 1.4, 1.6, 1.8, 2, 2.2, 2.3, 2.4, 2.5, 2.5, 2.5, 2.5, 2.5]
+
+# ------------------------------------------------------------------ esquive (desvanecerse)
+[esquive]
+cada = 1.6          # s entre esquivas
+dist = 3.6          # unidades de mundo que avanza
+inv = 0.40          # s invulnerable tras esquivar
+ki_justo = 0.15     # fraccion de ki que da si evita un golpe
+
+# ------------------------------------------------------------------ 16 luchadores (uno por personaje, en orden)
+# rasgo: justo racha quieto furia remate corte sangre agotado generador venganza cadena doble campeon crece telequinesia impulso
+# firma: rayo bomba destello sacrificio embestida fantasmas escudo congela
+
+[[luchador]]
+id = "goku"
+rasgo = "justo"
+rasgo_v = 0.2
+rasgo_es = "Gana ki con cada esquiva justa."
+rasgo_en = "Gains ki on every just dodge."
+pega_es = "Si le tocan, pierde la mitad del ki."
+pega_en = "If hit, he loses half his ki."
+firma = "rayo"
+firma_fx = "super_kamehameha"
+firma_dano = 1500
+firma_area = 7.5
+firma_dura = 1.6
+firma_ki = 0.4
+firma_es = "Súper Kamehameha"
+firma_en = "Super Kamehameha"
+
+[[luchador]]
+id = "vegeta"
+rasgo = "racha"
+rasgo_v = 0.008
+rasgo_es = "Cada derrotado seguido sube su daño, hasta un 60 %."
+rasgo_en = "Every kill in a row raises his damage, up to 60%."
+pega_es = "Si le tocan, la racha vuelve a cero."
+pega_en = "If hit, the streak drops to zero."
+firma = "rayo"
+firma_fx = "final_flash_definitivo"
+firma_dano = 1100
+firma_area = 7.0
+firma_dura = 1.8
+firma_ki = 0.6
+firma_es = "Final Flash"
+firma_en = "Final Flash"
+
+[[luchador]]
+id = "piccolo"
+rasgo = "quieto"
+rasgo_v = 2.0
+rasgo_es = "Tras 1 s quieto, medita y se cura."
+rasgo_en = "After 1 s standing still, he meditates and heals."
+pega_es = "Anda un 10 % más despacio."
+pega_en = "Moves 10% slower."
+firma = "rayo"
+firma_fx = "makankosappo_perforante"
+firma_dano = 3000
+firma_area = 2.2
+firma_dura = 0.9
+firma_ki = 0.45
+firma_es = "Makankosappo"
+firma_en = "Special Beam Cannon"
+
+[[luchador]]
+id = "gohan"
+rasgo = "furia"
+rasgo_v = 0.7
+rasgo_es = "Con poca vida estalla de rabia: +60 % de daño."
+rasgo_en = "At low health his rage bursts: +60% damage."
+pega_es = "Con la vida alta pega un 10 % menos."
+pega_en = "Hits 10% weaker while healthy."
+firma = "rayo"
+firma_fx = "masenko_definitivo"
+firma_dano = 1400
+firma_area = 5.0
+firma_dura = 1.2
+firma_ki = 0.45
+firma_es = "Masenko"
+firma_en = "Masenko-ha"
+
+[[luchador]]
+id = "krilin"
+rasgo = "remate"
+rasgo_v = 0.2
+rasgo_es = "Remata al instante a quien baje del 20 % de vida."
+rasgo_en = "Instantly finishes anyone below 20% health."
+pega_es = "Es frágil: recibe un 25 % más de daño."
+pega_en = "Fragile: takes 25% more damage."
+firma = "disco"
+firma_fx = "kienzan_eterno"
+firma_dano = 700
+firma_area = 2.2
+firma_dura = 1.7
+firma_ki = 0.35
+firma_es = "Kienzan"
+firma_en = "Destructo Disc"
+
+[[luchador]]
+id = "trunks"
+rasgo = "corte"
+rasgo_v = 90
+rasgo_es = "Al desvanecerse, corta todo lo que atraviesa."
+rasgo_en = "Vanishing slashes everything he passes through."
+pega_es = "Su esquive tarda un 30 % más en volver."
+pega_en = "His dodge takes 30% longer to recharge."
+firma = "embestida"
+firma_fx = "corte_espada_definitivo"
+firma_dano = 800
+firma_area = 4.5
+firma_dura = 0.5
+firma_ki = 0.4
+firma_es = "Corte relámpago"
+firma_en = "Lightning Slash"
+
+[[luchador]]
+id = "tenshinhan"
+rasgo = "sangre"
+rasgo_v = 0.05
+rasgo_es = "Su Kikoho no gasta ki: gasta vida."
+rasgo_en = "His Tri-Beam spends no ki: it spends health."
+pega_es = "Cada disparo le cuesta un 5 % de vida."
+pega_en = "Each blast costs 5% of his health."
+firma = "sacrificio"
+firma_fx = "kikoho_definitivo"
+firma_dano = 700
+firma_area = 8.0
+firma_dura = 0.6
+firma_ki = 0.5
+firma_es = "Kikoho"
+firma_en = "Tri-Beam"
+
+[[luchador]]
+id = "gotenks"
+rasgo = "agotado"
+rasgo_v = 2.0
+rasgo_es = "Llena el ki el doble de rápido."
+rasgo_en = "Fills his ki twice as fast."
+pega_es = "La forma dura la mitad y acaba agotado 3 s."
+pega_en = "His form lasts half and leaves him tired for 3 s."
+firma = "fantasmas"
+firma_fx = "fantasmas_infinitos"
+firma_dano = 120
+firma_area = 1.2
+firma_dura = 0.6
+firma_ki = 0.68
+firma_es = "Fantasmas"
+firma_en = "Ghosts"
+
+[[luchador]]
+id = "a18"
+rasgo = "generador"
+rasgo_v = 0.035
+rasgo_es = "Genera ki sola y las cápsulas la curan la mitad."
+rasgo_en = "Generates ki on her own; capsules heal her half."
+pega_es = "No gana ki del combate: solo lo que genera."
+pega_en = "Gains no ki from combat: only what she generates."
+firma = "escudo"
+firma_fx = "barrera_energia"
+firma_dano = 500
+firma_area = 5.5
+firma_dura = 1.0
+firma_ki = 0.6
+firma_es = "Barrera infinita"
+firma_en = "Endless Barrier"
+
+[[luchador]]
+id = "bardock"
+rasgo = "venganza"
+rasgo_v = 0.15
+rasgo_es = "Cada élite derrotado le da un 15 % más de daño."
+rasgo_en = "Every elite defeated gives him 15% more damage."
+pega_es = "Empieza pegando un 15 % menos."
+pega_en = "Starts hitting 15% weaker."
+firma = "rayo"
+firma_fx = "lanza_rebelde"
+firma_dano = 2600
+firma_area = 5.0
+firma_dura = 1.0
+firma_ki = 0.5
+firma_es = "Lanza rebelde"
+firma_en = "Rebellion Spear"
+
+[[luchador]]
+id = "yamcha"
+rasgo = "cadena"
+rasgo_v = 0.18
+rasgo_es = "Si su embestida derrota a 5, recupera ki y repite."
+rasgo_en = "If his dash defeats 5, he regains ki and goes again."
+pega_es = "Si falla la embestida, se queda sin ki."
+pega_en = "If the dash misses, he is left without ki."
+firma = "embestida"
+firma_fx = "sokidan"
+firma_dano = 850
+firma_area = 4.5
+firma_dura = 0.5
+firma_ki = 0.4
+firma_es = "Colmillo del lobo"
+firma_en = "Wolf Fang Fist"
+
+[[luchador]]
+id = "videl"
+rasgo = "doble"
+rasgo_v = 2
+rasgo_es = "Tiene dos esquives seguidos."
+rasgo_en = "She can dodge twice in a row."
+pega_es = "Pega un 10 % menos."
+pega_en = "Hits 10% weaker."
+firma = "embestida"
+firma_fx = "combo_furioso"
+firma_dano = 800
+firma_area = 4.5
+firma_dura = 0.5
+firma_ki = 0.3
+firma_es = "Patada justiciera"
+firma_en = "Justice Kick"
+
+[[luchador]]
+id = "satan"
+rasgo = "campeon"
+rasgo_v = 0.65
+rasgo_es = "¡Es el campeón! Los enemigos dudan al acercarse."
+rasgo_en = "He is the champ! Enemies hesitate near him."
+pega_es = "Pega un 25 % menos."
+pega_en = "Hits 25% weaker."
+firma = "destello"
+firma_fx = "taiyoken_radiante"
+firma_dano = 45
+firma_area = 6.5
+firma_dura = 0.5
+firma_ki = 0.5
+firma_es = "Susto mundial"
+firma_en = "World Scare"
+
+[[luchador]]
+id = "uub"
+rasgo = "crece"
+rasgo_v = 0.015
+rasgo_es = "Gana un 1,5 % de daño con cada nivel."
+rasgo_en = "Gains 1.5% damage with every level."
+pega_es = "Empieza pegando un 25 % menos."
+pega_en = "Starts hitting 25% weaker."
+firma = "rayo"
+firma_fx = "canon_ki"
+firma_dano = 1300
+firma_area = 5.5
+firma_dura = 1.2
+firma_ki = 0.45
+firma_es = "Cañón de ki"
+firma_en = "Ki Cannon"
+
+[[luchador]]
+id = "kaioshin"
+rasgo = "telequinesia"
+rasgo_v = 3
+rasgo_es = "Cada 6 s paraliza a los 3 enemigos más cercanos."
+rasgo_en = "Every 6 s he freezes the 3 nearest enemies."
+pega_es = "Pega un 15 % menos."
+pega_en = "Hits 15% weaker."
+firma = "congela"
+firma_fx = "rayo_sagrado"
+firma_dano = 360
+firma_area = 10.0
+firma_dura = 1.2
+firma_ki = 0.45
+firma_es = "Sello divino"
+firma_en = "Divine Seal"
+
+[[luchador]]
+id = "gokukid"
+rasgo = "impulso"
+rasgo_v = 0.24
+rasgo_es = "Si no para de moverse, corre y pega más."
+rasgo_en = "Keep moving and he runs and hits harder."
+pega_es = "Si se para, pierde todo el impulso."
+pega_en = "Stop and all the momentum is gone."
+firma = "barrido"
+firma_fx = "baston_sagrado"
+firma_dano = 700
+firma_area = 8.0
+firma_dura = 1.4
+firma_ki = 0.45
+firma_es = "Bastón sagrado"
+firma_en = "Power Pole"
+
+# ------------------------------------------------------------------ 6 mapas con regla propia, jefe de mitad y jefe final
+# regla: ring viento altares hielo nave namek ; a b c d = numeros de cada regla (ver descripcion en el informe)
+[[mapa]]
+id = "llanura"
+regla = "ring"
+a = 16.0
+b = 9.0
+c = 8.0
+d = 0.0
+es = "Llanura"
+en = "Plains"
+desc_es = "Juegos de Cell: el ring se cierra. Fuera de él pierdes vida."
+desc_en = "Cell Games: the ring closes in. Outside it you lose health."
+jefe_medio = "raditz"
+jefe_medio_min = 6
+jefe_final_vida = 5
+
+[[mapa]]
+id = "desierto"
+regla = "viento"
+a = 16.0
+b = 3.0
+c = 0.6
+d = 0.8
+es = "Desierto"
+en = "Desert"
+desc_es = "Ráfagas de viento que arrastran a todos."
+desc_en = "Gusts of wind that drag everyone."
+jefe_medio = "ginyu_jefe"
+jefe_medio_min = 6
+jefe_final_vida = 1.3
+
+[[mapa]]
+id = "ruinas"
+regla = "altares"
+a = 25.0
+b = 2.2
+c = 4.0
+d = 0.35
+es = "Ruinas"
+en = "Ruins"
+desc_es = "Aguanta en el altar encendido: +35 % de daño."
+desc_en = "Hold the lit altar: +35% damage."
+jefe_medio = "raditz"
+jefe_medio_min = 6
+jefe_final_vida = 1.3
+
+[[mapa]]
+id = "glaciar"
+regla = "hielo"
+a = 8.5
+b = 1.05
+c = 0.0
+d = 0.0
+es = "Glaciar"
+en = "Glacier"
+desc_es = "Hielo: corres más, pero resbalas. El esquive frena."
+desc_en = "Ice: you run faster but slide. Dodging stops you."
+jefe_medio = "ginyu_jefe"
+jefe_medio_min = 6
+jefe_final_vida = 1.1
+
+[[mapa]]
+id = "nave"
+regla = "nave"
+a = 14.0
+b = 30.0
+c = 2.0
+d = 2.5
+es = "Nave espacial"
+en = "Spaceship"
+desc_es = "Pasillo estrecho y subidas de gravedad."
+desc_en = "Narrow corridor and gravity surges."
+jefe_medio = "superbuu"
+jefe_medio_min = 6
+jefe_final_vida = 1.6
+
+[[mapa]]
+id = "planeta"
+regla = "namek"
+a = 10.0
+b = 9.0
+c = 130.0
+d = 26.0
+es = "Planeta Namek"
+en = "Planet Namek"
+desc_es = "El suelo revienta. Derrota al jefe antes de que Namek estalle."
+desc_en = "The ground bursts. Beat the boss before Namek blows up."
+jefe_medio = "broly"
+jefe_medio_min = 6
+jefe_final_vida = 2.6
+
+# ------------------------------------------------------------------ momentos (guion distinto por mapa; 12-13 por mapa; 7 dan Esfera: zona, caza, esfera)
+# tipo: enjambre cerco meteoros elite muro zona caza esfera ; n = enemigos o segundos ; enemigo = id (elite y caza)
+
+# --- LLANURA: 12 momentos, 7 Esferas (2 zona, 2 caza, 2 esfera, 1 zona)
+[[momento]]
+mapa = "llanura"
+minuto = 1.0
+tipo = "enjambre"
+n = 30
+es = "Enjambre de Saibaman"
+en = "Saibaman swarm"
+
+[[momento]]
+mapa = "llanura"
+minuto = 2.0
+tipo = "zona"
+n = 7
+es = "Zona: resiste en el ring"
+en = "Zone: hold the ring"
+
+[[momento]]
+mapa = "llanura"
+minuto = 3.5
+tipo = "muro"
+n = 24
+es = "Muro con hueco"
+en = "Wall with a gap"
+
+[[momento]]
+mapa = "llanura"
+minuto = 4.5
+tipo = "caza"
+n = 1
+enemigo = "celljr_oscuro"
+es = "Caza: Cell Jr. oscuro"
+en = "Hunt: Dark Cell Jr."
+
+[[momento]]
+mapa = "llanura"
+minuto = 6.5
+tipo = "esfera"
+n = 1
+es = "Esfera caída"
+en = "Fallen ball"
+
+[[momento]]
+mapa = "llanura"
+minuto = 7.5
+tipo = "cerco"
+n = 36
+es = "Cerco en anillo"
+en = "Ring encirclement"
+
+[[momento]]
+mapa = "llanura"
+minuto = 8.5
+tipo = "elite"
+n = 1
+enemigo = "elite_recoome"
+es = "Elite: Recoome"
+en = "Elite: Recoome"
+
+[[momento]]
+mapa = "llanura"
+minuto = 9.5
+tipo = "zona"
+n = 8
+es = "Zona: aguanta el ring"
+en = "Zone: hold the ring"
+
+[[momento]]
+mapa = "llanura"
+minuto = 10.5
+tipo = "meteoros"
+n = 12
+es = "Lluvia de ki"
+en = "Ki rain"
+
+[[momento]]
+mapa = "llanura"
+minuto = 11.5
+tipo = "caza"
+n = 1
+enemigo = "celljr_oscuro"
+es = "Caza: Cell Jr. oscuro"
+en = "Hunt: Dark Cell Jr."
+
+[[momento]]
+mapa = "llanura"
+minuto = 12.5
+tipo = "esfera"
+n = 1
+es = "Esfera del ring"
+en = "Ring ball"
+
+[[momento]]
+mapa = "llanura"
+minuto = 13.5
+tipo = "zona"
+n = 8
+es = "Zona final del ring"
+en = "Final ring zone"
+
+# --- DESIERTO: 13 momentos, 7 Esferas (2 zona, 2 caza, 2 esfera, 1 zona)
+[[momento]]
+mapa = "desierto"
+minuto = 1.2
+tipo = "muro"
+n = 20
+es = "Muro de Saibaman"
+en = "Saibaman wall"
+
+[[momento]]
+mapa = "desierto"
+minuto = 2.2
+tipo = "esfera"
+n = 1
+es = "Esfera entre dunas"
+en = "Ball in the dunes"
+
+[[momento]]
+mapa = "desierto"
+minuto = 3.2
+tipo = "enjambre"
+n = 34
+es = "Enjambre veloz"
+en = "Swift swarm"
+
+[[momento]]
+mapa = "desierto"
+minuto = 4.2
+tipo = "caza"
+n = 1
+enemigo = "celljr"
+es = "Caza: Cell Jr."
+en = "Hunt: Cell Jr."
+
+[[momento]]
+mapa = "desierto"
+minuto = 5.2
+tipo = "meteoros"
+n = 10
+es = "Meteoros de arena"
+en = "Sand meteors"
+
+[[momento]]
+mapa = "desierto"
+minuto = 6.8
+tipo = "esfera"
+n = 1
+es = "Esfera al viento"
+en = "Ball in the wind"
+
+[[momento]]
+mapa = "desierto"
+minuto = 7.6
+tipo = "zona"
+n = 7
+es = "Zona: resiste el viento"
+en = "Zone: brave the wind"
+
+[[momento]]
+mapa = "desierto"
+minuto = 8.4
+tipo = "elite"
+n = 1
+enemigo = "celljr_oscuro"
+es = "Elite: Cell Jr. oscuro"
+en = "Elite: Dark Cell Jr."
+
+[[momento]]
+mapa = "desierto"
+minuto = 9.2
+tipo = "cerco"
+n = 40
+es = "Cerco en anillo"
+en = "Ring encirclement"
+
+[[momento]]
+mapa = "desierto"
+minuto = 10.2
+tipo = "caza"
+n = 1
+enemigo = "celljr_oscuro"
+es = "Caza: Cell Jr. oscuro"
+en = "Hunt: Dark Cell Jr."
+
+[[momento]]
+mapa = "desierto"
+minuto = 11.2
+tipo = "muro"
+n = 28
+es = "Muro rodante"
+en = "Rolling wall"
+
+[[momento]]
+mapa = "desierto"
+minuto = 12.2
+tipo = "zona"
+n = 7
+es = "Zona: aguanta 20 s"
+en = "Zone: hold 20 s"
+
+[[momento]]
+mapa = "desierto"
+minuto = 13.4
+tipo = "esfera"
+n = 1
+es = "Esfera final"
+en = "Final ball"
+
+# --- RUINAS: 13 momentos, 7 Esferas (3 zona, 2 caza, 2 esfera)
+[[momento]]
+mapa = "ruinas"
+minuto = 1.4
+tipo = "cerco"
+n = 30
+es = "Cerco entre columnas"
+en = "Column encirclement"
+
+[[momento]]
+mapa = "ruinas"
+minuto = 2.4
+tipo = "zona"
+n = 7
+es = "Zona: altar seguro"
+en = "Zone: safe altar"
+
+[[momento]]
+mapa = "ruinas"
+minuto = 3.4
+tipo = "elite"
+n = 1
+enemigo = "celljr_oscuro"
+es = "Elite: Cell Jr. oscuro"
+en = "Elite: Dark Cell Jr."
+
+[[momento]]
+mapa = "ruinas"
+minuto = 4.4
+tipo = "esfera"
+n = 1
+es = "Esfera en ruinas"
+en = "Ball in the ruins"
+
+[[momento]]
+mapa = "ruinas"
+minuto = 5.4
+tipo = "enjambre"
+n = 40
+es = "Enjambre de Cell Jr."
+en = "Cell Jr. swarm"
+
+[[momento]]
+mapa = "ruinas"
+minuto = 6.9
+tipo = "caza"
+n = 1
+enemigo = "celljr_oscuro"
+es = "Caza: Cell Jr. oscuro"
+en = "Hunt: Dark Cell Jr."
+
+[[momento]]
+mapa = "ruinas"
+minuto = 7.7
+tipo = "zona"
+n = 8
+es = "Zona: altares"
+en = "Zone: altars"
+
+[[momento]]
+mapa = "ruinas"
+minuto = 8.6
+tipo = "meteoros"
+n = 14
+es = "Esmog y meteoros"
+en = "Smog and meteors"
+
+[[momento]]
+mapa = "ruinas"
+minuto = 9.6
+tipo = "muro"
+n = 30
+es = "Muro de piedra"
+en = "Stone wall"
+
+[[momento]]
+mapa = "ruinas"
+minuto = 10.6
+tipo = "esfera"
+n = 1
+es = "Esfera oculta"
+en = "Hidden ball"
+
+[[momento]]
+mapa = "ruinas"
+minuto = 11.6
+tipo = "caza"
+n = 1
+enemigo = "celljr_oscuro"
+es = "Caza: Cell Jr. oscuro"
+en = "Hunt: Dark Cell Jr."
+
+[[momento]]
+mapa = "ruinas"
+minuto = 12.6
+tipo = "elite"
+n = 1
+enemigo = "saibaman_duro"
+es = "Elite: Saibaman duro"
+en = "Elite: Tough Saibaman"
+
+[[momento]]
+mapa = "ruinas"
+minuto = 13.6
+tipo = "zona"
+n = 8
+es = "Zona final"
+en = "Final zone"
+
+# --- GLACIAR: 13 momentos, 7 Esferas (2 zona, 2 caza, 3 esfera)
+[[momento]]
+mapa = "glaciar"
+minuto = 1.6
+tipo = "enjambre"
+n = 26
+es = "Enjambre lento"
+en = "Slow swarm"
+
+[[momento]]
+mapa = "glaciar"
+minuto = 2.6
+tipo = "caza"
+n = 1
+enemigo = "saibaman"
+es = "Caza: Saibaman"
+en = "Hunt: Saibaman"
+
+[[momento]]
+mapa = "glaciar"
+minuto = 3.6
+tipo = "muro"
+n = 22
+es = "Muro helado"
+en = "Frozen wall"
+
+[[momento]]
+mapa = "glaciar"
+minuto = 4.6
+tipo = "esfera"
+n = 1
+es = "Esfera en el hielo"
+en = "Ball on the ice"
+
+[[momento]]
+mapa = "glaciar"
+minuto = 5.4
+tipo = "zona"
+n = 7
+es = "Zona: derrite el hielo"
+en = "Zone: melt the ice"
+
+[[momento]]
+mapa = "glaciar"
+minuto = 6.9
+tipo = "zona"
+n = 8
+es = "Zona: calor"
+en = "Zone: warmth"
+
+[[momento]]
+mapa = "glaciar"
+minuto = 8.2
+tipo = "elite"
+n = 1
+enemigo = "celljr_oscuro"
+es = "Elite: Cell Jr. oscuro"
+en = "Elite: Dark Cell Jr."
+
+[[momento]]
+mapa = "glaciar"
+minuto = 9.2
+tipo = "meteoros"
+n = 12
+es = "Granizo"
+en = "Hailstorm"
+
+[[momento]]
+mapa = "glaciar"
+minuto = 10.0
+tipo = "caza"
+n = 1
+enemigo = "celljr_oscuro"
+es = "Caza: Cell Jr. oscuro"
+en = "Hunt: Dark Cell Jr."
+
+[[momento]]
+mapa = "glaciar"
+minuto = 10.8
+tipo = "esfera"
+n = 1
+es = "Esfera enterrada"
+en = "Buried ball"
+
+[[momento]]
+mapa = "glaciar"
+minuto = 11.8
+tipo = "cerco"
+n = 34
+es = "Cerco resbaladizo"
+en = "Slippery ring"
+
+[[momento]]
+mapa = "glaciar"
+minuto = 12.8
+tipo = "muro"
+n = 30
+es = "Muro de hielo"
+en = "Ice wall"
+
+[[momento]]
+mapa = "glaciar"
+minuto = 13.6
+tipo = "zona"
+n = 8
+es = "Zona: último calor"
+en = "Zone: last warmth"
+
+# --- NAVE: 13 momentos, 7 Esferas (2 zona, 2 caza, 3 esfera)
+[[momento]]
+mapa = "nave"
+minuto = 1.1
+tipo = "muro"
+n = 18
+es = "Muro del pasillo"
+en = "Corridor wall"
+
+[[momento]]
+mapa = "nave"
+minuto = 2.1
+tipo = "esfera"
+n = 1
+es = "Esfera en la nave"
+en = "Ball on the ship"
+
+[[momento]]
+mapa = "nave"
+minuto = 3.1
+tipo = "enjambre"
+n = 28
+es = "Sabotaje explosivo"
+en = "Explosive sabotage"
+
+[[momento]]
+mapa = "nave"
+minuto = 4.1
+tipo = "zona"
+n = 7
+es = "Zona: compuerta"
+en = "Zone: airlock"
+
+[[momento]]
+mapa = "nave"
+minuto = 5.1
+tipo = "caza"
+n = 1
+enemigo = "celljr_tirador"
+es = "Caza: tirador"
+en = "Hunt: shooter"
+
+[[momento]]
+mapa = "nave"
+minuto = 7.0
+tipo = "cerco"
+n = 32
+es = "Cerco en la sala"
+en = "Room encirclement"
+
+[[momento]]
+mapa = "nave"
+minuto = 7.9
+tipo = "elite"
+n = 1
+enemigo = "androide_absorbe"
+es = "Elite: absorbedor"
+en = "Elite: absorber"
+
+[[momento]]
+mapa = "nave"
+minuto = 8.8
+tipo = "meteoros"
+n = 12
+es = "Fuego de cubierta"
+en = "Deck fire"
+
+[[momento]]
+mapa = "nave"
+minuto = 9.7
+tipo = "esfera"
+n = 1
+es = "Esfera en bodega"
+en = "Ball in the hold"
+
+[[momento]]
+mapa = "nave"
+minuto = 10.6
+tipo = "zona"
+n = 7
+es = "Zona: generador"
+en = "Zone: generator"
+
+[[momento]]
+mapa = "nave"
+minuto = 11.5
+tipo = "caza"
+n = 1
+enemigo = "soldado_freezer"
+es = "Caza: soldado"
+en = "Hunt: soldier"
+
+[[momento]]
+mapa = "nave"
+minuto = 12.4
+tipo = "muro"
+n = 30
+es = "Muro blindado"
+en = "Armored wall"
+
+[[momento]]
+mapa = "nave"
+minuto = 13.3
+tipo = "esfera"
+n = 1
+es = "Esfera del núcleo"
+en = "Core ball"
+
+# --- PLANETA: 13 momentos, 7 Esferas (3 zona, 2 caza, 2 esfera)
+[[momento]]
+mapa = "planeta"
+minuto = 1.3
+tipo = "cerco"
+n = 28
+es = "Cerco en Namek"
+en = "Namek encirclement"
+
+[[momento]]
+mapa = "planeta"
+minuto = 2.3
+tipo = "zona"
+n = 7
+es = "Zona: tierra firme"
+en = "Zone: solid ground"
+
+[[momento]]
+mapa = "planeta"
+minuto = 3.3
+tipo = "elite"
+n = 1
+enemigo = "dabura_invocador"
+es = "Elite: invocador"
+en = "Elite: summoner"
+
+[[momento]]
+mapa = "planeta"
+minuto = 4.3
+tipo = "esfera"
+n = 1
+es = "Esfera enterrada"
+en = "Buried ball"
+
+[[momento]]
+mapa = "planeta"
+minuto = 5.3
+tipo = "enjambre"
+n = 36
+es = "Enjambre namekiano"
+en = "Namekian swarm"
+
+[[momento]]
+mapa = "planeta"
+minuto = 6.7
+tipo = "caza"
+n = 1
+enemigo = "dabura_invocador"
+es = "Caza: invocador"
+en = "Hunt: summoner"
+
+[[momento]]
+mapa = "planeta"
+minuto = 7.4
+tipo = "meteoros"
+n = 12
+es = "El suelo revienta"
+en = "The ground bursts"
+
+[[momento]]
+mapa = "planeta"
+minuto = 8.2
+tipo = "muro"
+n = 28
+es = "Muro de Saibaman"
+en = "Saibaman wall"
+
+[[momento]]
+mapa = "planeta"
+minuto = 9.0
+tipo = "zona"
+n = 8
+es = "Zona: aguanta"
+en = "Zone: hold out"
+
+[[momento]]
+mapa = "planeta"
+minuto = 9.9
+tipo = "esfera"
+n = 1
+es = "Esfera al aire"
+en = "Ball in the air"
+
+[[momento]]
+mapa = "planeta"
+minuto = 10.8
+tipo = "caza"
+n = 1
+enemigo = "dabura_invocador"
+es = "Caza: invocador"
+en = "Hunt: summoner"
+
+[[momento]]
+mapa = "planeta"
+minuto = 11.7
+tipo = "elite"
+n = 1
+enemigo = "dabura_invocador"
+es = "Elite: invocador"
+en = "Elite: summoner"
+
+[[momento]]
+mapa = "planeta"
+minuto = 12.7
+tipo = "zona"
+n = 8
+es = "Zona: último aliento"
+en = "Zone: last breath"
+
+# ------------------------------------------------------------------ 10 pactos (bien/mal = efecto de pasiva con su valor)
+[[pacto]]
+id = "furia_roja"
+bien = "dano"
+bien_v = 0.25
+mal = "maldicion"
+mal_v = 0.20
+es = "Furia roja"
+en = "Red fury"
+desc_es = "+25 % daño; +20 % de horda."
+desc_en = "+25% damage; +20% horde."
+
+[[pacto]]
+id = "piel_de_acero"
+bien = "armadura"
+bien_v = 0.15
+mal = "velocidad"
+mal_v = -0.10
+es = "Piel de acero"
+en = "Steel skin"
+desc_es = "-15 % daño recibido; -10 % velocidad."
+desc_en = "-15% damage taken; -10% speed."
+
+[[pacto]]
+id = "sed_de_sangre"
+bien = "recarga"
+bien_v = 0.15
+mal = "vida_max"
+mal_v = -20
+es = "Sed de sangre"
+en = "Blood thirst"
+desc_es = "Recarga -15 %; -20 de vida máxima."
+desc_en = "15% faster cooldowns; -20 max health."
+
+[[pacto]]
+id = "ambicion"
+bien = "exp"
+bien_v = 0.25
+mal = "maldicion"
+mal_v = 0.15
+es = "Ambición"
+en = "Ambition"
+desc_es = "+25 % experiencia; +15 % de horda."
+desc_en = "+25% experience; +15% horde."
+
+[[pacto]]
+id = "paso_largo"
+bien = "velocidad"
+bien_v = 0.12
+mal = "area"
+mal_v = -0.10
+es = "Paso largo"
+en = "Long stride"
+desc_es = "+12 % velocidad; -10 % de área."
+desc_en = "+12% speed; -10% area."
+
+[[pacto]]
+id = "coraza"
+bien = "vida_max"
+bien_v = 40
+mal = "dano"
+mal_v = -0.12
+es = "Coraza"
+en = "Bulwark"
+desc_es = "+40 de vida máxima; -12 % daño."
+desc_en = "+40 max health; -12% damage."
+
+[[pacto]]
+id = "mano_abierta"
+bien = "area"
+bien_v = 0.20
+mal = "armadura"
+mal_v = -0.10
+es = "Mano abierta"
+en = "Open palm"
+desc_es = "+20 % de área; +10 % daño recibido."
+desc_en = "+20% area; +10% damage taken."
+
+[[pacto]]
+id = "fiebre_de_ki"
+bien = "duracion"
+bien_v = 0.20
+mal = "vida_max"
+mal_v = -15
+es = "Fiebre de ki"
+en = "Ki fever"
+desc_es = "Efectos duran +20 %; -15 de vida máxima."
+desc_en = "Effects last 20% longer; -15 max health."
+
+[[pacto]]
+id = "botin_rojo"
+bien = "suerte"
+bien_v = 0.30
+mal = "dano"
+mal_v = -0.08
+es = "Botín rojo"
+en = "Red loot"
+desc_es = "+30 % de caídas; -8 % daño."
+desc_en = "+30% drops; -8% damage."
+
+[[pacto]]
+id = "ultimo_aliento"
+bien = "regen"
+bien_v = 1.0
+mal = "maldicion"
+mal_v = 0.12
+es = "Último aliento"
+en = "Last breath"
+desc_es = "+1 vida/s; +12 % de horda."
+desc_en = "+1 health/s; +12% horde."
+
+# ------------------------------------------------------------------ 6 deseos de Shenron (con las 7 Esferas)
+[[deseo]]
+id = "poder"
+v = 0.25
+es = "Poder"
+en = "Power"
+desc_es = "Tu daño sube un 25 % el resto de la partida."
+desc_en = "Your damage rises 25% for the rest of the run."
+
+[[deseo]]
+id = "inmortal"
+v = 0.5
+es = "Inmortalidad"
+en = "Immortality"
+desc_es = "Al caer vuelves una vez con el 50 % de vida."
+desc_en = "When you fall you return once with 50% health."
+
+[[deseo]]
+id = "riqueza"
+v = 500
+es = "Tesoro"
+en = "Treasure"
+desc_es = "+500 de zenie al instante."
+desc_en = "+500 zenie right away."
+
+[[deseo]]
+id = "tecnica"
+v = 1
+es = "Maestría"
+en = "Mastery"
+desc_es = "Todas tus técnicas suben un nivel."
+desc_en = "All your techniques go up one level."
+
+[[deseo]]
+id = "purga"
+v = 60
+es = "Purga"
+en = "Purge"
+desc_es = "La horda desaparece y tarda un minuto en volver."
+desc_en = "The horde vanishes and takes a minute to return."
+
+[[deseo]]
+id = "rival"
+v = 0.5
+es = "Rival herido"
+en = "Wounded rival"
+desc_es = "El jefe final empieza con la mitad de vida."
+desc_en = "The final boss starts with half health."

@@ -5,7 +5,8 @@
 #include <cstddef>
 #include <cstdint>
 
-// MSN010 / 0x7D8, EU SLES-55347. Candidato SIN integrar, sin SDK ni efectos.
+// MSN010 / 0x7D8, EU SLES-55347. La reaccion se conecta en iw_mini_disparo
+// mediante ReaccionEnMotor en las pruebas opt-in. Sin SDK ni efectos aqui.
 // Evidencia, contrato, limites y pruebas: D:/tmp/astraIW/PICCOLO_INTEGRACION.md.
 // Las funciones devuelven copias: un error conserva integramente el estado de
 // entrada y no consume azar. El llamador aplica las ordenes SOLO si error==Ninguno.

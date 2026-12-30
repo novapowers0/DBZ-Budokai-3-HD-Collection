@@ -37,7 +37,13 @@ inline std::array<double,9> Entre(V3 a,V3 b) {
   a=Unit(a);b=Unit(b);
   const V3 c{a.y*b.z-a.z*b.y,a.z*b.x-a.x*b.z,a.x*b.y-a.y*b.x};
   const double s=Norma(c),d=a.x*b.x+a.y*b.y+a.z*b.z;
-  if(s<1e-9) return {1,0,0,0,1,0,0,0,1};
+  if(s<1e-9) {
+    if(d>=0)return {1,0,0,0,1,0,0,0,1};
+    // Antiparalelos: media vuelta alrededor de un eje ortogonal estable.
+    const V3 u=Unit(std::fabs(a.x)<std::fabs(a.z)?V3{0,-a.z,a.y}:V3{-a.y,a.x,0});
+    return {2*u.x*u.x-1,2*u.x*u.y,2*u.x*u.z,2*u.y*u.x,2*u.y*u.y-1,
+            2*u.y*u.z,2*u.z*u.x,2*u.z*u.y,2*u.z*u.z-1};
+  }
   const V3 k{c.x/s,c.y/s,c.z/s};
   const double ang=std::atan2(s,d),sn=std::sin(ang),cs=1-std::cos(ang);
   const double K[9]={0,-k.z,k.y,k.z,0,-k.x,-k.y,k.x,0};
@@ -384,10 +390,25 @@ void AplicarActor(uint8_t* base,uint32_t x) {
   if(EscalaFichaActiva()) {
     const int f=FichaActor(base,x,m.mgr);
     if(f>=0&&f<53&&kIkEscala[f]>0.0) {
-      k*=kIkEscala[f];
+      // B2F midio solo la forma base. X+2980 es la forma actual, no
+      // la solicitada (+2984). No trasladar la razon de Cell a otra forma.
+      const bool mov=(dbz3::escenarios::g_b2.grupo==2||dbz3::escenarios::g_b2.grupo==7)&&
+                     REXCVAR_GET(dbz3_b2_ik_escala_ficha);
+      const uint32_t forma=mov?REX_LOAD_U32(x+2980):0;
+      const double escala=mov&&forma!=0?1.0:kIkEscala[f];
+      k*=escala;
+      // 1F2C50: los cinco objetivos suman +9C64 DESPUES del umbral
+      // del modelo. Orden 1D -> 8211D918 escribe el equivalente HD +6664.
+      const double ajuste=mov?double(dbz3::escenarios::LeeFl(x+6664)):0.0;
+      if(!std::isfinite(ajuste))return;
+      if(mov)suelo+=ajuste;
       static bool lg[2]{};
       const int lado=x==m.actor[1]?1:0;
-      if(!lg[lado]){lg[lado]=true;REXLOG_INFO("dbz3 B2 IK: escala de modelo por ficha lado {} ficha {} x{:.4f} (k {:.4f})",lado,f,kIkEscala[f],k);}
+      if(!lg[lado]) {
+        lg[lado]=true;
+        if(mov)REXLOG_INFO("dbz3 B2 IK: escala de modelo por ficha lado {} ficha {} x{:.4f} (k {:.4f}) forma={} ajuste={:.4f}",lado,f,escala,k,forma,ajuste);
+        else REXLOG_INFO("dbz3 B2 IK: escala de modelo por ficha lado {} ficha {} x{:.4f} (k {:.4f})",lado,f,kIkEscala[f],k);
+      }
     }
   }
   const bool h=Cabeza(W,e,y,suelo,k);
@@ -451,7 +472,8 @@ void AplicarMirada(uint8_t* base,uint32_t x,uint32_t rival,double cuadro) {
   std::vector<M16> W,Wr;
   const uint32_t mats=mats_de(x,esq,W);
   if(!mats||mats_de(rival,esr,Wr)==0||esr.cabeza<=0)return;
-  if(cuadro+0.5<ultimo)st=MiradaEst{};   // reloj reiniciado: escena nueva
+  if(!std::isfinite(cuadro))return;
+  if(cuadro+0.5<ultimo){st=MiradaEst{};ultimo=-1e9;} // tambien aplicar la primera pose
   const double k=ultimo<-1e8?1.0:std::min(4.0,std::max(0.0,cuadro-ultimo));
   ultimo=cuadro;
   if(k<=0)return;

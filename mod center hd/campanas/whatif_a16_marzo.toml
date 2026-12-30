@@ -1,0 +1,121 @@
+[campana]
+nombre = "La primavera de A-16"
+mod = "whatif_a16_marzo"
+descripcion = "¿Y si el detector de Goku de A-16 también delatase a quienes intenta proteger?"
+
+[whatif]
+personajes = [28]
+jugador = 28
+orden = 56
+capsulas = [103]
+dificultad = 3
+escena = "whatif_a16_marzo_mini"
+titulo_es = "La primavera de A-16"
+titulo_en = "Android 16's Spring"
+subtitulo_es = "El último censo"
+subtitulo_en = "The Last Count"
+descripcion_es = "¿Y si el detector de Goku de A-16 también delatase a quienes intenta proteger?"
+descripcion_en = "What if Android 16's Goku tracker gave away the very lives he wanted to protect?"
+
+[[capitulo]]
+rival = 32
+escenario = 4
+nivel = 1
+imagen_escena = "whatif_a16_marzo_toma1"
+es = ["Gero dejó una prueba para A-16. Si oía el pulso de Goku, debía disparar."]
+en = ["Gero left 16 a test. If he heard Goku's heartbeat, he was to fire."]
+mapa_es = ["¡La furgoneta de A-17 va directa a los nidos!"]
+mapa_en = ["17 is driving straight at the nests!"]
+llegada_es = ["En el cañón oigo trescientos doce latidos."]
+llegada_en = ["I hear three hundred and twelve heartbeats in the canyon."]
+dialogo_es = ["¡Solo te he pedido que reconozcas uno!", "Entonces, ¿para qué me dio dos oídos?"]
+dialogo_en = ["I asked you to recognise ONE!", "Then why did you give me two ears?"]
+victoria_es = ["Esa grabación se borrará al amanecer.", "Ya la he guardado. Se llama «Marzo»."]
+victoria_en = ["That recording will erase itself at dawn.", "I've saved it. I named it March."]
+
+[[capitulo]]
+rival = 29
+escenario = 5
+nivel = 1
+premio = 104
+dialogo_es = ["El que pierda empuja la furgoneta. ¿Trato hecho?", "Hasta el otro lado del río."]
+dialogo_en = ["Loser pushes the van. Deal?", "All the way across the river."]
+victoria_es = ["¡Sube! Son veinte kilómetros de rodeo.", "Diecinueve. He encontrado un puente."]
+victoria_en = ["Get in already! You're making me take a twenty-kilometre detour.", "Nineteen. I found a bridge."]
+
+[[capitulo]]
+rival = 30
+escenario = 2
+nivel = 2
+saga = true
+imagenes = [{ imagen = "whatif_a16_marzo_toma2", paginas = 1 }, { imagen = "whatif_a16_marzo_toma3", paginas = 1 }]
+es = ["A-17 empujó la furgoneta. En el retrovisor, dos golondrinas empezaban un nido.", "En la isla, A-18 oyó el canto de las aves en la radio del coche. Venía de la cabeza de su amigo."]
+en = ["17 pushed the van. In the wing mirror, two swallows were building a nest.", "On the island, 18 heard birdsong on the car radio. It was coming from her friend's head."]
+mapa_es = ["Un pequeño azul imita la alarma. ¡Las aves lo siguen!"]
+mapa_en = ["A blue creature is mimicking the alarm. The birds follow!"]
+llegada_es = ["La emisora lleva mi número."]
+llegada_en = ["The station has my number."]
+dialogo_es = ["Agáchate. Voy a arrancarte esa antena.", "Va unida a mi memoria. Prueba a cortar la señal con una ráfaga."]
+dialogo_en = ["Duck. I'm taking that aerial off.", "It's wired to my memory. Try jamming the signal with a blast."]
+victoria_es = ["Ha vuelto la música. Oye, ¿quién estaba escuchando?", "Alguien ha pedido que repita «Marzo»."]
+victoria_en = ["The music's back. Hey, who was listening?", "Someone asked me to play March again."]
+
+[[capitulo]]
+rival = 43
+escenario = 3
+nivel = 2
+dialogo_es = ["¡Pío, pío! ¿A que lo hago igual?", "Es la alarma. Las crías se han quedado solas."]
+dialogo_en = ["Tweet, tweet! Just like them, right?", "That’s the alarm call. The chicks are alone."]
+victoria_es = ["¡Papá tiene todas tus canciones!", "Y la posición exacta de A-17 y A-18."]
+victoria_en = ["Dad has all your songs!", "And the exact location of 17 and 18."]
+
+[[capitulo]]
+rival = 0
+escenario = 5
+nivel = 3
+saga = true
+imagenes = [{ imagen = "whatif_a16_marzo_toma4", paginas = 1 }, { imagen = "whatif_a16_marzo_toma5", paginas = 1 }]
+es = ["A-16 reconoció el silbido. La grabación incluía el ruido del motor de la furgoneta.", "A-16 pidió a Goku que se acercara. A pocos pasos, el cañón de su brazo se abrió solo."]
+en = ["16 recognised the whistle. He could hear the van engine in the recording.", "16 asked Goku to come closer. A few steps away, his arm cannon opened by itself."]
+mapa_es = ["Célula va al cañón. Debo retenerlo allí."]
+mapa_en = ["Cell is heading for the canyon. I must keep him there."]
+llegada_es = ["Por primera vez quiero que funcione."]
+llegada_en = ["For once, I want it to work."]
+dialogo_es = ["Cuando apuntes, ¿te aparto el brazo?", "Golpea el emisor que hay debajo. Aunque te suplique que pares."]
+dialogo_en = ["When you take aim, should I knock your arm aside?", "Hit the transmitter underneath. Even if I beg you to stop."]
+victoria_es = ["Se ha roto. ¿Todavía puedes oírme?", "Sí. Pero he olvidado cómo empieza la primavera."]
+victoria_en = ["It broke. Can you still hear me?", "Yes. But I've forgotten how spring begins."]
+
+[[capitulo]]
+rival = 33
+escenario = 4
+nivel = 4
+dialogo_es = ["Tengo tu archivo entero. Apártate y te lo devuelvo.", "Reproduce la última pista."]
+dialogo_en = ["I've got your whole archive. Step aside and I'll give it back.", "Play the last track."]
+victoria_es = ["¡Son ocho minutos de silencio!", "Ocho minutos. Ya han cruzado todos."]
+victoria_en = ["It's eight minutes of silence!", "Eight minutes. They're all across."]
+
+[[punto]]
+saga = 0
+retratos = [1469, 1467]
+dialogo_es = ["Si encuentras un puente, ¿aguantará nuestro peso?", "De los tres, sí. La furgoneta tendrá que ir vacía."]
+dialogo_en = ["If you find a bridge, will it hold all three of us?", "The three of us, yes. The van will have to cross empty."]
+
+[[punto]]
+saga = 1
+retratos = [1471, 1467]
+dialogo_es = ["He dejado la radio encendida. Si vuelves a emitir, lo sabré.", "Si oyes silencio, arranca."]
+dialogo_en = ["I left the radio on. I'll know if you broadcast again.", "If you hear silence, drive."]
+
+[[punto]]
+saga = 2
+retratos = [1416, 1467]
+dialogo_es = ["¿Y si te aprendes las canciones otra vez?", "Necesitaría esperar un año. ¿Vas a estar aquí?"]
+dialogo_en = ["What if you learn the songs all over again?", "I'd have to wait a year. Will you be here?"]
+
+[[capitulo]]
+cierre_imagenes = [{ imagen = "whatif_a16_marzo_final", paginas = 2 }, { imagen = "whatif_a16_marzo_regreso", paginas = 2 }]
+cierre_es = ["Al otro lado del puente, A-17 encontró una cinta en la guantera.", "Había grabado la radio del coche para demostrar lo mal que cantaba A-18.", "Entre dos insultos se oían tres notas. A-16 pidió que rebobinara.", "Al marzo siguiente, A-17 trajo pilas nuevas. Las golondrinas habían vuelto."]
+cierre_en = ["Across the bridge, 17 found a tape in the glove box.", "He'd taped the car radio to prove how badly 18 sang.", "Between two insults came three notes. 16 asked him to rewind.", "Next March, 17 brought spare batteries. The swallows had returned."]
+es = ["A-16 volvió a contar los nidos.", "Esta vez había trescientos trece latidos."]
+en = ["16 counted the nests again.", "This time he heard three hundred and thirteen hearts."]

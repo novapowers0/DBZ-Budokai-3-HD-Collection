@@ -37,12 +37,15 @@ Uso:
 """
 import argparse
 import hashlib
+import io
 import os
 import shutil
 import struct
 import subprocess
 import tempfile
+import threading
 import wave
+from concurrent.futures import ThreadPoolExecutor
 
 import numpy as np
 
@@ -156,11 +159,48 @@ def ffmpeg():
     return p or (alt if os.path.exists(alt) else None)
 
 
+def _recordado(clase, partes, hacer):
+    """bytes de hacer() recordados por CONTENIDO en CACHE_DIR (la misma carpeta que los ADX). Sin
+    CACHE_DIR o con DBZ3_ROSTER_SIN_CACHE=1 se hace siempre. Un fallo de disco nunca corta el montaje."""
+    if not CACHE_DIR or os.environ.get("DBZ3_ROSTER_SIN_CACHE") == "1":
+        return hacer()
+    h = hashlib.sha256()
+    for p in partes:
+        p = p if isinstance(p, bytes) else str(p).encode()
+        h.update(b"%d|" % len(p) + p)
+    path = os.path.join(CACHE_DIR, "%s-%s.bin" % (clase, h.hexdigest()))
+    try:
+        with open(path, "rb") as fh:
+            data = fh.read()
+        if hashlib.sha256(data[32:]).digest() == data[:32]:   # a medias o danado: se rehace
+            return data[32:]
+    except OSError:
+        pass
+    data = hacer()
+    try:
+        os.makedirs(CACHE_DIR, exist_ok=True)
+        tmp = "%s.%d.%d.tmp" % (path, os.getpid(), threading.get_ident())
+        with open(tmp, "wb") as fh:
+            fh.write(hashlib.sha256(data).digest() + data)
+        os.replace(tmp, path)
+    except OSError:
+        pass
+    return data
+
+
 def ff_pcm(data, rate, suffix=".wav"):
-    """Fichero de audio (RIFF ATRAC3plus/XMA...) -> int16 mono a `rate` con ffmpeg."""
+    """Fichero de audio (RIFF ATRAC3plus/XMA...) -> int16 mono a `rate` con ffmpeg. Recordado por
+    contenido, frecuencia y ffmpeg usado (ruta, tamano y fecha)."""
     exe = ffmpeg()
     if not exe:
         raise FileNotFoundError("hace falta ffmpeg (ATRAC3plus / XMA)")
+    st = os.stat(exe)
+    pcm = _recordado("pcm", ("v1", rate, suffix, exe, st.st_size, st.st_mtime_ns, bytes(data)),
+                     lambda: _ff_pcm(exe, data, rate, suffix))
+    return np.frombuffer(pcm, np.int16).copy()
+
+
+def _ff_pcm(exe, data, rate, suffix):
     fd, path = tempfile.mkstemp(suffix=suffix)
     with os.fdopen(fd, "wb") as f:
         f.write(data)
@@ -169,7 +209,26 @@ def ff_pcm(data, rate, suffix=".wav"):
                            capture_output=True, check=True)
     finally:
         os.remove(path)
-    return np.frombuffer(r.stdout, np.int16).copy()
+    return r.stdout
+
+
+def _tonos(amb):
+    """[int16 a 16 kHz | None] por tono de un BC<XXX>SND.amb. Recordado por contenido y por la firma
+    de este modulo y de gritos.py (decodifica y remuestrea)."""
+    def hacer():
+        tones, vags = pphd(amb)
+        out = [None if v < 0 or vags[v] is None else trim(gritos.resample(*vags[v])) for v in tones]
+        fh = io.BytesIO()
+        np.savez(fh, n=len(out), **{"t%d" % i: x for i, x in enumerate(out) if x is not None})
+        return fh.getvalue()
+    if _TAG_TONOS[0] is None:
+        h = hashlib.sha256()
+        for p in (__file__, gritos.__file__):
+            with open(p, "rb") as fh:
+                h.update(fh.read())
+        _TAG_TONOS[0] = h.hexdigest()
+    with np.load(io.BytesIO(_recordado("tonos", (_TAG_TONOS[0], bytes(amb)), hacer))) as z:
+        return [z["t%d" % i] if "t%d" % i in z.files else None for i in range(int(z["n"]))]
 
 
 def xma_clip(bank, i):
@@ -245,9 +304,7 @@ class SbVoices:
             k = a.find("BC%sSND.AMB" % self.code)
             if not k:
                 raise KeyError("%s no tiene voces en %s (BC%sSND.amb)" % (self.code, self.game, self.code))
-            tones, vags = pphd(a.entry(k[0]))
-            self._tones[lang] = [None if v < 0 or vags[v] is None else trim(gritos.resample(*vags[v]))
-                                 for v in tones]
+            self._tones[lang] = _tonos(a.entry(k[0]))
         return self._tones[lang]
 
     def voices(self):
@@ -274,18 +331,25 @@ class SbVoices:
             return self._pools[(lang, rate)]
         sysl, zp = {}, []
         if ffmpeg():
+            # las entradas se leen en orden (el AFS es un solo archivo abierto); los ffmpeg, a la vez
+            def frases(a, ks):
+                datos = [a.entry(i) for i in ks]
+                with ThreadPoolExecutor(6) as ex:
+                    return [trim(x) for x in ex.map(lambda x: ff_pcm(x, rate), datos)]
             if self.game in SYS:
                 try:
                     a = self.afs(SYS[self.game][lang])
+                    ks = {}
                     for i, nm in enumerate(a.names):
                         p = nm.upper().split("_")
                         if len(p) == 3 and p[0][:2] == "ZP" and p[1] == self.code:
-                            sysl[int(p[2].split(".")[0])] = trim(ff_pcm(a.entry(i), rate))
+                            ks[int(p[2].split(".")[0])] = i
+                    sysl = dict(zip(ks, frases(a, ks.values())))
                 except FileNotFoundError:
                     pass
             a = self.afs(BTL[self.game][lang])
-            zp = [trim(ff_pcm(a.entry(i), rate)) for i, nm in enumerate(a.names)
-                  if nm.upper().startswith("ZP") and nm.upper()[3:6] == self.code]
+            zp = frases(a, [i for i, nm in enumerate(a.names)
+                            if nm.upper().startswith("ZP") and nm.upper()[3:6] == self.code])
         t = {k: gritos.resample(x, gritos.RATE, rate) for k in self.voices()
              for x in [self.tones(lang)[k]] if x is not None}
         sel = lambda lo, hi: [sysl[k] for k in sorted(sysl) if lo <= k <= hi]  # noqa: E731
@@ -370,6 +434,7 @@ def adx_encode(x, rate=ADX_RATE, cut=500):
 
 CACHE_DIR = None    # cache en disco de los ADX ya comprobados (la pone el montaje, como gritos.PACKETS_DIR)
 _TAG = [None]
+_TAG_TONOS = [None]
 
 
 def _adx_ok(x, ctx):

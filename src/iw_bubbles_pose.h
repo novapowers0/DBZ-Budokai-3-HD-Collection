@@ -10,12 +10,13 @@
 #include <stdexcept>
 #include <string>
 #include <vector>
+#include "anim_iw.h"
 
 namespace dbz3::iwbubbles::poses {
 struct V4 {
   float x=0,y=0,z=0,w=1;
-  float& operator[](size_t i){return (&x)[i];}
-  float operator[](size_t i)const{return (&x)[i];}
+  float& operator[](size_t i){return i==0?x:i==1?y:i==2?z:w;}
+  float operator[](size_t i)const{return i==0?x:i==1?y:i==2?z:w;}
 };
 struct Target {V4 q,p,s{1,1,1,1};uint32_t cache[4]{};};
 struct Hueso {float matriz[16]{};V4 q,p,s{1,1,1,1};uint32_t reserva[4]{};};
@@ -32,12 +33,11 @@ inline V4 Interpolar(V4 a,V4 b,float t){
   V4 r;for(size_t i=0;i<3;++i)r[i]=Truncar(double(a[i])+(double(b[i])-a[i])*t);return r;
 }
 inline V4 Girar(V4 a,V4 b,float t){
-  double dot=0;for(size_t i=0;i<4;++i)dot+=double(a[i])*b[i];
-  if(dot<0)for(size_t i=0;i<4;++i)b[i]=-b[i];
-  V4 r;double n=0;
-  for(size_t i=0;i<4;++i){r[i]=float(double(a[i])+(double(b[i])-a[i])*t);n+=double(r[i])*r[i];}
-  if(!(n>0)||!std::isfinite(n))throw std::runtime_error("cuaternion BBR invalido");
-  const double inv=1/std::sqrt(n);for(size_t i=0;i<4;++i)r[i]=float(r[i]*inv);return r;
+  const anim::retarget::Q p{a.w,a.x,a.y,a.z},q{b.w,b.x,b.y,b.z};
+  const double n=anim::retarget::Dot(p,p)*anim::retarget::Dot(q,q);
+  if(!(n>0)||!std::isfinite(n)||!std::isfinite(t))throw std::runtime_error("cuaternion BBR invalido");
+  const auto r=anim::retarget::Interpolar(p,q,t);
+  return {float(r[1]),float(r[2]),float(r[3]),float(r[0])};
 }
 inline void Matriz(Hueso& h){
   const float x=h.q.x,y=h.q.y,z=h.q.z,w=h.q.w;
@@ -102,7 +102,11 @@ template<size_t N>struct Banco {
     amo=std::move(a);amm=std::move(m);Bytes ab{amo},mb{amm};
     if(amo.size()<40||amm.size()<32||std::memcmp(amo.data(),"#AMO",4)||std::memcmp(amm.data(),"#AMM",4)||ab.U(16)!=N)
       throw std::runtime_error("AMO/AMM BBR incompatible");
-    const uint32_t amg=ab.U(ab.U(28));ejes=amg+ab.U(amg+20);
+    if(mb.U(24)>128 || !mb.U(24) || 32ull*mb.U(24)+mb.U(28)>amm.size() ||
+       32ull*N+ab.U(36)>amo.size())throw std::runtime_error("nombres BBR truncados");
+    const size_t amg=ab.U(ab.U(28)),inicio=amg+ab.U(amg+20);
+    if(inicio+80*N>amo.size())throw std::runtime_error("ejes BBR truncados");
+    ejes=uint32_t(inicio);
     for(size_t i=0;i<N;++i){
       mapa[i]=-1;const auto nombre=ab.Nombre(ab.U(36)+32*i);
       for(uint32_t j=0;j<mb.U(24);++j)if(nombre==mb.Nombre(mb.U(28)+32*j)){
@@ -113,7 +117,7 @@ template<size_t N>struct Banco {
   }
   unsigned Cuadros(unsigned clip)const{
     const Bytes b{amm};if(clip>=b.U(16))throw std::runtime_error("clip BBR fuera del banco");
-    return b.U(b.U(20)+16*clip+8);
+    return b.U(size_t(b.U(20))+16ull*clip+8);
   }
   std::array<Target,N> Reposo()const{
     const Bytes a{amo};std::array<Target,N> salida;
@@ -122,24 +126,31 @@ template<size_t N>struct Banco {
   }
   std::array<Target,N> Muestrear(unsigned clip,float f,const std::vector<float>& lut)const{
     if(lut.size()!=16385||!std::isfinite(f)||f<0)throw std::runtime_error("muestreo BBR invalido");
-    Cuadros(clip);const Bytes a{amo},b{amm};const auto desc=b.U(20)+16*clip;
+    Cuadros(clip);const Bytes a{amo},b{amm};const size_t desc=b.U(20)+16ull*clip;
     const auto flags=b.U(desc),pistas=flags&16?3u:2u,off=b.U(desc+12);
     auto q=[&](size_t p){return GiroClave(b,p,lut);};
-    auto curva=[&](uint32_t p,bool giro){
+    auto curva=[&](size_t p,bool giro){
       const unsigned n=b.U(p+8),stride=giro?8:16;
-      if(!n||n>10000)throw std::runtime_error("curva BBR invalida");
+      if(!n||n>10000||p+12+stride*n>amm.size())throw std::runtime_error("curva BBR invalida");
       auto tiempo=[&](unsigned i){return giro?unsigned(b.Leer<uint16_t>(p+12+stride*i)):b.U(p+12+stride*i);};
       unsigned ia=0;while(ia+1<n&&tiempo(ia+1)<=f)++ia;const auto ib=std::min(ia+1,n-1);
       const float delta=float(tiempo(ib))-float(tiempo(ia));
       const float t=delta>0?std::clamp((f-float(tiempo(ia)))/delta,0.f,1.f):0;
       if(giro){const auto qa=q(p+12+stride*ia);return t>0?Girar(qa,q(p+12+stride*ib),t):qa;}
-      return Interpolar(b.Leer<V4>(p+16+stride*ia),b.Leer<V4>(p+16+stride*ib),t);
+      // Tras el u32 de tiempo solo quedan tres floats. Leer V4 consumia
+      // cuatro bytes de la siguiente clave o del final del banco.
+      auto xyz=[&](size_t i){
+        const auto v=b.Leer<std::array<float,3>>(p+16+stride*i);
+        for(float x:v)if(!std::isfinite(x))throw std::runtime_error("posicion BBR no finita");
+        return V4{v[0],v[1],v[2],1};
+      };
+      return Interpolar(xyz(ia),xyz(ib),t);
     };
     std::array<Target,N> salida;
     for(size_t i=0;i<N;++i){
       auto& h=salida[i];h.q=a.Leer<V4>(ejes+80*i);h.s=a.Leer<V4>(ejes+80*i+32);
       if(mapa[i]<0)continue;
-      auto ptr=[&](unsigned c){return b.U(off+4*(pistas*unsigned(mapa[i])+c));};
+      auto ptr=[&](unsigned c){return b.U(size_t(off)+4*(pistas*unsigned(mapa[i])+c));};
       if((flags&1)&&ptr(0))h.q=curva(ptr(0),true);
       if(const auto p=ptr(flags&1?1:0))h.p=curva(p,false);
       if((flags&16)&&ptr(2))h.s=curva(ptr(2),false);
@@ -158,13 +169,14 @@ template<size_t N>struct Instancia {
   float AplicarFactor(const std::array<Target,N>& pose,float beta){
     if(!iniciada||!std::isfinite(beta)||beta<0||beta>1)throw std::runtime_error("mezcla BBR sin LIVE");
     for(size_t i=0;i<N;++i){auto& h=live[i];
-      if(beta==1){h.q=Girar(pose[i].q,pose[i].q,0);h.p=pose[i].p;h.s=pose[i].s;}
+      if(beta==1){h.q=Girar(h.q,pose[i].q,1);h.p=pose[i].p;h.s=pose[i].s;}
       else if(beta>0){h.q=Girar(h.q,pose[i].q,beta);h.p=Interpolar(h.p,pose[i].p,beta);h.s=Interpolar(h.s,pose[i].s,beta);}
       Matriz(h);
     }
     return beta;
   }
   float Aplicar(const std::array<Target,N>& pose,float paso){
+    if(!std::isfinite(paso)||paso<0||!std::isfinite(rate))throw std::runtime_error("reloj BBR invalido");
     const float a=Truncar(double(u)-1),t=Truncar(double(a)*a);
     const float beta=paso>0?std::clamp(float((1-double(t))*u+double(t)*u*paso),0.f,1.f):0;
     AplicarFactor(pose,beta);u=std::min(1.f,Truncar(double(u)+double(rate)*paso));return beta;
@@ -181,7 +193,8 @@ struct Recursos {
     if(bsk.size()<32||std::memcmp(bsk.data(),"#BSK",4))throw std::runtime_error("BSK BBR invalido");
     clips.fill(~0u);
     for(unsigned code:{0xD2,0xD3,0xD4,0xDD,0xDF,0xE0,0xE1,0xD5,0xD6,0xE2,0xD8,0x11D}){
-      const auto p=b.U(b.U(20)+4*code);
+      if(code>=b.U(16))throw std::runtime_error("codigo BBR fuera de tabla");
+      const size_t p=b.U(size_t(b.U(20))+4*code);
       if(!p||b.Leer<uint16_t>(p+2)!=3)throw std::runtime_error("BSK BBR exige almacen propio");
       clips[code]=b.Leer<uint16_t>(p);cuerpo.Cuadros(clips[code]);
     }

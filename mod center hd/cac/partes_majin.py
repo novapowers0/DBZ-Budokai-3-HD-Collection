@@ -275,7 +275,7 @@ def aplicar_b3(amb, ficha, juego=None):
     mat = model.table.draws[host]['material']
     tex = model.mats[mat]['tex']
     # Pillow redimensiona RGBA premultiplicando por alfa: aquí alfa NO es
-    # transparencia, es la banda toon. Un texel con banda cero perdería su RGB
+    # transparencia (15 = sin sombrear). Un texel con alfa cero perdería su RGB
     # y toda la piel quedaría negra. Entregar el tamaño final por vecino próximo
     # conserva por separado los cuatro canales y los colores planos propios.
     _, textures = tb.parse_azt(amb)

@@ -4349,3 +4349,258 @@ nota = "accion 21 del motor; codigo sin medir"
 [unidad.clips.transformacion]
 estado = "pendiente"
 nota = "0x2E0/0x3E0 apunta a otro banco (pool 0) en casi todos: no resuelto aqui"
+
+[[unidad]]
+id = "gotenks"
+b3 = 64
+b2 = -1
+forma = 3
+traje = 0
+modelo = 305
+anm_forma = 320
+banco = 320
+[unidad.clips.espera]
+codigo = 0
+anim = 0
+frames = 45
+bucle = true
+estado = "medido"
+nota = "neutro 0 (RONDA4_PULIDO.md)"
+[unidad.clips.andar]
+codigo = 0
+anim = 0
+frames = 45
+bucle = true
+estado = "medido"
+nota = "sin andar de suelo en su banco: se desliza en su espera"
+iw_banco = 915
+iw_codigo = 21
+iw_anim = 15
+iw_frames = 60
+iw_correr_inicio_codigo = 22
+iw_correr_inicio_anim = 16
+iw_correr_inicio_frames = 10
+iw_correr_codigo = 23
+iw_correr_anim = 17
+iw_correr_frames = 30
+[unidad.clips.ataque]
+codigo = 539
+anim = 40
+frames = 36
+bucle = false
+estado = "medido"
+nota = "combo >P (ACM_FORMAT.md)"
+[unidad.clips.victoria]
+codigo = 673
+anim = 160
+frames = 120
+bucle = false
+estado = "medido"
+nota = "pose del ganador en el resultado (sonda de combate 1/11: accion 15 cod 0x2A1)"
+[unidad.clips.tecnica]
+codigo = 539
+anim = 40
+frames = 36
+bucle = false
+estado = "inferido"
+nota = "sin tecnica propia resuelta: ataque de respaldo"
+[unidad.clips.dano]
+codigo = 154
+anim = 167
+frames = 10
+bucle = false
+banco = 165
+estado = "medido"
+nota = "golpe recibido (accion 20/22 del motor)"
+[unidad.clips.derrota]
+codigo = 36
+anim = 153
+frames = 60
+bucle = false
+banco = 165
+estado = "medido"
+nota = "KO tumbado boca abajo (accion 18)"
+[unidad.clips.levantarse]
+codigo = 37
+anim = 154
+frames = 40
+bucle = false
+banco = 165
+estado = "medido"
+nota = "se levanta desde el suelo (accion 19)"
+[unidad.clips.carga_ki]
+estado = "pendiente"
+nota = "accion 21 del motor; codigo sin medir"
+[unidad.clips.transformacion]
+estado = "pendiente"
+nota = "0x2E0/0x3E0 apunta a otro banco (pool 0) en casi todos: no resuelto aqui"
+
+[[unidad]]
+id = "gotenks_2"
+b3 = 64
+b2 = -1
+forma = 4
+traje = 0
+modelo = 306
+anm_forma = 320
+banco = 320
+[unidad.clips.espera]
+codigo = 0
+anim = 0
+frames = 45
+bucle = true
+estado = "medido"
+nota = "neutro 0 (RONDA4_PULIDO.md)"
+[unidad.clips.andar]
+codigo = 0
+anim = 0
+frames = 45
+bucle = true
+estado = "medido"
+nota = "sin andar de suelo en su banco: se desliza en su espera"
+iw_banco = 915
+iw_codigo = 21
+iw_anim = 15
+iw_frames = 60
+iw_correr_inicio_codigo = 22
+iw_correr_inicio_anim = 16
+iw_correr_inicio_frames = 10
+iw_correr_codigo = 23
+iw_correr_anim = 17
+iw_correr_frames = 30
+[unidad.clips.ataque]
+codigo = 539
+anim = 40
+frames = 36
+bucle = false
+estado = "medido"
+nota = "combo >P (ACM_FORMAT.md)"
+[unidad.clips.victoria]
+codigo = 673
+anim = 160
+frames = 120
+bucle = false
+estado = "medido"
+nota = "pose del ganador en el resultado (sonda de combate 1/11: accion 15 cod 0x2A1)"
+[unidad.clips.tecnica]
+codigo = 539
+anim = 40
+frames = 36
+bucle = false
+estado = "inferido"
+nota = "sin tecnica propia resuelta: ataque de respaldo"
+[unidad.clips.dano]
+codigo = 154
+anim = 167
+frames = 10
+bucle = false
+banco = 165
+estado = "medido"
+nota = "golpe recibido (accion 20/22 del motor)"
+[unidad.clips.derrota]
+codigo = 36
+anim = 153
+frames = 60
+bucle = false
+banco = 165
+estado = "medido"
+nota = "KO tumbado boca abajo (accion 18)"
+[unidad.clips.levantarse]
+codigo = 37
+anim = 154
+frames = 40
+bucle = false
+banco = 165
+estado = "medido"
+nota = "se levanta desde el suelo (accion 19)"
+[unidad.clips.carga_ki]
+estado = "pendiente"
+nota = "accion 21 del motor; codigo sin medir"
+[unidad.clips.transformacion]
+estado = "pendiente"
+nota = "0x2E0/0x3E0 apunta a otro banco (pool 0) en casi todos: no resuelto aqui"
+
+[[unidad]]
+id = "gotenks_3"
+b3 = 64
+b2 = -1
+forma = 5
+traje = 0
+modelo = 307
+anm_forma = 320
+banco = 320
+[unidad.clips.espera]
+codigo = 0
+anim = 0
+frames = 45
+bucle = true
+estado = "medido"
+nota = "neutro 0 (RONDA4_PULIDO.md)"
+[unidad.clips.andar]
+codigo = 0
+anim = 0
+frames = 45
+bucle = true
+estado = "medido"
+nota = "sin andar de suelo en su banco: se desliza en su espera"
+iw_banco = 915
+iw_codigo = 21
+iw_anim = 15
+iw_frames = 60
+iw_correr_inicio_codigo = 22
+iw_correr_inicio_anim = 16
+iw_correr_inicio_frames = 10
+iw_correr_codigo = 23
+iw_correr_anim = 17
+iw_correr_frames = 30
+[unidad.clips.ataque]
+codigo = 539
+anim = 40
+frames = 36
+bucle = false
+estado = "medido"
+nota = "combo >P (ACM_FORMAT.md)"
+[unidad.clips.victoria]
+codigo = 673
+anim = 160
+frames = 120
+bucle = false
+estado = "medido"
+nota = "pose del ganador en el resultado (sonda de combate 1/11: accion 15 cod 0x2A1)"
+[unidad.clips.tecnica]
+codigo = 539
+anim = 40
+frames = 36
+bucle = false
+estado = "inferido"
+nota = "sin tecnica propia resuelta: ataque de respaldo"
+[unidad.clips.dano]
+codigo = 154
+anim = 167
+frames = 10
+bucle = false
+banco = 165
+estado = "medido"
+nota = "golpe recibido (accion 20/22 del motor)"
+[unidad.clips.derrota]
+codigo = 36
+anim = 153
+frames = 60
+bucle = false
+banco = 165
+estado = "medido"
+nota = "KO tumbado boca abajo (accion 18)"
+[unidad.clips.levantarse]
+codigo = 37
+anim = 154
+frames = 40
+bucle = false
+banco = 165
+estado = "medido"
+nota = "se levanta desde el suelo (accion 19)"
+[unidad.clips.carga_ki]
+estado = "pendiente"
+nota = "accion 21 del motor; codigo sin medir"
+[unidad.clips.transformacion]
+estado = "pendiente"
+nota = "0x2E0/0x3E0 apunta a otro banco (pool 0) en casi todos: no resuelto aqui"

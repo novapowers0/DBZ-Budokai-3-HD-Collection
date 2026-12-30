@@ -220,6 +220,24 @@ std::function<int(pasarela::Imagen*, float*)> PrepararHornoB3(int b3, int forma,
   if (TkEstado(b3, forma, &sk, &tk, fid) != 2) return {};
   return [=](pasarela::Imagen* atlas, float* ancla) { return HornearModeloB3(sk, tk, fid, clip, cuadros, dirs, px, picado, atlas, ancla, tono); };
 }
+// Textura de la pieza que cuelga de un hueso del modelo de B3 (0 = aun no esta): el baston de Goku nino es MSOWD
+ImTextureID TexturaPiezaB3(int fid, const char* hueso) {
+  const SkB3* sk = nullptr;
+  if (SkEstadoCpu(fid, &sk, -1) != 2) return 0;
+  // Al recargar un modelo los identificadores de textura pueden cambiar.
+  // El índice de la última pieza solo se usa si aún apunta al mismo hueso.
+  static size_t ultima = 0;
+  auto de_pieza = [&](size_t i) {
+    const auto& t = sk->malla.tris[i];
+    return size_t(t.hueso[0]) < sk->suf.size() && sk->suf[t.hueso[0]] == hueso && t.tex >= 0 && size_t(t.tex) < sk->tx.size();
+  };
+  if (ultima >= sk->malla.tris.size() || !de_pieza(ultima)) {
+    ultima = 0;
+    while (ultima < sk->malla.tris.size() && !de_pieza(ultima)) ++ultima;
+    if (ultima == sk->malla.tris.size()) return 0;
+  }
+  return sk->tx[size_t(sk->malla.tris[ultima].tex)].id();
+}
 int HornearFiguraB3(int b3, int forma, int fid, int clip, int cuadros, int dirs, int px, float picado, pasarela::Imagen* atlas, float* ancla, float tono) {
   const SkB3* sk = nullptr;
   const Tk* tk = nullptr;

@@ -25,7 +25,7 @@ void Txt(ImDrawList* dl, const Lienzo& q, float x, float y, float size, const st
   if (maxw > 0 && w > maxw * q.s) {   // primero se encoge hasta el minimo; si aun no cabe, se recorta
     const float k = std::max(kMinTxt / size, maxw * q.s / w);
     size = std::max(kMinTxt, size * k);
-    while (t.size() > 2 && f->CalcTextSizeA(size * q.s, 1e9f, 0, t.c_str()).x > maxw * q.s) {
+    while (t.size() > 2 && f->CalcTextSizeA(size * q.s, 1e9f, 0, t.c_str()).x > maxw * q.s * 1.03f) {   // margen: el redondeo del tamano se comia una letra ("Android 1")
       size_t n = t.size() - 1;
       while (n > 0 && (static_cast<unsigned char>(t[n]) & 0xC0) == 0x80) --n;   // no partir un caracter UTF-8
       t.resize(n);

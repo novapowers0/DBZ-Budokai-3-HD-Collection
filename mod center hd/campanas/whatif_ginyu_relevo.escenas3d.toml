@@ -1,0 +1,111 @@
+[whatif_ginyu_relevo_mini]
+escenario = 60
+partes = [0, 1, 2]
+gira = 270
+fov = 24
+ojo0 = [-7, 5, 55]
+mira0 = [0, 9.6, 0]
+ojo1 = [-7, 5, 55]
+mira1 = [0, 9.6, 0]
+fig = [
+  { nat = [20, 0, 0, 262, 87], fid = 258, pos = [-7, 0, 1], giro = 36, clip = 1, habla = [0, 0], cuadro = 89, desde = 65, vaiven = 6 },
+  { nat = [0, 0, 0, 292, 0], fid = 264, pos = [7, 0, -1], giro = -36, clip = 0, habla = [0, 0] },
+]
+
+[whatif_ginyu_relevo_toma1]
+escenario = 60
+partes = [0, 1, 2]
+gira = 86
+fov = 34
+ojo0 = [7, 14, 66]
+mira0 = [0, 7.2, 0]
+ojo1 = [-7, 12, 62]
+mira1 = [0, 7.2, 0]
+fig = [
+  { nat = [20, 0, 0, 262, 87], fid = 258, pos = [-8, 0, -2], giro = 62, clip = 1, habla = [0, 0], cuadro = 89, desde = 65, vaiven = 6 },
+  { nat = [21, 0, 0, 370, 0], fid = 366, pos = [6, 0, 2], giro = -42, clip = 0, habla = [0, 0] },
+]
+
+[whatif_ginyu_relevo_toma2]
+escenario = 60
+partes = [0, 1, 2]
+gira = 290
+fov = 34
+ojo0 = [-4, 14, 66]
+mira0 = [0, 7.2, 0]
+ojo1 = [4, 12, 62]
+mira1 = [0, 7.2, 0]
+fig = [
+  { nat = [20, 0, 0, 262, 87], fid = 258, pos = [-7, 0, 1], giro = 25, clip = 1, habla = [0, 0], cuadro = 89, desde = 65, vaiven = 6 },
+  { nat = [7, 0, 0, 435, 0], fid = 416, pos = [7, 0, -1], giro = -20, clip = 0, habla = [0, 0] },
+]
+
+[whatif_ginyu_relevo_toma3]
+escenario = 60
+partes = [0, 1, 2]
+gira = 100
+fov = 34
+ojo0 = [4, 14, 66]
+mira0 = [0, 7.2, 0]
+ojo1 = [-4, 12, 62]
+mira1 = [0, 7.2, 0]
+fig = [
+  { nat = [10, 0, 0, 333, 4], fid = 327, pos = [-8, 0, -2], giro = 62, clip = 0, habla = [0, 0] },
+  { nat = [11, 0, 0, 358, 126], fid = 350, pos = [6, 0, 2], giro = -61, clip = 1, habla = [0, 0], cuadro = 19, desde = 0, vaiven = 6 },
+]
+
+[whatif_ginyu_relevo_toma4]
+escenario = 60
+partes = [0, 1, 2]
+gira = 30
+fov = 34
+ojo0 = [0, 14, 66]
+mira0 = [0, 7.2, 0]
+ojo1 = [0, 12, 62]
+mira1 = [0, 7.2, 0]
+fig = [
+  { nat = [10, 0, 0, 333, 4], fid = 327, pos = [-7, 0, 1], giro = 62, clip = 0, habla = [0, 0] },
+  { nat = [21, 0, 0, 370, 0], fid = 366, pos = [7, 0, -1], giro = -61, clip = 0, habla = [0, 0] },
+]
+
+[whatif_ginyu_relevo_toma5]
+escenario = 60
+partes = [0, 1, 2]
+gira = 315
+fov = 34
+ojo0 = [9, 14, 66]
+mira0 = [0, 7.2, 0]
+ojo1 = [-9, 12, 62]
+mira1 = [0, 7.2, 0]
+fig = [
+  { nat = [0, 0, 0, 292, 0], fid = 264, pos = [-8, 0, -2], giro = 62, clip = 0, habla = [0, 0] },
+  { nat = [20, 0, 0, 262, 87], fid = 258, pos = [6, 0, 2], giro = -61, clip = 1, habla = [0, 0], cuadro = 89, desde = 65, vaiven = 6 },
+]
+
+[whatif_ginyu_relevo_final]
+escenario = 60
+partes = [0, 1, 2]
+gira = 265
+fov = 34
+ojo0 = [4, 14, 66]
+mira0 = [0, 7.2, 0]
+ojo1 = [-4, 12, 62]
+mira1 = [0, 7.2, 0]
+fig = [
+  { nat = [20, 0, 0, 262, 87], fid = 258, pos = [-8, 0, -2], giro = 25, clip = 1, habla = [0, 0], cuadro = 89, desde = 65, vaiven = 6 },
+  { nat = [21, 0, 0, 370, 0], fid = 366, pos = [6, 0, 2], giro = -20, clip = 0, habla = [0, 0] },
+]
+
+[whatif_ginyu_relevo_regreso]
+escenario = 60
+partes = [0, 1, 2]
+gira = 290
+fov = 34
+ojo0 = [-4, 14, 66]
+mira0 = [0, 7.2, 0]
+ojo1 = [4, 12, 62]
+mira1 = [0, 7.2, 0]
+fig = [
+  { nat = [21, 0, 0, 370, 0], fid = 366, pos = [-7, 0, 1], giro = 25, clip = 0, habla = [0, 0] },
+  { nat = [20, 0, 0, 262, 87], fid = 258, pos = [7, 0, -1], giro = -20, clip = 1, habla = [0, 0], cuadro = 89, desde = 65, vaiven = 6 },
+]

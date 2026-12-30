@@ -1,0 +1,105 @@
+# Escenas 3D de whatif_broly (formato: cabecera de campanas/escenas3d.toml). Las claves empiezan por el nombre del mod.
+# La caja del narrador tapa desde el 74 % de la altura: los pies tienen que quedar por encima.
+
+# miniatura del catalogo: Goku y Broly contra Buu
+[whatif_broly_mini]
+escenario = 66
+partes = [0, 1, 2]
+gira = 90
+fov = 29
+ojo0 = [0, 11, 62]
+mira0 = [0, 11.3, 0]
+ojo1 = [0, 11, 62]
+mira1 = [0, 11.3, 0]
+tinte = [1.4, 1.15, 1]
+tinte_fig = [1.08, 1.04, 1]
+fig = [
+  { nat = [40, 0, 1, 127, 7], fid = 120, pos = [-12, 0, -6], giro = 40, clip = 0 },
+  { nat = [0, 0, 0, 292, 0], fid = 264, pos = [-1, 0, 4], giro = 40, clip = 0 },
+  { nat = [34, 0, 0, 132, 0], fid = 128, pos = [13, 0, 1], giro = -50, clip = 0 },
+]
+
+# Cada frase del narrador lleva su encuadre (corte seco). Figuras con gestos del juego: `nat`.
+[whatif_broly_mano]
+escenario = 64
+partes = [0, 1, 2]
+gira = 180
+planos = [
+  { ojo0 = [10.25, 14, 51.57], mira0 = [0.29, -0.45, -4.93], ojo1 = [9.75, 13.28, 48.74], mira1 = [0.29, -0.45, -4.93], fov = 32, habla = -1 },
+  { ojo0 = [-78.83, 8, 60.21], mira0 = [-83.95, 6.16, 1.73], ojo1 = [-79.09, 7.91, 57.29], mira1 = [-83.95, 6.16, 1.73], fov = 32, habla = -1 },
+]
+fig = [
+  { nat = [0, 0, 0, 292, 137], fid = 264, pos = [-11, 0, 3], giro = 50, desde = 36, cuadro = 60, habla = [0, 0] },
+  { nat = [40, 0, 0, 127, 105], fid = 119, pos = [-17.59, 0, 14.1], giro = -60, habla = [0, 0], cuadro = 60, desde = 36, vaiven = 2 },
+  { nat = [40, 0, 0, 292, 134], fid = 119, pos = [-87.84, 0, -4.084], giro = 45, desde = 42, cuadro = 44, habla = [0, 0] },
+  { nat = [0, 0, 0, 292, 141], fid = 264, pos = [-77, 0, 3], giro = -66, desde = 0, cuadro = 20, habla = [0, 0] },
+]
+
+[whatif_broly_llegada]
+escenario = 66
+partes = [0, 1, 2]
+gira = 180
+tinte = [1, 0.8, 0.7]
+planos = [
+  { ojo0 = [0.66, 2.5, 87.78], mira0 = [0.66, 9.29, 2.09], ojo1 = [0.66, 2.84, 83.49], mira1 = [0.66, 9.29, 2.09], fov = 32, habla = -1 },
+  { ojo0 = [-3.41, 5, 31.58], mira0 = [-9.21, 19.19, -1.27], ojo1 = [-3.7, 5.71, 29.94], mira1 = [-9.21, 19.19, -1.27], fov = 32, habla = -1 },
+]
+fig = [
+  { nat = [34, 0, 0, 132, 93], fid = 128, pos = [13, 0, 3], giro = -58, habla = [0, 0], cuadro = 15, desde = 0, vaiven = 6 },
+  { nat = [40, 0, 1, 127, 102], fid = 120, pos = [-8, 0, -2], giro = 35, desde = 0, cuadro = 15, habla = [0, 0] },
+]
+
+[whatif_broly_original]
+escenario = 66
+partes = [0, 1, 2]
+gira = 180
+planos = [
+  { ojo0 = [-2.88, 4, 87.85], mira0 = [-2.88, 9.19, 1.92], ojo1 = [-2.88, 4.26, 83.56], mira1 = [-2.88, 9.19, 1.92], fov = 32, habla = -1 },
+  { ojo0 = [-15.62, 7, 40.08], mira0 = [-10.06, 17.58, 0.53], ojo1 = [-15.34, 7.53, 38.11], mira1 = [-10.06, 17.58, 0.53], fov = 32, habla = -1 },
+]
+fig = [
+  { nat = [36, 0, 0, 145, 117], fid = 141, pos = [11, 0, 5], giro = -85, desde = 21, cuadro = 45, habla = [0, 0] },
+  { nat = [40, 0, 1, 127, 102], fid = 120, pos = [-3, 0, -3], giro = 25, desde = 0, cuadro = 15, habla = [0, 0] },
+  { nat = [0, 0, 0, 292, 0], fid = 264, pos = [-18, 0, 2], giro = 45, habla = [0, 0] },
+]
+
+[whatif_broly_alianza]
+escenario = 54
+partes = [0, 1, 2]
+gira = 90
+planos = [
+  { ojo0 = [-12.99, 6, 89.96], mira0 = [3.14, 9.9, -1.49], ojo1 = [-12.18, 6.19, 85.39], mira1 = [3.14, 9.9, -1.49], fov = 32, habla = -1 },
+  { ojo0 = [-14.59, 4, 37.25], mira0 = [-1.68, 18.33, 1.78], ojo1 = [-13.94, 4.72, 35.48], mira1 = [-1.68, 18.33, 1.78], fov = 32, habla = -1 },
+]
+fig = [
+  { nat = [0, 0, 0, 292, 136], fid = 264, pos = [11, 0, -2], giro = -15, desde = 36, cuadro = 60, habla = [0, 0] },
+  { nat = [40, 0, 1, 127, 102], fid = 120, pos = [-5, 0, 0], giro = 10, desde = 0, cuadro = 15, habla = [0, 0] },
+]
+
+[whatif_broly_victoria]
+escenario = 54
+partes = [0, 1, 2]
+gira = 90
+planos = [
+  { ojo0 = [-5.83, 5, 29.84], mira0 = [-8.39, 16.45, 0.61], ojo1 = [-5.96, 5.57, 28.38], mira1 = [-8.39, 16.45, 0.61], fov = 32, habla = -1 },
+  { ojo0 = [-6.87, 8, 41.35], mira0 = [1.87, 16.12, 0.19], ojo1 = [-6.44, 8.41, 39.29], mira1 = [1.87, 16.12, 0.19], fov = 32, habla = 1 },
+]
+fig = [
+  { nat = [40, 0, 0, 127, 102], fid = 119, pos = [-6, 0, 0], giro = 25, desde = 0, cuadro = 15, habla = [0, 0] },
+  { nat = [0, 0, 0, 292, 136], fid = 264, pos = [9, 0, 1], giro = -35, desde = 36, cuadro = 60, habla = [0.3, 60] },
+]
+
+[whatif_broly_montana]
+escenario = 64
+partes = [0, 1, 2]
+gira = 180
+planos = [
+  { ojo0 = [3.53, 10, 78.35], mira0 = [3.53, 8.25, -2.52], ojo1 = [3.53, 9.91, 74.31], mira1 = [3.53, 8.25, -2.52], fov = 32, habla = -1 },
+  { ojo0 = [-16.23, 9, 54.61], mira0 = [-4.76, 15.08, 0.67], ojo1 = [-15.65, 9.3, 51.91], mira1 = [-4.76, 15.08, 0.67], fov = 32, habla = -1 },
+]
+fig = [
+  { nat = [40, 0, 0, 127, 102], fid = 119, pos = [-5, 0, 0], giro = 35, desde = 0, cuadro = 15, habla = [0, 0] },
+  { nat = [34, 0, 0, 132, 91], fid = 128, pos = [13, 0, 2], giro = 0, habla = [0, 0], cuadro = 20, desde = 0, vaiven = 0.1 },
+  { nat = [0, 0, 0, 292, 136], fid = 264, pos = [-19, 0, -1], giro = 30, desde = 36, cuadro = 60, habla = [0, 0] },
+  { nat = [7, 0, 0, 435, 124], fid = 416, pos = [27, 0, -12], giro = -60, desde = 36, cuadro = 60, habla = [0, 0] },
+]

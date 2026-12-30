@@ -14,6 +14,7 @@ namespace {
 constexpr float kDt = Sim::kDt;
 constexpr float kPi = 3.14159265f;
 constexpr float kApertura = 0.6f;   // media apertura del cono (rad, ~35 grados)
+constexpr uint32_t kColorSuelo = 0x60FF90;   // rework: marca de lo que revienta desde el suelo (Namek), no de un rayo que cae
 
 struct Nombre { const char* texto; int valor; };
 constexpr Nombre kArquetipos[] = {{"rayo", 0}, {"orbita", 1}, {"teledirigida", 2}, {"estallido", 3}, {"aura", 4}, {"rayo_fino", 5},
@@ -373,6 +374,7 @@ bool CargarDatos(const std::string& ruta, Datos* out, std::string* error) {
         l.pre = std::string("dificultad ") + nombres[k];
         DefDificultad& f = d.dificultad[k];
         f.vida = l.F(*n, "vida", f.vida), f.dano = l.F(*n, "dano", f.dano), f.zeni = l.F(*n, "zeni", f.zeni);
+        if (k == 0) f.dano_ajuste = l.F(*n, "dano_ajuste", 0);
       }
   }
   if (const toml::array* a = raiz["mejora_permanente"].as_array())
@@ -463,11 +465,6 @@ bool CargarDatos(const std::string& ruta, Datos* out, std::string* error) {
 }
 
 // ---------------------------------------------------------------- partida
-const Textos& NombreRareza(Rareza r) {
-  static const Textos k[kRarezas] = {{"Común", "Common", "", ""},        {"Poco común", "Uncommon", "", ""}, {"Rara", "Rare", "", ""},
-                                     {"Épica", "Epic", "", ""},          {"Legendaria", "Legendary", "", ""}};
-  return k[int(r)];
-}
 uint32_t ColorRareza(Rareza r) {
   static const uint32_t k[kRarezas] = {0xB4B4B4, 0x4CD964, 0x4A90FF, 0xB45CFF, 0xFFB020};
   return k[int(r)];
@@ -528,7 +525,7 @@ void Juego::Recoger(const Objeto& o) {
   const DefRecogibles& r = datos->recogibles;
   Evento_(TipoEvento::Objeto, int(o.tipo), o.x, o.y);
   switch (o.tipo) {
-    case TipoObjeto::Capsula: jugador.vida = std::fmin(jugador.vida_max, jugador.vida + r.cura * jugador.vida_max); break;
+    case TipoObjeto::Capsula: jugador.vida = std::fmin(jugador.vida_max, jugador.vida + r.cura * jugador.vida_max * (config.rework && Luchador().rasgo == Rasgo::Generador ? 0.5f : 1.0f)); break;
     case TipoObjeto::Iman: iman = r.iman_dura; break;
     case TipoObjeto::Bomba: {
       Jugo_(0, 1, 0.7f, jugador.x, jugador.y);
@@ -574,6 +571,7 @@ Efecto2D* Juego::NuevoEfecto() {
 float Juego::Mult(Efecto e) const {   // suma de la bonificacion de las pasivas con ese efecto y de las mejoras permanentes
   float s = perm_[int(e)];
   if (forma > 0 && e == Efecto::Dano) s += datos->formas.dano;   // A05: transformado
+  if (config.rework) s += MultRework_(e);
   const DefPersonaje& pj = datos->personajes[size_t(personaje)];
   if (pj.pasiva == int(e)) s += pj.pasiva_valor;                 // C01: pasiva propia del luchador
   if (e == Efecto::Dano) {                                       // C04: Crecimiento = dano de mas por nivel del luchador
@@ -596,13 +594,16 @@ int Juego::NivelTecnica(int def) const {
 
 const char* Juego::Icono(const Opcion& o) const {
   if (o.tipo == TipoOpcion::Pasiva) return datos->pasivas[o.def].icono.c_str();
-  if (o.tipo == TipoOpcion::Curar) return "utilidad_04";
+  if (o.tipo == TipoOpcion::Curar || o.tipo == TipoOpcion::Pacto || o.tipo == TipoOpcion::Deseo) return "utilidad_04";
   return datos->tecnicas[o.def].icono.c_str();
 }
 const Textos& Juego::Texto(const Opcion& o) const {
   static const Textos kCurar{"Semilla del ermitaño", "Senzu Bean", "Recupera un 30 % de la vida.", "Restores 30% health."};
   if (o.tipo == TipoOpcion::Pasiva) return datos->pasivas[o.def].txt;
   if (o.tipo == TipoOpcion::Curar) return kCurar;
+  static const Textos kNoFirmar{"No firmar", "Refuse", "Sigues como estabas.", "Nothing changes."};
+  if (o.tipo == TipoOpcion::Pacto) return o.def < 0 ? kNoFirmar : datos->rework.pactos[size_t(o.def)].txt;
+  if (o.tipo == TipoOpcion::Deseo) return datos->rework.deseos[size_t(o.def)].txt;
   return datos->tecnicas[o.def].txt;
 }
 
@@ -627,6 +628,10 @@ bool Juego::Iniciar(const Datos& d, int pj, uint64_t semilla, float dura, const 
   personaje = pj < 0 || pj >= int(d.personajes.size()) ? 0 : pj;
   config = c;
   config.escenario = std::clamp(c.escenario, 0, int(d.escenarios.size()) - 1), config.dificultad = std::clamp(c.dificultad, 0, kDificultades - 1);
+  if (d.rework.mapas.size() != d.escenarios.size() || d.rework.luchadores.size() != d.personajes.size()) config.rework = false;
+  if (config.rework) config.jugo = config.formas = config.ia = config.jefes_v2 = true;
+  rw = EstadoRework{};
+  std::memset(quieto_, 0, sizeof quieto_);
   std::memset(perm_, 0, sizeof perm_);
   for (int k = 0; k < kMejorasPerm && k < int(d.mejoras.size()); ++k) {
     config.mejoras[k] = std::clamp(c.mejoras[k], 0, kNivelMax);
@@ -647,6 +652,7 @@ bool Juego::Iniciar(const Datos& d, int pj, uint64_t semilla, float dura, const 
   ultima_subida_ = -3;
   cofre_ = false, nPremios = tierCofre = resorteos = 0, desterr_tec_ = desterr_pas_ = 0;
   forma = 0, ki = forma_t = 0, derrotados_ki_ = 0;
+  if (config.rework) ki = 0.7f * Luchador().ki;   // la firma llega pronto y se aprende al empezar
   furia = false, eventos_vistos = minijefes_vistos = 0, nProg_ = 0;
   std::memset(mini_, 0, sizeof mini_), std::memset(cond_est_, 0, sizeof cond_est_);
   std::memset(cond_t_, 0, sizeof cond_t_), std::memset(escudo_, 0, sizeof escudo_);
@@ -670,7 +676,8 @@ bool Juego::Iniciar(const Datos& d, int pj, uint64_t semilla, float dura, const 
   rayo_t_ = e.rayo_cada > 0 ? e.rayo_cada * (0.6f + 0.8f * Azar01()) : 0;
   Dar(TipoOpcion::Tecnica, p.tecnica, 1);
   PasoRompibles();
-  if (config.jefes_v2) ProgramarRitmo_();
+  if (config.rework) IniciarRework_();
+  else if (config.jefes_v2) ProgramarRitmo_();
   return true;
 }
 
@@ -709,6 +716,15 @@ void Juego::Aplicar(const Opcion& o) {
       break;
     }
     case TipoOpcion::Curar: jugador.vida = std::fmin(jugador.vida_max, jugador.vida + 0.3f * jugador.vida_max); break;
+    case TipoOpcion::Pacto:
+      if (o.def >= 0) {
+        const DefPacto& p = datos->rework.pactos[size_t(o.def)];
+        rw.perm[int(p.bien)] += p.bien_v, rw.perm[int(p.mal)] += p.mal_v, ++rw.firmados;
+        Recalcular();
+        jugador.vida = std::fmin(jugador.vida, jugador.vida_max);
+      }
+      break;
+    case TipoOpcion::Deseo: rw.deseo = o.def, AplicarDeseo_(datos->rework.deseos[size_t(o.def)]); break;
   }
 }
 
@@ -856,6 +872,13 @@ void Juego::Elegir(int i) {
   if (cofre_) return CerrarCofre();   // A09: en el cofre, "Hecho"
   if (i < 0 || i >= nOpciones) return;
   nEventos = 0;   // los del paso anterior ya se leyeron: sin esto, quien lee los eventos tras Elegir (modo.cpp, el test) los contaba dos veces
+  if (rw.eligiendo) {   // rework: pacto o deseo; no gasta una subida
+    rw.eligiendo = 0;
+    Aplicar(opciones[i]);
+    if (subidas_ > 0) Sortear();
+    else estado = Estado::Jugando, nOpciones = 0;
+    return;
+  }
   Aplicar(opciones[i]);
   SiguienteEleccion_();
 }
@@ -871,6 +894,11 @@ int Juego::Aparecer(int hueco, const float* pos, bool mini, int tipo_forzado) { 
   for (const Oleada& w : datos->oleadas) if (w.minuto <= Minuto()) o = &w;
   horda_.rad[i] = e.radio, horda_.vel[i] = congelado > 0 ? 0 : e.velocidad;
   tipo_[i] = uint8_t(tipo), vida_[i] = e.vida * o->vida * mvida_, destello_[i] = 0;
+  if (config.rework) {
+    vida_[i] *= Horda_(datos->rework.vida), quieto_[i] = 0;
+    if (!pos && Mapa().regla == Regla::Nave)   // pasillo: entran por los lados
+      horda_.x[i] = jugador.x + (std::cos(horda_.frente > 0 && Azar01() < 0.6f ? horda_.frente_a : Azar01() * 2 * kPi) < 0 ? -1.0f : 1.0f) * (20.0f + 4.0f * Azar01()), horda_.y[i] = (Azar01() * 2 - 1) * Mapa().a;
+  }
   std::memset(ultimo_[i], 0, sizeof ultimo_[i]);
   mini_[i] = 0, cond_est_[i] = 0, cond_t_[i] = 0, escudo_[i] = 0;
   if (mini) {   // A08: minijefe
@@ -908,6 +936,10 @@ void Juego::Dano(int i, float d, int def, float empuje, float ox, float oy) {
   }
   if (def >= 0) dano_tecnica[def] += d < vida_[i] ? d : vida_[i];   // def -1 = bomba (no es de ninguna tecnica)
   vida_[i] -= d, destello_[i] = 1;
+  if (config.rework && Luchador().rasgo == Rasgo::Remate && !mini_[i]) {   // Krilin: el que queda tocado cae
+    const DefEnemigo& de = datos->enemigos[tipo_[i]];
+    if (de.anillo == 0 && vida_[i] < Luchador().v * de.vida * mvida_) vida_[i] = 0;
+  }
   Evento_(TipoEvento::Golpe, def, horda_.x[i], horda_.y[i], d);
   if (config.jugo) {   // A02: retroceso corto de todo golpe (sin empuje propio) y pausa en el golpe fuerte
     if (empuje <= 0 && def >= 0) empuje = 0.12f;
@@ -927,6 +959,7 @@ void Juego::Dano(int i, float d, int def, float empuje, float ox, float oy) {
     if (nGemas < kMaxGemas) gx[nGemas] = horda_.x[i], gy[nGemas] = horda_.y[i], gvalor[nGemas++] = e.exp;
     else gvalor[pasos % kMaxGemas] += e.exp;   // ponytail: sin sitio se suma a una gema que ya existe
     Soltar(horda_.x[i] + 0.3f, horda_.y[i], mini_[i] ? 1.0f : e.cofre);   // al lado de la gema (el minijefe, cofre seguro)
+    if (config.rework) MuerteRework_(i);
   }
 }
 
@@ -938,6 +971,7 @@ void Juego::DanoJefe(float d, int def) {
     if (ultimo_jefe_[def] && uint32_t(pasos) - ultimo_jefe_[def] < tick) return;
     ultimo_jefe_[def] = uint32_t(pasos);
   }
+  if (config.rework) d *= 1 + std::fmax(0.0f, rw.jefe_seg - 45) / 30;   // a partir de 45 s el jefe se cansa: ninguna pelea se eterniza
   const float vida_antes = jefe.vida;
   jefe.vida -= d, jefe.destello = 1;
   if (KitJefe_() && jefe.fase < NFases()) jefe.vida = std::fmax(jefe.vida, jefe.vida_max * UmbralFase_(jefe.fase));   // SUR-8: un golpe grande no se salta una fase
@@ -945,10 +979,11 @@ void Juego::DanoJefe(float d, int def) {
   Evento_(TipoEvento::Golpe, def, jefe.x, jefe.y, d);
   if (config.jugo && d >= kGolpeFuerte) Jugo_(3, 0, 0, jefe.x, jefe.y, false);
   if (jefe.vida <= 0) {
-    jefe.estado = EstadoJefe::Muerto, ++jefes_derrotados;
+    jefe.estado = EstadoJefe::Muerto, ++jefes_derrotados, rw.vencidos |= 1u << unsigned(&DJ() - datos->jefes.data());
     Evento_(TipoEvento::JefeMuere, 0, jefe.x, jefe.y);
     pausa_cd_ = 0, Jugo_(6, 3, 1.0f, jefe.x, jefe.y);   // A02: la caida del jefe manda sobre cualquier pausa en curso
-    Poner(jefe.x, jefe.y, TipoObjeto::Cofre, 5);   // su cofre: hay victoria_tras segundos para cogerlo
+    Poner(jefe.x, jefe.y, TipoObjeto::Cofre, config.rework && rw.jefe_n == 0 ? 3 : 5);   // su cofre: hay victoria_tras segundos para cogerlo
+    if (config.rework && !JefeCaido_()) return;
     victoria_ = datos->recogibles.victoria_tras;
     if (victoria_ <= 0) estado = Estado::Victoria;
   }
@@ -1023,9 +1058,32 @@ void Juego::Disparar(int slot) {
   auto hacia = [&](float rmax, float* dx, float* dy) {   // direccion al objetivo (o hacia donde mira)
     float tx, ty;
     *dx = jugador.dx, *dy = jugador.dy;
-    if (!objetivo(rmax, &tx, &ty)) return;
-    const float vx = tx - px, vy = ty - py, l = std::sqrt(vx * vx + vy * vy);
-    if (l > 1e-4f) *dx = vx / l, *dy = vy / l;
+    if (objetivo(rmax, &tx, &ty)) {
+      const float vx = tx - px, vy = ty - py, l = std::sqrt(vx * vx + vy * vy);
+      if (l > 1e-4f) *dx = vx / l, *dy = vy / l;
+    }
+    // rework: el rayo y el golpe buscan la linea que a mas enemigos alcanza. Con autoapuntado, en todo el circulo (y con el jefe a tiro, al jefe);
+    // sin el, solo hasta 60 grados a cada lado de donde mira: manda el jugador, pero no se pierde el tiro por un poco
+    const bool cono = d.arq == Arquetipo::Cono;
+    if (!config.rework || (d.arq != Arquetipo::Rayo && d.arq != Arquetipo::RayoFino && !cono)) return;
+    if (config.autoapuntar && jefe_vivo && JefeEn(px, py, rmax)) return;
+    constexpr int kAyuda = 9;
+    int mejor = 0;
+    const float a0 = std::atan2(*dy, *dx);
+    for (int v = 0; v < (config.autoapuntar ? 24 : kAyuda); ++v) {   // 0, +15, -15, +30...: a igualdad gana lo mas parecido a la mirada
+      int n = 0;
+      const float a = a0 + (v & 1 ? 1 : -1) * float((v + 1) / 2) * 2 * kPi / 24;
+      for (int c = 0; c < cant; ++c) {
+        const float b = a + 2 * kPi * float(c) / float(cant);
+        const float cx = std::cos(b), cy = std::sin(b);
+        if (!cono) EnSegmento(px, py, px + cx * rmax, py + cy * rmax, area, [&](int) { ++n; });
+        else EnCirculo(px, py, area, [&](int i) {
+          const float vx = horda_.x[i] - px, vy = horda_.y[i] - py;
+          n += vx * cx + vy * cy >= std::cos(kApertura) * std::sqrt(vx * vx + vy * vy);
+        });
+      }
+      if (n > mejor) mejor = n, *dx = std::cos(a), *dy = std::sin(a);
+    }
   };
   auto bola = [&](float dx, float dy, int objetivo) {
     if (Efecto2D* e = efecto(Forma::Bola, d.duracion)) e->vx = dx * d.velocidad, e->vy = dy * d.velocidad, e->objetivo = objetivo;
@@ -1252,10 +1310,10 @@ void Juego::MoverEfectos() {
   nEfectos = m;
 }
 
-// ---------------------------------------------------------------- A07: kit real de cada jefe y 2 fases (solo con Config::jefes_v2)
+// ---------------------------------------------------------------- A07: kit real de cada jefe y fases por vida (solo con Config::jefes_v2)
 // Las tecnicas salen de las capsulas #SKC de B3 (carta de cada una: Frieza 100 Death Beam, 101 Death Wave, 102 Death Ball; Cell 117 Kamehameha, 118
 // Energy Field, 119 Spirit Bomb; Super Buu 124 Ill Flash, 125 Ill Ball Attack; Cooler 134 Destructive Ray, 135 Sauzer Blade, 136 Supernova). Las
-// definitivas ("Unusable without Perfect Form / Final Form") y el Energy Field de Cell (necesita haber absorbido al #17) solo salen en la 2a fase.
+// definitivas requieren la fase final. El Energy Field de Cell aparece a partir de la segunda fase.
 namespace {
 struct DatosKit {
   AtaqueJefe id;
@@ -1283,10 +1341,17 @@ constexpr DatosKit kKits[] = {
     {AtaqueJefe::InvocaCellJr, "cell_jr", 1.0f, 0, 4, 2.2f, 0, 0x60FF60},
     {AtaqueJefe::Rocas, "rocas", 1.4f, 0, 14, 5.5f, 1.0f, 0xB0B0FF},
     {AtaqueJefe::Absorcion, "absorcion", 1.2f, 1.8f, 24, 12.0f, 3.6f, 0xFF80D0},
+    // rework: capsulas de Ginyu (88 Milky Cannon, 90 Body Change), Raditz (81 Double Sunday, 82 Saturday Crush) y Broly (141 Blaster Shell, 143 Gigantic Meteor)
+    {AtaqueJefe::MilkyCannon, "milky_cannon", 1.1f, 0.5f, 26, 1.9f, 0, 0xC060FF},
+    {AtaqueJefe::CambioCuerpo, "body_change", 1.2f, 0.3f, 14, 1.3f, 0, 0xFFF080},
+    {AtaqueJefe::DobleDomingo, "double_sunday", 0.9f, 0.4f, 20, 1.2f, 0, 0xFF60C0},
+    {AtaqueJefe::SabadoAplastante, "saturday_crush", 1.0f, 0, 34, 1.5f, 8.0f, 0xFFD040},
+    {AtaqueJefe::BlasterShell, "blaster_shell", 0.8f, 0, 24, 1.0f, 8.5f, 0x70FF60},
+    {AtaqueJefe::GiganticMeteor, "gigantic_meteor", 1.6f, 0, 60, 8.0f, 3.4f, 0x60FF50},
 };
 const DatosKit& DatosAt(AtaqueJefe a) { return kKits[size_t(a) < sizeof kKits / sizeof kKits[0] ? size_t(a) : 0]; }
 constexpr float kLargoRayo = 26.0f;
-// ataques por jefe: fase 1 (3 huecos, los repetidos pesan mas), fase 2 (3 huecos) y la definitiva (sale cada 3er ataque de la fase 2)
+// ataques por jefe: fase 1 (3 huecos, los repetidos pesan mas), desde fase 2 (3 huecos) y la definitiva (cada tercer ataque en la fase final)
 struct ListaKit { AtaqueJefe f1[3], f2[3], ult; };
 constexpr ListaKit kListas[] = {
     {{}, {}, AtaqueJefe::Ninguno},
@@ -1294,6 +1359,9 @@ constexpr ListaKit kListas[] = {
     {{AtaqueJefe::Carga, AtaqueJefe::RayoMortal, AtaqueJefe::Rocas}, {AtaqueJefe::Rocas, AtaqueJefe::RayoMortal, AtaqueJefe::OndaMortal}, AtaqueJefe::BolaMuerte},
     {{AtaqueJefe::Carga, AtaqueJefe::IllFlash, AtaqueJefe::IllFlash}, {AtaqueJefe::IllBola, AtaqueJefe::IllFlash, AtaqueJefe::IllBola}, AtaqueJefe::Absorcion},
     {{AtaqueJefe::Carga, AtaqueJefe::RayoDestructor, AtaqueJefe::DiscoSauzer}, {AtaqueJefe::Carga, AtaqueJefe::RayoDestructor, AtaqueJefe::DiscoSauzer}, AtaqueJefe::Supernova},
+    {{AtaqueJefe::Carga, AtaqueJefe::MilkyCannon, AtaqueJefe::MilkyCannon}, {AtaqueJefe::Carga, AtaqueJefe::MilkyCannon, AtaqueJefe::Rocas}, AtaqueJefe::CambioCuerpo},
+    {{AtaqueJefe::Carga, AtaqueJefe::DobleDomingo, AtaqueJefe::DobleDomingo}, {AtaqueJefe::Carga, AtaqueJefe::DobleDomingo, AtaqueJefe::SabadoAplastante}, AtaqueJefe::SabadoAplastante},
+    {{AtaqueJefe::Carga, AtaqueJefe::BlasterShell, AtaqueJefe::Carga}, {AtaqueJefe::BlasterShell, AtaqueJefe::Carga, AtaqueJefe::BlasterShell}, AtaqueJefe::GiganticMeteor},
 };
 float DistSegmento(float px, float py, float ax, float ay, float bx, float by) {
   const float sx = bx - ax, sy = by - ay;
@@ -1320,6 +1388,12 @@ int CartaJefe(AtaqueJefe a) {
     case AtaqueJefe::RayoDestructor: return 134;
     case AtaqueJefe::DiscoSauzer: return 135;
     case AtaqueJefe::Supernova: return 136;
+    case AtaqueJefe::MilkyCannon: return 88;
+    case AtaqueJefe::CambioCuerpo: return 90;
+    case AtaqueJefe::DobleDomingo: return 81;
+    case AtaqueJefe::SabadoAplastante: return 82;
+    case AtaqueJefe::BlasterShell: return 141;
+    case AtaqueJefe::GiganticMeteor: return 143;
     default: return -1;
   }
 }
@@ -1343,6 +1417,11 @@ int Juego::KitJefe_() const {
   if (id == "freezer") return 2;
   if (id == "superbuu") return 3;
   if (id == "cooler") return 4;
+  if (config.rework) {
+    if (id.rfind("ginyu", 0) == 0) return 5;
+    if (id.rfind("raditz", 0) == 0) return 6;
+    if (id.rfind("broly", 0) == 0) return 7;
+  }
   return 0;
 }
 
@@ -1359,7 +1438,8 @@ void Juego::RayosKit_(AtaqueJefe a, float* ang, int* n) const {
   *n = 1, ang[0] = base;
   if (a == AtaqueJefe::RayoMortal && p2) *n = 3, ang[0] = base - 0.3f, ang[1] = base, ang[2] = base + 0.3f;
   else if ((a == AtaqueJefe::RayoDestructor || a == AtaqueJefe::IllFlash) && p2) *n = 2, ang[0] = base - 0.2f, ang[1] = base + 0.2f;
-  else if (a == AtaqueJefe::IllBola) *n = 3, ang[0] = base - 0.35f, ang[1] = base, ang[2] = base + 0.35f;
+  else if (a == AtaqueJefe::IllBola || a == AtaqueJefe::BlasterShell) *n = 3, ang[0] = base - 0.35f, ang[1] = base, ang[2] = base + 0.35f;
+  else if (a == AtaqueJefe::DobleDomingo) *n = 2, ang[0] = base - 0.16f, ang[1] = base + 0.16f;   // un rayo por mano
 }
 
 void Juego::IniciarKit_(AtaqueJefe a, float dano) {
@@ -1396,6 +1476,7 @@ void Juego::IniciarKit_(AtaqueJefe a, float dano) {
       break;
     }
     case AtaqueJefe::BombaEspiritual:
+    case AtaqueJefe::GiganticMeteor:
     case AtaqueJefe::Supernova:   // la esfera cae sobre donde esta el jugador ahora (la sombra crece hasta el impacto)
       if (Efecto2D* e = marca(Forma::Sombra))
         e->color = k.color, e->x = jugador.x, e->y = jugador.y, e->radio = k.ancho, e->dano = dano, e->vida = e->vida0 = k.vel;
@@ -1407,7 +1488,7 @@ void Juego::IniciarKit_(AtaqueJefe a, float dano) {
       for (int r = 0; r < n; ++r)
         if (Efecto2D* e = marca(Forma::AvisoLinea)) {
           e->x2 = jefe.x + std::cos(ang[r]) * kLargoRayo, e->y2 = jefe.y + std::sin(ang[r]) * kLargoRayo, e->radio = 4;
-          e->ancho = k.dur > 0 || a == AtaqueJefe::BolaMuerte ? k.ancho : 0.5f;
+          e->ancho = k.dur > 0 || a == AtaqueJefe::BolaMuerte || a == AtaqueJefe::SabadoAplastante ? k.ancho : 0.5f;
         }
       break;
     }
@@ -1427,6 +1508,7 @@ void Juego::DispararKit_(AtaqueJefe a, float dano) {
   float ang[3];
   int n = 1;
   switch (a) {
+    case AtaqueJefe::MilkyCannon: case AtaqueJefe::CambioCuerpo: case AtaqueJefe::DobleDomingo:
     case AtaqueJefe::Kamehameha: case AtaqueJefe::RayoMortal: case AtaqueJefe::OndaMortal: case AtaqueJefe::IllFlash: case AtaqueJefe::RayoDestructor:
       RayosKit_(a, ang, &n);
       for (int r = 0; r < n; ++r)
@@ -1437,7 +1519,7 @@ void Juego::DispararKit_(AtaqueJefe a, float dano) {
       jefe.estado = EstadoJefe::Kit, jefe.t = 0;
       Jugo_(0, 3, 0.5f, jefe.x, jefe.y);
       return;
-    case AtaqueJefe::IllBola: case AtaqueJefe::BolaMuerte:
+    case AtaqueJefe::IllBola: case AtaqueJefe::BolaMuerte: case AtaqueJefe::BlasterShell: case AtaqueJefe::SabadoAplastante:
       RayosKit_(a, ang, &n);
       for (int r = 0; r < n; ++r)
         if (Efecto2D* e = nuevo(Forma::Bola, 28.0f / k.vel)) {
@@ -1502,11 +1584,21 @@ void Juego::PasoJefe() {
     const float a = Azar01() * 2 * kPi;
     jefe.x = jugador.x + std::cos(a) * 16, jefe.y = jugador.y + std::sin(a) * 16;
     jefe.vida = jefe.vida_max = d.vida * datos->dificultad[config.dificultad].vida, jefe.estado = EstadoJefe::Persigue, jefe.t = 0;
+    if (config.rework) {
+      rw.jefe_seg = 0;
+      if (rw.jefe_n == 0) jefe.vida = jefe.vida_max *= 0.45f;   // el de mitad es el aperitivo
+      else {
+        const float escala = std::clamp(duracion / 900.0f, 0.0f, 1.0f);
+        jefe.vida_max *= 1 + (Mapa().jefe_final_vida - 1) * escala;
+        jefe.vida = jefe.vida_max * rw.rival;   // deseo de Shenron
+      }
+    }
     Evento_(TipoEvento::JefeAparece, 0, jefe.x, jefe.y);
     Jugo_(0, 3, 0.5f, jefe.x, jefe.y);
     return;
   }
   if (jefe.estado == EstadoJefe::Muerto) return;
+  if (config.rework) rw.jefe_seg += kDt;
   if (config.jefes_v2 && !furia && tiempo >= datos->ritmo.furia / 15.0f * duracion) {   // A08: sigue vivo al minuto de la furia
     furia = true;
     EventoFijo_(TipoEvento::JefeFuria, 0, jefe.x, jefe.y);
@@ -1597,7 +1689,12 @@ void Juego::PasoJefe() {
       RayosKit_(jefe.ataque, ang, &n);
       for (int r = 0; r < n; ++r)
         if (DistSegmento(jugador.x, jugador.y, jefe.x, jefe.y, jefe.x + std::cos(ang[r]) * kLargoRayo, jefe.y + std::sin(ang[r]) * kLargoRayo) < k.ancho * 0.5f + Sim::kRadioJugador)
-          DanoJugador(k.dano * dano_kit);
+          if (DanoJugador(k.dano * dano_kit) && jefe.ataque == AtaqueJefe::CambioCuerpo) {   // Ginyu te cambia el sitio y te deja sin ki
+            std::swap(jugador.x, jefe.x), std::swap(jugador.y, jefe.y);
+            ki = 0, forma_t = 0, cegado = 2.0f;
+            jefe.t = k.dur;
+            break;
+          }
       if (jefe.t >= k.dur) jefe.estado = EstadoJefe::Persigue, jefe.t = 0;
       break;
     }
@@ -1624,11 +1721,28 @@ void Juego::PasoJefe() {
 }
 
 // ---------------------------------------------------------------- tanda 4: dano al jugador, rompibles, rayo y lluvia
-void Juego::DanoJugador(float d) {
-  if (jugador.invulnerable > 0 || d <= 0) return;
+bool Juego::DanoJugador(float d, bool contacto) {
+  if (config.rework && d > 0) {
+    if (rw.esq_t > 0 && !contacto && !rw.justo) {   // el ataque pasa a traves del que se desvanece
+      const DefLuchador& lu = Luchador();
+      const bool goku = lu.rasgo == Rasgo::Justo;
+      const float g = goku ? lu.v : datos->rework.esq_ki;
+      rw.justo = true, ++rw.justos, ki = std::fmin(1.0f, ki + g);
+      if (forma > 0) forma_t = ki * datos->formas.dura;
+      if (goku) ++rw.esq_cargas;
+      EventoFijo_(TipoEvento::EsquiveJusto, 0, jugador.x, jugador.y, g);
+      Jugo_(5, 0, 0, jugador.x, jugador.y);
+    }
+    if (rw.esq_t > 0 || rw.escudo > 0 || victoria_ > 0) return false;
+  }
+  if (jugador.invulnerable > 0 || d <= 0) return false;
+  if (tiempo >= duracion && victoria_ > 0) return false;   // el margen extra del cofre no puede costar una victoria ya ganada
   d *= mdano_ * (1 - std::fmin(0.6f, Mult(Efecto::Armadura)));   // C04: armadura (tope 60 %)
   jugador.vida -= d, jugador.invulnerable = datos->invulnerable, jugador.destello = 1;
   Evento_(TipoEvento::DanoJugador, int(d + 0.5f), jugador.x, jugador.y);
+  if (config.rework && Luchador().rasgo == Rasgo::Racha) racha = 0;   // Vegeta: tocado, a empezar
+  if (config.rework && Luchador().rasgo == Rasgo::Justo && forma == 0) ki *= 0.5f;   // Goku: tocado, pierde media barra
+  return true;
 }
 
 void Juego::Impacto(const Efecto2D& e) {
@@ -1642,7 +1756,7 @@ void Juego::Impacto(const Efecto2D& e) {
     Evento_(TipoEvento::RayoCae, 0, e.x, e.y);
   }
   if (Efecto2D* f = NuevoEfecto()) {   // dibujo: el rayo cayendo o el estallido del proyectil
-    f->forma = e.forma == Forma::AvisoRayo ? Forma::RayoCae : Forma::Explosion, f->hostil = true, f->golpea = false, f->def = 255;
+    f->forma = e.forma == Forma::AvisoRayo && e.color != kColorSuelo ? Forma::RayoCae : Forma::Explosion, f->hostil = true, f->golpea = false, f->def = 255;
     f->color = e.forma == Forma::AvisoRayo ? 0xBFE6FF : 0xFF6030, f->x = e.x, f->y = e.y, f->radio = e.radio;
     f->vida = f->vida0 = e.forma == Forma::AvisoRayo ? 0.5f : 0.35f;
   }
@@ -1694,6 +1808,7 @@ void Juego::PasoRompibles() {
       const float x = (float(ci) + 0.2f + 0.6f * float((h >> 10) & 255u) / 255.0f) * c, y = (float(cj) + 0.2f + 0.6f * float((h >> 18) & 255u) / 255.0f) * c;
       const float vx = x - jugador.x, vy = y - jugador.y;
       if (vx * vx + vy * vy > kCerca * kCerca || (pasos == 0 && vx * vx + vy * vy < 9.0f)) continue;   // ni lejos ni encima al empezar
+      if (config.rework && Mapa().regla == Regla::Nave && std::abs(y) > Mapa().a - 0.8f) continue;   // fuera del pasillo no se llega
       bool esta = false;
       for (int k = 0; k < nRompibles && !esta; ++k) esta = rompibles[k].ci == ci && rompibles[k].cj == cj;
       for (int k = 0; k < std::min(nRotos_, 256) && !esta; ++k) esta = rotos_[k][0] == ci && rotos_[k][1] == cj;
@@ -1877,7 +1992,7 @@ void Juego::PasoConductas_() {
   for (int i = 0; i < horda_.n; ++i) {
     const DefEnemigo& d = D.enemigos[tipo_[i]];
     if (d.conducta == Conducta::Persigue || vida_[i] <= 0) continue;
-    if (congelado > 0) continue;   // el reloj los para (Recoger ya les puso velocidad 0)
+    if (congelado > 0 || quieto_[i] > 0) continue;   // el reloj los para (Recoger ya les puso velocidad 0)
     float& t = cond_t_[i];
     uint8_t& est = cond_est_[i];
     const float vx = jugador.x - horda_.x[i], vy = jugador.y - horda_.y[i], l = std::sqrt(vx * vx + vy * vy) + 1e-4f;
@@ -1956,15 +2071,16 @@ void Juego::Transformar_(int f) {
 void Juego::DarKi(float f) {
   if (!config.formas || forma > 0) return;
   ki = std::fmin(1.0f, ki + f);
-  if (ki >= 1) Transformar_(1);
+  if (ki >= 1 && !config.rework) Transformar_(1);   // rework: con la barra llena se transforma al pulsar la firma
 }
 
 void Juego::PasoForma_() {
   const DefFormas& d = datos->formas;
   if (forma > 0) {   // transformado: la barra se vacia; al llegar a 0 vuelve a la base y empieza a llenarse otra vez
-    forma_t -= kDt, ki = std::fmax(0.0f, forma_t / d.dura);
+    forma_t -= config.rework && Luchador().rasgo == Rasgo::Agotado ? 2 * kDt : kDt, ki = std::fmax(0.0f, forma_t / d.dura);
     if (forma_t <= 0) {
       forma = 0, ki = forma_t = 0;
+      if (config.rework && Luchador().rasgo == Rasgo::Agotado) rw.cansado = 3;
       Recalcular();
       EventoFijo_(TipoEvento::Forma, 0, jugador.x, jugador.y, 0);
     }
@@ -1973,7 +2089,9 @@ void Juego::PasoForma_() {
   }
   const int nuevos = derrotados - derrotados_ki_;
   derrotados_ki_ = derrotados;
-  DarKi(kDt / std::fmax(1.0f, d.tiempo) + float(nuevos) / std::fmax(1.0f, d.kills));
+  float k = 1;   // rework: C-18 no lo gana peleando (PasoRasgo_ se lo da solo); Gotenks, muy deprisa
+  if (config.rework) k = Luchador().rasgo == Rasgo::Generador ? 0.0f : Luchador().rasgo == Rasgo::Agotado ? Luchador().v : 1.0f;
+  DarKi((kDt / std::fmax(1.0f, d.tiempo) + float(nuevos) / std::fmax(1.0f, d.kills)) * k);
 }
 
 // A02: pausa de golpe (la simulacion se queda quieta unos cuadros) y temblor de camara (lo dibuja modo_mundo.cpp). Topes: una pausa cada
@@ -1991,6 +2109,10 @@ void Juego::Jugo_(int cuadros, int temblor, float intensidad, float x, float y, 
 void Juego::Paso(const Entrada& in) {
   if (estado != Estado::Jugando) return;
   nEventos = 0;
+  if (config.rework) {   // los botones se guardan un instante: valen aunque caigan en una pausa de golpe
+    if (in.esquive) rw.pide_esq = 0.15f;
+    if (in.firma) rw.pide_firma = 0.15f;
+  }
   if (config.jugo) {
     pausa_cd_ = std::fmax(0.0f, pausa_cd_ - kDt), temblor_cd_ = std::fmax(0.0f, temblor_cd_ - kDt);
     if (pausa_ > 0) {   // pausa de golpe: ni el tiempo ni nada avanza
@@ -2009,7 +2131,8 @@ void Juego::Paso(const Entrada& in) {
   if (jugador.moviendo) jugador.dx = dx / l, jugador.dy = dy / l;
   const float vj = jugador.velocidad * (cegado > 0 ? 0.45f : 1.0f);   // SUR-04: el Taiyoken lo deja a medio paso
   if (cegado > 0) cegado = std::fmax(0.0f, cegado - kDt);
-  jugador.x += dx * vj * kDt, jugador.y += dy * vj * kDt;
+  if (config.rework) MoverJugador_(dx, dy, vj);
+  else jugador.x += dx * vj * kDt, jugador.y += dy * vj * kDt;
   jugador.invulnerable = std::fmax(0.0f, jugador.invulnerable - kDt);
   jugador.destello = std::fmax(0.0f, jugador.destello - kDt * 4);
 
@@ -2021,8 +2144,15 @@ void Juego::Paso(const Entrada& in) {
     for (int i = 0; i < horda_.n; ++i) horda_.vel[i] = D.enemigos[tipo_[i]].velocidad;
   }
   iman = std::fmax(0.0f, iman - kDt);
+  if (config.rework) PasoRework_();
 
   // horda (persecucion + rejilla + separacion)
+  if (config.rework) {   // sin esto, en los mapas abiertos quien corre deja atras a la horda y no pelea con nadie
+    const float vx = jugador.x - horda_.jx, vy = jugador.y - horda_.jy;
+    const bool corre = Mapa().regla != Regla::Ring && vx * vx + vy * vy > 1e-6f;
+    horda_.frente = corre ? 0.7f : 0.0f;
+    if (corre) horda_.frente_a = std::atan2(vy, vx);
+  }
   horda_.jx = jugador.x, horda_.jy = jugador.y;
   horda_.Paso(0, 0);
   for (int i = 0; i < horda_.n; ++i) destello_[i] = std::fmax(0.0f, destello_[i] - kDt * 7);
@@ -2031,7 +2161,8 @@ void Juego::Paso(const Entrada& in) {
   const Oleada* o = &D.oleadas[0];
   for (const Oleada& w : D.oleadas) if (w.minuto <= Minuto()) o = &w;
   const int tope = o->tope < D.tope_pantalla ? o->tope : D.tope_pantalla;
-  aparecer_ += o->ritmo * Escenario().ritmo * escala_ * kDt * (1 + Mult(Efecto::Maldicion));   // C04: maldicion = mas horda
+  aparecer_ += o->ritmo * Escenario().ritmo * escala_ * kDt * (1 + Mult(Efecto::Maldicion)) *   // C04: maldicion = mas horda
+               (config.rework ? Horda_(D.rework.ritmo) * (rw.purga > 0 ? 0.3f : 1.0f) : 1.0f);
   float total = 0;
   for (float w : o->peso) total += w;
   while (aparecer_ >= 1 && horda_.n < tope) {
@@ -2042,16 +2173,17 @@ void Juego::Paso(const Entrada& in) {
     Aparecer(t);
   }
   if (aparecer_ > 1) aparecer_ = 1;
-  if (config.jefes_v2) PasoRitmo_();
+  if (config.rework) PasoMomentos_();
+  else if (config.jefes_v2) PasoRitmo_();
   if (config.ia) PasoConductas_();
 
   // contacto con la horda
   float toca = 0;
   for (int i = 0; i < horda_.n; ++i) {
     const float vx = horda_.x[i] - jugador.x, vy = horda_.y[i] - jugador.y, rr = horda_.rad[i] + Sim::kRadioJugador + 0.05f;
-    if (vida_[i] > 0 && vx * vx + vy * vy < rr * rr && D.enemigos[tipo_[i]].dano > toca) toca = D.enemigos[tipo_[i]].dano;
+    if (vida_[i] > 0 && quieto_[i] <= 0 && vx * vx + vy * vy < rr * rr && D.enemigos[tipo_[i]].dano > toca) toca = D.enemigos[tipo_[i]].dano;
   }
-  if (toca > 0) DanoJugador(toca);
+  if (toca > 0) DanoJugador(config.rework ? toca * Horda_(D.rework.dano) : toca, true);
 
   // jefe, rayos, rompibles y tecnicas
   PasoJefe();
@@ -2104,7 +2236,7 @@ void Juego::Paso(const Entrada& in) {
     if (vida_[i] > 0) { ++i; continue; }
     const int u = horda_.n - 1;
     tipo_[i] = tipo_[u], vida_[i] = vida_[u], destello_[i] = destello_[u];
-    mini_[i] = mini_[u], cond_est_[i] = cond_est_[u], cond_t_[i] = cond_t_[u], escudo_[i] = escudo_[u];
+    mini_[i] = mini_[u], cond_est_[i] = cond_est_[u], cond_t_[i] = cond_t_[u], escudo_[i] = escudo_[u], quieto_[i] = quieto_[u];
     std::memcpy(ultimo_[i], ultimo_[u], sizeof ultimo_[i]);
     horda_.Quitar(i);
   }
@@ -2122,7 +2254,11 @@ void Juego::Paso(const Entrada& in) {
     return;
   }
   if (estado == Estado::Victoria) return;
-  if ((tiempo >= duracion && !(config.jefes_v2 && JefeVivo_())) || (victoria_ > 0 && (victoria_ -= kDt) <= 0)) {
+  // Tras caer el jefe se respeta victoria_tras aunque venza el reloj durante la recogida.
+  // Si el cofre se abre justo en el ultimo paso, deja mostrar los premios antes de terminar.
+  const bool fin = victoria_ > 0 ? !cofre_ && (victoria_ -= kDt) <= 0
+                                 : !config.rework && tiempo >= duracion && !(config.jefes_v2 && JefeVivo_());   // rework: se gana venciendo al jefe final
+  if (fin) {
     estado = Estado::Victoria;
     return;
   }
@@ -2139,6 +2275,10 @@ void Juego::Paso(const Entrada& in) {
     estado = Estado::Eligiendo, nOpciones = std::min(nPremios, kOpciones);
     for (int k = 0; k < nOpciones; ++k) opciones[k] = premios[k];
   } else if (subidas_ > 0) estado = Estado::Eligiendo, Sortear();
+  else if (config.rework) {
+    if (rw.pide_deseo) AbrirEleccion_(2);
+    else if (rw.pactos < 2 && Minuto() >= kMinutoPacto[rw.pactos]) AbrirEleccion_(1);
+  }
 }
 
 uint64_t Juego::Hash() const {
@@ -2156,7 +2296,13 @@ uint64_t Juego::Hash() const {
   for (int k = 0; k < nRompibles; ++k) mete(&rompibles[k].x, sizeof(float)), mete(&rompibles[k].roto, sizeof(float)), mete(&rompibles[k].tipo, sizeof(int));
   mete(&racha, sizeof racha), mete(&vidas_extra, sizeof vidas_extra);
   mete(tecnicas, sizeof tecnicas), mete(pasivas, sizeof pasivas), mete(&nEfectos, sizeof nEfectos), mete(&rng_, sizeof rng_);
+  if (config.rework) {
+    const float r[] = {rw.ring, rw.t, rw.vx, rw.vy, rw.obj_t, rw.obj_prog, rw.esq_cd, ki, float(rw.esferas), float(rw.jefe_n)};
+    mete(r, sizeof r);
+  }
   return h;
 }
+
+#include "rework.inl"
 
 }  // namespace dbz3::survivors

@@ -1,0 +1,87 @@
+[whatif_piccolo_mini]
+escenario = 64
+partes = [0,1,2]
+gira = 270
+fov = 23
+ojo0 = [0,5.2,69]
+mira0 = [0,9.9,0]
+ojo1 = [0,5.2,69]
+mira1 = [0,9.9,0]
+fig = [
+  { fid = 235, nat = [3,0,0,245,0], pos = [-6,0,2], giro = 32, clip = 0, habla = [0,0] },
+  { fid = 350, nat = [11,0,0,358,126], pos = [7,0,-2], giro = -28, clip = 1, habla = [0,0], cuadro = 19, desde = 0, vaiven = 6 },
+]
+
+[whatif_piccolo_plan]
+escenario = 62
+partes = [0,1,2]
+gira = 66
+planos = [
+  { ojo0 = [3,12,68], mira0 = [0,7,0], ojo1 = [2,12,66], mira1 = [0,7,0], fov = 34, habla = -1 },
+]
+fig = [
+  { fid = 266, nat = [0,0,2,292,136], pos = [-8,0,0], giro = 40, clip = 1, habla = [0,0], cuadro = 92, desde = 68, vaiven = 6 },
+  { fid = 350, nat = [11,0,0,358,126], pos = [8,0,-2], giro = -36, clip = 1, habla = [0,0], cuadro = 19, desde = 0, vaiven = 6 },
+]
+
+[whatif_piccolo_alumno]
+escenario = 62
+partes = [0,1,2]
+gira = 101
+planos = [
+  { ojo0 = [6,11,69], mira0 = [0,7,0], ojo1 = [5,11,67], mira1 = [0,7,0], fov = 34, habla = -1 },
+  { ojo0 = [3,8.5,64], mira0 = [-1,7.6,0], ojo1 = [2,8.5,62], mira1 = [-1,7.6,0], fov = 34, habla = 0 },
+  { ojo0 = [-5,8.0,62], mira0 = [0,7.6,0], ojo1 = [-4,8.0,60], mira1 = [0,7.6,0], fov = 34, habla = 1 },
+]
+fig = [
+  { fid = 350, nat = [11,0,0,358,126], pos = [-8,0,-1], giro = 36, clip = 1, habla = [0,0], cuadro = 19, desde = 0, vaiven = 6 },
+  { fid = 236, nat = [3,0,1,245,0], pos = [7,0,2], giro = -34, clip = 0, habla = [0,0] },
+]
+
+[whatif_piccolo_turno]
+escenario = 50
+partes = [0,1,2]
+gira = 73
+planos = [
+  { ojo0 = [1,8,78], mira0 = [0,8,0], ojo1 = [0,8,76], mira1 = [0,8,0], fov = 34, habla = -1 },
+]
+fig = [
+  { fid = 350, nat = [11,0,0,358,0], pos = [-9,0,0], giro = 45, clip = 0, habla = [0,0] },
+  { fid = 148, nat = [33,0,2,159,137], pos = [8,0,-2], giro = -42, clip = 1, habla = [0,0], cuadro = 83, desde = 59, vaiven = 6 },
+]
+
+[whatif_piccolo_altura]
+escenario = 50
+partes = [0,1,2]
+gira = 103
+planos = [
+  { ojo0 = [10,11,83], mira0 = [0,8,0], ojo1 = [9,11,81], mira1 = [0,8,0], fov = 34, habla = -1 },
+]
+fig = [
+  { fid = 236, nat = [3,0,1,245,0], pos = [-14,0,-9], giro = 42, clip = 0, habla = [0,0] },
+  { fid = 148, nat = [33,0,2,159,137], pos = [8,0,2], giro = -48, clip = 1, habla = [0,0], cuadro = 83, desde = 59, vaiven = 6 },
+]
+
+[whatif_piccolo_fin]
+escenario = 50
+partes = [0,1,2]
+gira = 69
+planos = [
+  { ojo0 = [1,4,47], mira0 = [0,4.7,0], ojo1 = [0,4,45], mira1 = [0,4.7,0], fov = 34, habla = -1 },
+]
+fig = [
+  { fid = 236, nat = [3,0,1,245,0], pos = [0,0,0], giro = 10, clip = 0, habla = [0,0] },
+]
+
+[whatif_piccolo_escuela]
+escenario = 62
+partes = [0,1,2]
+gira = 96
+planos = [
+  { ojo0 = [-8,11,68], mira0 = [0,7,0], ojo1 = [-7,11,66], mira1 = [0,7,0], fov = 34, habla = -1 },
+  { ojo0 = [-2,10,56], mira0 = [4,6.4,0], ojo1 = [-1,10,54], mira1 = [4,6.4,0], fov = 34, habla = 1 },
+]
+fig = [
+  { fid = 235, nat = [3,0,0,245,0], pos = [-7,0,1], giro = 44, clip = 0, habla = [0,0] },
+  { fid = 350, nat = [11,0,0,358,0], pos = [8,0,-1], giro = -42, clip = 0, habla = [0,0] },
+]

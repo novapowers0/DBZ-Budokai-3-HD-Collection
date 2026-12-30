@@ -4,6 +4,8 @@
 
 #include "../mods.h"
 #include "i18n.h"
+#include "launcher_state.h"   // DeferUi
+#include "mod_pipeline.h"
 #include "settings.h"
 #include "update_check.h"
 
@@ -23,6 +25,7 @@
 #include <mutex>
 #include <set>
 #include <sstream>
+#include <string_view>
 #include <thread>
 
 #include <toml++/toml.hpp>
@@ -43,8 +46,8 @@ namespace {
 namespace fs = std::filesystem;
 
 constexpr const wchar_t* kHost = L"api.github.com";
-constexpr const char* kRepoPath = "/repos/novapowers0/DBZ3HD-Novas-Mods/contents/";
-constexpr const char* kAssetUrl = "https://api.github.com/repos/novapowers0/DBZ3HD-Novas-Mods/releases/assets/";
+constexpr const char* kApiUrl = "https://api.github.com";
+constexpr const char* kPrivateRepo = "/repos/novapowers0/DBZ3HD-Novas-Mods";
 
 struct Entry {
   NovaMod mod;
@@ -74,13 +77,82 @@ std::string Token() {
   return out;
 }
 
+const std::string& NovaRepo() {
+  static const std::string repo = []() -> std::string {
+    const fs::path config = ExeDir() / "novas_mods_publico.toml";
+    std::error_code ec;
+    if (!fs::is_regular_file(config, ec)) return kPrivateRepo;
+    try {
+      const auto table = toml::parse_file(rex::path_to_utf8(config));
+      const std::string name = table["repo"].value_or(std::string());
+      const size_t slash = name.find('/');
+      const auto slug = [](std::string_view s) {
+        return !s.empty() && s != "." && s != ".." &&
+               std::all_of(s.begin(), s.end(), [](unsigned char c) {
+                 return std::isalnum(c) || c == '_' || c == '-' || c == '.';
+               });
+      };
+      if (slash != std::string::npos && slug(std::string_view(name).substr(0, slash)) &&
+          slug(std::string_view(name).substr(slash + 1))) return "/repos/" + name;
+    } catch (const std::exception& ex) {
+      REXLOG_WARN("dbz3: configuración de Nova's Mods ilegible ({})", ex.what());
+    }
+    return kPrivateRepo;
+  }();
+  return repo;
+}
+
+const std::string& NovaTestUrl() {
+  static const std::string url = [] {
+    constexpr std::string_view prefix = "http://127.0.0.1:";
+    const char* value = std::getenv("DBZ3_TEST_NOVA_URL");
+    const std::string_view text = value ? value : "";
+    if (!text.starts_with(prefix)) return std::string();
+    const auto port = text.substr(prefix.size());
+    if (port.empty() || port.size() > 5 ||
+        !std::all_of(port.begin(), port.end(), [](char c) { return c >= '0' && c <= '9'; }))
+      return std::string();
+    return std::string(text);
+  }();
+  return url;
+}
+
+std::string NovaContentsUrl(const std::string& file) {
+  if (!NovaTestUrl().empty()) return NovaTestUrl() + "/" + file;
+  return kApiUrl + NovaRepo() + "/contents/" + file;
+}
+
+std::string NovaAssetUrl(long long id) {
+  if (!NovaTestUrl().empty()) return NovaTestUrl() + "/assets/" + std::to_string(id);
+  return kApiUrl + NovaRepo() + "/releases/assets/" + std::to_string(id);
+}
+
+std::string GitHubHeaders(const std::string& url, const char* accept) {
+  if (url.rfind(std::string(kApiUrl) + "/", 0) != 0) return {};
+  const std::string private_base = std::string(kApiUrl) + kPrivateRepo + "/";
+  const std::string token = url.rfind(private_base, 0) == 0 ? Token() : std::string();
+  const std::string auth = token.empty() ? std::string() : "Authorization: Bearer " + token + "\r\n";
+  return auth + "Accept: " + accept + "\r\nX-GitHub-Api-Version: 2022-11-28\r\n";
+}
+
 std::string Get(const std::string& repo_file) {
-  const std::string token = Token();
-  if (token.empty()) return {};
-  const std::string path = kRepoPath + repo_file;
+  if (!NovaTestUrl().empty()) {
+    std::error_code ec;
+    const auto directory = ExeDir() / "novas_tmp";
+    fs::create_directories(directory, ec);
+    if (ec) return {};
+    const auto file = directory / "nova_catalogo_prueba.toml";
+    fs::remove(file, ec);
+    if (HttpDownloadReanudable(NovaContentsUrl(repo_file), {}, file, nullptr) <= 0) return {};
+    std::ifstream in(file, std::ios::binary);
+    std::string body((std::istreambuf_iterator<char>(in)), {});
+    in.close();
+    fs::remove(file, ec);
+    return body;
+  }
+  const std::string path = NovaRepo() + "/contents/" + repo_file;
   const std::wstring wpath(path.begin(), path.end());
-  const std::string h = "Authorization: Bearer " + token +
-                        "\r\nAccept: application/vnd.github.raw\r\nX-GitHub-Api-Version: 2022-11-28\r\n";
+  const std::string h = GitHubHeaders(kApiUrl + path, "application/vnd.github.raw");
   const std::wstring wh(h.begin(), h.end());
   return HttpGet(kHost, wpath.c_str(), wh.c_str());
 }
@@ -95,7 +167,7 @@ std::string Pick(const std::map<std::string, std::string>& m) {
 
 void Fetch() {
   if (g_inflight.exchange(true)) return;
-  if (Token().empty()) {
+  if (NovaTestUrl().empty() && NovaRepo() == kPrivateRepo && Token().empty()) {
     g_state = NovaState::kNoKey;
     g_inflight = false;
     return;
@@ -123,6 +195,9 @@ void Fetch() {
           e.mod.sha256 = (*t)["sha256"].value_or(std::string());
           std::transform(e.mod.sha256.begin(), e.mod.sha256.end(), e.mod.sha256.begin(),
                          [](unsigned char c) { return char(std::tolower(c)); });
+          if ((!NovaTestUrl().empty() || NovaRepo() != kPrivateRepo) &&
+              (e.mod.size <= 0 || e.mod.sha256.size() != 64 ||
+               e.mod.sha256.find_first_not_of("0123456789abcdef") != std::string::npos)) continue;
           e.mod.autor = (*t)["autor"].value_or(std::string());
           if (const toml::array* a = (*t)["enlaces"].as_array()) {
             for (const toml::node& u : *a) {
@@ -133,7 +208,9 @@ void Fetch() {
           if (const toml::array* a = (*t)["excluye"].as_array()) {
             for (const toml::node& x : *a) e.mod.excluye.push_back(x.value_or(std::string()));
           }
-          if (const toml::array* a = (*t)["partes"].as_array()) {
+          // "partes_nuevas" = lo mismo que "archivo", para los mods partidos en trozos
+          const toml::array* a_partes = (*t)["partes_nuevas"].as_array();
+          if (const toml::array* a = a_partes ? a_partes : (*t)["partes"].as_array()) {
             for (const toml::node& p : *a) {
               if (const long long id = p.value_or(0LL); id > 0) e.mod.partes.push_back(id);
             }
@@ -143,11 +220,14 @@ void Fetch() {
             if (key.rfind("nombre_", 0) == 0) e.names[key.substr(7)] = v.value_or(std::string());
             if (key.rfind("descripcion_", 0) == 0) e.descs[key.substr(12)] = v.value_or(std::string());
           }
-          // id = nombre de carpeta (solo letras, cifras, _ y -: ni rutas ni "C:"); zip sin ?, # ni ".."
-          const auto plain = [](const std::string& s) {
-            return std::all_of(s.begin(), s.end(), [](char c) { return std::isalnum(uint8_t(c)) || c == '_' || c == '-'; });
+          // Conserva los nombres de carpeta de los escenarios ya montados.
+          const auto plain = [stage = e.mod.tipo == "stage"](const std::string& s) {
+            return !s.empty() && s.front() != ' ' && s.back() != ' ' &&
+                   std::all_of(s.begin(), s.end(), [stage](unsigned char c) {
+                     return std::isalnum(c) || c == '_' || c == '-' || (stage && c == ' ');
+                   });
           };
-          if (!e.mod.id.empty() && (!e.mod.zip.empty() || !e.mod.partes.empty()) && plain(e.mod.id) &&
+          if ((!e.mod.zip.empty() || !e.mod.partes.empty()) && plain(e.mod.id) &&
               e.mod.zip.find_first_of("?#\\") == std::string::npos && e.mod.zip.find("..") == std::string::npos) {
             list.erase(std::remove_if(list.begin(), list.end(), [&](const Entry& x) { return x.mod.id == e.mod.id; }),
                        list.end());
@@ -192,7 +272,7 @@ bool StartsWithPK(const fs::path& zip) {
 }
 
 // SHA-256 (hex en minusculas) de un fichero; "" si no se puede leer o no hay BCrypt (Linux: no se descarga nada).
-std::string Sha256File(const fs::path& path) {
+std::string Sha256NovasFile(const fs::path& path) {
   std::string hex;
 #ifdef _WIN32
   std::ifstream in(path, std::ios::binary);
@@ -228,7 +308,7 @@ std::string Sha256File(const fs::path& path) {
 bool BadHash(const NovaMod& mod, const fs::path& zip) {
   if (mod.sha256.empty()) return false;
   SetStatus(std::string(i18n::T("Comprobando ", "Checking ")) + mod.name + "...");
-  const std::string got = Sha256File(zip);
+  const std::string got = Sha256NovasFile(zip);
   if (got == mod.sha256) return false;
   REXLOG_WARN("dbz3: Nova's Mods: {} no coincide con el catalogo (esperado {}, bajado '{}')", mod.id, mod.sha256, got);
   return true;
@@ -236,27 +316,22 @@ bool BadHash(const NovaMod& mod, const fs::path& zip) {
 
 // Zip pequeno del repositorio (Contents API).
 long long DownloadWhole(const NovaMod& mod, const fs::path& zip) {
-  const std::string data = Get(mod.zip);
-  if (data.empty()) return -1;
-  std::ofstream out(zip, std::ios::binary | std::ios::trunc);
-  out.write(data.data(), std::streamsize(data.size()));
-  out.close();
-  return out.fail() ? -1 : (long long)data.size();
+  const std::string url = NovaContentsUrl(mod.zip);
+  const std::string headers = GitHubHeaders(url, "application/vnd.github.raw");
+  return HttpDownload(url, std::wstring(headers.begin(), headers.end()), zip, false, nullptr);
 }
 
 // Zip grande partido en assets de una release (GitHub: <2 GiB por asset, la Contents API no
 // sirve mas de ~100 MB): se bajan en orden a disco, uno detras de otro, con el % en el estado.
 long long DownloadParts(const NovaMod& mod, const fs::path& zip) {
-  const std::string token = Token();
-  if (token.empty()) return -1;
-  const std::string h = "Authorization: Bearer " + token +
-                        "\r\nAccept: application/octet-stream\r\nX-GitHub-Api-Version: 2022-11-28\r\n";
-  const std::wstring wh(h.begin(), h.end());
   long long done = 0;
   int last_pct = -1;
   for (size_t i = 0; i < mod.partes.size(); ++i) {
     const long long base = done;
-    const long long n = HttpDownload(kAssetUrl + std::to_string(mod.partes[i]), wh, zip, i > 0, [&](long long b) {
+    const std::string url = NovaAssetUrl(mod.partes[i]);
+    const std::string h = GitHubHeaders(url, "application/octet-stream");
+    const std::wstring wh(h.begin(), h.end());
+    const long long n = HttpDownload(url, wh, zip, i > 0, [&](long long b) {
       const int pct = mod.size > 0 ? int((base + b) * 100 / mod.size) : -1;
       if (pct == last_pct) return;
       last_pct = pct;
@@ -275,7 +350,7 @@ long long DownloadParts(const NovaMod& mod, const fs::path& zip) {
 void StartNovaCatalog() {
   if (g_started.exchange(true)) return;
   // DBZ3_TEST_SHA256=<fichero>: escribe su SHA-256 en el log (comprobacion del ayudante, tools/novas_mods.py prueba)
-  if (const char* f = std::getenv("DBZ3_TEST_SHA256"); f && *f) REXLOG_INFO("dbz3: sha256 de '{}' = {}", f, Sha256File(f));
+  if (const char* f = std::getenv("DBZ3_TEST_SHA256"); f && *f) REXLOG_INFO("dbz3: sha256 de '{}' = {}", f, Sha256NovasFile(f));
   Fetch();
 }
 
@@ -358,11 +433,15 @@ void InstallNovaMod(const NovaMod& mod) {
     if (error.empty() && (got < 4 || !StartsWithPK(zip) || (mod.size > 0 && got != mod.size))) {
       error = i18n::T("no se pudo descargar (revisa tu conexion y el espacio libre)",
                       "download failed (check your connection and free disk space)");
-    } else if (BadHash(mod, zip)) {
+    }
+    if (error.empty() && BadHash(mod, zip)) {
       error = i18n::T("la descarga no coincide con el catalogo (archivo danado o alterado); no se instala",
                       "the download does not match the catalog (damaged or altered file); not installed");
-    } else {
-      // la copia instalada pasa a mods_respaldo (nunca se borra) y se respeta si estaba desactivada
+    }
+    if (error.empty()) {
+      // la copia instalada pasa a mods_respaldo y se respeta si estaba desactivada. Ahi se queda, salvo en los packs de
+      // texturas partidos en trozos (6 GB, publicados y con sha256): con el nuevo ya puesto, el viejo se borra
+      const bool borra_viejo = mod.tipo == "texturas" && !mod.partes.empty();
       bool was_disabled = false;
       std::vector<std::pair<fs::path, fs::path>> moved;   // (copia apartada, sitio original)
       for (const std::string& dir : {mod.id, mod.id + ".disabled"}) {
@@ -402,8 +481,16 @@ void InstallNovaMod(const NovaMod& mod) {
         for (const std::string& dir : {other, other + ".disabled"}) {
           if (!plain || !fs::is_directory(ModsRoot() / dir, ec)) continue;
           fs::create_directories(ExeDir() / "mods_respaldo", ec);
-          fs::rename(ModsRoot() / dir, ExeDir() / "mods_respaldo" / (dir + "_" + Stamp()), ec);
+          const fs::path bak = ExeDir() / "mods_respaldo" / (dir + "_" + Stamp());
+          fs::rename(ModsRoot() / dir, bak, ec);
+          if (!ec) moved.emplace_back(bak, ModsRoot() / dir);
           REXLOG_INFO("dbz3: Nova's Mods: {} apartado a mods_respaldo ({})", dir, ec ? ec.message() : "ok");
+        }
+      }
+      if (error.empty() && borra_viejo) {
+        for (const auto& [bak, old] : moved) {
+          fs::remove_all(bak, ec);
+          REXLOG_INFO("dbz3: Nova's Mods: version anterior {} borrada ({})", rex::path_to_utf8(old.filename()), ec ? ec.message() : "ok");
         }
       }
     }
@@ -433,12 +520,6 @@ void VhdMsg(const std::string& s) {
   std::lock_guard<std::mutex> lock(g_vhd_mu);
   g_vhd_msg = s;
 }
-// Token solo hacia la API de GitHub (repositorio privado de Nova's Mods); un alojamiento normal no lo ve.
-std::string VhdCabeceras(const std::string& url, const char* accept) {
-  if (url.rfind("https://api.github.com/", 0) != 0) return {};
-  const std::string token = Token();
-  return token.empty() ? std::string() : "Authorization: Bearer " + token + "\r\nAccept: " + accept + "\r\n";
-}
 // https, o http solo en este PC (la prueba local); la huella SHA-256 de la lista protege los ficheros.
 bool VhdUrlValida(const std::string& u) {
   return u.rfind("https://", 0) == 0 || u.rfind("http://127.0.0.1", 0) == 0 || u.rfind("http://localhost", 0) == 0;
@@ -455,7 +536,7 @@ bool VhdLeer() {
   fs::create_directories(tmp, ec);
   const fs::path f = tmp / "videos_hd.toml";
   fs::remove(f, ec);
-  if (HttpDownloadReanudable(url, VhdCabeceras(url, "application/vnd.github.raw"), f, nullptr) <= 0) return false;
+  if (HttpDownloadReanudable(url, GitHubHeaders(url, "application/vnd.github.raw"), f, nullptr) <= 0) return false;
   std::vector<VideoHd> v;
   try {
     const toml::table tbl = toml::parse_file(rex::path_to_utf8(f));
@@ -510,8 +591,11 @@ VideosHdEstado GetVideosHd() {
   e.instalados = e.en_disco > 0;
   for (const VideoHd& h : g_vhd) {
     e.total += h.size;
+    // ponytail: version nueva = otro tamano; si algun dia miden igual, guardar la huella al instalar
     if (!fs::exists(VhdDir() / h.nombre, ec)) e.instalados = false;
+    else if ((long long)fs::file_size(VhdDir() / h.nombre, ec) != h.size) e.hay_nueva = true;
   }
+  e.hay_nueva = e.hay_nueva && e.instalados;
   e.hecho = g_vhd_hecho;
   return e;
 }
@@ -533,7 +617,8 @@ void VideosHdInstalar() {
     long long falta = 0, base = 0;
     for (const VideoHd& h : lista) {   // lo que queda por bajar: sin lo ya colocado ni los trozos
       const fs::path d = VhdDir() / h.nombre, parte = VhdDir() / (h.nombre + ".parte");
-      falta += fs::exists(d, ec) ? 0 : h.size - (fs::exists(parte, ec) ? (long long)fs::file_size(parte, ec) : 0LL);
+      const bool puesto = fs::exists(d, ec) && (long long)fs::file_size(d, ec) == h.size;
+      falta += puesto ? 0 : h.size - (fs::exists(parte, ec) ? (long long)fs::file_size(parte, ec) : 0LL);
     }
     const fs::space_info sp = fs::space(ExeDir(), ec);
     if (error.empty() && !ec && (long long)sp.available < falta + (64LL << 20))
@@ -557,7 +642,7 @@ void VideosHdInstalar() {
         // curl no reintenta un corte a medias: mientras avance, sigue solo por donde iba
         for (long long antes = -1; n != h.size && n > antes;) {
           antes = n;
-          HttpDownloadReanudable(h.url, VhdCabeceras(h.url, "application/octet-stream"), parte,
+          HttpDownloadReanudable(h.url, GitHubHeaders(h.url, "application/octet-stream"), parte,
                                  [&](long long b) { g_vhd_hecho = base + b; });
           n = tam();
         }
@@ -567,7 +652,7 @@ void VideosHdInstalar() {
           break;
         }
         VhdMsg(std::string(i18n::T("Comprobando ", "Checking ")) + h.nombre + "...");
-        const std::string got = Sha256File(parte);
+        const std::string got = Sha256NovasFile(parte);
         if (got == h.sha256) {
           error.clear();
           break;
@@ -600,3 +685,5 @@ void VideosHdDesinstalar() {
 }
 
 }  // namespace dbz3::launcher
+
+#include "paquetes.inl"

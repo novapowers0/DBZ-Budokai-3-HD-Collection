@@ -17,11 +17,16 @@ void MarcoV2(ImDrawList* dl, const Lienzo& q, float x0, float y0, float x1, floa
       dl->AddRect(q.At(ex - 8, ey - 8), q.At(ex + 8, ey + 8), nar, 3 * q.s, 0, 2.5f * q.s);
     }
 }
-// R3: icono de zenis de la maqueta (maletin gris). ponytail: provisional dibujado, hasta "tac_zenis.png" de ENCARGO_GPT.md (pieza 4).
+// R3: icono de zenis: las monedas de la caja de ZENIE del juego (el mismo recorte que Moneda, dibujo.inc); sin ella, el maletin.
 // (cx, cy) centro y ancho w del lienzo; alto = 0,62 w.
 void ZenisV2(ImDrawList* dl, const Lienzo& q, float cx, float cy, float w) {
   const float h = w * 0.62f, x0 = cx - w * 0.5f, y0 = cy - h * 0.5f;
-  if (const S::Pic z = S::Img("tac_zenis")) { S::DrawPic(dl, z, q.At(x0, y0), q.At(x0 + w, y0 + h), ImVec4(0, 0, 0, 0), IM_COL32_WHITE); return; }   // arte de GPT 112x70
+  if (const S::Pic z = S::Img("tac_zenis")) { S::DrawPic(dl, z, q.At(x0, y0), q.At(x0 + w, y0 + h), ImVec4(0, 0, 0, 0), IM_COL32_WHITE); return; }
+  if (const S::Pic caja = S::Img("caja_zenie")) {   // recorte 72x66 centrado, sin deformar
+    const float a = h * 72.0f / 66.0f;
+    S::DrawPic(dl, caja, q.At(cx - a * 0.5f, y0), q.At(cx + a * 0.5f, y0 + h), ImVec4(36, 14, 108, 80));
+    return;
+  }
   dl->AddRectFilled(q.At(x0, y0 + h * 0.25f), q.At(x0 + w, y0 + h), IM_COL32(70, 72, 78, 255), 3 * q.s);
   dl->AddRectFilled(q.At(x0 + w * 0.06f, y0), q.At(x0 + w * 0.94f, y0 + h * 0.72f), IM_COL32(168, 170, 176, 255), 3 * q.s);
   dl->AddRectFilled(q.At(x0 + w * 0.06f, y0), q.At(x0 + w * 0.94f, y0 + h * 0.2f), IM_COL32(215, 217, 222, 255), 3 * q.s);
@@ -75,16 +80,14 @@ void TxtColV2(ImDrawList* dl, const Lienzo& q, float x, float y, float fs, const
   const ImVec2 sz = fm->CalcTextSizeA(f, 1e9f, 0, t.c_str()), p = q.At(x, y);
   TextoV2(dl, f, ImVec2(p.x - (al == 1 ? sz.x * 0.5f : al == 2 ? sz.x : 0.0f), p.y - sz.y * 0.5f), col, t.c_str());
 }
-// Cara en circulo (la de caras/<b3>, recortada al centro) con aro de color `aro`; sin la pieza, un circulo oscuro.
+// Cara en circulo (la de caras_cab/<b3>, cuadrada y con los ojos centrados) con aro de color `aro`; sin la pieza, un circulo oscuro.
 void CaraRedondaV2(ImDrawList* dl, const S::Pic& pic, ImVec2 c, float r, ImU32 aro, ImU32 tinte = IM_COL32_WHITE) {
   dl->AddCircleFilled(c, r + 2.5f * r / 20, aro, 32);
   dl->AddCircleFilled(c, r, IM_COL32(30, 52, 96, 255), 32);
   if (pic) {
-    const float ar = pic.w / std::max(1.0f, pic.h), u0 = ar > 1 ? 0.5f - 0.5f / ar : 0, u1 = ar > 1 ? 0.5f + 0.5f / ar : 1;
-    // R3: los retratos de B3 tienen la cara abajo a la izquierda sobre fondo azul; las maquetas llenan el circulo con la cara:
-    // ventana del 72 % centrada en (0,42, 0,56) del retrato. ponytail: encuadre fijo, por personaje si alguno queda cortado.
-    const float k = 0.72f, cu = u0 + (u1 - u0) * 0.42f, cv = 0.56f, hu = (u1 - u0) * k * 0.5f, hv = k * 0.5f;
-    dl->AddImageRounded(pic.tex, ImVec2(c.x - r, c.y - r), ImVec2(c.x + r, c.y + r), ImVec2(cu - hu, cv - hv), ImVec2(cu + hu, cv + hv), tinte, r);
+    // R3: las maquetas llenan el circulo con la cara: ventana de 92 de los 120 px, centrada en los ojos
+    const float h = 46.0f / 120, cv = 54.0f / 120;
+    dl->AddImageRounded(pic.tex, ImVec2(c.x - r, c.y - r), ImVec2(c.x + r, c.y + r), ImVec2(0.5f - h, cv - h), ImVec2(0.5f + h, cv + h), tinte, r);
   }
 }
 // Logo: la cinta del titulo del juego (pergamino del Duelo + letra dorada, S::BannerBeta) a 0,6 en la esquina de arriba a la izquierda.

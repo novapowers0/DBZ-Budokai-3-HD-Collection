@@ -172,9 +172,10 @@ def parches(hd, entry, donante, draws, holgura=0.02, radio=0.35):
     return out
 
 
-def accesorio(hd, entry, donante, draws, hueso="CHEST", escala=None, desplaza=(0, 0, 0), ramp_forzada=None):
+def accesorio(hd, entry, donante, draws, hueso="CHEST", escala=None, desplaza=(0, 0, 0), ramp_forzada=None, color=None):
     """Piezas de otro modelo (turbante, capa...) rigidas a un hueso del anfitrion (HEAD, CHEST...), con su material propio.
     `desplaza` = [x, y, z] en unidades de un cuerpo de 18 de alto (se escala a la altura del anfitrion).
+    `color` = "#rrggbb" o [r, g, b] tiñe la pieza conservando su dibujo (turbante lila, capa azul...).
     Se llevan del marco del hueso del donante al del anfitrion y se escalan por la altura de ambos (o `escala`)."""
     import injertar_pelo as ip  # noqa: PLC0415
     vh = _vh()
@@ -182,6 +183,20 @@ def accesorio(hd, entry, donante, draws, hueso="CHEST", escala=None, desplaza=(0
     hm, dm = vh.mr.Model(hd), vh.mr.Model(db)
     Ph, _ = hm.posed(vh.pose_de(hm))
     Pd, Nd = dm.posed(vh.pose_de(dm))
+    if color is not None:
+        import trajes_pintados as tp  # noqa: PLC0415
+        dd_ = _draws(dm)
+        cambios = {}
+        for t in {dm.mats[dm.tri_mat[k]]["tex"] for d in draws for k in np.flatnonzero(dd_ == int(d))[:1]}:
+            im = tp.rgba(db, t).copy()
+            luz = im[..., :3].astype(float).max(-1)
+            usada = luz[luz > 60]
+            im[..., :3] = np.clip(luz / (np.percentile(usada, 80) if usada.size else 255), 0, 1.1)[..., None].dot(
+                np.asarray(tp._color(color), float)[None]).clip(0, 255)
+            cambios[t] = im
+        db = tp.escribir(db, cambios)
+        if ramp_forzada is None:                         # sin esto cada forma le pone su rampa y cambia el color
+            ramp_forzada = tp._rampas_tipicas(hm)[0]
     s = float(escala) if escala else float(np.ptp(Ph[:, 1]) / np.ptp(Pd[:, 1]))
     dh, hh = dm.bone(hueso), hm.bone(hueso)
     if dh is None or hh is None:

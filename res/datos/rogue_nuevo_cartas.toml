@@ -1,0 +1,1312 @@
+# Dragon Rogue rework: cartas. Generado por R1/rework/generar_datos.py desde contenido_opus.py.
+version = 3
+
+[[carta]]
+id = "golpe_basico"
+cat = 1
+rareza = 1
+max = 99
+efe = "dano_hecho"
+val = 8
+precio = 55
+cambia_juego = false
+nom = ["Golpe básico", "Basic Strike", "Frappe de base", "Basis-Hieb", "Colpo base", "Golpe básico", "基本の一撃"]
+txt = ["+8 % de daño hecho.", "+8% damage dealt.", "+8 % de dégâts infligés.", "+8 % verursachter Schaden.", "+8% di danni inflitti.", "+8% de dano causado.", "与ダメージ+8%。"]
+
+[[carta]]
+id = "guardia_basica"
+cat = 1
+rareza = 1
+max = 99
+efe = "bloqueo>escudo"
+val = 40
+precio = 55
+cambia_juego = true
+nom = ["Guardia básica", "Basic Guard", "Garde de base", "Basisdeckung", "Guardia base", "Guarda básica", "基本のガード"]
+txt = ["Al bloquear: escudo de 40.", "When blocking: shield of 40.", "En bloquant: bouclier de 40.", "Beim Blocken: Schild von 40.", "Quando blocchi: scudo di 40.", "Ao bloquear: escudo de 40.", "ガードした時：シールド40。"]
+
+[[carta]]
+id = "ki_basico"
+cat = 0
+rareza = 1
+max = 99
+efe = "reloj>ki"
+val = 10
+precio = 55
+cambia_juego = true
+nom = ["Ki básico", "Basic Ki", "Ki de base", "Basis-Ki", "Ki base", "Ki básico", "基本の気"]
+txt = ["Cada 10 s: +10 % de ki.", "Every 10 s: +10% ki.", "Toutes les 10 s: +10 % de ki.", "Alle 10 s: +10 % Ki.", "Ogni 10 s: +10% di ki.", "A cada 10 s: +10% de ki.", "10秒ごと：気+10%。"]
+
+[[carta]]
+id = "ki_kaio"
+cat = 0
+rareza = 1
+max = 3
+efe = "calma>ki"
+val = 25
+precio = 55
+cambia_juego = true
+nom = ["Respiración de Kaio", "King Kai's Breathing", "Respiration de Kaio", "Kaios Atmung", "Respiro di Kaio", "Respiração de Kaio", "界王の呼吸"]
+txt = ["Cada 8 s sin recibir golpes: +25 % de ki.", "Every 8 s without taking hits: +25% ki.", "Toutes les 8 s sans prendre de coup: +25 % de ki.", "Alle 8 s ohne Treffer: +25 % Ki.", "Ogni 8 s senza subire colpi: +25% di ki.", "A cada 8 s sem levar golpes: +25% de ki.", "8秒間ノーダメージごと：気+25%。"]
+
+[[carta]]
+id = "ki_meditacion"
+cat = 0
+rareza = 1
+max = 3
+efe = "reloj>ki"
+val = 20
+precio = 55
+cambia_juego = true
+nom = ["Meditación", "Meditation", "Méditation", "Meditation", "Meditazione", "Meditação", "瞑想"]
+txt = ["Cada 10 s: +20 % de ki.", "Every 10 s: +20% ki.", "Toutes les 10 s: +20 % de ki.", "Alle 10 s: +20 % Ki.", "Ogni 10 s: +20% di ki.", "A cada 10 s: +20% de ki.", "10秒ごと：気+20%。"]
+
+[[carta]]
+id = "ki_encadenada"
+cat = 0
+rareza = 1
+max = 3
+efe = "tecnica>ki"
+val = 12
+precio = 55
+cambia_juego = true
+nom = ["Onda encadenada", "Chained Wave", "Onde enchaînée", "Verkettete Welle", "Onda concatenata", "Onda encadeada", "連鎖波"]
+txt = ["Al lanzar una técnica: +12 % de ki.", "When using a technique: +12% ki.", "En lançant une technique: +12 % de ki.", "Beim Einsatz einer Technik: +12 % Ki.", "Quando usi una tecnica: +12% di ki.", "Ao usar uma técnica: +12% de ki.", "技を放った時：気+12%。"]
+
+[[carta]]
+id = "ki_kame"
+cat = 0
+rareza = 1
+max = 3
+efe = "tecnica>furia"
+val = 25
+precio = 55
+cambia_juego = true
+nom = ["Kamehameha", "Kamehameha", "Kamehameha", "Kamehameha", "Kamehameha", "Kamehameha", "かめはめ波"]
+txt = ["Al lanzar una técnica: +25 % de daño durante 6 s.", "When using a technique: +25% damage for 6 s.", "En lançant une technique: +25 % de dégâts pendant 6 s.", "Beim Einsatz einer Technik: +25 % Schaden für 6 s.", "Quando usi una tecnica: +25% di danni per 6 s.", "Ao usar uma técnica: +25% de dano por 6 s.", "技を放った時：6秒間与ダメージ+25%。"]
+
+[[carta]]
+id = "ki_puno"
+cat = 0
+rareza = 1
+max = 3
+efe = "racha>ki"
+val = 12
+precio = 55
+cambia_juego = true
+nom = ["Puño de ki", "Ki Punch", "Poing de ki", "Ki-Faust", "Pugno di ki", "Punho de ki", "気功拳"]
+txt = ["Cada 5 golpes seguidos: +12 % de ki.", "Every 5 hits in a row: +12% ki.", "Tous les 5 coups d'affilée: +12 % de ki.", "Alle 5 Treffer in Folge: +12 % Ki.", "Ogni 5 colpi di fila: +12% di ki.", "A cada 5 golpes seguidos: +12% de ki.", "5連続ヒットごと：気+12%。"]
+
+[[carta]]
+id = "ki_arranque"
+cat = 0
+rareza = 1
+max = 3
+efe = "inicio>ki"
+val = 40
+precio = 55
+cambia_juego = true
+nom = ["Arranque de ki", "Ki Burst", "Élan de ki", "Ki-Anlauf", "Scatto di ki", "Arranque de ki", "気の始動"]
+txt = ["Al empezar el combate: +40 % de ki.", "At the start of the fight: +40% ki.", "Au début du combat: +40 % de ki.", "Zu Kampfbeginn: +40 % Ki.", "All'inizio dello scontro: +40% di ki.", "No início do combate: +40% de ki.", "戦闘開始時：気+40%。"]
+
+[[carta]]
+id = "ki_concentracion"
+cat = 0
+rareza = 1
+max = 3
+efe = "ki"
+val = 1
+precio = 55
+cambia_juego = false
+nom = ["Concentración", "Concentration", "Concentration", "Konzentration", "Concentrazione", "Concentração", "集中"]
+txt = ["+1 % de ki por segundo.", "+1% ki per second.", "+1 % de ki par seconde.", "+1 % Ki pro Sekunde.", "+1% di ki al secondo.", "+1% de ki por segundo.", "毎秒気+1%。"]
+
+[[carta]]
+id = "ki_explosivo"
+cat = 0
+rareza = 2
+max = 2
+efe = "tecnica>dano"
+val = 120
+precio = 95
+cambia_juego = true
+nom = ["Ki explosivo", "Explosive Ki", "Ki explosif", "Explosives Ki", "Ki esplosivo", "Ki explosivo", "爆発する気"]
+txt = ["Al lanzar una técnica: 120 de daño extra.", "When using a technique: 120 extra damage.", "En lançant une technique: 120 de dégâts en plus.", "Beim Einsatz einer Technik: 120 Extraschaden.", "Quando usi una tecnica: 120 di danni extra.", "Ao usar uma técnica: 120 de dano extra.", "技を放った時：追加ダメージ120。"]
+
+[[carta]]
+id = "ki_reserva"
+cat = 0
+rareza = 2
+max = 2
+efe = "si_kibajo>ki"
+val = 4
+precio = 95
+cambia_juego = true
+nom = ["Reserva oculta", "Hidden Reserve", "Réserve cachée", "Verborgene Reserve", "Riserva nascosta", "Reserva oculta", "隠された蓄え"]
+txt = ["Con poco ki: +4 % de ki.", "With low ki: +4% ki.", "Avec peu de ki: +4 % de ki.", "Mit wenig Ki: +4 % Ki.", "Con poco ki: +4% di ki.", "Com pouco ki: +4% de ki.", "気が少ない：気+4%。"]
+
+[[carta]]
+id = "ki_aura"
+cat = 0
+rareza = 2
+max = 2
+efe = "si_killeno>fuerza"
+val = 35
+precio = 95
+cambia_juego = true
+nom = ["Aura rebosante", "Overflowing Aura", "Aura débordante", "Überfließende Aura", "Aura traboccante", "Aura transbordante", "あふれるオーラ"]
+txt = ["Con el ki casi lleno: +35 % de daño.", "With ki nearly full: +35% damage.", "Avec le ki presque plein: +35 % de dégâts.", "Mit fast vollem Ki: +35 % Schaden.", "Con il ki quasi pieno: +35% di danni.", "Com o ki quase cheio: +35% de dano.", "気がほぼ満タン：与ダメージ+35%。"]
+
+[[carta]]
+id = "ki_drenaje"
+cat = 0
+rareza = 2
+max = 2
+efe = "racha>kirival"
+val = 15
+precio = 95
+cambia_juego = true
+nom = ["Drenaje", "Drain", "Drainage", "Ablassen", "Drenaggio", "Drenagem", "ドレイン"]
+txt = ["Cada 5 golpes seguidos: el rival pierde 15 % de ki.", "Every 5 hits in a row: the rival loses 15% ki.", "Tous les 5 coups d'affilée: le rival perd 15 % de ki.", "Alle 5 Treffer in Folge: der Gegner verliert 15 % Ki.", "Ogni 5 colpi di fila: il rivale perde 15% di ki.", "A cada 5 golpes seguidos: o rival perde 15% de ki.", "5連続ヒットごと：敵の気-15%。"]
+
+[[carta]]
+id = "ki_barrera"
+cat = 0
+rareza = 2
+max = 2
+efe = "tecnica>escudo"
+val = 120
+precio = 95
+cambia_juego = true
+nom = ["Barrera de energía", "Energy Barrier", "Barrière d'énergie", "Energieschild", "Barriera energetica", "Barreira de energia", "エネルギーバリア"]
+txt = ["Al lanzar una técnica: escudo de 120.", "When using a technique: shield of 120.", "En lançant une technique: bouclier de 120.", "Beim Einsatz einer Technik: Schild von 120.", "Quando usi una tecnica: scudo di 120.", "Ao usar uma técnica: escudo de 120.", "技を放った時：シールド120。"]
+
+[[carta]]
+id = "ki_aliento"
+cat = 0
+rareza = 2
+max = 2
+efe = "apuro>ki"
+val = 100
+precio = 95
+cambia_juego = true
+nom = ["Último aliento", "Last Breath", "Dernier souffle", "Letzter Atem", "Ultimo respiro", "Último suspiro", "最後の息"]
+txt = ["Al bajar del 30 % de vida, una vez: +100 % de ki.", "Once when dropping below 30% health: +100% ki.", "Une fois sous 30 % de vie: +100 % de ki.", "Einmal unter 30 % Leben: +100 % Ki.", "Una volta sotto il 30% di vita: +100% di ki.", "Uma vez ao cair abaixo de 30% de vida: +100% de ki.", "HP30%未満になった時（1回）：気+100%。"]
+
+[[carta]]
+id = "ki_vampiro"
+cat = 0
+rareza = 2
+max = 2
+efe = "bloqueo>kirival"
+val = 10
+efe2 = "bloqueo>ki"
+val2 = 6
+precio = 95
+cambia_juego = true
+nom = ["Manos absorbentes", "Absorbing Hands", "Mains absorbantes", "Absorbierende Hände", "Mani assorbenti", "Mãos absorventes", "吸収する手"]
+txt = ["Al bloquear: el rival pierde 10 % de ki. Al bloquear: +6 % de ki.", "When blocking: the rival loses 10% ki. When blocking: +6% ki.", "En bloquant: le rival perd 10 % de ki. En bloquant: +6 % de ki.", "Beim Blocken: der Gegner verliert 10 % Ki. Beim Blocken: +6 % Ki.", "Quando blocchi: il rivale perde 10% di ki. Quando blocchi: +6% di ki.", "Ao bloquear: o rival perde 10% de ki. Ao bloquear: +6% de ki.", "ガードした時：敵の気-10%。ガードした時：気+6%。"]
+
+[[carta]]
+id = "ki_vital"
+cat = 0
+rareza = 2
+max = 2
+efe = "tecnica>vida"
+val = 3
+precio = 95
+cambia_juego = true
+nom = ["Energía vital", "Vital Energy", "Énergie vitale", "Lebensenergie", "Energia vitale", "Energia vital", "生命力"]
+txt = ["Al lanzar una técnica: +3 % de vida.", "When using a technique: +3% health.", "En lançant une technique: +3 % de vie.", "Beim Einsatz einer Technik: +3 % Leben.", "Quando usi una tecnica: +3% di vita.", "Ao usar uma técnica: +3% de vida.", "技を放った時：HP+3%。"]
+
+[[carta]]
+id = "ki_genki"
+cat = 0
+rareza = 3
+max = 1
+efe = "definitiva>ki"
+val = 50
+efe2 = "definitiva>vida"
+val2 = 12
+precio = 145
+cambia_juego = true
+nom = ["Bola Genki", "Spirit Bomb", "Boule Genki", "Genki-Kugel", "Sfera Genki", "Bola Genki", "元気玉"]
+txt = ["Al lanzar la definitiva: +50 % de ki. Al lanzar la definitiva: +12 % de vida.", "When using the ultimate: +50% ki. When using the ultimate: +12% health.", "En lançant l'ultime: +50 % de ki. En lançant l'ultime: +12 % de vie.", "Beim Einsatz des Ultimativangriffs: +50 % Ki. Beim Einsatz des Ultimativangriffs: +12 % Leben.", "Quando usi la definitiva: +50% di ki. Quando usi la definitiva: +12% di vita.", "Ao usar a definitiva: +50% de ki. Ao usar a definitiva: +12% de vida.", "必殺技を放った時：気+50%。必殺技を放った時：HP+12%。"]
+
+[[carta]]
+id = "ki_reactor"
+cat = 0
+rareza = 3
+max = 1
+efe = "reloj>ki"
+val = 40
+efe2 = "si_kibajo>fuerza"
+val2 = -20
+precio = 145
+cambia_juego = true
+nom = ["Reactor infinito", "Infinite Reactor", "Réacteur infini", "Unendlicher Reaktor", "Reattore infinito", "Reator infinito", "無限リアクター"]
+txt = ["Cada 10 s: +40 % de ki. Con poco ki: -20 % de daño.", "Every 10 s: +40% ki. With low ki: -20% damage.", "Toutes les 10 s: +40 % de ki. Avec peu de ki: -20 % de dégâts.", "Alle 10 s: +40 % Ki. Mit wenig Ki: -20 % Schaden.", "Ogni 10 s: +40% di ki. Con poco ki: -20% di danni.", "A cada 10 s: +40% de ki. Com pouco ki: -20% de dano.", "10秒ごと：気+40%。気が少ない：与ダメージ-20%。"]
+
+[[carta]]
+id = "ki_makanko"
+cat = 0
+rareza = 3
+max = 1
+efe = "tecnica>dano"
+val = 300
+efe2 = "tecnica>ki"
+val2 = -15
+precio = 145
+cambia_juego = true
+nom = ["Makankosappo", "Makankosappo", "Makankosappo", "Makankosappo", "Makankosappo", "Makankosappo", "魔貫光殺砲"]
+txt = ["Al lanzar una técnica: 300 de daño extra. Al lanzar una técnica: -15 % de ki.", "When using a technique: 300 extra damage. When using a technique: -15% ki.", "En lançant une technique: 300 de dégâts en plus. En lançant une technique: -15 % de ki.", "Beim Einsatz einer Technik: 300 Extraschaden. Beim Einsatz einer Technik: -15 % Ki.", "Quando usi una tecnica: 300 di danni extra. Quando usi una tecnica: -15% di ki.", "Ao usar uma técnica: 300 de dano extra. Ao usar uma técnica: -15% de ki.", "技を放った時：追加ダメージ300。技を放った時：気-15%。"]
+
+[[carta]]
+id = "ki_bigbang"
+cat = 0
+rareza = 3
+max = 1
+efe = "si_killeno>fuerza"
+val = 60
+efe2 = "tecnica>vida"
+val2 = -2
+precio = 145
+cambia_juego = true
+nom = ["Ataque Big Bang", "Big Bang Attack", "Attaque Big Bang", "Big-Bang-Angriff", "Attacco Big Bang", "Ataque Big Bang", "ビッグバンアタック"]
+txt = ["Con el ki casi lleno: +60 % de daño. Al lanzar una técnica: -2 % de vida.", "With ki nearly full: +60% damage. When using a technique: -2% health.", "Avec le ki presque plein: +60 % de dégâts. En lançant une technique: -2 % de vie.", "Mit fast vollem Ki: +60 % Schaden. Beim Einsatz einer Technik: -2 % Leben.", "Con il ki quasi pieno: +60% di danni. Quando usi una tecnica: -2% di vita.", "Com o ki quase cheio: +60% de dano. Ao usar uma técnica: -2% de vida.", "気がほぼ満タン：与ダメージ+60%。技を放った時：HP-2%。"]
+
+[[carta]]
+id = "cu_guardia"
+cat = 1
+rareza = 1
+max = 3
+efe = "bloqueo>escudo"
+val = 80
+precio = 55
+cambia_juego = true
+nom = ["Guardia firme", "Firm Guard", "Garde ferme", "Feste Deckung", "Guardia salda", "Guarda firme", "固い守り"]
+txt = ["Al bloquear: escudo de 80.", "When blocking: shield of 80.", "En bloquant: bouclier de 80.", "Beim Blocken: Schild von 80.", "Quando blocchi: scudo di 80.", "Ao bloquear: escudo de 80.", "ガードした時：シールド80。"]
+
+[[carta]]
+id = "cu_piel"
+cat = 1
+rareza = 1
+max = 3
+efe = "golpeado>escudo"
+val = 30
+precio = 55
+cambia_juego = true
+nom = ["Piel de acero", "Steel Skin", "Peau d'acier", "Stahlhaut", "Pelle d'acciaio", "Pele de aço", "鋼の肌"]
+txt = ["Al recibir un golpe: escudo de 30.", "When hit: shield of 30.", "En encaissant un coup: bouclier de 30.", "Bei einem Treffer: Schild von 30.", "Quando vieni colpito: scudo di 30.", "Ao levar um golpe: escudo de 30.", "攻撃を受けた時：シールド30。"]
+
+[[carta]]
+id = "cu_aguante"
+cat = 1
+rareza = 1
+max = 3
+efe = "golpeado>ki"
+val = 4
+precio = 55
+cambia_juego = true
+nom = ["Aguante saiyan", "Saiyan Endurance", "Résistance saiyan", "Saiyajin-Ausdauer", "Resistenza saiyan", "Vigor saiyan", "サイヤ人の粘り"]
+txt = ["Al recibir un golpe: +4 % de ki.", "When hit: +4% ki.", "En encaissant un coup: +4 % de ki.", "Bei einem Treffer: +4 % Ki.", "Quando vieni colpito: +4% di ki.", "Ao levar um golpe: +4% de ki.", "攻撃を受けた時：気+4%。"]
+
+[[carta]]
+id = "cu_aire"
+cat = 1
+rareza = 1
+max = 3
+efe = "calma>vida"
+val = 4
+precio = 55
+cambia_juego = true
+nom = ["Segundo aire", "Second Wind", "Second souffle", "Zweiter Atem", "Secondo fiato", "Segundo fôlego", "セカンドウィンド"]
+txt = ["Cada 8 s sin recibir golpes: +4 % de vida.", "Every 8 s without taking hits: +4% health.", "Toutes les 8 s sans prendre de coup: +4 % de vie.", "Alle 8 s ohne Treffer: +4 % Leben.", "Ogni 8 s senza subire colpi: +4% di vita.", "A cada 8 s sem levar golpes: +4% de vida.", "8秒間ノーダメージごと：HP+4%。"]
+
+[[carta]]
+id = "cu_judia"
+cat = 1
+rareza = 1
+max = 3
+efe = "cura"
+val = 900
+precio = 55
+cambia_juego = false
+nom = ["Media judía mágica", "Half Magic Bean", "Demi haricot magique", "Halbe Wunderbohne", "Mezzo fagiolo magico", "Meia ervilha mágica", "半分の仙豆"]
+txt = ["Cura 900 de vida al obtenerla.", "Heals 900 health when gained.", "Soigne 900 de vie à l'obtention.", "Heilt 900 Leben beim Erhalt.", "Cura 900 di vita quando la ottieni.", "Cura 900 de vida ao obtê-la.", "入手時にHPを900回復。"]
+
+[[carta]]
+id = "cu_gravedad"
+cat = 1
+rareza = 1
+max = 3
+efe = "vida_max"
+val = 400
+precio = 55
+cambia_juego = false
+nom = ["Sala de gravedad", "Gravity Room", "Salle de gravité", "Gravitationsraum", "Sala gravità", "Sala de gravidade", "重力室"]
+txt = ["+400 de vida máxima.", "+400 max health.", "+400 de vie maximale.", "+400 maximales Leben.", "+400 di vita massima.", "+400 de vida máxima.", "最大HP+400。"]
+
+[[carta]]
+id = "cu_bajo"
+cat = 1
+rareza = 1
+max = 3
+efe = "si_kibajo>aguante"
+val = 20
+precio = 55
+cambia_juego = true
+nom = ["Postura defensiva", "Defensive Stance", "Posture défensive", "Defensivhaltung", "Postura difensiva", "Postura defensiva", "防御姿勢"]
+txt = ["Con poco ki: recibes 20 % menos.", "With low ki: you take 20% less.", "Avec peu de ki: tu subis 20 % de moins.", "Mit wenig Ki: du erleidest 20 % weniger.", "Con poco ki: subisci il 20% in meno.", "Com pouco ki: você recebe 20% menos.", "気が少ない：被ダメージ-20%。"]
+
+[[carta]]
+id = "cu_muro"
+cat = 1
+rareza = 2
+max = 2
+efe = "bloqueo>guardia"
+val = 20
+precio = 95
+cambia_juego = true
+nom = ["Muro", "Wall", "Mur", "Mauer", "Muro", "Muro", "壁"]
+txt = ["Al bloquear: recibes 20 % menos durante 6 s.", "When blocking: you take 20% less for 6 s.", "En bloquant: tu subis 20 % de moins pendant 6 s.", "Beim Blocken: du erleidest 6 s lang 20 % weniger.", "Quando blocchi: subisci il 20% in meno per 6 s.", "Ao bloquear: você recebe 20% menos por 6 s.", "ガードした時：6秒間被ダメージ-20%。"]
+
+[[carta]]
+id = "cu_puas"
+cat = 1
+rareza = 2
+max = 2
+efe = "bloqueo>dano"
+val = 60
+precio = 95
+cambia_juego = true
+nom = ["Contragolpe", "Counterblow", "Contre-coup", "Gegenschlag", "Controcolpo", "Contragolpe", "反撃"]
+txt = ["Al bloquear: 60 de daño extra.", "When blocking: 60 extra damage.", "En bloquant: 60 de dégâts en plus.", "Beim Blocken: 60 Extraschaden.", "Quando blocchi: 60 di danni extra.", "Ao bloquear: 60 de dano extra.", "ガードした時：追加ダメージ60。"]
+
+[[carta]]
+id = "cu_senzu"
+cat = 1
+rareza = 2
+max = 2
+efe = "apuro>vida"
+val = 25
+precio = 95
+cambia_juego = true
+nom = ["Judía mágica", "Magic Bean", "Haricot magique", "Wunderbohne", "Fagiolo magico", "Ervilha mágica", "仙豆"]
+txt = ["Al bajar del 30 % de vida, una vez: +25 % de vida.", "Once when dropping below 30% health: +25% health.", "Une fois sous 30 % de vie: +25 % de vie.", "Einmal unter 30 % Leben: +25 % Leben.", "Una volta sotto il 30% di vita: +25% di vita.", "Uma vez ao cair abaixo de 30% de vida: +25% de vida.", "HP30%未満になった時（1回）：HP+25%。"]
+
+[[carta]]
+id = "cu_namek"
+cat = 1
+rareza = 2
+max = 2
+efe = "si_vidabaja>vida"
+val = 25
+precio = 95
+cambia_juego = true
+nom = ["Regeneración de Namek", "Namek Regeneration", "Régénération namek", "Namek-Regeneration", "Rigenerazione namek", "Regeneração de Namek", "ナメックの再生"]
+txt = ["Con poca vida: +25 % de vida.", "With low health: +25% health.", "Avec peu de vie: +25 % de vie.", "Mit wenig Leben: +25 % Leben.", "Con poca vita: +25% di vita.", "Com pouca vida: +25% de vida.", "HPが少ない：HP+25%。"]
+
+[[carta]]
+id = "cu_armadura"
+cat = 1
+rareza = 2
+max = 2
+efe = "inicio>escudo"
+val = 300
+precio = 95
+cambia_juego = true
+nom = ["Armadura saiyan", "Saiyan Armor", "Armure saiyan", "Saiyajin-Rüstung", "Armatura saiyan", "Armadura saiyan", "サイヤの鎧"]
+txt = ["Al empezar el combate: escudo de 300.", "At the start of the fight: shield of 300.", "Au début du combat: bouclier de 300.", "Zu Kampfbeginn: Schild von 300.", "All'inizio dello scontro: scudo di 300.", "No início do combate: escudo de 300.", "戦闘開始時：シールド300。"]
+
+[[carta]]
+id = "cu_vivo"
+cat = 1
+rareza = 2
+max = 2
+efe = "si_escudo>ki"
+val = 4
+precio = 95
+cambia_juego = true
+nom = ["Escudo vivo", "Living Shield", "Bouclier vivant", "Lebender Schild", "Scudo vivente", "Escudo vivo", "生きた盾"]
+txt = ["Con escudo: +4 % de ki.", "With a shield: +4% ki.", "Avec bouclier: +4 % de ki.", "Mit Schild: +4 % Ki.", "Con scudo: +4% di ki.", "Com escudo: +4% de ki.", "シールド中：気+4%。"]
+
+[[carta]]
+id = "cu_represalia"
+cat = 1
+rareza = 2
+max = 2
+efe = "golpeado>furia"
+val = 8
+precio = 95
+cambia_juego = true
+nom = ["Represalia", "Reprisal", "Riposte", "Vergeltung", "Rappresaglia", "Represália", "報復"]
+txt = ["Al recibir un golpe: +8 % de daño durante 6 s.", "When hit: +8% damage for 6 s.", "En encaissant un coup: +8 % de dégâts pendant 6 s.", "Bei einem Treffer: +8 % Schaden für 6 s.", "Quando vieni colpito: +8% di danni per 6 s.", "Ao levar um golpe: +8% de dano por 6 s.", "攻撃を受けた時：6秒間与ダメージ+8%。"]
+
+[[carta]]
+id = "cu_rompe"
+cat = 1
+rareza = 2
+max = 2
+efe = "armadura_rota"
+val = 20
+precio = 95
+cambia_juego = false
+nom = ["Rompearmaduras", "Armor Breaker", "Brise-armure", "Panzerbrecher", "Spezza-armatura", "Quebra-armadura", "鎧破り"]
+txt = ["Los jefes pierden 20 % de armadura.", "Bosses lose 20% armor.", "Les boss perdent 20 % d'armure.", "Bosse verlieren 20 % Rüstung.", "I boss perdono 20% di armatura.", "Chefes perdem 20% de armadura.", "ボスの装甲-20%。"]
+
+[[carta]]
+id = "cu_coraza"
+cat = 1
+rareza = 3
+max = 1
+efe = "inicio>escudo"
+val = 600
+precio = 145
+cambia_juego = true
+nom = ["Coraza total", "Total Carapace", "Carapace totale", "Volle Panzerung", "Corazza totale", "Couraça total", "完全な甲羅"]
+txt = ["Al empezar el combate: escudo de 600.", "At the start of the fight: shield of 600.", "Au début du combat: bouclier de 600.", "Zu Kampfbeginn: Schild von 600.", "All'inizio dello scontro: scudo di 600.", "No início do combate: escudo de 600.", "戦闘開始時：シールド600。"]
+
+[[carta]]
+id = "cu_fortaleza"
+cat = 1
+rareza = 3
+max = 1
+efe = "si_escudo>fuerza"
+val = 40
+precio = 145
+cambia_juego = true
+nom = ["Fortaleza", "Fortress", "Forteresse", "Festung", "Fortezza", "Fortaleza", "要塞"]
+txt = ["Con escudo: +40 % de daño.", "With a shield: +40% damage.", "Avec bouclier: +40 % de dégâts.", "Mit Schild: +40 % Schaden.", "Con scudo: +40% di danni.", "Com escudo: +40% de dano.", "シールド中：与ダメージ+40%。"]
+
+[[carta]]
+id = "cu_majin"
+cat = 1
+rareza = 3
+max = 1
+efe = "calma>vida"
+val = 8
+efe2 = "si_vidaalta>fuerza"
+val2 = 20
+precio = 145
+cambia_juego = true
+nom = ["Cuerpo de goma", "Rubber Body", "Corps caoutchouc", "Gummikörper", "Corpo di gomma", "Corpo de borracha", "ゴムの体"]
+txt = ["Cada 8 s sin recibir golpes: +8 % de vida. Con la vida casi llena: +20 % de daño.", "Every 8 s without taking hits: +8% health. With health nearly full: +20% damage.", "Toutes les 8 s sans prendre de coup: +8 % de vie. Avec la vie presque pleine: +20 % de dégâts.", "Alle 8 s ohne Treffer: +8 % Leben. Mit fast vollem Leben: +20 % Schaden.", "Ogni 8 s senza subire colpi: +8% di vita. Con la vita quasi piena: +20% di danni.", "A cada 8 s sem levar golpes: +8% de vida. Com a vida quase cheia: +20% de dano.", "8秒間ノーダメージごと：HP+8%。HPがほぼ満タン：与ダメージ+20%。"]
+
+[[carta]]
+id = "cu_inquebrantable"
+cat = 1
+rareza = 3
+max = 1
+efe = "apuro>escudo"
+val = 700
+efe2 = "apuro>furia"
+val2 = 40
+precio = 145
+cambia_juego = true
+nom = ["Inquebrantable", "Unbreakable", "Inébranlable", "Unerschütterlich", "Inflessibile", "Inquebrável", "不屈"]
+txt = ["Al bajar del 30 % de vida, una vez: escudo de 700. Al bajar del 30 % de vida, una vez: +40 % de daño durante 6 s.", "Once when dropping below 30% health: shield of 700. Once when dropping below 30% health: +40% damage for 6 s.", "Une fois sous 30 % de vie: bouclier de 700. Une fois sous 30 % de vie: +40 % de dégâts pendant 6 s.", "Einmal unter 30 % Leben: Schild von 700. Einmal unter 30 % Leben: +40 % Schaden für 6 s.", "Una volta sotto il 30% di vita: scudo di 700. Una volta sotto il 30% di vita: +40% di danni per 6 s.", "Uma vez ao cair abaixo de 30% de vida: escudo de 700. Uma vez ao cair abaixo de 30% de vida: +40% de dano por 6 s.", "HP30%未満になった時（1回）：シールド700。HP30%未満になった時（1回）：6秒間与ダメージ+40%。"]
+
+[[carta]]
+id = "in_transmision"
+cat = 2
+rareza = 1
+max = 3
+efe = "tele>ki"
+val = 18
+precio = 55
+cambia_juego = true
+nom = ["Transmisión instantánea", "Instant Transmission", "Transmission instantanée", "Sofortübertragung", "Trasmissione istantanea", "Transmissão instantânea", "瞬間移動"]
+txt = ["Al teletransportarte: +18 % de ki.", "When teleporting: +18% ki.", "En te téléportant: +18 % de ki.", "Beim Teleportieren: +18 % Ki.", "Quando ti teletrasporti: +18% di ki.", "Ao se teletransportar: +18% de ki.", "瞬間移動した時：気+18%。"]
+
+[[carta]]
+id = "in_paso"
+cat = 2
+rareza = 1
+max = 3
+efe = "esquiva>ki"
+val = 10
+precio = 55
+cambia_juego = true
+nom = ["Imagen residual", "Afterimage", "Image rémanente", "Nachbild", "Immagine residua", "Imagem residual", "残像"]
+txt = ["Al esquivar: +10 % de ki.", "When dodging: +10% ki.", "En esquivant: +10 % de ki.", "Beim Ausweichen: +10 % Ki.", "Quando schivi: +10% di ki.", "Ao esquivar: +10% de ki.", "回避した時：気+10%。"]
+
+[[carta]]
+id = "in_combo"
+cat = 2
+rareza = 1
+max = 3
+efe = "racha>furia"
+val = 15
+precio = 55
+cambia_juego = true
+nom = ["Combo largo", "Long Combo", "Long combo", "Lange Kombo", "Combo lungo", "Combo longo", "ロングコンボ"]
+txt = ["Cada 5 golpes seguidos: +15 % de daño durante 6 s.", "Every 5 hits in a row: +15% damage for 6 s.", "Tous les 5 coups d'affilée: +15 % de dégâts pendant 6 s.", "Alle 5 Treffer in Folge: +15 % Schaden für 6 s.", "Ogni 5 colpi di fila: +15% di danni per 6 s.", "A cada 5 golpes seguidos: +15% de dano por 6 s.", "5連続ヒットごと：6秒間与ダメージ+15%。"]
+
+[[carta]]
+id = "in_cazador"
+cat = 2
+rareza = 1
+max = 3
+efe = "persecucion>ki"
+val = 12
+precio = 55
+cambia_juego = true
+nom = ["Cazador", "Hunter", "Chasseur", "Jäger", "Cacciatore", "Caçador", "狩人"]
+txt = ["Al perseguir al rival: +12 % de ki.", "When chasing the rival: +12% ki.", "En poursuivant le rival: +12 % de ki.", "Beim Verfolgen des Gegners: +12 % Ki.", "Inseguendo il rivale: +12% di ki.", "Ao perseguir o rival: +12% de ki.", "敵を追いかけた時：気+12%。"]
+
+[[carta]]
+id = "in_aereo"
+cat = 2
+rareza = 1
+max = 3
+efe = "si_aire>fuerza"
+val = 20
+precio = 55
+cambia_juego = true
+nom = ["Combate aéreo", "Aerial Combat", "Combat aérien", "Luftkampf", "Combattimento aereo", "Combate aéreo", "空中戦"]
+txt = ["En el aire: +20 % de daño.", "In the air: +20% damage.", "En l'air: +20 % de dégâts.", "In der Luft: +20 % Schaden.", "In aria: +20% di danni.", "No ar: +20% de dano.", "空中：与ダメージ+20%。"]
+
+[[carta]]
+id = "in_ganas"
+cat = 2
+rareza = 1
+max = 3
+efe = "rush>ki"
+val = 35
+precio = 55
+cambia_juego = true
+nom = ["Ganas de pelea", "Fighting Spirit", "Envie de se battre", "Kampflust", "Voglia di combattere", "Vontade de lutar", "闘志"]
+txt = ["En un Dragon Rush: +35 % de ki.", "In a Dragon Rush: +35% ki.", "En Dragon Rush: +35 % de ki.", "Im Dragon Rush: +35 % Ki.", "In un Dragon Rush: +35% di ki.", "Num Dragon Rush: +35% de ki.", "ドラゴンラッシュ成功時：気+35%。"]
+
+[[carta]]
+id = "in_primero"
+cat = 2
+rareza = 1
+max = 3
+efe = "si_prisa>fuerza"
+val = 25
+precio = 55
+cambia_juego = true
+nom = ["Primer golpe", "First Strike", "Premier coup", "Erster Treffer", "Primo colpo", "Primeiro golpe", "先制攻撃"]
+txt = ["Los primeros 20 s: +25 % de daño.", "The first 20 s: +25% damage.", "Les 20 premières secondes: +25 % de dégâts.", "Die ersten 20 s: +25 % Schaden.", "I primi 20 s: +25% di danni.", "Os primeiros 20 s: +25% de dano.", "最初の20秒：与ダメージ+25%。"]
+
+[[carta]]
+id = "in_reflejos"
+cat = 2
+rareza = 1
+max = 3
+efe = "tele>vida"
+val = 2
+precio = 55
+cambia_juego = true
+nom = ["Reflejos", "Reflexes", "Réflexes", "Reflexe", "Riflessi", "Reflexos", "反射"]
+txt = ["Al teletransportarte: +2 % de vida.", "When teleporting: +2% health.", "En te téléportant: +2 % de vie.", "Beim Teleportieren: +2 % Leben.", "Quando ti teletrasporti: +2% di vita.", "Ao se teletransportar: +2% de vida.", "瞬間移動した時：HP+2%。"]
+
+[[carta]]
+id = "in_contra"
+cat = 2
+rareza = 2
+max = 2
+efe = "tele>furia"
+val = 40
+precio = 95
+cambia_juego = true
+nom = ["Contraataque", "Counterattack", "Contre-attaque", "Gegenangriff", "Contrattacco", "Contra-ataque", "カウンター"]
+txt = ["Al teletransportarte: +40 % de daño durante 6 s.", "When teleporting: +40% damage for 6 s.", "En te téléportant: +40 % de dégâts pendant 6 s.", "Beim Teleportieren: +40 % Schaden für 6 s.", "Quando ti teletrasporti: +40% di danni per 6 s.", "Ao se teletransportar: +40% de dano por 6 s.", "瞬間移動した時：6秒間与ダメージ+40%。"]
+
+[[carta]]
+id = "in_espalda"
+cat = 2
+rareza = 2
+max = 2
+efe = "tele>dano"
+val = 120
+precio = 95
+cambia_juego = true
+nom = ["Golpe por la espalda", "Back Strike", "Coup dans le dos", "Rückenschlag", "Colpo alle spalle", "Golpe pelas costas", "背後からの一撃"]
+txt = ["Al teletransportarte: 120 de daño extra.", "When teleporting: 120 extra damage.", "En te téléportant: 120 de dégâts en plus.", "Beim Teleportieren: 120 Extraschaden.", "Quando ti teletrasporti: 120 di danni extra.", "Ao se teletransportar: 120 de dano extra.", "瞬間移動した時：追加ダメージ120。"]
+
+[[carta]]
+id = "in_rafaga"
+cat = 2
+rareza = 2
+max = 2
+efe = "racha>dano"
+val = 80
+precio = 95
+cambia_juego = true
+nom = ["Ráfaga", "Barrage", "Rafale", "Salve", "Raffica", "Rajada", "連撃"]
+txt = ["Cada 5 golpes seguidos: 80 de daño extra.", "Every 5 hits in a row: 80 extra damage.", "Tous les 5 coups d'affilée: 80 de dégâts en plus.", "Alle 5 Treffer in Folge: 80 Extraschaden.", "Ogni 5 colpi di fila: 80 di danni extra.", "A cada 5 golpes seguidos: 80 de dano extra.", "5連続ヒットごと：追加ダメージ80。"]
+
+[[carta]]
+id = "in_halcon"
+cat = 2
+rareza = 2
+max = 2
+efe = "persecucion>furia"
+val = 30
+precio = 95
+cambia_juego = true
+nom = ["Halcón", "Falcon", "Faucon", "Falke", "Falco", "Falcão", "鷹"]
+txt = ["Al perseguir al rival: +30 % de daño durante 6 s.", "When chasing the rival: +30% damage for 6 s.", "En poursuivant le rival: +30 % de dégâts pendant 6 s.", "Beim Verfolgen des Gegners: +30 % Schaden für 6 s.", "Inseguendo il rivale: +30% di danni per 6 s.", "Ao perseguir o rival: +30% de dano por 6 s.", "敵を追いかけた時：6秒間与ダメージ+30%。"]
+
+[[carta]]
+id = "in_cielo"
+cat = 2
+rareza = 2
+max = 2
+efe = "si_aire>aguante"
+val = 25
+precio = 95
+cambia_juego = true
+nom = ["Dueño del cielo", "Master of the Sky", "Maître du ciel", "Herr des Himmels", "Padrone del cielo", "Senhor do céu", "空の支配者"]
+txt = ["En el aire: recibes 25 % menos.", "In the air: you take 25% less.", "En l'air: tu subis 25 % de moins.", "In der Luft: du erleidest 25 % weniger.", "In aria: subisci il 25% in meno.", "No ar: você recebe 25% menos.", "空中：被ダメージ-25%。"]
+
+[[carta]]
+id = "in_choque"
+cat = 2
+rareza = 2
+max = 2
+efe = "rush>dano"
+val = 250
+precio = 95
+cambia_juego = true
+nom = ["Choque de puños", "Fist Clash", "Choc des poings", "Faustkampf", "Scontro di pugni", "Choque de punhos", "拳の激突"]
+txt = ["En un Dragon Rush: 250 de daño extra.", "In a Dragon Rush: 250 extra damage.", "En Dragon Rush: 250 de dégâts en plus.", "Im Dragon Rush: 250 Extraschaden.", "In un Dragon Rush: 250 di danni extra.", "Num Dragon Rush: 250 de dano extra.", "ドラゴンラッシュ成功時：追加ダメージ250。"]
+
+[[carta]]
+id = "in_blitz"
+cat = 2
+rareza = 2
+max = 2
+efe = "si_prisa>fuerza"
+val = 45
+efe2 = "si_prisa>ki"
+val2 = 2
+precio = 95
+cambia_juego = true
+nom = ["Ataque relámpago", "Lightning Attack", "Attaque éclair", "Blitzangriff", "Attacco lampo", "Ataque relâmpago", "電撃攻撃"]
+txt = ["Los primeros 20 s: +45 % de daño. Los primeros 20 s: +2 % de ki.", "The first 20 s: +45% damage. The first 20 s: +2% ki.", "Les 20 premières secondes: +45 % de dégâts. Les 20 premières secondes: +2 % de ki.", "Die ersten 20 s: +45 % Schaden. Die ersten 20 s: +2 % Ki.", "I primi 20 s: +45% di danni. I primi 20 s: +2% di ki.", "Os primeiros 20 s: +45% de dano. Os primeiros 20 s: +2% de ki.", "最初の20秒：与ダメージ+45%。最初の20秒：気+2%。"]
+
+[[carta]]
+id = "in_depredador"
+cat = 2
+rareza = 2
+max = 2
+efe = "mitad>furia"
+val = 60
+precio = 95
+cambia_juego = true
+nom = ["Depredador", "Predator", "Prédateur", "Raubtier", "Predatore", "Predador", "捕食者"]
+txt = ["Con el rival a media vida, una vez: +60 % de daño durante 6 s.", "Once when the rival is at half health: +60% damage for 6 s.", "Une fois le rival à moitié de vie: +60 % de dégâts pendant 6 s.", "Einmal bei halbem gegnerischen Leben: +60 % Schaden für 6 s.", "Una volta con il rivale a metà vita: +60% di danni per 6 s.", "Uma vez com o rival na metade da vida: +60% de dano por 6 s.", "敵のHPが半分になった時（1回）：6秒間与ダメージ+60%。"]
+
+[[carta]]
+id = "in_sifon"
+cat = 2
+rareza = 2
+max = 2
+efe = "tele>kirival"
+val = 20
+precio = 95
+cambia_juego = true
+nom = ["Sifón", "Siphon", "Siphon", "Sauger", "Sifone", "Sifão", "サイフォン"]
+txt = ["Al teletransportarte: el rival pierde 20 % de ki.", "When teleporting: the rival loses 20% ki.", "En te téléportant: le rival perd 20 % de ki.", "Beim Teleportieren: der Gegner verliert 20 % Ki.", "Quando ti teletrasporti: il rivale perde 20% di ki.", "Ao se teletransportar: o rival perde 20% de ki.", "瞬間移動した時：敵の気-20%。"]
+
+[[carta]]
+id = "in_vampiro"
+cat = 2
+rareza = 3
+max = 1
+efe = "golpe>robo"
+val = 10
+precio = 145
+cambia_juego = true
+nom = ["Sed de lucha", "Thirst for Battle", "Soif de combat", "Kampfdurst", "Sete di lotta", "Sede de luta", "戦いへの渇望"]
+txt = ["Cada golpe: recuperas 10 % del daño.", "Every hit: you heal 10% of the damage.", "Chaque coup: tu récupères 10 % des dégâts.", "Jeder Treffer: du heilst 10 % des Schadens.", "Ogni colpo: recuperi il 10% del danno.", "Cada golpe: você recupera 10% do dano.", "1ヒットごと：与ダメージの10%回復。"]
+
+[[carta]]
+id = "in_doctrina"
+cat = 2
+rareza = 3
+max = 1
+efe = "esquiva>furia"
+val = 30
+efe2 = "tele>escudo"
+val2 = 150
+precio = 145
+cambia_juego = true
+nom = ["Instinto puro", "Pure Instinct", "Instinct pur", "Reiner Instinkt", "Istinto puro", "Instinto puro", "純粋な本能"]
+txt = ["Al esquivar: +30 % de daño durante 6 s. Al teletransportarte: escudo de 150.", "When dodging: +30% damage for 6 s. When teleporting: shield of 150.", "En esquivant: +30 % de dégâts pendant 6 s. En te téléportant: bouclier de 150.", "Beim Ausweichen: +30 % Schaden für 6 s. Beim Teleportieren: Schild von 150.", "Quando schivi: +30% di danni per 6 s. Quando ti teletrasporti: scudo di 150.", "Ao esquivar: +30% de dano por 6 s. Ao se teletransportar: escudo de 150.", "回避した時：6秒間与ダメージ+30%。瞬間移動した時：シールド150。"]
+
+[[carta]]
+id = "in_rey"
+cat = 2
+rareza = 3
+max = 1
+efe = "rush>furia"
+val = 60
+efe2 = "rush>vida"
+val2 = 6
+precio = 145
+cambia_juego = true
+nom = ["Rey del Dragon Rush", "Dragon Rush King", "Roi du Dragon Rush", "König des Dragon Rush", "Re del Dragon Rush", "Rei do Dragon Rush", "ドラゴンラッシュの王"]
+txt = ["En un Dragon Rush: +60 % de daño durante 6 s. En un Dragon Rush: +6 % de vida.", "In a Dragon Rush: +60% damage for 6 s. In a Dragon Rush: +6% health.", "En Dragon Rush: +60 % de dégâts pendant 6 s. En Dragon Rush: +6 % de vie.", "Im Dragon Rush: +60 % Schaden für 6 s. Im Dragon Rush: +6 % Leben.", "In un Dragon Rush: +60% di danni per 6 s. In un Dragon Rush: +6% di vita.", "Num Dragon Rush: +60% de dano por 6 s. Num Dragon Rush: +6% de vida.", "ドラゴンラッシュ成功時：6秒間与ダメージ+60%。ドラゴンラッシュ成功時：HP+6%。"]
+
+[[carta]]
+id = "in_respiro"
+cat = 2
+rareza = 3
+max = 1
+efe = "si_racha>fuerza"
+val = 45
+precio = 145
+cambia_juego = true
+nom = ["Sin respiro", "No Respite", "Sans répit", "Keine Pause", "Senza respiro", "Sem descanso", "休みなし"]
+txt = ["Tras 5 golpes seguidos: +45 % de daño.", "After 5 hits in a row: +45% damage.", "Après 5 coups d'affilée: +45 % de dégâts.", "Nach 5 Treffern in Folge: +45 % Schaden.", "Dopo 5 colpi di fila: +45% di danni.", "Após 5 golpes seguidos: +45% de dano.", "5連続ヒット後：与ダメージ+45%。"]
+
+[[carta]]
+id = "ev_despertar"
+cat = 3
+rareza = 1
+max = 3
+efe = "forma>vida"
+val = 10
+precio = 55
+cambia_juego = true
+nom = ["Despertar", "Awakening", "Éveil", "Erwachen", "Risveglio", "Despertar", "覚醒"]
+txt = ["Al transformarte: +10 % de vida.", "When transforming: +10% health.", "En te transformant: +10 % de vie.", "Beim Verwandel: +10 % Leben.", "Quando ti trasformi: +10% di vita.", "Ao se transformar: +10% de vida.", "変身した時：HP+10%。"]
+
+[[carta]]
+id = "ev_estable"
+cat = 3
+rareza = 1
+max = 3
+efe = "si_forma>aguante"
+val = 15
+precio = 55
+cambia_juego = true
+nom = ["Forma estable", "Stable Form", "Forme stable", "Stabile Form", "Forma stabile", "Forma estável", "安定した形態"]
+txt = ["Transformado: recibes 15 % menos.", "Transformed: you take 15% less.", "Transformé: tu subis 15 % de moins.", "Verwandelt: du erleidest 15 % weniger.", "Trasformato: subisci il 15% in meno.", "Transformado: você recebe 15% menos.", "変身中：被ダメージ-15%。"]
+
+[[carta]]
+id = "ev_arranque"
+cat = 3
+rareza = 1
+max = 3
+efe = "hiper>vida"
+val = 6
+precio = 55
+cambia_juego = true
+nom = ["Arranque Híper", "Hyper Burst", "Élan Hyper", "Hyper-Anlauf", "Scatto Iper", "Arranque Hiper", "ハイパー始動"]
+txt = ["Al entrar en Híper: +6 % de vida.", "When entering Hyper: +6% health.", "En entrant en Hyper: +6 % de vie.", "Beim Eintritt in Hyper: +6 % Leben.", "Entrando in Iper: +6% di vita.", "Ao entrar em Hiper: +6% de vida.", "ハイパーに入った時：HP+6%。"]
+
+[[carta]]
+id = "ev_zenkai"
+cat = 3
+rareza = 1
+max = 3
+efe = "apuro>furia"
+val = 50
+precio = 55
+cambia_juego = true
+nom = ["Zenkai", "Zenkai", "Zenkai", "Zenkai", "Zenkai", "Zenkai", "ゼンカイ"]
+txt = ["Al bajar del 30 % de vida, una vez: +50 % de daño durante 6 s.", "Once when dropping below 30% health: +50% damage for 6 s.", "Une fois sous 30 % de vie: +50 % de dégâts pendant 6 s.", "Einmal unter 30 % Leben: +50 % Schaden für 6 s.", "Una volta sotto il 30% di vita: +50% di danni per 6 s.", "Uma vez ao cair abaixo de 30% de vida: +50% de dano por 6 s.", "HP30%未満になった時（1回）：6秒間与ダメージ+50%。"]
+
+[[carta]]
+id = "ev_ira"
+cat = 3
+rareza = 2
+max = 2
+efe = "forma>furia"
+val = 50
+precio = 95
+cambia_juego = true
+nom = ["Ira de Super Saiyan", "Super Saiyan Rage", "Colère de Super Saiyan", "Super-Saiyajin-Zorn", "Ira di Super Saiyan", "Fúria de Super Saiyan", "超サイヤ人の怒り"]
+txt = ["Al transformarte: +50 % de daño durante 6 s.", "When transforming: +50% damage for 6 s.", "En te transformant: +50 % de dégâts pendant 6 s.", "Beim Verwandel: +50 % Schaden für 6 s.", "Quando ti trasformi: +50% di danni per 6 s.", "Ao se transformar: +50% de dano por 6 s.", "変身した時：6秒間与ダメージ+50%。"]
+
+[[carta]]
+id = "ev_liberado"
+cat = 3
+rareza = 2
+max = 2
+efe = "si_forma>fuerza"
+val = 22
+precio = 95
+cambia_juego = true
+nom = ["Poder liberado", "Unleashed Power", "Pouvoir libéré", "Entfesselte Kraft", "Potere liberato", "Poder liberado", "解放された力"]
+txt = ["Transformado: +22 % de daño.", "Transformed: +22% damage.", "Transformé: +22 % de dégâts.", "Verwandelt: +22 % Schaden.", "Trasformato: +22% di danni.", "Transformado: +22% de dano.", "変身中：与ダメージ+22%。"]
+
+[[carta]]
+id = "ev_dorada"
+cat = 3
+rareza = 2
+max = 2
+efe = "forma>escudo"
+val = 300
+precio = 95
+cambia_juego = true
+nom = ["Aura dorada", "Golden Aura", "Aura dorée", "Goldene Aura", "Aura dorata", "Aura dourada", "黄金のオーラ"]
+txt = ["Al transformarte: escudo de 300.", "When transforming: shield of 300.", "En te transformant: bouclier de 300.", "Beim Verwandel: Schild von 300.", "Quando ti trasformi: scudo di 300.", "Ao se transformar: escudo de 300.", "変身した時：シールド300。"]
+
+[[carta]]
+id = "ev_duradero"
+cat = 3
+rareza = 2
+max = 2
+efe = "si_hiper>aguante"
+val = 35
+precio = 95
+cambia_juego = true
+nom = ["Híper blindado", "Armored Hyper", "Hyper blindé", "Gepanzertes Hyper", "Iper blindato", "Hiper blindado", "装甲ハイパー"]
+txt = ["En Híper: recibes 35 % menos.", "In Hyper: you take 35% less.", "En Hyper: tu subis 35 % de moins.", "In Hyper: du erleidest 35 % weniger.", "In Iper: subisci il 35% in meno.", "Em Hiper: você recebe 35% menos.", "ハイパー中：被ダメージ-35%。"]
+
+[[carta]]
+id = "ev_kaioken"
+cat = 3
+rareza = 2
+max = 2
+efe = "si_vidabaja>fuerza"
+val = 35
+precio = 95
+cambia_juego = true
+nom = ["Kaioken", "Kaioken", "Kaioken", "Kaioken", "Kaioken", "Kaioken", "界王拳"]
+txt = ["Con poca vida: +35 % de daño.", "With low health: +35% damage.", "Avec peu de vie: +35 % de dégâts.", "Mit wenig Leben: +35 % Schaden.", "Con poca vita: +35% di danni.", "Com pouca vida: +35% de dano.", "HPが少ない：与ダメージ+35%。"]
+
+[[carta]]
+id = "ev_cadenas"
+cat = 3
+rareza = 2
+max = 2
+efe = "si_forma>ki"
+val = 3
+precio = 95
+cambia_juego = true
+nom = ["Sin cadenas", "Unchained", "Sans chaînes", "Ohne Ketten", "Senza catene", "Sem correntes", "鎖なし"]
+txt = ["Transformado: +3 % de ki.", "Transformed: +3% ki.", "Transformé: +3 % de ki.", "Verwandelt: +3 % Ki.", "Trasformato: +3% di ki.", "Transformado: +3% de ki.", "変身中：気+3%。"]
+
+[[carta]]
+id = "ev_roja"
+cat = 3
+rareza = 2
+max = 2
+efe = "golpeado>furia"
+val = 6
+efe2 = "si_vidabaja>aguante"
+val2 = 20
+precio = 95
+cambia_juego = true
+nom = ["Furia roja", "Red Fury", "Furie rouge", "Roter Zorn", "Furia rossa", "Fúria vermelha", "赤い怒り"]
+txt = ["Al recibir un golpe: +6 % de daño durante 6 s. Con poca vida: recibes 20 % menos.", "When hit: +6% damage for 6 s. With low health: you take 20% less.", "En encaissant un coup: +6 % de dégâts pendant 6 s. Avec peu de vie: tu subis 20 % de moins.", "Bei einem Treffer: +6 % Schaden für 6 s. Mit wenig Leben: du erleidest 20 % weniger.", "Quando vieni colpito: +6% di danni per 6 s. Con poca vita: subisci il 20% in meno.", "Ao levar um golpe: +6% de dano por 6 s. Com pouca vida: você recebe 20% menos.", "攻撃を受けた時：6秒間与ダメージ+6%。HPが少ない：被ダメージ-20%。"]
+
+[[carta]]
+id = "ev_final"
+cat = 3
+rareza = 2
+max = 2
+efe = "definitiva>vida"
+val = 15
+precio = 95
+cambia_juego = true
+nom = ["Golpe de gracia", "Finishing Blow", "Coup de grâce", "Gnadenstoß", "Colpo di grazia", "Golpe de graça", "止めの一撃"]
+txt = ["Al lanzar la definitiva: +15 % de vida.", "When using the ultimate: +15% health.", "En lançant l'ultime: +15 % de vie.", "Beim Einsatz des Ultimativangriffs: +15 % Leben.", "Quando usi la definitiva: +15% di vita.", "Ao usar a definitiva: +15% de vida.", "必殺技を放った時：HP+15%。"]
+
+[[carta]]
+id = "ev_todo"
+cat = 3
+rareza = 2
+max = 2
+efe = "si_vidabaja>fuerza"
+val = 50
+efe2 = "si_vidaalta>fuerza"
+val2 = -20
+precio = 95
+cambia_juego = true
+nom = ["Todo o nada", "All or Nothing", "Tout ou rien", "Alles oder nichts", "Tutto o niente", "Tudo ou nada", "一か八か"]
+txt = ["Con poca vida: +50 % de daño. Con la vida casi llena: -20 % de daño.", "With low health: +50% damage. With health nearly full: -20% damage.", "Avec peu de vie: +50 % de dégâts. Avec la vie presque pleine: -20 % de dégâts.", "Mit wenig Leben: +50 % Schaden. Mit fast vollem Leben: -20 % Schaden.", "Con poca vita: +50% di danni. Con la vita quasi piena: -20% di danni.", "Com pouca vida: +50% de dano. Com a vida quase cheia: -20% de dano.", "HPが少ない：与ダメージ+50%。HPがほぼ満タン：与ダメージ-20%。"]
+
+[[carta]]
+id = "ev_kaio20"
+cat = 3
+rareza = 3
+max = 1
+efe = "si_vidabaja>fuerza"
+val = 70
+efe2 = "reloj>vida"
+val2 = -3
+precio = 145
+cambia_juego = true
+nom = ["Kaioken x20", "Kaioken x20", "Kaioken x20", "Kaioken x20", "Kaioken x20", "Kaioken x20", "界王拳×20"]
+txt = ["Con poca vida: +70 % de daño. Cada 10 s: -3 % de vida.", "With low health: +70% damage. Every 10 s: -3% health.", "Avec peu de vie: +70 % de dégâts. Toutes les 10 s: -3 % de vie.", "Mit wenig Leben: +70 % Schaden. Alle 10 s: -3 % Leben.", "Con poca vita: +70% di danni. Ogni 10 s: -3% di vita.", "Com pouca vida: +70% de dano. A cada 10 s: -3% de vida.", "HPが少ない：与ダメージ+70%。10秒ごと：HP-3%。"]
+
+[[carta]]
+id = "ev_hipertotal"
+cat = 3
+rareza = 3
+max = 1
+efe = "si_hiper>fuerza"
+val = 50
+efe2 = "hiper>ki"
+val2 = 50
+precio = 145
+cambia_juego = true
+nom = ["Híper total", "Total Hyper", "Hyper total", "Total-Hyper", "Iper totale", "Hiper total", "ハイパー全開"]
+txt = ["En Híper: +50 % de daño. Al entrar en Híper: +50 % de ki.", "In Hyper: +50% damage. When entering Hyper: +50% ki.", "En Hyper: +50 % de dégâts. En entrant en Hyper: +50 % de ki.", "In Hyper: +50 % Schaden. Beim Eintritt in Hyper: +50 % Ki.", "In Iper: +50% di danni. Entrando in Iper: +50% di ki.", "Em Hiper: +50% de dano. Ao entrar em Hiper: +50% de ki.", "ハイパー中：与ダメージ+50%。ハイパーに入った時：気+50%。"]
+
+[[carta]]
+id = "ev_zenkaitotal"
+cat = 3
+rareza = 3
+max = 1
+efe = "apuro>vida"
+val = 35
+efe2 = "apuro>ki"
+val2 = 100
+precio = 145
+cambia_juego = true
+nom = ["Zenkai total", "Total Zenkai", "Zenkai total", "Zenkai total", "Zenkai totale", "Zenkai total", "ゼンカイ全開"]
+txt = ["Al bajar del 30 % de vida, una vez: +35 % de vida. Al bajar del 30 % de vida, una vez: +100 % de ki.", "Once when dropping below 30% health: +35% health. Once when dropping below 30% health: +100% ki.", "Une fois sous 30 % de vie: +35 % de vie. Une fois sous 30 % de vie: +100 % de ki.", "Einmal unter 30 % Leben: +35 % Leben. Einmal unter 30 % Leben: +100 % Ki.", "Una volta sotto il 30% di vita: +35% di vita. Una volta sotto il 30% di vita: +100% di ki.", "Uma vez ao cair abaixo de 30% de vida: +35% de vida. Uma vez ao cair abaixo de 30% de vida: +100% de ki.", "HP30%未満になった時（1回）：HP+35%。HP30%未満になった時（1回）：気+100%。"]
+
+[[carta]]
+id = "ev_legendario"
+cat = 3
+rareza = 3
+max = 1
+efe = "si_forma>fuerza"
+val = 40
+efe2 = "si_forma>ki"
+val2 = -2
+precio = 145
+cambia_juego = true
+nom = ["Super Saiyan legendario", "Legendary Super Saiyan", "Super Saiyan légendaire", "Legendärer Super-Saiyajin", "Super Saiyan leggendario", "Super Saiyan lendário", "伝説の超サイヤ人"]
+txt = ["Transformado: +40 % de daño. Transformado: -2 % de ki.", "Transformed: +40% damage. Transformed: -2% ki.", "Transformé: +40 % de dégâts. Transformé: -2 % de ki.", "Verwandelt: +40 % Schaden. Verwandelt: -2 % Ki.", "Trasformato: +40% di danni. Trasformato: -2% di ki.", "Transformado: +40% de dano. Transformado: -2% de ki.", "変身中：与ダメージ+40%。変身中：気-2%。"]
+
+[[carta]]
+id = "ap_zeni"
+cat = 2
+rareza = 1
+max = 3
+efe = "zeni"
+val = 25
+precio = 55
+cambia_juego = false
+nom = ["Olfato para el Zenie", "Nose for Zeni", "Flair pour le Zenie", "Gespür für Zeni", "Fiuto per lo Zenie", "Faro para Zenie", "ゼニーの嗅覚"]
+txt = ["+25 Zenie de partida por combate ganado.", "+25 run Zeni per fight won.", "+25 Zenie de partie par combat gagné.", "+25 Lauf-Zeni pro gewonnenem Kampf.", "+25 Zenie di partita per incontro vinto.", "+25 Zenie de partida por combate vencido.", "勝利ごとにゼニー+25。"]
+
+[[carta]]
+id = "ap_descanso"
+cat = 1
+rareza = 1
+max = 3
+efe = "descanso"
+val = 15
+precio = 55
+cambia_juego = false
+nom = ["Sueño profundo", "Deep Sleep", "Sommeil profond", "Tiefschlaf", "Sonno profondo", "Sono profundo", "深い眠り"]
+txt = ["+15 % de cura al descansar.", "+15% healing when resting.", "+15 % de soin en te reposant.", "+15 % Heilung beim Ausruhen.", "+15% di cura riposando.", "+15% de cura ao descansar.", "休息時の回復+15%。"]
+
+[[carta]]
+id = "ap_recupera"
+cat = 1
+rareza = 2
+max = 2
+efe = "recupera"
+val = 250
+precio = 95
+cambia_juego = false
+nom = ["Venda de Bulma", "Bulma's Bandage", "Bandage de Bulma", "Bulmas Verband", "Benda di Bulma", "Atadura de Bulma", "ブルマの包帯"]
+txt = ["+250 de vida por combate ganado.", "+250 health per fight won.", "+250 de vie par combat gagné.", "+250 Leben pro gewonnenem Kampf.", "+250 di vita per incontro vinto.", "+250 de vida por combate vencido.", "勝利ごとにHP+250。"]
+
+[[carta]]
+id = "ap_cambio"
+cat = 2
+rareza = 2
+max = 2
+efe = "cambio"
+val = 1
+precio = 95
+cambia_juego = false
+nom = ["Buen ojo", "Good Eye", "Bon œil", "Guter Blick", "Buon occhio", "Bom olho", "良い目"]
+txt = ["+1 cambio de oferta por premio.", "+1 offer reroll per reward.", "+1 changement d'offre par récompense.", "+1 Angebotswechsel pro Belohnung.", "+1 cambio di offerta per premio.", "+1 troca de oferta por prêmio.", "報酬ごとの引き直し+1回。"]
+
+[[carta]]
+id = "ap_jefe"
+cat = 3
+rareza = 2
+max = 2
+efe = "dano_jefe"
+val = 25
+precio = 95
+cambia_juego = false
+nom = ["Cazajefes", "Boss Hunter", "Chasseur de boss", "Bossjäger", "Cacciaboss", "Caçador de chefes", "ボスハンター"]
+txt = ["+25 % de daño a jefes.", "+25% damage to bosses.", "+25 % de dégâts aux boss.", "+25 % Schaden gegen Bosse.", "+25% di danni ai boss.", "+25% de dano a chefes.", "ボスへのダメージ+25%。"]
+
+[[carta]]
+id = "maldicion_torpe"
+cat = 1
+rareza = 1
+max = 99
+efe = "tele>ki"
+val = -20
+precio = 55
+cambia_juego = true
+maldita = 1
+nom = ["Torpeza", "Clumsiness", "Maladresse", "Ungeschick", "Torpidezza", "Torpeza", "不器用"]
+txt = ["Al teletransportarte: -20 % de ki.", "When teleporting: -20% ki.", "En te téléportant: -20 % de ki.", "Beim Teleportieren: -20 % Ki.", "Quando ti teletrasporti: -20% di ki.", "Ao se teletransportar: -20% de ki.", "瞬間移動した時：気-20%。"]
+
+[[carta]]
+id = "maldicion_fuga"
+cat = 0
+rareza = 1
+max = 99
+efe = "reloj>ki"
+val = -15
+precio = 55
+cambia_juego = true
+maldita = 1
+nom = ["Fuga de ki", "Ki Leak", "Fuite de ki", "Ki-Leck", "Perdita di ki", "Vazamento de ki", "気の漏れ"]
+txt = ["Cada 10 s: -15 % de ki.", "Every 10 s: -15% ki.", "Toutes les 10 s: -15 % de ki.", "Alle 10 s: -15 % Ki.", "Ogni 10 s: -15% di ki.", "A cada 10 s: -15% de ki.", "10秒ごと：気-15%。"]
+
+[[carta]]
+id = "maldicion_dolor"
+cat = 1
+rareza = 1
+max = 99
+efe = "golpeado>ki"
+val = -5
+precio = 55
+cambia_juego = true
+maldita = 1
+nom = ["Dolor", "Pain", "Douleur", "Schmerz", "Dolore", "Dor", "痛み"]
+txt = ["Al recibir un golpe: -5 % de ki.", "When hit: -5% ki.", "En encaissant un coup: -5 % de ki.", "Bei einem Treffer: -5 % Ki.", "Quando vieni colpito: -5% di ki.", "Ao levar um golpe: -5% de ki.", "攻撃を受けた時：気-5%。"]
+
+[[carta]]
+id = "maldicion_ansia"
+cat = 0
+rareza = 1
+max = 99
+efe = "si_killeno>fuerza"
+val = -20
+precio = 55
+cambia_juego = true
+maldita = 1
+nom = ["Ansia", "Craving", "Manque", "Verlangen", "Bramosia", "Ânsia", "渇望"]
+txt = ["Con el ki casi lleno: -20 % de daño.", "With ki nearly full: -20% damage.", "Avec le ki presque plein: -20 % de dégâts.", "Mit fast vollem Ki: -20 % Schaden.", "Con il ki quasi pieno: -20% di danni.", "Com o ki quase cheio: -20% de dano.", "気がほぼ満タン：与ダメージ-20%。"]
+
+[[carta]]
+id = "maldicion_mano"
+cat = 2
+rareza = 1
+max = 99
+efe = "reloj>kirival"
+val = -20
+precio = 55
+cambia_juego = true
+maldita = 1
+nom = ["Mano blanda", "Weak Hand", "Main molle", "Weiche Hand", "Mano molle", "Mão mole", "弱い手"]
+txt = ["Cada 10 s: el rival gana 20 % de ki.", "Every 10 s: the rival gains 20% ki.", "Toutes les 10 s: le rival gagne 20 % de ki.", "Alle 10 s: der Gegner gewinnt 20 % Ki.", "Ogni 10 s: il rivale guadagna 20% di ki.", "A cada 10 s: o rival ganha 20% de ki.", "10秒ごと：敵の気+20%。"]
+
+[[carta]]
+id = "maldicion_herida"
+cat = 1
+rareza = 1
+max = 99
+efe = "inicio>vida"
+val = -10
+precio = 55
+cambia_juego = true
+maldita = 1
+nom = ["Herida abierta", "Open Wound", "Blessure ouverte", "Offene Wunde", "Ferita aperta", "Ferida aberta", "開いた傷"]
+txt = ["Al empezar el combate: -10 % de vida.", "At the start of the fight: -10% health.", "Au début du combat: -10 % de vie.", "Zu Kampfbeginn: -10 % Leben.", "All'inizio dello scontro: -10% di vita.", "No início do combate: -10% de vida.", "戦闘開始時：HP-10%。"]
+
+[[carta]]
+id = "evolucion_01"
+cat = 3
+rareza = 2
+max = 1
+efe = "forma"
+val = 1
+precio = 95
+cambia_juego = false
+nom = ["Primera transformación", "First transformation", "Première transformation", "Erste Verwandlung", "Prima trasformazione", "Primeira transformação", "第一変身"]
+txt = ["Empiezas cada combate en tu primera transformación, con su cápsula.", "You start every fight in your first transformation, with its capsule.", "Tu commences chaque combat dans ta première transformation, avec sa capsule.", "Du beginnst jeden Kampf in deiner ersten Verwandlung, mit ihrer Kapsel.", "Inizi ogni combattimento nella tua prima trasformazione, con la sua capsula.", "Você começa cada combate na sua primeira transformação, com a sua cápsula.", "毎戦闘、第一変身の状態で開始（カプセル込み）。"]
+
+[[carta]]
+id = "evolucion_02"
+cat = 3
+rareza = 2
+max = 1
+efe = "forma"
+val = 2
+precio = 95
+cambia_juego = false
+nom = ["Segunda transformación", "Second transformation", "Deuxième transformation", "Zweite Verwandlung", "Seconda trasformazione", "Segunda transformação", "第二変身"]
+txt = ["Empiezas cada combate en tu segunda transformación, con su cápsula.", "You start every fight in your second transformation, with its capsule.", "Tu commences chaque combat dans ta deuxième transformation, avec sa capsule.", "Du beginnst jeden Kampf in deiner zweiten Verwandlung, mit ihrer Kapsel.", "Inizi ogni combattimento nella tua seconda trasformazione, con la sua capsula.", "Você começa cada combate na sua segunda transformação, com a sua cápsula.", "毎戦闘、第二変身の状態で開始（カプセル込み）。"]
+
+[[carta]]
+id = "evolucion_03"
+cat = 3
+rareza = 3
+max = 1
+efe = "forma"
+val = 3
+precio = 145
+cambia_juego = false
+nom = ["Tercera transformación", "Third transformation", "Troisième transformation", "Dritte Verwandlung", "Terza trasformazione", "Terceira transformação", "第三変身"]
+txt = ["Empiezas cada combate en tu tercera transformación, con su cápsula.", "You start every fight in your third transformation, with its capsule.", "Tu commences chaque combat dans ta troisième transformation, avec sa capsule.", "Du beginnst jeden Kampf in deiner dritten Verwandlung, mit ihrer Kapsel.", "Inizi ogni combattimento nella tua terza trasformazione, con la sua capsula.", "Você começa cada combate na sua terceira transformação, com a sua cápsula.", "毎戦闘、第三変身の状態で開始（カプセル込み）。"]
+
+[[carta]]
+id = "evolucion_06"
+cat = 3
+rareza = 3
+max = 1
+efe = "forma"
+val = 4
+precio = 145
+cambia_juego = false
+nom = ["Cuarta transformación", "Fourth transformation", "Quatrième transformation", "Vierte Verwandlung", "Quarta trasformazione", "Quarta transformação", "第四変身"]
+txt = ["Empiezas cada combate en tu cuarta transformación, con su cápsula.", "You start every fight in your fourth transformation, with its capsule.", "Tu commences chaque combat dans ta quatrième transformation, avec sa capsule.", "Du beginnst jeden Kampf in deiner vierten Verwandlung, mit ihrer Kapsel.", "Inizi ogni combattimento nella tua quarta trasformazione, con la sua capsula.", "Você começa cada combate na sua quarta transformação, com a sua cápsula.", "毎戦闘、第四変身の状態で開始（カプセル込み）。"]
+
+[[carta]]
+id = "evolucion_08"
+cat = 3
+rareza = 3
+max = 1
+efe = "forma"
+val = 5
+precio = 145
+cambia_juego = false
+nom = ["Quinta transformación", "Fifth transformation", "Cinquième transformation", "Fünfte Verwandlung", "Quinta trasformazione", "Quinta transformação", "第五変身"]
+txt = ["Empiezas cada combate en tu quinta transformación, con su cápsula.", "You start every fight in your fifth transformation, with its capsule.", "Tu commences chaque combat dans ta cinquième transformation, avec sa capsule.", "Du beginnst jeden Kampf in deiner fünften Verwandlung, mit ihrer Kapsel.", "Inizi ogni combattimento nella tua quinta trasformazione, con la sua capsula.", "Você começa cada combate na sua quinta transformação, com a sua cápsula.", "毎戦闘、第五変身の状態で開始（カプセル込み）。"]
+
+[[carta]]
+id = "evolucion_13"
+cat = 3
+rareza = 3
+max = 1
+efe = "forma"
+val = 6
+precio = 145
+cambia_juego = false
+nom = ["Sexta transformación", "Sixth transformation", "Sixième transformation", "Sechste Verwandlung", "Sesta trasformazione", "Sexta transformação", "第六変身"]
+txt = ["Empiezas cada combate en tu sexta transformación, con su cápsula.", "You start every fight in your sixth transformation, with its capsule.", "Tu commences chaque combat dans ta sixième transformation, avec sa capsule.", "Du beginnst jeden Kampf in deiner sechsten Verwandlung, mit ihrer Kapsel.", "Inizi ogni combattimento nella tua sesta trasformazione, con la sua capsula.", "Você começa cada combate na sua sexta transformação, com a sua cápsula.", "毎戦闘、第六変身の状態で開始（カプセル込み）。"]
+
+[[carta]]
+id = "evolucion_09"
+cat = 3
+rareza = 2
+max = 1
+efe = "mitad"
+val = 0
+precio = 95
+cambia_juego = false
+nom = ["Media fusión", "Half fusion", "Demi-fusion", "Halbfusion", "Mezza fusione", "Meia fusão", "半融合"]
+txt = ["Media fusión: prepara la carta de Fusión.", "Half fusion: unlocks the Fusion card.", "Demi-fusion : prépare la carte Fusion.", "Halbfusion: bereitet die Fusionskarte vor.", "Mezza fusione: prepara la carta Fusione.", "Meia fusão: prepara a carta Fusão.", "半融合：融合カードの前提。"]
+
+[[carta]]
+id = "evolucion_04"
+cat = 3
+rareza = 3
+max = 1
+efe = "fusion"
+val = 0
+precio = 145
+cambia_juego = false
+nom = ["Fusión", "Fusion", "Fusion", "Fusion", "Fusione", "Fusão", "融合"]
+txt = ["Peleas con tu ficha de fusión nativa.", "You fight as your native fusion form.", "Tu combats avec ta fiche de fusion native.", "Du kämpfst als deine native Fusionsform.", "Combatti con la tua scheda di fusione nativa.", "Luta com sua ficha de fusão nativa.", "ネイティブの融合形態で戦う。"]
+
+[[carta]]
+id = "capsula_380"
+cat = 2
+rareza = 2
+max = 1
+efe = "capsula"
+val = 380
+precio = 95
+cambia_juego = false
+nom = ["Cápsula Rage!!!", "Capsule Rage!!!", "Capsule Rage!!!", "Kapsel Rage!!!", "Capsula Rage!!!", "Cápsula Rage!!!", "カプセル・レイジ！！！"]
+txt = ["Equipa la cápsula Rage!!! Ocupa 1 hueco.", "Equips Capsule Rage!!! Uses 1 slot.", "Équipe la capsule Rage!!! Occupe 1 emplacement.", "Rüstet Kapsel Rage!!! aus. Belegt 1 Platz.", "Equipaggia Capsula Rage!!! Occupa 1 spazio.", "Equipa a cápsula Rage!!! Ocupa 1 espaço.", "カプセル・レイジ！！！を装備。枠を1つ使う。"]
+
+[[carta]]
+id = "capsula_382"
+cat = 2
+rareza = 2
+max = 1
+efe = "capsula"
+val = 382
+precio = 95
+cambia_juego = false
+nom = ["Cápsula Spirit!!", "Capsule Spirit!!", "Capsule Spirit!!", "Kapsel Spirit!!", "Capsula Spirit!!", "Cápsula Spirit!!", "カプセル・スピリット！！"]
+txt = ["Equipa la cápsula Spirit!! Ocupa 1 hueco.", "Equips Capsule Spirit!! Uses 1 slot.", "Équipe la capsule Spirit!! Occupe 1 emplacement.", "Rüstet Kapsel Spirit!! aus. Belegt 1 Platz.", "Equipaggia Capsula Spirit!! Occupa 1 spazio.", "Equipa a cápsula Spirit!! Ocupa 1 espaço.", "カプセル・スピリット！！を装備。枠を1つ使う。"]
+
+[[carta]]
+id = "capsula_366"
+cat = 2
+rareza = 2
+max = 1
+efe = "capsula"
+val = 366
+precio = 95
+cambia_juego = false
+nom = ["Cápsula Potential", "Capsule Potential", "Capsule Potential", "Kapsel Potential", "Capsula Potential", "Cápsula Potential", "カプセル・ポテンシャル"]
+txt = ["Equipa la cápsula Potential. Ocupa 1 hueco.", "Equips Capsule Potential. Uses 1 slot.", "Équipe la capsule Potential. Occupe 1 emplacement.", "Rüstet Kapsel Potential aus. Belegt 1 Platz.", "Equipaggia Capsula Potential. Occupa 1 spazio.", "Equipa a cápsula Potential. Ocupa 1 espaço.", "カプセル・ポテンシャルを装備。枠を1つ使う。"]
+
+[[carta]]
+id = "capsula_378"
+cat = 2
+rareza = 1
+max = 1
+efe = "capsula"
+val = 378
+precio = 55
+cambia_juego = false
+nom = ["Cápsula Rage!", "Capsule Rage!", "Capsule Rage!", "Kapsel Rage!", "Capsula Rage!", "Cápsula Rage!", "カプセル・レイジ！"]
+txt = ["Equipa la cápsula Rage! Ocupa 1 hueco.", "Equips Capsule Rage! Uses 1 slot.", "Équipe la capsule Rage! Occupe 1 emplacement.", "Rüstet Kapsel Rage! aus. Belegt 1 Platz.", "Equipaggia Capsula Rage! Occupa 1 spazio.", "Equipa a cápsula Rage! Ocupa 1 espaço.", "カプセル・レイジ！を装備。枠を1つ使う。"]
+
+[[carta]]
+id = "capsula_379"
+cat = 2
+rareza = 2
+max = 1
+efe = "capsula"
+val = 379
+precio = 95
+cambia_juego = false
+nom = ["Cápsula Rage!!", "Capsule Rage!!", "Capsule Rage!!", "Kapsel Rage!!", "Capsula Rage!!", "Cápsula Rage!!", "カプセル・レイジ！！"]
+txt = ["Equipa la cápsula Rage!! Ocupa 1 hueco.", "Equips Capsule Rage!! Uses 1 slot.", "Équipe la capsule Rage!! Occupe 1 emplacement.", "Rüstet Kapsel Rage!! aus. Belegt 1 Platz.", "Equipaggia Capsula Rage!! Occupa 1 spazio.", "Equipa a cápsula Rage!! Ocupa 1 espaço.", "カプセル・レイジ！！を装備。枠を1つ使う。"]
+
+[[carta]]
+id = "capsula_384"
+cat = 2
+rareza = 1
+max = 1
+efe = "capsula"
+val = 384
+precio = 55
+cambia_juego = false
+nom = ["Cápsula Serious!", "Capsule Serious!", "Capsule Serious!", "Kapsel Serious!", "Capsula Serious!", "Cápsula Serious!", "カプセル・シリアス！"]
+txt = ["Equipa la cápsula Serious! Ocupa 1 hueco.", "Equips Capsule Serious! Uses 1 slot.", "Équipe la capsule Serious! Occupe 1 emplacement.", "Rüstet Kapsel Serious! aus. Belegt 1 Platz.", "Equipaggia Capsula Serious! Occupa 1 spazio.", "Equipa a cápsula Serious! Ocupa 1 espaço.", "カプセル・シリアス！を装備。枠を1つ使う。"]
+
+[[carta]]
+id = "capsula_385"
+cat = 2
+rareza = 2
+max = 1
+efe = "capsula"
+val = 385
+precio = 95
+cambia_juego = false
+nom = ["Cápsula Serious!!", "Capsule Serious!!", "Capsule Serious!!", "Kapsel Serious!!", "Capsula Serious!!", "Cápsula Serious!!", "カプセル・シリアス！！"]
+txt = ["Equipa la cápsula Serious!! Ocupa 1 hueco.", "Equips Capsule Serious!! Uses 1 slot.", "Équipe la capsule Serious!! Occupe 1 emplacement.", "Rüstet Kapsel Serious!! aus. Belegt 1 Platz.", "Equipaggia Capsula Serious!! Occupa 1 spazio.", "Equipa a cápsula Serious!! Ocupa 1 espaço.", "カプセル・シリアス！！を装備。枠を1つ使う。"]
+
+[[carta]]
+id = "capsula_386"
+cat = 2
+rareza = 3
+max = 1
+efe = "capsula"
+val = 386
+precio = 145
+cambia_juego = false
+nom = ["Cápsula Serious!!!", "Capsule Serious!!!", "Capsule Serious!!!", "Kapsel Serious!!!", "Capsula Serious!!!", "Cápsula Serious!!!", "カプセル・シリアス！！！"]
+txt = ["Equipa la cápsula Serious!!! Ocupa 1 hueco.", "Equips Capsule Serious!!! Uses 1 slot.", "Équipe la capsule Serious!!! Occupe 1 emplacement.", "Rüstet Kapsel Serious!!! aus. Belegt 1 Platz.", "Equipaggia Capsula Serious!!! Occupa 1 spazio.", "Equipa a cápsula Serious!!! Ocupa 1 espaço.", "カプセル・シリアス！！！を装備。枠を1つ使う。"]

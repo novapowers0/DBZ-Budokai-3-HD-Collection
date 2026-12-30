@@ -98,6 +98,8 @@ class Malla:
     def __init__(self):
         self.p, self.f, self.b, self.r, self.uv = [], [], [], [], []
         self.costuras = {}
+        self.anchors = {}
+        self.face_regions = []
 
     def v(self, p, bone, region, uv=(.5, .5)):
         self.p.append(tuple(map(float, p)))
@@ -107,8 +109,12 @@ class Malla:
         return len(self.p)-1
 
     def face(self, *vs):
+        # Resolver cada cuadrilátero antes de triangular evita dientes de
+        # color entre dos anillos de material distinto.
+        region = self.r[vs[0]]
         for j in range(1, len(vs)-1):
             self.f.append((vs[0], vs[j], vs[j+1]))
+            self.face_regions.append(region)
 
     def loft(self, rows, bone, region, sides=16, caps=(True, True), seam=None):
         """Secciones Y: (x,y,z,radio_x,radio_z); anillos sin vértice duplicado."""
@@ -210,9 +216,8 @@ class Malla:
         # Cortar UV en límites de color. Un triángulo nunca interpola a través
         # de varias franjas del atlas, incluso al cambiar de piel a tela.
         mapping, pp, nn, uv, bb, rr, ff = {}, [], [], [], [], [], []
-        for face in f:
-            face_regions = [self.r[v] for v in face]
-            region = max(dict.fromkeys(face_regions), key=face_regions.count)
+        bindings = []
+        for face, region in zip(f, self.face_regions):
             new = []
             for old in face:
                 key = (int(old), region)
@@ -223,18 +228,36 @@ class Malla:
                     u, v = self.uv[old]
                     uv.append(((keys.index(region)+.15+.70*u)/len(keys), .15+.70*v))
                     bb.append(self.b[old])
+                    bindings.append(self._binding(old))
                     rr.append(region)
                 new.append(mapping[key])
             ff.append(new)
         seams = {zone: [mapping[(int(v), self.r[v])] for v in ids]
                  for zone, ids in self.costuras.items()}
-        return dict(meta, version=VERSION, kind='cac_original_nm',
+        result = dict(meta, version=VERSION, kind='cac_original_nm',
                     P=pp, N=nn, UV=uv, tris=ff,
                     huesos=bb, pesos=[1.]*len(pp), regiones=rr,
                     colores=PALETA, costuras=seams,
                     rig={k: dict(pos=list(v[0]), padre=v[1]) for k, v in RIG.items()},
                     procedencia='Diseño matemático de autor, sin geometría, UV ni texturas de juegos',
                     licencia='CC0-1.0')
+        if self.anchors:
+            result['bindings'] = bindings
+        return result
+
+    def _binding(self, v):
+        # Sólo afecta al encaje de reposo. El juego conserva el hueso
+        # efectivo de cada vértice y los mismos nombres para animación.
+        if v in self.anchors:
+            return self.anchors[v]
+        bone = self.b[v]
+        child = {'ARM1':'ARM2', 'ARM2':'HANDROT', 'LEG1':'LEG2', 'LEG2':'FOOT1'}
+        if bone[1:] not in child:
+            return bone, bone, 0.
+        end = bone[0]+child[bone[1:]]
+        a, b = np.array(RIG[bone][0]), np.array(RIG[end][0])
+        t = np.clip(np.dot(self.p[v]-a,b-a)/np.dot(b-a,b-a),0,1)
+        return bone, end, float(t)
 
 
 def _curva(ctrl, n=12):
@@ -242,23 +265,59 @@ def _curva(ctrl, n=12):
     return [(1-t)**3*a+3*(1-t)**2*t*b+3*(1-t)*t*t*c+t**3*d for t in np.linspace(0, 1, n)]
 
 
+def _perfil_facial(nm, width, jaw, cheek):
+    # El primer anillo pertenece al cuello común. Separar mentón y pómulo
+    # permite variar la mandíbula sin mover el punto de giro de la cabeza.
+    neck = [(5.50, .120, .120, 0), (5.59, .155, .145, .015)]
+    if nm:
+        return neck + [
+            (5.655, jaw*.32, .213, .058), (5.735, jaw*.55, .254, .049),
+            (5.89, width*.455, .314, .012), (6.02, width*.50, .337, 0),
+            (6.17, width*.485, .328, -.012), (6.31, width*.43, .29, -.022),
+            (6.43, width*.30, .208, -.038), (6.49, width*.12, .09, -.049)]
+    return neck + [
+        (5.675, jaw*.40, .209, .044), (5.77, jaw*.59+cheek, .283, .037),
+        (5.91, width*.48+cheek, .347, .015), (6.02, width*.50, .358, 0),
+        (6.17, width*.49, .342, -.009), (6.31, width*.445, .30, -.020),
+        (6.42, width*.335, .246, -.041), (6.49, width*.16, .117, -.056)]
+
+
+def _mirada(m, s, nm, k, brow, skin, front):
+    # Contorno y párpado comparten la misma curva, incluso en caras estrechas.
+    if nm:
+        slope = brow*.85
+        outline = [(.052,6.035),(.154,6.060),(.296,6.058+slope),
+                   (.258,6.022),(.156,6.003),(.094,6.010)]
+        pupil = (.019, .027, .010)
+    else:
+        arch = (.02, -.01, .01, .025, -.007, .01, .026, -.014)[k]
+        outline = [(.065,6.035),(.116,6.088+arch),(.212,6.096+arch),
+                   (.262,6.058),(.217,6.005),(.128,5.997)]
+        pupil = (.032, .040+arch*.3, .011)
+    x, y = s*(.151+.005*(k % 3)), 6.042
+    center = m.v((x,y,front(x,y)+.015), 'HEAD', 'ojos')
+    rim = [m.v((s*u,v,front(s*u,v)+.010), 'HEAD', 'ojos') for u,v in outline]
+    for j in range(len(rim)):
+        a, b = rim[j-1], rim[j]
+        m.face(center, *((b,a) if s > 0 else (a,b)))
+    m.ellipsoid((x,y,front(x,y)+.021), pupil, 'HEAD', 'tinta', rows=4, sides=8)
+    lid = outline[:3 if nm else 4]
+    m.ribbon([(s*u,v,front(s*u,v)+.016) for u,v in lid], .011, 'HEAD', 'tinta')
+    ridge = [(s*u,v+.032,front(s*u,v+.032)+.004) for u,v in lid]
+    m.tube(ridge, [.011]+[brow*.55]*(len(lid)-2)+[.009], 'HEAD', skin, sides=6)
+
+
 def _cabeza(m, raza, k):
     is_nm = raza == 'namek'
     if is_nm:
         _, width, jaw, brow, ear, antenna, spread, curve, turban = NAMEK[k]
-        cheek, smile = .01, -.005
+        cheek, smile = 0., (.004, .013, -.018, .017, .002, -.012, .009, -.020)[k]
     else:
         _, width, jaw, cheek, style, smile = MAJIN[k]
         brow, ear, turban = .028+.004*(k % 3), .13, False
     skin = 'piel' if is_nm else 'piel_majin'
-    # Mentón, mandíbula, pómulos, sienes, bóveda : un único cráneo continuo.
-    profile = [(5.50, .120, .120, 0), (5.59, .155, .145, .015),
-               (5.67, jaw*.34, .192, .040), (5.77, jaw*.50, .255, .030),
-               (5.88, width*.47+cheek, .307, .018),
-               (6.02, width*.50, .335, 0), (6.17, width*.49, .325, -.008),
-               (6.31, width*.43, .283, -.018), (6.43, width*.29, .195, -.025),
-               (6.49, width*.11, .085, -.028)]
-    rings = m.loft([(0,y,z,rx,rz) for y,rx,rz,z in profile],
+    profile = _perfil_facial(is_nm, width, jaw, cheek)
+    m.loft([(0,y,z,rx,rz) for y,rx,rz,z in profile],
                    lambda t: 'NECK' if t < .08 else 'HEAD', skin, sides=16,
                    caps=(False, True), seam='cuello_cabeza')
     # Frente propia con superficie evaluable; todo el arte facial sale de aquí.
@@ -270,49 +329,40 @@ def _cabeza(m, raza, k):
         return float(cz+rz*math.sqrt(max(.02, 1-(x/rx)**2)))
 
     for s in (-1, 1):
-        # Ojos almendrados, párpado superior y pupila se modelan en la superficie.
-        outline = [(s*.055, 6.045), (s*.13, 6.096-brow*.35),
-                   (s*.265, 6.091+brow*.15), (s*.240, 6.023), (s*.135, 6.012)]
-        if s < 0:
-            outline.reverse()
-        center = np.mean(outline, axis=0)
-        c = m.v((center[0], center[1], front(*center)+.009), 'HEAD', 'ojos')
-        rim = [m.v((x,y,front(x,y)+.010), 'HEAD', 'ojos') for x,y in outline]
-        for j in range(len(rim)):
-            m.face(c, rim[(j+1) % len(rim)], rim[j])
-        x, y = s*(.155+.005*(k % 3)), 6.047
-        m.ellipsoid((x, y, front(x,y)+.014), (.026,.039,.008), 'HEAD', 'tinta', rows=4, sides=8)
-        points = [(s*x,y,front(s*x,y)+.015) for x,y in
-                  ((.05,6.052),(.12,6.105),(.22,6.112+brow*.35),(.28,6.09))]
-        m.ribbon(points, .010 if is_nm else .008, 'HEAD', 'tinta')
-        ridge = [(s*x,y,front(s*x,y)+.009) for x,y in
-                 ((.05,6.115),(.12,6.15),(.23,6.153+brow*.4),(.30,6.115))]
-        m.tube(ridge, [.013,brow*.55,brow*.50,.009], 'HEAD', skin, sides=6)
-        # Oreille en cuenco : pourtour extérieur et fond réellement concave.
-        root = width*.46
-        outline3 = [(s*root,5.93,.015), (s*(root+.045),6.13,-.025),
-                    (s*(root+ear),6.13+.05*(k % 3),-.11),
-                    (s*(root+ear*.67),5.99,-.06), (s*(root+.025),5.86,.005)]
-        if s < 0:
+        _mirada(m, s, is_nm, k, brow, skin, front)
+        root = width*.43
+        if is_nm:
+            outline3 = [(s*root,5.93,.035), (s*(root+.048),6.115,-.025),
+                        (s*(root+ear*1.25),6.18+.055*(k % 3),-.145),
+                        (s*(root+ear*.71),5.98,-.060), (s*(root+.024),5.856,.015)]
+        else:
+            outline3 = [(s*(root+ear*math.cos(t)),6.006+.115*math.sin(t),-.036)
+                        for t in np.linspace(0,-2*math.pi,8,endpoint=False)]
+        if s > 0:
             outline3.reverse()
         cen = np.mean(outline3, axis=0)
         back = m.v(cen+(0,0,-.040), 'HEAD', skin)
-        center_ear = m.v(cen+(0,0,.004), 'HEAD', 'musculo' if is_nm else 'sombra_majin')
+        shade = 'musculo' if is_nm else 'sombra_majin'
+        center_ear = m.v(cen+(0,0,.004), 'HEAD', shade)
         outer = [m.v(p, 'HEAD', skin) for p in outline3]
         inner = [m.v(cen+(np.asarray(p)-cen)*.68+(0,0,.027), 'HEAD', skin) for p in outline3]
-        for j in range(5):
-            q = (j+1) % 5
+        # Borde duplicado para aislar las normales del fondo y del pabellón.
+        bowl = [m.v(m.p[v], 'HEAD', shade) for v in inner]
+        for j in range(len(outer)):
+            q = (j+1) % len(outer)
             m.face(outer[j], outer[q], inner[q], inner[j])
-            m.face(center_ear, inner[j], inner[q])
+            m.face(center_ear, bowl[j], bowl[q])
             m.face(back, outer[q], outer[j])
     # Nariz modelada, labio y sonrisa propios, sin atlas de rostro ajeno.
-    m.ellipsoid((0,5.958,front(0,5.958)+.017), (.044,.073,.043), 'HEAD', skin, rows=5, sides=8)
-    mouth = [(x,5.811+smile*(abs(x)/.115)**1.5, front(x,5.815)+.009)
-             for x in np.linspace(-.115,.115,7)]
-    m.ribbon(mouth, .009, 'HEAD', 'tinta')
-    for s in (-1,1):
-        m.ribbon([(s*.045,5.906,front(s*.045,5.906)+.008),
-                  (s*.066,5.912,front(s*.066,5.912)+.008)], .004, 'HEAD', 'tinta')
+    if is_nm:
+        m.loft([(0,5.907,.335,.021,.015),(0,5.930,.345,.051,.043),
+                (0,6.027,.325,.025,.018)], 'HEAD', skin, sides=6)
+    span = (.101 if is_nm else .135) + .012*(k % 3)
+    mouth = []
+    for t in np.linspace(-1,1,9):
+        x, y = t*span, 5.819+smile*t*t
+        mouth.append((x,y,front(x,y)+.009))
+    m.ribbon(mouth, .008 if is_nm else .011, 'HEAD', 'tinta')
     if is_nm:
         if turban:
             # Diseño de bandas cerradas : ninguna antena atraviesa el turbante.
@@ -323,10 +373,11 @@ def _cabeza(m, raza, k):
             m.ellipsoid((0,6.435,-.02),(.335,.11,.28),'HEAD','claro',rows=5,sides=16)
         else:
             for s,side in ((1,'L'),(-1,'R')):
-                pts = _curva(((s*.145,6.26,.285), (s*(.17+spread*.30),6.41,.38),
+                pts = _curva(((s*.145,6.26,front(.145,6.26)-.023), (s*(.17+spread*.30),6.41,.38),
                               (s*(.20+spread),6.39+antenna*.35,.38+antenna*.5),
                               (s*(.18+spread),6.25+curve,.30+antenna)))
-                m.tube(pts, np.linspace(.035,.010,len(pts)), 'HEAD', skin, sides=7)
+                m.tube(pts, np.linspace(.037,.013,len(pts)), 'HEAD', skin, sides=7)
+                m.ellipsoid(pts[-1],(.019,.019,.021),'HEAD',skin,rows=3,sides=6)
         if k in (1,5,7):
             for s in (-1,1):
                 m.ribbon([(s*x,y,front(s*x,y)+.008) for x,y in
@@ -352,8 +403,10 @@ def _tentaculos(m, style):
     }
     for ctrl in paths[style]:
         pts = _curva(ctrl,14)
-        radii = [.075*(1-t)**.65+.010 for t in np.linspace(0,1,len(pts))]
+        size = .076 if len(paths[style]) > 1 else .110
+        radii = [size*(1-t)**.72+.017 for t in np.linspace(0,1,len(pts))]
         m.tube(pts,radii,'HEAD','piel_majin',sides=8)
+        m.ellipsoid(pts[-1],(.023,.024,.023),'HEAD','piel_majin',rows=3,sides=6)
 
 
 def _capa(m, skin, short=False):
@@ -385,6 +438,30 @@ def _capa(m, skin, short=False):
             m.face(*(vs if s == 1 else vs[::-1]))
 
 
+def _torax(nm, k, hip, belly, shoulder, depth):
+    # Las secciones bajas respetan los anclajes de cintura. Los desplazamientos
+    # en Z distinguen un vientre adelantado de una caja torácica profunda.
+    base = [(0,2.76,0,hip*.77,.27),(0,3.00,0,hip,.33)]
+    if nm:
+        chest = (.405,.364,.330,.453)[k]
+        rows = [(0,3.38,.01,belly*.94,depth), (0,3.78,0,belly*.93,depth*.96),
+                (0,4.17,-.008,shoulder*.81,chest*.94), (0,4.55,.006,shoulder,chest),
+                (0,4.80,-.01,shoulder, chest*.91), (0,4.88,-.024,shoulder*.69,.272),
+                (0,5.47,-.012,.238,.188)]
+    elif k == 1:
+        rows = [(0,3.38,.022,belly*.97,.501), (0,3.78,.084,belly*1.065,.653),
+                (0,4.17,.064,shoulder*1.07,.614), (0,4.55,.028,shoulder,.512),
+                (0,4.80,0,shoulder*.88,.415), (0,4.88,0,.60,.303),
+                (0,5.47,0,.233,.213)]
+    else:
+        pec = .446 if k == 2 else .361
+        rows = [(0,3.38,.01,belly,depth), (0,3.78,.015,belly*.98,depth*1.03),
+                (0,4.17,0,shoulder*.79,pec*.96), (0,4.55,-.005,shoulder,pec),
+                (0,4.80,-.01,shoulder*.95,pec*.91), (0,4.88,-.01,shoulder*.71,.26),
+                (0,5.47,0,.204,.17)]
+    return base + rows + [(0,5.50,0,.12,.12)]
+
+
 def _cuerpo(m, raza, k):
     nm = raza == 'namek'
     skin = 'piel' if nm else 'piel_majin'
@@ -393,20 +470,31 @@ def _cuerpo(m, raza, k):
         (.50,.51,.78),(.78,1.02,.97),(.55,.61,1.02),(.59,.66,.87))
     hip, belly, shoulder = widths[k]
     depth = .49 if (not nm and k == 1) else (.32 if nm else .33)
-    rows = [(0,2.76,0,hip*.77,.27),(0,3.00,0,hip,.33),
-            (0,3.38,.01,belly,depth),(0,3.78,.015,belly*.98,depth*1.03),
-            (0,4.17,0,shoulder*.79,.35),(0,4.55,-.005,shoulder,.36),
-            (0,4.80,-.01,shoulder*.95,.33),(0,5.00,-.01,shoulder*.71,.26),
-            (0,5.25,0,.27,.17),(0,5.50,0,.12,.12)]
+    rows = _torax(nm, k, hip, belly, shoulder, depth)
     def torso_bone(t):
         return 'WAIST' if t < .23 else ('STMC' if t < .49 else ('CHEST' if t < .90 else 'NECK'))
     def torso_region(t):
-        if t > .81:
+        if t == 0:
+            return 'tela'
+        if t > .75:
             return skin
         if not nm and k in (1,2):
             return skin
         return 'tela'
     rings=m.loft(rows,torso_bone,torso_region,16,(True,False),'cuello_cuerpo')
+    # La altura de CHEST respecto al hombro varía mucho entre anfitriones.
+    # Repartir el torso hasta NECK evita comprimir varias filas en el pecho.
+    for row, ring in zip(rows[2:5],rings[2:5]):
+        t = (row[1]-3.)/2.5
+        for v in ring:
+            m.anchors[v] = ('WAIST','NECK',t)
+    # El punto medio de los hombros da una referencia estable incluso
+    # cuando el cuello es muy corto. Mantener el último tramo bajo NECK.
+    for i in (5,6,7):
+        for v in rings[i]:
+            m.anchors[v] = ('LARM1','RARM1',.5)
+    for v in rings[8]:
+        m.anchors[v] = ('NECK','NECK',0.)
     # Faja de tela amplia, cierre oval original sin emblemas de personajes.
     m.loft([(0,3.00,.005,hip*1.025,.345),(0,3.10,.005,hip*1.025,.345),
             (0,3.22,.005,max(hip,belly)*1.02,max(.35,depth))], 'WAIST',
@@ -414,11 +502,15 @@ def _cuerpo(m, raza, k):
     m.ellipsoid((0,3.11,.36),(.105,.085,.025),'WAIST','dorado',rows=4,sides=10)
     for s,side in ((1,'L'),(-1,'R')):
         # Bras continus : épaules, biceps, coude, avant-bras et poignets.
-        bulk = (1.12 if nm and k==3 else (1.22 if not nm and k==2 else 1.))
-        pts=[(s*x,4.78,0) for x in (.74,1.00,1.17,1.43,1.73,1.98,2.12,2.36,2.58,2.70)]
-        rs=[(.22*bulk,.23),(.26*bulk,.28),(.24*bulk,.26),(.23*bulk,.24),(.19,.20),
-            (.165,.17),(.20*bulk,.21),(.18*bulk,.19),(.12,.13),(.095,.10)]
-        m.tube(pts,rs,lambda t:side+('ARM1' if t < .55 else 'ARM2'),skin,sides=12)
+        bulk = ((1.06,.96,.89,1.18) if nm else (.88,1.30,1.21,.99))[k]
+        pts=[(s*x,4.78,0) for x in (.20,.89,1.00,1.17,1.43,1.73,1.98,2.12,2.36,2.58,2.70)]
+        rs=[(.148,.157),(.263*bulk,.25*bulk),(.30*bulk,.29*bulk),(.27*bulk,.26*bulk),
+            (.245*bulk,.24*bulk),(.19*bulk,.20*bulk),(.164*bulk,.17*bulk),
+            (.209*bulk,.21*bulk),(.18*bulk,.19*bulk),(.12,.13),(.095,.10)]
+        arm = m.tube(pts,rs,lambda t:side+('ARM1' if t < .60 else 'ARM2'),skin,sides=12)
+        for v in arm[0]+[len(m.p)-2]:
+            m.anchors[v] = ('LARM1','RARM1',.5)
+            m.b[v] = 'CHEST'
         # Paume et doigts propres, trois volumes de lecture plus pouce.
         hand=side+'HANDROT'
         m.ellipsoid((s*2.83,4.78,.01),(.19,.115,.135),hand,skin,rows=5,sides=10)
@@ -432,11 +524,12 @@ def _cuerpo(m, raza, k):
                [.06,.05,.026],hand,skin,sides=7)
         # Patches musculaires comme surface de peau segmentée, pas armure.
         if nm:
-            for x,rx,bone in ((1.43,.24,side+'ARM1'),(2.26,.22,side+'ARM2')):
-                m.ellipsoid((s*x,4.78,.212),(rx,.135,.045),bone,'musculo',rows=5,sides=10)
+            for x,rx,bone,z in ((1.43,.24,side+'ARM1',.222*bulk),
+                                (2.26,.22,side+'ARM2',.179*bulk)):
+                m.ellipsoid((s*x,4.78,z),(rx,.135*bulk,.047),bone,'musculo',rows=5,sides=10)
                 for d in (-.11,0,.11):
-                    m.ribbon([(s*(x+d),4.69,.238),(s*(x+d+.018),4.78,.259),
-                              (s*(x+d),4.87,.238)],.008,bone,'piel')
+                    m.ribbon([(s*(x+d),4.78-.09*bulk,z+.028),(s*(x+d+.018),4.78,z+.046),
+                              (s*(x+d),4.78+.09*bulk,z+.028)],.008,bone,'piel')
         elif k in (0,3):
             # Deux pans de gilet en surépaisseur : bords contrastés et poitrine libre.
             x=s*.45
@@ -444,11 +537,18 @@ def _cuerpo(m, raza, k):
             m.ribbon([(s*.28,3.89,.36),(s*.30,4.33,.39),(s*.30,4.80,.28)],.022,'CHEST','ribete')
         # Jambières continues ; pantalons bouffants segmentés aux genoux.
         baggy=(.34 if nm else (.43 if k==1 else .37))
-        pts=[(s*.43,y,0) for y in (2.92,2.65,2.30,1.90,1.53,1.20,.85,.50,.32)]
-        rr=[(.31,.31),(baggy,baggy*.92),(baggy*.94,baggy*.91),(.27,.28),(.24,.26),
+        pts=[(s*.43,y,0) for y in (3.08,2.94,2.65,2.30,1.90,1.53,1.20,.85,.50,.32)]
+        rr=[(.115,.13),(.278,.266),(baggy,baggy*.92),(baggy*.94,baggy*.91),(.27,.28),(.24,.26),
             (.27,.27),(.23,.23),(.14,.16),(.12,.14)]
-        m.tube(pts,rr,lambda t:side+('LEG1' if t < .5 else 'LEG2'),
-               lambda t:'tela' if t < .80 else 'ribete',sides=12)
+        leg = m.tube(pts,rr,lambda t:side+('LEG1' if t < .5 else 'LEG2'),
+                     lambda t:'tela' if t < .77 else 'ribete',sides=12)
+        # En las constituciones anchas LEG1 está por encima de la cintura.
+        # El arranque del muslo se encaja desde la pelvis hasta la rodilla.
+        for i, ring in enumerate(leg[:5]):
+            t = max(0.,(3.-pts[i][1])/1.47)
+            for v in ring:
+                m.anchors[v] = ('WAIST',side+'LEG2',t)
+        m.anchors[len(m.p)-2] = ('WAIST',side+'LEG2',0.)
         m.ellipsoid((s*.43,.23,.17),(.21,.22,.43),side+'FOOT1','ribete' if nm else 'claro',rows=5,sides=12)
         if nm and k==3:
             m.tube([(s*2.40,4.78,0),(s*2.53,4.78,0),(s*2.64,4.78,0)],

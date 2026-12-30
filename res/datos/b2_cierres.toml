@@ -1,0 +1,62 @@
+# Secuencia contrastada con FUN_00294660, FUN_00294510 y b2_fuera.c FUN_002944a0.
+# Equivalente en logica. Sin capturas alineadas de 9/10/11 no acredita fidelidad visual.
+# afs=0: entrada NO CONFIRMADA, no leer el indice 0 ni inventar texto del juego.
+# La interfaz usa el rotulo de respaldo del port si no hay filas medidas.
+
+[escena9]
+callback_iris = 0x2382C0 # puntero observado; no es un callback ejecutado por el port
+visor_suceso = 0        # mensaje dinamico 0x1500, NO CONFIRMADO
+
+[escena11]
+adx_afs = 263          # S2 (fabrica/S2/b2_audio_mapa.toml): 0x20107 -> ADX_US 263, estereo 35 s (candidato: falta oirla)
+[escena11.fila1]
+id_original = 0x155
+afs = 0
+texto = ""
+[escena11.fila2]
+id_original = 0x10091
+# S8 texto final: DATA_<idioma> 145 textura 1
+afs = 145
+tex = 1
+texto = ""
+
+[escena10_dato1.fila1]
+id_original = 0x155
+afs = 0
+texto = ""
+[escena10_dato1.fila2]
+id_original = 0x10091
+# S8 titulo del resumen: DATA_<idioma> 145 textura 3
+afs = 145
+tex = 3
+texto = ""
+[escena10_dato1.fila3]
+id_original = 0x10121
+# S8 rotulos Combates/Victorias/Derrotas (el 289 #26 es el guardado condicional): DATA_<idioma> 145 textura 7
+afs = 145
+tex = 7
+texto = ""
+[escena10_dato1.fila4]
+id_original = 0x194
+afs = 0
+texto = ""
+[escena10_dato1.fila5]
+id_original = 0x193
+afs = 0
+texto = ""
+
+[escena10_dato0.fila1]
+afs = 0
+texto = ""
+[escena10_dato0.fila2]
+afs = 0
+texto = ""
+[escena10_dato0.fila3]
+afs = 0
+texto = ""
+[escena10_dato0.fila4]
+afs = 0
+texto = ""
+[escena10_dato0.fila5]
+afs = 0
+texto = ""

@@ -253,7 +253,7 @@ def b3_elf(folder=None):
         img._f.close()
 
 
-def b3_block(cid, folder=None):
+def b3_block(cid, folder=None, todas=False):
     """Bloque de voces de un ID de B3 HD leido del SLUS de B3 de PS2 (misma tabla y mismos ADX;
     en PS2 el indice es ID - 2 desde el 3 y el 0 es Goku). None si no hay SLUS o es el 1/2."""
     if cid in (1, 2):
@@ -273,7 +273,7 @@ def b3_block(cid, folder=None):
             k = cid if cid == 0 else cid - 2
             if not ptr[k] or cnt[k] <= 0:
                 return [-1] * SLOTS
-            blk = list(struct.unpack_from("<%di" % cnt[k], d, ptr[k] - va + off))[:SLOTS]
+            blk = list(struct.unpack_from("<%di" % cnt[k], d, ptr[k] - va + off))[:None if todas else SLOTS]
             return [v if v > 0 else -1 for v in blk] + [-1] * (SLOTS - len(blk))
     return None
 
@@ -424,14 +424,24 @@ def leer_wav(path):
     return gritos.resample(x, rate, sb_voces.ADX_RATE)
 
 
+_aviso_voces_de_forma = False
+
+
 def wav_block(folder, writer, donor=None, log=print):
     """Bloque de 50 con las frases de `folder` (NN*.wav: NN = situacion) y el resto las del donante (o mudas)."""
     import re  # noqa: PLC0415
     import sb_voces  # noqa: PLC0415
-    base = b3_block(donor) if donor is not None else None
+    global _aviso_voces_de_forma
+    base = b3_block(donor, todas=True) if donor is not None else None   # Goku tiene 56: las 50-55 siguen siendo suyas
     block = list(base) if base else [-1] * SLOTS
     propias = 0
     for f in sorted(os.listdir(folder)):
+        # El numero de forma del paquete no es un indice de situacion de combate.
+        if re.fullmatch(r"forma[0-9]+[.]wav", f, re.IGNORECASE):
+            if not _aviso_voces_de_forma:
+                log("   aviso: formaN.wav identifica una forma; el banco de combate usa NN*.wav (0-%d)" % (SLOTS - 1))
+                _aviso_voces_de_forma = True
+            continue
         m = re.match(r"(\d+)", f)
         if not f.lower().endswith(".wav") or not m or int(m.group(1)) >= SLOTS:
             if f.lower().endswith(".wav"):

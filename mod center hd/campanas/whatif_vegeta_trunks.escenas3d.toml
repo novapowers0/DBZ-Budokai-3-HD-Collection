@@ -1,0 +1,101 @@
+# Escenas 3D de whatif_vegeta_trunks. Las claves empiezan por el nombre del mod.
+# La caja del narrador tapa desde el 74 % de la altura: los pies tienen que quedar por encima.
+# planos: un encuadre por frase, cada uno en UNA sola linea. Posiciones y camaras sin confirmar en juego.
+# Trajes de epoca: Vegeta traje 1 (fids 420 base, 421 SSJ; SSJ2 con nat forma 2), Trunks traje 2 (394 base, 395 SSJ).
+# Sala del Tiempo y Archipielago usan escenario 62 provisional (faltan sus ID 3D nativos).
+
+# miniatura del catalogo: Vegeta SSJ2 y Trunks SSJ frente a Cell Perfecto en el Ring
+[whatif_vegeta_trunks_mini]
+escenario = 50
+partes = [0, 1, 2]
+gira = 90
+fov = 28
+ojo0 = [0, 11, 64]
+mira0 = [0, 11, 0]
+ojo1 = [0, 11, 64]
+mira1 = [0, 11, 0]
+fig = [
+  { nat = [7, 1, 2, 435, 0], fid = 421, pos = [-11, 0, -2], giro = 35, clip = 0 },
+  { nat = [8, 2, 1, 399, 2], fid = 395, pos = [-1, 0, 5], giro = 35, clip = 0 },
+  { nat = [33, 0, 2, 159, 4], fid = 148, pos = [13, 0, 0], giro = -45, clip = 0 },
+]
+
+# C1: carretera / desierto
+[whatif_vegeta_trunks_carretera]
+escenario = 64
+partes = [0, 1, 2]
+gira = 60
+planos = [{ ojo0 = [8, 12, 64], mira0 = [0, 8.8, 0], ojo1 = [7.2, 12, 60], mira1 = [0, 8.8, 0], fov = 34, habla = -1 }, { ojo0 = [-13, 11, 32], mira0 = [-3.5, 9.2, 0.5], ojo1 = [-12.4, 11, 30.4], mira1 = [-3.5, 9.2, 0.5], fov = 32, habla = -1 }]
+fig = [
+  { nat = [7, 1, 1, 435, 0], fid = 421, pos = [-8, 0, 0], giro = 55, clip = 0, habla = [0, 0] },
+  { nat = [30, 0, 0, 85, 0], fid = 80, pos = [9, 0, 2], giro = -55, clip = 0, habla = [0, 0] },
+]
+
+# C2: Sala del Tiempo (escenario 62 provisional)
+[whatif_vegeta_trunks_sala]
+escenario = 62
+partes = [0, 1, 2]
+gira = 90
+planos = [{ ojo0 = [4, 11, 62], mira0 = [0, 9, 0], ojo1 = [3.2, 11, 58], mira1 = [0, 9, 0], fov = 34, habla = -1 }, { ojo0 = [10, 11, 28], mira0 = [7, 10.2, 0.5], ojo1 = [9.4, 11, 26.6], mira1 = [7, 10.2, 0.5], fov = 32, habla = -1 }]
+fig = [
+  { nat = [7, 1, 1, 435, 0], fid = 421, pos = [-8, 0, 0], giro = 55, clip = 0, habla = [0, 0] },
+  { nat = [8, 2, 1, 399, 2], fid = 395, pos = [8, 0, 1], giro = -55, clip = 0, habla = [0, 0] },
+]
+
+# C3: Archipielago (escenario 62 provisional)
+[whatif_vegeta_trunks_islas]
+escenario = 62
+partes = [0, 1, 2]
+gira = 60
+planos = [{ ojo0 = [6, 12, 74], mira0 = [0, 9.5, 0], ojo1 = [5.2, 12, 69], mira1 = [0, 9.5, 0], fov = 34, habla = -1 }, { ojo0 = [-8, 13, 38], mira0 = [0, 9.8, 0], ojo1 = [-7.4, 13, 35.6], mira1 = [0, 9.8, 0], fov = 34, habla = -1 }]
+fig = [
+  { nat = [7, 1, 1, 435, 0], fid = 421, pos = [-7, 0, 1], giro = 50, clip = 0, habla = [0, 0] },
+  { nat = [33, 0, 1, 159, 2], fid = 147, pos = [11, 0, 2], giro = -55, clip = 0, habla = [0, 0] },
+  { nat = [8, 2, 1, 399, 2], fid = 395, pos = [-16, 0, -6], giro = 35, clip = 0, habla = [0, 0] },
+]
+
+# C4: Llanuras tras la absorcion
+[whatif_vegeta_trunks_traicion]
+escenario = 62
+partes = [0, 1, 2]
+gira = 90
+planos = [{ ojo0 = [2, 12, 74], mira0 = [0, 10, 0], ojo1 = [1.2, 12, 69], mira1 = [0, 10, 0], fov = 34, habla = -1 }, { ojo0 = [-13, 11.5, 30], mira0 = [-4, 9.8, 0.5], ojo1 = [-12.4, 11.5, 28.4], mira1 = [-4, 9.8, 0.5], fov = 32, habla = -1 }]
+fig = [
+  { nat = [7, 1, 1, 435, 0], fid = 421, pos = [-6, 0, 1], giro = 50, clip = 0, habla = [0, 0] },
+  { nat = [33, 0, 2, 159, 4], fid = 148, pos = [11, 0, 2], giro = -55, clip = 0, habla = [0, 0] },
+  { nat = [8, 2, 1, 399, 2], fid = 395, pos = [-16, 0, -6], giro = 35, clip = 0, habla = [0, 0] },
+]
+
+# C5: Ring de Cell: Vegeta SSJ2, Trunks SSJ y Cell Perfecto
+[whatif_vegeta_trunks_ring]
+escenario = 50
+partes = [0, 1, 2]
+gira = 90
+planos = [{ ojo0 = [0, 12, 76], mira0 = [0, 10, 0], ojo1 = [-0.8, 12, 71], mira1 = [0, 10, 0], fov = 34, habla = -1 }, { ojo0 = [-15, 12, 32], mira0 = [-6, 10, 0.5], ojo1 = [-14.4, 12, 30.4], mira1 = [-6, 10, 0.5], fov = 32, habla = -1 }]
+fig = [
+  { nat = [7, 1, 2, 435, 0], fid = 421, pos = [-6, 0, 0], giro = 35, clip = 0, habla = [0, 0] },
+  { nat = [8, 2, 1, 399, 2], fid = 395, pos = [-15, 0, 2], giro = 35, clip = 0, habla = [0, 0] },
+  { nat = [33, 0, 2, 159, 4], fid = 148, pos = [12, 0, 1], giro = -45, clip = 0, habla = [0, 0] },
+]
+
+# Epilogo 1: Trunks y Vegeta (traje 1 base) antes de la despedida
+[whatif_vegeta_trunks_despedida]
+escenario = 62
+partes = [0, 1, 2]
+gira = 90
+planos = [{ ojo0 = [2, 11, 58], mira0 = [0, 9.2, 0], ojo1 = [1.2, 11, 54], mira1 = [0, 9.2, 0], fov = 32, habla = -1 }, { ojo0 = [10, 10.5, 28], mira0 = [4.5, 9.2, 0.5], ojo1 = [9.4, 10.5, 26.6], mira1 = [4.5, 9.2, 0.5], fov = 30, habla = -1 }]
+fig = [
+  { nat = [7, 1, 0, 435, 0], fid = 420, pos = [-7, 0, 0], giro = 40, clip = 0, habla = [0, 0] },
+  { nat = [8, 2, 0, 399, 0], fid = 394, pos = [7, 0, 1], giro = -40, clip = 0, habla = [0, 0] },
+]
+
+# Epilogo 2: Vegeta se queda con la chaqueta (falta el traje premio; ver FALTA.md)
+[whatif_vegeta_trunks_despedida_cierre]
+escenario = 62
+partes = [0, 1, 2]
+gira = 90
+planos = [{ ojo0 = [-11, 10.5, 27], mira0 = [-6, 9.2, 0], ojo1 = [-10.4, 10.5, 25.6], mira1 = [-6, 9.2, 0], fov = 30, habla = -1 }, { ojo0 = [0, 11, 54], mira0 = [0, 9.2, 0], ojo1 = [-0.8, 11, 50], mira1 = [0, 9.2, 0], fov = 32, habla = -1 }]
+fig = [
+  { nat = [7, 1, 0, 435, 0], fid = 420, pos = [-6, 0, 0], giro = 35, clip = 0, habla = [0, 0] },
+  { nat = [8, 2, 0, 399, 0], fid = 394, pos = [8, 0, 1], giro = -35, clip = 0, habla = [0, 0] },
+]

@@ -54,6 +54,31 @@ inline std::optional<PageRange> PageRangeFor(size_t total, uint32_t page, size_t
   return PageRange{size_t(first), std::min(page_size, total - size_t(first))};
 }
 
+// Ventana de personajes que se ven a la vez. Los anclados (ya elegidos) no gastan sitio de la ventana, y el que no
+// cabe queda para la siguiente: pasar pagina recorre la lista entera sin saltarse a nadie.
+struct Window {
+  size_t first = 0, last = 0;       // [first, last) en la lista ordenada
+  std::vector<size_t> nuevos;       // los que piden plaza (sin los anclados)
+};
+
+template <class Anclado>
+Window WindowFrom(size_t total, size_t first, size_t sitio, Anclado anclado) {
+  Window w{first, first, {}};
+  while (w.last < total && (anclado(w.last) || w.nuevos.size() < sitio)) {
+    if (!anclado(w.last)) w.nuevos.push_back(w.last);
+    ++w.last;
+  }
+  return w;
+}
+
+// La anterior: acaba justo donde empezaba la actual.
+template <class Anclado>
+Window WindowBefore(size_t last, size_t sitio, Anclado anclado) {
+  size_t first = last, n = 0;
+  while (first > 0 && (anclado(first - 1) || n < sitio)) n += !anclado(--first);
+  return WindowFrom(last, first, sitio, anclado);
+}
+
 // Host-side registry. It can hold far more identities than the guest has
 // character rows. Only the currently selected page is bound to guest proxies.
 class Registry {

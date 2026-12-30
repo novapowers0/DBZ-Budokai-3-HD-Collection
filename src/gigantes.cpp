@@ -17,6 +17,7 @@
 
 #include <algorithm>
 #include <atomic>
+#include <chrono>
 #include <cmath>
 #include <cstdint>
 #include <cstdlib>
@@ -28,12 +29,16 @@
 #include <rex/logging.h>
 
 #include "cine.h"
+#include "comp_aura.h"
 #include "generated/dbz3_init.h"
 #include "eu_map.h"
+#include "freecam.h"
+#include "heroe_api.h"
 #include "net/netplay.h"
 
 REXCVAR_DEFINE_DOUBLE(dbz3_jefe_gigante, 0.0, "DBZ3/Mods",
                       "Jefe gigante: escala del rival controlado por la consola (0 = apagado; p. ej. 1.8; tope 2.0)");
+REXCVAR_DECLARE(bool, dbz3_modelo_grande);   // modelo_grande.cpp
 // RESTO-09: con un atacante gigante la victima del agarre (codigos 0x480..0x48F) se coloca en huesos de la logica a
 // tamano normal y se ve desplazada. Encendido la lleva sobre la mano del gigante (desvio de partida x escala).
 // Apagado = identico al original. Solo actua cuando ya hay un gigante (dbz3_jefe_gigante > 0 o DBZ3_GIGANTE).
@@ -57,6 +62,23 @@ void PonF(uint8_t* base, uint32_t a, float f) {
   REX_STORE_U32(a, u);
 }
 
+// Talla S/M/L del héroe creado, en cualquier modo. Solo su ID propio (siempre una plaza añadida): sin él no hay talla.
+float TallaHeroe(uint8_t* base, uint32_t mgr, int lado) {
+  const uint32_t id = mgr ? REX_LOAD_U32(mgr + 2096 + 8240 * uint32_t(lado) + 7420) : 0;
+  if (id < 44 || id >= 64) return 1.0f;
+  static std::atomic<int> propio{-1};
+  static std::atomic<float> escala{1.0f};
+  static std::atomic<int64_t> visto{0};   // se dibuja cada cuadro: la ficha se mira una vez por segundo
+  const int64_t ahora = std::chrono::duration_cast<std::chrono::seconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
+  if (visto.exchange(ahora) != ahora) {
+    const int p = dbz3::heroe::IdPropio();
+    const float e = dbz3::heroe::EscalaTalla();
+    if (p != propio.exchange(p) || e != escala.load()) REXLOG_INFO("dbz3 heroe: talla en combate: ID {} escala {:.2f}", p, e);
+    escala = e;
+  }
+  return int(id) == propio.load() ? escala.load() : 1.0f;
+}
+
 // Escala de un lado en este combate (1 = normal).
 float Escala(uint8_t* base, uint32_t mgr, int lado) {
   if (const float r = g_regla[lado].load(); r > 0.0f) return r;
@@ -67,7 +89,42 @@ float Escala(uint8_t* base, uint32_t mgr, int lado) {
   // X+5028 es de 16 bits (-1 = COM; X+5030 va aparte: leido como 32 bits el COM daba -65535 y la opcion no actuaba)
   // (durante la intro de cine.cpp el COM lleva otro mando: cine::Mando da el de antes)
   const bool com = mgr && dbz3::cine::Mando(base, lado) == -1;
-  return lado == 1 && op > 0.0f && com ? op : 1.0f;
+  return lado == 1 && op > 0.0f && com ? op : TallaHeroe(base, mgr, lado);
+}
+
+// MX1: un cuerpo grande de por si (modelo de mod): cuanto pasa de la estatura del mayor de los nativos (21,78 u de la
+// cabeza al pie siguiendo los huesos). En linea recta nunca da mas que eso, sea cual sea la postura; el mayor de los mods
+// de hoy mide 26,6: por debajo de 28 no se toca nada. Se guarda la mayor medida para que la camara no baile.
+float Largo(uint8_t* base, uint32_t m) {   // m = X+2952 (o X+4616, el segundo cuerpo): instancia de postura y sus anclajes
+  const uint32_t mi = REX_LOAD_U32(m), anc = REX_LOAD_U32(m + 4);
+  if (mi < 0x40000000u || mi >= 0xA0000000u || !anc) return 0.0f;
+  const uint32_t tb = REX_LOAD_U32(mi + 1032);
+  if (tb < 0x40000000u || tb >= 0xA0000000u) return 0.0f;
+  float suma = 0.0f, a[3] = {0, 0, 0};
+  bool hay = false;
+  for (uint32_t i : {3u, 2u, 1u, 4u, 6u}) {   // HEAD, NECK, STMC, LLEG2, LFOOT1
+    const int h = int16_t(REX_LOAD_U16(anc + 2 * i));
+    if (h < 0 || h > 255) return 0.0f;
+    float p[3];
+    for (uint32_t f = 0; f < 3; ++f) p[f] = LeeF(base, tb + 64u * uint32_t(h) + 48 + 4 * f);
+    if (hay) suma += std::hypot(p[0] - a[0], p[1] - a[1], p[2] - a[2]);
+    std::copy(p, p + 3, a);
+    hay = true;
+  }
+  return suma < 500.0f ? suma : 0.0f;   // (con NaN, 0)
+}
+float Cuerpo(uint8_t* base, uint32_t mgr, int lado) {
+  static uint32_t visto[2] = {0, 0};
+  static float largo[2] = {0.0f, 0.0f};
+  const uint32_t m = mgr + 2096 + 8240 * uint32_t(lado) + 2952, mi = REX_LOAD_U32(m);
+  if (!REXCVAR_GET(dbz3_modelo_grande) || REX_LOAD_U32(mgr + 35128) < 4) return 1.0f;
+  if (visto[lado] != mi) visto[lado] = mi, largo[lado] = 0.0f;
+  largo[lado] = std::max(largo[lado], Largo(base, m));
+  return largo[lado] > 28.0f ? largo[lado] / 21.78f : 1.0f;
+}
+// Lo que abulta un lado para la camara: su escala por lo que mida de mas su modelo.
+float Bulto(uint8_t* base, uint32_t mgr, int lado) {
+  return std::min(std::clamp(Escala(base, mgr, lado), 0.5f, 2.0f) * Cuerpo(base, mgr, lado), 3.0f);
 }
 
 // RESTO-09: agarre. Con un atacante gigante la victima (codigos 0x480..0x48F) queda en huesos de la logica a tamano
@@ -167,7 +224,39 @@ void Activar(int lado, float escala) {
   REXLOG_INFO("dbz3 gigante: regla de reto lado {} {}", lado + 1, v > 0.0f ? std::to_string(v) + "x" : std::string("quitada"));
 }
 
+float g_fov_vista = 0.0f;   // campo de vision con el que toca dibujar (0 = el del juego); lo deja Fotograma
+float g_lejos_vista = 1.0f;   // y por cuanto se aleja el ojo de su objetivo cuando con eso no basta
+
+// MX1: el dibujo copia la camara activa, *(mgr+0x264) (campo de vision en +0x34), despues de que el juego la rehaga: lo
+// escrito en mgr+0x1C4 no llega. Se pone justo antes de esa copia y se devuelve despues.
+void Vista(uint8_t* base, bool dibujada) {
+  static uint32_t cam = 0, previo[4];
+  static constexpr uint32_t kDe[4] = {0x34, 0, 4, 8};   // campo de vision y ojo (el objetivo, en +0x10, no se toca)
+  if (dibujada) {
+    for (int i = 0; cam && i < 4; ++i) REX_STORE_U32(cam + kDe[i], previo[i]);
+    cam = 0;
+    return;
+  }
+  const uint32_t mgr = g_fov_vista > 0.0f ? REX_LOAD_U32(dbz3::GA(0x823D6CF4)) : 0;
+  if (!mgr || REX_LOAD_U32(mgr + 35128) < 4 || dbz3::freecam::Activa()) return;
+  const uint32_t c = REX_LOAD_U32(mgr + 0x264);
+  if (c < 0x40000000u || c > 0xA0000000u - 64) return;
+  const float f = LeeF(base, c + 0x34);
+  if (!(f > 0.7f && f < g_fov_vista)) return;   // plano cerrado de una tecnica, o ya mas abierto: se respeta
+  cam = c;
+  static const bool sonda = std::getenv("DBZ3_SONDA_GIGANTE") != nullptr;
+  static int n = 0;
+  if (sonda && n++ % 120 == 0)
+    REXLOG_INFO("dbz3 sonda gigante: vista {:.3f} -> {:.3f}, ojo x{:.2f}; cuerpos {:.2f} {:.2f}", f, g_fov_vista, g_lejos_vista,
+                Cuerpo(base, mgr, 0), Cuerpo(base, mgr, 1));
+  for (int i = 0; i < 4; ++i) previo[i] = REX_LOAD_U32(c + kDe[i]);
+  PonF(base, c + 0x34, g_fov_vista);
+  for (uint32_t o = 0; o < 12; o += 4)
+    PonF(base, c + o, LeeF(base, c + 0x10 + o) + (LeeF(base, c + o) - LeeF(base, c + 0x10 + o)) * g_lejos_vista);
+}
+
 void Fotograma(uint8_t* base, uint32_t frames_pelea) {
+  g_fov_vista = 0.0f;
   if (dbz3::net::Session::Get().active()) return;
   const uint32_t mgr = REX_LOAD_U32(dbz3::GA(0x823D6CF4));
   if (!mgr) return;
@@ -175,12 +264,19 @@ void Fotograma(uint8_t* base, uint32_t frames_pelea) {
   float ojo[3] = {0, 0, 0}, obj[3] = {0, 0, 0};
   // La camara solo la usan las sondas: si falla, el modo sigue.
   const bool cam = dbz3::cine::LeerCamara(base, ojo, obj);
+  if (sonda && frames_pelea && frames_pelea % 120 == 0) {   // MX1: que huesos se miden (los de la postura del lado 1)
+    const uint32_t x = mgr + 2096, mi = REX_LOAD_U32(x + 2952), anc = REX_LOAD_U32(x + 2956);
+    REXLOG_INFO("dbz3 sonda gigante: cuerpo {:.2f} ({:.1f} y {:.1f}), estado {}, instancia {:08X}, matrices {:08X}, anclajes {:08X} {} {} {}",
+                Cuerpo(base, mgr, 0), Largo(base, x + 2952), Largo(base, x + 4616), REX_LOAD_U32(mgr + 35128), mi, mi ? REX_LOAD_U32(mi + 1032) : 0, anc,
+                anc ? int(int16_t(REX_LOAD_U16(anc + 2))) : -9, anc ? int(int16_t(REX_LOAD_U16(anc + 6))) : -9,
+                anc ? int(int16_t(REX_LOAD_U16(anc + 12))) : -9);
+  }
   if (sonda && cam && frames_pelea && frames_pelea % 120 == 0)   // vida (X+6080) y distancia de la camara
     REXLOG_INFO("dbz3 sonda gigante: {} s: vida {:.0f} / {:.0f}, camara del juego a {:.1f} (altura {:.1f})",
                 frames_pelea / 60, LeeF(base, mgr + 2096 + 6080), LeeF(base, mgr + 2096 + 8240 + 6080),
                 std::sqrt((ojo[0] - obj[0]) * (ojo[0] - obj[0]) + (ojo[2] - obj[2]) * (ojo[2] - obj[2])), ojo[1]);
   float mayor = 1.0f;
-  for (int lado = 0; lado < 2; ++lado) mayor = std::max(mayor, std::clamp(Escala(base, mgr, lado), 0.5f, 2.0f));
+  for (int lado = 0; lado < 2; ++lado) mayor = std::max(mayor, Bulto(base, mgr, lado));
   if (frames_pelea == 1 && mayor > 1.01f) REXLOG_INFO("dbz3 gigante: escala {:.2f}", mayor);
   if (sonda && frames_pelea) {   // cada golpe que quita vida: a que distancia estaban (alcance)
     static float vida[2] = {0, 0};
@@ -265,7 +361,7 @@ void Fotograma(uint8_t* base, uint32_t frames_pelea) {
       if (ul > 1e-4f) {
         ux /= ul, uy /= ul, uz /= ul;
         for (uint32_t lado = 0; lado < 2; ++lado) {
-          if (std::clamp(Escala(base, mgr, int(lado)), 0.5f, 2.0f) < 1.02f) continue;
+          if (Bulto(base, mgr, int(lado)) < 1.02f) continue;
           const uint32_t x = mgr + 2096 + 8240 * lado;
           const bool oculta_a = REX_LOAD_U8(x + 3260) || REX_LOAD_U8(x + 3261);
           const bool oculta_b = REX_LOAD_U8(x + 4924) || REX_LOAD_U8(x + 4925);
@@ -285,6 +381,10 @@ void Fotograma(uint8_t* base, uint32_t frames_pelea) {
   }
   fov_puesto = std::min(1.55f, std::max(fov_juego, fov_necesario));
   PonF(base, mgr + 0x1C4, fov_puesto);
+  if (Cuerpo(base, mgr, 0) > 1.0f || Cuerpo(base, mgr, 1) > 1.0f) {
+    g_fov_vista = fov_puesto;
+    g_lejos_vista = std::clamp(std::tan(0.5f * std::min(fov_necesario, 2.8f)) / std::tan(0.5f * fov_puesto), 1.0f, 1.6f);
+  }
   if (!tocado) REXLOG_INFO("dbz3 gigante: campo de vision {:.3f} -> {:.3f}", fov_juego, fov_puesto);
   tocado = true;
 }
@@ -300,6 +400,7 @@ void Fotograma(uint8_t* base, uint32_t frames_pelea) {
 DBZ3_HOOK_EU(sub_82109D90) {
   using namespace dbz3::gigantes;
   const uint32_t x = ctx.r3.u32, mgr = REX_LOAD_U32(dbz3::GA(0x823D6CF4));
+  dbz3::comp::aura::LuzScope luz_iw(base, x);
   if (!mgr || REX_LOAD_U32(mgr + 35128) < 4) {
     orig(ctx, base);
     return;
@@ -378,7 +479,10 @@ void ConGolpeGigante(PPCContext& ctx, uint8_t* base, GolpeFn orig) {
     return;
   }
   const float sa = std::clamp(Escala(base, mgr, la), 0.5f, 2.0f), sv = std::clamp(Escala(base, mgr, lv), 0.5f, 2.0f);
-  const bool ga = sa < 0.99f || sa > 1.01f, gv = sv < 0.99f || sv > 1.01f;
+  // MX1: un cuerpo grande de por si ya lleva sus nodos lejos y altos (salen de sus huesos): en horizontal nada y en
+  // vertical se bajan a la altura del golpeado; los radios (tabla del juego, no del modelo) si crecen con el.
+  const float ca = Cuerpo(base, mgr, la), cv = Cuerpo(base, mgr, lv);
+  const bool ga = sa < 0.99f || sa > 1.01f || ca > 1.0f, gv = sv < 0.99f || sv > 1.01f || cv > 1.0f;
   if (!ga && !gv) {
     orig(ctx, base);
     return;
@@ -387,21 +491,27 @@ void ConGolpeGigante(PPCContext& ctx, uint8_t* base, GolpeFn orig) {
   uint32_t tabla_a = 0, tam_a = 0, tabla_v = 0, radios_v[22] = {};
   if (ga) {
     const float pie[3] = {LeeF(base, a + 64), LeeF(base, a + 68), LeeF(base, a + 72)};
+    const float lejos = std::hypot(LeeF(base, v + 64) - pie[0], LeeF(base, v + 72) - pie[2]);
     for (uint32_t nd = REX_LOAD_U32(a + 2752); nd >= 0x40000000u && nd < 0xA0000000u && n < 64; nd = REX_LOAD_U32(nd + 44)) {
       nodos[n] = nd;
       for (uint32_t k = 0; k < 4; ++k) guardados[n][k] = REX_LOAD_U32(nd + 4 * k);
       for (uint32_t k = 0; k < 4; ++k) guardados[n][4 + k] = REX_LOAD_U32(nd + 16 + 4 * k);
       // en horizontal x s (su alcance); en vertical x la escala del golpeado: el puno de un gigante (a 23 de altura)
       // pasaria por encima de un rival normal (medido: a 21 no le daba)
-      for (uint32_t o : {0u, 16u})
+      // MX1: y si el rival esta mas cerca que el puno de un cuerpo grande (cabe entre sus piernas), el puno se acorta
+      // hasta el: sin esto solo daba a los lejanos.
+      for (uint32_t o : {0u, 16u}) {
+        const float r = std::hypot(LeeF(base, nd + o) - pie[0], LeeF(base, nd + o + 8) - pie[2]);
+        const float sh = ca > 1.0f && r * sa > lejos ? lejos / r : sa;
         for (uint32_t c = 0; c < 3; ++c)
-          PonF(base, nd + o + 4 * c, pie[c] + (LeeF(base, nd + o + 4 * c) - pie[c]) * (c == 1 ? sv : sa));
+          PonF(base, nd + o + 4 * c, pie[c] + (LeeF(base, nd + o + 4 * c) - pie[c]) * (c == 1 ? sv * cv / ca : sh));
+      }
       ++n;
     }
     tabla_a = REX_LOAD_U32(a + 2996);
     if (tabla_a >= 0x40000000u && tabla_a < 0xA0000000u) {
       tam_a = REX_LOAD_U32(tabla_a);
-      PonF(base, tabla_a, LeeF(base, tabla_a) * sa);
+      PonF(base, tabla_a, LeeF(base, tabla_a) * sa * ca);
     } else {
       tabla_a = 0;
     }
@@ -411,7 +521,7 @@ void ConGolpeGigante(PPCContext& ctx, uint8_t* base, GolpeFn orig) {
     if (tabla_v >= 0x40000000u && tabla_v < 0xA0000000u) {
       for (uint32_t i = 0; i < 22; ++i) {
         radios_v[i] = REX_LOAD_U32(tabla_v + 24 + 4 * i);
-        PonF(base, tabla_v + 24 + 4 * i, LeeF(base, tabla_v + 24 + 4 * i) * sv);
+        PonF(base, tabla_v + 24 + 4 * i, LeeF(base, tabla_v + 24 + 4 * i) * sv * cv);
       }
     } else {
       tabla_v = 0;
@@ -445,7 +555,12 @@ void ConGolpeGigante(PPCContext& ctx, uint8_t* base, GolpeFn orig) {
       (void)rg;
     }
   }
+  // MX1: el juego no da golpes a quien queda a la espalda (A+6060, angulo hacia el rival; sub_82110D78). Un cuerpo grande
+  // avanza varios metros por golpe y deja al rival entre las piernas: durante la comprobacion se le toma por delante.
+  const uint32_t angulo = REX_LOAD_U32(a + 6060);
+  if (ca > 1.0f) REX_STORE_U32(a + 6060, 0);
   orig(ctx, base);
+  if (ca > 1.0f) REX_STORE_U32(a + 6060, angulo);
   if (tabla_v)
     for (uint32_t i = 0; i < 22; ++i) REX_STORE_U32(tabla_v + 24 + 4 * i, radios_v[i]);
   if (tabla_a) REX_STORE_U32(tabla_a, tam_a);

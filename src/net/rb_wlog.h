@@ -20,20 +20,35 @@ struct WLogTick {
   std::vector<Api> api;
 };
 struct WLog {
-  static bool On() { static const bool v = (std::getenv("DBZ3_RB_WLOG") || std::getenv("DBZ3_RB_ON") || rex::cvar::GetFlagByName("dbz3_net_rollback") == "true") && !dbz3::g_guest_eu; return v; }
+  static bool On() {
+    static const bool requested = std::getenv("DBZ3_RB_WLOG") || std::getenv("DBZ3_RB_ON") ||
+        rex::cvar::GetFlagByName("dbz3_net_rollback") == "true" ||
+        (rex::cvar::GetFlagByName("dbz3_red_sync_test") == "true" && std::getenv("DBZ3_TEST_SYNCTEST"));
+    return requested && RollbackRegionEnabled();
+  }
   using Tick = WLogTick;
   static constexpr int kTicks = 16;   // ventana de deshacer de serie
   static constexpr int kRing = 64;    // capacidad; RESTO-02 (dbz3_net_rb_reparacion_larga) sube la ventana a 60 para que la reparacion (~20 ticks tarde) quepa
   static inline uint32_t win = kTicks;
   static constexpr uint64_t kTop = 0xA0000000ull;   // por encima: espejos fisicos y GPU
   static inline std::array<Tick, kRing> ring;
-  static constexpr uint32_t kClock = 0x8238D6B4;   // solo US
+  static constexpr dbz3::GA kClock = 0x8238D6B4;
   // Contador de altas del monton (solo lo toca sub_820A2550, nadie lo lee). Al resimular las altas reutilizadas del diario no lo suben
   // y las nuevas si: se deja como estaba antes de deshacer para que la suma del estado no dependa de cuantas se repitieron.
-  static constexpr uint32_t kHeapCnt = 0x8238D6D8;
+  static constexpr dbz3::GA kHeapCnt = 0x8238D6D8;
   static inline uint32_t heap_hold = 0;
   static inline std::array<uint32_t, kRing> clock_v{}, clock_t_{}, cosm_v{};
   static inline uint32_t* cosm = nullptr;   // LFSR cosmetico de los efectos (g_cosm_rng, fuera de la memoria del invitado)
+  // sub_8214F0C8: las listas, indices de los anillos, nodos y control forman una unidad
+  // privada del hilo de combate. No mezclar sus enlaces con los del dibujo de otra prediccion.
+  static constexpr dbz3::GA kFx = 0x823EE7F0u, kFxEnd = 0x82439320u;
+  // sub_820CF8D0: lista de efectos (centinela 823C7650, cabeza +128).
+  static bool FxWord(uint32_t a) {
+    return (a >= kFx && a < kFxEnd) || (a >= dbz3::GA(0x823C7650) && a < dbz3::GA(0x823CE1E0));
+  }
+  static inline bool sync_fx = false;
+  static inline std::array<std::vector<uint8_t>, kRing> fx;
+  static inline uint32_t fx_restores = 0, fx_missed = 0, fx_draw = 0;
   static inline Tick* cur = nullptr;
   static inline uint8_t* mem = nullptr;
   static inline DWORD tid = 0;
@@ -73,7 +88,7 @@ struct WLog {
       p = *e == ',' ? e + 1 : e;
     }
   }
-  static bool Init(uint8_t* base, uint32_t* cosm_rng) {
+  static bool Init(uint8_t* base, uint32_t* cosm_rng, bool sync = false) {
     cosm = cosm_rng;
     if (!On()) return false;
     if (!seen) {
@@ -91,7 +106,16 @@ struct WLog {
       // sus listas descuadraba bloques de 127 KB y acababa sin memoria -> memset sobre nulo en sub_821388D0) (las matematicas 820AB000+ escriben salidas en memoria de la logica: se registran), D3D/Xam/CRT.
       // La camara 820823B8-82082A80 es calculo de la logica, no libreria: con el resultado grabado al resimular los dos PCs se separaban.
       // Igual el seno y coseno 82084988/820849E0 (salidas en memoria): 400 llamadas por tanda con el resultado de otro angulo.
-      Ranges(std::getenv("DBZ3_RB_WLOG_EXT") ? std::getenv("DBZ3_RB_WLOG_EXT") : "82080000-82080750,820807F8-820823B8,82082A80-82084988,82089B60-8208A0A0,8209D7E8-8209EA00,820A2000-820AB000,821DC000-8221C000,8221C000-82283000,82283000-822F4000", ext);
+      if (const char* ranges = std::getenv("DBZ3_RB_WLOG_EXT")) {
+        Ranges(ranges, ext);   // anulacion de diagnostico en la region activa
+      } else {
+        // Extremos verificados individualmente. No hay un delta US/EU comun.
+        ext = {{GA(0x82080000), GA(0x82080750)}, {GA(0x820807F8), GA(0x820823B8)},
+               {GA(0x82082A80), GA(0x82084988)}, {GA(0x82089B60), GA(0x8208A0A0)},
+               {GA(0x8209D7E8), GA(0x8209EA00)}, {GA(0x820A2000), GA(0x820AB000)},
+               {GA(0x821DC000), GA(0x8221C000)}, {GA(0x8221C000), GA(0x82283000)},
+               {GA(0x82283000), GA(0x822F4000)}};
+      }
       nolog.clear();
       Ranges(std::getenv("DBZ3_RB_WLOG_NOLOG"), nolog);
       draw_mem.clear();
@@ -102,7 +126,8 @@ struct WLog {
       Ranges(std::getenv("DBZ3_RB_WLOG_SKIP"), skip);   // omitir el gestor de sonido dejaba el combate sin terminar (la logica espera sus respuestas)
       keep.clear();
       const char* k = std::getenv("DBZ3_RB_WLOG_KEEP");
-      for (const char* p = k ? k : "820FC3D0"; *p;) {
+      if (!k) keep.push_back(dbz3::GA(0x820FC3D0));
+      for (const char* p = k; p && *p;) {
         char* e = nullptr;
         const uint32_t cb = uint32_t(std::strtoul(p, &e, 16));
         if (e == p) break;
@@ -111,6 +136,8 @@ struct WLog {
       }
     }
     mem = base;
+    sync_fx = sync && !dbz3::g_guest_eu;   // FX EU sin calibrar
+    fx_restores = fx_missed = fx_draw = 0;
     tid = GetCurrentThreadId();
     if (auto* ts = rex::runtime::ThreadState::Get()) {   // limites de la pila del hilo (X_KPCR +74/+70, como rb_snapshot.h)
       const uint32_t pcr = ts->context()->r13.u32;
@@ -158,14 +185,14 @@ struct WLog {
     if (rec && !mute) RecOut(ea, n);
     if (ea - stk_lo < stk_hi - stk_lo) { ++n_stack; return; }   // lo mas frecuente: 7 de cada 10 escrituras
     // Rutinas comunes de la CRT (memcpy 822F56C0, memset...): cuenta quien las llama (lr: son hojas), no ellas.
-    if (fn >= 0x822F4000u && fn < 0x82310000u && lr) fn = lr;
+    if (fn >= dbz3::GA(0x822F4000) && fn < dbz3::GA(0x82310000) && lr) fn = lr;
     for (const auto& r : ext) if (fn >= r.first && fn < r.second) { ++n_ext; return; }
     if (ext_sp && sp != 0xFFFFFFFFu) {
       if (sp < ext_sp) { ++n_dyn; return; }
       ext_sp = 0;
     }
     for (const auto& r : nolog) if (ea >= r.first && ea < r.second) { ++n_ext; return; }
-    if (fn == 0x820927E0u && TaskStat(ea)) return;
+    if (fn == dbz3::GA(0x820927E0) && TaskStat(ea)) return;
     const uint64_t end = uint64_t(ea) + n;
     if (end > kTop || !n) { ++n_top; return; }
     // Tarea de dibujo al avanzar: solo cuenta lo que comparte con la logica (palabras que la logica tambien escribe: lista de efectos
@@ -175,9 +202,20 @@ struct WLog {
       const uint64_t bit = 1ull << (w & 63);
       if (mute) {
         const bool shared = (lw[w >> 6] & bit) != 0;
-        if (!shared && !InDrawMem(w << 2)) continue;
-        draw_out[cur->tick % kRing].push_back({draw_cb, w << 2, 0});
-        if (!shared) continue;
+        const uint32_t a = w << 2;
+        const bool effect = sync_fx && FxWord(a);
+        if (!shared && !effect && !InDrawMem(a)) continue;
+        if (effect) {
+          // Solo la PRIMERA escritura de la tarea contiene la preimagen; el valor final se
+          // recoge en Task al volver. Guardar incluso las altas aun no vistas por la logica.
+          if (!draw_seen.insert(a).second) continue;
+          uint32_t before;
+          std::memcpy(&before, mem + a, 4);
+          draw_out[cur->tick % kRing].push_back({draw_cb, a, 0, before});
+        } else {
+          draw_out[cur->tick % kRing].push_back({draw_cb, a, 0, 0});
+          if (!shared) continue;
+        }
       } else {
         lw[w >> 6] |= bit;
       }
@@ -210,8 +248,8 @@ struct WLog {
   // Son medidas del reloj real, distintas en cada pasada; nadie de la logica las lee.
   static bool TaskStat(uint32_t ea) {
     uint32_t payload, pool;
-    std::memcpy(&payload, mem + 0x8238CDE0u, 4); payload = _byteswap_ulong(payload);
-    std::memcpy(&pool, mem + 0x8238CDE8u, 4); pool = _byteswap_ulong(pool);
+    std::memcpy(&payload, mem + dbz3::GA(0x8238CDE0), 4); payload = _byteswap_ulong(payload);
+    std::memcpy(&pool, mem + dbz3::GA(0x8238CDE8), 4); pool = _byteswap_ulong(pool);
     if (ea < pool || payload > 4096) return false;
     const uint32_t off = (ea - pool) % (payload + 80);
     return off == payload + 72 || off == payload + 76;
@@ -244,7 +282,7 @@ struct WLog {
         REXLOG_INFO("dbz3 rb: WLOG vigilada {:08X} lr {:08X} r1 {:08X} ext_sp {:08X} mute {} cadena:{}", fn, lr, c.r1.u32, ext_sp, mute, txt);
       }
     }
-    if (ext_sp || !fn || !Ext(fn) || Ext(lr) || (lr >= 0x822F4000u && lr < 0x82310000u)) return false;
+    if (ext_sp || !fn || !Ext(fn) || Ext(lr) || (lr >= dbz3::GA(0x822F4000) && lr < dbz3::GA(0x82310000))) return false;
     ++cross[replay ? 1 : 0][{fn, lr}];
     ext_sp = c.r1.u32;   // todo lo que corra por debajo de esta pila es la llamada externa (incluidas las retrollamadas al juego)
     if (replay) for (const auto& r : skip) if (fn >= r.first && fn < r.second) { c.r3.u64 = 0; ++n_skipped; ext_sp = 0; return true; }
@@ -252,7 +290,7 @@ struct WLog {
     // ejecuta aqui mismo (Invoke) para grabar r3/f1 al volver; al resimular, la misma llamada (sitio y orden en el tick) no se repite y
     // devuelve lo grabado: lo que escribio la libreria no se deshizo. Repetirlas reiniciaba voces y cargas (el locutor del final, las
     // escenas con fundido) y el combate se quedaba esperando. Una llamada nueva (prediccion corregida) se ejecuta y se graba.
-    if (mute || no_journal || fn == 0x8221C178u) return false;   // XamInputGetState: al resimular el mando lo pone el gancho
+    if (mute || no_journal || fn == dbz3::GA(0x8221C178)) return false;   // XamInputGetState: al resimular el mando lo pone el gancho
     // Monton del juego. Una baja no se hace hasta que su tick ya no se puede deshacer: si no, el bloque se reutilizaba, el monton dejaba
     // su cabecera dentro y deshacer las palabras antiguas de la logica la pisaba (alta nula y escritura en 0x6C en sub_820F7A78).
     if (fn == kFree) {
@@ -324,7 +362,7 @@ struct WLog {
       h[i] = x;
     }
   }
-  static constexpr uint32_t kAlloc = 0x82089F58u, kFree = 0x82089C10u;
+  static constexpr dbz3::GA kAlloc = 0x82089F58u, kFree = 0x82089C10u;
   struct Free { uint32_t tick, p; };
   static inline std::vector<Free> frees;
   // Hace las bajas de los ticks <= hasta. Solo al empezar un tick nuevo y en el orden de los ticks: el monton da las mismas direcciones
@@ -380,6 +418,10 @@ struct WLog {
     End();
     cur = &ring[k % kRing];
     cur->tick = k;
+    if (sync_fx) {
+      fx[k % kRing].assign(mem + kFx, mem + kFxEnd);
+      if (cosm) cosm_v[k % kRing] = *cosm; // tambien al corregir un tick intermedio
+    }
     if (!resim) { std::memcpy(&clock_v[k % kRing], mem + kClock, 4); clock_t_[k % kRing] = k; if (cosm) cosm_v[k % kRing] = *cosm; }
     cur->e.clear();
     prev_api.clear();
@@ -518,6 +560,17 @@ struct WLog {
       for (size_t i = tk.e.size(); i-- > 0;) if (!foreign.count(tk.e[i].a) && !cas.count(tk.e[i].a)) std::memcpy(mem + tk.e[i].a, &tk.e[i].v, 4);
       tk.tick = 0xFFFFFFFFu;
     }
+    if (sync_fx) {
+      const auto& before = fx[u % kRing];
+      ++fx_restores;
+      if (std::memcmp(mem + kFx, before.data(), before.size())) {
+        if (++fx_missed <= 5) {
+          const auto diff = std::mismatch(before.begin(), before.end(), mem + kFx);
+          REXLOG_INFO("dbz3 rb: FX fuera del registro en tick {} direccion {:08X}", u, uint32_t(kFx) + (diff.first - before.begin()));
+        }
+        std::memcpy(mem + kFx, before.data(), before.size());
+      }
+    }
     return true;
   }
   // Despachador (gancho de sub_822F6A00): lr 82092814 justo antes de leer la callback del nodo r30, 82092858 justo despues.
@@ -526,7 +579,8 @@ struct WLog {
   // estado que lee [PLY] PRE EXEC; matrices de huesos). Al avanzar se graba, por tick y tarea, el valor final de cada palabra que
   // escriben (fuera de librerias, pila y GPU); al resimular, la tarea no se ejecuta y se reponen esos valores. Con los mismos mandos
   // es exacto; con mandos corregidos repone lo del avance (cosmetico salvo que la logica dependa de ello: lo mide el oraculo).
-  struct DrawOut { uint32_t cb, a, v; };
+  struct DrawOut { uint32_t cb, a, v, before; };
+  static inline std::unordered_set<uint32_t> draw_seen;
   static inline std::array<std::vector<DrawOut>, kRing> draw_out;
   static inline std::array<uint32_t, kRing> draw_tick{};
   static inline size_t draw_from = 0;
@@ -536,7 +590,7 @@ struct WLog {
   static inline std::array<std::vector<uint32_t>, kRing> pre_v;   // inicio de las palabras de la tarea en curso
   static void Task(uint32_t lr, uint32_t node, PPCContext& c, uint8_t* base) {
     if (!cur) return;
-    if (lr == 0x82092814) {
+    if (lr == dbz3::GA(0x82092814)) {
       uint32_t cb, prio;
       std::memcpy(&cb, mem + node + 28, 4); cb = _byteswap_ulong(cb);
       std::memcpy(&prio, mem + node + 24, 4); prio = _byteswap_ulong(prio);
@@ -563,18 +617,34 @@ struct WLog {
         skip_node = node; skip_cb = cb;
         const uint32_t z = 0;
         std::memcpy(mem + node + 28, &z, 4);
+        // Desenlazar una raiz en el dibujo tambien devuelve sus nodos al anillo. La
+        // transaccion solo es reutilizable si siguen siendo los mismos nodos y enlaces.
+        bool reuse = true;
+        if (sync_fx && draw_tick[cur->tick % kRing] == cur->tick) {
+          for (const auto& d : draw_out[cur->tick % kRing]) {
+            if (d.cb != cb || !FxWord(d.a) || !std::memcmp(mem + d.a, &d.before, 4)) continue;
+            reuse = false;
+            if (fx_draw < 10) REXLOG_INFO("dbz3 rb: FX dibujo obsoleto {:08X} tick {} direccion {:08X}", cb, cur->tick, d.a);
+            break;
+          }
+        }
         if (draw_tick[cur->tick % kRing] == cur->tick)   // repone lo que dejo esta tarea en el avance (registrado: se deshace)
           for (const auto& d : draw_out[cur->tick % kRing])
-            if (d.cb == cb) { mute = 0; Store(0, d.a, 4, 0xFFFFFFFFu, 0); mute = 1; const uint32_t v = d.v; std::memcpy(mem + d.a, &v, 4); }
+            if (d.cb == cb) {
+              if (!reuse && FxWord(d.a)) { ++fx_draw; continue; }
+              mute = 0; Store(0, d.a, 4, 0xFFFFFFFFu, 0); mute = 1;
+              std::memcpy(mem + d.a, &d.v, 4);
+            }
       } else {
         auto& d = draw_out[cur->tick % kRing];
+        if (sync_fx) draw_seen.clear();
         if (draw_tick[cur->tick % kRing] != cur->tick) { d.clear(); draw_tick[cur->tick % kRing] = cur->tick; }
         draw_from = d.size();
       }
       Sync();
-    } else if (lr == 0x82092858 && spying) {
+    } else if (lr == dbz3::GA(0x82092858) && spying) {
       spying = false;
-    } else if (lr == 0x82092858 && mute) {
+    } else if (lr == dbz3::GA(0x82092858) && mute) {
       if (!replay) {   // valor final de lo que escribio la tarea
         auto& d = draw_out[cur->tick % kRing];
         for (size_t i = draw_from; i < d.size(); ++i) std::memcpy(&d[i].v, mem + d[i].a, 4);
@@ -622,13 +692,14 @@ struct WLog {
     return true;
   }
   static void Report() {
+    if (sync_fx) REXLOG_INFO("dbz3 rb: FX restauraciones {}, incompletas antes de reponer {}, palabras de dibujo aisladas {}", fx_restores, fx_missed, fx_draw);
     {
       std::string txt;
       for (int r = 0; r < 2; ++r) {
         txt += r ? " | sin repetir:" : " nuevas:";
         for (const auto& [k, n] : r ? api_unused : api_new) { char b[40]; std::snprintf(b, sizeof b, " %08X<%08X:%u", k.first, k.second, n); txt += b; }
       }
-      uint32_t h[3]; std::memcpy(h, mem + 0x8238A6F0u, sizeof h);
+      uint32_t h[3]; std::memcpy(h, mem + dbz3::GA(0x8238A6F0), sizeof h);
       REXLOG_INFO("dbz3 rb: WLOG monton: {} bloques, {} sin marca, {} bytes; diario{}", int32_t(_byteswap_ulong(h[0])), int32_t(_byteswap_ulong(h[1])), int32_t(_byteswap_ulong(h[2])), txt);
     }
     if (args_on) {

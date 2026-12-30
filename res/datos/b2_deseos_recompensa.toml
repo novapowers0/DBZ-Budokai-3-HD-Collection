@@ -1,0 +1,16 @@
+# SHENRON_BOLAS §3.3: recompensa B3 por deseo de Shenron del Dragon World de B2 (general, 9 fases).
+# Indice "deseo" = indice de g_filas / g_tdeseos del port:
+#   0-5  = DATA_<idioma> 540 #0-5  (portal de la nave de Babidi, trajes de Bulma)
+#   6-10 = DATA_<idioma> 539 #0-4  (Tiencha, Pothala x4)
+#   11-39= DATA_<idioma> 538 #0-28 ("Avance" de cada personaje)
+# capsula_b3 = id de SkillList.dson; 0 = sin equivalente en B3 (NO CONFIRMADO).
+# Unico equivalente acreditado hoy: deseo 7 (Pothala <Vegeta>) -> capsula 192.
+# El lector de datos (src/datos.h) no recorre arrays de tablas: la tabla va indexada por id.
+version = 1
+
+[deseo.capsula_b3]
+0 = 0      # portal de la nave: abre tablero_b2_nave, no capsula
+7 = 192    # Pothala <Vegeta> -> Potara <Vegito>
+
+# Los otros 38 ids quedan sin clave (= 0) hasta cotejar el #SKA y la SkillList con una toma original.
+# No inventar: b2.c:242039 entrega una capsula del sorteo, no del inventario B3.

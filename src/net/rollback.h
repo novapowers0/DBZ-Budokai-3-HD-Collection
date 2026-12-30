@@ -34,6 +34,7 @@
 
 #include <rex/hash.h>
 #include "../eu_map.h"
+#include "netplay.h"
 #include <rex/hook.h>
 #include <rex/logging.h>
 
@@ -49,9 +50,11 @@
 
 namespace dbz3::net::rb {
 
-constexpr uint32_t kMgrPtr = 0x823D6CF4, kRngAddr = 0x82310670;
+constexpr dbz3::GA kMgrPtr = 0x823D6CF4, kRngAddr = 0x82310670;
 constexpr uint32_t kFight0 = 2096, kFightSz = 8240, kMgrLen = 35200;   // 35200 = hasta 35180 + 4 (clima) y un poco mas
 constexpr uint32_t kStateOff = 35128;
+// Ventanas de diagnostico a offsets de la imagen, independientes del .text.
+constexpr uint32_t kDumpStatics = uint32_t(REX_IMAGE_BASE) + 0x300000u;
 constexpr uint32_t kPage = 4096, kLimit = 0xC0000000u;   // se mira hasta aqui; 0xC0.. y 0xE0.. son espejos del fisico 0xA0.. (se cuentan aparte)
 constexpr uint32_t kMirror0 = 0x90000000u, kMirror1 = 0xA0000000u;   // 0x9.. repite 0x8.. (medido: mismas paginas y cuentas)
 
@@ -91,7 +94,10 @@ constexpr MaskRange kMaskFighter[] = {{0x13A8, 16}, {0x1A6C, 4}, {0x1AF0, 12}, {
 // medidos +0x1DB8, +0xB7C y +0xB84; salen campos nuevos segun la semilla, asi que se filtra por valor. Un float de 5e8 no aparece en la pelea.
 // ponytail: rango fijo medido en US; si el monton cambia de sitio, volveran las falsas alarmas.
 inline bool IsHeapWord(const uint8_t* p) { return p[0] == 0x4E || (p[0] == 0x4D && p[1] >= 0xF0); }
-// RESTO-02 (dbz3_net_rb_tarea_identidad, apagado): luchador +0x1AB0 es el nodo de tarea que crea sub_82118D48 (sub_82092908) y borra
+// Punteros que deja el cargador en la tabla de recursos (0x40xxxxxx). 25/12: suben con el tiempo que el juego lleva abierto (anfitrion
+// 0x4019xxxx contra invitado 0x4015xxxx tras 30 min de demostraciones), asi que no se corta en 0x401Fxxxx.
+inline bool IsLoadWord(const uint8_t* p) { return p[0] == 0x40 && !(p[3] & 3); }
+// RESTO-02 (dbz3_net_rb_tarea_identidad, encendido): luchador +0x1AB0 es el nodo de tarea que crea sub_82118D48 (sub_82092908) y borra
 // sub_82111598 (sub_82092A20 y lo pone a 0). Son los dos unicos accesos del codigo US a ese campo del luchador y solo lo comparan con 0
 // o lo pasan a la baja (los demas "+6832" son de otra estructura, *0x82479770). La casilla del pool depende de la historia de rollbacks
 // (captura05: 400A5940 / 400A74D0, resto igual): en la suma vale 1 si no es nulo, y al reparar se queda el nodo local.
@@ -113,7 +119,7 @@ inline void MaskHeapWords(uint8_t* mgr) {
   // IGUALES en los dos PC, y +0x1E0C/+0x1EEC/+0x1EF4 ya van en kMaskFighter. Se filtra solo la ventana +0x1E20..0x1E70, solo valores 0x401Xxxxx alineados a 4.
   for (uint32_t f = 0; f < 2; ++f)
     for (uint32_t i = kFight0 + f * kFightSz + 0x1E20; i < kFight0 + f * kFightSz + 0x1E70; i += 4)
-      if (mgr[i] == 0x40 && (mgr[i + 1] & 0xF0) == 0x10 && !(mgr[i + 3] & 3)) std::memcpy(mgr + i, kMark, 4);
+      if (IsLoadWord(mgr + i)) std::memcpy(mgr + i, kMark, 4);
   // 1/11 (subONLN, mismo caso): luchador +0x1B0C = campo +28 de la entrada 0 de la lista de 16 entradas de 32 B en +0x1AF0 (la construye sub_82117250
   // con sub_82120BB8: copia 64 B de un nodo preparado en la pila del llamador; entrada+28 = nodo+36, que el unico lector medido, sub_82140BF8, solo
   // compara con 1). Anfitrion 0 / invitado 0xBD2C7B00 (basura de pila no inicializada), 4 rafagas de ~10 ticks, se auto-corrige, mismo ganador.
@@ -126,13 +132,17 @@ inline void MaskHeapWords(uint8_t* mgr) {
 }
 
 // Suma de una copia de la region (gestor kMgrLen bytes) y el RNG que tenia entonces.
-inline Sums ComputeBuf(const uint8_t* mgr, uint32_t rng) {
+inline Sums ComputeBuf(const uint8_t* mgr, uint32_t rng, bool tag = false) {
   static thread_local uint8_t tmp[kMgrLen];
   std::memcpy(tmp, mgr, kMgrLen);
   MaskHeapWords(tmp);
   for (const auto& r : kMaskMgr) std::memset(tmp + r.off, 0, r.len);
-  for (int f = 0; f < 2; ++f)
+  for (int f = 0; f < 2; ++f) {
     for (const auto& r : kMaskFighter) std::memset(tmp + kFight0 + f * kFightSz + r.off, 0, r.len);
+    // Puntero local al recurso cargado durante el relevo. Misma mascara en
+    // la suma viva y en cualquier foto que se confirme con retraso.
+    if (tag) std::memset(tmp + kFight0 + f * kFightSz + 0x1ED0, 0, 4);
+  }
   Sums s;
   s.b[0] = uint32_t(H(tmp, kFight0));
   s.b[1] = uint32_t(H(tmp + kFight0, kFightSz));
@@ -488,14 +498,14 @@ class Gate {
         size_t j = i + 1;
         while (j < set_.size() && set_[j] == set_[j - 1] + 1 && prot_[set_[j]] == prot_[set_[i]]) ++j;
         const uint32_t ga = set_[i] * kPage;
-        const bool in = !cfg_.statics || (ga >= 0x82000000u && ga < 0x90000000u);
+        const bool in = !cfg_.statics || (ga >= REX_IMAGE_BASE && ga < 0x90000000u);
         if (in && (prot_[set_[i]] == 'W' || std::getenv("DBZ3_RB_RO"))) runs_.push_back({set_[i] * kPage, uint32_t((j - i) * kPage)});
         i = j;
       }
     } else {
       runs_.push_back({m, kMgrLen});
       runs_.push_back({kRngAddr, 4});
-      if (std::getenv("DBZ3_RB_PADS")) { runs_.push_back({0x8238B670u, 16}); runs_.push_back({0x8238B780u, 736}); }   // registros de mando (US)
+      if (std::getenv("DBZ3_RB_PADS")) { runs_.push_back({dbz3::GA(0x8238B670), 16}); runs_.push_back({dbz3::GA(0x8238B780), 736}); }   // registros de mando
       // PRUEBAS: DBZ3_RB_EXTRA="dir:len,dir:len" (hex) anade tramos medidos (contadores / listas fuera del gestor)
       if (const char* ex = std::getenv("DBZ3_RB_EXTRA"))
         for (const char* q = ex; *q;) {
@@ -667,14 +677,14 @@ class Gate {
     std::vector<uint8_t> b(kMgrLen + 4 + 16 + 736);
     std::memcpy(b.data(), base + m, kMgrLen);
     std::memcpy(b.data() + kMgrLen, base + kRngAddr, 4);
-    std::memcpy(b.data() + kMgrLen + 4, base + 0x8238B670u, 16);
-    std::memcpy(b.data() + kMgrLen + 20, base + 0x8238B780u, 736);
+    std::memcpy(b.data() + kMgrLen + 4, base + dbz3::GA(0x8238B670), 16);
+    std::memcpy(b.data() + kMgrLen + 20, base + dbz3::GA(0x8238B780), 736);
     std::ofstream(OutDir() / ("rep" + std::to_string(restores_) + "_" + std::to_string(k) + ".bin"), std::ios::binary)
         .write(reinterpret_cast<const char*>(b.data()), std::streamsize(b.size()));
     // estaticos del juego 0x82300000-0x82600000 (3 MB) para ver que campos NO restaurados cambian (st<pasada>_<k>.bin)
     std::vector<uint8_t> st(0x300000);
     for (uint32_t o = 0; o < st.size(); o += 0x10000)
-      if (!Read(base + 0x82300000u + o, st.data() + o, 0x10000)) std::memset(st.data() + o, 0, 0x10000);
+      if (!Read(base + kDumpStatics + o, st.data() + o, 0x10000)) std::memset(st.data() + o, 0, 0x10000);
     std::ofstream(OutDir() / ("st" + std::to_string(restores_) + "_" + std::to_string(k) + ".bin"), std::ios::binary)
         .write(reinterpret_cast<const char*>(st.data()), std::streamsize(st.size()));
   }
@@ -731,12 +741,17 @@ class Core {
     using dbz3::GA;
     runs_ = {{mgr, kMgrLen}, {kRngAddr, 4}, {GA(0x8238B670), 80}, {GA(0x8238B6C0), 192}, {GA(0x8238B780), 736}, {GA(0x8238D6D8), 4}, {GA(0x8238D6B4), 4},
              {GA(0x823212B4), 4}, {GA(0x82321434), 4}, {GA(0x823212EC), 8}, {GA(0x8232146C), 8}};
+    propio_ = kMgrLen + 4 + 80 + 192 + 736;   // gestor + RNG + registros de mando: lo que se adopta del anfitrion al reparar
+    if (!dbz3::g_guest_eu) {   // 23/12: estado de la CPU (192 B por luchador, sin los 5 punteros del principio); direccion US
+      runs_.insert(runs_.begin() + 5, std::initializer_list<Run>{{0x823EE454u, 172}, {0x823EE514u, 172}});
+      propio_ += 2 * 172;
+    }
     base_total_ = 0;
     for (const auto& r : runs_) base_total_ += r.n;   // sin los tramos de pruebas (XR): la prueba de pureza solo compara estos
     // sol-R2: candidato con dueno: instancia de modelo/animacion en luchador+2952.
     // Modo 1 = ensayo de cabecera 1040 B. Modo 2 = objeto completo: constructor
     // sub_8208D9D8 / sizeof sub_8208C550 (9392 B + matrices de 64/128 B por hueso).
-    if (base && !dbz3::g_guest_eu && std::getenv("DBZ3_RB_MODELSTATE")) {
+    if (base && RollbackRegionEnabled() && std::getenv("DBZ3_RB_MODELSTATE")) {
       const int level = std::atoi(std::getenv("DBZ3_RB_MODELSTATE"));
       // El luchador tiene DOS controladores (X+1616 y X+3280); ambos pasan
       // por sub_820FB0D0 en sub_821114F8. Nivel 3 incorpora la segunda instancia.
@@ -766,14 +781,14 @@ class Core {
     }
     // sol-R2: pool FIJO propiedad del despachador (sub_82092638), no el monton general.
     // Solo US y opt-in; contiene nodos libres tambien: restaurar solo los activos deja rota la lista libre.
-    if (base && !dbz3::g_guest_eu && std::getenv("DBZ3_RB_TASKSTATE")) {
-      const uint32_t payload = REX_LOAD_U32(0x8238CDE0), count = REX_LOAD_U32(0x8238CDE4);
-      const uint32_t pool = REX_LOAD_U32(0x8238CDE8), free = REX_LOAD_U32(0x8238CDEC);
+    if (base && RollbackRegionEnabled() && std::getenv("DBZ3_RB_TASKSTATE")) {
+      const uint32_t payload = REX_LOAD_U32(dbz3::GA(0x8238CDE0)), count = REX_LOAD_U32(dbz3::GA(0x8238CDE4));
+      const uint32_t pool = REX_LOAD_U32(dbz3::GA(0x8238CDE8)), free = REX_LOAD_U32(dbz3::GA(0x8238CDEC));
       const uint64_t len = (uint64_t(payload) + 80) * count;
       if (count && count <= 4096 && payload <= 4096 && len <= 1024 * 1024 &&
           pool >= 0x40000000u && uint64_t(pool) + len < 0x70000000u &&
           free >= 0x40000000u && uint64_t(free) + count * 4 < 0x70000000u) {
-        runs_.push_back({0x8238CD50, 168});
+        runs_.push_back({dbz3::GA(0x8238CD50), 168});
         runs_.push_back({pool, uint32_t(len)});
         runs_.push_back({free, count * 4});
         REXLOG_INFO("dbz3 rb: TASKSTATE pool {:08X}+{} ({} nodos, payload {}), libres {:08X}+{}", pool, len, count, payload, free, count * 4);
@@ -816,8 +831,16 @@ class Core {
       for (const auto& r : kMaskFighter) std::memcpy(sl.d.data() + kFight0 + f * kFightSz + r.off, keep.data() + kFight0 + f * kFightSz + r.off, r.len);
     for (uint32_t i = kFight0; i + 4 <= kFight0 + 2 * kFightSz && i + 4 <= n; i += 4)
       if (IsHeapWord(keep.data() + i) || IsHeapWord(remote + i)) std::memcpy(sl.d.data() + i, keep.data() + i, 4);
-    if (g_task_id)
-      for (int f = 0; f < 2; ++f) std::memcpy(sl.d.data() + kFight0 + f * kFightSz + kFightTask, keep.data() + kFight0 + f * kFightSz + kFightTask, 4);
+    // 23/12: la foto ya se escribe en el juego (dbz3_net_rb_reparacion_aplica): un nodo de tarea o un recurso del otro PC aqui seria una
+    // direccion ajena, y los contadores de cuadro (tramos tras los mandos) cuentan desde el arranque de cada PC. Se queda siempre lo propio.
+    for (int f = 0; f < 2; ++f) {
+      const uint32_t at = kFight0 + f * kFightSz;
+      std::memcpy(sl.d.data() + at + kFightTask, keep.data() + at + kFightTask, 4);
+      for (uint32_t i = at + 0x1E20; i < at + 0x1E70; i += 4)
+        if (IsLoadWord(keep.data() + i) || IsLoadWord(remote + i))
+          std::memcpy(sl.d.data() + i, keep.data() + i, 4);
+    }
+    std::copy(keep.begin() + propio_, keep.begin() + n, sl.d.begin() + propio_);
     return true;
   }
   void Save(uint8_t* base, uint32_t tick) {
@@ -864,13 +887,13 @@ class Core {
     return ok;
   }
   // suma de la instantanea del tick (hash enmascarado de R1); false si ya no esta en el anillo
-  bool SumsAt(uint32_t tick, Sums* out) const {
+  bool SumsAt(uint32_t tick, Sums* out, bool tag = false) const {
     const uint8_t* d = Get(tick);
     if (!d) return false;
     uint32_t rng;   // la memoria del invitado es big endian; REX_LOAD_U32 lo da al reves de lo copiado tal cual
     std::memcpy(&rng, d + kMgrLen, 4);
     rng = _byteswap_ulong(rng);
-    *out = ComputeBuf(d, rng);
+    *out = ComputeBuf(d, rng, tag);
     return true;
   }
   // Lo que hay AHORA en las zonas guardadas (para la prueba de pureza del rollback)
@@ -950,7 +973,7 @@ class Core {
   uint32_t ptr_len_ = std::getenv("DBZ3_RB_PTR") ? uint32_t(std::atoi(std::getenv("DBZ3_RB_PTR"))) : 0;
   std::array<Slot, kSlots> slot_;
   std::vector<Run> runs_;
-  size_t total_ = 0, base_total_ = 0;
+  size_t total_ = 0, base_total_ = 0, propio_ = 0;
   uint32_t mgr_ = 0;
 };
 
@@ -991,7 +1014,7 @@ inline void DumpStatics(uint8_t* base, const char* who, uint32_t fight, uint32_t
   if (nd < 64) done[nd++] = fight << 16 | rel;
   std::vector<uint8_t> st(0x300000);
   for (uint32_t o = 0; o < st.size(); o += 0x10000)
-    if (!ReadProcessMemory(GetCurrentProcess(), base + 0x82300000u + o, st.data() + o, 0x10000, nullptr)) std::memset(st.data() + o, 0, 0x10000);
+    if (!ReadProcessMemory(GetCurrentProcess(), base + kDumpStatics + o, st.data() + o, 0x10000, nullptr)) std::memset(st.data() + o, 0, 0x10000);
   std::ofstream(OutDir() / ("st_" + std::string(who) + "_f" + std::to_string(fight) + "_" + std::to_string(rel) + ".bin"), std::ios::binary)
       .write(reinterpret_cast<const char*>(st.data()), std::streamsize(st.size()));
 }

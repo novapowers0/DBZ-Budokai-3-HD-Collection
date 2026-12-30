@@ -14,14 +14,12 @@ Hallazgos (2026-10-06, Gohan del Futuro `bcghf`):
   * El esqueleto es el de Gohan adulto de B3 (char 4, fid 225) x 0,1 con Z espejada: posiciones
     locales x10 y q(x, y, z, w) -> (-x, -y, z, w). Mismos nombres por sufijo (f_jaw = M_JAW).
   * Las 7 caras (L00 L01 L04 L05 L06 L09 L18), dientes y boca (huesos f_*) son las de B3.
-  * Manos: una malla por mano pielada a 15 huesos de dedos. B3 usa manos rigidas por postura
-    (L00..L22, AWG auxiliares); aqui se hornean las posturas (tabla MANOS, ajustada a las
-    variantes nativas de Gohan adulto con `ajustar-manos`).
+  * Manos: una malla por mano pielada a 15 huesos de dedos. En HD se usan las variantes
+    enteras de la plantilla y su tabla. El horneado manual queda como alternativa.
   * Sombreado: B3 RESTA la rampa (color = base - rampa; base.a alta = sin sombra; ver
     shaders_dump PS 5F27AACEB38B1088). Las bases de SDBH ya traen el color (piel blanca con
-    lineas, ropa de color), igual que los nativos HD; se usan las rampas NATIVAS de la plantilla
-    (piel = rampa de piel de Gohan, ropa y pelo = rampa gris) con alfa 0 en las bases, alfa 255
-    solo en los ojos (submalla *Eye_cons*) y en lo que no se ilumina (boca, dientes).
+    lineas, ropa de color). Adaptar el perfil de luz de la plantilla a los tonos de Heroes;
+    alfa 0 en difuso; ojos, dientes y boca sin iluminar tienen vtype propio.
 Salida: #AMB (AWO + AZT) DESCOMPRIMIDO con la estructura de la plantilla HD (mismo esqueleto,
 mismos huesos de fisica de cinturon/pelo, boca M_*), AWG0 = cuerpo + cara L00 + dientes + manos
 L00 y un AWG auxiliar por variante de cara/mano.
@@ -44,6 +42,8 @@ import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import sdbh_acabado as acabado
+import sdbh_arma
 
 MIRROR = np.diag([1.0, 1.0, -1.0])     # SDBH (Z atras) -> B3 (Z delante)
 SCALE = 10.0                            # metros -> unidades de B3
@@ -127,6 +127,8 @@ class Esk:
         for i in range(n):
             p = struct.unpack_from("<4h", b, so + o_idx + 8 * i)[0]
             self.names.append(_cstr(b, so + _u32(b, so + o_nm + 4 * i)))
+            if not -1 <= p < i:
+                raise ValueError('ESK: padre %d no disponible para hueso %d' % (p, i))
             self.parent.append(p)
             t = struct.unpack_from("<12f", b, so + o_trs + 48 * i)
             pos = MIRROR @ np.array(t[0:3]) * SCALE
@@ -237,6 +239,8 @@ def load_source(folder):
         # algunos personajes escriben _BODY / _FACE en mayusculas (bcbbr, bcmag, bcmnb, bcmnh, bctlh, bctls):
         # antes "no hay cuerpo" (StopIteration) y la conversion fallaba
         key = re.sub(r"_(body|face)$", lambda m: "_" + m.group(1).lower(), key, flags=re.I)
+        key = re.sub(r"_S(\d\d)_face$", r"_s\1_face", key)   # bctrsb01: ..._L00_S01_face, antes sin ojos ni expresiones
+        key = re.sub(r"_hair$", "_hair_body", key, flags=re.I)   # bctrsb10/11: el pelo en su propio EMD, antes calvo; va con el cuerpo
         parts[key] = read_emd(f)
     return {"name": base, "esk": Esk(esk[0]), "emb": read_emb(emb[0]), "parts": parts}
 
@@ -247,8 +251,17 @@ def drop_broken(src):
     emb = src["emb"]
     for key in list(src["parts"]):
         subs = src["parts"][key]
+        if key.endswith("_weapon"):     # Sealas bcslab01: solo esta vacia la rampa; vale la de la pieza vecina
+            hay = lambda t: t < len(emb) and emb[t][1] is not None  # noqa: E731
+            rampas = [t for sm in subs for t in sm.texdefs[1:] if hay(t)]
+            for sm in subs:
+                if hay(sm.texdefs[0]):
+                    sm.texdefs = type(sm.texdefs)(t if hay(t) else (rampas or sm.texdefs)[0] for t in sm.texdefs)
         ok = [sm for sm in subs if all(t < len(emb) and emb[t][1] is not None for t in sm.texdefs)]
         if len(ok) < len(subs):
+            if key.lower().endswith("body") and any(t >= len(emb) for sm in subs for t in sm.texdefs):   # Cooler Metal Xeno (22/12): .emb de otro traje -> sin brazos ni cintura
+                raise ValueError("%s: %d pieza(s) del cuerpo piden texturas que el .emb no trae (.emb de otro modelo?): %s" % (
+                    key, len(subs) - len(ok), [sm.name for sm in subs if sm not in ok]))
             print("aviso: %s: %d submalla(s) sin su textura en el .emb, fuera" % (key, len(subs) - len(ok)))
         if ok:
             src["parts"][key] = ok
@@ -374,6 +387,50 @@ class Template:
 
     def bone(self, suffix):
         return next((i for i, lab in enumerate(self.labels) if bone_suffix(lab) == suffix), None)
+
+    def anadir(self, esk, nombres):
+        """Huesos de la fuente sin equivalente en la plantilla (cuarto trasero del centauro Cell X, 16/12) ->
+        huesos nuevos AL FINAL del array, como ultimos hijos de su ancestro con equivalente: el recorrido en
+        profundidad los visita los ultimos y ningun indice existente cambia (cajas de golpe, anclas). Con ranura
+        de paleta propia (el motor reserva 128 entradas por dibujo: 4 x 6144 B en sub_820AA0F8). La pose de
+        reposo la pone Rig desde la fuente; aqui el local es el de la fuente por si no la hubiera."""
+        pref = self.labels[self.bone("WAIST")].rsplit("WAIST", 1)[0]
+        nuevos = []
+        for nm in nombres:
+            s = esk.index[nm]
+            suf = sdbh_suffix(nm)
+            if self.bone(suf) is not None:
+                continue
+            j = esk.parent[s]
+            while j >= 0 and self.bone(sdbh_suffix(esk.names[j])) is None:
+                j = esk.parent[j]
+            p = self.bone(sdbh_suffix(esk.names[j]))
+            i = self.nb
+            lab = pref + suf
+            self.labels.append(lab)
+            self.names += lab.encode("latin1")[:31].ljust(32, b"\0")
+            ax = bytearray(self.axes[self.bone("LLEG1")])       # hueso pielado nativo: flags 0x9000020c
+            self.axes.append(ax)
+            self.flags.append(_be(ax, 0x30))
+            self.local.append(np.linalg.inv(esk.world[j]) @ esk.world[s])
+            self.parent.append(p)
+            self.links.append([-1, -1, p])
+            self.bone_recs.append([i, 0, 0, 0, 0, 0, 0, 0])
+            self.palette.append(i)
+            self.nb += 1
+            nuevos.append(i)
+            if self.links[p][0] < 0:
+                self.links[p][0] = i
+            else:
+                ult = self.links[p][0]
+                while self.links[ult][1] >= 0:
+                    ult = self.links[ult][1]
+                self.links[ult][1] = i
+        ptr = lambda k: self.bones_off + 0x20 * k if k >= 0 else 0     # punteros del AWO (rel. #AWO)
+        for k in range(self.nb):
+            c, h, p = self.links[k]
+            self.bone_recs[k][2:5] = [ptr(c), ptr(h), ptr(p)]
+        return nuevos
 
     def ramp_of(self, pred):
         """Rampa (textura) mas frecuente de los draws iluminados cuyo grupo cumple pred."""
@@ -732,11 +789,14 @@ class Rig:
     def _order(self):
         done, out = set(), []
         while len(out) < self.tpl.nb:
+            antes = len(out)
             for i in range(self.tpl.nb):
                 p = self.tpl.parent[i]
                 if i not in done and (p < 0 or p in done):
                     done.add(i)
                     out.append(i)
+            if len(out) == antes:
+                raise ValueError('AWG: ciclo o padre fuera de rango')
         return out
 
     def _descendants(self, r):
@@ -772,15 +832,35 @@ class Rig:
         return out
 
 
+def completar_miembros(tpl, rig, src):
+    """Mete en la paleta los tramos de brazo y pierna que la fuente usa y la plantilla deja fuera (Piccolo no
+    lleva LARM2: su manga izquierda va con LZARM). Sin esto skin_vertex los sube al padre y el antebrazo sigue al brazo.
+    Las manos no: ningun modelo nativo las pone en la paleta (hueso sin 0x10000000), el puno sigue al antebrazo."""
+    usados = {rig.bmap_name[sm.bone_names[b]] for key, subs in src["parts"].items() if key.lower().endswith("_body")
+              for sm in subs for bs, ws in zip(sm.bones, sm.weights) for b, w in zip(bs, ws) if w > 0}
+    nuevos = [i for i in sorted(usados - set(tpl.palette)) if tpl.flags[i] & 0x10000000
+              and re.fullmatch("[LR](ARM[12]|LEG[12]|FOOT[12])", bone_suffix(tpl.labels[i]))]
+    if len(tpl.palette) + len(nuevos) > 128:
+        raise ValueError("Paleta: mas de 128 huesos por dibujo")
+    tpl.palette += nuevos
+    return [tpl.labels[i] for i in nuevos]
+
+
 def skin_vertex(rig, sm, k, slots):
     """(hueso, peso) de B3 para el vertice k: el resto del peso va al PADRE (semantica de la
     HD/PS2: vertices con w < 1 a la altura de la articulacion; ver informe)."""
     infl = {}
     for bi, w in zip(sm.bones[k], sm.weights[k]):
+        if not math.isfinite(w):
+            raise ValueError('EMD: peso no finito')
         if w <= 0:
             continue
+        if not 0 <= bi < len(sm.bone_names) or sm.bone_names[bi] not in rig.bmap_name:
+            raise ValueError('EMD: hueso %d no disponible en vertice %d' % (bi, k))
         t = rig.bmap_name[sm.bone_names[bi]]
         infl[t] = infl.get(t, 0.0) + float(w)
+    if not infl:
+        raise ValueError('EMD: vertice %d sin pesos' % k)
     items = sorted(infl.items(), key=lambda x: -x[1])
     b, w = items[0][0], 1.0
     if len(items) > 1:
@@ -1186,12 +1266,15 @@ def cmd_fit_thumbs(folder, template, extra=None):
 
 
 class Textures:
-    """#AZT de salida: texturas base de SDBH (DXT1 -> DXT3 sin perdida; alfa 0, 255 en ojos y en
-    lo no iluminado) + rampas nativas de la plantilla copiadas tal cual."""
+    """#AZT: bases de Heroes, una resta por material y las bandas de borde HD."""
 
-    def __init__(self, emb, tpl, cap):
+    def __init__(self, emb, tpl, cap, nombre=''):
         self.emb, self.tpl, self.cap = emb, tpl, cap
-        self.keys, self.masks, self.unlit, self.caps = [], {}, set(), {}
+        # Eis obtiene el cian del reflejo y el azul de la rampa, no del difuso.
+        self.es_eis = nombre.lower() == 'bcsd3b00'
+        self.es_gigante = nombre.lower() == 'bcgjrb01'
+        self.keys, self.masks, self.caps = [], {}, {}
+        self.lit_bases = set()
 
     def _get(self, key):
         if key not in self.keys:
@@ -1208,10 +1291,25 @@ class Textures:
         """Reflejo de un material ToonEnvironment_W de SDBH (su 3.a textura) tenido con el color de su base."""
         return self._get(("env", i, tint))
 
-    def conv_ramp(self, i, rows_from):
-        """Rampa de SDBH convertida a la resta de B3: rampa = 1 - rampa SDBH (exacto con base blanca);
-        las filas 56-63 (contorno) se copian de la rampa nativa `rows_from`."""
-        return self._get(("conv", i, rows_from))
+    def reflejo_rgb(self, i, tint):
+        rgb = self.emb[i][1][..., :3] * (np.asarray(tint, np.float32) / 255.)
+        if self.es_eis:
+            rgb = acabado.croma(rgb, .62)
+        return np.clip(np.rint(rgb), 0, 255)
+
+    def conv_ramp(self, i, rows_from, tono=(255, 255, 255), tinte=None):
+        # La interpolacion del alfa entre dos indices de una paleta introducia
+        # sombras de otros materiales. Usar una resta estable por dibujo.
+        return self._get(("conv", i, rows_from, tono, tinte))
+
+    def lente(self, sm):
+        """Cristal (visor, casco, gafas): nombre de lente y alfa parcial en la imagen de Heroes; si no, None."""
+        i = sm.texdefs[0]
+        if not re.search(r"(_ALPHA|LENS|glass)$", sm.name, re.I) or i not in range(len(self.emb)):
+            return None
+        a = self.emb[i][1][..., 3]
+        a = a[raster_uv_mask(a.shape, sm.uv, sm.tris)]      # solo su trozo: el resto del atlas suele ser opaco
+        return self._get(("lente", i)) if a.size and 16 < np.median(a) < 250 else None
 
     def mask(self, i, uv, tris):
         img = self.emb[i][1]
@@ -1228,9 +1326,15 @@ class Textures:
                 items.append(self.tpl.textures[i])
                 info.append(("rampa plantilla %d" % i,) + tuple(self.tpl.textures[i][:2]))
                 continue
+            if kind == "lente":     # conserva el alfa: la lente nativa de B3 tambien lo lleva parcial
+                rgba = self.emb[i][1].copy()
+                h, w = rgba.shape[:2]
+                items.append((w, h, 0x21, dds_dxt3(w, h) + encode_dxt3(rgba)))
+                info.append(("lente SDBH %d" % i, w, h))
+                continue
             if kind == "env":       # alfa 0: la rampa de ropa lo sombrea, como los F5 nativos
                 rgba = self.emb[i][1].copy()
-                rgba[..., :3] = np.clip(np.rint(rgba[..., :3] * (np.array(extra[0], np.float32) / 255.0)), 0, 255)
+                rgba[..., :3] = self.reflejo_rgb(i, extra[0])
                 rgba[..., 3] = 0
                 h, w = rgba.shape[:2]
                 # 128 px: el reflejo no necesita mas y no se pasa del presupuesto del AZT (Xeno Janemba: 642 KB
@@ -1247,16 +1351,36 @@ class Textures:
                 from PIL import Image
                 nat = np.array(Image.open(io.BytesIO(self.tpl.textures[extra[0]][3])).convert("RGBA"))
                 src = resize_rgba(self.emb[i][1], 64, 64)
-                ramp = nat.copy()
-                ramp[:56, :, :3] = 255 - src[0, :, :3][None]
+                ramp = resize_rgba(nat, 64, 64)
+                perfil = acabado.perfil_hd(src, ramp)
+                if self.es_eis and colored(src):
+                    # El azul sobre blanco parte de S=0.90. El factor del
+                    # reflejo lo dejaria en 0.75 por la baja luma del azul.
+                    perfil = acabado.croma(perfil, .32)
+                if extra[2] is not None:
+                    # El tinte va en la resta. El atlas mantiene la tinta y sus UV.
+                    if self.es_eis:
+                        perfil = acabado.tres_tonos(extra[2], ramp)
+                    else:
+                        perfil = perfil * (np.asarray(extra[2]) / 255.)
+                elif self.es_gigante and min(extra[1]) >= 248 and colored(src):
+                    # El primer tramo es casi negro. Partir del azul de la
+                    # media sombra y reservar el destello para la luz.
+                    medio = src[0, 50:55, :3].mean(0)
+                    luz = (medio + src[0, -1, :3]) / 2
+                    perfil = acabado.tres_tonos((src[0, 32, :3], medio, luz), ramp)
+                loss = 1. - perfil
+                ramp[:56, :, :3] = np.rint(np.asarray(extra[1]) * loss)
                 ramp[..., 3] = 255
                 items.append((64, 64, 0x80000001, dds_dxt3(64, 64) + encode_dxt3(ramp)))
                 info.append(("rampa SDBH %d convertida" % i, 64, 64))
                 continue
             name, img, raw = self.emb[i]
             h, w = img.shape[:2]
-            alpha = np.full((h, w), 255 if i in self.unlit else 0, np.uint8)
-            if i in self.masks and i not in self.unlit:
+            alpha = np.zeros((h, w), np.uint8)
+            # Sin luz tiene vtype B4 propio. Pintar sobre un atlas compartido
+            # anulaba la rampa de las cejas, los parpados y los bordes de la cara.
+            if i in self.masks and i not in self.lit_bases:
                 alpha[self.masks[i]] = 255
             own = self.caps.get(i)
             lim = hand_cap if (own is not None and hand_cap is not None) else (own if own is not None else cap)
@@ -1268,7 +1392,7 @@ class Textures:
                 rgba[..., 3] = alpha
                 if s < 1.0:
                     w, h = int(w * s), int(h * s)
-                    rgba = resize_rgba(rgba, w, h)
+                    rgba = acabado.reducir(rgba, w, h)
                     rgba[..., 3] = np.where(rgba[..., 3] > 127, 255, 0)
                 bm = encode_dxt3(rgba)
             items.append((w, h, 0x21, dds_dxt3(w, h) + bm))
@@ -1287,9 +1411,72 @@ def _merge(parts):
     return win, tris, np.concatenate(pts) if pts else np.zeros((0, 3)), nmax
 
 
-def convert(folder, template, out, belt_deg=80.0, cap=256, hand_tris=300, hand_cap=128, hands=None,
-            report=None, ramps=None, hair=None, face_base=None, hand_pose=True, auto_cap=True,
-            azt_budget=600000):
+def accesorio_movil(src, rig):
+    """Par EMD de reposo y de mano. Reutiliza el nodo movil del donante,
+    sin crear slots ni cambiar la jerarquia que esperan los otros bancos."""
+    tpl, esk = rig.tpl, src['esk']
+    b, funda = tpl.bone('SOWD'), tpl.bone('SOWDCASE')
+    j = esk.index.get('weapon_00')
+    if b is None or funda is None or j is None or tpl.parent[b] != funda or b in tpl.parent:
+        return None
+    def partes(final):
+        return [s for key, subs in src['parts'].items() if key.endswith(final) for s in subs]
+    mano, espalda, estuche = partes('_00_weapon'), partes('_00_hmodel'), partes('_sowdcase')
+    if not (mano and espalda and estuche) or esk.names[esk.parent[j]] != 'rhand':
+        return None
+    # El eje largo local de esta familia de piezas es +Z en el espacio HD.
+    # El otro modelo contiene solo la parte visible por encima de la funda.
+    inv = np.linalg.inv(esk.world[j])
+    p = np.concatenate([s.pos for s in mano]) @ inv[:3, :3].T + inv[:3, 3]
+    if np.ptp(p, 0).argmax() != 2 or p[:, 2].max() <= -p[:, 2].min():
+        return None
+    # TRF10 conserva coordenadas de cuerpo aun con el nodo auxiliar en identidad.
+    # Centrar solo los ejes transversales; mantener la distancia longitudinal.
+    centro = (p[:, :2].min(0) + p[:, :2].max(0)) / 2
+    if np.linalg.norm(centro) > np.ptp(p[:, :2], 0).max():
+        inv[:2, 3] -= centro
+    h = np.concatenate([s.pos for s in espalda])
+    c = np.concatenate([s.pos for s in estuche]).mean(0)
+    eje = np.linalg.svd(h-h.mean(0), full_matrices=False)[2][0]
+    z = eje if eje @ (c-h.mean(0)) > 0 else -eje
+    y = np.cross(z, [0., 0., 1.])
+    if np.linalg.norm(y) < 1e-4:
+        return None
+    y /= np.linalg.norm(y)
+    W = np.eye(4)
+    W[:3, :3] = np.column_stack((np.cross(y, z), y, z))
+    W[:3, 3] = h.mean(0) + z * (((h-h.mean(0)) @ z).min() - p[:, 2].min())
+    rig.W[b] = W
+    rig.local[b] = np.linalg.inv(rig.W[funda]) @ W
+    return b, mano, inv, funda, estuche
+
+
+def limpiar_insignia(src, body):
+    """Acabado opcional de manga lisa: quitar solo el estampado claro de
+    la isla de hombros sobre tela oscura, sin pintar piel ni otras piezas."""
+    for s in body:
+        if s.name.lower() not in ('bust', 'polygon3', 'polygon') or not s.texdefs:
+            continue
+        i = s.texdefs[0]
+        name, img, raw = src['emb'][i]
+        h, w = img.shape[:2]
+        if w != 2*h:
+            continue
+        mask = raster_uv_mask((h, w), s.uv, s.tris, grow=3)
+        mask[:, w//2:] = False
+        if not mask.any():
+            continue
+        color = np.median(img[mask, :3], axis=0)
+        claros = mask & (img[..., :3].min(2) > 85)
+        if color.max() < 60 and 0 < claros.sum() < .15*mask.sum():
+            nuevo = img.copy()
+            nuevo[claros, :3] = color
+            src['emb'][i] = (name, nuevo, b'')  # forzar recodificacion tambien a 1:1
+
+
+def convert(folder, template, out, belt_deg=80.0, cap=None, hand_tris=300, hand_cap=128, hands=None,
+            report=None, ramps=None, hair=None, face_base=None, hand_pose=None, auto_cap=True,
+            azt_budget=600000, manga_lisa=False, huesos_extra=None):
     """Carpeta SDBH (bcXXXbNN) + plantilla HD -> bin #AMB HD descomprimido. Devuelve un informe.
     template: bin nativo del que se toman esqueleto, etiquetas y paleta (la forma del donante:
     p.ej. 225 normal, 226 SSJ, 227 definitivo). ramps: bin nativo del que se copian las rampas de
@@ -1298,18 +1485,31 @@ def convert(folder, template, out, belt_deg=80.0, cap=256, hand_tris=300, hand_c
     expresion de SDBH que hace de cara por defecto (L00 y su copia L09).
     Presupuesto (nativos: bin <= 948 KB, AZT <= 610 KB; crecer el AZT corrompe la memoria del
     guest): las manos (una malla por variante) se reducen a hand_tris triangulos y su textura a
-    hand_cap; el resto de texturas a `cap`. Con auto_cap, si el AZT pasa de azt_budget se reintenta
-    con menos resolucion (224/192/160/128) en vez de entregar un AZT que corrompe al guest.
-    hand_pose=False hornea la mano de SDBH TAL CUAL (su reposo), sin las posturas manuales
-    HAND_POSES: se une bien a la muneca y no deforma el pulgar, pero todas las variantes usan L00."""
+    hand_cap en el modo manual. Sin tope explicito se admiten 512 para la cara si cabe
+    con el resto a 256. Con auto_cap, si el AZT pasa de azt_budget se reintenta
+    reduciendo de una en una las texturas grandes a la mitad, sin romper las potencias de dos.
+    hand_pose=None: mano HD completa y selectores del donante; True: posturas
+    manuales de Heroes; False: solo L00 de Heroes (diagnostico antiguo)."""
     src = load_source(folder)
     drop_broken(src)
     tpl = Template(template)
     rtpl = Template(ramps) if ramps else tpl
     esk, emb = src["esk"], src["emb"]
+    # Heroes escribe la vaina de las dos maneras (sowdcase / swordcase)
+    src["parts"] = {re.sub(r"_swordcase$", "_sowdcase", k): v for k, v in src["parts"].items()}
+    # huesos_extra: nombres de la fuente sin equivalente que pasan a ser huesos propios (si no, suben al padre)
+    extra = tpl.anadir(esk, huesos_extra) if huesos_extra else []
     rig = Rig(tpl, esk, belt_deg)
+    acabado.asentar_faldon(src, rig)
+    en_paleta = completar_miembros(tpl, rig, src)
     slots = {b: s for s, b in enumerate(tpl.palette) if s > 0}
-    tx = Textures(emb, rtpl, cap)
+    accesorio = accesorio_movil(src, rig)
+    if not accesorio:
+        sdbh_arma.poner(src)               # xNNN_00_weapon -> variante 22 de la mano (antes se perdia)
+    conservar_cara = cap is None and auto_cap
+    if cap is None:
+        cap = 256
+    tx = Textures(emb, rtpl, cap, src['name'] if not ramps else '')
     # el cuerpo de Trunks nino y de Omega Shenron se llama XTRS_BODY_1 / 1SD_BODY_1: antes sin rampa de ropa y
     # cualquier modelo de Heroes con esos donantes fallaba (TypeError en build); sin ninguna, la mas usada
     any_ramp = rtpl.ramp_of(lambda lab: True)
@@ -1317,6 +1517,8 @@ def convert(folder, template, out, belt_deg=80.0, cap=256, hand_tris=300, hand_c
     ramp_cloth = rtpl.ramp_of(lambda lab: re.fullmatch(r"BODY(_\d+)?", bone_suffix(lab)) is not None)
     ramp_skin = any_ramp if ramp_skin is None else ramp_skin
     ramp_cloth = any_ramp if ramp_cloth is None else ramp_cloth
+    if not ramps:
+        ramp_cloth = acabado.rampa_neutra(tpl, ramp_cloth)
     if hair:
         c = esk.world[esk.index["head"]][:3, 3] + np.array([0.0, 1.1, 0.0])
         for key, subs in src["parts"].items():
@@ -1330,19 +1532,6 @@ def convert(folder, template, out, belt_deg=80.0, cap=256, hand_tris=300, hand_c
             if num in faces and face_base in faces:
                 src["parts"][faces[num]] = src["parts"][faces[face_base]]
 
-    skin_sd = next((sm.texdefs[1] for k in ("L_hand", "R_hand") for sm in src["parts"].get(k, [])
-                    if len(sm.texdefs) > 1), None)
-
-    def ramp_for(r):
-        """Rampa de B3 para la rampa SDBH r: piel -> la nativa de piel de la plantilla (la forma
-        decide: piel normal o la palida del SSJ); otra con color (pelo rubio, base blanca) -> la de
-        SDBH convertida; gris (ropa y pelo negro sobre base de color) -> la nativa de ropa."""
-        if r is None or r == skin_sd:
-            return tx.ramp(ramp_skin)
-        if colored(emb[r][1]):
-            return tx.conv_ramp(r, ramp_skin)
-        return tx.ramp(ramp_cloth)
-
     def mat_for(sm, mats, lit=None, ramp_sd=-1):
         if getattr(sm, "tpl_tex", None) is not None:   # K: accesorio del donante: su textura y su rampa NATIVAS, copiadas tal cual
             m = material(True, tx.ramp(sm.tpl_tex), tx.ramp(sm.tpl_ramp))
@@ -1351,31 +1540,67 @@ def convert(folder, template, out, belt_deg=80.0, cap=256, hand_tris=300, hand_c
             return mats.index(m)
         base = sm.texdefs[0]
         lit = len(sm.texdefs) > 1 if lit is None else lit
-        if len(sm.texdefs) >= 3:
-            # ToonEnvironment_W (las unicas submallas de SDBH con 3 texturas: base, rampa, reflejo) -> F5 con
-            # el reflejo como textura (antes: B5 con la base, casi siempre blanca: cupula de Freezer blanca)
-            m = material(True, tx.env(sm.texdefs[2], uv_tint(emb[base][1], sm.uv)), tx.ramp(ramp_cloth), env=True)
+        cristal = tx.lente(sm)
+        if cristal is not None:    # receta de las lentes nativas de B3: sin rampa y tipo 0x9B4 en los dos campos
+            raw = bytearray(material(False, cristal, 0))
+            struct.pack_into('>3I', raw, 0x34, 0xFFFFFFFF, 0x800009B4, 0x800009B4)
+            m = bytes(raw)
+        elif sm.name.upper().endswith('_ALPHA'):
+            # Lente: la montura comparte la imagen, pero no el modo de mezcla.
+            raw = bytearray(material(False, tx.sdbh(base), 0))
+            struct.pack_into('>I', raw, 0x38, 0x800001B4)
+            m = bytes(raw)
+        elif len(sm.texdefs) >= 3 and sm.texdefs[2] == entorno:
+            # F5 reemplaza las UV por la normal en camara: en piel perderiamos
+            # todos los trazos. B5 con el color del reflejo en la rampa HD.
+            # Labios y otros detalles ya coloreados conservan su propio tono.
+            tx.lit_bases.add(base)
+            tono = acabado.tono_base(emb[base][1], sm.uv, sm.tris)
+            tinte = color_entorno if max(tono)-min(tono) <= 24 else None
+            ramp = tx.conv_ramp(sm.texdefs[1], ramp_cloth, tono, tinte)
+            m = material(True, tx.sdbh(base), ramp)
+        elif len(sm.texdefs) >= 3:
+            # Reflejos localizados (cupulas, cristales) conservan el F5 nativo.
+            reflejo = sm.texdefs[2]
+            tint = uv_tint(emb[base][1], sm.uv)
+            if tx.es_eis:
+                tono = np.median(tx.reflejo_rgb(reflejo, tint), axis=(0, 1))
+            else:
+                tono = np.median(emb[reflejo][1][..., :3], axis=(0, 1)) * (np.asarray(tint) / 255)
+            ramp = tx.ramp(ramp_cloth) if ramps else tx.conv_ramp(sm.texdefs[1], ramp_cloth, tuple(np.rint(tono)))
+            m = material(True, tx.env(reflejo, tint), ramp, env=True)
         elif lit:
+            tx.lit_bases.add(base)
             r = ramp_sd if ramp_sd != -1 else (sm.texdefs[1] if len(sm.texdefs) > 1 else None)
-            m = material(True, tx.sdbh(base), ramp_for(r))
+            if r is None:
+                ramp = tx.ramp(ramp_skin)
+            elif ramps:
+                piel = any(len(s.texdefs) > 1 and s.texdefs[1] == r for lado in 'LR'
+                           for s in src['parts'].get(lado+'_hand', []))
+                ramp = (tx.ramp(ramp_skin) if piel else tx.conv_ramp(r, ramp_skin)
+                        if colored(emb[r][1]) else tx.ramp(ramp_cloth))
+            else:
+                tono = acabado.tono_base(emb[base][1], sm.uv, sm.tris)
+                # La piel verde del donante aplanaba la rampa turquesa de GJR.
+                piel = colored(emb[r][1]) and not (tx.es_gigante and min(tono) >= 248)
+                ramp = tx.conv_ramp(r, ramp_skin if piel else ramp_cloth, tono)
+            m = material(True, tx.sdbh(base), ramp)
         else:
-            tx.unlit.add(base)
+            # La ceja sin luz (mayu_c) comparte atlas con la cara y el ojo.
+            # Marcar todo el atlas con alfa 255 anulaba las rampas de piel y ceja.
+            tx.mask(base, sm.uv, sm.tris)
             m = material(False, tx.sdbh(base), 0, 0.9)
         if m not in mats:
             mats.append(m)
         return mats.index(m)
 
     def rigid_parts(subs, M, mats):
-        """Submallas rigidas (cara, dientes, manos) en el marco M; los ojos (*Eye_cons*, sin rampa
-        en SDBH) van con el material de la cara y alfa 255 (sin sombra, como los nativos)."""
+        """Conservar los ojos sin luz. La primera rampa de la cara puede ser
+        la ceja; compartirla manchaba de dorado los bordes al filtrar el alfa."""
         by = {}
-        lit_face = next((s for s in subs if len(s.texdefs) > 1), None)
         for sm in subs:
-            eye = "eye" in sm.name.lower() and lit_face is not None
-            lit = True if eye else len(sm.texdefs) > 1
-            mi = mat_for(sm, mats, lit, lit_face.texdefs[1] if eye else -1)
-            if eye:
-                tx.mask(sm.texdefs[0], sm.uv, sm.tris)
+            lit = len(sm.texdefs) > 1
+            mi = mat_for(sm, mats, lit)
             win, P = windows_rigid(M, sm.pos, sm.nrm, sm.uv, lit)
             by.setdefault(mi, []).append((win, [tuple(t) for t in sm.tris], P, 0))
         return {mi: _merge(v) for mi, v in by.items()}
@@ -1383,18 +1608,39 @@ def convert(folder, template, out, belt_deg=80.0, cap=256, hand_tris=300, hand_c
     parts = src["parts"]
     face_b = next(i for i, l in enumerate(tpl.labels) if re.fullmatch(r"L00_.*FACE", bone_suffix(l)))
     hand_b = {"L": tpl.bone("L00_LHAND"), "R": tpl.bone("L00_RHAND")}
+    selectores, mano_info = {}, {}
+    if hands is None and hand_pose is None and not ramps:
+        sys.path.insert(0, os.path.join(HERE, '..', 'mod center hd'))
+        hands, selectores, mano_info = acabado.manos_hd(src, rig, template)
     if hands is None:
         dec = {side: [decimate(sm, hand_tris) if hand_tris and len(sm.tris) > hand_tris else sm
                       for sm in src["parts"].get("%s_hand" % side, [])] for side in "LR"}
-        hands = posed_hands(src, dec) if hand_pose else {side: {0: dec[side]} for side in "LR" if dec[side]}
+        hands = posed_hands(src, dec) if hand_pose is not False else {side: {0: dec[side]} for side in "LR" if dec[side]}
         for side in "LR":
             for sm in src["parts"].get("%s_hand" % side, []):
                 tx.caps[sm.texdefs[0]] = hand_cap
 
+    if not ramps:
+        acabado.ajustar_bases(src)
+
     # ---------------- AWG0
     mats0, groups0 = [], {}
-    body = next(v for k, v in parts.items() if k.endswith("body"))
+    body = [sm for k, v in parts.items() if k.endswith('body') for sm in v]
+    if not body:
+        raise ValueError('EMD sin cuerpo')
+    entorno = acabado.reflejo_corporal(body) if not ramps else None
+    if entorno is not None:
+        if tx.es_eis:
+            color_entorno = acabado.paleta_reflejo(emb[entorno][1])
+        else:
+            color = np.median(tx.reflejo_rgb(entorno, (255, 255, 255)), axis=(0, 1))
+            color_entorno = tuple(np.rint(color).astype(int).tolist())
+    if manga_lisa:
+        limpiar_insignia(src, body)
     smooth_seams(body)
+    for key, subs in parts.items():
+        if key.endswith('_face') and subs:
+            smooth_seams(subs)
     by = {}
     for sm in body:
         lit = len(sm.texdefs) > 1
@@ -1412,7 +1658,13 @@ def convert(folder, template, out, belt_deg=80.0, cap=256, hand_tris=300, hand_c
             groups.setdefault(bone, []).append({"skinned": False, "mat": mi, "win": win, "tris": tris,
                                                 "pts": P, "label": tpl.labels[bone]})
     inv = [np.linalg.inv(w) for w in rig.W]
+    if accesorio:
+        b, pieza, marco, funda, estuche = accesorio
+        add_rigid(groups0, b, pieza, mats0, marco)
+        add_rigid(groups0, funda, estuche, mats0, inv[funda])
+        print('Accesorio EMD: weapon_00 ->', tpl.labels[b], '+', tpl.labels[funda])
     variants = []                          # (etiqueta, tipo, hueso L00, [submallas])
+    vara = [s for k, ss in parts.items() if k.endswith("_wand") for s in ss]    # Towa: siempre en la mano derecha
     for key, subs in parts.items():
         m = re.search(r"L(\d\d)(?:_s\d\d)?_face$", key)
         if m:
@@ -1427,9 +1679,27 @@ def convert(folder, template, out, belt_deg=80.0, cap=256, hand_tris=300, hand_c
             if b is not None:
                 add_rigid(groups0, b, subs, mats0, np.eye(4))
             continue
-        m = re.search(r"M_(\w+)$", key)
+        # EMD separados en coordenadas del cuerpo. Si la plantilla no tiene
+        # el hueso auxiliar, seguir el padre del ESK, nunca el origen del mundo.
+        if re.search(r'_(cap\d*|[lr]potara|scout\d?|scouter|goggle|met|megane|glass|crown|ring|sphere|bag|belt|gun|case|holster|band\d|[lr]pierce|[lr]wing1|ocarina|[flr]wpat\d?)$', key, re.I) or (
+                not accesorio and key.endswith(('_00_hmodel', '_sowdcase', 'mgko_sword'))):
+            for sm in subs:
+                fallback = 'HEAD'
+                if re.search(r'(wpat\d?|ocarina|bag|belt|gun|case|holster)$', key):
+                    fallback = 'WAIST'
+                elif key.endswith(('_00_hmodel', '_sowdcase', 'mgko_sword')):
+                    fallback = 'CHEST'
+                b = rig.bmap_name.get(sm.bone_names[0]) if sm.bone_names else None
+                b = b or tpl.bone(fallback)
+                if b is not None:
+                    add_rigid(groups0, b, [sm], mats0, inv[b])
+            continue
+        m = re.search(r"M_(\w+)$", key, re.I)
         if m:
-            b = tpl.bone("M_" + m.group(1).upper())
+            suffix = m.group(1).upper()
+            b = tpl.bone("M_" + suffix)
+            if b is None and suffix in ('UTEETH', 'DTEETH'):
+                b = (tpl.bone('M_JAW') if suffix == 'DTEETH' else None) or tpl.bone('HEAD')
             if b is not None:
                 add_rigid(groups0, b, subs, mats0, inv[b])
             continue
@@ -1438,19 +1708,29 @@ def convert(folder, template, out, belt_deg=80.0, cap=256, hand_tris=300, hand_c
             side = m.group(1)
             poses = hands.get(side) or {0: subs}
             for num, ss in sorted(poses.items()):
+                ss = list(ss) + (vara if side == "R" else [])
                 if num == 0:
                     add_rigid(groups0, hand_b[side], ss, mats0, inv[hand_b[side]])
                 else:
                     variants.append((num, "HAND", hand_b[side], ss))
+            continue
+        if not re.search(r"(body|_wand|rigidvar_\d+_[LR])$", key) and not (
+                accesorio and key.endswith(("_00_weapon", "_00_hmodel", "_sowdcase"))):
+            print("AVISO: pieza descartada:", key, file=sys.stderr)
     for key, subs in parts.items():     # K: variante de mano del donante con accesorio (hoja de la espada de Trunks, L22...)
         m = re.fullmatch(r"rigidvar_(\d+)_([LR])", key)
         if m:
             side = m.group(2)
-            base = (hands.get(side) or {0: parts.get("%s_hand" % side, [])}).get(0, [])
+            h = hands.get(side) or {0: parts.get("%s_hand" % side, [])}
+            base = h.get(getattr(subs[0], "mano", 0)) or h.get(0, [])
             variants.append((int(m.group(1)), "HAND", hand_b[side], list(base) + list(subs)))
     awg0 = awg_bytes(tpl.names, rig.axes(), tpl.links, tpl.word0c, 0, groups0, mats0, tpl.palette)
     awgs = [awg0[:2]]
-    stats = {"awg0": awg0[2], "aux": []}
+    stats = {"awg0": awg0[2], "aux": [], "manos_hd": mano_info if selectores else {}}
+    if entorno is not None:
+        stats['reflejo_corporal'] = {'mapa': entorno, 'tinte': color_entorno}
+        if tx.es_eis:
+            stats['reflejo_corporal'].update(tinte=color_entorno[1], paleta=color_entorno)
 
     # ---------------- variantes (AWG auxiliares de 1 hueso)
     order = {"HAND": 0, "FACE": 1}
@@ -1476,31 +1756,55 @@ def convert(folder, template, out, belt_deg=80.0, cap=256, hand_tris=300, hand_c
         row = []
         for e in range(nlist):
             best = max([n for n in vs if n <= e], default=0)
+            if i in selectores and e < len(selectores[i]) and e not in vs:
+                best = selectores[i][e]
             row.append((vs[best], tpl.nb + vs[best] - 1, 0) if best else (0, i, i))
         lists.append(row)
     awo = awo_bytes(tpl, awgs, lists, nlist)
+    caras = {s.texdefs[0] for k, ss in parts.items() if k.endswith('_face') for s in ss}
+    if conservar_cara:
+        # La ceja de Trunks ocupa solo unos texeles. No reducirla si el atlas
+        # original cabe sin sacrificar la resolucion de otra pieza.
+        for i in caras:
+            if max(emb[i][1].shape[:2]) == 512:
+                tx.caps[i] = 512
     azt, tex_info = tx.build()
+    if conservar_cara and len(azt) > azt_budget and any(tx.caps.get(i) == 512 for i in caras):
+        for i in caras:
+            if tx.caps.get(i) == 512:
+                tx.caps[i] = cap
+        azt, tex_info = tx.build()
     cap_usado = cap
-    if auto_cap:
-        for c in (cap, 224, 192, 160, 128):
-            if c >= cap and len(azt) <= azt_budget:
-                break
-            if c < cap:
-                azt, tex_info = tx.build(cap=c, hand_cap=min(hand_cap, c))
-                cap_usado = c
-            if len(azt) <= azt_budget:
-                break
+    # El descriptor AZT guarda log2 del tamano. 224 se anunciaba como 256
+    # sin tener suficientes bloques (Guldo). Preservar el atlas de cara al
+    # maximo y reducir primero los mayores con menos detalle.
+    while auto_cap and len(azt) > azt_budget:
+        candidatos = []
+        for key, (_, w, h) in zip(tx.keys, tex_info):
+            kind, i = key[:2]
+            if kind == 'sdbh' and max(w, h) > 128:
+                detalle = np.abs(np.diff(emb[i][1][..., :3].astype(float), axis=1)).mean()
+                candidatos.append((i in caras, -w*h, detalle, i, max(w, h)))
+        if not candidatos:
+            break
+        _, _, _, i, ancho = min(candidatos)
+        tx.caps[i] = 1 << (ancho-1).bit_length()-1
+        cap_usado = min(cap_usado, tx.caps[i])
+        azt, tex_info = tx.build()
+    if auto_cap and len(azt) > azt_budget:
+        raise ValueError('AZT fuera del presupuesto: %d > %d' % (len(azt), azt_budget))
     data = amb_pack([(awo, tpl.kid_types.get(b"#AWO", 1)), (azt, tpl.kid_types.get(b"#AZT", 2))])
     open(out, "wb").write(data)
     stats.update({"bin": len(data), "awo": len(awo), "azt": len(azt), "textures": tex_info, "cap": cap_usado,
-                  "overridden": rig.overridden, "belt": rig.belt, "variants": len(variants)})
+                  "overridden": rig.overridden, "belt": rig.belt, "variants": len(variants),
+                  "huesos_extra": [tpl.labels[i] for i in extra],
+                  "miembros_en_paleta": en_paleta})
     print("OK -> %s: %d B (AWO %d, AZT %d) | AWG0 %d ventanas, %d indices, %d draws | %d variantes"
           % (out, len(data), len(awo), len(azt), stats["awg0"]["windows"], stats["awg0"]["ib"],
              stats["awg0"]["draws"], len(variants)))
     errs = verify(out)
     stats["verificacion"] = errs
     print("verificacion: %s" % ("OK" if not errs else "; ".join(errs[:5])))
-    return stats
     if report:
         import json
         json.dump(stats, open(report, "w"), indent=1, default=str)
@@ -1582,15 +1886,16 @@ def main(argv=None):
     c.add_argument("plantilla")
     c.add_argument("salida")
     c.add_argument("--cinturon", type=float, default=80.0, help="giro (grados) de las colas del cinturon")
-    c.add_argument("--tope", type=int, default=256, help="lado maximo de las texturas")
+    c.add_argument("--tope", type=int, help="lado maximo de las texturas (por defecto 256 y cara hasta 512 si cabe)")
+    c.add_argument("--manga-lisa", action="store_true", help="omitir insignia clara de manga en atlas de ropa oscura")
     c.add_argument("--manos-tris", type=int, default=300, help="triangulos por mano (0 = sin reducir)")
     c.add_argument("--tope-manos", type=int, default=128, help="lado maximo de la textura de las manos")
     c.add_argument("--informe")
     c.add_argument("--rampas", help="bin HD nativo del que copiar las rampas de piel y ropa")
     c.add_argument("--pelo", choices=sorted(HAIR_PRESETS), help="deriva el pelo (ssj2 = SSJ2 desde el SSJ)")
     c.add_argument("--cara-base", type=int, help="expresion de SDBH que hace de cara por defecto (p.ej. 5)")
-    c.add_argument("--manos", choices=("pose", "reposo"), default="pose",
-                   help="reposo = mano de SDBH tal cual (sin las posturas manuales; se une mejor a la muneca)")
+    c.add_argument("--manos", choices=("pose", "reposo", "fija"), default="reposo",
+                   help="reposo = manos y variantes HD; pose = dedos de Heroes; fija = L00 de Heroes")
     c.add_argument("--presupuesto-azt", type=int, default=600000,
                    help="tamano maximo del #AZT (los nativos llegan a 610 KB; crecerlo corrompe la memoria)")
     c.add_argument("--sin-tope-auto", action="store_true",
@@ -1601,6 +1906,12 @@ def main(argv=None):
     f.add_argument("carpeta")
     f.add_argument("plantilla")
     f.add_argument("--extra", help="otro bin HD con variantes que la plantilla no tenga (L06 de AR)")
+    r = sub.add_parser("repartir-peso", help="reasigna vertices de un hueso a las piernas sin mover la malla")
+    r.add_argument("entrada")
+    r.add_argument("salida")
+    r.add_argument("--vertices", help="indices de ventana separados por comas")
+    r.add_argument("--desde", default="WAIST")
+    r.add_argument("--max-y", type=float, help="sin --vertices: Y local maxima de los vertices a repartir")
     v = sub.add_parser("verificar", help="comprobacion estructural de bins HD (listas, AWG, cadenas)")
     v.add_argument("bins", nargs="+")
     ap.add_argument("--selftest", action="store_true")
@@ -1616,12 +1927,18 @@ def main(argv=None):
             bad += bool(errs)
             print("%s: %s" % (os.path.basename(p), "OK" if not errs else "; ".join(errs[:8])))
         return 1 if bad else 0
+    elif a.cmd == "repartir-peso":
+        import repartir_peso_awg as rp
+        return rp.main([a.entrada, a.salida, "--desde", a.desde]
+                       + (["--vertices", a.vertices] if a.vertices else [])
+                       + (["--max-y", str(a.max_y)] if a.max_y is not None else []))
     elif a.cmd == "ajustar-pulgares":
         cmd_fit_thumbs(a.carpeta, a.plantilla, a.extra)
     elif a.cmd == "convertir":
         convert(a.carpeta, a.plantilla, a.salida, a.cinturon, a.tope, a.manos_tris, a.tope_manos,
                 report=a.informe, ramps=a.rampas, hair=a.pelo, face_base=a.cara_base,
-                hand_pose=a.manos != "reposo", auto_cap=not a.sin_tope_auto, azt_budget=a.presupuesto_azt)
+                hand_pose={"pose": True, "fija": False}.get(a.manos), auto_cap=not a.sin_tope_auto, azt_budget=a.presupuesto_azt,
+                manga_lisa=a.manga_lisa)
     else:
         ap.print_help()
     return 0

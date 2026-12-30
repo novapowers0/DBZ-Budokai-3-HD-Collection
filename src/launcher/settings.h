@@ -55,6 +55,19 @@ bool UserDataIsPortable();
 // "fullscreen" - that is applied on Play to keep the launcher windowed.
 void ApplyUserSettingsToSdk();
 
+// Host graphics recovery, owned by the UI/startup thread.
+bool BeginGraphicsStartup();
+bool GraphicsCompatibilityEnabled();
+// RND1: hilos de CPU que este proceso puede usar (respeta la afinidad).
+int HilosUtiles();
+void FinishGraphicsStartup(const char* milestone);
+void FitStartupWindow(void* native_window);
+bool EffectiveFullscreen();
+std::string EffectiveGraphicsBackend();
+int32_t EffectiveRenderScale();
+std::string EffectivePresentEffect();
+std::string GraphicsCompatibilityNotice();
+
 // Apply the selected fullscreen mode ("fullscreen" cvar). Called on Play so
 // the launcher stays windowed and the game opens in the chosen mode.
 void ApplyWindowSizeToSdk();
@@ -487,10 +500,8 @@ void SetRumbleEnabled(bool enabled);
 std::string InputBackend();
 void SetInputBackend(const std::string& backend);
 
-// Controller glyph set for the launcher's button labels: "xbox" (default),
-// "playstation" or "switch". Purely cosmetic: it only changes the friendly
-// names shown next to the MnK keybinds (LT vs L2 vs ZL, ...). The runtime's
-// button mapping never changes.
+// Ajuste "Iconos de botones": "auto" (de serie), "xbox", "playstation", "switch" o "keyboard". Es lo que
+// el jugador ha elegido; lo que se dibuja lo dice ingame::style::JuegoIconos(). No cambia la asignacion.
 std::string InputGlyphs();
 void SetInputGlyphs(const std::string& glyph_set);
 
@@ -579,6 +590,8 @@ void RefreshTexturePacks();
 // Las dos mitades: buscar los packs (recorre mods/, se puede hacer en otro hilo) y fijar la lista (hilo de la interfaz).
 std::string DetectTexturePacks();
 void ApplyTexturePacks(const std::string& list);
+// Carpeta con los botones de PlayStation (vacia = quitarla); va detras de los packs del jugador.
+void SetPackIconos(const std::string& dir);
 
 // Mute the mix while the game window is in the background (SDK
 // `dbz3_mute_unfocused`, read by the audio callback). Standard emulator

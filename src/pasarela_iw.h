@@ -1,6 +1,7 @@
 // dbz3 - Misiones del Dragon de Infinite World: tabla de misiones del ELF de la copia del jugador y pantalla del mapa
 // (Dragon Mission) con sus graficos leidos en marcha (pasarela_iw.cpp).
 #pragma once
+#include <optional>
 #include <array>
 #include <cstdint>
 #include <filesystem>
@@ -12,6 +13,10 @@
 #include "pasarela.h"
 
 namespace dbz3::pasarela {
+
+// TOTAL de la ficha y pago efectivo. Un saldo negativo indica fallo al guardar.
+int SaldoPrevistoIW(int ganado);
+int AbonarPremioIW(int ganado);
 
 // Un registro de 0x60 B de la tabla del ELF (USA SLUS_218.42: fichero 0x376D50; 201 registros: 1-96 Misiones del
 // Dragon, 97-201 Dragon Road). Medido 2026-10-15 contra los titulos de DATA_USA (entrada 131 + numero).
@@ -87,6 +92,7 @@ struct DragonMissionIW {
   std::vector<Imagen> iconos;  // DATA_USA 334/5 por indice (insignias VS, ?, Goku t90, aro t89, New! t16)
   std::vector<Imagen> frases;  // DATA_USA 334/6 por fila del #DMD (texto oscuro)
   std::vector<Imagen> ui;      // DATA_USA 334/1 (paneles, MISSION START, BEST SCORE, TIME/RANK/SCORE, cifras)
+  std::array<std::vector<Imagen>, 10> detalles_extra;  // 132..141, hijo 0; la primera pagina ya esta en DatosIW
   std::vector<Imagen> road;    // DATA_USA 333/0 (globo t18, EARNED! t19, ZENI t07, TOTAL t20)
   // s1 F04.3: titulo de cada minijuego (clave 0x7D0 + i): DATA_USA 335 + i, hijo 1 (una textura de 46 px de alto, letra
   // azul con borde blanco). Cotejado: 346 = "Hyperbolic Time Chamber (Trunks)" (NB013, captura iw_nb013_d), 340 =
@@ -191,6 +197,8 @@ struct ResultadoDM {
   bool con_tiempo = true;
   bool nuevo_record = false;
   int rango = -1;        // 0 C .. 4 Z; -1 = el de la puntuacion (PantallaDM::Rango)
+  int tipo_notas = 0;    // 1 derrota al rival, 2 combate por daño, 3 aguante, 4 Fighter's Road
+  std::array<int, 3> notas = {-1, -1, -1};  // Las mismas notas usadas para calcular rango; -1 = fila ausente
   int ladrillos = -1;    // compatibilidad: fila BRICKS DESTROYED (0x7D3); -1 = sin esa fila
   int clave_mini = 0;    // s1 F04.3: minijuego (0x7D0-0x7E1) para su titulo arriba; 0 = mision o sin titulo
 };
@@ -321,6 +329,8 @@ class PantallaDM {
   int mini_campo_ = 0;
   int mini_personaje_ = 0, mini_opcion_ = 2;   // índice en ids_mini; dificultad, personaje, empezar
   Accion FichaMinijuego(ImDrawList* dl, const ImGuiIO& io, float t, uint16_t pulsado, const InfoDM& in);
+  std::optional<Accion> AccionarFichaMinijuego(const InfoDM& in, const CasillaDM& q, float t, uint16_t pulsado);
+  void DibujarFichaMinijuego(ImDrawList* dl, const ImGuiIO& io, float t, const InfoDM& in, const CasillaDM& q);
   Accion EmpezarMinijuego(const InfoDM& in, const CasillaDM& q, float t);
   int esfera_video_ = -1;               // DS104: marca tipo 2 cuya escena SFD(+0x1C) suena; se marca al acabar
   // DS104: video final del minijuego que se acaba de jugar (tabla de despues, EU 0x473090). Se pide al volver al
@@ -329,9 +339,13 @@ class PantallaDM {
   int mini_final_ = -1;
   float mini_final_t0_ = -1;
   float res_t0_ = -1;                   // resultado: cuando empezo el conteo (-1 = sin empezar)
-  int res_sonadas_ = 0;                 // filas cuyo sonido ya sono (la ultima + 1 = el del premio)
+  int res_sonadas_ = 0;                 // Fase del resultado del combate, separada del conteo de minijuego
+  uint64_t res_sonido_ = 0;             // Solo el efecto que pertenece a este resultado
   bool res_saltar_ = false;             // DS153: A en el resultado de un minijuego = todo a la vista (segunda A cierra)
   int menu_ = 4;                        // ficha: 0 MISSION SETTINGS, 1 CONTROLS, 2 DETAILS, 3 SKILL EDIT, 4 MISSION START
+  int detalle_mision_ = 0, detalle_pagina_ = 0;
+  int hud_saga_ = -1;
+  float hud_campos_ = 0;
   // Casillas de evento del mapa (tipos 3/4): puesta en escena de _StartUnlock___Func (EU 0x2F8830). `ev_` = indice en
   // dm->eventos, -1 = ninguna; la fase 0 panea la camara, la 1 es la espera de 420 cuadros de _StartUnlock___Func2
   // (EU 0x2F86B0) que solo hace el tipo 3.
@@ -363,7 +377,7 @@ class PantallaDM {
   // EU 0x2B81D0 Save_UpdateRecordIfChanged: el registro de la historia se reescribe entero (o no se toca) si algun
   // campo cambio. Se llama al abrir el mapa y cuando cambia la mision superada. `forzar` = guardado explicito del
   // menu START (EU 0x2D75F0 MemCardDlg_Start): escribe el bloque aunque no haya cambiado.
-  void ActualizarRegistro(const InfoDM& in, bool forzar = false);
+  bool ActualizarRegistro(const InfoDM& in, bool forzar = false, bool guardar_menu = false);
   // START del mapa (EU 0x365090 Story_MapHandleStartButton), menu de pausa (EU 0x365110 Story_MapDrawMenu y
   // EU 0x3655C0 Story_MapSetupScreen) y menu de guardado (EU 0x365BC0 MemCard_StorySaveMenuTick: GUARDAR llama al
   // dialogo de tarjeta del original, EU 0x2D75F0, que el port resuelve escribiendo el registro). DS65: una sola
@@ -428,7 +442,11 @@ class PantallaDM {
   // negro a 0,02 por cuadro (Transition_SetSpeed), fase 3 vuelta del fundido y recarga de iconos.
   int cambio_fase_ = 0, cambio_dir_ = 0, cambio_saga_ = -1, cambio_mision_ = -1;
   float cambio_t_ = 0;
+  float cambio_campos_ = 0, cambio_negro_ = 0;  // lienzo: fraccion de campo y valor de la transicion 10
   Accion Historia(ImDrawList* dl, const ImGuiIO& io, float t, uint16_t pulsado, const InfoDM& in);
+  void DibujarResultadoCombate(ImDrawList* dl, const ImGuiIO& io, const InfoDM& in,
+                               const ResultadoDM& r, float transcurrido, float inicio_premio,
+                               float duracion_premio, bool completo);
   void SonidoResultado(const InfoDM& in, int evento);   // 0 fila, 1 premio, 2 sin premio
   struct Cache;
   std::shared_ptr<Cache> tex_;

@@ -7,10 +7,13 @@ Los dos rename NO son una transacción atómica; el diario identifica el interva
 from __future__ import annotations
 
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
+from contextvars import ContextVar
 import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import uuid
 
 
@@ -46,6 +49,8 @@ def fingerprint(root, reuse=None, firmas=None):
             out[rel] = old[3] if old and old[:3] == _firma(p.stat()) else None
             if out[rel] is None:
                 todo.append((p, rel))
+            elif firmas is not None:
+                firmas[rel] = old[:3]
     with ThreadPoolExecutor(8) as pool:
         for (p, rel), h in zip(todo, pool.map(lambda t: _sha256(t[0], firmas, t[1]), todo)):
             out[rel] = h
@@ -100,6 +105,21 @@ def _apartar_lock(lock, store, name):
     print("aviso: lock apartado en %s (el montaje anterior sigue en mods_respaldo)" % destino)
 
 
+_DESTINO_NTFS = ContextVar("destino_ntfs_roster", default=None)
+
+
+@contextmanager
+def activar_compresion_montaje(target):
+    """Consentimiento de la herramienta de pruebas para un destino y un proceso."""
+    from hornada_ntfs import validar_destino
+
+    token = _DESTINO_NTFS.set(validar_destino(target))
+    try:
+        yield
+    finally:
+        _DESTINO_NTFS.reset(token)
+
+
 class TreePublish:
     """Un escritor, staging fuera de mods, backups únicos; nunca borra datos.
 
@@ -146,12 +166,33 @@ class TreePublish:
         self.run.mkdir()
         with (self.lock / "owner.json").open("x", encoding="utf-8") as stream:
             json.dump(dict(token=self.token, run=str(self.run), pid=os.getpid()), stream)
-        self.stage = self.run / "staging"
-        self.stage.mkdir()
+        self._stage = self.run / "staging"
+        self._stage.mkdir()
+        self._stage_nuevo = None
+        if _DESTINO_NTFS.get() == self.target:
+            try:
+                self._stage_nuevo = self._stage.lstat()
+            except OSError as exc:
+                print(f"aviso: montaje sin compresión NTFS: {exc}")
         self.backup = self.run / "anterior"
         self.state = "preparado"
         self.closed = False
-        self.record()
+        self.record(podable=True)
+
+    @property
+    def stage(self):
+        # TreePublish también sirve para retirar un roster. Activar solo al
+        # entregar por primera vez la carpeta para escribir el nuevo plantel.
+        if self._stage_nuevo is not None:
+            creado, self._stage_nuevo = self._stage_nuevo, None
+            try:
+                from hornada_ntfs import comprimir_montaje
+
+                comprimir_montaje(self.target, self._stage, creado)
+                print("montaje de laboratorio: compresión NTFS activada")
+            except (OSError, ValueError) as exc:
+                print(f"aviso: montaje sin compresión NTFS: {exc}")
+        return self._stage
 
     def record(self, **extra):
         # Registros append-only: un crash no trunca el estado anterior.
@@ -187,10 +228,12 @@ class TreePublish:
         indice = os.environ.get("DBZ3_ROSTER_SIN_CACHE") != "1"
         huellas = self.store / (self.target.name + ".huellas.json")
         firmas = {}
-        stage_hashes = fingerprint(self.stage, firmas=firmas)
+        previo = _leer_huellas(huellas, self.target) if indice else None
+        # los enlaces duros al publicado (roster_build: solo cambia el Heroe) son el mismo archivo: no se releen
+        stage_hashes = fingerprint(self.stage, previo, firmas)
         if not stage_hashes:
             raise ValueError("No publicar árbol vacío")
-        old_hashes = (fingerprint(self.target, _leer_huellas(huellas, self.target) if indice else None)
+        old_hashes = (fingerprint(self.target, previo)
                       if self.target.exists() else {})
         self.state = "validado"
         self.record(new=stage_hashes, old=old_hashes)
@@ -260,6 +303,46 @@ class TreePublish:
             self._avisar_confirmado(exc)
         else:
             self.closed = True
+            if self.state == "confirmado":
+                podar_montajes(self.target, self.run)
+            elif self.state == "preparado" and self.target.name == "_roster":
+                # Montaje abortado: nunca se publico y es generado (3 GB por intento con el elenco grande).
+                import shutil
+                shutil.rmtree(self._stage, ignore_errors=True)
+
+
+def podar_montajes(target, actual):
+    """Deja un único montaje anterior de _roster (es generado: se rehace desde mods).
+
+    Solo toca "<destino>-<32 hex>" ya confirmados, sin enlaces y nacidos con esta regla (marca
+    "podable" en su diario): los respaldos de versiones anteriores y lo demás de mods_respaldo se
+    conservan. DBZ3_PODAR_MONTAJES=<carpeta raíz> (copias de prueba) poda también los que no la llevan.
+    """
+    raiz = os.environ.get("DBZ3_PODAR_MONTAJES")
+    target, actual = Path(target), Path(actual)
+    prueba = bool(raiz) and Path(raiz).resolve() in target.resolve().parents
+    if not prueba and target.name != "_roster":
+        return
+    import shutil
+    for run in actual.parent.iterdir():
+        try:
+            if run == actual or not re.fullmatch(re.escape(target.name) + "-[0-9a-f]{32}", run.name):
+                continue
+            if not (run / "lock_finalizado").is_dir():
+                continue
+            diario = (run / "journal.jsonl").read_text(encoding="utf-8").splitlines()
+            if json.loads(diario[-1]).get("state") != "confirmado":
+                continue
+            if not prueba and not json.loads(diario[0]).get("podable"):
+                continue
+            if any(p.is_symlink() or (hasattr(p, "is_junction") and p.is_junction()) for p in run.rglob("*")):
+                raise ValueError("contiene enlaces")
+            # carpeta por carpeta en varios hilos: son ~24.000 entradas y de una en una tardaba 39 s
+            with ThreadPoolExecutor(8) as pool:
+                list(pool.map(shutil.rmtree, [p for p in run.glob("*/us/*/*") if p.is_dir()]))
+            shutil.rmtree(run)
+        except (OSError, ValueError, IndexError) as exc:
+            print("aviso: montaje anterior conservado (%s): %s" % (run.name, exc))
 
 
 def validate_roster(stage):

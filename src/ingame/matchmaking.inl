@@ -199,7 +199,7 @@ struct Mm {
       return;
     }
     // kHost: anuncia el codigo cuando es publico (IP del router o STUN), lo renueva y mira si hay una sala menor
-    if (l == Link::kError || l == Link::kLost) return Fail(s, T::T("Se corto la conexion.", "The connection was cut."));
+    if (l == Link::kError || l == Link::kLost) return Fail(s, T::T("Se cortó la conexión.", "The connection was cut."));
     std::string how;
     const std::string code = s.RoomCode(&how);
     if ((how != "local" || test_local) && !code.empty()) {

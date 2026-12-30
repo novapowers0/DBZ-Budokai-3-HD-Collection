@@ -10,7 +10,7 @@ componente vertical (el avance lo da el tablero, nunca la animacion).
 Salida: <juego>/ingame_ui/nave_vista/tk_<fid>.tk (little endian):
   "TKB2", u32 nhuesos, u32 nclips; por clip: u32 cuadros, u32 bucle, f32 local[12] x nhuesos x cuadros  (filas 3x4 R|t)
 Clips en este orden: espera, andar, ataque, tecnica (ausente o pendiente = 0 cuadros).
-Uso: python vista_tactics.py --juego D:\DBZ3HD\copia --fid 264 --b3 0 --forma 0 [--us <carpeta us>]
+Uso: python vista_tactics.py --juego <juegos>\copia --fid 264 --b3 0 --forma 0 [--us <carpeta us>]
      python vista_tactics.py --juego <carpeta> --todas [--us <carpeta us>] [--salida <carpeta>]   # lote 51 entradas (34 unidades + formas)
 """
 import argparse
@@ -23,6 +23,7 @@ import tomllib
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [HERE, os.path.join(HERE, ".."), os.path.join(HERE, "..", "studio"), os.path.join(HERE, "..", "..", "awo_tools")]
 import numpy as np  # noqa: E402
+import cache_archivos  # noqa: E402
 import altura  # noqa: E402,F401  (los imports se rastrean para empaquetar: studio_core los usa dentro de funciones)
 import awg_vertex_buffer  # noqa: E402,F401
 import studio_core as sc  # noqa: E402
@@ -161,10 +162,48 @@ def main():
     ap.add_argument("--b3", type=int, default=None, help="ID de B3 del personaje")
     ap.add_argument("--forma", type=int, default=0)
     ap.add_argument("--id", type=int, default=None, help="ID de B3 de la forma (su pose del select para cola y alas)")
+    ap.add_argument("--vuelo-ar", action="store_true", help="Banco de vuelo de B3 en caché independiente")
     ap.add_argument("--todas", action="store_true", help="hornea las 51 entradas del manifiesto (34 unidades + sus formas)")
     ap.add_argument("--salida", default=None, help="carpeta de los tk_ (por defecto <juego>/ingame_ui/nave_vista)")
     ap.add_argument("--us", default=None)
+    ap.add_argument("--sello-cache", help="Firma de entrada de la caché gestionada en juego")
     a = ap.parse_args()
+    if a.vuelo_ar:
+        # data_cmn, tabla 0x823745C0 por casilla, traducida aquí a ID de combate.
+        bancos = (3762, 3760, 3759, 3758, 3757, 3763, 3764, 3780, 3776, 3775,
+                  3766, 3770, 3777, 3781, 3774, 3779, 3767, 3778, 3771, 3769,
+                  3761, 3772, None, None, None, None, None, 3756, 3736, 3737,
+                  3738, None, 3740, 3745, 3742, 3743, 3744, 3751, 3750, 3741,
+                  3768, 3739, 3773, 3748)
+        # La fusión 64 no tiene entrada de marcha en el manifiesto de Tactics.
+        # Su propio banco de vuelo identifica el esqueleto XGTX_BODY.
+        banco = 3765 if a.b3 == 64 else bancos[a.b3] if a.b3 is not None and 0 <= a.b3 < len(bancos) else None
+        if a.fid is None or not banco:
+            return 3
+        afs = vh.rb.Afs(os.path.join(vh.rb.us_dir(a.us), "data_cmn.afs"), vh.rb.work_dir("vista_ar_"))
+        if a.b3 == 64:
+            esqueleto = altura.skeleton(afs.entry(a.fid))
+            if not esqueleto or esqueleto[0][0] not in ("XGTX_BODY", "XGTX_BODY_2"):   # el SSJ2 usa la _2
+                return 3
+        acm, e = banco_anim(afs, banco)
+        if not acm:
+            return 4
+        n, tabla = struct.unpack_from(e + "II", acm, 16)
+        clips = {}
+        # sub_821C4DA0, +192. Reposo, impulso, vuelo, freno, retroceso y aceleración.
+        for nombre, indice in zip(CLIPS, (0, 1, 2, 3, 4, 12)):
+            if indice >= n:
+                return 4
+            cuadros = struct.unpack_from(e + "I", acm, tabla + 16 * indice + 8)[0]
+            if not 0 < cuadros <= 1000:
+                return 4
+            clips[nombre] = dict(anim=indice, frames=cuadros, bucle=indice in (0, 2, 4, 12))
+        datos, error = hornear_unidad(afs, dict(modelo=a.fid, banco=banco, clips=clips), a.id)
+        if error:
+            print(error)
+            return 4
+        escribir_tk(os.path.join(a.juego, "ingame_ui", "another_road", str(a.b3)), a.fid, datos[0])
+        return 0
     with open(os.path.join(HERE, "..", "tactics_manifest.toml"), "rb") as fh:
         man = tomllib.load(fh)
     if a.todas:
@@ -180,12 +219,19 @@ def main():
     destino = a.salida or os.path.join(a.juego, "ingame_ui", "nave_vista")
     fallos = 0
     for uni in unidades:
+        ruta = os.path.join(destino, "tk_%d.tk" % int(uni["modelo"]))
+        previo = cache_archivos.preparar(ruta) if a.sello_cache else None
         datos, error = hornear_unidad(afs, uni, a.id if a.id is not None else int(uni["b3"]))
         if error:
             print("vista_tactics: %s: %s" % (uni["id"], error))
             fallos += 1
             continue
-        escribir_tk(destino, int(uni["modelo"]), datos[0])
+        if a.sello_cache:
+            distinto = cache_archivos.publicar(ruta, datos[0], previo, a.sello_cache)
+            print("vista_tactics: fid %d, %s" % (
+                uni["modelo"], "banco actualizado" if distinto else "mismos bytes"))
+        else:
+            escribir_tk(destino, int(uni["modelo"]), datos[0])
         print("vista_tactics: %s fid %d (B3 %d forma %d) -> %d huesos, %d bytes" % (
             uni["id"], uni["modelo"], uni["b3"], uni["forma"], datos[1], len(datos[0])))
     if fallos:

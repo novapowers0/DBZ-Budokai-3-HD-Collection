@@ -1,0 +1,104 @@
+[whatif_zarbon_espejo_mini]
+escenario = 64
+partes = [0, 1, 2]
+gira = 270
+fov = 24
+ojo0 = [-3, 5, 60]
+mira0 = [0, 9.6, 0]
+ojo1 = [3, 5, 60]
+mira1 = [0, 9.6, 0]
+planos = [
+  { ojo0 = [-3, 5, 60], mira0 = [0, 9.6, 0] },
+  { ojo0 = [3, 5, 60], mira0 = [0, 9.6, 0] },
+]
+fig = [
+  { nat = [27, 0, 0, 202, 133], fid = 181, pos = [-7, 0, 0], giro = 48, clip = 0, habla = [0, 0], cuadro = 67, desde = 43, vaiven = 3 },
+  { nat = [38, 0, 0, 175, 0], fid = 166, mod = "sdbh_v2_zarbon", pos = [7, 0, 1], giro = -46, clip = 0, habla = [0, 0] },
+]
+
+[whatif_zarbon_espejo_sello]
+escenario = 60
+partes = [0, 1, 2]
+gira = 120
+fov = 34
+ojo0 = [-7, 13, 61]
+mira0 = [0, 6.7, 0]
+ojo1 = [-15, 11, 55]
+mira1 = [0, 6.4, 0]
+planos = [
+  { ojo0 = [-7, 13, 61], mira0 = [0, 6.7, 0] },
+  { ojo0 = [-15, 11, 55], mira0 = [0, 6.4, 0] },
+]
+fig = [
+  { nat = [38, 0, 0, 175, 0], fid = 166, mod = "sdbh_v2_zarbon", pos = [0, 0, 1], giro = -22, clip = 0, habla = [0, 0] },
+]
+
+[whatif_zarbon_espejo_deuda]
+escenario = 62
+partes = [0, 1, 2]
+gira = 75
+fov = 34
+ojo0 = [-8, 12, 59]
+mira0 = [0, 6.7, 0]
+ojo1 = [12, 11, 51]
+mira1 = [0, 6.7, 0]
+planos = [
+  { ojo0 = [-8, 12, 59], mira0 = [0, 6.7, 0] },
+  { ojo0 = [12, 11, 51], mira0 = [0, 6.7, 0] },
+]
+fig = [
+  { nat = [7, 3, 0, 435, 0], fid = 427, pos = [-7, 0, 0], giro = 48, clip = 0, habla = [0, 0] },
+  { nat = [38, 0, 0, 175, 0], fid = 166, mod = "sdbh_v2_zarbon", pos = [7, 0, 1], giro = -46, clip = 0, habla = [0, 0] },
+]
+
+[whatif_zarbon_espejo_puerto]
+escenario = 68
+partes = [0, 1, 2]
+gira = 65
+fov = 34
+ojo0 = [8, 12, 61]
+mira0 = [0, 6.7, 0]
+ojo1 = [-13, 9, 51]
+mira1 = [0, 6.7, 0]
+planos = [
+  { ojo0 = [8, 12, 61], mira0 = [0, 6.7, 0] },
+  { ojo0 = [-13, 9, 51], mira0 = [0, 6.7, 0] },
+]
+fig = [
+  { nat = [38, 0, 0, 175, 0], fid = 166, pos = [-7, 0, 0], giro = 48, clip = 0, habla = [0, 0] },
+  { nat = [38, 0, 0, 175, 0], fid = 166, mod = "sdbh_v2_zarbon", pos = [7, 0, 1], giro = -46, clip = 0, habla = [0, 0] },
+]
+
+[whatif_zarbon_espejo_salida]
+escenario = 68
+partes = [0, 1, 2]
+gira = 105
+fov = 34
+ojo0 = [-10, 14, 63]
+mira0 = [0, 6.7, 0]
+ojo1 = [9, 11, 56]
+mira1 = [0, 6.7, 0]
+planos = [
+  { ojo0 = [-10, 14, 63], mira0 = [0, 6.7, 0] },
+  { ojo0 = [9, 11, 56], mira0 = [0, 6.7, 0] },
+]
+fig = [
+  { nat = [38, 0, 0, 175, 0], fid = 166, mod = "sdbh_v2_zarbon", pos = [0, 0, 1], giro = -46, clip = 0, habla = [0, 0] },
+]
+
+[whatif_zarbon_espejo_faro]
+escenario = 62
+partes = [0, 1, 2]
+gira = 95
+fov = 34
+ojo0 = [4, 12, 59]
+mira0 = [0, 6.7, 0]
+ojo1 = [-9, 9, 48]
+mira1 = [0, 6.7, 0]
+planos = [
+  { ojo0 = [4, 12, 59], mira0 = [0, 6.7, 0] },
+  { ojo0 = [-9, 9, 48], mira0 = [0, 6.7, 0] },
+]
+fig = [
+  { nat = [38, 0, 0, 175, 0], fid = 166, mod = "sdbh_v2_zarbon", pos = [0, 0, 1], giro = -46, clip = 0, habla = [0, 0] },
+]

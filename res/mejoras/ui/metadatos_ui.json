@@ -1,0 +1,801 @@
+{
+  "version": 2,
+  "formato": "PNG RGBA; alfa recto",
+  "unidad": "px",
+  "origen": "arriba izquierda",
+  "alpha": "recto / no premultiplicado",
+  "margen_exterior_minimo_px": 4,
+  "paneles": {
+    "ui_panel_resultados.png": {
+      "tamano_px": [
+        1200,
+        800
+      ],
+      "nine_slice_px": {
+        "left": 64,
+        "top": 64,
+        "right": 64,
+        "bottom": 64
+      },
+      "alpha_interior_aproximado": 224
+    },
+    "ui_ventana_dialogo.png": {
+      "tamano_px": [
+        900,
+        300
+      ],
+      "nine_slice_px": {
+        "left": 64,
+        "top": 64,
+        "right": 64,
+        "bottom": 64
+      },
+      "alpha_interior_aproximado": 224
+    },
+    "ui_tooltip.png": {
+      "tamano_px": [
+        480,
+        192
+      ],
+      "nine_slice_px": {
+        "left": 64,
+        "top": 64,
+        "right": 64,
+        "bottom": 64
+      },
+      "alpha_interior_aproximado": 224
+    }
+  },
+  "tarjetas": {
+    "ui_tarjeta_normal.png": {
+      "tamano_px": [
+        400,
+        560
+      ],
+      "icono_zona_segura_xywh": [
+        108,
+        54,
+        184,
+        184
+      ],
+      "texto_zona_segura_xywh": [
+        36,
+        286,
+        328,
+        238
+      ],
+      "alpha_interior_aproximado": 224,
+      "nota": "Zona útil cuadrada para colocar el icono; el contorno pintado conserva las proporciones de la prueba aprobada."
+    },
+    "ui_tarjeta_resaltada.png": {
+      "tamano_px": [
+        400,
+        560
+      ],
+      "icono_zona_segura_xywh": [
+        108,
+        54,
+        184,
+        184
+      ],
+      "texto_zona_segura_xywh": [
+        36,
+        286,
+        328,
+        238
+      ],
+      "alpha_interior_aproximado": 224,
+      "nota": "Zona útil cuadrada para colocar el icono; el contorno pintado conserva las proporciones de la prueba aprobada."
+    }
+  },
+  "barras": {
+    "ui_barra_exp": {
+      "canvas": [
+        1920,
+        32
+      ],
+      "frame": "ui_barra_exp_marco.png",
+      "fill": "ui_barra_exp_relleno.png",
+      "fill_rect_xyxy_exclusive": [
+        9,
+        10,
+        1911,
+        23
+      ],
+      "fill_rect_xywh": [
+        9,
+        10,
+        1902,
+        13
+      ],
+      "nine_slice_margins": {
+        "left": 16,
+        "right": 16,
+        "top": 10,
+        "bottom": 9
+      },
+      "rect_interior": [
+        9,
+        10,
+        1911,
+        23
+      ],
+      "relleno_debajo_del_marco": true,
+      "alineacion": "Mismo origen (0,0); recortar el relleno por porcentaje, no el marco."
+    },
+    "ui_barra_ki": {
+      "canvas": [
+        512,
+        64
+      ],
+      "frame": "ui_barra_ki_marco.png",
+      "fill": "ui_barra_ki_relleno.png",
+      "fill_rect_xyxy_exclusive": [
+        13,
+        17,
+        499,
+        47
+      ],
+      "fill_rect_xywh": [
+        13,
+        17,
+        486,
+        30
+      ],
+      "nine_slice_margins": {
+        "left": 24,
+        "right": 24,
+        "top": 17,
+        "bottom": 17
+      },
+      "rect_interior": [
+        13,
+        17,
+        499,
+        47
+      ],
+      "relleno_debajo_del_marco": true,
+      "alineacion": "Mismo origen (0,0); recortar el relleno por porcentaje, no el marco."
+    },
+    "ui_barra_vida": {
+      "canvas": [
+        512,
+        64
+      ],
+      "frame": "ui_barra_vida_marco.png",
+      "fill": "ui_barra_vida_relleno.png",
+      "fill_rect_xyxy_exclusive": [
+        12,
+        16,
+        500,
+        48
+      ],
+      "fill_rect_xywh": [
+        12,
+        16,
+        488,
+        32
+      ],
+      "nine_slice_margins": {
+        "left": 24,
+        "right": 24,
+        "top": 16,
+        "bottom": 16
+      },
+      "rect_interior": [
+        12,
+        16,
+        500,
+        48
+      ],
+      "relleno_debajo_del_marco": true,
+      "alineacion": "Mismo origen (0,0); recortar el relleno por porcentaje, no el marco."
+    }
+  },
+  "paneles_nueve_secciones": {
+    "ui_panel_resultados": [
+      64,
+      64,
+      64,
+      64
+    ],
+    "ui_ventana_dialogo": [
+      64,
+      64,
+      64,
+      64
+    ],
+    "ui_tooltip": [
+      64,
+      64,
+      64,
+      64
+    ],
+    "ui_boton_normal": [
+      36,
+      18,
+      36,
+      18
+    ],
+    "ui_boton_encima": [
+      36,
+      18,
+      36,
+      18
+    ],
+    "ui_boton_pulsado": [
+      36,
+      18,
+      36,
+      18
+    ],
+    "ui_boton_deshabilitado": [
+      36,
+      18,
+      36,
+      18
+    ]
+  },
+  "orden_margenes": [
+    "izquierda",
+    "arriba",
+    "derecha",
+    "abajo"
+  ],
+  "piezas": {
+    "ui_tarjeta_normal.png": {
+      "tamano_px": [
+        400,
+        560
+      ],
+      "bbox_alpha_xyxy_exclusive": [
+        4,
+        4,
+        396,
+        556
+      ]
+    },
+    "ui_tarjeta_resaltada.png": {
+      "tamano_px": [
+        400,
+        560
+      ],
+      "bbox_alpha_xyxy_exclusive": [
+        4,
+        4,
+        396,
+        556
+      ]
+    },
+    "ui_panel_resultados.png": {
+      "tamano_px": [
+        1200,
+        800
+      ],
+      "bbox_alpha_xyxy_exclusive": [
+        4,
+        4,
+        1196,
+        796
+      ]
+    },
+    "ui_ventana_dialogo.png": {
+      "tamano_px": [
+        900,
+        300
+      ],
+      "bbox_alpha_xyxy_exclusive": [
+        4,
+        4,
+        896,
+        296
+      ]
+    },
+    "ui_tooltip.png": {
+      "tamano_px": [
+        480,
+        192
+      ],
+      "bbox_alpha_xyxy_exclusive": [
+        4,
+        4,
+        476,
+        188
+      ]
+    },
+    "ui_boton_normal.png": {
+      "tamano_px": [
+        320,
+        80
+      ],
+      "bbox_alpha_xyxy_exclusive": [
+        4,
+        4,
+        316,
+        76
+      ]
+    },
+    "ui_boton_encima.png": {
+      "tamano_px": [
+        320,
+        80
+      ],
+      "bbox_alpha_xyxy_exclusive": [
+        4,
+        4,
+        316,
+        76
+      ]
+    },
+    "ui_boton_pulsado.png": {
+      "tamano_px": [
+        320,
+        80
+      ],
+      "bbox_alpha_xyxy_exclusive": [
+        4,
+        4,
+        316,
+        76
+      ]
+    },
+    "ui_boton_deshabilitado.png": {
+      "tamano_px": [
+        320,
+        80
+      ],
+      "bbox_alpha_xyxy_exclusive": [
+        4,
+        4,
+        316,
+        76
+      ]
+    },
+    "ui_casilla_mejora.png": {
+      "tamano_px": [
+        128,
+        128
+      ],
+      "bbox_alpha_xyxy_exclusive": [
+        4,
+        4,
+        124,
+        124
+      ]
+    },
+    "ui_casilla_mejora_resaltada.png": {
+      "tamano_px": [
+        128,
+        128
+      ],
+      "bbox_alpha_xyxy_exclusive": [
+        4,
+        4,
+        124,
+        124
+      ]
+    },
+    "ui_retrato_cuadrado.png": {
+      "tamano_px": [
+        256,
+        256
+      ],
+      "bbox_alpha_xyxy_exclusive": [
+        4,
+        4,
+        252,
+        252
+      ]
+    },
+    "ui_retrato_redondo.png": {
+      "tamano_px": [
+        256,
+        256
+      ],
+      "bbox_alpha_xyxy_exclusive": [
+        4,
+        4,
+        252,
+        252
+      ]
+    },
+    "ui_barra_vida_marco.png": {
+      "tamano_px": [
+        512,
+        64
+      ],
+      "bbox_alpha_xyxy_exclusive": [
+        4,
+        4,
+        508,
+        60
+      ]
+    },
+    "ui_barra_vida_relleno.png": {
+      "tamano_px": [
+        512,
+        64
+      ],
+      "bbox_alpha_xyxy_exclusive": [
+        12,
+        16,
+        500,
+        48
+      ]
+    },
+    "ui_barra_ki_marco.png": {
+      "tamano_px": [
+        512,
+        64
+      ],
+      "bbox_alpha_xyxy_exclusive": [
+        4,
+        4,
+        508,
+        60
+      ]
+    },
+    "ui_barra_ki_relleno.png": {
+      "tamano_px": [
+        512,
+        64
+      ],
+      "bbox_alpha_xyxy_exclusive": [
+        13,
+        17,
+        499,
+        47
+      ]
+    },
+    "ui_barra_exp_marco.png": {
+      "tamano_px": [
+        1920,
+        32
+      ],
+      "bbox_alpha_xyxy_exclusive": [
+        4,
+        4,
+        1916,
+        28
+      ]
+    },
+    "ui_barra_exp_relleno.png": {
+      "tamano_px": [
+        1920,
+        32
+      ],
+      "bbox_alpha_xyxy_exclusive": [
+        9,
+        10,
+        1911,
+        23
+      ]
+    },
+    "ui_estrella_1.png": {
+      "tamano_px": [
+        128,
+        128
+      ],
+      "bbox_alpha_xyxy_exclusive": [
+        4,
+        6,
+        124,
+        122
+      ]
+    },
+    "ui_estrella_2.png": {
+      "tamano_px": [
+        128,
+        128
+      ],
+      "bbox_alpha_xyxy_exclusive": [
+        4,
+        36,
+        124,
+        91
+      ]
+    },
+    "ui_estrella_3.png": {
+      "tamano_px": [
+        128,
+        128
+      ],
+      "bbox_alpha_xyxy_exclusive": [
+        4,
+        11,
+        124,
+        116
+      ]
+    },
+    "ui_medalla_bronce.png": {
+      "tamano_px": [
+        256,
+        256
+      ],
+      "bbox_alpha_xyxy_exclusive": [
+        52,
+        4,
+        204,
+        252
+      ]
+    },
+    "ui_medalla_plata.png": {
+      "tamano_px": [
+        256,
+        256
+      ],
+      "bbox_alpha_xyxy_exclusive": [
+        51,
+        4,
+        204,
+        252
+      ]
+    },
+    "ui_medalla_oro.png": {
+      "tamano_px": [
+        256,
+        256
+      ],
+      "bbox_alpha_xyxy_exclusive": [
+        51,
+        4,
+        204,
+        252
+      ]
+    },
+    "ui_moneda.png": {
+      "tamano_px": [
+        128,
+        128
+      ],
+      "bbox_alpha_xyxy_exclusive": [
+        8,
+        4,
+        119,
+        124
+      ]
+    },
+    "ui_contador_tiempo.png": {
+      "tamano_px": [
+        128,
+        128
+      ],
+      "bbox_alpha_xyxy_exclusive": [
+        16,
+        4,
+        112,
+        124
+      ]
+    },
+    "ui_contador_muertes.png": {
+      "tamano_px": [
+        128,
+        128
+      ],
+      "bbox_alpha_xyxy_exclusive": [
+        9,
+        4,
+        118,
+        124
+      ]
+    },
+    "ui_insignia_nivel.png": {
+      "tamano_px": [
+        128,
+        128
+      ],
+      "bbox_alpha_xyxy_exclusive": [
+        22,
+        4,
+        105,
+        124
+      ]
+    },
+    "ui_selector_izquierda.png": {
+      "tamano_px": [
+        128,
+        128
+      ],
+      "bbox_alpha_xyxy_exclusive": [
+        4,
+        20,
+        124,
+        107
+      ]
+    },
+    "ui_selector_derecha.png": {
+      "tamano_px": [
+        128,
+        128
+      ],
+      "bbox_alpha_xyxy_exclusive": [
+        4,
+        19,
+        124,
+        108
+      ]
+    },
+    "ui_boton_pausa.png": {
+      "tamano_px": [
+        128,
+        128
+      ],
+      "bbox_alpha_xyxy_exclusive": [
+        4,
+        4,
+        124,
+        124
+      ]
+    },
+    "ui_boton_cerrar.png": {
+      "tamano_px": [
+        128,
+        128
+      ],
+      "bbox_alpha_xyxy_exclusive": [
+        4,
+        4,
+        124,
+        124
+      ]
+    },
+    "ui_cursor_seleccion.png": {
+      "tamano_px": [
+        128,
+        128
+      ],
+      "bbox_alpha_xyxy_exclusive": [
+        8,
+        4,
+        120,
+        124
+      ]
+    },
+    "ui_separador_horizontal.png": {
+      "tamano_px": [
+        900,
+        24
+      ],
+      "bbox_alpha_xyxy_exclusive": [
+        4,
+        9,
+        896,
+        15
+      ]
+    },
+    "camino_torre.png": {
+      "tamano_px": [
+        256,
+        256
+      ],
+      "bbox_alpha_xyxy_exclusive": [
+        4,
+        4,
+        252,
+        252
+      ]
+    },
+    "camino_supervivencia.png": {
+      "tamano_px": [
+        256,
+        256
+      ],
+      "bbox_alpha_xyxy_exclusive": [
+        4,
+        4,
+        252,
+        252
+      ]
+    },
+    "camino_kumite.png": {
+      "tamano_px": [
+        256,
+        256
+      ],
+      "bbox_alpha_xyxy_exclusive": [
+        4,
+        4,
+        252,
+        252
+      ]
+    },
+    "camino_semana.png": {
+      "tamano_px": [
+        256,
+        256
+      ],
+      "bbox_alpha_xyxy_exclusive": [
+        4,
+        4,
+        252,
+        252
+      ]
+    },
+    "camino_abismo.png": {
+      "tamano_px": [
+        256,
+        256
+      ],
+      "bbox_alpha_xyxy_exclusive": [
+        4,
+        4,
+        252,
+        252
+      ]
+    },
+    "camino_simulacion.png": {
+      "tamano_px": [
+        256,
+        256
+      ],
+      "bbox_alpha_xyxy_exclusive": [
+        4,
+        4,
+        252,
+        252
+      ]
+    },
+    "camino_torneo.png": {
+      "tamano_px": [
+        256,
+        256
+      ],
+      "bbox_alpha_xyxy_exclusive": [
+        4,
+        4,
+        252,
+        252
+      ]
+    },
+    "rotulo_dragon_rogue.png": {
+      "tamano_px": [
+        1024,
+        384
+      ],
+      "bbox_alpha_xyxy_exclusive": [
+        4,
+        94,
+        1020,
+        289
+      ]
+    },
+    "ui_candado.png": {
+      "tamano_px": [
+        128,
+        128
+      ],
+      "bbox_alpha_xyxy_exclusive": [
+        18,
+        4,
+        109,
+        124
+      ]
+    },
+    "ui_nuevo.png": {
+      "tamano_px": [
+        128,
+        128
+      ],
+      "bbox_alpha_xyxy_exclusive": [
+        4,
+        13,
+        124,
+        115
+      ]
+    },
+    "hub_ficha_rogue.png": {
+      "tamano_px": [
+        512,
+        512
+      ],
+      "bbox_alpha_xyxy_exclusive": [
+        4,
+        14,
+        508,
+        497
+      ]
+    }
+  },
+  "barras_instrucciones": "Colocar marco y relleno en el mismo origen. Recortar solo el relleno de izquierda a derecha dentro de fill_rect; dibujar el marco encima. No escalar todo el relleno para reducir el recurso.",
+  "escalado": "Paneles: preservar las esquinas de 64 px con nueve secciones. Botones y barras: conservar los extremos. El resto son mapas de bits; utilizar filtrado bilineal al reducir. Las pestañas centradas de los marcos acompañan al borde estirado."
+}

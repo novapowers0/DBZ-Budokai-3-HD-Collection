@@ -10,6 +10,7 @@
 #include <utility>
 #include <vector>
 
+#include <imgui.h>
 #include <rex/cvar.h>
 #include <rex/logging.h>
 
@@ -17,8 +18,11 @@
 #include "../freecam.h"
 #endif
 #include "../launcher/i18n.h"
+#include "escenario_alt.h"
+#include "game_style.h"
 #include "../launcher/settings.h"
-#include "../mods_opcionales.h"
+#include "../launcher/image_profile.h"
+#include "src/mods_opcionales.h"
 
 namespace dbz3::ingame {
 namespace {
@@ -29,11 +33,13 @@ using Choices = std::vector<std::pair<std::string, std::string>>;
 // A video option changed from the menu: the quality preset becomes "manual",
 // or "auto" would put the recommended values back on the next start.
 std::atomic<bool> g_video_touched{false};
+std::atomic<bool> g_profile_touched{false};
 std::atomic<int> g_ayudas_gen{0};
 
 const char* const kVideoCvars[] = {"dbz3_resolution_scale", "dbz3_present_effect", "dbz3_fsr_render",
                                    "dbz3_fsr_sharpness",    "dbz3_cas_sharpness",  "dbz3_fxaa",
-                                   "dbz3_anisotropic"};
+                                   "dbz3_anisotropic", "dbz3_fsr3_detail", "dbz3_dlss_detail",
+                                   "dbz3_relight", "dbz3_hd_textures"};
 
 // The panel (SDK quick_menu.cpp) reads two conventions out of plain strings:
 // "Name|TAG" draws TAG as a pill after the name, and "TITLE\nnote" gives a section a one-line note.
@@ -73,14 +79,41 @@ Item Number(std::string label, const char* cvar, double min, double max, double 
   return item;
 }
 
+// Solo al abrir F1: las fuentes y las pistas fijas se derivan de la misma lista.
+Choices OpcionesMusicaCombate() {
+  namespace T = dbz3::i18n;
+  const auto catalogo = dbz3::musica::PistasParaMenu();
+  Choices pistas = {{"original", T::T("Original (la del juego)", "Original (the game's)")}};
+  std::vector<std::string> fuentes;
+  for (const auto& p : catalogo)
+    if (std::find(fuentes.begin(), fuentes.end(), p.fuente) == fuentes.end()) fuentes.push_back(p.fuente);
+  if (fuentes.size() > 1) pistas.push_back({"aleatoria", T::T("Aleatoria (todas)", "Random (all)")});
+  for (const std::string& f : fuentes) {
+    const std::string nombre = f == "b3" ? "Budokai 3 HD" : f == "b2" ? "Budokai 2" : f == "iw" ? "Infinite World"
+                             : f == "b1" ? "Budokai 1" : f == "t3" ? "Tenkaichi 3" : f;
+    pistas.push_back({"aleatoria:" + f, std::string(T::T("Aleatoria: ", "Random: ")) + nombre +
+                                            (f == "b3" ? "" : T::T(" (tu ISO)", " (your ISO)"))});
+  }
+  // El valor guardado de T3 es el ordinal en su lista, no el indice del AFS.
+  int n = 0;
+  for (const auto& p : catalogo) {
+    if (p.fuente != "t3") continue;
+    pistas.push_back({"fija:t3:" + std::to_string(n), std::string(T::T("Fija: ", "Fixed: ")) + p.nombre});
+    ++n;
+  }
+  return pistas;
+}
+
 // After any change: forward the dbz3_* values onto the SDK cvars (they apply
 // live) and save them where the launcher keeps them.
-// Language the menu texts were built in (the launcher can change it after startup).
-int32_t g_menu_language = -1;
-
 void ApplyAndSave() {
-  if (g_video_touched.exchange(false) && dbz3::settings::QualityPreset() != "manual") {
+  if (g_profile_touched.exchange(false)) {
+    dbz3::settings::ApplyQualityPreset();
+    // The changes made by the preset are not manual edits.
+    g_video_touched.store(false);
+  } else if (g_video_touched.exchange(false) && dbz3::settings::QualityPreset() != "manual") {
     dbz3::settings::SetQualityPreset("manual");
+    g_profile_touched.store(false);
   }
   rex::cvar::SetFlagByName("fullscreen", dbz3::settings::FullscreenMode() != "windowed" ? "true" : "false");
   dbz3::settings::ApplyRuntimeSettingsToSdk(true);
@@ -90,6 +123,7 @@ void ApplyAndSave() {
 }  // namespace
 
 // Tutoriales de los modos (src/ingame/tutorial.cpp): se muestran la primera vez que se entra en cada modo nuevo.
+REXCVAR_DEFINE_BOOL(dbz3_menu_salir, true, "DBZ3/Video", "Opcion Salir del juego en el menu rapido F1 (#91)");
 REXCVAR_DEFINE_BOOL(dbz3_tutoriales, true, "DBZ3/Video",
                     "Show the optional tutorial the first time you enter each new mode")
     .lifecycle(rex::cvar::Lifecycle::kHotReload);
@@ -112,15 +146,17 @@ void ReiniciarAyudas() {
 
 int AyudasGeneracion() { return g_ayudas_gen.load(); }
 
+namespace { std::function<void()> g_quit_game; }
+void SetQuitGame(std::function<void()> quit) { g_quit_game = std::move(quit); }
+
 void ConfigureQuickMenu(rex::ui::QuickMenuConfig& menu, std::function<void()> open_full_settings) {
   namespace T = dbz3::i18n;
 #if !defined(DBZ3_EU_VARIANT)
   dbz3::freecam::IniciarSesion();   // DS162: opciones de sesion (nunca se guardan) + panel de la camara libre
 #endif
-  g_menu_language = dbz3::settings::Language();
-  T::SetLanguage(g_menu_language);
+  T::SetLanguage(dbz3::settings::UiLanguage());
 
-  // Once: the menu is rebuilt when the language changes (RefreshQuickMenuLanguage).
+  // Once: PrepareQuickMenuOnOpen can rebuild the menu if the language changes.
   static bool callbacks_registered = false;
   if (!callbacks_registered) {
     callbacks_registered = true;
@@ -129,6 +165,9 @@ void ConfigureQuickMenu(rex::ui::QuickMenuConfig& menu, std::function<void()> op
         if (rex::ui::QuickMenuDialog::IsOpen()) g_video_touched.store(true);
       });
     }
+    rex::cvar::RegisterChangeCallback("dbz3_quality_preset", [](std::string_view, std::string_view) {
+      if (rex::ui::QuickMenuDialog::IsOpen()) g_profile_touched.store(true);
+    });
     // F3 and the menu's "Show FPS" are the same switch.
     rex::cvar::RegisterChangeCallback("debug_overlay", [](std::string_view, std::string_view value) {
       const bool on = value == "true" || value == "1";
@@ -152,81 +191,54 @@ void ConfigureQuickMenu(rex::ui::QuickMenuConfig& menu, std::function<void()> op
   menu.text_off = T::T("NO", "OFF");
   menu.on_changed = ApplyAndSave;
 
-  // Render-resolution choice: every upscaler; sharpening: not DLSS (it has none).
-  const std::vector<std::string> fsr = {"fsr", "fsr3", "dlss"};
-  const std::vector<std::string> fsr_sharp = {"fsr", "fsr3"};
-
-  // Each section is finished before the next one starts (emplace_back moves the earlier ones).
-
-  // 1. IMAGEN: lo que se ve y lo que pide a la grafica.
+  // The dialog owns a copy. Seed legacy aliases without modifying the saved
+  // value, and refresh the selection each time the panel opens (below).
+  namespace pic = dbz3::image;
   {
     auto& image = menu.sections.emplace_back();
-    image.title = Titled(T::T("IMAGEN", "PICTURE"),
-                         T::T("Calidad de la imagen. Si el juego va lento, baja la resolución.",
-                              "Picture quality. If the game runs slowly, lower the resolution."));
-    image.items.push_back(Choice(
-        T::T("Resolucion interna", "Internal resolution"), "dbz3_resolution_scale",
-        {{"1", "1x  (720p)"}, {"2", "2x  (1440p)"}, {"3", "3x  (4K)"}, {"4", "4x  (5K)"}},
-        T::T("A cuanta resolucion dibuja el juego. Mas alto es mas nitido pero pide mas grafica.",
-             "The resolution the game draws at. Higher is sharper but needs a faster GPU.")));
-    image.items.push_back(Choice(
-        T::T("Escalado", "Upscaler"), "dbz3_present_effect",
+    image.title = T::T("IMAGEN", "PICTURE");
+    Choices profiles;
+    for (int i = 0; i < 4; ++i) profiles.emplace_back(pic::kPresets[i], pic::PresetName(i));
+    image.items.push_back(Choice(dbz3::i18n::T("Perfil de imagen", "Picture preset"), "dbz3_quality_preset", std::move(profiles), dbz3::i18n::T("Adapta la imagen a tu equipo y pantalla.", "Matches the picture to your computer and screen.")));
+    image.items.push_back(Choice(dbz3::i18n::T("Resolución objetivo", "Target resolution"), "dbz3_resolution_scale",
+        {{"1", "720p"}, {"2", "1440p"}, {"3", "2160p"}, {"4", "2880p"},
+         {"5", "3600p"}, {"6", "4320p"}}, dbz3::i18n::T("Más píxeles dan más detalle y exigen más a la gráfica.", "More pixels give more detail and need more GPU power.")));
 #if REX_PLATFORM_WIN32
-        {{"bilinear", T::T("Basico", "Basic")},
-         {"cas", "AMD CAS"},
-         {"fsr", "AMD FSR"},
-         {"fsr3", "AMD FSR 3 (beta)"},
-         {"dlss", "NVIDIA DLSS (beta)"}},
-#else
-        {{"bilinear", T::T("Basico", "Basic")}},  // #82: Linux build only has bilinear
+    image.items.push_back(Choice(dbz3::i18n::T("Filtro de imagen", "Image filter"), "dbz3_present_effect",
+        {{"bilinear", dbz3::i18n::T("Básico", "Basic")}, {"cas", "CAS"}, {"fsr", "FSR 1"},
+         {"fsr3", "FSR 3"}, {"dlss", "DLSS"}}, dbz3::i18n::T("FSR 1 es ligero. FSR 3 y DLSS usan imágenes anteriores. A igual resolución, DLSS puede suavizar bordes con DLAA.", "FSR 1 is light. FSR 3 and DLSS use previous frames. At native resolution DLSS can smooth edges with DLAA.")));
+    // Only one matching row per target. Even if the player changes scale
+    // inside F1, the list still contains each possible draw size exactly once.
+    for (int scale = 2; scale <= 6; ++scale) {
+      auto& input = image.items.emplace_back(Choice(
+          std::string(T::T("Resolución antes del filtro", "Resolution before filtering")) + " FSR / DLSS", "dbz3_fsr_render",
+          pic::RenderChoices(scale, dbz3::settings::FsrRender()), dbz3::i18n::T("FSR y DLSS amplían esta imagen hasta la pantalla.", "FSR and DLSS scale this picture to the screen.")));
+      input.shown_if_cvar = "dbz3_resolution_scale";
+      input.shown_if_values = {std::to_string(scale)};
+    }
+    auto detail = [&](const char* effect, const char* name, const char* flag, bool inverse) {
+      if (!pic::HasDetailSlider(effect)) return;
+      auto& sharp = image.items.emplace_back(Number(
+          std::string(dbz3::i18n::T("Nitidez", "Sharpness")) + " " + name, flag, 0.0, inverse ? 2.0 : 1.0,
+          inverse ? 0.2 : 0.1, dbz3::i18n::T("A mayor porcentaje, más nitidez.", "A higher percentage makes the image sharper.")));
+      sharp.display_scale = inverse ? -50.0 : 100.0;
+      sharp.display_offset = inverse ? 100.0 : 0.0;
+      sharp.format = "%.0f%%";
+      sharp.shown_if_cvar = "dbz3_present_effect";
+      sharp.shown_if_values = {effect};
+    };
+    detail("fsr", "FSR 1", "dbz3_fsr_sharpness", true);
+    detail("fsr3", "FSR 3", "dbz3_fsr3_detail", false);
+    detail("dlss", "DLSS", "dbz3_dlss_detail", false);
+    detail("cas", "CAS", "dbz3_cas_sharpness", false);
 #endif
-        T::T("Cómo se adapta la imagen a tu pantalla. FSR es el más nítido y CAS solo afila. FSR 3 y DLSS (beta) "
-             "suavizan más los bordes; DLSS solo en gráficas NVIDIA RTX.",
-             "How the picture fits your screen. FSR is the sharpest and CAS only sharpens. FSR 3 and DLSS (beta) "
-             "smooth edges more; DLSS needs an NVIDIA RTX card.")));
-    {
-      Item& more = image.items.emplace_back(Choice(
-          T::T("Mas FPS", "More FPS"), "dbz3_fsr_render",
-          {{"native", T::T("Nativa", "Native")},
-           {"quality", T::T("Calidad", "Quality")},
-           {"balanced", T::T("Equilibrado", "Balanced")},
-           {"performance", T::T("Rendimiento", "Performance")},
-           {"ultra_performance", T::T("Ultra rendimiento", "Ultra performance")}},
-          T::T("Dibuja con menos píxeles y el escalado los recupera: más FPS con la imagen algo más suave. "
-               "Con resolución 1x no cambia nada.",
-               "Draws with fewer pixels and the upscaler brings them back: more FPS, a slightly softer picture. "
-               "At 1x resolution nothing changes.")));
-      more.shown_if_cvar = "dbz3_present_effect";
-      more.shown_if_values = fsr;
-    }
-    {
-      // FSR takes a sharpness reduction in stops: 0 = sharpest.
-      Item& sharp = image.items.emplace_back(Number(
-          T::T("Nitidez", "Sharpness"), "dbz3_fsr_sharpness", 0.0, 2.0, 0.2,
-          T::T("Afilado despues de FSR.", "Sharpening after FSR.")));
-      sharp.display_scale = -50.0;
-      sharp.display_offset = 100.0;
-      sharp.format = "%.0f%%";
-      sharp.shown_if_cvar = "dbz3_present_effect";
-      sharp.shown_if_values = fsr_sharp;
-    }
-    {
-      Item& sharp = image.items.emplace_back(Number(
-          T::T("Nitidez", "Sharpness"), "dbz3_cas_sharpness", 0.0, 1.0, 0.1,
-          T::T("Afilado extra sobre AMD CAS.", "Extra sharpening on top of AMD CAS.")));
-      sharp.display_scale = 100.0;
-      sharp.format = "%.0f%%";
-      sharp.shown_if_cvar = "dbz3_present_effect";
-      sharp.shown_if_values = {"cas"};
-    }
     image.items.push_back(Choice(
-        T::T("Suavizado de bordes", "Edge smoothing"), "dbz3_fxaa",
+        dbz3::i18n::T("Suavizado de bordes (FXAA)", "Edge smoothing (FXAA)"), "dbz3_fxaa",
         {{"none", T::T("No", "Off")}, {"fxaa", "FXAA"}, {"fxaa_extreme", T::T("FXAA fuerte", "FXAA (strong)")}},
-        T::T("Suaviza los dientes de sierra. Muy barato; suaviza un poco la imagen.",
-             "Smooths jagged edges. Very cheap; softens the picture a little.")));
+        dbz3::i18n::T("Reduce los dientes de sierra con poco esfuerzo para la gráfica.", "Softens jagged edges with little GPU work.")));
     image.items.push_back(Choice(
         T::T("Filtrado de texturas", "Texture filtering"), "dbz3_anisotropic",
-        {{"0", T::T("No", "Off")}, {"2", "2x"}, {"3", "4x"}, {"4", "8x"}, {"5", "16x"}},
+        {{"0", T::T("No", "Off")}, {"1", "1x"}, {"2", "2x"}, {"3", "4x"}, {"4", "8x"}, {"5", "16x"}},
         T::T("Mantiene nitido el suelo y lo que se ve de lado.",
              "Keeps the floor and anything seen at an angle sharp.")));
   }
@@ -256,10 +268,7 @@ void ConfigureQuickMenu(rex::ui::QuickMenuConfig& menu, std::function<void()> op
     look.items.push_back(Choice(
         Tagged(T::T("Sombras de contacto", "Contact shadows"), kExperimental), "dbz3_relight",
         {{"0", T::T("No", "Off")}, {"1", T::T("Baja", "Low")}, {"2", T::T("Alta", "High")}},
-        T::T("Experimental: oscurece un poco los rincones de la escena 3D (no la interfaz). "
-             "Cuesta rendimiento.",
-             "Experimental: slightly darkens the corners of the 3D scene (not the HUD). Costs "
-             "performance.")));
+        dbz3::i18n::T("Oscurece rincones y puntos de contacto con el suelo (SSAO). Solo en Direct3D 12. Bájalo si hay tirones.", "Darkens corners and where objects meet the ground (SSAO). Direct3D 12 only. Lower it if the game stutters.")));
     look.items.push_back(Toggle(
         T::T("Bordes dorados", "Golden borders"), "dbz3_ui_side_borders",
         T::T("Tiras doradas a los lados de los menus. Apagado: los fondos llenan toda la pantalla.",
@@ -274,8 +283,10 @@ void ConfigureQuickMenu(rex::ui::QuickMenuConfig& menu, std::function<void()> op
                                "Window, FPS counter and what happens in the background."));
     screen.items.push_back(Choice(
         T::T("Modo de pantalla", "Screen mode"), "dbz3_fullscreen_mode",
-        {{"windowed", T::T("Ventana", "Window")}, {"borderless", T::T("Pantalla completa", "Fullscreen")}},
-        T::T("Ventana o pantalla completa sin bordes.", "Window or borderless fullscreen.")));
+        {{"windowed", T::T("Ventana", "Window")}, {"borderless", T::T("Pantalla completa", "Fullscreen")},
+         {"exclusive", T::T("Pantalla completa exclusiva", "Exclusive Fullscreen")}},
+        T::T("Ventana, pantalla completa sin bordes o exclusiva. Se aplica al reiniciar.",
+             "Window, borderless or exclusive fullscreen. Applies after a restart.")));
     screen.items.push_back(Toggle(
         T::T("Mostrar FPS", "Show FPS"), "dbz3_show_fps",
         T::T("FPS, tiempo de cada fotograma con grafica, resolucion y escalado en una esquina (F3).",
@@ -312,37 +323,29 @@ void ConfigureQuickMenu(rex::ui::QuickMenuConfig& menu, std::function<void()> op
     }
     sound.items.push_back(Toggle(T::T("Silenciar", "Mute"), "dbz3_mute",
                                  T::T("Quita todo el sonido.", "Turns all sound off.")));
-    {
-      // X1: musica de combate. Solo se ofrecen las fuentes que el jugador tiene (su copia y sus ISO de PS2, leidas al
-      // abrir el menu; las pistas se cachean 5 s). "Original" deja el combate como esta (B3 solo tiene ambiente).
-      Choices pistas = {{"original", T::T("Original (la del juego)", "Original (the game's)")}};
-      std::vector<std::string> fuentes;
-      for (const auto& p : dbz3::musica::Pistas())
-        if (std::find(fuentes.begin(), fuentes.end(), p.fuente) == fuentes.end()) fuentes.push_back(p.fuente);
-      if (fuentes.size() > 1) pistas.push_back({"aleatoria", T::T("Aleatoria (todas)", "Random (all)")});
-      for (const std::string& f : fuentes) {
-        const std::string nombre = f == "b3" ? "Budokai 3 HD" : f == "b2" ? "Budokai 2" : f == "iw" ? "Infinite World"
-                                 : f == "b1" ? "Budokai 1" : f == "t3" ? "Tenkaichi 3" : f;
-        pistas.push_back({"aleatoria:" + f, std::string(T::T("Aleatoria: ", "Random: ")) + nombre +
-                                                (f == "b3" ? "" : T::T(" (tu ISO)", " (your ISO)"))});
-      }
-      {   // pistas fijas de Tenkaichi 3 (20): se eligen aqui o con L1/R1 en el selector de escenarios del Duelo
-        int n = 0;
-        for (const auto& p : dbz3::musica::Pistas()) {
-          if (p.fuente != "t3") continue;
-          pistas.push_back({"fija:t3:" + std::to_string(n), std::string(T::T("Fija: ", "Fixed: ")) + p.nombre});
-          ++n;
-        }
-      }
-      sound.items.push_back(Choice(
-          Tagged(T::T("Musica de combate", "Battle music"), kBeta), "dbz3_musica_combate", std::move(pistas),
-          T::T("Suena una pista durante los combates. Las pistas salen de tu copia y de tus ISO de PS2, leidas al "
-               "momento; no se reparte nada. Original deja el combate como esta (solo ambiente).",
-               "A track plays during battles. Tracks come from your own copy and your PS2 ISOs, read on the fly; "
-               "nothing is distributed. Original leaves battles as they are (ambience only).")));
-    }
+    // La lista se completa al abrir F1; Restablecer solo necesita el cvar.
+    sound.items.push_back(Choice(
+        Tagged(T::T("Musica de combate", "Battle music"), kBeta), "dbz3_musica_combate", {},
+        T::T("Suena una pista durante los combates. Las pistas salen de tu copia y de tus ISO de PS2, leidas al "
+             "momento; no se reparte nada. Original deja el combate como esta (solo ambiente).",
+             "A track plays during battles. Tracks come from your own copy and your PS2 ISOs, read on the fly; "
+             "nothing is distributed. Original leaves battles as they are (ambience only).")));
     sound.items.push_back(Toggle(T::T("Vibracion", "Vibration"), "dbz3_rumble",
                                  T::T("Vibracion del mando.", "Controller vibration.")));
+    {
+      Choices iconos = {{"auto", T::T("Automático", "Automatic")}, {"xbox", "Xbox"}, {"playstation", "PlayStation"},
+                        {"switch", "Nintendo"}};
+      if (dbz3::settings::MnkMode() || dbz3::settings::InputGlyphs() == "keyboard")
+        iconos.push_back({"keyboard", T::T("Teclado", "Keyboard")});
+      sound.items.push_back(Choice(
+          T::T("Iconos de botones", "Button icons"), "dbz3_input_glyphs", std::move(iconos),
+          T::T("Automático sigue el mando que usas. Con PlayStation también cambian los iconos de los menús originales "
+               "del juego. Con Steam Input o DS4Windows el mando se presenta como Xbox: elige PlayStation a mano. "
+               "No cambia qué botón hace qué.",
+               "Automatic follows the controller you use. With PlayStation, the icons in the game's original menus "
+               "change too. With Steam Input or DS4Windows the pad shows up as Xbox: choose PlayStation yourself. "
+               "It does not change the button mapping.")));
+    }
     sound.items.push_back(Choice(
         T::T("Botones de este menu", "Buttons for this menu"), "quick_menu_buttons",
         {{"back+start", "Back + Start"}, {"l3+r3", "L3 + R3"}, {"none", T::T("Solo teclado (F1)", "Keyboard only (F1)")}},
@@ -371,6 +374,28 @@ void ConfigureQuickMenu(rex::ui::QuickMenuConfig& menu, std::function<void()> op
         T::T("Combates por internet o en red local con un codigo de sala. Entrada ONLINE en el menu Duelo.",
              "Internet or local network fights with a room code. ONLINE entry in the Duel menu.")));
     modes.items.push_back(Toggle(
+        Tagged(T::T("Rejilla de personajes", "Fighter grid"), kBeta), "dbz3_rueda_alt",
+        T::T("Opcional: rejilla de personajes en Duelo local y Tag Team hasta 5 VS 5. Se puede alternar en caliente "
+             "en la selección con RS / Tab (o aquí mismo). LB/RB: página. X: filtros. START: buscar. Palanca derecha: traje.",
+             "Optional: fighter grid in local Duel and Tag Team up to 5 VS 5. Switch it live inside character select "
+             "with RS / Tab (or here). LB/RB: page. X: filters. START: search. Right stick: costume.")));
+    {
+      const int lang = dbz3::settings::UiLanguage();
+      using escenario_alt::Texto;
+      modes.items.push_back(Choice(
+          Texto(lang, "Selector de escenarios", "Stage selector", "ステージ選択", "Kampfschauplatz",
+                "Choix du terrain", "Selezione arena", "Seleção de cenário"), "dbz3_escenario_alt",
+          {{"false", Texto(lang, "Nativo", "Native", "標準", "Original", "Original", "Originale", "Nativo")},
+           {"true", Texto(lang, "Alternativo", "Alternate", "拡張", "Alternativ", "Alternatif", "Alternativo", "Alternativo")}},
+          Texto(lang, "LT/RT salta, arriba/abajo filtra por juego. LB/RB cambia la música. Automático si no caben todos.",
+                "LT/RT jumps, up/down filters by game. LB/RB changes music. Automatic if the list is too long.",
+                "LT/RTで移動、上下で作品を選択、LB/RBで曲を変更。数が多い場合は自動で拡張。",
+                "LT/RT springen, hoch/runter nach Spiel filtern. LB/RB Musik. Bei Platzmangel automatisch.",
+                "LT/RT pour sauter, haut/bas pour filtrer par jeu. LB/RB musique. Automatique si la liste est trop longue.",
+                "LT/RT salta, su/giù filtra per gioco. LB/RB cambia musica. Automatico con liste lunghe.",
+                "LT/RT salta, cima/baixo filtra por jogo. LB/RB muda a música. Automático em listas longas.")));
+    }
+    modes.items.push_back(Toggle(
         Tagged(T::T("Selector de transformacion", "Transformation selector"), kBeta), "dbz3_form_select_enabled",
         T::T("LT/RT en la seleccion de personaje: empiezas transformado (con su capsula). En online no se usa.",
              "LT/RT at character select: start transformed (needs its capsule). Not used online.")));
@@ -391,41 +416,41 @@ void ConfigureQuickMenu(rex::ui::QuickMenuConfig& menu, std::function<void()> op
     }
     // TACTICS-01 (D2 TAC05): texturas/colores de tecnica de Dragon Tactics (fx_nativo.inc). Encendido = entrega actual.
     modes.items.push_back(Toggle(
-        T::T("Tacticas: efectos nativos", "Tactics: native effects"), "dbz3_tactics_fx_nativo",
+        T::T("Tácticas: efectos nativos", "Tactics: native effects"), "dbz3_tactics_fx_nativo",
         T::T("Usa la textura y el color de la tecnica del juego en Dragon Tactics. Apagado deja el dibujo anterior.",
              "Uses the game's skill texture and colour in Dragon Tactics. Off uses the previous drawing.")));
-    // TACTICS-03: carrusel de Dragon Tactics (apagado de serie; cuenta al empezar una partida nueva).
+    // TACTICS-03: carrusel de Dragon Tactics (encendido de serie; cuenta al empezar una partida nueva).
     modes.items.push_back(Toggle(
-        T::T("Tacticas: carrusel", "Tactics: carousel"), "dbz3_tactics_carrusel",
+        T::T("Tácticas: carrusel", "Tactics: carousel"), "dbz3_tactics_carrusel",
         T::T("Cada 6 rondas, una fila de unidades gratis con cápsula: elige primero quien tiene menos vida. Cuenta al empezar una partida nueva.",
              "Every 6 rounds, a row of free units with a capsule: the trainer with the least health picks first. Applies when you start a new game.")));
-    // TACTICS-V04: interfaz nueva de Dragon Tactics (maquetas v2; apagado de serie; solo cambia el dibujo, se puede cambiar en caliente).
+    // TACTICS-V04: interfaz nueva de Dragon Tactics (maquetas v2; encendida de serie; solo cambia el dibujo, se puede cambiar en caliente).
     modes.items.push_back(Toggle(
-        T::T("Tacticas: interfaz nueva", "Tactics: new interface"), "dbz3_tactics_visual_v2",
+        T::T("Tácticas: interfaz nueva", "Tactics: new interface"), "dbz3_tactics_visual_v2",
         T::T("Tienda compacta, fichas con placas y paneles con titulo, con piezas del propio juego. Apagado se ve como siempre.",
              "Compact shop, cards with plates and titled panels, built from the game's own art. Off looks as before.")));
-    // TACTICS-04: bots listos de Dragon Tactics (apagado de serie; cuenta al empezar una partida nueva).
+    // TACTICS-04: bots listos de Dragon Tactics (encendido de serie; cuenta al empezar una partida nueva).
     modes.items.push_back(Toggle(
-        T::T("Tacticas: bots listos", "Tactics: smart bots"), "dbz3_tactics_bots_listos",
+        T::T("Tácticas: bots listos", "Tactics: smart bots"), "dbz3_tactics_bots_listos",
         T::T("Los bots persiguen sus sinergias y las 3 estrellas y evitan las unidades que acaparan los rivales. Cuenta al empezar una partida nueva.",
              "Bots chase their synergies and 3 stars and avoid the units their rivals hoard. Applies when you start a new game.")));
-    // TACTICS-05: variedad de composiciones de Dragon Tactics (apagado de serie; cuenta al empezar una partida nueva).
+    // TACTICS-05: variedad de composiciones de Dragon Tactics (encendido de serie; cuenta al empezar una partida nueva).
     modes.items.push_back(Toggle(
-        T::T("Tacticas: variedad", "Tactics: variety"), "dbz3_tactics_variedad",
+        T::T("Tácticas: variedad", "Tactics: variety"), "dbz3_tactics_variedad",
         T::T("Algunas unidades cambian de sinergia y se ajustan los tramos: menos Saiyan y mas equipos distintos que pueden ganar. Cuenta al empezar una partida nueva.",
              "Some units change synergy and the tiers are tuned: fewer Saiyans and more different teams that can win. Applies when you start a new game.")));
-    // TACTICS-08: historial por rival guardado y registro de sinergias activas de Dragon Tactics (apagado de serie; cuenta al empezar una partida nueva).
+    // TACTICS-08: historial por rival guardado y registro de sinergias activas de Dragon Tactics (encendido de serie; cuenta al empezar una partida nueva).
     modes.items.push_back(Toggle(
-        T::T("Tacticas: historial por rival", "Tactics: rival history"), "dbz3_tactics_historial",
+        T::T("Tácticas: historial por rival", "Tactics: rival history"), "dbz3_tactics_historial",
         T::T("El último duelo contra cada rival se guarda con la partida y sigue al continuarla. Cuenta al empezar una partida nueva.",
              "The last duel against each rival is saved with the game and kept when you continue it. Applies when you start a new game.")));
-    // Dragon Budokai Survivors (apagado de serie): su fila en el HUB sale al encenderlo (survivors/entrada.cpp).
+    // Dragon Budokai Survivors (encendido de serie): su fila en el HUB se registra si el ajuste esta activo (survivors/entrada.cpp).
     modes.items.push_back(Toggle(
         Tagged(T::T("Dragon Budokai Survivors", "Dragon Budokai Survivors"), kBeta), "dbz3_survivors",
         T::T("Añade al HUB el modo de hordas: aguanta 15 minutos mientras tus técnicas atacan solas. Al apagarlo, la fila se va al reiniciar.",
              "Adds the horde mode to the HUB: survive 15 minutes while your techniques fire on their own. When turned off, the row goes away after a restart.")));
-    // Survivors comercial (12/11): ajustes de prueba por paquete, todos apagados de serie; solo tienen efecto con dbz3_survivors encendido.
-    {
+    // Survivors comercial (12/11): ajustes de prueba por paquete, todos encendidos de serie; solo en modo Dev.
+    if (dbz3::settings::DevMode()) {
       struct SurvAj { const char* cvar; const char* es; const char* en; };
       static const SurvAj kSurv[] = {
           {"dbz3_survivors_jugo", "Survivors v2: impacto y luchador legible", "Survivors v2: impact and readable fighter"},
@@ -440,8 +465,8 @@ void ConfigureQuickMenu(rex::ui::QuickMenuConfig& menu, std::function<void()> op
       };
       for (const SurvAj& a : kSurv)
         modes.items.push_back(Toggle(Tagged(T::T(a.es, a.en), kBeta), a.cvar,
-                                     T::T("Parte de la subida de Dragon Budokai Survivors a juego completo (apagado de serie). Cuenta al abrir el modo.",
-                                          "Part of the Dragon Budokai Survivors full-game upgrade (off by default). Applies when you open the mode.")));
+                                     T::T("Parte de la subida de Dragon Budokai Survivors a juego completo (encendido de serie). Cuenta al abrir el modo.",
+                                          "Part of the Dragon Budokai Survivors full-game upgrade (on by default). Applies when you open the mode.")));
     }
     // RANK-ONLINE: ranking mundial de Survivors y del reto diario de Rogue (apagado de serie; ranking_online.cpp).
     modes.items.push_back(Toggle(
@@ -481,26 +506,32 @@ void ConfigureQuickMenu(rex::ui::QuickMenuConfig& menu, std::function<void()> op
     // B2-P01 (11/11): filas de los modos de B2 ya escritos (F6, F8, S4, Shenron). Sus valores de serie no cambian.
     modes.items.push_back(Toggle(
         Tagged(T::T("Pasos del tablero B2", "B2 board footsteps"), kExperimental), "dbz3_b2_pasos_estrictos",
-        T::T("Prueba la frontera de sonido del original. Apagado de serie; sincronizacion pendiente de verificar.",
-             "Tests the original sound boundary. Off by default; timing still needs verification.")));
+        T::T("Los pasos del tablero suenan en el mismo momento que en el original. Viene encendido.",
+             "Board footsteps sound at the same moment as in the original. On by default.")));
     modes.items.push_back(Toggle(
         Tagged(T::T("Shenron de B2", "B2 Shenron"), kExperimental), "dbz3_b2_shenron",
         T::T("Bolas de Dragon con sus estrellas y columna de luz de bordes suaves al llamar a Shenron en B2.",
              "Dragon Balls with their stars and a soft-edged light column when calling Shenron in B2.")));
-    // B2-FX-02 (11/11): recursos visuales del tablero como el original. Apagado de serie.
+    // B2-FX-02 (11/11): recursos visuales del tablero como el original. Encendido de serie.
     modes.items.push_back(Toggle(
         Tagged(T::T("Efectos del tablero B2", "B2 board effects"), kExperimental), "dbz3_b2_fx_nativo",
         T::T("Tablero de B2: selector de aliados con el velo, los fundidos, las flechas y la barra de ayuda del "
              "original, y los fundidos de las subidas de ataque y defensa. Apagado deja lo anterior.",
              "B2 board: ally selector with the original's veil, fades, arrows and help bar, and the fades of the "
              "attack and defence boosts. Off keeps the previous look.")));
-    // B2-P16 (11/11): requisitos de los deseos de Shenron desde el inventario de capsulas. Apagado de serie.
+    // B2-P16 (11/11): requisitos de los deseos de Shenron desde el inventario de capsulas. Encendido de serie.
     modes.items.push_back(Toggle(
-        Tagged(T::T("Deseos B2 por capsulas", "B2 wishes from capsules"), kExperimental), "dbz3_b2_requisitos_inventario",
+        T::T("Deseos B2 por cápsulas", "B2 wishes from capsules"), "dbz3_b2_requisitos_inventario",
         T::T("Shenron de B2: los deseos que en el original piden tener una capsula se abren con las capsulas que has "
-             "ganado. Apagado deja lo anterior.",
-             "B2 Shenron: wishes that need a capsule in the original open with the capsules you have won. Off keeps "
-             "the previous behaviour.")));
+             "ganado. Viene encendido.",
+             "B2 Shenron: wishes that need a capsule in the original open with the capsules you have won. On by "
+             "default.")));
+    modes.items.push_back(Toggle(
+        T::T("Avisos del tablero B2", "B2 board messages"), "dbz3_b2_avisos",
+        T::T("Tablero de B2: textos cortos de lo que va pasando (quién se cura, quién pierde una barra...). El original "
+             "no los tiene. Viene encendido.",
+             "B2 board: short messages about what is happening (who heals, who loses a bar...). The original does not "
+             "show them. On by default.")));
     // F8 (noche 10/11): encuadre de la rueda y aro de las caras medidos en los datos de B2 (cvar en pasarela_nave_rueda.inl).
     modes.items.push_back(Toggle(
         Tagged(T::T("Rueda de la nave medida", "Measured ship wheel"), kBeta), "dbz3_nave_rueda_datos",
@@ -509,7 +540,7 @@ void ConfigureQuickMenu(rex::ui::QuickMenuConfig& menu, std::function<void()> op
              "Babidi's ship character wheel: framing, scale and face ring taken from Budokai 2 data (29 fighters "
              "and extras). Off keeps the previous look.")));
     // S4 (B2-10): espera de la pantalla de resultado de la Nave. 0 = el original (sin espera extra).
-    modes.items.push_back(Number(
+    if (dbz3::settings::DevMode()) modes.items.push_back(Number(
         T::T("Espera del resultado de la Nave (s)", "Spaceship result hold (s)"), "dbz3_nave_resultado_seg", 0.0,
         30.0, 0.5,
         T::T("Solo Nave de Babidi (B2). 0 = como el original: la pantalla de resultado ya dura 7-10 s cuando hay "
@@ -518,6 +549,28 @@ void ConfigureQuickMenu(rex::ui::QuickMenuConfig& menu, std::function<void()> op
              "Babidi's Spaceship only (B2). 0 = as the original: the result screen already lasts 7-10 s with Kili. "
              "With a value it stays that long before returning to the tower; the fin->tower total grows, so keep "
              "it at 0 except in tests.")));
+
+    // Cada familia en su seccion: el tamano del texto del menu sale de la seccion mas larga.
+    auto separar = [&menu](std::string title, std::initializer_list<const char*> prefijos) {
+      std::vector<Item> suyos, resto;
+      for (Item& item : menu.sections.back().items) {
+        bool es = false;
+        for (const char* p : prefijos) es = es || item.cvar.rfind(p, 0) == 0;
+        (es ? suyos : resto).push_back(std::move(item));
+      }
+      menu.sections.back().items = std::move(resto);
+      return rex::ui::QuickMenuSection{std::move(title), std::move(suyos)};
+    };
+    auto tacticas = separar(Titled(T::T("TÁCTICAS", "TACTICS"), T::T("Ajustes de Dragon Tactics.", "Dragon Tactics settings.")),
+                            {"dbz3_tactics_"});
+    auto b2 = separar(Titled("BUDOKAI 2", T::T("Ajustes de la Nave de Babidi.", "Babidi's Spaceship settings.")),
+                      {"dbz3_b2_", "dbz3_nave_"});
+    auto camara = separar(Titled(T::T("CÁMARA", "CAMERA"), T::T("Para mirar y hacer capturas. No se guarda.",
+                                                                "To look around and take captures. Not saved.")),
+                          {"dbz3_freecam", "dbz3_sin_hud"});
+    menu.sections.push_back(std::move(tacticas));
+    menu.sections.push_back(std::move(b2));
+    menu.sections.push_back(std::move(camara));
   }
 
   // 6. COMBATE (frente combate, src/combate.cpp): todo apagado de serie; lo que cambia el combate no se usa online.
@@ -533,19 +586,15 @@ void ConfigureQuickMenu(rex::ui::QuickMenuConfig& menu, std::function<void()> op
              "A ring under your health bar when a rival hit is about to land: the moment to press guard for the "
              "counter. Display only: the fight does not change.")));
     fight.items.push_back(Toggle(
-        T::T("Reglas competitivas v0", "Competitive rules v0"), "dbz3_combate_reglas_v0",
+        T::T("Golpes de Goku reforzados", "Stronger Goku hits"), "dbz3_combate_reglas_v0",
         T::T("AVISO: cambia el dano de 2 golpes de Goku (patada 50 a 70, adelante + punetazo 35 a 50). Apagado es el "
              "juego original. No se usa en el online.",
              "WARNING: changes the damage of 2 Goku hits (kick 50 to 70, forward + punch 35 to 50). Off is the "
              "original game. Not used online.")));
     fight.items.push_back(Toggle(
-        T::T("Modo Competitivo", "Competitive Mode"), "dbz3_modo_competitivo",
-        T::T("AVISO: cambia las reglas del combate, como en Infinite World. L2 es Aura Burst: pide una barra de ki, "
-             "gasta ki mientras dura y no deja cansado al acabar. La definitiva sale con Arriba + Circulo. No hay "
-             "Dragon Rush. Apagado es el juego original. En el online, solo si los dos lo tienen encendido.",
-             "WARNING: changes the fight rules, as in Infinite World. L2 is Aura Burst: needs one ki bar, drains ki "
-             "while active and leaves no fatigue when it ends. The ultimate is Up + Circle. No Dragon Rush. Off is "
-             "the original game. Online, only if both players have it on.")));
+        T::T("Competitivo", "Competitive"), "dbz3_modo_competitivo",
+        T::T("Solo US. Sin Dragon Rush. Arriba + B: definitiva. Abajo + B: transformación. LB carga ki o persigue. En guardia, LB activa el escudo. LT: Aura Burst (1 barra). Usa RB para cancelar. En línea, ambos deben activarlo.",
+             "US only. No Dragon Rush. Up + B: ultimate. Down + B: transform. LB charges ki or pursues. Hold guard and press LB for a shield. LT: Aura Burst (1 bar). Use RB to cancel. Both players must enable it online.")));
     fight.items.push_back(Toggle(
         T::T("Definitiva directa", "Direct ultimate"), "dbz3_combate_definitiva_directa",
         T::T("La definitiva sin entrar en el modo hiper: su misma entrada, pagando una vez el ki de su capsula. No se "
@@ -567,25 +616,38 @@ void ConfigureQuickMenu(rex::ui::QuickMenuConfig& menu, std::function<void()> op
              "change. Not used online.")));
   }
 
-  // 7. ESCENARIO (frente escenarios: clima.cpp, gigantes.cpp, cine.cpp): apagados de serie; ninguno actua en el online.
+  // 7. ESCENARIO (frente escenarios: clima.cpp, gigantes.cpp, cine.cpp): apagados de serie salvo «El ? entre todos»; ninguno actua en el online.
   {
     auto& stage = menu.sections.emplace_back();
     stage.title = Titled(T::T("ESCENARIO", "STAGE"),
-                         T::T("Opcional: todo viene apagado. Nada de esto se usa en el online.",
-                              "Optional: everything starts off. None of this is used online."));
+                         T::T("Opcional. Nada de esto se usa en el online.",
+                              "Optional. None of this is used online."));
     stage.items.push_back(Toggle(T::T("Clima vivo", "Living weather"), "dbz3_clima",
-                                 T::T("Durante el combate el escenario pasa del día al atardecer (bruma cálida) y "
-                                      "a la noche (cielo oscuro y bruma azul). Solo se ve: no cambia el combate. No "
-                                      "se usa en el online.",
-                                      "During the fight the stage goes from day to dusk (warm haze) and to night "
-                                      "(dark sky and blue haze). Display only: the fight does not change. Not used "
-                                      "online.")));
-    stage.items.push_back(Choice(T::T("Tiempo del clima vivo", "Living weather sky"), "dbz3_clima_tiempo",
+                                 T::T("El cielo del escenario cambia durante el combate: atardecer, noche con luna y "
+                                      "estrellas, lluvia, nieve, niebla o tormenta. Solo se ve: no cambia el combate. "
+                                      "No se usa en el online.",
+                                      "The stage sky changes during the fight: dusk, night with moon and stars, rain, "
+                                      "snow, fog or storm. Display only: the fight does not change. Not used online.")));
+    stage.items.push_back(Choice(T::T("Clima vivo: hora", "Living weather: hour"), "dbz3_clima_hora",
+                                 {{"0", T::T("Del día a la noche", "Day to night")},
+                                  {"1", T::T("Atardecer", "Dusk")}, {"2", T::T("Noche", "Night")},
+                                  {"3", T::T("Ciclo continuo", "Continuous cycle")},
+                                  {"4", T::T("Siempre de día", "Always day")}},
+                                 T::T("En Namek, en los mundos de los Kaio y en los interiores no se hace de noche; "
+                                      "en el Torneo de Cell, solo atardece.",
+                                      "Night never falls on Namek, on the Kai worlds or indoors; at the Cell Games "
+                                      "it only gets to dusk.")));
+    stage.items.push_back(Choice(T::T("Clima vivo: tiempo", "Living weather: sky"), "dbz3_clima_tiempo",
                                  {{"0", T::T("Despejado", "Clear")}, {"1", T::T("Lluvia", "Rain")},
-                                  {"2", T::T("Nieve", "Snow")}},
-                                 T::T("Con «Clima vivo» encendido, lluvia o nieve en los escenarios de B3. Despejado "
-                                      "de serie.",
-                                      "With Living weather on, rain or snow on the B3 stages. Clear by default.")));
+                                  {"2", T::T("Nieve", "Snow")}, {"3", T::T("Niebla", "Fog")},
+                                  {"4", T::T("Tormenta", "Storm")}, {"5", T::T("Al azar", "Random")}},
+                                 T::T("Al azar elige en cada combate un tiempo que encaje con el escenario. En los "
+                                      "interiores no llueve ni nieva.",
+                                      "Random picks weather that suits the stage for each fight. It never rains or "
+                                      "snows indoors.")));
+    stage.items.push_back(Choice(T::T("Clima vivo: duración", "Living weather: length"), "dbz3_clima_duracion",
+                                 {{"30", "30 s"}, {"60", "60 s"}, {"90", "90 s"}, {"180", "180 s"}},
+                                 T::T("Lo que tarda en hacerse de noche.", "How long it takes for night to fall.")));
     stage.items.push_back(Choice(T::T("Jefe gigante", "Giant boss"), "dbz3_jefe_gigante",
                                  {{"0", T::T("No", "Off")}, {"1.25", "125 %"}, {"1.5", "150 %"}, {"1.75", "175 %"},
                                   {"2", "200 %"}},
@@ -609,15 +671,16 @@ void ConfigureQuickMenu(rex::ui::QuickMenuConfig& menu, std::function<void()> op
                                       "Off by default. Not used online.")));
     stage.items.push_back(Toggle(T::T("El «?» entre todos", "Random stage among all"), "dbz3_esc_azar_todos",
                                  T::T("El escenario «?» del Duelo elige entre todos los visibles, no solo entre los que "
-                                      "muestra la rueda. Apagado de serie.",
+                                      "muestra la rueda. Viene encendido.",
                                       "The random (?) stage of the Duelo picks among every visible stage, not only the "
-                                      "ones on the wheel. Off by default.")));
+                                      "ones on the wheel. On by default.")));
     stage.items.push_back(Toggle(T::T("Intro de cine", "Cinematic intro"), "dbz3_cine_intro",
                                  T::T("Al empezar cada combate, 10 s de cámara de cine sobre el escenario y los "
                                       "luchadores; A la salta. No se usa en el online.",
                                       "When each fight starts, 10 s of cinematic camera over the stage and the "
                                       "fighters; A skips it. Not used online.")));
-    stage.items.push_back(Toggle(
+    if (dbz3::settings::DevMode())
+      stage.items.push_back(Toggle(
         Tagged(T::T("IK de suelo de B2 por ficha", "B2 floor IK per fighter"), kExperimental),
         "dbz3_b2_ik_escala_ficha",
         T::T("B2: escala los umbrales del IK de suelo por la altura del modelo HD de cada personaje "
@@ -631,19 +694,21 @@ void ConfigureQuickMenu(rex::ui::QuickMenuConfig& menu, std::function<void()> op
     auto& advanced = menu.sections.emplace_back();
     advanced.title = Titled(T::T("AVANZADO", "ADVANCED"),
                             T::T("Para quien quiere más control.", "For those who want more control."));
-    // F4 (solF4, 10/11): escenas de transicion de B2 aun sin cotejo visual. La Llanura sigue encendida de serie y
+    // F4 (solF4, 10/11): escenas de transicion de B2, encendidas de serie. La Llanura sigue encendida de serie y
     // no tiene fila aqui.
-    advanced.items.push_back(Toggle(T::T("B2: robot de Base (prueba)", "B2: Base robot (test)"), "dbz3_b2_transicion_base",
-                                  T::T("Escena experimental. Apagada de serie; no se usa online.", "Experimental scene. Off by default; not used online.")));
-    advanced.items.push_back(Toggle(T::T("B2: destruccion de Kami (prueba)", "B2: Kami destruction (test)"), "dbz3_b2_transicion_kami",
-                                  T::T("Escena experimental. Apagada de serie; no se usa online.", "Experimental scene. Off by default; not used online.")));
-    advanced.items.push_back(Toggle(T::T("B2: transicion de Nieve (prueba)", "B2: Snow transition (test)"), "dbz3_b2_transicion_nieve",
-                                  T::T("Escena experimental. Apagada de serie; no se usa online.", "Experimental scene. Off by default; not used online.")));
-    advanced.items.push_back(Toggle(T::T("B2: transicion de Ciudad (prueba)", "B2: City transition (test)"), "dbz3_b2_transicion_ciudad",
-                                  T::T("Escena experimental. Apagada de serie; no se usa online.", "Experimental scene. Off by default; not used online.")));
-    advanced.items.push_back(Toggle(T::T("B2: verificar inicio (prueba)", "B2: verify start (test)"), "dbz3_b2_validar_inicio",
-                                  T::T("Comprueba recursos y reinicia el estado entre escenas. Apagado de serie.", "Checks resources and resets state between scenes. Off by default.")));
-    advanced.items.push_back(Toggle(
+    advanced.items.push_back(Toggle(T::T("B2: robot de Base", "B2: Base robot"), "dbz3_b2_transicion_base",
+                                  T::T("Escena original al romper el escenario. No se usa online.", "Original scene when the stage breaks. Not used online.")));
+    advanced.items.push_back(Toggle(T::T("B2: destrucción de Kami", "B2: Kami destruction"), "dbz3_b2_transicion_kami",
+                                  T::T("Escena original al romper el escenario. No se usa online.", "Original scene when the stage breaks. Not used online.")));
+    advanced.items.push_back(Toggle(T::T("B2: transición de Nieve", "B2: Snow transition"), "dbz3_b2_transicion_nieve",
+                                  T::T("Escena original al romper el escenario. No se usa online.", "Original scene when the stage breaks. Not used online.")));
+    advanced.items.push_back(Toggle(T::T("B2: transición de Ciudad", "B2: City transition"), "dbz3_b2_transicion_ciudad",
+                                  T::T("Escena original al romper el escenario. No se usa online.", "Original scene when the stage breaks. Not used online.")));
+    if (dbz3::settings::DevMode())
+      advanced.items.push_back(Toggle(T::T("B2: verificar inicio (prueba)", "B2: verify start (test)"), "dbz3_b2_validar_inicio",
+                                  T::T("Comprueba recursos y reinicia el estado entre escenas. Viene encendido.", "Checks resources and resets state between scenes. On by default.")));
+    if (dbz3::settings::DevMode())
+      advanced.items.push_back(Toggle(
         T::T("Sonda del laboratorio", "Lab probe"), "dbz3_combate_sonda",
         T::T("Guarda cada cuadro y cada golpe del combate en logs/combate_*.csv para medir los golpes (frame data).",
              "Saves every frame and hit of the fight to logs/combate_*.csv to measure moves (frame data).")));
@@ -658,25 +723,73 @@ void ConfigureQuickMenu(rex::ui::QuickMenuConfig& menu, std::function<void()> op
       advanced.items.push_back(std::move(full));
     }
   }
+  // 9. SALIR (#91): en pantalla completa no habia una forma a la vista de cerrar. Pestana propia: hay que ir
+  // hasta ella y confirmar, asi que no hace falta preguntar otra vez.
+  if (g_quit_game && REXCVAR_GET(dbz3_menu_salir)) {
+    auto& quit = menu.sections.emplace_back();
+    quit.title = T::T("SALIR", "QUIT");
+    Item item;
+    item.kind = Item::Kind::kAction;
+    item.label = T::T("Salir del juego", "Quit game");
+    item.value_text = "Alt+F4";
+    item.help = T::T("Cierra el juego guardando todo con normalidad.", "Closes the game, saving everything as usual.");
+    item.action = g_quit_game;
+    quit.items.push_back(std::move(item));
+  }
   REXLOG_INFO("dbz3: quick settings menu ready (F1 / {})", rex::cvar::GetFlagByName("quick_menu_buttons"));
 }
 
-void RefreshQuickMenuLanguage(rex::ui::QuickMenuConfig& menu, std::function<void()> open_full_settings) {
-  if (dbz3::settings::Language() == g_menu_language) return;
-  rex::ui::QuickMenuConfig fresh;
-  ConfigureQuickMenu(fresh, std::move(open_full_settings));
-  // Everything but the callbacks (can_open is the caller, still running).
-  menu.title = std::move(fresh.title);
-  menu.sections = std::move(fresh.sections);
-  menu.quick_toggle_label = std::move(fresh.quick_toggle_label);
-  menu.quick_toggle_cvar = std::move(fresh.quick_toggle_cvar);
-  menu.subtitle = std::move(fresh.subtitle);
-  menu.text_change = std::move(fresh.text_change);
-  menu.text_close = std::move(fresh.text_close);
-  menu.text_saved = std::move(fresh.text_saved);
-  menu.text_restart = std::move(fresh.text_restart);
-  menu.text_on = std::move(fresh.text_on);
-  menu.text_off = std::move(fresh.text_off);
+void PrepareQuickMenuOnOpen(rex::ui::QuickMenuConfig& menu, std::function<void()> open_full_settings,
+                            int32_t& menu_language) {
+  // Los textos se guardan ya traducidos: se rehacen tambien al abrir con otro mando (SELECT/BACK, simbolos).
+  // ponytail: cambiar de mando con el F1 abierto se ve al reabrirlo.
+  const int32_t idioma = dbz3::settings::UiLanguage() + (ImGui::GetCurrentContext() ? 1000 * style::JuegoIconos()[0] : 0);
+  if (idioma != menu_language) {
+    rex::ui::QuickMenuConfig fresh;
+    ConfigureQuickMenu(fresh, std::move(open_full_settings));
+    // can_open esta en ejecucion. Actualizar solo los textos y las secciones.
+    menu.title = std::move(fresh.title);
+    menu.sections = std::move(fresh.sections);
+    menu.quick_toggle_label = std::move(fresh.quick_toggle_label);
+    menu.quick_toggle_cvar = std::move(fresh.quick_toggle_cvar);
+    menu.subtitle = std::move(fresh.subtitle);
+    menu.text_change = std::move(fresh.text_change);
+    menu.text_close = std::move(fresh.text_close);
+    menu.text_saved = std::move(fresh.text_saved);
+    menu.text_restart = std::move(fresh.text_restart);
+    menu.text_on = std::move(fresh.text_on);
+    menu.text_off = std::move(fresh.text_off);
+    menu_language = idioma;
+  }
+
+  if (!menu.sections.empty()) {
+    namespace pic = dbz3::image;
+    auto& picture = menu.sections.front();
+    auto status = pic::Summary(true, pic::ReadStatus());
+    std::replace(status.begin(), status.end(), '\n', ' ');
+    picture.title = Titled(dbz3::i18n::T("IMAGEN", "PICTURE"),
+                           (std::string(dbz3::i18n::T("Al abrir", "On opening")) + "  ·  " + status).c_str());
+    for (auto& item : picture.items) {
+      if (item.cvar == "dbz3_quality_preset") {
+        const auto preset = dbz3::settings::QualityPreset();
+        for (int i = 0; i < 4; ++i) item.choices[i].first = pic::kPresets[i];
+        item.choices[pic::PresetIndex(preset)].first = preset;
+      } else if (item.cvar == "dbz3_fsr_render") {
+        item.choices = pic::RenderChoices(std::stoi(item.shown_if_values.front()), dbz3::settings::FsrRender());
+      }
+    }
+  }
+
+  // El SDK copia menu al crear el dialogo. La fila se completa antes de esa copia.
+  for (auto& section : menu.sections) {
+    for (auto& item : section.items) {
+      if (item.cvar == "dbz3_musica_combate") item.choices = OpcionesMusicaCombate();
+      // "Back + Start" con el nombre del mando activo.
+      else if (item.cvar == "quick_menu_buttons" && ImGui::GetCurrentContext())
+        item.choices[0].second = style::IconosMando() == "playstation" ? "SELECT + START"
+                               : style::IconosMando() == "switch"    ? "Minus + Plus" : "Back + Start";
+    }
+  }
 }
 
 }  // namespace dbz3::ingame

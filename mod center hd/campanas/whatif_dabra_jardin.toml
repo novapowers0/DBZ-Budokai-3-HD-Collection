@@ -1,0 +1,122 @@
+[campana]
+nombre = "El jardín de Dabra"
+mod = "whatif_dabra_jardin"
+descripcion = "¿Y si Dabra petrificase a los guerreros para que Babidi no pudiera usar su energía?"
+
+[whatif]
+personajes = [37]
+jugador = 37
+orden = 77
+capsulas = [129, 130]
+dificultad = 3
+escena = "whatif_dabra_jardin_mini"
+titulo_es = "El jardín de Dabra"
+titulo_en = "Dabura's Garden"
+subtitulo_es = "La última estatua"
+subtitulo_en = "The Last Statue"
+descripcion_es = "¿Y si Dabra petrificase a los guerreros para que Babidi no pudiera usar su energía?"
+descripcion_en = "What if Dabura turned the fighters to stone to keep their energy from Babidi?"
+
+[[capitulo]]
+rival = 10
+escenario = 4
+nivel = 1
+imagen_escena = "whatif_dabra_jardin_toma1"
+es = ["Babidi quería tres guerreros vivos. Dabra probó su hechizo en un lagarto."]
+en = ["Babidi wanted three living warriors. Dabura tested his spell on a lizard."]
+mapa_es = ["Piccolo me ha visto envolver a Krilin en mi capa."]
+mapa_en = ["Piccolo saw me wrap Krillin in my cape."]
+llegada_es = ["El contador de energía ha dejado de subir."]
+llegada_en = ["The energy gauge has stopped rising."]
+dialogo_es = ["¡Un momento! ¡Tengo una hija!", "Pues cierra los ojos. No querrás asustarla cuando venga a buscarte."]
+dialogo_en = ["Wait! I've got a daughter!", "Then shut your eyes. You don't want to scare her when she finds you."]
+victoria_es = ["¿Y si me rompo al caer?", "Te sostendré."]
+victoria_en = ["What if I shatter when I fall?", "I'll catch you."]
+
+[[capitulo]]
+rival = 11
+escenario = 5
+nivel = 1
+premio = 131
+dialogo_es = ["Conozco ese hechizo. Para que vuelvan a la vida tienes que morir.", "Hablas como si eso fuese una objeción."]
+dialogo_en = ["I know that spell. You have to die to bring them back.", "You make it sound like an objection."]
+victoria_es = ["Queda un hueco al lado de Krilin.", "Te pondré de cara al este. El sol seca el rocío."]
+victoria_en = ["There's room beside Krillin.", "I'll face you east. The sun dries the dew."]
+
+[[capitulo]]
+rival = 7
+forma_rival = 4
+escenario = 4
+nivel = 2
+saga = true
+imagenes = [{ imagen = "whatif_dabra_jardin_toma2", paginas = 1 }, { imagen = "whatif_dabra_jardin_toma3", paginas = 1 }]
+es = ["Piccolo eligió su sitio y le recordó a Dabra el precio de su hechizo.", "El tercer pedestal amaneció vacío. Vegeta había aceptado la marca de Babidi y exigía un adversario."]
+en = ["Piccolo chose his spot and reminded Dabura of the price of his spell.", "The third pedestal stood empty at dawn. Vegeta had accepted Babidi's mark and demanded an opponent."]
+mapa_es = ["Kaio-shin viene por el río. Lleva la espada."]
+mapa_en = ["The Supreme Kai is by the river. He has the sword."]
+llegada_es = ["Cada golpe que reciba alimentará al monstruo."]
+llegada_en = ["Every blow he takes will feed the monster."]
+dialogo_es = ["¡Atrévete a escupirme y te arranco la lengua!", "Príncipe, ¿no os irrita que alguien os dé órdenes?"]
+dialogo_en = ["Spit at me and I'll tear your tongue out!", "Prince, doesn't it gall you to take orders?"]
+victoria_es = ["Ni una gota. ¿Qué has hecho con mi energía?", "Mirad bajo vuestros pies. El conducto también es de piedra."]
+victoria_en = ["Not a drop. What did you do with my energy?", "Look under your boots. The conduit is stone too."]
+
+[[capitulo]]
+rival = 16
+escenario = 5
+nivel = 2
+dialogo_es = ["Prometiste morir cuando estuvieran a salvo.", "Y vos habéis venido sin averiguar si lo están."]
+dialogo_en = ["You promised to die once they were safe.", "And you came without checking whether they are."]
+victoria_es = ["¡El cascarón se ha abierto!", "Retirad la espada. Aún tengo un súbdito desobediente."]
+victoria_en = ["The shell has split!", "Put away your sword. I still have one unruly subject."]
+
+[[capitulo]]
+rival = 34
+escenario = 3
+nivel = 3
+saga = true
+imagenes = [{ imagen = "whatif_dabra_jardin_toma4", paginas = 1 }, { imagen = "whatif_dabra_jardin_toma5", paginas = 1 }]
+es = ["La espada dejó de temblar. Babidi se escondió en la joya de la corona.", "Buu salió redondo y hambriento. Convirtió el tercer pedestal en caramelo y se rompió un diente."]
+en = ["The sword stopped trembling. Babidi hid inside the jewel on the crown.", "Buu emerged round and hungry. He turned the third pedestal into candy and chipped a tooth."]
+mapa_es = ["Buu ha devorado a Babidi. A-18 me espera en el jardín."]
+mapa_en = ["Buu ate Babidi. 18 is waiting for me in the garden."]
+llegada_es = ["La piedra conserva el hechizo por dentro."]
+llegada_en = ["The spell holds inside the stone."]
+dialogo_es = ["¡Buu quiere el redondito envuelto para regalo!", "Ese tiene una hija. Probad con el rey."]
+dialogo_en = ["Buu wants the round one in the gift wrap!", "That one has a daughter. Try the king."]
+victoria_es = ["¡Puaj! ¡Tú sabes a hierro!", "Es la corona. Quitadla primero."]
+victoria_en = ["Yuck! You taste like iron!", "That's the crown. Take it off first."]
+
+[[capitulo]]
+rival = 30
+escenario = 5
+nivel = 4
+dialogo_es = ["Mi hija trajo tres mantas. Tú le cerraste los ojos a su padre.", "La niña vio demasiado."]
+dialogo_en = ["My girl brought three blankets. You shut her dad’s eyes.", "The child saw too much."]
+victoria_es = ["Si querías morir, ¿por qué te has defendido?", "Quería saber si podrías recogerlos a los dos."]
+victoria_en = ["If you wanted to die, why fight back?", "I wanted to know if you could catch them both."]
+
+[[punto]]
+saga = 0
+retratos = [1446, 1484]
+dialogo_es = ["Si me dejas así, por lo menos quítame la piedra del zapato.", "¿En serio? Está bien. ¿De qué pie?"]
+dialogo_en = ["If you're leaving me like this, at least get the pebble out of my shoe.", "Seriously? Very well. Which foot?"]
+
+[[punto]]
+saga = 1
+retratos = [1456, 1484]
+dialogo_es = ["¿Por qué has cubierto de barro tu corona?", "Mi amo mira por la joya. Ahora solo ve tierra."]
+dialogo_en = ["Why did you cover your crown in mud?", "My master looks through the jewel. Now all he sees is dirt."]
+
+[[punto]]
+saga = 2
+retratos = [1471, 1484]
+dialogo_es = ["La pequeña ha traído tres mantas. ¿Cuántos hay ahí dentro?", "Dos. Guardad la tercera."]
+dialogo_en = ["The little one brought three blankets. How many are in there?", "Two. Keep the third one."]
+
+[[capitulo]]
+cierre_imagenes = [{ imagen = "whatif_dabra_jardin_final", paginas = 2 }, { imagen = "whatif_dabra_jardin_regreso", paginas = 2 }]
+cierre_es = ["Dabra se arrodilló. Esta vez, cuando Kaio-shin alzó la espada, el rey bajó la cabeza.", "A-18 sujetó a Krilin por la cintura y a Piccolo por la capa. Ninguno tocó el suelo.", "La niña extendió la tercera manta sobre el rey.", "Antes de irse, le cerró los ojos."]
+cierre_en = ["Dabura knelt. This time, when the Supreme Kai raised his sword, the king bowed his head.", "18 caught Krillin by the waist and Piccolo by his cape. Neither touched the ground.", "The little girl spread the third blanket over the king.", "Before leaving, she closed his eyes."]
+es = ["Krilin volvió al jardín con su hija.", "Plantaron un árbol en el tercer pedestal."]
+en = ["Krillin returned to the garden with his daughter.", "They planted a tree on the third pedestal."]

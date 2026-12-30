@@ -53,7 +53,7 @@ def palette_table(avb):
     b, a0 = avb.data, avb.awg0
     p = a0 + struct.unpack(">I", bytes(b[a0 + 0x38:a0 + 0x3C]))[0]
     n = struct.unpack(">I", bytes(b[a0 + 0x3C:a0 + 0x40]))[0]
-    if not 1 <= n <= 128 or p + 4 * n > len(b):
+    if not 1 <= n <= 256 or p + 4 * n > len(b):
         return None
     t = list(struct.unpack(">%dI" % n, bytes(b[p:p + 4 * n])))
     nb = avb.bone_count()

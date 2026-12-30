@@ -1,5 +1,6 @@
 // Dragon Budokai Survivors: gestor de impostores y figura 3D en un rectangulo (impostores.h).
 #include "impostores.h"
+#include "../heroe_escena3d.h"
 #include "medidas.h"
 
 #include <algorithm>
@@ -13,8 +14,6 @@
 namespace dbz3::pasarela::nave {   // pasarela_nave.cpp
 int EstadoFiguraB3(int b3, int forma, int fid);
 float AltoRelFiguraB3(int b3, int forma, int fid);
-bool DibujarFiguraB3En(dbz3::ps2::Escena* esc, const dbz3::ps2::Camara& cam, int b3, int forma, dbz3::ps2::V3 suelo, float alto, float giro, int clip, float t, int fid, float dura = 0.0f,
-                       float ciclo = -1.0f, int clip_prev = -1, float t_prev = 0.0f, float mezcla = 0.0f);
 int HornearFiguraB3(int b3, int forma, int fid, int clip, int cuadros, int dirs, int px, float picado, pasarela::Imagen* atlas, float* ancla,
                      float tono);   // survivors/horno.inl
 std::function<int(pasarela::Imagen*, float*)> PrepararHornoB3(int b3, int forma, int fid, int clip, int cuadros, int dirs, int px, float picado, float tono);
@@ -121,7 +120,7 @@ bool DibujarFiguraEnRect(ImDrawList* dl, ImVec2 a, ImVec2 b, int b3, int forma, 
   cam.m[0] = cam.m[5] = cam.m[10] = cam.m[15] = 1.0f, cam.m[13] = -hm * 0.5f, cam.m[14] = -D;   // ojo en (0, hm/2, D) mirando a -z
   static ps2::Escena esc;   // hilo de dibujo; se vacia y se pinta en cada llamada
   esc.Empezar();
-  if (!pasarela::nave::DibujarFiguraB3En(&esc, cam, b3, forma, {0, 0, 0}, kAlto, giro, clip, t, fid)) return false;
+  if (!heroe_escena3d::FiguraCampo(&esc, cam, b3, forma, {0, 0, 0}, kAlto, giro, clip, t, fid)) return false;
   dl->PushClipRect(a, b, true);
   esc.Pintar(dl);
   dl->PopClipRect();

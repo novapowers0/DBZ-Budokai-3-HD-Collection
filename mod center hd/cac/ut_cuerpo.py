@@ -21,6 +21,7 @@ from PIL import Image
 
 HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE), str(HERE.parent), str(HERE.parents[1] / "awo_tools")]
+import afs_pair  # noqa: E402,F401  (rutas_locales.ruta de una copia de desarrollo)
 import ut_formato as uf
 import ut_textura as utx
 import ut_color as uc
@@ -96,7 +97,7 @@ def fuente(familia, apariencia, carpeta=None, juego=None):
         raise ValueError("cuerpo UT fuera de catálogo")
     roots = [carpeta, os.environ.get("DBZ3_CAC_UT"),
              str(Path(juego) / "cac_piezas" / "fuente") if juego else None,
-             r"E:\DBZ3HD_trabajo\ut\extraido"]
+             os.environ.get("DBZ3_CAC_UT_DEV")]   # copia de desarrollo (rutas_locales.ruta)
     for root in roots:
         if not root:
             continue

@@ -1,0 +1,61 @@
+# Escenas 3D de whatif_cellin. Claves empiezan por whatif_cellin.
+# Camaras ajustadas con capturas (28/12): Cell ~25 de alto, Yamcha ~26 (brazo en alto ~29), Cellin ~17; fov es vertical.
+# 62 = llanuras/costa (provisional para las islas; falta confirmar el ID 3D de ISLAND); 50 = Ring de Cell.
+# Regla de WHATIF.md: cada plano en UNA linea; pies sobre el 74 % de la altura; habla = [0, 0] en quien calla.
+# Cellin = Cell Jr. (fid 160) con el traje de mod nova_cellin (si el traje falta, sale el Cell Jr. nativo).
+
+# Miniatura del catalogo: Cellin en guardia nerviosa frente a Yamcha
+[whatif_cellin_mini]
+escenario = 62
+partes = [0, 1, 2]
+gira = 180
+fov = 26
+ojo0 = [0, 8, 50]
+mira0 = [0, 9, 0]
+ojo1 = [0, 8, 50]
+mira1 = [0, 9, 0]
+fig = [
+  { nat = [43, 0, 0, 164, 0], fid = 160, traje = "nova_cellin", pos = [-8, 0, 1], giro = 38, clip = 0 },
+  { nat = [13, 0, 0, 450, 101], fid = 445, pos = [9, 0, 0], giro = -38, clip = 3, cuadro = 9, desde = 0, vaiven = 6 },
+]
+
+# Narrador S1: Cell (Imperfecto) acecha y A16 le corta el paso
+[whatif_cellin_caza]
+escenario = 62
+partes = [0, 1, 2]
+gira = 180
+planos = [
+  { ojo0 = [0, 11, 72], mira0 = [0, 9.7, 0], ojo1 = [0.5, 11, 69], mira1 = [0, 9.7, 0], fov = 32, habla = -1 },
+  { ojo0 = [0, 11, 72], mira0 = [-1.8, 13.1, 0], ojo1 = [-0.3, 11, 70], mira1 = [-1.8, 13.2, 0], fov = 22, habla = -1 },
+]
+fig = [
+  { nat = [33, 0, 0, 159, 0], fid = 146, pos = [-8, 0, 1], giro = 55, clip = 0, habla = [0, 0] },
+  { nat = [28, 0, 0, 74, 0], fid = 70, pos = [8, 0, 0], giro = -55, clip = 0, habla = [0, 0] },
+]
+
+# Narrador S2: Cellin es diminuto frente a Yamcha; el segundo plano es Yamcha, que viene a ajustar cuentas
+[whatif_cellin_broma]
+escenario = 62
+partes = [0, 1, 2]
+gira = 180
+planos = [
+  { ojo0 = [3.5, 9, 62], mira0 = [3.5, 9.5, 0], ojo1 = [4, 9, 60], mira1 = [3.8, 9.5, 0], fov = 37, habla = -1 },
+  { ojo0 = [6, 12, 40], mira0 = [9.5, 12.3, 0], ojo1 = [6.3, 12, 38], mira1 = [9.5, 12.3, 0], fov = 21, habla = -1 },
+]
+fig = [
+  { nat = [43, 0, 0, 164, 0], fid = 160, traje = "nova_cellin", pos = [-6, 0, 1], giro = 45, clip = 0, habla = [0, 0] },
+  { nat = [13, 0, 0, 450, 101], fid = 445, pos = [9, 0, 0], giro = -45, clip = 3, habla = [0, 0], cuadro = 9, desde = 0, vaiven = 6 },
+]
+
+# Epilogo: Cell Perfecto despierta en el Ring de Cell
+[whatif_cellin_despierta]
+escenario = 50
+partes = [0, 1, 2]
+gira = 180
+planos = [
+  { ojo0 = [0, 9, 72], mira0 = [0, 7.2, 0], ojo1 = [0.5, 9, 70], mira1 = [0, 7.2, 0], fov = 31, habla = -1 },
+  { ojo0 = [0, 10, 64], mira0 = [-0.3, 14.2, 0], ojo1 = [0, 10.3, 61], mira1 = [-0.3, 14.3, 0], fov = 19, habla = -1 },
+]
+fig = [
+  { nat = [33, 0, 2, 159, 4], fid = 148, pos = [0, 0, 0], giro = 95, clip = 0, habla = [0, 0] },
+]

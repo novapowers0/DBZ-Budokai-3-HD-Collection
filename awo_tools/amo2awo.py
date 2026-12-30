@@ -342,20 +342,33 @@ def label_bytes(flag, name, nmax):
 build_awg_todos = []
 
 
+def color_b1(p):
+    """Color RGBA 0-1 del material si viene en la escala de Budokai 1 (0-128 con textura, 0-255 sin ella; alfa 0-128), o
+    None. B2 y B3 ya lo guardan en 0-1: su alfa nunca pasa de 1 y la de B1 siempre (medido en los 13 nativos, los 9 de
+    B2 y los 2 de B1). Copiarlo tal cual lo hacia 128 veces mas claro: rocas y arboles lejanos BLANCOS (ES1 23/12)."""
+    r, g, b, a = struct.unpack_from("<4f", p.hdr, 0x30)
+    if not a > 1.0:
+        return None
+    k = 255.0 if p.tex == 0xFFFFFFFF else 128.0
+    return [min(1.0, x) for x in (r / k, g / k, b / k, a / 128.0)]
+
+
 def build_awg(m, names):
     """PS2AMG -> bytes del #AWG (offsets relativos al propio AWG)."""
     b = m.b
     nb = m.nb
     # ---- materiales y draws -------------------------------------------------
-    mat_bytes, mat_of_part = [], []
+    mat_bytes, mat_of_part, col_part = [], [], []
     for p in m.parts:
         col = struct.unpack_from("<4I", p.hdr, 0x30)
         scl = struct.unpack_from("<4I", p.hdr, 0x20)
-        # solo el ring de Cell de B1 (RING_B1_VTYPE, apagado para el resto: tablero B2...): el arbol TREE2 (vtype 0x11b4) salia como conos BLANCOS en B3
-        # (medido 2026-10-23 con capturas); con el vtype de TREE1 (0x10b6, el mismo arbol que sale verde) sale verde. A3b.
-        vt, vf = p.vtype, p.vflags
-        if RING_B1_VTYPE and vt == 0x11B4 and not p.hidden:
-            vt, vf = 0x10B6, 0x10B6
+        vt, vf, cv = p.vtype, p.vflags, None
+        c1 = color_b1(p)
+        if c1:
+            col = struct.unpack("<4I", struct.pack("<4f", *c1))
+            if vt & 0x101 == 0x100 and not p.hidden:   # color del material y sin luz: pasa a los vertices, con su alfa (la HD no guarda el del material)
+                vt, vf, cv = (vt & ~0x100) | 2, (vf & ~0x100) | 2, c1
+        col_part.append(cv)
         mb = struct.pack(">20I", col[0], col[1], col[2], 0, scl[0], scl[1], scl[2], 0,
                          0, p.regs.get(8, 0) & 0xFFFFFFFF, 0, p.regs.get(9, 0) & 0xFFFFFFFF,
                          p.tex, p.shader, vt, vf,
@@ -385,6 +398,7 @@ def build_awg(m, names):
                 raise ConvError("parte %d: %d vertices sin piel" % (pi, len(p.verts) - len(ent)))
         keys = []
         for vi, (_, xyz, nrm, uv, col) in enumerate(p.verts):
+            col = col_part[pi] or col
             if skinned:
                 bone, wt, pos, snrm, _ = ent[vi]
                 keys.append(win_bytes(pos, wt, slot[bone], snrm, col, uv))
@@ -708,9 +722,6 @@ class _FuenteObjeto1:
         return self.EC.objetos_zona_b(mdd)[0], mad, mas, spx
 
 
-RING_B1_VTYPE = False   # lo enciende escenario_ring_cell_b1 mientras convierte
-
-
 def escenario_ring_cell_b1(EC, fuente, grupo=11, saltar=(5,), convertir=None, **k):
     """S1-F03.2: bin HD del Ring de Cell de Budokai 1 (grupo 11 de su DATA_EN.AFS) entero. Su #MDD lleva dos objetos
     (variantes por el nombre de sus huesos: 0 = BBSELA, 1 = BBSELB); el ring de la Leyenda de Mr. Satan (losas
@@ -720,14 +731,10 @@ def escenario_ring_cell_b1(EC, fuente, grupo=11, saltar=(5,), convertir=None, **
     columnas se pegan a su terreno. Con el objeto 0 (BBSELA) el suelo de la variante A tapaba el ring a y = 61,5 y
     solo asomaban las puntas de las columnas (medido en el juego, studies 1 F03)."""
     f1 = _FuenteObjeto1(EC, fuente)
-    mdd = f1.piezas(grupo)[0]
-    global RING_B1_VTYPE
-    RING_B1_VTYPE = True
-    try:
-        with objeto_pegado(EC, mdd, 0, saltar=saltar):
-            return (convertir or EC.escenario_b2)(f1, grupo, **k)   # convertir: el escenario_b2 sin envolver
-    finally:
-        RING_B1_VTYPE = False
+    # el terreno se reconoce por sus bytes: tiene que llevar ya la marca de sombra que le pondra escenario_b2 (ES1 23/12)
+    mdd = EC.suelo_con_sombra_b1(f1.piezas(grupo)[0])[0]
+    with objeto_pegado(EC, mdd, 0, saltar=saltar):
+        return (convertir or EC.escenario_b2)(f1, grupo, **k)   # convertir: el escenario_b2 sin envolver
 
 
 def convert_file(src, dst):

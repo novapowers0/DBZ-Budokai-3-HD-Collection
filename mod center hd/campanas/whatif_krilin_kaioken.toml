@@ -1,0 +1,274 @@
+# What-If: Krilin hereda el Kaioken. Receta en WHATIF.md. En cada charla habla primero la cara de la izquierda.
+# Ideas y textos propios. Trama inspirada en el modo historia de Krilin de Supersonic Warriors (sin copiar diálogos).
+[campana]
+nombre = "What-If: El legado de Goku"
+mod = "whatif_krilin_kaioken"
+descripcion = "What-If de Universo Dragon: El terrícola más fuerte."
+
+[whatif]
+capsulas = [53, 54, 55]
+personajes = [10]
+jugador = 10
+retrato = 1446
+orden = 7
+dificultad = 3
+escena = "whatif_krilin_kaioken_mini"
+titulo_es = "El legado de Goku"
+titulo_en = "Goku's Legacy"
+titulo_fr = "L'héritage de Goku"
+titulo_de = "Gokus Vermächtnis"
+titulo_it = "L'eredità di Goku"
+titulo_pt = "O legado de Goku"
+titulo_ja = "悟空の遺志"
+subtitulo_es = "El terrícola más fuerte"
+subtitulo_en = "The Strongest Earthling"
+subtitulo_fr = "Le terrien le plus fort"
+subtitulo_de = "Der stärkste Erdenmensch"
+subtitulo_it = "Il terrestre più forte"
+subtitulo_pt = "O terráqueo mais forte"
+subtitulo_ja = "最強の地球人"
+descripcion_es = "Goku murió por el virus del corazón. Solo tuvo un día para despedirse de su mejor amigo y pasarle el relevo. Inspirado en Dragon Ball Z: Supersonic Warriors."
+descripcion_en = "Goku died of the heart virus. He had just one day to say goodbye to his best friend and pass the torch. Inspired by Dragon Ball Z: Supersonic Warriors."
+descripcion_fr = "Goku est mort du virus du cœur. Il n'a eu qu'un jour pour faire ses adieux à son meilleur ami et lui passer le flambeau."
+descripcion_de = "Goku starb am Herzvirus. Er hatte nur einen Tag, um sich von seinem besten Freund zu verabschieden."
+descripcion_it = "Goku morì per il virus del cuore. Ebbe un solo giorno per salutare il migliore amico e passargli il testimone."
+descripcion_pt = "Goku morreu pelo vírus do coração. Teve apenas um dia para se despedir do melhor amigo e passar o bastão."
+descripcion_ja = "悟空は心臓のウイルスで死んだ。親友に別れを告げ、後を託す時間は一日だけだった。"
+recompensa_es = "Cápsula: Disco destructor feroz"
+recompensa_en = "Capsule: Fierce Destructo Disc"
+recompensa_fr = "Capsule : Disque destructeur féroce"
+recompensa_de = "Kapsel: Wilder Zerstörungs-Diskus"
+recompensa_it = "Capsula: Disco distruttore feroce"
+recompensa_pt = "Cápsula: Disco Destruidor Feroz"
+recompensa_ja = "カプセル：激烈な破壊円盤"
+
+# --- Saga 1: Sin Goku en la Tierra
+[[capitulo]]
+rival = 32
+escenario = 3
+fondo_dialogo = 1539
+nivel = 1
+retratos_dialogo = [1474, 1446]
+retratos_victoria = [1474, 1446]
+imagenes = [{ imagen = "whatif_krilin_kaioken_sin_goku", paginas = 2 }, { imagen = "whatif_krilin_kaioken_ataque", paginas = 2 }]
+es = ["La medicina del futuro nunca llegó. Goku murió del corazón antes de los androides.", "Piccolo vigila las calles en silencio. Krilin no encuentra motivo para volver a pelear.", "Un ejército de máquinas cae sobre la ciudad. Al frente está el Dr. Gero.", "Krilin se pone el gi otra vez: hoy nadie va a esperar por él."]
+en = ["The medicine from the future never arrived. Goku died of the heart virus before the androids.", "Piccolo watches the streets in silence. Krillin can find no reason to fight again.", "An army of machines falls on the city. Dr. Gero himself leads the attack.", "Krillin puts his gi back on: today he stops waiting for anyone."]
+fr = ["Le remède du futur n'est jamais arrivé. Goku est mort du cœur avant les androïdes.", "Piccolo surveille les rues en silence. Krilin ne trouve plus de raison de se battre.", "Une armée de machines s'abat sur la ville. Le docteur Gero mène l'attaque.", "Krilin renfile son gi : aujourd'hui, il n'attend plus personne."]
+de = ["Die Medizin aus der Zukunft kam nie an. Goku starb am Herzvirus vor den Androiden.", "Piccolo bewacht die Straßen schweigend. Krillin findet keinen Grund mehr zu kämpfen.", "Eine Armee aus Maschinen fällt über die Stadt her. Dr. Gero führt sie an.", "Krillin zieht seinen Gi wieder an: Heute wartet er auf niemanden mehr."]
+it = ["La medicina dal futuro non arrivò mai. Goku morì per il virus del cuore prima degli androidi.", "Piccolo sorveglia le strade in silenzio. Crilin non trova più un motivo per combattere.", "Un esercito di macchine piomba sulla città. Il dottor Gero guida l'attacco.", "Crilin si rimette il gi: oggi non aspetta più nessuno."]
+pt = ["O remédio do futuro nunca chegou. Goku morreu do vírus do coração antes dos androides.", "Piccolo vigia as ruas em silêncio. Kuririn não encontra mais motivo para lutar.", "Um exército de máquinas cai sobre a cidade. O Dr. Gero lidera o ataque.", "Kuririn veste o gi de novo: hoje ele não espera mais por ninguém."]
+ja = ["未来の薬は届かなかった。悟空は人造人間より先に、心臓病で息を引き取った。", "ピッコロは黙って街を見守る。クリリンはもう戦う理由を見つけられない。", "機械の軍団が街を襲う。先頭に立つのはゲロ博士だ。", "クリリンは再び道着を着る。今日はもう、誰も待たない。"]
+llegada_es = ["Qué silencio más raro... Goku, hoy te echaría de menos."]
+llegada_en = ["What a strange silence... Goku, I could use you today."]
+llegada_fr = ["Quel silence étrange... Goku, tu me manquerais aujourd'hui."]
+llegada_de = ["Was für eine seltsame Stille... Goku, ich könnte dich heute brauchen."]
+llegada_it = ["Che silenzio strano... Goku, oggi mi mancheresti."]
+llegada_pt = ["Que silêncio estranho... Goku, hoje eu sentiria sua falta."]
+llegada_ja = ["変な静けさだ…悟空、今日はお前が恋しいよ。"]
+dialogo_es = ["Mis datos dicen que aquí no estás a mi altura. ¿Dónde está Goku?", "Goku murió del corazón antes de que llegaras. Hoy te freno yo."]
+dialogo_en = ["My data says you're outmatched here. Where is Goku?", "Goku died of the heart virus before you came. Today I stop you."]
+dialogo_fr = ["Mes données disent que tu n'es pas à ma hauteur. Où est Goku ?", "Goku est mort du cœur avant toi. Aujourd'hui, je t'arrête."]
+dialogo_de = ["Meine Daten sagen, du bist mir nicht gewachsen. Wo ist Goku?", "Goku starb am Herzvirus, bevor du kamst. Heute halte ich dich auf."]
+dialogo_it = ["I miei dati dicono che non sei alla mia altezza. Dov'è Goku?", "Goku è morto del cuore prima che venissi. Oggi ti fermo io."]
+dialogo_pt = ["Meus dados dizem que você não está à minha altura. Onde está Goku?", "Goku morreu do vírus do coração antes de você chegar. Hoje eu te paro."]
+dialogo_ja = ["データではお前は相手にならん。悟空はどこだ？", "悟空はお前が来る前に心臓病で死んだ。今日は俺が止める。"]
+victoria_es = ["Imposible... ¡tu energía no encaja en mis gráficos!", "Apunta esto: hoy no pelea el mejor, sino el que queda."]
+victoria_en = ["Impossible... your energy doesn't fit my charts!", "Write this down: today it's not the best who fights, but who's left."]
+victoria_fr = ["Impossible... ton énergie ne correspond à aucun de mes graphiques !", "Retiens ceci : aujourd'hui, c'est celui qui reste qui gagne."]
+victoria_de = ["Unmöglich... deine Energie passt in keine meiner Tabellen!", "Merk dir: Heute gewinnt nicht der Beste, sondern wer bleibt."]
+victoria_it = ["Impossibile... la tua energia non entra nei miei grafici!", "Segnatelo: oggi non lotta il migliore, ma chi resta in piedi."]
+victoria_pt = ["Impossível... sua energia não cabe nos meus gráficos!", "Anote isto: hoje não luta o melhor, mas quem sobrou."]
+victoria_ja = ["馬鹿な…お前の気が計算に合わない！", "覚えとけ。今日戦うのは最強じゃない、生き残った方だ。"]
+mapa_es = ["Se escapó hacia las islas... y ha soltado a alguien más."]
+mapa_en = ["He fled toward the islands... and he's let someone else loose."]
+mapa_fr = ["Il a filé vers les îles... et il a libéré quelqu'un d'autre."]
+mapa_de = ["Er ist zu den Inseln geflohen... und hat noch jemanden losgelassen."]
+mapa_it = ["È scappato verso le isole... e ha liberato qualcun altro."]
+mapa_pt = ["Ele fugiu para as ilhas... e soltou mais alguém."]
+mapa_ja = ["島へ逃げた…そして誰かをもう一人解き放った。"]
+
+[[capitulo]]
+rival = 30
+escenario = 2
+fondo_dialogo = 1525
+nivel = 2
+retratos_dialogo = [1471, 1446]
+retratos_victoria = [1471, 1446]
+dialogo_es = ["Quédate fuera, calvo. Mi objetivo ni siquiera está aquí.", "Gero no manda aquí. No dejaré que arrases las islas."]
+dialogo_en = ["Stay out of it, baldy. My target isn't even here.", "Gero doesn't give orders here. Leave these islands alone."]
+dialogo_fr = ["Reste à l'écart, le chauve. Ma cible n'est même pas là.", "Gero ne donne pas d'ordres ici. Laisse ces îles tranquilles."]
+dialogo_de = ["Halt dich da raus, Glatzkopf. Mein Ziel ist nicht mal hier.", "Gero hat hier nichts zu befehlen. Lass die Inseln in Ruhe."]
+dialogo_it = ["Resta fuori, pelato. Il mio bersaglio non è nemmeno qui.", "Gero non dà ordini qui. Lascia stare queste isole."]
+dialogo_pt = ["Fique de fora, careca. Meu alvo nem sequer está aqui.", "Gero não manda aqui. Deixe estas ilhas em paz."]
+dialogo_ja = ["引っ込んでな、ハゲ。標的はここにいないわ。", "ここにゲロの命令は届かない。島に手を出すな。"]
+victoria_es = ["¿Te detienes? Podrías haberme rematado ahora mismo.", "No peleas por gusto. Lárgate mientras puedas... y cuídate."]
+victoria_en = ["You're stopping? You could have finished me right there.", "You're not fighting for fun. Go now... and take care."]
+victoria_fr = ["Tu t'arrêtes ? Tu aurais pu m'achever tout de suite.", "Tu ne te bats pas par plaisir. File... et prends soin de toi."]
+victoria_de = ["Du hörst auf? Du hättest mich sofort erledigen können.", "Du kämpfst nicht aus Lust. Geh... und pass auf dich auf."]
+victoria_it = ["Ti fermi? Avresti potuto finirmi subito.", "Non combatti per gusto. Vattene... e riguardati."]
+victoria_pt = ["Você parou? Podia ter me acabado agora mesmo.", "Você não luta por gosto. Vá embora... e se cuide."]
+victoria_ja = ["止めるの？今なら止めを刺せたのに。", "楽しみで戦ってるわけじゃない。逃げて…大事にしろよ。"]
+
+# --- Saga 2: Un solo día
+[[capitulo]]
+saga = true
+planeta = 0
+rival = 7
+forma_rival = 1
+traje_rival = 1
+escenario = 4
+fondo_dialogo = 1528
+nivel = 2
+retratos_dialogo = [1437, 1446]
+retratos_victoria = [1437, 1446]
+imagenes = [{ imagen = "whatif_krilin_kaioken_dia", paginas = 2 }, { imagen = "whatif_krilin_kaioken_permiso", paginas = 1 }]
+es = ["Semanas después, la ausencia de Goku pesa en cada rincón.", "Vegeta no soporta ver a un terrícola hacer de escudo y lo pone a prueba.", "Al caer la tarde llega un milagro: Goku vuelve un solo día del Otro Mundo."]
+en = ["Weeks later, Goku's absence weighs on every corner.", "Vegeta can't stand watching an Earthling play shield and puts him to the test.", "Then a miracle arrives: Goku returns for one single day from Other World."]
+fr = ["Des semaines plus tard, l'absence de Goku pèse partout.", "Vegeta ne supporte pas un terrien en bouclier et le met à l'épreuve.", "Au soir, miracle : Goku revient un seul jour de l'autre monde."]
+de = ["Wochen später lastet Gokus Fehlen auf jedem Winkel.", "Vegeta duldet keinen Erdenmenschen als Schild und stellt ihn auf die Probe.", "Dann ein Wunder: Goku kehrt für einen einzigen Tag aus dem Jenseits zurück."]
+it = ["Settimane dopo, l'assenza di Goku pesa in ogni angolo.", "Vegeta non sopporta di vedere un terrestre fare da scudo e lo mette alla prova.", "Poi un miracolo: Goku torna per un solo giorno dall'Aldilà."]
+pt = ["Semanas depois, a ausência de Goku pesa em cada canto.", "Vegeta não suporta ver um terráqueo fazer de escudo e o põe à prova.", "Então, um milagre: Goku volta por um único dia do Outro Mundo."]
+ja = ["数週間後、悟空のいない重さが地球の隅々にのしかかる。", "ベジータは地球人が盾になるのが我慢ならず、クリリンを試す。", "そこへ奇跡が訪れる。悟空があの世から、たった一日だけ戻ってきた。"]
+llegada_es = ["Si me va a partir en dos, al menos que sea rápido..."]
+llegada_en = ["If he's going to split me in two, hope it's quick..."]
+llegada_fr = ["S'il doit me couper en deux, que ce soit rapide..."]
+llegada_de = ["Wenn er mich zweiteilt, dann bitte schnell..."]
+llegada_it = ["Se deve spaccarmi in due, che sia rapido..."]
+llegada_pt = ["Se ele vai me partir ao meio, que seja rápido..."]
+llegada_ja = ["真っ二つにされるなら、せめて一瞬で頼む…"]
+dialogo_es = ["Un terrícola no llena el hueco de Kakarotto. No te engañes.", "No intento llenarlo. Solo impedir que nos aplasten cuando vuelva el peligro."]
+dialogo_en = ["An Earthling can't fill Kakarot's shoes. Don't fool yourself.", "I'm not filling them. Just keeping us from being crushed."]
+dialogo_fr = ["Un terrien ne remplit pas les bottes de Kakarot. Ne rêve pas.", "Je ne le remplace pas. Je veux juste qu'on ne soit pas écrasés."]
+dialogo_de = ["Ein Erdenmensch füllt Kakarotts Platz nicht. Mach dir nichts vor.", "Ich fülle ihn nicht. Ich will nur nicht zermalmt werden."]
+dialogo_it = ["Un terrestre non riempie il posto di Kakaroth. Non illuderti.", "Non lo riempio. Voglio solo evitare di essere schiacciati."]
+dialogo_pt = ["Um terráqueo não ocupa o lugar de Kakarotto. Não se engane.", "Não ocupo o lugar. Só não quero ser esmagado de novo."]
+dialogo_ja = ["地球人がカカロットの代わりになどなれん。思い上がるな。", "代わりじゃない。みんなが潰されないようにしたいだけだ。"]
+victoria_es = ["...Aguantas más que antes. No me estorbes luego.", "¿Eso en tu idioma significa «bien hecho»?"]
+victoria_en = ["...You last longer now. Don't get in the way later.", "In your language, does that mean 'well done'?"]
+victoria_fr = ["...Tu tiens plus longtemps. Ne me gêne pas plus tard.", "Dans ta langue, ça veut dire « bien joué » ?"]
+victoria_de = ["...Du hältst länger durch. Stör mich nicht, wenn es ernst wird.", "Heißt das in deiner Sprache 'gut gemacht'?"]
+victoria_it = ["...Resisti di più. Non intralciarmi quando arriverà il mostro.", "Nel tuo linguaggio, significa «ben fatto»?"]
+victoria_pt = ["...Você aguenta mais. Não atrapalhe quando o monstro chegar.", "Isso no seu idioma significa «muito bem»?"]
+victoria_ja = ["…前よりしぶといな。本当の敵が来たら邪魔をするな。", "それ、お前の言葉で「よくやった」って意味か？"]
+mapa_es = ["¡¿Goku?! ¿Es de verdad...? Solo puede ser un día."]
+mapa_en = ["Is that really Goku...? It can only be a single day."]
+mapa_fr = ["Goku ?! C'est vraiment toi... ? Ce ne peut être qu'un jour."]
+mapa_de = ["Goku?! Bist du es wirklich...? Das kann nur ein Tag sein."]
+mapa_it = ["Goku?! Sei davvero tu...? Può essere solo un giorno."]
+mapa_pt = ["Goku?! É você mesmo...? Só pode ser por um dia."]
+mapa_ja = ["悟空！？本当に…？たった一日だけのはずだ。"]
+
+[[capitulo]]
+premio = 56
+rival = 0
+escenario = 5
+fondo_dialogo = 1526
+nivel = 3
+retratos_dialogo = [1416, 1446]
+retratos_victoria = [1416, 1446]
+dialogo_es = ["Solo me dan un día. Voy a sacar la fuerza que siempre escondiste.", "¡Me vas a hacer llorar! Dale, aunque me tiemblen las rodillas."]
+dialogo_en = ["I only get one day. I'm drawing out the strength you always hid.", "You'll make me cry! Let's go, even if my knees are shaking."]
+dialogo_fr = ["On ne me donne qu'un jour. Je vais libérer la force cachée.", "Tu vas me faire pleurer ! Allons-y, même les genoux tremblants."]
+dialogo_de = ["Ich habe nur einen Tag. Ich wecke die Kraft, die du immer verbargst.", "Du bringst mich zum Weinen! Los, auch wenn die Knie zittern."]
+dialogo_it = ["Ho solo un giorno. Tirerò fuori la forza che hai sempre nascosto.", "Mi farai piangere! Dai, anche se tremano le ginocchia."]
+dialogo_pt = ["Só tenho um dia. Vou soltar a força que você sempre escondeu.", "Você vai me fazer chorar! Vamos, mesmo com os joelhos tremendo."]
+dialogo_ja = ["俺に与えられたのは一日だけだ。お前がずっと隠してきた力を引き出す。", "泣かせるなよ！膝が震えても、やるしかない！"]
+victoria_es = ["Ya lo pillas. Se me acaba el tiempo: cuida de todos, amigo.", "Cuenta con ello, Goku. Vuelve tranquilo al Otro Mundo."]
+victoria_en = ["You've got it. My time is up: look after everyone for me.", "Count on it, Goku. Head back to Other World in peace."]
+victoria_fr = ["Tu as compris. Mon temps est fini : prends soin de tous pour moi.", "Compte sur moi, Goku. Retourne en paix dans l'autre monde."]
+victoria_de = ["Du hast es raus. Meine Zeit ist um: Pass auf alle auf für mich.", "Verlass dich drauf, Goku. Geh in Frieden zurück ins Jenseits."]
+victoria_it = ["Hai capito. Il mio tempo è finito: prenditi cura di tutti per me.", "Conta su di me, Goku. Torna sereno nell'Aldilà."]
+victoria_pt = ["Você pegou o jeito. Meu tempo acabou: cuide de todos por mim.", "Conte comigo, Goku. Volte tranquilo para o Outro Mundo."]
+victoria_ja = ["もう掴めたな。時間だ。みんなを頼むぞ、相棒。", "任せてくれ、悟空。あの世へ安心して帰れよ。"]
+
+# --- Saga 3: El terrícola más fuerte
+[[capitulo]]
+saga = true
+planeta = 0
+rival = 33
+forma_rival = 2
+forma_jugador = 1
+obligadas = [53]
+escenario = 8
+fondo_dialogo = 1549
+nivel = 4
+retratos_dialogo = [1477, 1446]
+retratos_victoria = [1477, 1446]
+imagenes = [{ imagen = "whatif_krilin_kaioken_torneo", paginas = 2 }, { imagen = "whatif_krilin_kaioken_gohan", paginas = 1 }]
+es = ["Al amanecer, Goku regresó al Otro Mundo. Sin él para guiar a Gohan, todo cambió.", "Cell logró su forma perfecta y absorbió a la dieciocho. Nadie podía pararlo.", "Gohan no despertó su fuerza a tiempo. Hoy, por salvar a la dieciocho, sale Krilin."]
+en = ["At dawn, Goku returned to Other World. Without him to guide Gohan, all changed.", "Cell reached his perfect form and absorbed 18. No one could stop him.", "Gohan couldn't awaken his power in time. Now, to save 18, Krillin steps out."]
+fr = ["À l'aube, Goku retourne dans l'autre monde. Sans lui, Gohan ne s'éveille pas.", "Cell atteint sa forme parfaite et absorbe C-18. Personne ne semble l'arrêter.", "Gohan n'a pas éveillé sa force à temps. Pour sauver C-18, Krilin entre en scène."]
+de = ["Im Morgengrauen kehrt Goku ins Jenseits zurück. Ohne ihn ändert sich alles.", "Cell erreicht seine perfekte Form und absorbiert C18. Niemand kann ihn stoppen.", "Gohan erweckt seine Kraft nicht rechtzeitig. Heute tritt Krillin für C18 an."]
+it = ["All'alba, Goku torna nell'Aldilà. Senza di lui a guidare Gohan, tutto cambia.", "Cell raggiunge la forma perfetta e assorbe la 18. Nessuno sembra fermarlo.", "Gohan non risveglia la forza in tempo. Oggi, per salvare la 18, scende Crilin."]
+pt = ["Ao amanhecer, Goku volta ao Outro Mundo. Sem ele para guiar Gohan, tudo muda.", "Cell alcança a forma perfeita e absorve a 18. Ninguém parece pará-lo.", "Gohan não desperta a força a tempo. Hoje, para salvar a 18, entra Kuririn."]
+ja = ["夜明けに悟空はあの世へ帰った。悟飯を導く者がいなくなり、すべてが変わった。", "セルは完全体となり、18号を吸収した。止められる者はいないように見えた。", "悟飯は力を目覚めさせられなかった。今、18号を救うためクリリンが立ち上がる。"]
+llegada_es = ["Si no saco a la dieciocho de ahí, nadie lo hará."]
+llegada_en = ["If I don't pull 18 out of there, nobody will."]
+llegada_fr = ["Si je ne sors pas C-18 de là, personne ne le fera."]
+llegada_de = ["Wenn ich C18 nicht da raushole, tut es niemand."]
+llegada_it = ["Se non tiro fuori la 18 da lì, nessuno lo farà."]
+llegada_pt = ["Se eu não tirar a 18 daí, ninguém vai."]
+llegada_ja = ["18号をここから出さなければ、誰もやらない。"]
+dialogo_es = ["Esperaba a Goku. ¿Mandan a su amigo con el poder despierto?", "Ya absorbiste a la dieciocho... ¡y te la voy a sacar a golpes!"]
+dialogo_en = ["I expected Goku. They send his friend with his power awakened?", "You absorbed 18... and I'm knocking her out of you!"]
+dialogo_fr = ["J'attendais Goku. On m'envoie son ami avec son pouvoir éveillé ?", "Tu as absorbé C-18... je vais te la faire recracher !"]
+dialogo_de = ["Ich erwartete Goku. Sie schicken seinen Freund mit erwachter Kraft?", "Du hast C18 absorbiert... ich hole sie aus dir heraus!"]
+dialogo_it = ["Aspettavo Goku. Mi mandano il suo amico con il potere risvegliato?", "Hai assorbito la 18... e ora me la riprendo a pugni!"]
+dialogo_pt = ["Esperava Goku. Mandam o amigo dele com o poder despertado?", "Você absorveu a 18... e eu vou tirá-la de você na porrada!"]
+dialogo_ja = ["悟空を待っていたのに。目覚めた力の友人が来たか？", "18号を吸収したな…今ここで取り戻してやる！"]
+victoria_es = ["¡Esa velocidad me abrió la guardia! ¡Gah... no, la androide!", "¡Ahora, fuera! ¡Uf, ni siento los brazos, pero sigues entera!"]
+victoria_en = ["That speed tore my guard open! Gah... no, the android!", "Out you go! Phew, my arms are numb, but you're still whole!"]
+victoria_fr = ["Cette vitesse a ouvert ma garde ! Gah... non, l'androïde !", "Sors de là ! Ouf, je ne sens plus mes bras, mais tu es entière !"]
+victoria_de = ["So schnell! Meine Deckung ist offen! Gah... nein, der Androide!", "Raus mit dir! Uff, meine Arme sind taub, aber du lebst!"]
+victoria_it = ["Quella velocità mi ha aperto la guardia! Gah... no, l'androide!", "Ora fuori! Uff, non sento le braccia, ma sei intera!"]
+victoria_pt = ["Essa velocidade abriu minha guarda! Gah... não, a androide!", "Agora fora! Ufa, não sinto os braços, mas você está inteira!"]
+victoria_ja = ["その速さ…ガードが開いた！ぐあっ…いかん、18号が！", "今だ、出ろ！ふう…腕はしびれたが、無事か！"]
+mapa_es = ["Siete años después, un mago despertó a Bu... y ese ki da miedo."]
+mapa_en = ["Seven years later, a wizard woke Buu... and that ki is terrifying."]
+mapa_fr = ["Sept ans plus tard, un sorcier a réveillé Buu... et ce ki fait peur."]
+mapa_de = ["Sieben Jahre später weckt ein Magier Buu... diese Kraft macht Angst."]
+mapa_it = ["Sette anni dopo, un mago ha svegliato Bu... e quel ki fa paura."]
+mapa_pt = ["Sete anos depois, um mago acordou Bu... e esse ki dá medo."]
+mapa_ja = ["七年後、魔道士がブウを目覚めさせた…あの気は危険だ。"]
+
+[[capitulo]]
+rival = 35
+forma_jugador = 1
+obligadas = [53]
+escenario = 12
+fondo_dialogo = 1539
+nivel = 5
+retratos_dialogo = [1479, 1446]
+retratos_victoria = [1479, 1446]
+dialogo_es = ["¿Otra hormiga? Ya aplasté a los demás. ¡Tú serás caramelo!", "Siete años después, Gohan cuida a los heridos. ¡Yo te freno!"]
+dialogo_en = ["Another ant? I crushed the others. I'll turn you into candy!", "Seven years later, Gohan guards the wounded. I stop you here!"]
+dialogo_fr = ["Encore une fourmi ? J'ai écrasé les autres. En bonbon !", "Sept ans plus tard, Gohan garde les blessés. Je t'arrête ici !"]
+dialogo_de = ["Wieder eine Ameise? Die anderen sind platt. Du wirst Bonbon!", "Sieben Jahre später... Gohan schützt die Opfer. Ich stoppe dich!"]
+dialogo_it = ["Un'altra formica? Le altre le ho schiacciate. Diventerai caramello!", "Sette anni dopo, Gohan protegge i feriti. Qui ti fermo io!"]
+dialogo_pt = ["Outra formiga? Já esmaguei as outras. Vou te transformar em doce!", "Sete anos depois, Gohan cuida dos feridos. Eu te paro aqui!"]
+dialogo_ja = ["また虫けらか？他はみんな潰した。お前もお菓子にしてやる！", "七年後…悟飯は怪我人を守っている。ここは俺が止める！"]
+victoria_es = ["¿¡Qué energía es esa?! ¡No consigo sacármela de encima!", "¡Es por todos los que siguen aquí! ¡No pienso rendirme!"]
+victoria_en = ["What energy is that?! I can't shake it off!", "This is for everyone still here! I won't give up!"]
+victoria_fr = ["Quelle énergie est-ce ?! Je n'arrive pas à m'en débarrasser !", "C'est pour tous ceux qui sont encore là ! Je n'abandonne pas !"]
+victoria_de = ["Was für eine Energie?! Ich werde sie nicht los!", "Das ist für alle, die noch da sind! Ich gebe nicht auf!"]
+victoria_it = ["Che energia è?! Non riesco a scrollarmela di dosso!", "È per tutti quelli che sono ancora qui! Non mi arrendo!"]
+victoria_pt = ["Que energia é essa?! Não consigo me livrar dela!", "É por todos os que ainda estão aqui! Não vou desistir!"]
+victoria_ja = ["何だこのエネルギーは…！振り払えない！", "ここにいるみんなのためだ！絶対に負けない！"]
+
+# --- Final y epílogo
+[[capitulo]]
+cierre_imagenes = [{ imagen = "whatif_krilin_kaioken_paz", paginas = 2 }]
+cierre_es = ["Con el monstruo vencido, la ciudad vuelve a respirar. Krilin se ríe agotado.", "A-18 le tiende la mano sin decir nada. Ya no necesitan un salvador eterno."]
+cierre_en = ["With the monster beaten, the city breathes again. Krillin laughs, exhausted.", "Android 18 holds out her hand in silence. They no longer need an endless savior."]
+cierre_fr = ["Le monstre vaincu, la ville respire. Krilin rit, épuisé.", "C-18 lui tend la main en silence. Plus besoin d'un sauveur éternel."]
+cierre_de = ["Mit dem besiegten Monster atmet die Stadt auf. Krillin lacht erschöpft.", "C18 reicht ihm schweigend die Hand. Sie brauchen keinen ewigen Retter mehr."]
+cierre_it = ["Sconfitto il mostro, la città respira. Crilin ride, esausto.", "La 18 gli porge la mano in silenzio. Non serve più un salvatore eterno."]
+cierre_pt = ["Com o monstro vencido, a cidade respira. Kuririn ri, exausto.", "A 18 estende-lhe a mão em silêncio. Já não precisam de um salvador eterno."]
+cierre_ja = ["怪物が倒れ、街に息が戻る。クリリンは疲れ果てて笑った。", "18号は黙って手を差し出した。もう永遠の救い主はいらない。"]
+es = ["Nunca dejó de sentir miedo. Pero aprendió a dar el paso igualmente.", "En esta Tierra, el legado de Goku lleva nombre humano."]
+en = ["He never stopped feeling afraid. But he learned to step forward anyway.", "On this Earth, Goku's legacy carries a human name."]
+fr = ["Il n'a jamais cessé d'avoir peur. Mais il a appris à avancer quand même.", "Sur cette Terre, l'héritage de Goku porte un nom humain."]
+de = ["Er hatte immer Angst. Doch er lernte, trotzdem voranzugehen.", "Auf dieser Erde trägt Gokus Erbe einen menschlichen Namen."]
+it = ["Non smise mai di avere paura. Ma imparò ad andare avanti lo stesso.", "Su questa Terra, l'eredità di Goku ha un nome umano."]
+pt = ["Nunca deixou de sentir medo. Mas aprendeu a dar o passo mesmo assim.", "Nesta Terra, o legado de Goku tem um nome humano."]
+ja = ["彼は怖がることをやめなかった。それでも一歩を踏み出す術を学んだ。", "この地球で、悟空の意志は人間の名を受け継いでいる。"]

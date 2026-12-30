@@ -15,5 +15,7 @@ bool GuardLuchadores(uint8_t* base);
 void TecnicasTick(PPCContext& ctx, uint8_t* base);
 // sub_820CF580 (banco, indice): true si el recurso esta en la tabla ampliada y ya queda en r3.
 bool RecursoAmpliado(PPCContext& ctx, uint8_t* base);
+// Si el personaje `id` no esta montado (ficha vacia), copia encima las tablas de Goku y lo avisa (S7-01).
+void MontaAusente(uint8_t* base, uint32_t id);
 
 }  // namespace dbz3::ports

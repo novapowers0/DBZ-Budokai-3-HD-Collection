@@ -1,0 +1,4260 @@
+{
+  "esperados": 128,
+  "encontrados": 128,
+  "faltan": [],
+  "sobran": [],
+  "errores": [],
+  "archivos": [
+    {
+      "owner": "escenarios_a",
+      "id": "desierto_roca_01",
+      "archivo": "01_escenarios/desierto/adornos/desierto_roca_01.png",
+      "concepto": "Roca 1",
+      "target": [
+        256,
+        256
+      ],
+      "categoria": "adorno",
+      "escenario": "desierto",
+      "type": "adorno",
+      "tamano_px": [
+        256,
+        256
+      ],
+      "modo": "RGBA",
+      "bytes": 49952,
+      "sha256": "feb2cf8c48bff3fee80542fd64dc57177be65a49c0567e2b34b8c1e74369f65a",
+      "bbox_alpha_xyxy_exclusive": [
+        4,
+        45,
+        252,
+        211
+      ],
+      "alpha_minimo": 0,
+      "alpha_maximo": 255,
+      "margen_minimo_px": 4,
+      "ancla_xy": [
+        128,
+        210
+      ]
+    },
+    {
+      "owner": "escenarios_a",
+      "id": "desierto_roca_02",
+      "archivo": "01_escenarios/desierto/adornos/desierto_roca_02.png",
+      "concepto": "Roca 2",
+      "target": [
+        256,
+        256
+      ],
+      "categoria": "adorno",
+      "escenario": "desierto",
+      "type": "adorno",
+      "tamano_px": [
+        256,
+        256
+      ],
+      "modo": "RGBA",
+      "bytes": 41330,
+      "sha256": "684e56d255dbbe76de184642af5eb93583e4621f6f0cf0f5e586cf6c55102f15",
+      "bbox_alpha_xyxy_exclusive": [
+        67,
+        4,
+        188,
+        252
+      ],
+      "alpha_minimo": 0,
+      "alpha_maximo": 255,
+      "margen_minimo_px": 4,
+      "ancla_xy": [
+        128,
+        251
+      ]
+    },
+    {
+      "owner": "escenarios_a",
+      "id": "desierto_roca_03",
+      "archivo": "01_escenarios/desierto/adornos/desierto_roca_03.png",
+      "concepto": "Roca 3",
+      "target": [
+        256,
+        256
+      ],
+      "categoria": "adorno",
+      "escenario": "desierto",
+      "type": "adorno",
+      "tamano_px": [
+        256,
+        256
+      ],
+      "modo": "RGBA",
+      "bytes": 71946,
+      "sha256": "d867ea499dca16b48fe39fe7ab1946e61ae24609cfc5e058e075264b21fd65bb",
+      "bbox_alpha_xyxy_exclusive": [
+        4,
+        18,
+        252,
+        238
+      ],
+      "alpha_minimo": 0,
+      "alpha_maximo": 255,
+      "margen_minimo_px": 4,
+      "ancla_xy": [
+        128,
+        237
+      ]
+    },
+    {
+      "owner": "escenarios_a",
+      "id": "desierto_roca_04",
+      "archivo": "01_escenarios/desierto/adornos/desierto_roca_04.png",
+      "concepto": "Roca 4",
+      "target": [
+        256,
+        256
+      ],
+      "categoria": "adorno",
+      "escenario": "desierto",
+      "type": "adorno",
+      "tamano_px": [
+        256,
+        256
+      ],
+      "modo": "RGBA",
+      "bytes": 38627,
+      "sha256": "36cd9c1deac720547ce5cb76361c547c57acafb6c298560fccecec8eb3a88316",
+      "bbox_alpha_xyxy_exclusive": [
+        4,
+        70,
+        252,
+        185
+      ],
+      "alpha_minimo": 0,
+      "alpha_maximo": 255,
+      "margen_minimo_px": 4,
+      "ancla_xy": [
+        128,
+        184
+      ]
+    },
+    {
+      "owner": "escenarios_a",
+      "id": "desierto_cactus_01",
+      "archivo": "01_escenarios/desierto/adornos/desierto_cactus_01.png",
+      "concepto": "Cactus 1",
+      "target": [
+        256,
+        256
+      ],
+      "categoria": "adorno",
+      "escenario": "desierto",
+      "type": "adorno",
+      "tamano_px": [
+        256,
+        256
+      ],
+      "modo": "RGBA",
+      "bytes": 54695,
+      "sha256": "90ac0f8b4b86ffa5a9a99c6eca5a5c0cefacc7680a213e42d59d20a36e356908",
+      "bbox_alpha_xyxy_exclusive": [
+        20,
+        4,
+        235,
+        252
+      ],
+      "alpha_minimo": 0,
+      "alpha_maximo": 255,
+      "margen_minimo_px": 4,
+      "ancla_xy": [
+        128,
+        251
+      ]
+    },
+    {
+      "owner": "escenarios_a",
+      "id": "desierto_cactus_02",
+      "archivo": "01_escenarios/desierto/adornos/desierto_cactus_02.png",
+      "concepto": "Cactus 2",
+      "target": [
+        256,
+        256
+      ],
+      "categoria": "adorno",
+      "escenario": "desierto",
+      "type": "adorno",
+      "tamano_px": [
+        256,
+        256
+      ],
+      "modo": "RGBA",
+      "bytes": 74219,
+      "sha256": "3fbf7f77d56831dfd5f6c0891b2c3bd48793cfc8b2ef7b86010acbeabe872ebc",
+      "bbox_alpha_xyxy_exclusive": [
+        4,
+        15,
+        252,
+        241
+      ],
+      "alpha_minimo": 0,
+      "alpha_maximo": 255,
+      "margen_minimo_px": 4,
+      "ancla_xy": [
+        128,
+        240
+      ]
+    },
+    {
+      "owner": "escenarios_a",
+      "id": "desierto_cactus_03",
+      "archivo": "01_escenarios/desierto/adornos/desierto_cactus_03.png",
+      "concepto": "Cactus 3",
+      "target": [
+        256,
+        256
+      ],
+      "categoria": "adorno",
+      "escenario": "desierto",
+      "type": "adorno",
+      "tamano_px": [
+        256,
+        256
+      ],
+      "modo": "RGBA",
+      "bytes": 67863,
+      "sha256": "1a7eac981fc1d699a6c21cda040630c7f61558b4d9d0c13e73ea29926d5b94e1",
+      "bbox_alpha_xyxy_exclusive": [
+        8,
+        4,
+        248,
+        252
+      ],
+      "alpha_minimo": 0,
+      "alpha_maximo": 255,
+      "margen_minimo_px": 4,
+      "ancla_xy": [
+        128,
+        251
+      ]
+    },
+    {
+      "owner": "escenarios_a",
+      "id": "desierto_cactus_04",
+      "archivo": "01_escenarios/desierto/adornos/desierto_cactus_04.png",
+      "concepto": "Cactus 4",
+      "target": [
+        256,
+        256
+      ],
+      "categoria": "adorno",
+      "escenario": "desierto",
+      "type": "adorno",
+      "tamano_px": [
+        256,
+        256
+      ],
+      "modo": "RGBA",
+      "bytes": 65316,
+      "sha256": "8b29ddb9131cd865d4b08bfaf0c343ddfa54bf2981ce6fd80e6378c5633d99a5",
+      "bbox_alpha_xyxy_exclusive": [
+        23,
+        4,
+        233,
+        252
+      ],
+      "alpha_minimo": 0,
+      "alpha_maximo": 255,
+      "margen_minimo_px": 4,
+      "ancla_xy": [
+        128,
+        251
+      ]
+    },
+    {
+      "owner": "escenarios_a",
+      "id": "desierto_restos_01",
+      "archivo": "01_escenarios/desierto/adornos/desierto_restos_01.png",
+      "concepto": "Huesos 1",
+      "target": [
+        256,
+        256
+      ],
+      "categoria": "adorno",
+      "escenario": "desierto",
+      "type": "adorno",
+      "tamano_px": [
+        256,
+        256
+      ],
+      "modo": "RGBA",
+      "bytes": 75242,
+      "sha256": "ec03b0cc7629c4debb1e177722a10ced0cdb6dea4046884c96ca82f0bc16227c",
+      "bbox_alpha_xyxy_exclusive": [
+        4,
+        22,
+        252,
+        234
+      ],
+      "alpha_minimo": 0,
+      "alpha_maximo": 255,
+      "margen_minimo_px": 4,
+      "ancla_xy": [
+        128,
+        233
+      ]
+    },
+    {
+      "owner": "escenarios_a",
+      "id": "desierto_restos_02",
+      "archivo": "01_escenarios/desierto/adornos/desierto_restos_02.png",
+      "concepto": "Huesos 2",
+      "target": [
+        256,
+        256
+      ],
+      "categoria": "adorno",
+      "escenario": "desierto",
+      "type": "adorno",
+      "tamano_px": [
+        256,
+        256
+      ],
+      "modo": "RGBA",
+      "bytes": 56398,
+      "sha256": "c0b58b6106cca8150cef8ad6e96062f6b7e4ee049a605a55335aa62cb43f1e03",
+      "bbox_alpha_xyxy_exclusive": [
+        4,
+        35,
+        252,
+        221
+      ],
+      "alpha_minimo": 0,
+      "alpha_maximo": 255,
+      "margen_minimo_px": 4,
+      "ancla_xy": [
+        128,
+        220
+      ]
+    },
+    {
+      "owner": "escenarios_a",
+      "id": "desierto_restos_03",
+      "archivo": "01_escenarios/desierto/adornos/desierto_restos_03.png",
+      "concepto": "Huesos 3",
+      "target": [
+        256,
+        256
+      ],
+      "categoria": "adorno",
+      "escenario": "desierto",
+      "type": "adorno",
+      "tamano_px": [
+        256,
+        256
+      ],
+      "modo": "RGBA",
+      "bytes": 60578,
+      "sha256": "07bfc0d27889f469131afad23d1ca7e99305653eb7158bd946a0fd6635d48779",
+      "bbox_alpha_xyxy_exclusive": [
+        4,
+        30,
+        252,
+        226
+      ],
+      "alpha_minimo": 0,
+      "alpha_maximo": 255,
+      "margen_minimo_px": 4,
+      "ancla_xy": [
+        128,
+        225
+      ]
+    },
+    {
+      "owner": "escenarios_a",
+      "id": "desierto_restos_04",
+      "archivo": "01_escenarios/desierto/adornos/desierto_restos_04.png",
+      "concepto": "Huesos 4",
+      "target": [
+        256,
+        256
+      ],
+      "categoria": "adorno",
+      "escenario": "desierto",
+      "type": "adorno",
+      "tamano_px": [
+        256,
+        256
+      ],
+      "modo": "RGBA",
+      "bytes": 58504,
+      "sha256": "e811566565ee83781983c0b7892bd726e09acfbd9d6f99bd5138839c368e2364",
+      "bbox_alpha_xyxy_exclusive": [
+        4,
+        54,
+        252,
+        201
+      ],
+      "alpha_minimo": 0,
+      "alpha_maximo": 255,
+      "margen_minimo_px": 4,
+      "ancla_xy": [
+        128,
+        200
+      ]
+    },
+    {
+      "owner": "escenarios_a",
+      "id": "desierto_duna_01",
+      "archivo": "01_escenarios/desierto/adornos/desierto_duna_01.png",
+      "concepto": "Duna pequeña 1",
+      "target": [
+        256,
+        256
+      ],
+      "categoria": "adorno",
+      "escenario": "desierto",
+      "type": "adorno",
+      "tamano_px": [
+        256,
+        256
+      ],
+      "modo": "RGBA",
+      "bytes": 34493,
+      "sha256": "d23c07dcc84cbe904ffa6e81ca085f8841bc02f0fb2f162eb0d3d27c6e564daf",
+      "bbox_alpha_xyxy_exclusive": [
+        4,
+        64,
+        252,
+        191
+      ],
+      "alpha_minimo": 0,
+      "alpha_maximo": 255,
+      "margen_minimo_px": 4,
+      "ancla_xy": [
+        128,
+        190
+      ]
+    },
+    {
+      "owner": "escenarios_a",
+      "id": "desierto_duna_02",
+      "archivo": "01_escenarios/desierto/adornos/desierto_duna_02.png",
+      "concepto": "Duna pequeña 2",
+      "target": [
+        256,
+        256
+      ],
+      "categoria": "adorno",
+      "escenario": "desierto",
+      "type": "adorno",
+      "tamano_px": [
+        256,
+        256
+      ],
+      "modo": "RGBA",
+      "bytes": 23663,
+      "sha256": "79ce1d7fcea2c0929541db47ea85f253f39378befe6d939a60c6ce3a5de43d36",
+      "bbox_alpha_xyxy_exclusive": [
+        4,
+        83,
+        252,
+        173
+      ],
+      "alpha_minimo": 0,
+      "alpha_maximo": 255,
+      "margen_minimo_px": 4,
+      "ancla_xy": [
+        128,
+        172
+      ]
+    },
+    {
+      "owner": "escenarios_a",
+      "id": "desierto_duna_03",
+      "archivo": "01_escenarios/desierto/adornos/desierto_duna_03.png",
+      "concepto": "Duna pequeña 3",
+      "target": [
+        256,
+        256
+      ],
+      "categoria": "adorno",
+      "escenario": "desierto",
+      "type": "adorno",
+      "tamano_px": [
+        256,
+        256
+      ],
+      "modo": "RGBA",
+      "bytes": 29820,
+      "sha256": "918ee1c3233fb35e2fa2ba9a10dc24f2cdd3fc898f6f8eb3662a6a9804a428e2",
+      "bbox_alpha_xyxy_exclusive": [
+        4,
+        79,
+        252,
+        177
+      ],
+      "alpha_minimo": 0,
+      "alpha_maximo": 255,
+      "margen_minimo_px": 4,
+      "ancla_xy": [
+        128,
+        176
+      ]
+    },
+    {
+      "owner": "escenarios_a",
+      "id": "desierto_duna_04",
+      "archivo": "01_escenarios/desierto/adornos/desierto_duna_04.png",
+      "concepto": "Duna pequeña 4",
+      "target": [
+        256,
+        256
+      ],
+      "categoria": "adorno",
+      "escenario": "desierto",
+      "type": "adorno",
+      "tamano_px": [
+        256,
+        256
+      ],
+      "modo": "RGBA",
+      "bytes": 37145,
+      "sha256": "b944728ea68a3557b737204a082d25ea637a624b2bd70eba41c1b7414f86292c",
+      "bbox_alpha_xyxy_exclusive": [
+        4,
+        61,
+        252,
+        194
+      ],
+      "alpha_minimo": 0,
+      "alpha_maximo": 255,
+      "margen_minimo_px": 4,
+      "ancla_xy": [
+        128,
+        193
+      ]
+    },
+    {
+      "owner": "escenarios_a",
+      "id": "fondo_desierto_suelo_02",
+      "archivo": "01_escenarios/desierto/suelos/fondo_desierto_suelo_02.png",
+      "concepto": "Suelo desierto variante 2",
+      "target": [
+        1024,
+        1024
+      ],
+      "categoria": "suelo",
+      "escenario": "desierto",
+      "type": "suelo",
+      "repeticion": "XY",
+      "tamano_px": [
+        1024,
+        1024
+      ],
+      "modo": "RGBA",
+      "bytes": 998364,
+      "sha256": "8420ca316ddc8df2c478d6d7eee075ceaca4cccd2d2f734fcdfcb0ce9bc8a61b",
+      "bbox_alpha_xyxy_exclusive": [
+        0,
+        0,
+        1024,
+        1024
+      ],
+      "alpha_minimo": 255,
+      "alpha_maximo": 255,
+      "margen_minimo_px": 0,
+      "bordes_diferencia_media_0_255": {
+        "izquierda_derecha": 1.6374,
+        "arriba_abajo": 1.3262
+      },
+      "ancla_xy": [
+        512,
+        512
+      ]
+    },
+    {
+      "owner": "escenarios_a",
+      "id": "fondo_desierto_suelo_03",
+      "archivo": "01_escenarios/desierto/suelos/fondo_desierto_suelo_03.png",
+      "concepto": "Suelo desierto variante 3",
+      "target": [
+        1024,
+        1024
+      ],
+      "categoria": "suelo",
+      "escenario": "desierto",
+      "type": "suelo",
+      "repeticion": "XY",
+      "tamano_px": [
+        1024,
+        1024
+      ],
+      "modo": "RGBA",
+      "bytes": 1086467,
+      "sha256": "d8f55ff7548933d45772f89ea85ea6ad444cf1ce9e5bc877220eb2099a359931",
+      "bbox_alpha_xyxy_exclusive": [
+        0,
+        0,
+        1024,
+        1024
+      ],
+      "alpha_minimo": 255,
+      "alpha_maximo": 255,
+      "margen_minimo_px": 0,
+      "bordes_diferencia_media_0_255": {
+        "izquierda_derecha": 1.9027,
+        "arriba_abajo": 1.7409
+      },
+      "ancla_xy": [
+        512,
+        512
+      ]
+    },
+    {
+      "owner": "escenarios_a",
+      "id": "fondo_desierto_suelo_04",
+      "archivo": "01_escenarios/desierto/suelos/fondo_desierto_suelo_04.png",
+      "concepto": "Suelo desierto variante 4",
+      "target": [
+        1024,
+        1024
+      ],
+      "categoria": "suelo",
+      "escenario": "desierto",
+      "type": "suelo",
+      "repeticion": "XY",
+      "tamano_px": [
+        1024,
+        1024
+      ],
+      "modo": "RGBA",
+      "bytes": 880318,
+      "sha256": "2ee26e0c159f0fc5d1a991fb02d511877eb0de4ea0b22ee1b0950240bb312175",
+      "bbox_alpha_xyxy_exclusive": [
+        0,
+        0,
+        1024,
+        1024
+      ],
+      "alpha_minimo": 255,
+      "alpha_maximo": 255,
+      "margen_minimo_px": 0,
+      "bordes_diferencia_media_0_255": {
+        "izquierda_derecha": 1.2871,
+        "arriba_abajo": 0.9258
+      },
+      "ancla_xy": [
+        512,
+        512
+      ]
+    },
+    {
+      "owner": "escenarios_a",
+      "id": "desierto_transicion_arena_fina",
+      "archivo": "01_escenarios/desierto/transiciones/desierto_transicion_arena_fina.png",
+      "concepto": "Transición arena fina",
+      "target": [
+        512,
+        512
+      ],
+      "categoria": "transicion",
+      "escenario": "desierto",
+      "type": "transicion",
+      "tamano_px": [
+        512,
+        512
+      ],
+      "modo": "RGBA",
+      "bytes": 230479,
+      "sha256": "ea3ce392a4b4f3e00df1e5b985910e205dac0b860c6b0f9006690933b0ce3b13",
+      "bbox_alpha_xyxy_exclusive": [
+        4,
+        37,
+        508,
+        474
+      ],
+      "alpha_minimo": 0,
+      "alpha_maximo": 254,
+      "margen_minimo_px": 4,
+      "ancla_xy": [
+        256,
+        256
+      ]
+    },
+    {
+      "owner": "escenarios_a",
+      "id": "desierto_transicion_arena_oscura",
+      "archivo": "01_escenarios/desierto/transiciones/desierto_transicion_arena_oscura.png",
+      "concepto": "Transición arena oscura",
+      "target": [
+        512,
+        512
+      ],
+      "categoria": "transicion",
+      "escenario": "desierto",
+      "type": "transicion",
+      "tamano_px": [
+        512,
+        512
+      ],
+      "modo": "RGBA",
+      "bytes": 213720,
+      "sha256": "7357eeb01961fed57b6c48ce340294294667f4ac11a3d8251390da503573853d",
+      "bbox_alpha_xyxy_exclusive": [
+        4,
+        44,
+        508,
+        467
+      ],
+      "alpha_minimo": 0,
+      "alpha_maximo": 254,
+      "margen_minimo_px": 4,
+      "ancla_xy": [
+        256,
+        256
+      ]
+    },
+    {
+      "owner": "escenarios_a",
+      "id": "desierto_transicion_piedrecillas",
+      "archivo": "01_escenarios/desierto/transiciones/desierto_transicion_piedrecillas.png",
+      "concepto": "Transición piedrecillas",
+      "target": [
+        512,
+        512
+      ],
+      "categoria": "transicion",
+      "escenario": "desierto",
+      "type": "transicion",
+      "tamano_px": [
+        512,
+        512
+      ],
+      "modo": "RGBA",
+      "bytes": 232403,
+      "sha256": "0047bb9e0a1040ca52dafc45eb1edd75a59f5e8f9c20a06ae93a3948802b5838",
+      "bbox_alpha_xyxy_exclusive": [
+        4,
+        42,
+        508,
+        470
+      ],
+      "alpha_minimo": 0,
+      "alpha_maximo": 253,
+      "margen_minimo_px": 4,
+      "ancla_xy": [
+        256,
+        256
+      ]
+    },
+    {
+      "owner": "escenarios_a",
+      "id": "desierto_transicion_tierra_agrietada",
+      "archivo": "01_escenarios/desierto/transiciones/desierto_transicion_tierra_agrietada.png",
+      "concepto": "Transición tierra agrietada",
+      "target": [
+        512,
+        512
+      ],
+      "categoria": "transicion",
+      "escenario": "desierto",
+      "type": "transicion",
+      "tamano_px": [
+        512,
+        512
+      ],
+      "modo": "RGBA",
+      "bytes": 220981,
+      "sha256": "0c07b7e0b495080db6426f6d8170e8724bb24cdb4a95f4e6f2daadfba6d1751c",
+      "bbox_alpha_xyxy_exclusive": [
+        4,
+        46,
+        508,
+        465
+      ],
+      "alpha_minimo": 0,
+      "alpha_maximo": 253,
+      "margen_minimo_px": 4,
+      "ancla_xy": [
+        256,
+        256
+      ]
+    },
+    {
+      "owner": "escenarios_b",
+      "id": "ruinas_columna_01",
+      "archivo": "01_escenarios/ruinas/adornos/ruinas_columna_01.png",
+      "concepto": "Columna rota 1",
+      "target": [
+        256,
+        256
+      ],
+      "categoria": "adorno",
+      "escenario": "ruinas",
+      "type": "adorno",
+      "tamano_px": [
+        256,
+        256
+      ],
+      "modo": "RGBA",
+      "bytes": 64208,
+      "sha256": "a1db270aeecfd1e9665923cbe9ad806254a3deb2926d4627e39a4dd35e890e57",
+      "bbox_alpha_xyxy_exclusive": [
+        31,
+        4,
+        224,
+        252
+      ],
+      "alpha_minimo": 0,
+      "alpha_maximo": 255,
+      "margen_minimo_px": 4,
+      "ancla_xy": [
+        128,
+        252
+      ]
+    },
+    {
+      "owner": "escenarios_b",
+      "id": "ruinas_columna_02",
+      "archivo": "01_escenarios/ruinas/adornos/ruinas_columna_02.png",
+      "concepto": "Columna rota 2",
+      "target": [
+        256,
+        256
+      ],
+      "categoria": "adorno",
+      "escenario": "ruinas",
+      "type": "adorno",
+      "tamano_px": [
+        256,
+        256
+      ],
+      "modo": "RGBA",
+      "bytes": 56593,
+      "sha256": "c9c9d52a3f76d3bfd586232dbda4ad5a57f9977cfe043a9d3ea673f933e27596",
+      "bbox_alpha_xyxy_exclusive": [
+        4,
+        58,
+        252,
+        252
+      ],
+      "alpha_minimo": 0,
+      "alpha_maximo": 255,
+      "margen_minimo_px": 4,
+      "ancla_xy": [
+        128,
+        252
+      ]
+    },
+    {
+      "owner": "escenarios_b",
+      "id": "ruinas_columna_03",
+      "archivo": "01_escenarios/ruinas/adornos/ruinas_columna_03.png",
+      "concepto": "Columna rota 3",
+      "target": [
+        256,
+        256
+      ],
+      "categoria": "adorno",
+      "escenario": "ruinas",
+      "type": "adorno",
+      "tamano_px": [
+        256,
+        256
+      ],
+      "modo": "RGBA",
+      "bytes": 41612,
+      "sha256": "3e87b6e6a2dc128475ee977bb55b6a9f8de0eb566844234eee9fefd23212f414",
+      "bbox_alpha_xyxy_exclusive": [
+        64,
+        4,
+        192,
+        252
+      ],
+      "alpha_minimo": 0,
+      "alpha_maximo": 255,
+      "margen_minimo_px": 4,
+      "ancla_xy": [
+        128,
+        252
+      ]
+    },
+    {
+      "owner": "escenarios_b",
+      "id": "ruinas_columna_04",
+      "archivo": "01_escenarios/ruinas/adornos/ruinas_columna_04.png",
+      "concepto": "Columna rota 4",
+      "target": [
+        256,
+        256
+      ],
+      "categoria": "adorno",
+      "escenario": "ruinas",
+      "type": "adorno",
+      "tamano_px": [
+        256,
+        256
+      ],
+      "modo": "RGBA",
+      "bytes": 77996,
+      "sha256": "d9797e6594e8b801ce330e4c93ed937cd67e104063505d7a87898ffccbdc1d84",
+      "bbox_alpha_xyxy_exclusive": [
+        4,
+        17,
+        252,
+        252
+      ],
+      "alpha_minimo": 0,
+      "alpha_maximo": 255,
+      "margen_minimo_px": 4,
+      "ancla_xy": [
+        128,
+        252
+      ]
+    },
+    {
+      "owner": "escenarios_b",
+      "id": "ruinas_muro_01",
+      "archivo": "01_escenarios/ruinas/adornos/ruinas_muro_01.png",
+      "concepto": "Muro 1",
+      "target": [
+        256,
+        256
+      ],
+      "categoria": "adorno",
+      "escenario": "ruinas",
+      "type": "adorno",
+      "tamano_px": [
+        256,
+        256
+      ],
+      "modo": "RGBA",
+      "bytes": 66918,
+      "sha256": "37c0d633b81ae212f7ab33c5026488abc9ad46912c7f4c51e1d130b9a047d8fa",
+      "bbox_alpha_xyxy_exclusive": [
+        4,
+        40,
+        252,
+        252
+      ],
+      "alpha_minimo": 0,
+      "alpha_maximo": 255,
+      "margen_minimo_px": 4,
+      "ancla_xy": [
+        128,
+        252
+      ]
+    },
+    {
+      "owner": "escenarios_b",
+      "id": "ruinas_muro_02",
+      "archivo": "01_escenarios/ruinas/adornos/ruinas_muro_02.png",
+      "concepto": "Muro 2",
+      "target": [
+        256,
+        256
+      ],
+      "categoria": "adorno",
+      "escenario": "ruinas",
+      "type": "adorno",
+      "tamano_px": [
+        256,
+        256
+      ],
+      "modo": "RGBA",
+      "bytes": 53819,
+      "sha256": "8d87f60c7839fc4e4a3db203897b6093462352532f4ee83e4ab63f965d95f999",
+      "bbox_alpha_xyxy_exclusive": [
+        4,
+        84,
+        252,
+        252
+      ],
+      "alpha_minimo": 0,
+      "alpha_maximo": 255,
+      "margen_minimo_px": 4,
+      "ancla_xy": [
+        128,
+        252
+      ]
+    },
+    {
+      "owner": "escenarios_b",
+      "id": "ruinas_muro_03",
+      "archivo": "01_escenarios/ruinas/adornos/ruinas_muro_03.png",
+      "concepto": "Muro 3",
+      "target": [
+        256,
+        256
+      ],
+      "categoria": "adorno",
+      "escenario": "ruinas",
+      "type": "adorno",
+      "tamano_px": [
+        256,
+        256
+      ],
+      "modo": "RGBA",
+      "bytes": 41003,
+      "sha256": "3c2c1b39074468c957615038e60ad749b8ef3aadcbdc1a8a2de6a8f94f29176b",
+      "bbox_alpha_xyxy_exclusive": [
+        4,
+        129,
+        252,
+        252
+      ],
+      "alpha_minimo": 0,
+      "alpha_maximo": 255,
+      "margen_minimo_px": 4,
+      "ancla_xy": [
+        128,
+        252
+      ]
+    },
+    {
+      "owner": "escenarios_b",
+      "id": "ruinas_muro_04",
+      "archivo": "01_escenarios/ruinas/adornos/ruinas_muro_04.png",
+      "concepto": "Muro 4",
+      "target": [
+        256,
+        256
+      ],
+      "categoria": "adorno",
+      "escenario": "ruinas",
+      "type": "adorno",
+      "tamano_px": [
+        256,
+        256
+      ],
+      "modo": "RGBA",
+      "bytes": 67432,
+      "sha256": "daf0f90d294110139d7a1bf4a60291fdf0b7e136d49a179b35f681ccdbaaddef",
+      "bbox_alpha_xyxy_exclusive": [
+        5,
+        4,
+        250,
+        252
+      ],
+      "alpha_minimo": 0,
+      "alpha_maximo": 255,
+      "margen_minimo_px": 4,
+      "ancla_xy": [
+        128,
+        252
+      ]
+    },
+    {
+      "owner": "escenarios_b",
+      "id": "ruinas_estatua_01",
+      "archivo": "01_escenarios/ruinas/adornos/ruinas_estatua_01.png",
+      "concepto": "Estatua caída 1",
+      "target": [
+        256,
+        256
+      ],
+      "categoria": "adorno",
+      "escenario": "ruinas",
+      "type": "adorno",
+      "tamano_px": [
+        256,
+        256
+      ],
+      "modo": "RGBA",
+      "bytes": 71870,
+      "sha256": "4a8d37889a41a43e6373a21c0d93f0076cf4d1296e78a267ae3cee3d9108e0d4",
+      "bbox_alpha_xyxy_exclusive": [
+        4,
+        47,
+        252,
+        252
+      ],
+      "alpha_minimo": 0,
+      "alpha_maximo": 255,
+      "margen_minimo_px": 4,
+      "ancla_xy": [
+        128,
+        252
+      ]
+    },
+    {
+      "owner": "escenarios_b",
+      "id": "ruinas_estatua_02",
+      "archivo": "01_escenarios/ruinas/adornos/ruinas_estatua_02.png",
+      "concepto": "Estatua caída 2",
+      "target": [
+        256,
+        256
+      ],
+      "categoria": "adorno",
+      "escenario": "ruinas",
+      "type": "adorno",
+      "tamano_px": [
+        256,
+        256
+      ],
+      "modo": "RGBA",
+      "bytes": 36664,
+      "sha256": "2835b1cfb47ea8c7da8a63a2a1721c14df8b012390a154d207eeb2690dabde2f",
+      "bbox_alpha_xyxy_exclusive": [
+        4,
+        150,
+        252,
+        252
+      ],
+      "alpha_minimo": 0,
+      "alpha_maximo": 255,
+      "margen_minimo_px": 4,
+      "ancla_xy": [
+        128,
+        252
+      ]
+    },
+    {
+      "owner": "escenarios_b",
+      "id": "ruinas_estatua_03",
+      "archivo": "01_escenarios/ruinas/adornos/ruinas_estatua_03.png",
+      "concepto": "Estatua caída 3",
+      "target": [
+        256,
+        256
+      ],
+      "categoria": "adorno",
+      "escenario": "ruinas",
+      "type": "adorno",
+      "tamano_px": [
+        256,
+        256
+      ],
+      "modo": "RGBA",
+      "bytes": 70406,
+      "sha256": "b9b41f41c7eedb79bd0440952923725307431d8dd99cacd2429cd19b178f39f5",
+      "bbox_alpha_xyxy_exclusive": [
+        4,
+        14,
+        252,
+        252
+      ],
+      "alpha_minimo": 0,
+      "alpha_maximo": 255,
+      "margen_minimo_px": 4,
+      "ancla_xy": [
+        128,
+        252
+      ]
+    },
+    {
+      "owner": "escenarios_b",
+      "id": "ruinas_estatua_04",
+      "archivo": "01_escenarios/ruinas/adornos/ruinas_estatua_04.png",
+      "concepto": "Estatua caída 4",
+      "target": [
+        256,
+        256
+      ],
+      "categoria": "adorno",
+      "escenario": "ruinas",
+      "type": "adorno",
+      "tamano_px": [
+        256,
+        256
+      ],
+      "modo": "RGBA",
+      "bytes": 48654,
+      "sha256": "1d7b11a9fda6ad23039126d90bdbc510bf2bd7083dcc8cbda247868d519f6ea4",
+      "bbox_alpha_xyxy_exclusive": [
+        4,
+        93,
+        252,
+        252
+      ],
+      "alpha_minimo": 0,
+      "alpha_maximo": 255,
+      "margen_minimo_px": 4,
+      "ancla_xy": [
+        128,
+        252
+      ]
+    },
+    {
+      "owner": "escenarios_b",
+      "id": "ruinas_losa_01",
+      "archivo": "01_escenarios/ruinas/adornos/ruinas_losa_01.png",
+      "concepto": "Losa 1",
+      "target": [
+        256,
+        256
+      ],
+      "categoria": "adorno",
+      "escenario": "ruinas",
+      "type": "adorno",
+      "tamano_px": [
+        256,
+        256
+      ],
+      "modo": "RGBA",
+      "bytes": 47723,
+      "sha256": "9f5640aa2e583d43fd492e5afea2871d5d14998f82d5c1a626a20a186c0aea79",
+      "bbox_alpha_xyxy_exclusive": [
+        4,
+        89,
+        252,
+        252
+      ],
+      "alpha_minimo": 0,
+      "alpha_maximo": 255,
+      "margen_minimo_px": 4,
+      "ancla_xy": [
+        128,
+        252
+      ]
+    },
+    {
+      "owner": "escenarios_b",
+      "id": "ruinas_losa_02",
+      "archivo": "01_escenarios/ruinas/adornos/ruinas_losa_02.png",
+      "concepto": "Losa 2",
+      "target": [
+        256,
+        256
+      ],
+      "categoria": "adorno",
+      "escenario": "ruinas",
+      "type": "adorno",
+      "tamano_px": [
+        256,
+        256
+      ],
+      "modo": "RGBA",
+      "bytes": 48186,
+      "sha256": "91a539690ddd7693263bac43ef7925be417267924f168bca539af9dca81cff0d",
+      "bbox_alpha_xyxy_exclusive": [
+        4,
+        106,
+        252,
+        252
+      ],
+      "alpha_minimo": 0,
+      "alpha_maximo": 255,
+      "margen_minimo_px": 4,
+      "ancla_xy": [
+        128,
+        252
+      ]
+    },
+    {
+      "owner": "escenarios_b",
+      "id": "ruinas_losa_03",
+      "archivo": "01_escenarios/ruinas/adornos/ruinas_losa_03.png",
+      "concepto": "Losa 3",
+      "target": [
+        256,
+        256
+      ],
+      "categoria": "adorno",
+      "escenario": "ruinas",
+      "type": "adorno",
+      "tamano_px": [
+        256,
+        256
+      ],
+      "modo": "RGBA",
+      "bytes": 62719,
+      "sha256": "0651d9b6c1f9fab298d806cef7c9b8e71973350eb5d2650823d8c97297182ee0",
+      "bbox_alpha_xyxy_exclusive": [
+        4,
+        50,
+        252,
+        252
+      ],
+      "alpha_minimo": 0,
+      "alpha_maximo": 255,
+      "margen_minimo_px": 4,
+      "ancla_xy": [
+        128,
+        252
+      ]
+    },
+    {
+      "owner": "escenarios_b",
+      "id": "ruinas_losa_04",
+      "archivo": "01_escenarios/ruinas/adornos/ruinas_losa_04.png",
+      "concepto": "Losa 4",
+      "target": [
+        256,
+        256
+      ],
+      "categoria": "adorno",
+      "escenario": "ruinas",
+      "type": "adorno",
+      "tamano_px": [
+        256,
+        256
+      ],
+      "modo": "RGBA",
+      "bytes": 32620,
+      "sha256": "7de5e8a9a1db66428c5b42ca0aaef06fa8bc29245ccfa09cdddc823c4dfca5ec",
+      "bbox_alpha_xyxy_exclusive": [
+        4,
+        123,
+        252,
+        252
+      ],
+      "alpha_minimo": 0,
+      "alpha_maximo": 255,
+      "margen_minimo_px": 4,
+      "ancla_xy": [
+        128,
+        252
+      ]
+    },
+    {
+      "owner": "escenarios_b",
+      "id": "fondo_ruinas_suelo_02",
+      "archivo": "01_escenarios/ruinas/suelos/fondo_ruinas_suelo_02.png",
+      "concepto": "Suelo ruinas variante 2",
+      "target": [
+        1024,
+        1024
+      ],
+      "categoria": "suelo",
+      "escenario": "ruinas",
+      "type": "suelo",
+      "repeticion": "XY",
+      "tamano_px": [
+        1024,
+        1024
+      ],
+      "modo": "RGBA",
+      "bytes": 1017900,
+      "sha256": "6eb8956109b5f78c416ccc6917c0f14f5503c0ddc5bdced02d38bc3431d6ec6c",
+      "bbox_alpha_xyxy_exclusive": [
+        0,
+        0,
+        1024,
+        1024
+      ],
+      "alpha_minimo": 255,
+      "alpha_maximo": 255,
+      "margen_minimo_px": 0,
+      "bordes_diferencia_media_0_255": {
+        "izquierda_derecha": 1.1536,
+        "arriba_abajo": 1.6117
+      },
+      "ancla_xy": [
+        512,
+        512
+      ]
+    },
+    {
+      "owner": "escenarios_b",
+      "id": "fondo_ruinas_suelo_03",
+      "archivo": "01_escenarios/ruinas/suelos/fondo_ruinas_suelo_03.png",
+      "concepto": "Suelo ruinas variante 3",
+      "target": [
+        1024,
+        1024
+      ],
+      "categoria": "suelo",
+      "escenario": "ruinas",
+      "type": "suelo",
+      "repeticion": "XY",
+      "tamano_px": [
+        1024,
+        1024
+      ],
+      "modo": "RGBA",
+      "bytes": 993974,
+      "sha256": "51edcd2bdef8a7e01f0a79033158b998de495f6da65f2e0013130d5366107907",
+      "bbox_alpha_xyxy_exclusive": [
+        0,
+        0,
+        1024,
+        1024
+      ],
+      "alpha_minimo": 255,
+      "alpha_maximo": 255,
+      "margen_minimo_px": 0,
+      "bordes_diferencia_media_0_255": {
+        "izquierda_derecha": 1.1097,
+        "arriba_abajo": 1.1969
+      },
+      "ancla_xy": [
+        512,
+        512
+      ]
+    },
+    {
+      "owner": "escenarios_b",
+      "id": "fondo_ruinas_suelo_04",
+      "archivo": "01_escenarios/ruinas/suelos/fondo_ruinas_suelo_04.png",
+      "concepto": "Suelo ruinas variante 4",
+      "target": [
+        1024,
+        1024
+      ],
+      "categoria": "suelo",
+      "escenario": "ruinas",
+      "type": "suelo",
+      "repeticion": "XY",
+      "tamano_px": [
+        1024,
+        1024
+      ],
+      "modo": "RGBA",
+      "bytes": 1048477,
+      "sha256": "265e5b9a6453067eb37fe6a79146df0de28d1e79729511fd767026c37eb89996",
+      "bbox_alpha_xyxy_exclusive": [
+        0,
+        0,
+        1024,
+        1024
+      ],
+      "alpha_minimo": 255,
+      "alpha_maximo": 255,
+      "margen_minimo_px": 0,
+      "bordes_diferencia_media_0_255": {
+        "izquierda_derecha": 1.2936,
+        "arriba_abajo": 1.4746
+      },
+      "ancla_xy": [
+        512,
+        512
+      ]
+    },
+    {
+      "owner": "escenarios_b",
+      "id": "ruinas_transicion_polvo",
+      "archivo": "01_escenarios/ruinas/transiciones/ruinas_transicion_polvo.png",
+      "concepto": "Transición polvo",
+      "target": [
+        512,
+        512
+      ],
+      "categoria": "transicion",
+      "escenario": "ruinas",
+      "type": "transicion",
+      "tamano_px": [
+        512,
+        512
+      ],
+      "modo": "RGBA",
+      "bytes": 237190,
+      "sha256": "f25bb2ba191aa35e352140f17f3421ee96ecd881219ec775530a8481c388e7ff",
+      "bbox_alpha_xyxy_exclusive": [
+        4,
+        19,
+        508,
+        493
+      ],
+      "alpha_minimo": 0,
+      "alpha_maximo": 254,
+      "margen_minimo_px": 4,
+      "ancla_xy": [
+        256,
+        256
+      ]
+    },
+    {
+      "owner": "escenarios_b",
+      "id": "ruinas_transicion_escombros",
+      "archivo": "01_escenarios/ruinas/transiciones/ruinas_transicion_escombros.png",
+      "concepto": "Transición escombros",
+      "target": [
+        512,
+        512
+      ],
+      "categoria": "transicion",
+      "escenario": "ruinas",
+      "type": "transicion",
+      "tamano_px": [
+        512,
+        512
+      ],
+      "modo": "RGBA",
+      "bytes": 241229,
+      "sha256": "951c38ab4546b9e8fa0972a6b016072feee20f56291e6dd863a2fc5e6459fba6",
+      "bbox_alpha_xyxy_exclusive": [
+        4,
+        17,
+        508,
+        495
+      ],
+      "alpha_minimo": 0,
+      "alpha_maximo": 253,
+      "margen_minimo_px": 4,
+      "ancla_xy": [
+        256,
+        256
+      ]
+    },
+    {
+      "owner": "escenarios_b",
+      "id": "ruinas_transicion_musgo",
+      "archivo": "01_escenarios/ruinas/transiciones/ruinas_transicion_musgo.png",
+      "concepto": "Transición musgo",
+      "target": [
+        512,
+        512
+      ],
+      "categoria": "transicion",
+      "escenario": "ruinas",
+      "type": "transicion",
+      "tamano_px": [
+        512,
+        512
+      ],
+      "modo": "RGBA",
+      "bytes": 259156,
+      "sha256": "57472c7be3a1b1b6bc4380c384994b37b47682c5e616eed2f81b316968c74638",
+      "bbox_alpha_xyxy_exclusive": [
+        4,
+        16,
+        508,
+        496
+      ],
+      "alpha_minimo": 0,
+      "alpha_maximo": 254,
+      "margen_minimo_px": 4,
+      "ancla_xy": [
+        256,
+        256
+      ]
+    },
+    {
+      "owner": "escenarios_b",
+      "id": "ruinas_transicion_ceniza",
+      "archivo": "01_escenarios/ruinas/transiciones/ruinas_transicion_ceniza.png",
+      "concepto": "Transición ceniza",
+      "target": [
+        512,
+        512
+      ],
+      "categoria": "transicion",
+      "escenario": "ruinas",
+      "type": "transicion",
+      "tamano_px": [
+        512,
+        512
+      ],
+      "modo": "RGBA",
+      "bytes": 204353,
+      "sha256": "19f0f66956ed7d559f6b54d59071b82976fbb9ca243bda790277609087aa9e82",
+      "bbox_alpha_xyxy_exclusive": [
+        4,
+        43,
+        508,
+        469
+      ],
+      "alpha_minimo": 0,
+      "alpha_maximo": 254,
+      "margen_minimo_px": 4,
+      "ancla_xy": [
+        256,
+        256
+      ]
+    },
+    {
+      "owner": "escenarios_a",
+      "id": "glaciar_hielo_01",
+      "archivo": "01_escenarios/glaciar/adornos/glaciar_hielo_01.png",
+      "concepto": "Bloque de hielo 1",
+      "target": [
+        256,
+        256
+      ],
+      "categoria": "adorno",
+      "escenario": "glaciar",
+      "type": "adorno",
+      "tamano_px": [
+        256,
+        256
+      ],
+      "modo": "RGBA",
+      "bytes": 50966,
+      "sha256": "aa968ef493be323998b6f643831fb54c49debf51f4064cda8ee4d99cd6bb1d26",
+      "bbox_alpha_xyxy_exclusive": [
+        4,
+        46,
+        252,
+        209
+      ],
+      "alpha_minimo": 0,
+      "alpha_maximo": 255,
+      "margen_minimo_px": 4,
+      "ancla_xy": [
+        128,
+        208
+      ]
+    },
+    {
+      "owner": "escenarios_a",
+      "id": "glaciar_hielo_02",
+      "archivo": "01_escenarios/glaciar/adornos/glaciar_hielo_02.png",
+      "concepto": "Bloque de hielo 2",
+      "target": [
+        256,
+        256
+      ],
+      "categoria": "adorno",
+      "escenario": "glaciar",
+      "type": "adorno",
+      "tamano_px": [
+        256,
+        256
+      ],
+      "modo": "RGBA",
+      "bytes": 45141,
+      "sha256": "2d52a78d865d1222112ef361d179c09b039d70d487b5dae80ec79bc5743b56bb",
+      "bbox_alpha_xyxy_exclusive": [
+        59,
+        4,
+        197,
+        252
+      ],
+      "alpha_minimo": 0,
+      "alpha_maximo": 255,
+      "margen_minimo_px": 4,
+      "ancla_xy": [
+        128,
+        251
+      ]
+    },
+    {
+      "owner": "escenarios_a",
+      "id": "glaciar_hielo_03",
+      "archivo": "01_escenarios/glaciar/adornos/glaciar_hielo_03.png",
+      "concepto": "Bloque de hielo 3",
+      "target": [
+        256,
+        256
+      ],
+      "categoria": "adorno",
+      "escenario": "glaciar",
+      "type": "adorno",
+      "tamano_px": [
+        256,
+        256
+      ],
+      "modo": "RGBA",
+      "bytes": 72032,
+      "sha256": "cd7e79adb828b1116af5cc2d9c872a5bdf8761fd832ac9875b1e03e6a7be56da",
+      "bbox_alpha_xyxy_exclusive": [
+        4,
+        18,
+        252,
+        237
+      ],
+      "alpha_minimo": 0,
+      "alpha_maximo": 255,
+      "margen_minimo_px": 4,
+      "ancla_xy": [
+        128,
+        236
+      ]
+    },
+    {
+      "owner": "escenarios_a",
+      "id": "glaciar_hielo_04",
+      "archivo": "01_escenarios/glaciar/adornos/glaciar_hielo_04.png",
+      "concepto": "Bloque de hielo 4",
+      "target": [
+        256,
+        256
+      ],
+      "categoria": "adorno",
+      "escenario": "glaciar",
+      "type": "adorno",
+      "tamano_px": [
+        256,
+        256
+      ],
+      "modo": "RGBA",
+      "bytes": 38612,
+      "sha256": "4aa1ac9583ff3b9bc4964dc36d0880df9630068d2c0d6ee10fd8201f2dc9fdb1",
+      "bbox_alpha_xyxy_exclusive": [
+        4,
+        66,
+        252,
+        190
+      ],
+      "alpha_minimo": 0,
+      "alpha_maximo": 255,
+      "margen_minimo_px": 4,
+      "ancla_xy": [
+        128,
+        189
+      ]
+    },
+    {
+      "owner": "escenarios_a",
+      "id": "glaciar_pino_01",
+      "archivo": "01_escenarios/glaciar/adornos/glaciar_pino_01.png",
+      "concepto": "Pino nevado 1",
+      "target": [
+        256,
+        256
+      ],
+      "categoria": "adorno",
+      "escenario": "glaciar",
+      "type": "adorno",
+      "tamano_px": [
+        256,
+        256
+      ],
+      "modo": "RGBA",
+      "bytes": 53579,
+      "sha256": "392be7c17f1f5d19e1951de3c83bd247afc70e077119a3a0722c37e8a4f17754",
+      "bbox_alpha_xyxy_exclusive": [
+        39,
+        4,
+        216,
+        252
+      ],
+      "alpha_minimo": 0,
+      "alpha_maximo": 255,
+      "margen_minimo_px": 4,
+      "ancla_xy": [
+        128,
+        251
+      ]
+    },
+    {
+      "owner": "escenarios_a",
+      "id": "glaciar_pino_02",
+      "archivo": "01_escenarios/glaciar/adornos/glaciar_pino_02.png",
+      "concepto": "Pino nevado 2",
+      "target": [
+        256,
+        256
+      ],
+      "categoria": "adorno",
+      "escenario": "glaciar",
+      "type": "adorno",
+      "tamano_px": [
+        256,
+        256
+      ],
+      "modo": "RGBA",
+      "bytes": 65970,
+      "sha256": "2d17e604e3fb7b118978114ca4acbac070495863802fdeeb7663d348938f6b71",
+      "bbox_alpha_xyxy_exclusive": [
+        4,
+        11,
+        252,
+        244
+      ],
+      "alpha_minimo": 0,
+      "alpha_maximo": 255,
+      "margen_minimo_px": 4,
+      "ancla_xy": [
+        128,
+        243
+      ]
+    },
+    {
+      "owner": "escenarios_a",
+      "id": "glaciar_pino_03",
+      "archivo": "01_escenarios/glaciar/adornos/glaciar_pino_03.png",
+      "concepto": "Pino nevado 3",
+      "target": [
+        256,
+        256
+      ],
+      "categoria": "adorno",
+      "escenario": "glaciar",
+      "type": "adorno",
+      "tamano_px": [
+        256,
+        256
+      ],
+      "modo": "RGBA",
+      "bytes": 38537,
+      "sha256": "873577d868c97223b4a49709cd79ec351775c4b113afdc042bbc0c5fbb1a14a2",
+      "bbox_alpha_xyxy_exclusive": [
+        56,
+        4,
+        200,
+        252
+      ],
+      "alpha_minimo": 0,
+      "alpha_maximo": 255,
+      "margen_minimo_px": 4,
+      "ancla_xy": [
+        128,
+        251
+      ]
+    },
+    {
+      "owner": "escenarios_a",
+      "id": "glaciar_pino_04",
+      "archivo": "01_escenarios/glaciar/adornos/glaciar_pino_04.png",
+      "concepto": "Pino nevado 4",
+      "target": [
+        256,
+        256
+      ],
+      "categoria": "adorno",
+      "escenario": "glaciar",
+      "type": "adorno",
+      "tamano_px": [
+        256,
+        256
+      ],
+      "modo": "RGBA",
+      "bytes": 58982,
+      "sha256": "118ce6e72733dc90414789ac4bcd8bd0ca2ad2f696b5e098614fdf543fb007d3",
+      "bbox_alpha_xyxy_exclusive": [
+        32,
+        4,
+        224,
+        252
+      ],
+      "alpha_minimo": 0,
+      "alpha_maximo": 255,
+      "margen_minimo_px": 4,
+      "ancla_xy": [
+        128,
+        251
+      ]
+    },
+    {
+      "owner": "escenarios_a",
+      "id": "glaciar_grieta_01",
+      "archivo": "01_escenarios/glaciar/adornos/glaciar_grieta_01.png",
+      "concepto": "Grieta de hielo 1",
+      "target": [
+        256,
+        256
+      ],
+      "categoria": "adorno",
+      "escenario": "glaciar",
+      "type": "adorno",
+      "tamano_px": [
+        256,
+        256
+      ],
+      "modo": "RGBA",
+      "bytes": 14900,
+      "sha256": "589657636aea68d05afc3e346abbbc25c0cf78bb829a93c40d91c446b8606f8b",
+      "bbox_alpha_xyxy_exclusive": [
+        4,
+        64,
+        252,
+        192
+      ],
+      "alpha_minimo": 0,
+      "alpha_maximo": 255,
+      "margen_minimo_px": 4,
+      "ancla_xy": [
+        128,
+        191
+      ]
+    },
+    {
+      "owner": "escenarios_a",
+      "id": "glaciar_grieta_02",
+      "archivo": "01_escenarios/glaciar/adornos/glaciar_grieta_02.png",
+      "concepto": "Grieta de hielo 2",
+      "target": [
+        256,
+        256
+      ],
+      "categoria": "adorno",
+      "escenario": "glaciar",
+      "type": "adorno",
+      "tamano_px": [
+        256,
+        256
+      ],
+      "modo": "RGBA",
+      "bytes": 24482,
+      "sha256": "9bccfa845ffa417310bdb85d57bfe3c0d66499d912d5f69bba2e4ca4ac99ace6",
+      "bbox_alpha_xyxy_exclusive": [
+        4,
+        40,
+        252,
+        216
+      ],
+      "alpha_minimo": 0,
+      "alpha_maximo": 255,
+      "margen_minimo_px": 4,
+      "ancla_xy": [
+        128,
+        215
+      ]
+    },
+    {
+      "owner": "escenarios_a",
+      "id": "glaciar_grieta_03",
+      "archivo": "01_escenarios/glaciar/adornos/glaciar_grieta_03.png",
+      "concepto": "Grieta de hielo 3",
+      "target": [
+        256,
+        256
+      ],
+      "categoria": "adorno",
+      "escenario": "glaciar",
+      "type": "adorno",
+      "tamano_px": [
+        256,
+        256
+      ],
+      "modo": "RGBA",
+      "bytes": 20338,
+      "sha256": "4bee3d0e5178f15b844eaf90a0098160ebebdb784e9baabc34ead92f183caedc",
+      "bbox_alpha_xyxy_exclusive": [
+        4,
+        31,
+        252,
+        224
+      ],
+      "alpha_minimo": 0,
+      "alpha_maximo": 255,
+      "margen_minimo_px": 4,
+      "ancla_xy": [
+        128,
+        223
+      ]
+    },
+    {
+      "owner": "escenarios_a",
+      "id": "glaciar_grieta_04",
+      "archivo": "01_escenarios/glaciar/adornos/glaciar_grieta_04.png",
+      "concepto": "Grieta de hielo 4",
+      "target": [
+        256,
+        256
+      ],
+      "categoria": "adorno",
+      "escenario": "glaciar",
+      "type": "adorno",
+      "tamano_px": [
+        256,
+        256
+      ],
+      "modo": "RGBA",
+      "bytes": 11218,
+      "sha256": "986989e4f0d391d267516f2ba0adc1b5764088f7b631e3107fef105091535222",
+      "bbox_alpha_xyxy_exclusive": [
+        4,
+        77,
+        252,
+        178
+      ],
+      "alpha_minimo": 0,
+      "alpha_maximo": 255,
+      "margen_minimo_px": 4,
+      "ancla_xy": [
+        128,
+        177
+      ]
+    },
+    {
+      "owner": "escenarios_b",
+      "id": "glaciar_nieve_01",
+      "archivo": "01_escenarios/glaciar/adornos/glaciar_nieve_01.png",
+      "concepto": "Montón de nieve 1",
+      "target": [
+        256,
+        256
+      ],
+      "categoria": "adorno",
+      "escenario": "glaciar",
+      "type": "adorno",
+      "tamano_px": [
+        256,
+        256
+      ],
+      "modo": "RGBA",
+      "bytes": 35500,
+      "sha256": "8902e1b00e709dbbd2a3bb83c2a1209a764844900c6af043f58a801d61239f52",
+      "bbox_alpha_xyxy_exclusive": [
+        4,
+        129,
+        252,
+        252
+      ],
+      "alpha_minimo": 0,
+      "alpha_maximo": 255,
+      "margen_minimo_px": 4,
+      "ancla_xy": [
+        128,
+        252
+      ]
+    },
+    {
+      "owner": "escenarios_b",
+      "id": "glaciar_nieve_02",
+      "archivo": "01_escenarios/glaciar/adornos/glaciar_nieve_02.png",
+      "concepto": "Montón de nieve 2",
+      "target": [
+        256,
+        256
+      ],
+      "categoria": "adorno",
+      "escenario": "glaciar",
+      "type": "adorno",
+      "tamano_px": [
+        256,
+        256
+      ],
+      "modo": "RGBA",
+      "bytes": 24029,
+      "sha256": "73442a42d4c26158e9ac2bfa08043d866f601416c47e94f0a06f026411d3cdad",
+      "bbox_alpha_xyxy_exclusive": [
+        4,
+        169,
+        252,
+        252
+      ],
+      "alpha_minimo": 0,
+      "alpha_maximo": 255,
+      "margen_minimo_px": 4,
+      "ancla_xy": [
+        128,
+        252
+      ]
+    },
+    {
+      "owner": "escenarios_b",
+      "id": "glaciar_nieve_03",
+      "archivo": "01_escenarios/glaciar/adornos/glaciar_nieve_03.png",
+      "concepto": "Montón de nieve 3",
+      "target": [
+        256,
+        256
+      ],
+      "categoria": "adorno",
+      "escenario": "glaciar",
+      "type": "adorno",
+      "tamano_px": [
+        256,
+        256
+      ],
+      "modo": "RGBA",
+      "bytes": 45260,
+      "sha256": "2d1a0c8cf0f59f2360e11f227c4de6db8b308ccf3ab915812201bf8afb62821d",
+      "bbox_alpha_xyxy_exclusive": [
+        4,
+        87,
+        252,
+        252
+      ],
+      "alpha_minimo": 0,
+      "alpha_maximo": 255,
+      "margen_minimo_px": 4,
+      "ancla_xy": [
+        128,
+        252
+      ]
+    },
+    {
+      "owner": "escenarios_b",
+      "id": "glaciar_nieve_04",
+      "archivo": "01_escenarios/glaciar/adornos/glaciar_nieve_04.png",
+      "concepto": "Montón de nieve 4",
+      "target": [
+        256,
+        256
+      ],
+      "categoria": "adorno",
+      "escenario": "glaciar",
+      "type": "adorno",
+      "tamano_px": [
+        256,
+        256
+      ],
+      "modo": "RGBA",
+      "bytes": 37508,
+      "sha256": "b817f45678a3106090693c52db495c0b9d7f3300f5eb63ef49887ba3735b4911",
+      "bbox_alpha_xyxy_exclusive": [
+        4,
+        113,
+        252,
+        252
+      ],
+      "alpha_minimo": 0,
+      "alpha_maximo": 255,
+      "margen_minimo_px": 4,
+      "ancla_xy": [
+        128,
+        252
+      ]
+    },
+    {
+      "owner": "escenarios_b",
+      "id": "fondo_glaciar_suelo_02",
+      "archivo": "01_escenarios/glaciar/suelos/fondo_glaciar_suelo_02.png",
+      "concepto": "Suelo glaciar variante 2",
+      "target": [
+        1024,
+        1024
+      ],
+      "categoria": "suelo",
+      "escenario": "glaciar",
+      "type": "suelo",
+      "repeticion": "XY",
+      "tamano_px": [
+        1024,
+        1024
+      ],
+      "modo": "RGBA",
+      "bytes": 950646,
+      "sha256": "c828b643eccdf1db86838b04bc151c8754e063227914f6c6dd9e0b71e8ac63f6",
+      "bbox_alpha_xyxy_exclusive": [
+        0,
+        0,
+        1024,
+        1024
+      ],
+      "alpha_minimo": 255,
+      "alpha_maximo": 255,
+      "margen_minimo_px": 0,
+      "bordes_diferencia_media_0_255": {
+        "izquierda_derecha": 1.4954,
+        "arriba_abajo": 1.1859
+      },
+      "ancla_xy": [
+        512,
+        512
+      ]
+    },
+    {
+      "owner": "escenarios_b",
+      "id": "fondo_glaciar_suelo_03",
+      "archivo": "01_escenarios/glaciar/suelos/fondo_glaciar_suelo_03.png",
+      "concepto": "Suelo glaciar variante 3",
+      "target": [
+        1024,
+        1024
+      ],
+      "categoria": "suelo",
+      "escenario": "glaciar",
+      "type": "suelo",
+      "repeticion": "XY",
+      "tamano_px": [
+        1024,
+        1024
+      ],
+      "modo": "RGBA",
+      "bytes": 940115,
+      "sha256": "2dcf3f21df4af23fc5dac8062feddc07b788733e3aa7029f06b61a041ffe3cee",
+      "bbox_alpha_xyxy_exclusive": [
+        0,
+        0,
+        1024,
+        1024
+      ],
+      "alpha_minimo": 255,
+      "alpha_maximo": 255,
+      "margen_minimo_px": 0,
+      "bordes_diferencia_media_0_255": {
+        "izquierda_derecha": 1.1641,
+        "arriba_abajo": 1.3288
+      },
+      "ancla_xy": [
+        512,
+        512
+      ]
+    },
+    {
+      "owner": "escenarios_b",
+      "id": "fondo_glaciar_suelo_04",
+      "archivo": "01_escenarios/glaciar/suelos/fondo_glaciar_suelo_04.png",
+      "concepto": "Suelo glaciar variante 4",
+      "target": [
+        1024,
+        1024
+      ],
+      "categoria": "suelo",
+      "escenario": "glaciar",
+      "type": "suelo",
+      "repeticion": "XY",
+      "tamano_px": [
+        1024,
+        1024
+      ],
+      "modo": "RGBA",
+      "bytes": 946972,
+      "sha256": "0a426f17acaaf4b2fc8476b57d3f5b7e86a2da8be05eea9f6b3b6250810603e9",
+      "bbox_alpha_xyxy_exclusive": [
+        0,
+        0,
+        1024,
+        1024
+      ],
+      "alpha_minimo": 255,
+      "alpha_maximo": 255,
+      "margen_minimo_px": 0,
+      "bordes_diferencia_media_0_255": {
+        "izquierda_derecha": 1.0465,
+        "arriba_abajo": 1.737
+      },
+      "ancla_xy": [
+        512,
+        512
+      ]
+    },
+    {
+      "owner": "escenarios_b",
+      "id": "glaciar_transicion_nieve",
+      "archivo": "01_escenarios/glaciar/transiciones/glaciar_transicion_nieve.png",
+      "concepto": "Transición nieve",
+      "target": [
+        512,
+        512
+      ],
+      "categoria": "transicion",
+      "escenario": "glaciar",
+      "type": "transicion",
+      "tamano_px": [
+        512,
+        512
+      ],
+      "modo": "RGBA",
+      "bytes": 258257,
+      "sha256": "cd7b9e2b663113e68bba72002ffcd5af4e9539a06fefe5e191824e012eaff438",
+      "bbox_alpha_xyxy_exclusive": [
+        4,
+        16,
+        508,
+        495
+      ],
+      "alpha_minimo": 0,
+      "alpha_maximo": 253,
+      "margen_minimo_px": 4,
+      "ancla_xy": [
+        256,
+        256
+      ]
+    },
+    {
+      "owner": "escenarios_b",
+      "id": "glaciar_transicion_hielo_azul",
+      "archivo": "01_escenarios/glaciar/transiciones/glaciar_transicion_hielo_azul.png",
+      "concepto": "Transición hielo azul",
+      "target": [
+        512,
+        512
+      ],
+      "categoria": "transicion",
+      "escenario": "glaciar",
+      "type": "transicion",
+      "tamano_px": [
+        512,
+        512
+      ],
+      "modo": "RGBA",
+      "bytes": 234212,
+      "sha256": "4ba732a1d0b26de8eee5e932f7ebdc075d4194b0abad6300df252a84b6081982",
+      "bbox_alpha_xyxy_exclusive": [
+        4,
+        6,
+        508,
+        505
+      ],
+      "alpha_minimo": 0,
+      "alpha_maximo": 254,
+      "margen_minimo_px": 4,
+      "ancla_xy": [
+        256,
+        256
+      ]
+    },
+    {
+      "owner": "escenarios_b",
+      "id": "glaciar_transicion_escarcha",
+      "archivo": "01_escenarios/glaciar/transiciones/glaciar_transicion_escarcha.png",
+      "concepto": "Transición escarcha",
+      "target": [
+        512,
+        512
+      ],
+      "categoria": "transicion",
+      "escenario": "glaciar",
+      "type": "transicion",
+      "tamano_px": [
+        512,
+        512
+      ],
+      "modo": "RGBA",
+      "bytes": 263719,
+      "sha256": "5346670f3acef4847b14da588b906e8d2894ad47f5f6f17a3a8a4d40c6b6f974",
+      "bbox_alpha_xyxy_exclusive": [
+        4,
+        4,
+        507,
+        508
+      ],
+      "alpha_minimo": 0,
+      "alpha_maximo": 253,
+      "margen_minimo_px": 4,
+      "ancla_xy": [
+        256,
+        256
+      ]
+    },
+    {
+      "owner": "escenarios_b",
+      "id": "glaciar_transicion_agua_helada",
+      "archivo": "01_escenarios/glaciar/transiciones/glaciar_transicion_agua_helada.png",
+      "concepto": "Transición agua helada",
+      "target": [
+        512,
+        512
+      ],
+      "categoria": "transicion",
+      "escenario": "glaciar",
+      "type": "transicion",
+      "tamano_px": [
+        512,
+        512
+      ],
+      "modo": "RGBA",
+      "bytes": 237729,
+      "sha256": "a34527b191a52ae65d58a3a08c64ad9c6c626a9afb6b2ba23c2194c69b3948a2",
+      "bbox_alpha_xyxy_exclusive": [
+        4,
+        37,
+        508,
+        475
+      ],
+      "alpha_minimo": 0,
+      "alpha_maximo": 253,
+      "margen_minimo_px": 4,
+      "ancla_xy": [
+        256,
+        256
+      ]
+    },
+    {
+      "owner": "root_rompibles",
+      "id": "rompible_caja_madera_entero",
+      "archivo": "02_rompibles/rompible_caja_madera_entero.png",
+      "concepto": "Caja de madera · entero",
+      "target": [
+        256,
+        256
+      ],
+      "categoria": "rompible",
+      "pareja": "caja_madera",
+      "estado": "entero",
+      "tamano_px": [
+        256,
+        256
+      ],
+      "modo": "RGBA",
+      "bytes": 62996,
+      "sha256": "bbe13fa4d9816454786cbe802bfa42e33b267a9b3dd2626d7dc2d11faf9fb60d",
+      "bbox_alpha_xyxy_exclusive": [
+        39,
+        44,
+        210,
+        252
+      ],
+      "alpha_minimo": 0,
+      "alpha_maximo": 255,
+      "margen_minimo_px": 4,
+      "ancla_xy": [
+        128,
+        252
+      ]
+    },
+    {
+      "owner": "root_rompibles",
+      "id": "rompible_caja_madera_roto",
+      "archivo": "02_rompibles/rompible_caja_madera_roto.png",
+      "concepto": "Caja de madera · roto",
+      "target": [
+        256,
+        256
+      ],
+      "categoria": "rompible",
+      "pareja": "caja_madera",
+      "estado": "roto",
+      "tamano_px": [
+        256,
+        256
+      ],
+      "modo": "RGBA",
+      "bytes": 61190,
+      "sha256": "bd7a3fa34efdb8200ebbae3ccb37ddf2cde56ee293ebd2c12643a959526a1b48",
+      "bbox_alpha_xyxy_exclusive": [
+        5,
+        97,
+        243,
+        252
+      ],
+      "alpha_minimo": 0,
+      "alpha_maximo": 255,
+      "margen_minimo_px": 4,
+      "ancla_xy": [
+        128,
+        252
+      ]
+    },
+    {
+      "owner": "root_rompibles",
+      "id": "rompible_barril_entero",
+      "archivo": "02_rompibles/rompible_barril_entero.png",
+      "concepto": "Barril · entero",
+      "target": [
+        256,
+        256
+      ],
+      "categoria": "rompible",
+      "pareja": "barril",
+      "estado": "entero",
+      "tamano_px": [
+        256,
+        256
+      ],
+      "modo": "RGBA",
+      "bytes": 60336,
+      "sha256": "5e3b804580084eb9782d532dd9f5e72ca1006473e320487da78f77cfd2bea243",
+      "bbox_alpha_xyxy_exclusive": [
+        45,
+        35,
+        210,
+        252
+      ],
+      "alpha_minimo": 0,
+      "alpha_maximo": 255,
+      "margen_minimo_px": 4,
+      "ancla_xy": [
+        128,
+        252
+      ]
+    },
+    {
+      "owner": "root_rompibles",
+      "id": "rompible_barril_roto",
+      "archivo": "02_rompibles/rompible_barril_roto.png",
+      "concepto": "Barril · roto",
+      "target": [
+        256,
+        256
+      ],
+      "categoria": "rompible",
+      "pareja": "barril",
+      "estado": "roto",
+      "tamano_px": [
+        256,
+        256
+      ],
+      "modo": "RGBA",
+      "bytes": 62072,
+      "sha256": "bc5ed2763efcb39068374c161df9207fa359deb027fbf97fe35db8c736df333e",
+      "bbox_alpha_xyxy_exclusive": [
+        5,
+        99,
+        251,
+        252
+      ],
+      "alpha_minimo": 0,
+      "alpha_maximo": 255,
+      "margen_minimo_px": 4,
+      "ancla_xy": [
+        128,
+        252
+      ]
+    },
+    {
+      "owner": "root_rompibles",
+      "id": "rompible_vasija_entero",
+      "archivo": "02_rompibles/rompible_vasija_entero.png",
+      "concepto": "Vasija · entero",
+      "target": [
+        256,
+        256
+      ],
+      "categoria": "rompible",
+      "pareja": "vasija",
+      "estado": "entero",
+      "tamano_px": [
+        256,
+        256
+      ],
+      "modo": "RGBA",
+      "bytes": 59136,
+      "sha256": "eab7c247e7cb4fad15576d0b1091d5e07607c60051fddcdfcd5c1bbeadc4fd7b",
+      "bbox_alpha_xyxy_exclusive": [
+        25,
+        25,
+        228,
+        252
+      ],
+      "alpha_minimo": 0,
+      "alpha_maximo": 255,
+      "margen_minimo_px": 4,
+      "ancla_xy": [
+        128,
+        252
+      ]
+    },
+    {
+      "owner": "root_rompibles",
+      "id": "rompible_vasija_roto",
+      "archivo": "02_rompibles/rompible_vasija_roto.png",
+      "concepto": "Vasija · roto",
+      "target": [
+        256,
+        256
+      ],
+      "categoria": "rompible",
+      "pareja": "vasija",
+      "estado": "roto",
+      "tamano_px": [
+        256,
+        256
+      ],
+      "modo": "RGBA",
+      "bytes": 67131,
+      "sha256": "5085f9030d1630eaeba8de11432102e3c30c6fd9dfd90a417eee02e7d09e4e27",
+      "bbox_alpha_xyxy_exclusive": [
+        5,
+        45,
+        251,
+        252
+      ],
+      "alpha_minimo": 0,
+      "alpha_maximo": 255,
+      "margen_minimo_px": 4,
+      "ancla_xy": [
+        128,
+        252
+      ]
+    },
+    {
+      "owner": "root_rompibles",
+      "id": "rompible_capsula_almacenaje_entero",
+      "archivo": "02_rompibles/rompible_capsula_almacenaje_entero.png",
+      "concepto": "Cápsula de almacenaje · entero",
+      "target": [
+        256,
+        256
+      ],
+      "categoria": "rompible",
+      "pareja": "capsula_almacenaje",
+      "estado": "entero",
+      "tamano_px": [
+        256,
+        256
+      ],
+      "modo": "RGBA",
+      "bytes": 57520,
+      "sha256": "9ef6f66d446edfb8d2ea66e13c6b7fba594e338ee0f14703c95fe14283fed25e",
+      "bbox_alpha_xyxy_exclusive": [
+        54,
+        6,
+        199,
+        252
+      ],
+      "alpha_minimo": 0,
+      "alpha_maximo": 255,
+      "margen_minimo_px": 4,
+      "ancla_xy": [
+        128,
+        252
+      ]
+    },
+    {
+      "owner": "root_rompibles",
+      "id": "rompible_capsula_almacenaje_roto",
+      "archivo": "02_rompibles/rompible_capsula_almacenaje_roto.png",
+      "concepto": "Cápsula de almacenaje · roto",
+      "target": [
+        256,
+        256
+      ],
+      "categoria": "rompible",
+      "pareja": "capsula_almacenaje",
+      "estado": "roto",
+      "tamano_px": [
+        256,
+        256
+      ],
+      "modo": "RGBA",
+      "bytes": 70071,
+      "sha256": "4c7ec8ef77f65f8e0d6461f0bf065bfe9f8b2bb0ae1fa478846e256c52083a74",
+      "bbox_alpha_xyxy_exclusive": [
+        7,
+        61,
+        249,
+        252
+      ],
+      "alpha_minimo": 0,
+      "alpha_maximo": 255,
+      "margen_minimo_px": 4,
+      "ancla_xy": [
+        128,
+        252
+      ]
+    },
+    {
+      "owner": "root_rompibles",
+      "id": "rompible_roca_cristales_entero",
+      "archivo": "02_rompibles/rompible_roca_cristales_entero.png",
+      "concepto": "Roca con cristales · entero",
+      "target": [
+        256,
+        256
+      ],
+      "categoria": "rompible",
+      "pareja": "roca_cristales",
+      "estado": "entero",
+      "tamano_px": [
+        256,
+        256
+      ],
+      "modo": "RGBA",
+      "bytes": 62643,
+      "sha256": "2ed7f0a1164644fcd877573414eecec780f11d51ab6e15e54fbd319927120fde",
+      "bbox_alpha_xyxy_exclusive": [
+        5,
+        61,
+        249,
+        252
+      ],
+      "alpha_minimo": 0,
+      "alpha_maximo": 255,
+      "margen_minimo_px": 4,
+      "ancla_xy": [
+        128,
+        252
+      ]
+    },
+    {
+      "owner": "root_rompibles",
+      "id": "rompible_roca_cristales_roto",
+      "archivo": "02_rompibles/rompible_roca_cristales_roto.png",
+      "concepto": "Roca con cristales · roto",
+      "target": [
+        256,
+        256
+      ],
+      "categoria": "rompible",
+      "pareja": "roca_cristales",
+      "estado": "roto",
+      "tamano_px": [
+        256,
+        256
+      ],
+      "modo": "RGBA",
+      "bytes": 60181,
+      "sha256": "c4e6df060408e3555edfebe6055ed1356f7e53ce1a52c9cc9c0a96f383663671",
+      "bbox_alpha_xyxy_exclusive": [
+        6,
+        92,
+        249,
+        252
+      ],
+      "alpha_minimo": 0,
+      "alpha_maximo": 255,
+      "margen_minimo_px": 4,
+      "ancla_xy": [
+        128,
+        252
+      ]
+    },
+    {
+      "owner": "root_rompibles",
+      "id": "rompible_cofre_viejo_entero",
+      "archivo": "02_rompibles/rompible_cofre_viejo_entero.png",
+      "concepto": "Cofre viejo · entero",
+      "target": [
+        256,
+        256
+      ],
+      "categoria": "rompible",
+      "pareja": "cofre_viejo",
+      "estado": "entero",
+      "tamano_px": [
+        256,
+        256
+      ],
+      "modo": "RGBA",
+      "bytes": 100398,
+      "sha256": "ffbaf2c7169ecd4d46b2cbae4919d3740464dd68e461c7b73a8c3c322847ee1e",
+      "bbox_alpha_xyxy_exclusive": [
+        6,
+        10,
+        247,
+        252
+      ],
+      "alpha_minimo": 0,
+      "alpha_maximo": 255,
+      "margen_minimo_px": 4,
+      "ancla_xy": [
+        128,
+        252
+      ]
+    },
+    {
+      "owner": "root_rompibles",
+      "id": "rompible_cofre_viejo_roto",
+      "archivo": "02_rompibles/rompible_cofre_viejo_roto.png",
+      "concepto": "Cofre viejo · roto",
+      "target": [
+        256,
+        256
+      ],
+      "categoria": "rompible",
+      "pareja": "cofre_viejo",
+      "estado": "roto",
+      "tamano_px": [
+        256,
+        256
+      ],
+      "modo": "RGBA",
+      "bytes": 73243,
+      "sha256": "9d74dda9310a393b5c4e75ff78451c567d613e73bea65465472d13554659700f",
+      "bbox_alpha_xyxy_exclusive": [
+        5,
+        87,
+        244,
+        252
+      ],
+      "alpha_minimo": 0,
+      "alpha_maximo": 255,
+      "margen_minimo_px": 4,
+      "ancla_xy": [
+        128,
+        252
+      ]
+    },
+    {
+      "owner": "root_efectos",
+      "id": "ambiente_lluvia",
+      "archivo": "03_ambiente/ambiente_lluvia.png",
+      "concepto": "Lluvia fina",
+      "target": [
+        2048,
+        256
+      ],
+      "categoria": "ambiente",
+      "cuadro_px": [
+        256,
+        256
+      ],
+      "cuadros": 8,
+      "loop": true,
+      "tamano_px": [
+        2048,
+        256
+      ],
+      "modo": "RGBA",
+      "bytes": 82213,
+      "sha256": "c7277273ccd3334d3546750023c4be3e043b64007113cdcec8f2291b97ccf1ed",
+      "bbox_alpha_xyxy_exclusive": [
+        28,
+        26,
+        2018,
+        221
+      ],
+      "alpha_minimo": 0,
+      "alpha_maximo": 255,
+      "margen_minimo_px": 26,
+      "cuadros_totalmente_transparentes": [],
+      "ancla_xy": [
+        128,
+        128
+      ],
+      "fps_sugerido": 10
+    },
+    {
+      "owner": "root_efectos",
+      "id": "ambiente_arena",
+      "archivo": "03_ambiente/ambiente_arena.png",
+      "concepto": "Tormenta de arena",
+      "target": [
+        2048,
+        256
+      ],
+      "categoria": "ambiente",
+      "cuadro_px": [
+        256,
+        256
+      ],
+      "cuadros": 8,
+      "loop": true,
+      "tamano_px": [
+        2048,
+        256
+      ],
+      "modo": "RGBA",
+      "bytes": 147381,
+      "sha256": "45564c1f1395e00279ff9b7c844502be92cd8452efe31d0304ddcb25f1e8058d",
+      "bbox_alpha_xyxy_exclusive": [
+        44,
+        57,
+        1991,
+        216
+      ],
+      "alpha_minimo": 0,
+      "alpha_maximo": 255,
+      "margen_minimo_px": 40,
+      "cuadros_totalmente_transparentes": [],
+      "ancla_xy": [
+        128,
+        128
+      ],
+      "fps_sugerido": 8
+    },
+    {
+      "owner": "root_efectos",
+      "id": "ambiente_nieve",
+      "archivo": "03_ambiente/ambiente_nieve.png",
+      "concepto": "Nevada",
+      "target": [
+        2048,
+        256
+      ],
+      "categoria": "ambiente",
+      "cuadro_px": [
+        256,
+        256
+      ],
+      "cuadros": 8,
+      "loop": true,
+      "tamano_px": [
+        2048,
+        256
+      ],
+      "modo": "RGBA",
+      "bytes": 67584,
+      "sha256": "458fb4fbea181bac30544474f031e37c84454ee913cbe4b661e1959b6be6bd66",
+      "bbox_alpha_xyxy_exclusive": [
+        36,
+        28,
+        2013,
+        216
+      ],
+      "alpha_minimo": 0,
+      "alpha_maximo": 255,
+      "margen_minimo_px": 28,
+      "cuadros_totalmente_transparentes": [],
+      "ancla_xy": [
+        128,
+        128
+      ],
+      "fps_sugerido": 8
+    },
+    {
+      "owner": "root_efectos",
+      "id": "ambiente_hojas",
+      "archivo": "03_ambiente/ambiente_hojas.png",
+      "concepto": "Hojas al viento",
+      "target": [
+        2048,
+        256
+      ],
+      "categoria": "ambiente",
+      "cuadro_px": [
+        256,
+        256
+      ],
+      "cuadros": 8,
+      "loop": true,
+      "tamano_px": [
+        2048,
+        256
+      ],
+      "modo": "RGBA",
+      "bytes": 194858,
+      "sha256": "bf2efbec090956fbc9cd6b864d01159c7aa86055be21f28e69288fdc149be7f2",
+      "bbox_alpha_xyxy_exclusive": [
+        65,
+        58,
+        1998,
+        220
+      ],
+      "alpha_minimo": 0,
+      "alpha_maximo": 255,
+      "margen_minimo_px": 36,
+      "cuadros_totalmente_transparentes": [],
+      "ancla_xy": [
+        128,
+        128
+      ],
+      "fps_sugerido": 8
+    },
+    {
+      "owner": "root_efectos",
+      "id": "ambiente_chispas",
+      "archivo": "03_ambiente/ambiente_chispas.png",
+      "concepto": "Chispas flotantes",
+      "target": [
+        2048,
+        256
+      ],
+      "categoria": "ambiente",
+      "cuadro_px": [
+        256,
+        256
+      ],
+      "cuadros": 8,
+      "loop": true,
+      "tamano_px": [
+        2048,
+        256
+      ],
+      "modo": "RGBA",
+      "bytes": 82434,
+      "sha256": "6972af14269d7e81382139f8d32077e4eab3267a7a841f183a115a138be0706a",
+      "bbox_alpha_xyxy_exclusive": [
+        54,
+        36,
+        1992,
+        204
+      ],
+      "alpha_minimo": 0,
+      "alpha_maximo": 255,
+      "margen_minimo_px": 36,
+      "cuadros_totalmente_transparentes": [],
+      "ancla_xy": [
+        128,
+        128
+      ],
+      "fps_sugerido": 10
+    },
+    {
+      "owner": "root_efectos",
+      "id": "ambiente_niebla",
+      "archivo": "03_ambiente/ambiente_niebla.png",
+      "concepto": "Niebla baja",
+      "target": [
+        2048,
+        256
+      ],
+      "categoria": "ambiente",
+      "cuadro_px": [
+        256,
+        256
+      ],
+      "cuadros": 8,
+      "loop": true,
+      "tamano_px": [
+        2048,
+        256
+      ],
+      "modo": "RGBA",
+      "bytes": 244190,
+      "sha256": "b3cc4a831a3ff546e41c7cd0f02a68f7024c10e9a84058a1c82f9337400302d4",
+      "bbox_alpha_xyxy_exclusive": [
+        4,
+        136,
+        2026,
+        252
+      ],
+      "alpha_minimo": 0,
+      "alpha_maximo": 111,
+      "margen_minimo_px": 4,
+      "cuadros_totalmente_transparentes": [],
+      "ancla_xy": [
+        128,
+        170
+      ],
+      "fps_sugerido": 6
+    },
+    {
+      "owner": "root_efectos",
+      "id": "ambiente_rayo",
+      "archivo": "03_ambiente/ambiente_rayo.png",
+      "concepto": "Rayo que cae",
+      "target": [
+        1536,
+        512
+      ],
+      "categoria": "ambiente",
+      "cuadro_px": [
+        256,
+        512
+      ],
+      "cuadros": 6,
+      "loop": true,
+      "tamano_px": [
+        1536,
+        512
+      ],
+      "modo": "RGBA",
+      "bytes": 130277,
+      "sha256": "a3dfb0253fd4070a44f850e8ef5b7f688dde78d2e8ecae3e0aafce2edf633b09",
+      "bbox_alpha_xyxy_exclusive": [
+        96,
+        14,
+        1437,
+        447
+      ],
+      "alpha_minimo": 0,
+      "alpha_maximo": 255,
+      "margen_minimo_px": 14,
+      "cuadros_totalmente_transparentes": [],
+      "ancla_xy": [
+        128,
+        450
+      ],
+      "fps_sugerido": 12
+    },
+    {
+      "owner": "root_efectos",
+      "id": "ambiente_marca_rayo",
+      "archivo": "03_ambiente/ambiente_marca_rayo.png",
+      "concepto": "Marca de rayo en suelo",
+      "target": [
+        1024,
+        256
+      ],
+      "categoria": "ambiente",
+      "cuadro_px": [
+        256,
+        256
+      ],
+      "cuadros": 4,
+      "loop": true,
+      "tamano_px": [
+        1024,
+        256
+      ],
+      "modo": "RGBA",
+      "bytes": 32631,
+      "sha256": "272cea0ead4491d5b3867fd75435c5c4814c87d7059c588ef66d7d6aaaa991aa",
+      "bbox_alpha_xyxy_exclusive": [
+        65,
+        124,
+        962,
+        180
+      ],
+      "alpha_minimo": 0,
+      "alpha_maximo": 255,
+      "margen_minimo_px": 62,
+      "cuadros_totalmente_transparentes": [],
+      "ancla_xy": [
+        128,
+        154
+      ],
+      "fps_sugerido": 8
+    },
+    {
+      "owner": "root_jefes",
+      "id": "jefe_rotulo_presentacion",
+      "archivo": "04_jefes_elites/jefe_rotulo_presentacion.png",
+      "concepto": "Rótulo de presentación del jefe",
+      "target": [
+        1280,
+        360
+      ],
+      "categoria": "jefes_elites",
+      "tamano_px": [
+        1280,
+        360
+      ],
+      "modo": "RGBA",
+      "bytes": 431691,
+      "sha256": "9322fef944e276fc7b1ea82ac2d864a393a6e54938dc7601c83ea9cebe021412",
+      "bbox_alpha_xyxy_exclusive": [
+        4,
+        4,
+        1276,
+        356
+      ],
+      "alpha_minimo": 0,
+      "alpha_maximo": 255,
+      "margen_minimo_px": 4,
+      "ancla_xy": [
+        640,
+        180
+      ]
+    },
+    {
+      "owner": "root_jefes",
+      "id": "jefe_marco_retrato",
+      "archivo": "04_jefes_elites/jefe_marco_retrato.png",
+      "concepto": "Marco de retrato del jefe",
+      "target": [
+        256,
+        256
+      ],
+      "categoria": "jefes_elites",
+      "tamano_px": [
+        256,
+        256
+      ],
+      "modo": "RGBA",
+      "bytes": 26840,
+      "sha256": "a29366c072533402dd49377980aa3a01cdf56ddb8413288f67bf2722c0aceb78",
+      "bbox_alpha_xyxy_exclusive": [
+        4,
+        6,
+        252,
+        249
+      ],
+      "alpha_minimo": 0,
+      "alpha_maximo": 255,
+      "margen_minimo_px": 4,
+      "ancla_xy": [
+        128,
+        128
+      ]
+    },
+    {
+      "owner": "root_jefes",
+      "id": "elite_anillo_oro",
+      "archivo": "04_jefes_elites/elite_anillo_oro.png",
+      "concepto": "Anillo élite dorado",
+      "target": [
+        256,
+        256
+      ],
+      "categoria": "jefes_elites",
+      "tamano_px": [
+        256,
+        256
+      ],
+      "modo": "RGBA",
+      "bytes": 15199,
+      "sha256": "75f8e063f4588283b789104a81ed6ef21c498bbfcd44d6f9342c74a8faf6dd10",
+      "bbox_alpha_xyxy_exclusive": [
+        24,
+        83,
+        227,
+        169
+      ],
+      "alpha_minimo": 0,
+      "alpha_maximo": 255,
+      "margen_minimo_px": 24,
+      "ancla_xy": [
+        128,
+        128
+      ]
+    },
+    {
+      "owner": "root_jefes",
+      "id": "elite_anillo_rojo",
+      "archivo": "04_jefes_elites/elite_anillo_rojo.png",
+      "concepto": "Anillo élite rojo",
+      "target": [
+        256,
+        256
+      ],
+      "categoria": "jefes_elites",
+      "tamano_px": [
+        256,
+        256
+      ],
+      "modo": "RGBA",
+      "bytes": 15144,
+      "sha256": "24107f4b76e025dae3363895e0f60d8e5c0f4ca55a124329ecd5928c78992892",
+      "bbox_alpha_xyxy_exclusive": [
+        24,
+        82,
+        227,
+        169
+      ],
+      "alpha_minimo": 0,
+      "alpha_maximo": 255,
+      "margen_minimo_px": 24,
+      "ancla_xy": [
+        128,
+        128
+      ]
+    },
+    {
+      "owner": "root_jefes",
+      "id": "elite_anillo_azul",
+      "archivo": "04_jefes_elites/elite_anillo_azul.png",
+      "concepto": "Anillo élite azul",
+      "target": [
+        256,
+        256
+      ],
+      "categoria": "jefes_elites",
+      "tamano_px": [
+        256,
+        256
+      ],
+      "modo": "RGBA",
+      "bytes": 15632,
+      "sha256": "073ffbadca1770724380ef30c3b6d5c6817c4bba80769fc98826daabb7585f38",
+      "bbox_alpha_xyxy_exclusive": [
+        24,
+        82,
+        227,
+        169
+      ],
+      "alpha_minimo": 0,
+      "alpha_maximo": 255,
+      "margen_minimo_px": 24,
+      "ancla_xy": [
+        128,
+        128
+      ]
+    },
+    {
+      "owner": "root_jefes",
+      "id": "aviso_zona_rectangular",
+      "archivo": "04_jefes_elites/aviso_zona_rectangular.png",
+      "concepto": "Aviso de zona rectangular repetible",
+      "target": [
+        256,
+        256
+      ],
+      "categoria": "jefes_elites",
+      "tamano_px": [
+        256,
+        256
+      ],
+      "modo": "RGBA",
+      "bytes": 65532,
+      "sha256": "99ae9c678a4ab09a71a6260371f48e587bd684f3722caa4c98f83df74d6d1b67",
+      "bbox_alpha_xyxy_exclusive": [
+        0,
+        10,
+        256,
+        246
+      ],
+      "alpha_minimo": 0,
+      "alpha_maximo": 158,
+      "margen_minimo_px": 0,
+      "repeticion": "XY",
+      "ancla_xy": [
+        128,
+        128
+      ]
+    },
+    {
+      "owner": "root_jefes",
+      "id": "jefe_craneo_derrotado",
+      "archivo": "04_jefes_elites/jefe_craneo_derrotado.png",
+      "concepto": "Cráneo de jefe derrotado",
+      "target": [
+        128,
+        128
+      ],
+      "categoria": "jefes_elites",
+      "tamano_px": [
+        128,
+        128
+      ],
+      "modo": "RGBA",
+      "bytes": 25939,
+      "sha256": "93c646e479a4e60dfa02fbb4ab6a4f72cf618b394fa37b7ab4fa3f010cae487a",
+      "bbox_alpha_xyxy_exclusive": [
+        4,
+        5,
+        124,
+        123
+      ],
+      "alpha_minimo": 0,
+      "alpha_maximo": 255,
+      "margen_minimo_px": 4,
+      "ancla_xy": [
+        64,
+        64
+      ]
+    },
+    {
+      "owner": "root_jefes",
+      "id": "aviso_flecha_elite",
+      "archivo": "04_jefes_elites/aviso_flecha_elite.png",
+      "concepto": "Flecha de élite",
+      "target": [
+        128,
+        128
+      ],
+      "categoria": "jefes_elites",
+      "tamano_px": [
+        128,
+        128
+      ],
+      "modo": "RGBA",
+      "bytes": 15639,
+      "sha256": "34bc4cce562711e1773770148a3e5b92c7e36e2db9b4b8caba250e0d3046a9d4",
+      "bbox_alpha_xyxy_exclusive": [
+        12,
+        4,
+        115,
+        124
+      ],
+      "alpha_minimo": 0,
+      "alpha_maximo": 255,
+      "margen_minimo_px": 4,
+      "ancla_xy": [
+        64,
+        64
+      ]
+    },
+    {
+      "owner": "root_jefes",
+      "id": "aviso_flecha_objeto_especial",
+      "archivo": "04_jefes_elites/aviso_flecha_objeto_especial.png",
+      "concepto": "Flecha de objeto especial",
+      "target": [
+        128,
+        128
+      ],
+      "categoria": "jefes_elites",
+      "tamano_px": [
+        128,
+        128
+      ],
+      "modo": "RGBA",
+      "bytes": 14913,
+      "sha256": "9c511f01461e57ccf0ccb84944fd9cc80be9a48aabe91dd9f43dfa38688cd3df",
+      "bbox_alpha_xyxy_exclusive": [
+        12,
+        4,
+        116,
+        124
+      ],
+      "alpha_minimo": 0,
+      "alpha_maximo": 255,
+      "margen_minimo_px": 4,
+      "ancla_xy": [
+        64,
+        64
+      ]
+    },
+    {
+      "owner": "root_jefes",
+      "id": "aviso_proyectil_caida",
+      "archivo": "04_jefes_elites/aviso_proyectil_caida.png",
+      "concepto": "Sombra de proyectil que cae",
+      "target": [
+        1536,
+        256
+      ],
+      "categoria": "jefes_elites",
+      "cuadro_px": [
+        256,
+        256
+      ],
+      "cuadros": 6,
+      "loop": false,
+      "tamano_px": [
+        1536,
+        256
+      ],
+      "modo": "RGBA",
+      "bytes": 42502,
+      "sha256": "29bb5e2bc5b74aef2903f4e0bc2d170466212133c0b0f6007503e694aa7f73df",
+      "bbox_alpha_xyxy_exclusive": [
+        108,
+        96,
+        1505,
+        160
+      ],
+      "alpha_minimo": 0,
+      "alpha_maximo": 180,
+      "margen_minimo_px": 31,
+      "cuadros_totalmente_transparentes": [],
+      "ancla_xy": [
+        128,
+        128
+      ],
+      "fps_sugerido": 12
+    },
+    {
+      "owner": "interfaz",
+      "id": "tienda_panel",
+      "archivo": "05_tienda/tienda_panel.png",
+      "concepto": "Panel de tienda",
+      "target": [
+        1400,
+        900
+      ],
+      "categoria": "tienda",
+      "tamano_px": [
+        1400,
+        900
+      ],
+      "modo": "RGBA",
+      "bytes": 1120179,
+      "sha256": "fb05036dea07d7da18e5c4abfb69325a57b83dc4a6db500c9f9851f7eaee1d45",
+      "bbox_alpha_xyxy_exclusive": [
+        4,
+        4,
+        1396,
+        896
+      ],
+      "alpha_minimo": 0,
+      "alpha_maximo": 255,
+      "margen_minimo_px": 4,
+      "ancla_xy": [
+        700,
+        450
+      ]
+    },
+    {
+      "owner": "interfaz",
+      "id": "tienda_casilla_bloqueada",
+      "archivo": "05_tienda/tienda_casilla_bloqueada.png",
+      "concepto": "Casilla permanente · bloqueada",
+      "target": [
+        192,
+        192
+      ],
+      "categoria": "tienda",
+      "tamano_px": [
+        192,
+        192
+      ],
+      "modo": "RGBA",
+      "bytes": 28727,
+      "sha256": "4fb95eb1acc9092e2b3021bcf717becf4be5a658cd91162280a0fe641227eb50",
+      "bbox_alpha_xyxy_exclusive": [
+        4,
+        4,
+        188,
+        188
+      ],
+      "alpha_minimo": 0,
+      "alpha_maximo": 255,
+      "margen_minimo_px": 4,
+      "ancla_xy": [
+        96,
+        96
+      ]
+    },
+    {
+      "owner": "interfaz",
+      "id": "tienda_casilla_disponible",
+      "archivo": "05_tienda/tienda_casilla_disponible.png",
+      "concepto": "Casilla permanente · disponible",
+      "target": [
+        192,
+        192
+      ],
+      "categoria": "tienda",
+      "tamano_px": [
+        192,
+        192
+      ],
+      "modo": "RGBA",
+      "bytes": 28887,
+      "sha256": "f0e091b5b6821e5af2052f0fdbadcb5d5aafd08e92888b3b8d73ee76cb9079c8",
+      "bbox_alpha_xyxy_exclusive": [
+        4,
+        4,
+        188,
+        188
+      ],
+      "alpha_minimo": 0,
+      "alpha_maximo": 255,
+      "margen_minimo_px": 4,
+      "ancla_xy": [
+        96,
+        96
+      ]
+    },
+    {
+      "owner": "interfaz",
+      "id": "tienda_casilla_comprada",
+      "archivo": "05_tienda/tienda_casilla_comprada.png",
+      "concepto": "Casilla permanente · comprada",
+      "target": [
+        192,
+        192
+      ],
+      "categoria": "tienda",
+      "tamano_px": [
+        192,
+        192
+      ],
+      "modo": "RGBA",
+      "bytes": 32656,
+      "sha256": "5e85c40b9cdab9d78934fb3f027382a7341d46db47284dada3c2e265ba8ea662",
+      "bbox_alpha_xyxy_exclusive": [
+        4,
+        4,
+        188,
+        188
+      ],
+      "alpha_minimo": 0,
+      "alpha_maximo": 255,
+      "margen_minimo_px": 4,
+      "ancla_xy": [
+        96,
+        96
+      ]
+    },
+    {
+      "owner": "interfaz",
+      "id": "tienda_icono_vida",
+      "archivo": "05_tienda/tienda_icono_vida.png",
+      "concepto": "Mejora permanente · Vida",
+      "target": [
+        128,
+        128
+      ],
+      "categoria": "tienda",
+      "tamano_px": [
+        128,
+        128
+      ],
+      "modo": "RGBA",
+      "bytes": 18526,
+      "sha256": "e3f17503483bda5ee9c4773719ad0f7add2107b4abaad6f754ea2cdf441e87d6",
+      "bbox_alpha_xyxy_exclusive": [
+        4,
+        12,
+        124,
+        116
+      ],
+      "alpha_minimo": 0,
+      "alpha_maximo": 255,
+      "margen_minimo_px": 4,
+      "ancla_xy": [
+        64,
+        64
+      ]
+    },
+    {
+      "owner": "interfaz",
+      "id": "tienda_icono_velocidad",
+      "archivo": "05_tienda/tienda_icono_velocidad.png",
+      "concepto": "Mejora permanente · Velocidad",
+      "target": [
+        128,
+        128
+      ],
+      "categoria": "tienda",
+      "tamano_px": [
+        128,
+        128
+      ],
+      "modo": "RGBA",
+      "bytes": 11711,
+      "sha256": "4298ae3a8a820bfe505cd30faa423df87eb514dab7c4ed67e7e760484ecc8fbd",
+      "bbox_alpha_xyxy_exclusive": [
+        4,
+        32,
+        124,
+        96
+      ],
+      "alpha_minimo": 0,
+      "alpha_maximo": 255,
+      "margen_minimo_px": 4,
+      "ancla_xy": [
+        64,
+        64
+      ]
+    },
+    {
+      "owner": "interfaz",
+      "id": "tienda_icono_dano",
+      "archivo": "05_tienda/tienda_icono_dano.png",
+      "concepto": "Mejora permanente · Daño",
+      "target": [
+        128,
+        128
+      ],
+      "categoria": "tienda",
+      "tamano_px": [
+        128,
+        128
+      ],
+      "modo": "RGBA",
+      "bytes": 20810,
+      "sha256": "ca6214704ade5ad7c37c9213428e44818882e9dbc2b43ddab3cbfcbd5b5282c8",
+      "bbox_alpha_xyxy_exclusive": [
+        14,
+        4,
+        114,
+        124
+      ],
+      "alpha_minimo": 0,
+      "alpha_maximo": 255,
+      "margen_minimo_px": 4,
+      "ancla_xy": [
+        64,
+        64
+      ]
+    },
+    {
+      "owner": "interfaz",
+      "id": "tienda_icono_recarga",
+      "archivo": "05_tienda/tienda_icono_recarga.png",
+      "concepto": "Mejora permanente · Recarga",
+      "target": [
+        128,
+        128
+      ],
+      "categoria": "tienda",
+      "tamano_px": [
+        128,
+        128
+      ],
+      "modo": "RGBA",
+      "bytes": 23764,
+      "sha256": "3e7cd6a40df764d0f3226bde24c22f5993ad4d4b0b9f42019a3d0578b5a73c46",
+      "bbox_alpha_xyxy_exclusive": [
+        4,
+        5,
+        124,
+        123
+      ],
+      "alpha_minimo": 0,
+      "alpha_maximo": 255,
+      "margen_minimo_px": 4,
+      "ancla_xy": [
+        64,
+        64
+      ]
+    },
+    {
+      "owner": "interfaz",
+      "id": "tienda_icono_area",
+      "archivo": "05_tienda/tienda_icono_area.png",
+      "concepto": "Mejora permanente · Área",
+      "target": [
+        128,
+        128
+      ],
+      "categoria": "tienda",
+      "tamano_px": [
+        128,
+        128
+      ],
+      "modo": "RGBA",
+      "bytes": 14060,
+      "sha256": "3e0dc6796104f74f430c53f5e390a80ac46afc1b105a2782ae29cb060c9f5d66",
+      "bbox_alpha_xyxy_exclusive": [
+        6,
+        4,
+        122,
+        124
+      ],
+      "alpha_minimo": 0,
+      "alpha_maximo": 255,
+      "margen_minimo_px": 4,
+      "ancla_xy": [
+        64,
+        64
+      ]
+    },
+    {
+      "owner": "interfaz",
+      "id": "tienda_icono_suerte",
+      "archivo": "05_tienda/tienda_icono_suerte.png",
+      "concepto": "Mejora permanente · Suerte",
+      "target": [
+        128,
+        128
+      ],
+      "categoria": "tienda",
+      "tamano_px": [
+        128,
+        128
+      ],
+      "modo": "RGBA",
+      "bytes": 20252,
+      "sha256": "371cc206b5195e787b4702893c6c60c91b87e33d9bcc67992e5432aef1410210",
+      "bbox_alpha_xyxy_exclusive": [
+        13,
+        4,
+        115,
+        124
+      ],
+      "alpha_minimo": 0,
+      "alpha_maximo": 255,
+      "margen_minimo_px": 4,
+      "ancla_xy": [
+        64,
+        64
+      ]
+    },
+    {
+      "owner": "interfaz",
+      "id": "tienda_icono_iman",
+      "archivo": "05_tienda/tienda_icono_iman.png",
+      "concepto": "Mejora permanente · Imán",
+      "target": [
+        128,
+        128
+      ],
+      "categoria": "tienda",
+      "tamano_px": [
+        128,
+        128
+      ],
+      "modo": "RGBA",
+      "bytes": 17322,
+      "sha256": "7970d969351c58a5e20b6eec8c2e5395f7502ec6cba82886876d5efb0ad43454",
+      "bbox_alpha_xyxy_exclusive": [
+        8,
+        4,
+        120,
+        124
+      ],
+      "alpha_minimo": 0,
+      "alpha_maximo": 255,
+      "margen_minimo_px": 4,
+      "ancla_xy": [
+        64,
+        64
+      ]
+    },
+    {
+      "owner": "interfaz",
+      "id": "tienda_icono_zeni_extra",
+      "archivo": "05_tienda/tienda_icono_zeni_extra.png",
+      "concepto": "Mejora permanente · Zeni extra",
+      "target": [
+        128,
+        128
+      ],
+      "categoria": "tienda",
+      "tamano_px": [
+        128,
+        128
+      ],
+      "modo": "RGBA",
+      "bytes": 19567,
+      "sha256": "028df7559d6de5cea95978d454d9243c58b43ae950d6f2e3e5a76b456fae5ca4",
+      "bbox_alpha_xyxy_exclusive": [
+        4,
+        15,
+        124,
+        113
+      ],
+      "alpha_minimo": 0,
+      "alpha_maximo": 255,
+      "margen_minimo_px": 4,
+      "ancla_xy": [
+        64,
+        64
+      ]
+    },
+    {
+      "owner": "interfaz",
+      "id": "tienda_icono_experiencia_extra",
+      "archivo": "05_tienda/tienda_icono_experiencia_extra.png",
+      "concepto": "Mejora permanente · Experiencia extra",
+      "target": [
+        128,
+        128
+      ],
+      "categoria": "tienda",
+      "tamano_px": [
+        128,
+        128
+      ],
+      "modo": "RGBA",
+      "bytes": 17196,
+      "sha256": "a42e08ec5810ce98070e2eea1f8a768bc654f919592b0a5e17471e90b37df7e9",
+      "bbox_alpha_xyxy_exclusive": [
+        12,
+        4,
+        116,
+        124
+      ],
+      "alpha_minimo": 0,
+      "alpha_maximo": 255,
+      "margen_minimo_px": 4,
+      "ancla_xy": [
+        64,
+        64
+      ]
+    },
+    {
+      "owner": "interfaz",
+      "id": "tienda_icono_reanimar",
+      "archivo": "05_tienda/tienda_icono_reanimar.png",
+      "concepto": "Mejora permanente · Reanimar",
+      "target": [
+        128,
+        128
+      ],
+      "categoria": "tienda",
+      "tamano_px": [
+        128,
+        128
+      ],
+      "modo": "RGBA",
+      "bytes": 21136,
+      "sha256": "8900a734446d4c45a642c4d5b95535f778e0d90b6814872cfdaa5f08391905f3",
+      "bbox_alpha_xyxy_exclusive": [
+        4,
+        10,
+        124,
+        117
+      ],
+      "alpha_minimo": 0,
+      "alpha_maximo": 255,
+      "margen_minimo_px": 4,
+      "ancla_xy": [
+        64,
+        64
+      ]
+    },
+    {
+      "owner": "interfaz",
+      "id": "ui_tarjeta_escenario_normal",
+      "archivo": "05_tienda/ui_tarjeta_escenario_normal.png",
+      "concepto": "Tarjeta de escenario · normal",
+      "target": [
+        512,
+        288
+      ],
+      "categoria": "tienda",
+      "tamano_px": [
+        512,
+        288
+      ],
+      "modo": "RGBA",
+      "bytes": 25491,
+      "sha256": "51010cd01d3eb2345b54958ea7b4068314c6d85a1ba32a306a3f4a08b5ab0997",
+      "bbox_alpha_xyxy_exclusive": [
+        4,
+        4,
+        508,
+        284
+      ],
+      "alpha_minimo": 0,
+      "alpha_maximo": 255,
+      "margen_minimo_px": 4,
+      "ancla_xy": [
+        256,
+        144
+      ]
+    },
+    {
+      "owner": "interfaz",
+      "id": "ui_tarjeta_escenario_resaltada",
+      "archivo": "05_tienda/ui_tarjeta_escenario_resaltada.png",
+      "concepto": "Tarjeta de escenario · resaltada",
+      "target": [
+        512,
+        288
+      ],
+      "categoria": "tienda",
+      "tamano_px": [
+        512,
+        288
+      ],
+      "modo": "RGBA",
+      "bytes": 30743,
+      "sha256": "58c6e380be2048fdb31feab5936169dd39bfca692f3634932ed1844d564bce2f",
+      "bbox_alpha_xyxy_exclusive": [
+        4,
+        4,
+        508,
+        284
+      ],
+      "alpha_minimo": 0,
+      "alpha_maximo": 255,
+      "margen_minimo_px": 4,
+      "ancla_xy": [
+        256,
+        144
+      ]
+    },
+    {
+      "owner": "interfaz",
+      "id": "ui_dificultad_1",
+      "archivo": "05_tienda/ui_dificultad_1.png",
+      "concepto": "Dificultad nivel 1",
+      "target": [
+        128,
+        128
+      ],
+      "categoria": "tienda",
+      "tamano_px": [
+        128,
+        128
+      ],
+      "modo": "RGBA",
+      "bytes": 12243,
+      "sha256": "26faadc3a447db530cc894775beadae6f7027750efc536b6c2c014bcbbee51ba",
+      "bbox_alpha_xyxy_exclusive": [
+        4,
+        26,
+        124,
+        101
+      ],
+      "alpha_minimo": 0,
+      "alpha_maximo": 255,
+      "margen_minimo_px": 4,
+      "ancla_xy": [
+        64,
+        64
+      ]
+    },
+    {
+      "owner": "interfaz",
+      "id": "ui_dificultad_2",
+      "archivo": "05_tienda/ui_dificultad_2.png",
+      "concepto": "Dificultad nivel 2",
+      "target": [
+        128,
+        128
+      ],
+      "categoria": "tienda",
+      "tamano_px": [
+        128,
+        128
+      ],
+      "modo": "RGBA",
+      "bytes": 20774,
+      "sha256": "c84e7ea0750903e1a521f1b2f73275731bcb438150080c924ec1e1ee95cb6179",
+      "bbox_alpha_xyxy_exclusive": [
+        10,
+        4,
+        118,
+        124
+      ],
+      "alpha_minimo": 0,
+      "alpha_maximo": 255,
+      "margen_minimo_px": 4,
+      "ancla_xy": [
+        64,
+        64
+      ]
+    },
+    {
+      "owner": "interfaz",
+      "id": "ui_contador_racha",
+      "archivo": "06_marcador/ui_contador_racha.png",
+      "concepto": "Marco de contador de racha",
+      "target": [
+        384,
+        128
+      ],
+      "categoria": "marcador",
+      "tamano_px": [
+        384,
+        128
+      ],
+      "modo": "RGBA",
+      "bytes": 41312,
+      "sha256": "fcab7979bad383ffded4396cd349e9bbcee8dd2ac4ec9686d1c5c5deadf9dafa",
+      "bbox_alpha_xyxy_exclusive": [
+        4,
+        4,
+        380,
+        124
+      ],
+      "alpha_minimo": 0,
+      "alpha_maximo": 255,
+      "margen_minimo_px": 4,
+      "ancla_xy": [
+        192,
+        64
+      ]
+    },
+    {
+      "owner": "interfaz",
+      "id": "ui_minimapa_marco",
+      "archivo": "06_marcador/ui_minimapa_marco.png",
+      "concepto": "Marco redondo de minimapa",
+      "target": [
+        256,
+        256
+      ],
+      "categoria": "marcador",
+      "tamano_px": [
+        256,
+        256
+      ],
+      "modo": "RGBA",
+      "bytes": 32067,
+      "sha256": "7ad37cce811b231e8d225c89421b33ca98d4a92184ca9a20d4c87acc74adead7",
+      "bbox_alpha_xyxy_exclusive": [
+        4,
+        4,
+        252,
+        252
+      ],
+      "alpha_minimo": 0,
+      "alpha_maximo": 255,
+      "margen_minimo_px": 4,
+      "ancla_xy": [
+        128,
+        128
+      ]
+    },
+    {
+      "owner": "interfaz",
+      "id": "ui_minimapa_jugador",
+      "archivo": "06_marcador/ui_minimapa_jugador.png",
+      "concepto": "Punto de jugador",
+      "target": [
+        32,
+        32
+      ],
+      "categoria": "marcador",
+      "tamano_px": [
+        32,
+        32
+      ],
+      "modo": "RGBA",
+      "bytes": 1295,
+      "sha256": "3aada20dd66989850de087dbcd8570881031db32c26fdd554ac71d970b1acf57",
+      "bbox_alpha_xyxy_exclusive": [
+        4,
+        5,
+        28,
+        27
+      ],
+      "alpha_minimo": 0,
+      "alpha_maximo": 255,
+      "margen_minimo_px": 4,
+      "ancla_xy": [
+        16,
+        16
+      ]
+    },
+    {
+      "owner": "interfaz",
+      "id": "ui_minimapa_jefe",
+      "archivo": "06_marcador/ui_minimapa_jefe.png",
+      "concepto": "Punto de jefe",
+      "target": [
+        32,
+        32
+      ],
+      "categoria": "marcador",
+      "tamano_px": [
+        32,
+        32
+      ],
+      "modo": "RGBA",
+      "bytes": 1590,
+      "sha256": "13aa45a18e7f7ab0d403beca4e08f6ca9dc840299acfa375332a18b80b178dcb",
+      "bbox_alpha_xyxy_exclusive": [
+        5,
+        4,
+        27,
+        28
+      ],
+      "alpha_minimo": 0,
+      "alpha_maximo": 255,
+      "margen_minimo_px": 4,
+      "ancla_xy": [
+        16,
+        16
+      ]
+    },
+    {
+      "owner": "interfaz",
+      "id": "ui_minimapa_cofre",
+      "archivo": "06_marcador/ui_minimapa_cofre.png",
+      "concepto": "Punto de cofre",
+      "target": [
+        32,
+        32
+      ],
+      "categoria": "marcador",
+      "tamano_px": [
+        32,
+        32
+      ],
+      "modo": "RGBA",
+      "bytes": 1121,
+      "sha256": "6a0b075d4e316c36d5b51c87762fd93126e801c29596dbcfde6d481e40643c17",
+      "bbox_alpha_xyxy_exclusive": [
+        4,
+        7,
+        28,
+        25
+      ],
+      "alpha_minimo": 0,
+      "alpha_maximo": 255,
+      "margen_minimo_px": 4,
+      "ancla_xy": [
+        16,
+        16
+      ]
+    },
+    {
+      "owner": "interfaz",
+      "id": "ui_minimapa_elite",
+      "archivo": "06_marcador/ui_minimapa_elite.png",
+      "concepto": "Punto de élite",
+      "target": [
+        32,
+        32
+      ],
+      "categoria": "marcador",
+      "tamano_px": [
+        32,
+        32
+      ],
+      "modo": "RGBA",
+      "bytes": 1397,
+      "sha256": "2f6d23377adc6e49f73e0954dab180868b0c0557888cb0d1bb4c18b03930fa30",
+      "bbox_alpha_xyxy_exclusive": [
+        5,
+        4,
+        26,
+        28
+      ],
+      "alpha_minimo": 0,
+      "alpha_maximo": 255,
+      "margen_minimo_px": 4,
+      "ancla_xy": [
+        16,
+        16
+      ]
+    },
+    {
+      "owner": "interfaz",
+      "id": "ui_panel_pausa",
+      "archivo": "06_marcador/ui_panel_pausa.png",
+      "concepto": "Panel de pausa",
+      "target": [
+        900,
+        700
+      ],
+      "categoria": "marcador",
+      "tamano_px": [
+        900,
+        700
+      ],
+      "modo": "RGBA",
+      "bytes": 565869,
+      "sha256": "2bde0386d49f4bbe3cf0deb080d3abdaa654143ece26df0ca0ac96591b81cbfb",
+      "bbox_alpha_xyxy_exclusive": [
+        4,
+        4,
+        896,
+        696
+      ],
+      "alpha_minimo": 0,
+      "alpha_maximo": 255,
+      "margen_minimo_px": 4,
+      "ancla_xy": [
+        450,
+        350
+      ]
+    },
+    {
+      "owner": "interfaz",
+      "id": "ui_tarjeta_consejo",
+      "archivo": "06_marcador/ui_tarjeta_consejo.png",
+      "concepto": "Tarjeta de consejo",
+      "target": [
+        1200,
+        300
+      ],
+      "categoria": "marcador",
+      "tamano_px": [
+        1200,
+        300
+      ],
+      "modo": "RGBA",
+      "bytes": 279778,
+      "sha256": "09e62a2d293ce9d8ab3e293ec908a022735d3df4c3d847fcddca00f467b2f14e",
+      "bbox_alpha_xyxy_exclusive": [
+        4,
+        4,
+        1196,
+        296
+      ],
+      "alpha_minimo": 0,
+      "alpha_maximo": 255,
+      "margen_minimo_px": 4,
+      "ancla_xy": [
+        600,
+        150
+      ]
+    },
+    {
+      "owner": "interfaz",
+      "id": "ui_medalla_platino",
+      "archivo": "06_marcador/ui_medalla_platino.png",
+      "concepto": "Medalla de platino",
+      "target": [
+        256,
+        256
+      ],
+      "categoria": "marcador",
+      "tamano_px": [
+        256,
+        256
+      ],
+      "modo": "RGBA",
+      "bytes": 59137,
+      "sha256": "5622d9dcd689a7d220c8fa73a9223d662c795d142b22d2244688bf72aa35922b",
+      "bbox_alpha_xyxy_exclusive": [
+        51,
+        4,
+        204,
+        252
+      ],
+      "alpha_minimo": 0,
+      "alpha_maximo": 255,
+      "margen_minimo_px": 4,
+      "ancla_xy": [
+        128,
+        128
+      ]
+    },
+    {
+      "owner": "interfaz",
+      "id": "ui_barra_carga_marco",
+      "archivo": "06_marcador/ui_barra_carga_marco.png",
+      "concepto": "Barra de carga · marco",
+      "target": [
+        1024,
+        48
+      ],
+      "categoria": "marcador",
+      "tamano_px": [
+        1024,
+        48
+      ],
+      "modo": "RGBA",
+      "bytes": 17993,
+      "sha256": "8b79cb584938ceca884e8cdf9b21098d029a6a606dc676d1e7b4e8f80ea38017",
+      "bbox_alpha_xyxy_exclusive": [
+        4,
+        4,
+        1020,
+        44
+      ],
+      "alpha_minimo": 0,
+      "alpha_maximo": 255,
+      "margen_minimo_px": 4,
+      "ancla_xy": [
+        512,
+        24
+      ]
+    },
+    {
+      "owner": "interfaz",
+      "id": "ui_barra_carga_relleno",
+      "archivo": "06_marcador/ui_barra_carga_relleno.png",
+      "concepto": "Barra de carga · relleno",
+      "target": [
+        1024,
+        48
+      ],
+      "categoria": "marcador",
+      "tamano_px": [
+        1024,
+        48
+      ],
+      "modo": "RGBA",
+      "bytes": 26348,
+      "sha256": "3620ce924fa1dffefb19bbaf3189c7dba25e4587ff92f011ddd0794ca42642e1",
+      "bbox_alpha_xyxy_exclusive": [
+        13,
+        14,
+        1012,
+        36
+      ],
+      "alpha_minimo": 0,
+      "alpha_maximo": 255,
+      "margen_minimo_px": 12,
+      "ancla_xy": [
+        512,
+        24
+      ]
+    }
+  ],
+  "hojas_animacion": 9,
+  "cuadros_animacion": 64,
+  "correcto": true
+}

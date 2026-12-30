@@ -1,0 +1,42 @@
+# Plantilla de historia What-If. Cópiala como whatif_NOMBRE.toml, cambia los textos y compruébala. Receta en WHATIF.md.
+[campana]
+nombre = "What-If: Mi historia"
+mod = "whatif_mi_historia"          # igual que el nombre del archivo
+descripcion = "What-If de Universo Dragon."
+
+[whatif]
+personajes = [0, 11]                # en que personajes de la rueda sale (0 Goku, 11 Piccolo)
+jugador = 11                        # con quien se juega
+orden = 10                          # sitio en el catalogo
+# capsulas = [59, 378]             # tecnicas al empezar; las de cada luchador: campana.py capsulas 11
+dificultad = 2                      # estrellas, de 1 a 5
+escena = "whatif_mi_historia_mini"  # miniatura: esta en el archivo .escenas3d.toml
+titulo_es = "Mi historia"
+titulo_en = "My Story"
+subtitulo_es = "Un subtítulo corto"
+subtitulo_en = "A short subtitle"
+descripcion_es = "¿Y si todo hubiera sido distinto?"
+descripcion_en = "What if everything had been different?"
+# recompensa_es = "Traje: ..."   # con recompensa_en, etc.; el traje lleva premio_de (WHATIF.md)
+
+[[capitulo]]                        # un combate
+rival = 18
+escenario = 4                       # 2 islas, 3 ciudad, 4 montañas, 5 llanuras, 7 Namek, 9 Kaio-shin
+nivel = 1
+# premio = 61                       # capsula que gana al vencer
+# obligadas = [57, 58]              # tecnicas activas en esta pelea aunque no las lleve
+imagen_escena = "whatif_mi_historia_llegada"   # lo que se ve mientras habla el narrador
+# dos escenas o mas: imagenes = [{ imagen = "whatif_mi_historia_llegada", paginas = 2 }, { imagen = "otra" }] en vez de imagen_escena
+es = ["Lo que cuenta el narrador antes de empezar.", "Una frase por encuadre: de una a tres por escena."]
+en = ["What the narrator says before it starts.", "One sentence per shot: one to three per scene."]
+llegada_es = ["Lo que piensa el jugador al llegar."]
+llegada_en = ["What the player thinks on arrival."]
+dialogo_es = ["Habla el rival.", "Contesta el jugador."]
+dialogo_en = ["The rival speaks.", "The player answers."]
+victoria_es = ["El rival, al perder.", "El jugador, al ganar."]
+victoria_en = ["The rival, after losing.", "The player, after winning."]
+
+[[capitulo]]                        # el ultimo, sin rival: el final
+es = ["Lo que pasó después.", "Y la última frase."]
+en = ["What happened next.", "And the last line."]
+# epilogo con escena 3D: cierre_es, cierre_en... y cierre_imagenes = [{ imagen = "whatif_mi_historia_casa", paginas = 2 }]

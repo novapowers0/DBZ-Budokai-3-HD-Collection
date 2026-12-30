@@ -19,18 +19,18 @@
     const ImU32 naranja = IM_COL32(255, 160, 30, 255), oscuro = IM_COL32(10, 14, 30, 215), amarillo = IM_COL32(255, 220, 60, 255);
     const ImU32 rojo = IM_COL32(230, 70, 60, 255), verde = IM_COL32(80, 220, 90, 255), cian = IM_COL32(90, 230, 255, 255);
     const auto es_en = [](const SinergiaDef& s) { return std::string(T::T(s.es.c_str(), s.en.c_str())); };
-    const auto nombre = [&](int unidad) { const Modelo* m = ModeloDe(eco.unidades[size_t(unidad)].id); return std::string(T::T(m->es, m->en)); };
+    const auto nombre = [&](int unidad) { const Modelo* m = ModeloDe(eco.unidades[size_t(unidad)].id); return std::string(dbz3::ingame::TeamFighterName(m->b3)); };
     const auto uidx = [&](const char* id) { for (size_t u = 0; u < eco.unidades.size(); ++u) if (eco.unidades[u].id == id) return int(u); return 0; };
     const auto entrenador = [&](int p) { return p == 0 ? std::string(T::T("Tú", "You")) : nombre(uidx(kEntrenador[p])); };
     const auto cara = [&](int unidad, ImVec2 a, ImVec2 b, ImU32 tinte = IM_COL32_WHITE) {
       const Modelo* m = ModeloDe(eco.unidades[size_t(unidad)].id);
-      if (const S::Pic pic = S::Img(("caras/" + std::to_string(m->b3)).c_str())) S::DrawPic(dl, pic, a, b, ImVec4(0, 0, 0, 0), tinte);
+      if (const S::Pic pic = S::Img(("caras/" + std::to_string(m->b3)).c_str())) S::DibujarCara(dl, pic.tex, a, b, false, tinte);
       else dl->AddRectFilled(a, b, IM_COL32(40, 48, 80, 255));
     };
     // V05: cara en circulo (lienzo), como las de la maqueta
     const auto redonda = [&](int unidad, float cx, float cy, float r, ImU32 aro, ImU32 tinte = IM_COL32_WHITE) {
       const Modelo* m = ModeloDe(eco.unidades[size_t(unidad)].id);
-      CaraRedondaV2(dl, S::Img(("caras/" + std::to_string(m->b3)).c_str()), q.At(cx, cy), r * q.s, aro, tinte);
+      CaraRedondaV2(dl, S::Img(("caras_cab/" + std::to_string(m->b3)).c_str()), q.At(cx, cy), r * q.s, aro, tinte);
     };
     // texto de color libre (rojo, verde...) en coordenadas del lienzo; al: 0 izquierda, 1 centro, 2 derecha; y = centro vertical
     const auto txtCol = [&](float x, float y, float fs, const std::string& t, ImU32 col, int al) { TxtColV2(dl, q, x, y, fs, t, col, al); };   // V05: letra del juego

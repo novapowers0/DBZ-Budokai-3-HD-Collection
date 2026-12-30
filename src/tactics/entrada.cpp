@@ -66,16 +66,26 @@
 #include "sim.h"
 
 #if defined(_WIN32)
+#ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
+#endif
+#ifndef NOMINMAX
 #define NOMINMAX
+#endif
 #include <windows.h>
 #endif
 
+#include "../heroe_escena3d.h"
+namespace dbz3::ingame { std::string TeamFighterName(int id); }   // tagteam_panel.cpp
 namespace dbz3::hub {
 bool RequestBattleEx(int id1, int id2, int stage, bool p2_com, int time_s, int hp1, int hp2, int form1, int form2);   // hub.cpp
 void BattleModeNext(int mode);
 bool OwnBattle();
 }  // namespace dbz3::hub
+
+REXCVAR_DEFINE_BOOL(dbz3_tactics, true, "DBZ3/Mods",
+                    "Dragon Tactics (beta): mostrar y permitir la entrada del HUB")
+    .lifecycle(rex::cvar::Lifecycle::kHotReload);
 
 // TAC05: las texturas/colores de tecnica leidos de data_cmn (fx_nativo.inc) se pueden apagar para aislar un fallo de dibujo.
 // Encendido conserva el comportamiento entregado; apagado vuelve al dibujo anterior (ColorKi de la tabla a mano y formas propias).
@@ -105,7 +115,7 @@ REXCVAR_DEFINE_BOOL(dbz3_tactics_variedad, true, "DBZ3/Mods",
                     "Dragon Tactics: variedad (menos Saiyan; mas composiciones distintas que pueden ganar)")
     .lifecycle(rex::cvar::Lifecycle::kHotReload);
 
-// TACTICS-V04: maquetas v2 aprobadas (studies 5/ENTREGAS/TACTICS_VISUAL/MAQUETAS_V2.md). APAGADO de serie: apagado, todo se dibuja como antes.
+// TACTICS-V04: maquetas v2 aprobadas (studies 5/ENTREGAS/TACTICS_VISUAL/MAQUETAS_V2.md). Encendida de serie. Al desactivarla se recupera el dibujo anterior.
 // Solo cambia el dibujo (v2_*.inc); las reglas, el guardado y las zonas del mando/raton son las mismas. Se puede cambiar en caliente.
 REXCVAR_DEFINE_BOOL(dbz3_tactics_visual_v2, true, "DBZ3/Mods",
                     "Dragon Tactics: interfaz nueva (maquetas v2: tienda compacta, fichas con placas, paneles con titulo)")
@@ -114,6 +124,15 @@ REXCVAR_DEFINE_BOOL(dbz3_tactics_visual_v2, true, "DBZ3/Mods",
 // R-VARIOS TACTICS-10: observacion solamente; apagado mantiene los contadores anteriores.
 REXCVAR_DEFINE_BOOL(dbz3_tactics_medir_regimen, false, "DBZ3/Dev",
                     "Tactics: medir con foco tras 2 segundos, CPU de tablero y figuras")
+    .lifecycle(rex::cvar::Lifecycle::kHotReload);
+REXCVAR_DEFINE_BOOL(dbz3_tactics_radix_un_barrido, true, "DBZ3/Dev",
+                    "Tactics: contar los digitos del orden de pintor en un barrido")
+    .lifecycle(rex::cvar::Lifecycle::kHotReload);
+REXCVAR_DEFINE_BOOL(dbz3_tactics_reservar_tramos, true, "DBZ3/Dev",
+                    "Tactics: reservar vertices por tramos contiguos de la misma textura")
+    .lifecycle(rex::cvar::Lifecycle::kHotReload);
+REXCVAR_DEFINE_BOOL(dbz3_tactics_rampa_sin_cruce, true, "DBZ3/Dev",
+                    "Tactics: evitar recortes de rampa cuando el triangulo no cruza el plano")
     .lifecycle(rex::cvar::Lifecycle::kHotReload);
 
 namespace dbz3::pasarela::nave {
@@ -151,7 +170,6 @@ struct Modelo;
 struct Modelo {
   const char* id;   // id del catalogo (tactics_units.toml) y del manifiesto
   int b3, forma;    // luchador de B3 y su forma (Freezer final, Cell perfecto como en la rueda)
-  const char *es, *en;
 };
 uint64_t MascaraVoces(const Modelo* const* ms, size_t n) {
   uint64_t m = 0;
@@ -160,20 +178,20 @@ uint64_t MascaraVoces(const Modelo* const* ms, size_t n) {
   return m;
 }
 constexpr int kModelos = 34;   // distintos: lo que se precarga (los ids estan en tactics_manifest.toml)
-constexpr Modelo kModelo[kModelos] = {{"goku", 0, 0, "Goku", "Goku"},          {"vegeta", 7, 0, "Vegeta", "Vegeta"}, {"piccolo", 11, 0, "Piccolo", "Piccolo"},
-                                      {"krilin", 10, 0, "Krilin", "Krillin"}, {"a16", 28, 0, "A-16", "Android 16"}, {"freezer", 27, 3, "Freezer", "Frieza"},
-                                      {"cell", 33, 2, "Cell", "Cell"},        {"a18", 30, 0, "C-18", "Android 18"}, {"gohan", 3, 0, "Gohan", "Gohan"},
-                                      {"trunks", 8, 0, "Trunks", "Trunks"},   {"goten", 6, 0, "Goten", "Goten"},    {"superbuu", 35, 0, "Super Buu", "Super Buu"},
-                                      {"broly", 40, 0, "Broly", "Broly"},     {"bardock", 39, 0, "Bardock", "Bardock"}, {"cooler", 38, 0, "Cooler", "Cooler"},
-                                      {"recoome", 21, 0, "Recoome", "Recoome"},
+constexpr Modelo kModelo[kModelos] = {{"goku", 0, 0},          {"vegeta", 7, 0}, {"piccolo", 11, 0},
+                                      {"krilin", 10, 0}, {"a16", 28, 0}, {"freezer", 27, 3},
+                                      {"cell", 33, 2},        {"a18", 30, 0}, {"gohan", 3, 0},
+                                      {"trunks", 8, 0},   {"goten", 6, 0},    {"superbuu", 35, 0},
+                                      {"broly", 40, 0},     {"bardock", 39, 0}, {"cooler", 38, 0},
+                                      {"recoome", 21, 0},
                                       // H11: 14 mas, ids 0-43 del juego base (default.xex), cada uno con su modelo en data_cmn
-                                      {"saibaman", 42, 0, "Saibaman", "Saibaman"}, {"tenshinhan", 12, 0, "Ten Shin Han", "Tien"}, {"nappa", 19, 0, "Nappa", "Nappa"},
-                                      {"a17", 29, 0, "A-17", "Android 17"}, {"dabura", 37, 0, "Dabura", "Dabura"}, {"gero", 32, 0, "Dr. Gero", "Dr. Gero"},
-                                      {"celljr", 43, 0, "Cell Jr.", "Cell Jr."}, {"satan", 14, 0, "Mr. Satán", "Mr. Satan"}, {"kaioshin", 16, 0, "Kaio-Shin", "Supreme Kai"},
-                                      {"videl", 15, 0, "Videl", "Videl"}, {"buuninio", 36, 0, "Buu niño", "Kid Buu"}, {"gohankid", 2, 0, "Gohan niño", "Kid Gohan"},
-                                      {"trunkskid", 9, 0, "Trunks niño", "Kid Trunks"}, {"gokukid", 1, 0, "Goku niño", "Kid Goku"},
+                                      {"saibaman", 42, 0}, {"tenshinhan", 12, 0}, {"nappa", 19, 0},
+                                      {"a17", 29, 0}, {"dabura", 37, 0}, {"gero", 32, 0},
+                                      {"celljr", 43, 0}, {"satan", 14, 0}, {"kaioshin", 16, 0},
+                                      {"videl", 15, 0}, {"buuninio", 36, 0}, {"gohankid", 2, 0},
+                                      {"trunkskid", 9, 0}, {"gokukid", 1, 0},
                                       // H12: Yamcha, Raditz, Uub y Ginyu (ids 13, 18, 17, 20 del juego base)
-                                      {"yamcha", 13, 0, "Yamcha", "Yamcha"}, {"raditz", 18, 0, "Raditz", "Raditz"}, {"uub", 17, 0, "Uub", "Uub"}, {"ginyu", 20, 0, "Ginyu", "Captain Ginyu"}};
+                                      {"yamcha", 13, 0}, {"raditz", 18, 0}, {"uub", 17, 0}, {"ginyu", 20, 0}};
 // Los 8 entrenadores del torneo: el jugador (0) y 7 bots, cada uno con el retrato de una unidad (nombre = el de esa unidad)
 constexpr const char* kEntrenador[kMaxJug] = {"goku", "vegeta", "freezer", "cell", "piccolo", "broly", "superbuu", "a18"};
 // Alineacion de salida: las 6 primeras son el 3 contra 3 y todas el 6 contra 6 (las mismas del test de la simulacion, para comparar huellas).
@@ -231,7 +249,7 @@ bool DibujarEstrellas(dbz3::ps2::Escena* esc, const dbz3::ps2::Camara& cam, cons
   static std::set<int> dicho;   // TACTICS-10: clave entera (antes una cadena nueva por figura y cuadro)
   for (int e = std::clamp(est, 1, 4); e >= 1; --e) {
     const std::array<int, 3> f = FormaDe(m, e);
-    if (!pasarela::nave::DibujarFiguraB3En(esc, cam, f[0], f[1], suelo, alto, giro, clip, t, f[2], dura, ciclo, clip_prev, t_prev, mezcla)) continue;
+    if (!heroe_escena3d::FiguraCampo(esc, cam, f[0], f[1], suelo, alto, giro, clip, t, f[2], dura, ciclo, clip_prev, t_prev, mezcla)) continue;
     if (dicho.insert(int(m - kModelo) * 64 + est * 8 + e).second)
       REXLOG_INFO("dbz3 tactics: forma: {} estrella {} dibuja B3 {} forma {} fid {}{}", m->id, est, f[0], f[1], f[2], e == est ? "" : " (la de la estrella anterior: la pedida aun no esta lista)");
     return true;
@@ -247,7 +265,7 @@ void PintarSinAA(dbz3::ps2::Escena& esc, ImDrawList* dl) {
   const ImDrawListFlags fl = dl->Flags, fi = ini;
   ini &= ~ImDrawListFlags_AntiAliasedFill;
   dl->Flags &= ~ImDrawListFlags_AntiAliasedFill;
-  esc.Pintar(dl);
+  esc.Pintar(dl, REXCVAR_GET(dbz3_tactics_radix_un_barrido), REXCVAR_GET(dbz3_tactics_reservar_tramos));
   dl->Flags = fl;
   ini = fi;
 }
@@ -276,6 +294,51 @@ constexpr int kSeImpacto[2] = {2, 2};   // los gritos de cada unidad salen de su
 // y sin verlo en juego no se entrega; el codigo queda hecho para activarlo cuando se pueda probar.
 constexpr bool kArrastrar = true;
 constexpr bool kPrevia = true;   // vista previa de sinergias al mover una unidad cogida: probada en juego (tactics_arrastre, 1/11)
+
+// Solo pruebas (DBZ3_TEST_TACTICS_COTEJO_DIBUJO): el mismo cuadro con las tres opciones de rendimiento (1 rampa_sin_cruce,
+// 2 radix_un_barrido, 4 reservar_tramos) frente al dibujo de siempre, byte a byte. Igual lista de dibujo = igual imagen.
+template <class Poner>
+void CotejarDibujo(dbz3::ps2::Escena& esc, ImDrawList* real, const Poner& poner) {
+  static long cuadros = 0, distintos[4] = {};
+  static size_t tris = 0;
+  auto dibuja = [&](int m, ImDrawList& s) {
+    s._ResetForNewFrame();
+    s.Flags = real->Flags | ImDrawListFlags_AllowVtxOffset;   // lista aparte que no se pinta: sin partir en tandas
+    s.PushClipRectFullScreen();
+    s.PushTextureID(ImGui::GetIO().Fonts->TexID);
+    esc.Empezar(m & 1);
+    poner();
+    esc.Pintar(&s, (m & 2) != 0, (m & 4) != 0);
+  };
+  auto igual = [](const ImDrawList& a, const ImDrawList& b) {
+    if (a.VtxBuffer.Size != b.VtxBuffer.Size || a.IdxBuffer.Size != b.IdxBuffer.Size || a.CmdBuffer.Size != b.CmdBuffer.Size) return false;
+    if (std::memcmp(a.VtxBuffer.Data, b.VtxBuffer.Data, size_t(a.VtxBuffer.size_in_bytes())) ||
+        std::memcmp(a.IdxBuffer.Data, b.IdxBuffer.Data, size_t(a.IdxBuffer.size_in_bytes()))) return false;
+    for (int i = 0; i < a.CmdBuffer.Size; ++i) {
+      const ImDrawCmd &x = a.CmdBuffer[i], &y = b.CmdBuffer[i];
+      if (std::memcmp(&x.ClipRect, &y.ClipRect, sizeof x.ClipRect) || x.GetTexID() != y.GetTexID() || x.VtxOffset != y.VtxOffset ||
+          x.IdxOffset != y.IdxOffset || x.ElemCount != y.ElemCount || x.UserCallback != y.UserCallback) return false;
+    }
+    return true;
+  };
+  ImDrawList base(ImGui::GetDrawListSharedData()), otra(ImGui::GetDrawListSharedData());
+  dibuja(0, base);
+  tris += esc.Cuantos();
+  static std::vector<char> anterior;   // control negativo: el comparador tiene que ver que un cuadro cambia respecto al anterior
+  static long movidos = 0;
+  const char* v = reinterpret_cast<const char*>(base.VtxBuffer.Data);
+  std::vector<char> ahora(v, v + base.VtxBuffer.size_in_bytes());
+  movidos += ahora != anterior;
+  anterior.swap(ahora);
+  constexpr int kMascara[4] = {1, 2, 4, 7};
+  for (int i = 0; i < 4; ++i) {
+    dibuja(kMascara[i], otra);
+    distintos[i] += !igual(base, otra);
+  }
+  if (++cuadros % 300 == 0)
+    REXLOG_INFO("dbz3 cotejo tactics: {} cuadros, {:.0f} triangulos de media; distintos rampa {} radix {} tramos {} las tres {}; control: {} distintos del cuadro anterior", cuadros,
+                double(tris) / double(cuadros), distintos[0], distintos[1], distintos[2], distintos[3], movidos);
+}
 
 class Arena : public rex::ui::ImGuiDialog {
  public:
@@ -331,8 +394,11 @@ class Arena : public rex::ui::ImGuiDialog {
     if (menu_) return Menu(arriba, io);
     Tablero(fondo, arriba, ahora, a);
     if (demo_) {
-      const std::string ayuda = std::string(T::T("B / Círculo: HUB  ·  X / Tab: 3v3 o 6v6  ·  V / Y: velocidad (x", "B / Circle: HUB  ·  X / Tab: 3v3 or 6v6  ·  V / Y: speed (x")) +
+      std::string ayuda = std::string(T::T("B: HUB  ·  X / Tab: 3v3 o 6v6  ·  V / Y: velocidad (x", "B: HUB  ·  X / Tab: 3v3 or 6v6  ·  V / Y: speed (x")) +
                                 std::to_string(vel_) + T::T(")  ·  R / A: repetir  ·  P: pausa", ")  ·  R / A: repeat  ·  P: pause");
+      if (S::IconosMando() == "playstation")   // las teclas (Tab, V, R, P) se quedan; los botones, los de Sony
+        for (const auto& [de, a_ps] : {std::pair{"B:", "\xE2\x97\x8B:"}, {"X /", "\xE2\x96\xA1 /"}, {"/ Y:", "/ \xE2\x96\xB3:"}, {"/ A:", "/ \xC3\x97:"}})
+          if (const size_t p = ayuda.find(de); p != std::string::npos) ayuda.replace(p, std::strlen(de), a_ps);
       S::MenuText(arriba, a.At(600, 860), 26 * a.s, ayuda.c_str(), false, false);
     } else {
       Interfaz(arriba, io, ahora);
@@ -350,7 +416,7 @@ class Arena : public rex::ui::ImGuiDialog {
     soltado_ = false, lista_ = false;
     error_.clear();
     siguiente_ = 0;
-    hechas_ = 0;
+    hechas_ = 0, t_avance_ = 0;
     combate_ = saliendo_ = false;
     cam_ant_ok_ = tablero_dicho_ = false;
     tres_ = 0;
@@ -366,7 +432,6 @@ class Arena : public rex::ui::ImGuiDialog {
     menu_ = fin_partida_ = false;
     mano_ = capmano_ = -1;
     tut_ = 0;
-    tut_visto_ = false;
     se_ = MezclaSe();
     salir_t_ = -10;
     const auto num = [](const char* n, long def) { const char* v = EnvPrueba(n); return v ? std::atol(v) : def; };
@@ -636,15 +701,27 @@ class Arena : public rex::ui::ImGuiDialog {
     if (!pedido) {
       if (tut_visto_) return;
       tut_visto_ = true;
-      std::error_code ec;
-      if (!EnvPrueba("TUTORIAL") && (EnPrueba() || std::filesystem::exists(RutaTutorial(), ec))) return;
+      // Una marca vacia tras un fallo de escritura no cuenta como tutorial completado.
+      if (!EnvPrueba("TUTORIAL") && (EnPrueba() || std::ifstream(RutaTutorial(), std::ios::binary).get() == '1')) return;
     }
     tut_ = 1;
     REXLOG_INFO("dbz3 tactics: tutorial abierto{}", pedido ? " (a peticion)" : "");
   }
   void CerrarTutorial() {
     tut_ = 0;
-    if (!EnPrueba()) std::ofstream(RutaTutorial(), std::ios::binary) << "1";
+    tut_visto_ = true;
+    if (!EnPrueba() && !EnvPrueba("TUTORIAL")) {
+      const auto ruta = RutaTutorial();
+      std::error_code ec;
+      std::filesystem::create_directories(ruta.parent_path(), ec);
+      std::ofstream f(ruta, std::ios::binary | std::ios::trunc);
+      f << '1';
+      f.close();   // comprueba tambien el vaciado del bufer
+      if (!f && !aviso_tutorial_) {
+        aviso_tutorial_ = true;
+        REXLOG_WARN("dbz3 tactics: no se pudo escribir hub_tactics_tutorial.visto; visto solo en esta sesion");
+      }
+    }
     REXLOG_INFO("dbz3 tactics: tutorial cerrado");
   }
   void IniciarCombate() {
@@ -730,15 +807,16 @@ class Arena : public rex::ui::ImGuiDialog {
       if (e == 2) {
         hecha_[i] = true;
         ++hechas_;
+        t_avance_ = Seg();
         REXLOG_INFO("dbz3 tactics: figura {} lista ({:.1f} s desde que se abrio)", i, Seg());
       } else if (e == 0) {
-        error_ = std::string(T::T("No se pudo preparar el modelo de ", "Could not prepare the model of ")) + T::T(kModelo[i].es, kModelo[i].en) + ". " +
+        error_ = std::string(T::T("No se pudo preparar el modelo de ", "Could not prepare the model of ")) + dbz3::ingame::TeamFighterName(kModelo[i].b3) + ". " +
                  T::T("Faltan datos de Budokai 3 HD: comprueba que data_cmn.afs está en la carpeta del juego y que el lanzador encuentra Python.",
                       "Budokai 3 HD data is missing: check that data_cmn.afs is in the game folder and that the launcher can find Python.");
         REXLOG_ERROR("dbz3 tactics: {}", error_);
       }
     }
-    if (error_.empty() && Seg() > kTopeCarga) {
+    if (error_.empty() && Seg() - t_avance_ > kTopeCarga) {   // 25/12: desde el ultimo avance, no desde que se abrio
       error_ = T::T("La preparación de las figuras tarda demasiado. Vuelve a intentarlo más tarde.", "Preparing the figures is taking too long. Try again later.");
       REXLOG_ERROR("dbz3 tactics: {}", error_);
     }
@@ -754,7 +832,7 @@ class Arena : public rex::ui::ImGuiDialog {
     dl->AddRectFilled(a.At(x0, y), a.At(x1, y + 22), IM_COL32(0, 0, 0, 170), 6 * a.s);
     dl->AddRectFilled(a.At(x0, y), a.At(x0 + (x1 - x0) * p, y + 22), IM_COL32(255, 160, 30, 255), 6 * a.s);
     dl->AddRect(a.At(x0, y), a.At(x1, y + 22), IM_COL32(255, 255, 255, 200), 6 * a.s, 0, 2 * a.s);
-    S::MenuText(dl, a.At(600, 860), 26 * a.s, T::T("B / Círculo: cancelar", "B / Circle: cancel"), false, false);
+    S::HelpLine(dl, a.At(600, 860), 32 * a.s, {{"B", T::T("cancelar", "cancel")}});
   }
   void Mensaje(ImDrawList* dl, const S::Area& a, const char* texto) {
     const ImVec2 p0 = a.At(150, 330), p1 = a.At(1050, 560);
@@ -762,7 +840,7 @@ class Arena : public rex::ui::ImGuiDialog {
     dl->AddRect(p0, p1, IM_COL32(255, 160, 30, 255), 12 * a.s, 0, 3 * a.s);
     const float fs = 28 * a.s;
     TextoSuave(dl, fs, ImVec2(p0.x + 24 * a.s, p0.y + 24 * a.s), IM_COL32_WHITE, texto, p1.x - p0.x - 48 * a.s);
-    S::MenuText(dl, a.At(600, 610), 26 * a.s, T::T("B / Círculo: volver al HUB", "B / Circle: back to the HUB"), false, false);
+    S::HelpLine(dl, a.At(600, 610), 32 * a.s, {{"B", T::T("volver al HUB", "back to the HUB")}});
   }
 
   // Combate nativo de fondo en el Torneo: Goku y Vegeta (ocultos), sin tiempo ni marcador, quietos (muneco), modo 5 (directo al READY).
@@ -1503,7 +1581,7 @@ class Arena : public rex::ui::ImGuiDialog {
     const bool activo_medido = sim_ && fin_t_ < 0 && !pausa_;
     if (medir_regimen_ && activo_medido && medir_inicio_ < 0) medir_inicio_ = ahora;
     const bool en_regimen = medir_regimen_ && activo_medido && ahora - medir_inicio_ >= 2.0;
-    const bool foco_medido = !medir_regimen_ || TengoFoco();
+    const bool foco_medido = !medir_regimen_ || TengoFoco() || EnvPrueba("SIN_FOCO");   // SIN_FOCO: solo pruebas.py (sinfoco=1)
     if (en_regimen && !foco_medido) ++medir_sin_foco_;
     if (sim_ && fin_t_ < 0 && !pausa_ && dt > 0 && (!medir_regimen_ ? dt < 1.0 : en_regimen && foco_medido && ahora - dt >= medir_inicio_ + 2.0)) ++cc_, dt_suma_ += dt, dt_peor_ = std::max(dt_peor_, dt), lentos_ += dt > 0.025;   // ritmo del dibujo durante el combate
     const auto medir_sim_inicio = medir_regimen_ ? Reloj::now() : Reloj::time_point{};
@@ -1572,13 +1650,31 @@ class Arena : public rex::ui::ImGuiDialog {
       if (u.golpe > 0.0f && Proy(u.x, kAltoFigura * 0.5f, u.z, o, k)) dl->AddCircleFilled(o, 0.42f * k * (1.0f + 0.25f * (1.0f - u.golpe)), IM_COL32(255, 245, 220, int(95.0f * u.golpe * u.golpe)), 24);
     }
     PintarFx(dl, foto.tp, 0);   // H12: antes de las figuras, para no taparlas
-    const auto medir_fig_inicio = medir_regimen_ ? Reloj::now() : Reloj::time_point{};
-    esc_.Empezar();
-    for (const Foto::U& u : foto.u)
-      if (!u.oculta && u.esc > 0.0f)
-        DibujarEstrellas(&esc_, cam_, u.m, u.est, Mundo(u.x, 0, u.z), kAltoFigura * kEscala * u.esc, u.giro + giro_mundo, clip >= 0 ? clip : u.clip, u.t, u.dura,
-                         u.ciclo, u.clip_prev, u.t_prev, u.mezcla);
+    static const bool perfil = EnvPrueba("PERFIL") != nullptr;
+    const auto medir_fig_inicio = (medir_regimen_ || perfil) ? Reloj::now() : Reloj::time_point{};
+    const auto poner_figuras = [&] {
+     for (const Foto::U& u : foto.u)
+        if (!u.oculta && u.esc > 0.0f)
+          DibujarEstrellas(&esc_, cam_, u.m, u.est, Mundo(u.x, 0, u.z), kAltoFigura * kEscala * u.esc, u.giro + giro_mundo, clip >= 0 ? clip : u.clip, u.t, u.dura,
+                           u.ciclo, u.clip_prev, u.t_prev, u.mezcla);
+    };
+    static const bool cotejo = EnvPrueba("COTEJO_DIBUJO") != nullptr;
+    if (cotejo) {
+      const ImDrawListFlags fl = dl->Flags;
+      dl->Flags &= ~ImDrawListFlags_AntiAliasedFill;   // como PintarSinAA
+      CotejarDibujo(esc_, dl, poner_figuras);
+      dl->Flags = fl;
+    }
+    esc_.Empezar(REXCVAR_GET(dbz3_tactics_rampa_sin_cruce));
+    poner_figuras();
+    const auto pa0 = perfil ? Reloj::now() : Reloj::time_point{};
     PintarSinAA(esc_, dl);
+    if (perfil) {
+      static double t = 0, t_fig = 0;
+      static long n = 0;
+      t += std::chrono::duration<double, std::milli>(Reloj::now() - pa0).count(), t_fig += std::chrono::duration<double, std::milli>(pa0 - medir_fig_inicio).count();
+      if (++n % 600 == 0) REXLOG_INFO("dbz3 tactics: perfil cuadro (media de {}): bucle de figuras {:.3f} ms, PintarSinAA {:.3f} ms", n, t_fig / double(n), t / double(n));
+    }
     const double medir_fig_ms = en_regimen && foco_medido ? std::chrono::duration<double, std::milli>(Reloj::now() - medir_fig_inicio).count() : 0.0;
     PintarFx(dl, foto.tp, 1);
     // estrellas, y vida y ki reales sobre cada unidad en pie, por encima de todo
@@ -1654,7 +1750,7 @@ class Arena : public rex::ui::ImGuiDialog {
           for (const Umbral& um : d.umbrales) if (um.n == sa.cuenta + 1 && sa.cuenta > mc) mejor = &d, mc = sa.cuenta, mn = um.n;
         }
         if (mejor) l1 = Texto("por_que_sin") + " " + T::T(mejor->es.c_str(), mejor->en.c_str()) + " (" + std::to_string(mc) + "/" + std::to_string(mn) + ")";
-        if (caido_) l2 = Texto("por_que_caido") + " " + T::T(caido_->es, caido_->en);
+        if (caido_) l2 = Texto("por_que_caido") + " " + dbz3::ingame::TeamFighterName(caido_->b3);
         const float fl = 30 * a.s;
         float y = c.y - sz.y * 0.8f - 10 * a.s - (fl + 12 * a.s) * float(!l1.empty() + !l2.empty());   // H14: encima del letrero (debajo chocaba con "Pierdes N de vida")
         for (const std::string* l : {&l1, &l2}) {
@@ -1868,12 +1964,12 @@ class Arena : public rex::ui::ImGuiDialog {
     }
     const ImU32 naranja = IM_COL32(255, 160, 30, 255), oscuro = IM_COL32(10, 14, 30, 215), amarillo = IM_COL32(255, 220, 60, 255);
     const auto es_en = [](const SinergiaDef& s) { return std::string(T::T(s.es.c_str(), s.en.c_str())); };
-    const auto nombre = [&](int unidad) { const Modelo* m = ModeloDe(eco.unidades[size_t(unidad)].id); return std::string(T::T(m->es, m->en)); };
+    const auto nombre = [&](int unidad) { const Modelo* m = ModeloDe(eco.unidades[size_t(unidad)].id); return dbz3::ingame::TeamFighterName(m->b3); };
     const auto uidx = [&](const char* id) { for (size_t u = 0; u < eco.unidades.size(); ++u) if (eco.unidades[u].id == id) return int(u); return 0; };
     const auto entrenador = [&](int p) { return p == 0 ? std::string(T::T("Tú", "You")) : nombre(uidx(kEntrenador[p])); };
     const auto cara = [&](int unidad, ImVec2 a, ImVec2 b, ImU32 tinte = IM_COL32_WHITE) {
       const Modelo* m = ModeloDe(eco.unidades[size_t(unidad)].id);
-      if (const S::Pic pic = S::Img(("caras/" + std::to_string(m->b3)).c_str())) S::DrawPic(dl, pic, a, b, ImVec4(0, 0, 0, 0), tinte);
+      if (const S::Pic pic = S::Img(("caras/" + std::to_string(m->b3)).c_str())) S::DibujarCara(dl, pic.tex, a, b, false, tinte);
       else dl->AddRectFilled(a, b, IM_COL32(40, 48, 80, 255));
     };
 
@@ -1884,7 +1980,7 @@ class Arena : public rex::ui::ImGuiDialog {
                                                                   {"guardianes", "a16"}, {"artilleros", "vegeta"}, {"veloces", "trunks"}, {"regeneradores", "cell"}};
       const auto it = emblema.find(sid);
       const Modelo* m = it != emblema.end() ? ModeloDe(it->second) : nullptr;
-      const S::Pic pic = m ? S::Img(("caras/" + std::to_string(m->b3)).c_str()) : S::Pic{};
+      const S::Pic pic = m ? S::Img(("caras_cab/" + std::to_string(m->b3)).c_str()) : S::Pic{};
       dl->AddCircleFilled(c, r + 2.5f, activa ? IM_COL32(255, 200, 50, 255) : IM_COL32(70, 76, 100, 255), 28);
       if (pic) {   // recorte cuadrado del centro de la cara (las caras son apaisadas)
         const float ar = pic.w / pic.h, u0 = 0.5f - 0.5f / ar, u1 = 0.5f + 0.5f / ar;
@@ -2063,7 +2159,7 @@ class Arena : public rex::ui::ImGuiDialog {
     bool mini[kBanco] = {};
     int minis = 0;
     if (prep) {
-      esc_b_.Empezar();
+      esc_b_.Empezar(REXCVAR_GET(dbz3_tactics_rampa_sin_cruce));
       const auto t_banco = Reloj::now();
       int en_banco = 0;
       for (const Pieza& z : yo.pz) en_banco += z.hay() && &z < yo.pz + kBanco;
@@ -2367,8 +2463,8 @@ class Arena : public rex::ui::ImGuiDialog {
       for (size_t k = 0; k < eco_.unidades.size(); ++k) if (eco_.unidades[k].id == kEntrenador[p]) u = int(k);
       const Modelo* m = ModeloDe(eco_.unidades[size_t(u)].id);
       dl->AddRectFilled(q.At(520, y + 4), q.At(576, y + 38), IM_COL32(24, 30, 54, 255));
-      if (const S::Pic pic = S::Img(("caras/" + std::to_string(m->b3)).c_str())) S::DrawPic(dl, pic, q.At(520, y + 4), q.At(576, y + 38), ImVec4(0, 0, 0, 0), IM_COL32_WHITE);
-      Txt(dl, q, 590, y + 21, 26, p == 0 ? std::string(T::T("Tú", "You")) : std::string(T::T(m->es, m->en)), 0, p == 0, false, 260);
+      if (const S::Pic pic = S::Img(("caras/" + std::to_string(m->b3)).c_str())) S::DibujarCara(dl, pic.tex, q.At(520, y + 4), q.At(576, y + 38), false);
+      Txt(dl, q, 590, y + 21, 26, p == 0 ? std::string(T::T("Tú", "You")) : dbz3::ingame::TeamFighterName(m->b3), 0, p == 0, false, 260);
       Txt(dl, q, 1150, y + 21, 22, j.vivo ? std::string(T::T("Campeón", "Champion")) : std::string(T::T("Eliminado en la ronda ", "Out in round ")) + std::to_string(j.ronda_baja), 2, i == 0, !j.vivo);
     }
     Txt(dl, q, 800, 175 + 48.0f * float(pa.N()) + 32, 22, T::T("A: nueva partida  ·  B dos veces: volver al HUB", "A: new game  ·  B twice: back to the HUB"), 1, false, false, 700);
@@ -2398,10 +2494,10 @@ class Arena : public rex::ui::ImGuiDialog {
         return ElegirCarrusel(i, "reloj");
       }
     }
-    const auto nombre = [&](int unidad) { const Modelo* m = ModeloDe(eco_.unidades[size_t(unidad)].id); return std::string(T::T(m->es, m->en)); };
+    const auto nombre = [&](int unidad) { const Modelo* m = ModeloDe(eco_.unidades[size_t(unidad)].id); return dbz3::ingame::TeamFighterName(m->b3); };
     const auto cara = [&](const char* id, ImVec2 a, ImVec2 b, ImU32 tinte) {
       const Modelo* m = ModeloDe(id);
-      if (const S::Pic pic = m ? S::Img(("caras/" + std::to_string(m->b3)).c_str()) : S::Pic{}) S::DrawPic(dl, pic, a, b, ImVec4(0, 0, 0, 0), tinte);
+      if (const S::Pic pic = m ? S::Img(("caras/" + std::to_string(m->b3)).c_str()) : S::Pic{}) S::DibujarCara(dl, pic.tex, a, b, false, tinte);
       else dl->AddRectFilled(a, b, IM_COL32(40, 48, 80, 255));
     };
     const auto entrenador = [&](int p) { return p == 0 ? std::string(T::T("Tú", "You")) : nombre([&] { for (size_t u = 0; u < eco_.unidades.size(); ++u) if (eco_.unidades[u].id == kEntrenador[p]) return int(u); return 0; }()); };
@@ -2479,7 +2575,7 @@ class Arena : public rex::ui::ImGuiDialog {
     const int mult = eco_.mult_estrella[size_t(est - 1)];
     const auto es_en = [](const SinergiaDef& s) { return std::string(T::T(s.es.c_str(), s.en.c_str())); };
     S::Frame(dl, q.At(1296, 432), q.At(1594, 716), q.s);
-    Txt(dl, q, 1312, 456, 24, T::T(m->es, m->en), 0, true, false, 150);
+    Txt(dl, q, 1312, 456, 24, dbz3::ingame::TeamFighterName(m->b3), 0, true, false, 150);
     Estrellas(dl, q.At(1504, 454), 6 * q.s, est);   // hasta 4: entre el nombre y la moneda
     Moneda(dl, q.At(1566, 456), 9 * q.s);
     Txt(dl, q, 1552, 456, 20, std::to_string(ue.coste), 2);
@@ -2571,6 +2667,7 @@ class Arena : public rex::ui::ImGuiDialog {
     return false;
   }
   double Seg() const { return std::chrono::duration<double>(Reloj::now() - t0_).count(); }
+  double t_avance_ = 0;   // ultima figura lista (s desde t0_)
 
   dbz3::ps2::Escena esc_, esc_b_;   // persistente: sus vectores conservan la memoria de un cuadro al siguiente (T4)
   int visto_ = -1, siguiente_ = 0, hechas_ = 0, cuadros_ = 0, lado_ = 3, vel_ = 1, vel_i_ = 0, auto_rondas_ = 0;
@@ -2582,7 +2679,8 @@ class Arena : public rex::ui::ImGuiDialog {
   bool demo_ = false, aplicado_ = false, fin_partida_ = false, ok_ = false, auto_jugado_ = false, menu_ = false;
   int mc_ = 0, minis_ = 0;           // menu de inicio: opcion elegida; miniaturas 3D del banquillo en este cuadro
   int capmano_ = -1, tut_ = 0;       // capsula cogida del inventario (tipo) y pantalla del tutorial (0 = cerrado, 1..4)
-  bool tut_visto_ = false;           // el tutorial ya se comprobo en esta apertura
+  bool tut_visto_ = false;           // persiste al reabrir la arena aunque el disco no sea escribible
+  bool aviso_tutorial_ = false;
   bool medir_regimen_ = false;
   double medir_inicio_ = -1, medir_cpu_ = 0, medir_cpu_max_ = 0, medir_fig_ = 0, medir_sim_ = 0;
   long medir_n_ = 0, medir_sin_foco_ = 0;
@@ -2669,6 +2767,9 @@ void AbrirArena() {
 bool ArenaAbierta() { return g_abierta.load(); }
 
 namespace {
+// El HUB consulta este predicado al enumerar las filas y al abrirlas, incluso tras recargar los ajustes.
+bool ActivoTactics() { return REXCVAR_GET(dbz3_tactics); }
+
 const bool g_hub = dbz3::hub::RegisterEntry(
     "tactics", {"Dragon Tactics", "Dragon Tactics", "Dragon Tactics", "Dragon Tactics", "Dragon Tactics"},
     {"Auto chess con los luchadores de Budokai 3: compra, coloca y mejora a tu equipo y míralo combatir contra un rival de la CPU. Versión de prueba (beta).",
@@ -2676,7 +2777,7 @@ const bool g_hub = dbz3::hub::RegisterEntry(
      "Auto chess avec les combattants de Budokai 3 : achète, place et améliore ton équipe et regarde-la affronter un rival CPU. Version d'essai (bêta).",
      "Auto Chess mit den Kämpfern von Budokai 3: Kaufe, platziere und verbessere dein Team und sieh ihm gegen einen CPU-Rivalen zu. Testversion (Beta).",
      "Auto chess con i combattenti di Budokai 3: compra, schiera e potenzia la squadra e guardala combattere contro un rivale CPU. Versione di prova (beta)."},
-    &AbrirArena, &ArenaAbierta);
+    &AbrirArena, &ArenaAbierta, &ActivoTactics);
 
 #if defined(_WIN32)
 // R12: canal de pruebas por proceso. Cada peticion abre UNA vez; tambien permite

@@ -1,0 +1,399 @@
+# Logros del rework: van detrás de los de logros.toml (el progreso los guarda por posición). No reordenar.
+[[logro]]
+id = "gana_gohan"
+cond = "victoria_personaje:gohan"
+valor = 1
+zeni = 150
+icono = "fisica_01"
+txt_es = "El poder oculto"
+txt_en = "Hidden power"
+txt_fr = "Le pouvoir caché"
+txt_de = "Verborgene Kraft"
+txt_it = "Il potere nascosto"
+txt_pt = "O poder oculto"
+desc_es = "Gana una partida con Gohan."
+desc_en = "Win a run with Gohan."
+desc_fr = "Gagne une partie avec Gohan."
+desc_de = "Gewinne einen Durchlauf mit Gohan."
+desc_it = "Vinci una partita con Gohan."
+desc_pt = "Ganhe uma partida com Gohan."
+
+[[logro]]
+id = "gana_krilin"
+cond = "victoria_personaje:krilin"
+valor = 1
+zeni = 150
+icono = "fisica_02"
+txt_es = "El más fuerte de la Tierra"
+txt_en = "Earth's strongest"
+txt_fr = "Le plus fort de la Terre"
+txt_de = "Der Stärkste der Erde"
+txt_it = "Il più forte della Terra"
+txt_pt = "O mais forte da Terra"
+desc_es = "Gana una partida con Krilin."
+desc_en = "Win a run with Krillin."
+desc_fr = "Gagne une partie avec Krilin."
+desc_de = "Gewinne einen Durchlauf mit Krillin."
+desc_it = "Vinci una partita con Crilin."
+desc_pt = "Ganhe uma partida com Kuririn."
+
+[[logro]]
+id = "gana_trunks"
+cond = "victoria_personaje:trunks"
+valor = 1
+zeni = 150
+icono = "fisica_03"
+txt_es = "Espada del futuro"
+txt_en = "Sword of the future"
+txt_fr = "L'épée du futur"
+txt_de = "Schwert der Zukunft"
+txt_it = "La spada del futuro"
+txt_pt = "A espada do futuro"
+desc_es = "Gana una partida con Trunks del futuro."
+desc_en = "Win a run with Future Trunks."
+desc_fr = "Gagne une partie avec Trunks du futur."
+desc_de = "Gewinne einen Durchlauf mit Future Trunks."
+desc_it = "Vinci una partita con Trunks del futuro."
+desc_pt = "Ganhe uma partida com Trunks do futuro."
+
+[[logro]]
+id = "gana_tenshinhan"
+cond = "victoria_personaje:tenshinhan"
+valor = 1
+zeni = 150
+icono = "fisica_04"
+txt_es = "Tres ojos, un disparo"
+txt_en = "Three eyes, one shot"
+txt_fr = "Trois yeux, un tir"
+txt_de = "Drei Augen, ein Schuss"
+txt_it = "Tre occhi, un colpo"
+txt_pt = "Três olhos, um disparo"
+desc_es = "Gana una partida con Ten Shin Han."
+desc_en = "Win a run with Tien Shinhan."
+desc_fr = "Gagne une partie avec Ten Shin Han."
+desc_de = "Gewinne einen Durchlauf mit Tenshinhan."
+desc_it = "Vinci una partita con Ten Shin Han."
+desc_pt = "Ganhe uma partida com Ten Shin Han."
+
+[[logro]]
+id = "gana_gotenks"
+cond = "victoria_personaje:gotenks"
+valor = 1
+zeni = 150
+icono = "fisica_05"
+txt_es = "Fusión traviesa"
+txt_en = "Cheeky fusion"
+txt_fr = "Fusion espiègle"
+txt_de = "Freche Fusion"
+txt_it = "Fusione birichina"
+txt_pt = "Fusão travessa"
+desc_es = "Gana una partida con Gotenks."
+desc_en = "Win a run with Gotenks."
+desc_fr = "Gagne une partie avec Gotenks."
+desc_de = "Gewinne einen Durchlauf mit Gotenks."
+desc_it = "Vinci una partita con Gotenks."
+desc_pt = "Ganhe uma partida com Gotenks."
+
+[[logro]]
+id = "gana_nave"
+cond = "victoria_escenario:nave"
+valor = 1
+zeni = 200
+icono = "ki_14"
+txt_es = "Dueño de la nave"
+txt_en = "Master of the ship"
+txt_fr = "Maître du vaisseau"
+txt_de = "Herr des Schiffs"
+txt_it = "Padrone dell'astronave"
+txt_pt = "Dono da nave"
+desc_es = "Gana en la Nave espacial."
+desc_en = "Win on the Spaceship."
+desc_fr = "Gagne dans le Vaisseau spatial."
+desc_de = "Gewinne im Raumschiff."
+desc_it = "Vinci nell'Astronave."
+desc_pt = "Ganhe na Nave espacial."
+
+[[logro]]
+id = "gana_planeta"
+cond = "victoria_escenario:planeta"
+valor = 1
+zeni = 200
+icono = "ki_18"
+txt_es = "Namek liberado"
+txt_en = "Namek freed"
+txt_fr = "Namek libérée"
+txt_de = "Namek befreit"
+txt_it = "Namek liberato"
+txt_pt = "Namek libertado"
+desc_es = "Gana en el Planeta Namek."
+desc_en = "Win on Planet Namek."
+desc_fr = "Gagne sur la Planète Namek."
+desc_de = "Gewinne auf Planet Namek."
+desc_it = "Vinci sul Pianeta Namek."
+desc_pt = "Ganhe no Planeta Namek."
+
+[[logro]]
+id = "jefe_cell_perfecto"
+cond = "derrotar_jefe:cell_perfecto"
+valor = 1
+zeni = 200
+icono = "evolucion_07"
+txt_es = "Perfecto derrotado"
+txt_en = "Perfect downed"
+txt_fr = "Le parfait à terre"
+txt_de = "Perfekt besiegt"
+txt_it = "Il perfetto abbattuto"
+txt_pt = "O perfeito derrotado"
+desc_es = "Derrota a Cell perfecto."
+desc_en = "Defeat Perfect Cell."
+desc_fr = "Bats Cell parfait."
+desc_de = "Besiege Perfect Cell."
+desc_it = "Sconfiggi Cell perfetto."
+desc_pt = "Derrote Cell perfeito."
+
+[[logro]]
+id = "jefe_ginyu"
+cond = "derrotar_jefe:ginyu_jefe"
+valor = 1
+zeni = 200
+icono = "ki_03"
+txt_es = "Cambio de cuerpo fallido"
+txt_en = "Body swap failed"
+txt_fr = "Échange de corps raté"
+txt_de = "Körpertausch misslungen"
+txt_it = "Scambio di corpo fallito"
+txt_pt = "Troca de corpo falhada"
+desc_es = "Derrota al capitán Ginyu."
+desc_en = "Defeat Captain Ginyu."
+desc_fr = "Bats le capitaine Ginyu."
+desc_de = "Besiege Captain Ginyu."
+desc_it = "Sconfiggi il capitano Ginyu."
+desc_pt = "Derrote o capitão Ginyu."
+
+[[logro]]
+id = "ev_masenko"
+cond = "evolucion:masenko_definitivo"
+valor = 1
+zeni = 100
+icono = "ki_07"
+txt_es = "Masenko definitivo"
+txt_en = "Ultimate Masenko-ha"
+txt_fr = "Masenko définitif"
+txt_de = "Ultimatives Masenko-ha"
+txt_it = "Masenko definitivo"
+txt_pt = "Masenko definitivo"
+desc_es = "Evoluciona el Masenko a su forma definitiva."
+desc_en = "Evolve the Masenko-ha into its ultimate form."
+desc_fr = "Fais évoluer le Masenko-ha en sa forme définitive."
+desc_de = "Entwickle das Masenko-ha zu seiner endgültigen Form."
+desc_it = "Evolvi il Masenko-ha nella sua forma definitiva."
+desc_pt = "Evolua o Masenko-ha para a sua forma definitiva."
+
+[[logro]]
+id = "ev_final_flash"
+cond = "evolucion:final_flash_definitivo"
+valor = 1
+zeni = 100
+icono = "ki_08"
+txt_es = "Final Flash definitivo"
+txt_en = "Ultimate Final Flash"
+txt_fr = "Final Flash définitif"
+txt_de = "Ultimatives Final Flash"
+txt_it = "Final Flash definitivo"
+txt_pt = "Final Flash definitivo"
+desc_es = "Evoluciona el Final Flash a su forma definitiva."
+desc_en = "Evolve the Final Flash into its ultimate form."
+desc_fr = "Fais évoluer le Final Flash en sa forme définitive."
+desc_de = "Entwickle den Final Flash zu seiner endgültigen Form."
+desc_it = "Evolvi il Final Flash nella sua forma definitiva."
+desc_pt = "Evolua o Final Flash para a sua forma definitiva."
+
+[[logro]]
+id = "ev_big_bang"
+cond = "evolucion:big_bang_colosal"
+valor = 1
+zeni = 100
+icono = "ki_09"
+txt_es = "Big Bang colosal"
+txt_en = "Colossal Big Bang"
+txt_fr = "Big Bang colossal"
+txt_de = "Kolossaler Big Bang"
+txt_it = "Big Bang colossale"
+txt_pt = "Big Bang colossal"
+desc_es = "Evoluciona el Big Bang Attack a su forma colosal."
+desc_en = "Evolve the Big Bang Attack into its colossal form."
+desc_fr = "Fais évoluer le Big Bang Attack en sa forme colossale."
+desc_de = "Entwickle den Big Bang Attack zu seiner kolossalen Form."
+desc_it = "Evolvi il Big Bang Attack nella sua forma colossale."
+desc_pt = "Evolua o Big Bang Attack para a sua forma colossal."
+
+[[logro]]
+id = "ev_burning"
+cond = "evolucion:burning_attack_final"
+valor = 1
+zeni = 100
+icono = "ki_10"
+txt_es = "Ataque ardiente final"
+txt_en = "Ultimate Burning Attack"
+txt_fr = "Attaque ardente ultime"
+txt_de = "Ultimativer Burning Attack"
+txt_it = "Attacco ardente finale"
+txt_pt = "Ataque ardente final"
+desc_es = "Evoluciona el Burning Attack a su forma final."
+desc_en = "Evolve the Burning Attack into its ultimate form."
+desc_fr = "Fais évoluer le Burning Attack en sa forme finale."
+desc_de = "Entwickle den Burning Attack zu seiner finalen Form."
+desc_it = "Evolvi il Burning Attack nella sua forma finale."
+desc_pt = "Evolua o Burning Attack para a sua forma final."
+
+[[logro]]
+id = "ev_corte"
+cond = "evolucion:corte_espada_definitivo"
+valor = 1
+zeni = 100
+icono = "fisica_02"
+txt_es = "Corte definitivo"
+txt_en = "Ultimate Sword Slash"
+txt_fr = "Tranchant ultime"
+txt_de = "Ultimativer Schwertstreich"
+txt_it = "Taglio definitivo"
+txt_pt = "Corte definitivo"
+desc_es = "Evoluciona el Corte de espada a su forma definitiva."
+desc_en = "Evolve the Sword Slash into its ultimate form."
+desc_fr = "Fais évoluer le Tranchant de l'épée en sa forme définitive."
+desc_de = "Entwickle den Schwertstreich zu seiner endgültigen Form."
+desc_it = "Evolvi il Taglio di spada nella sua forma definitiva."
+desc_pt = "Evolua o Corte de espada para a sua forma definitiva."
+
+[[logro]]
+id = "ev_kikoho"
+cond = "evolucion:kikoho_definitivo"
+valor = 1
+zeni = 100
+icono = "ki_11"
+txt_es = "Kikoho definitivo"
+txt_en = "Ultimate Tri-Beam"
+txt_fr = "Kikoho définitif"
+txt_de = "Ultimatives Kikoho"
+txt_it = "Kikoho definitivo"
+txt_pt = "Kikoho definitivo"
+desc_es = "Evoluciona el Kikoho a su forma definitiva."
+desc_en = "Evolve the Tri-Beam into its ultimate form."
+desc_fr = "Fais évoluer le Kikoho en sa forme définitive."
+desc_de = "Entwickle das Kikoho zu seiner endgültigen Form."
+desc_it = "Evolvi il Kikoho nella sua forma definitiva."
+desc_pt = "Evolua o Kikoho para a sua forma definitiva."
+
+[[logro]]
+id = "ev_taiyoken"
+cond = "evolucion:taiyoken_radiante"
+valor = 1
+zeni = 100
+icono = "ki_14"
+txt_es = "Taiyoken radiante"
+txt_en = "Blazing Solar Flare"
+txt_fr = "Taiyoken rayonnant"
+txt_de = "Strahlender Taiyoken"
+txt_it = "Taiyoken radiante"
+txt_pt = "Taiyoken radiante"
+desc_es = "Evoluciona el Taiyoken a su forma radiante."
+desc_en = "Evolve the Solar Flare into its blazing form."
+desc_fr = "Fais évoluer le Taiyoken en sa forme rayonnante."
+desc_de = "Entwickle den Taiyoken zu seiner strahlenden Form."
+desc_it = "Evolvi il Taiyoken nella sua forma radiante."
+desc_pt = "Evolua o Taiyoken para a sua forma radiante."
+
+[[logro]]
+id = "ev_fantasmas"
+cond = "evolucion:fantasmas_infinitos"
+valor = 1
+zeni = 100
+icono = "ki_15"
+txt_es = "Ejército de fantasmas"
+txt_en = "Ghost Army"
+txt_fr = "Armée de fantômes"
+txt_de = "Geisterarmee"
+txt_it = "Esercito di fantasmi"
+txt_pt = "Exército de fantasmas"
+desc_es = "Evoluciona los Fantasmas kamikaze en un ejército."
+desc_en = "Evolve the Kamikaze Ghosts into an army."
+desc_fr = "Fais évoluer les Fantômes kamikazes en une armée."
+desc_de = "Entwickle die Kamikaze-Geister zu einer Armee."
+desc_it = "Evolvi i Fantasmi kamikaze in un esercito."
+desc_pt = "Evolua os Fantasmas kamikaze num exército."
+
+[[logro]]
+id = "ev_genkidama"
+cond = "evolucion:genkidama_tierra"
+valor = 1
+zeni = 100
+icono = "ki_18"
+txt_es = "Genkidama de la Tierra"
+txt_en = "Earth Spirit Bomb"
+txt_fr = "Genkidama de la Terre"
+txt_de = "Erden-Genkidama"
+txt_it = "Genkidama della Terra"
+txt_pt = "Genkidama da Terra"
+desc_es = "Evoluciona la Genkidama con la energía de la Tierra."
+desc_en = "Evolve the Spirit Bomb with the Earth's energy."
+desc_fr = "Fais évoluer la Genkidama avec l'énergie de la Terre."
+desc_de = "Entwickle die Genkidama mit der Energie der Erde."
+desc_it = "Evolvi la Genkidama con l'energia della Terra."
+desc_pt = "Evolua a Genkidama com a energia da Terra."
+
+[[logro]]
+id = "ev_kaioken"
+cond = "evolucion:kaioken_x20"
+valor = 1
+zeni = 100
+icono = "ki_19"
+txt_es = "Kaioken x20"
+txt_en = "Kaioken x20"
+txt_fr = "Kaioken x20"
+txt_de = "Kaioken x20"
+txt_it = "Kaioken x20"
+txt_pt = "Kaioken x20"
+desc_es = "Evoluciona el Kaioken hasta su multiplicador x20."
+desc_en = "Evolve the Kaioken to its x20 multiplier."
+desc_fr = "Fais évoluer le Kaioken jusqu'à son multiplicateur x20."
+desc_de = "Entwickle den Kaioken bis zu seinem x20-Multiplikator."
+desc_it = "Evolvi il Kaioken fino al suo moltiplicatore x20."
+desc_pt = "Evolua o Kaioken até ao seu multiplicador x20."
+
+[[logro]]
+id = "ev_imagen"
+cond = "evolucion:imagen_residual_multiple"
+valor = 1
+zeni = 100
+icono = "ki_20"
+txt_es = "Ilusión múltiple"
+txt_en = "Multiple Afterimage"
+txt_fr = "Illusion multiple"
+txt_de = "Mehrfach-Nachbild"
+txt_it = "Illusione multipla"
+txt_pt = "Ilusão múltipla"
+desc_es = "Evoluciona la Imagen residual en una ilusión múltiple."
+desc_en = "Evolve the Afterimage into a multiple illusion."
+desc_fr = "Fais évoluer l'Image rémanente en illusion multiple."
+desc_de = "Entwickle das Nachbild zu einer mehrfachen Illusion."
+desc_it = "Evolvi l'Immagine residua in un'illusione multipla."
+desc_pt = "Evolua a Imagem residual numa ilusão múltipla."
+
+[[logro]]
+id = "ev_puno"
+cond = "evolucion:puno_dragon_definitivo"
+valor = 1
+zeni = 100
+icono = "fisica_03"
+txt_es = "Puño del dragón definitivo"
+txt_en = "Ultimate Dragon Fist"
+txt_fr = "Poing du dragon ultime"
+txt_de = "Ultimative Drachenfaust"
+txt_it = "Pugno del drago definitivo"
+txt_pt = "Punho do dragão definitivo"
+desc_es = "Evoluciona el Puño del dragón a su forma definitiva."
+desc_en = "Evolve the Dragon Fist into its ultimate form."
+desc_fr = "Fais évoluer le Poing du dragon en sa forme définitive."
+desc_de = "Entwickle die Drachenfaust zu ihrer endgültigen Form."
+desc_it = "Evolvi il Pugno del drago nella sua forma definitiva."
+desc_pt = "Evolua o Punho do dragão para a sua forma definitiva."

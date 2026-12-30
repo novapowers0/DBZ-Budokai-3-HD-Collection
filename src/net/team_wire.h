@@ -22,6 +22,17 @@ inline Version Negotiate(bool enabled, const std::vector<uint8_t>& hello) {
          ? Version::kWide : Version::kLegacy;
 }
 
+// Solo las 38 plazas nativas tienen una lista Custom dentro de la partida.
+inline uint64_t NativeTeamSlots(const std::vector<int>& a, const std::vector<int>& b) {
+  uint64_t mask = 0;
+  for (const auto* team : {&a, &b}) {
+    for (int slot : *team) {
+      if (slot >= 0 && slot < 38) mask |= 1ull << slot;
+    }
+  }
+  return mask;
+}
+
 constexpr uint32_t MaxId(Version v) {
   return v == Version::kWide ? uint32_t(INT32_MAX) : uint32_t(UINT16_MAX);
 }

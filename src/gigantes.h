@@ -16,4 +16,6 @@ float EscalaDe(uint8_t* base, int lado);
 // Cada fotograma de escenario (gancho de clima.cpp); frames_pelea = fotogramas en estado 4.
 void Fotograma(uint8_t* base, uint32_t frames_pelea);
 
+// Antes (false) y despues (true) de sub_820F4300: con un cuerpo grande, el campo de vision abierto llega al dibujo.
+void Vista(uint8_t* base, bool dibujada);
 }  // namespace dbz3::gigantes

@@ -321,19 +321,35 @@ static void Dbz3TrackAudioLevel(const float* buffer, uint32_t channel_samples) {
 // deja en el log su hora del sistema en ms, para juntarla con el video (ffmpeg -itsoffset).
 static void Dbz3DumpAudio(const float* data, size_t floats) {
   static std::FILE* f = nullptr;
+  static std::FILE* idx = nullptr;  // SUR-07: <volcado>.idx = "hora epoch ms, muestras escritas" cada ~250 ms
+  static uint64_t total = 0;
+  static int64_t ult_ms = 0;
   static bool tried = false;
   if (!tried) {
     tried = true;
     const std::string path = REXCVAR_GET(dbz3_audio_dump);
     if (!path.empty()) {
       f = std::fopen(path.c_str(), "wb");
+      idx = std::fopen((path + ".idx").c_str(), "w");
       const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(
                           std::chrono::system_clock::now().time_since_epoch()).count();
       REXAPU_INFO("dbz3 audio: volcado {} -> {} (inicio {} ms, 48000 Hz, 2 canales f32le)", f ? "abierto" : "FALLO", path,
                   static_cast<long long>(ms));
     }
   }
-  if (f) std::fwrite(data, sizeof(float), floats, f);
+  if (f) {
+    std::fwrite(data, sizeof(float), floats, f);
+    total += floats;
+    if (idx) {
+      const int64_t ms = std::chrono::duration_cast<std::chrono::milliseconds>(
+                             std::chrono::system_clock::now().time_since_epoch()).count();
+      if (ms - ult_ms >= 250) {
+        ult_ms = ms;
+        std::fprintf(idx, "%lld %llu\n", static_cast<long long>(ms), static_cast<unsigned long long>(total));
+        std::fflush(idx);
+      }
+    }
+  }
 }
 
 void SDLAudioDriver::SDLCallback(void* userdata, SDL_AudioStream* stream, int additional_amount,

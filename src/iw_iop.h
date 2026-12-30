@@ -148,9 +148,9 @@ struct Envolvente {
     return float(nivel)/32768;
   }
 };
-inline Voz Leer(const std::vector<uint8_t>& amb,int sonido) {
+inline Voz LeerBanco(const std::vector<uint8_t>& body, const std::vector<uint8_t>& indice,
+                     const std::vector<uint8_t>& seq, int sonido) {
   Voz v;
-  const auto body=pasarela::HijoAmb(amb,0),indice=pasarela::HijoAmb(amb,1),seq=pasarela::HijoAmb(amb,2);
   const size_t sc=Chunk(seq,"IECSqseS"),vi=Chunk(indice,"IECSigaV"),sb=Chunk(indice,"IECSbteS");
   if(sc==seq.size()||vi==indice.size()||sb==indice.size()||sonido<0) return v;
   const size_t grupo=sc+U(seq,sc+0x20),tabla=grupo+4+U(seq,grupo+4);
@@ -225,6 +225,10 @@ inline Voz Leer(const std::vector<uint8_t>& amb,int sonido) {
               sonido,programa,tecla,v.muestra,mono.size(),v.pitch,v.ganancia,v.adsr1,v.adsr2);
   return v;
 }
+inline Voz Leer(const std::vector<uint8_t>& amb,int sonido) {
+  return LeerBanco(pasarela::HijoAmb(amb,0), pasarela::HijoAmb(amb,1), pasarela::HijoAmb(amb,2), sonido);
+}
+
 // Los arneses historicos extraen solo el namespace del decoder (sin includes
 // host). El arnes de salida incluye iw_sonido y habilita tambien esta interfaz.
 #if !defined(DBZ3_IW_IOP_CORE) || defined(DBZ3_IW_AUDIO_F_SALIDA)

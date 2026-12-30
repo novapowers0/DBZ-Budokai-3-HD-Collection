@@ -50,7 +50,7 @@ def huella(data, t):
     return hashlib.sha256(data[a-128:a+t['w']*t['h']]).hexdigest()
 
 
-def reempacar(original, antes, despues):
+def reempacar(original, antes, despues, protegidos=None):
     """Solo sustituir mitades RGB de los bloques modificados. Alfa = nibbles BC2, sin error de redondeo."""
     h, w = antes.shape[:2]
     bloques = np.frombuffer(original, dtype=np.uint8).reshape(-1, 16).copy()
@@ -59,6 +59,10 @@ def reempacar(original, antes, despues):
     rgb = agrupar(np.any(antes[..., :3] != despues[..., :3], axis=2)).any(axis=1)
     if rgb.any():
         nuevos = np.frombuffer(tb.encode_dxt3(despues), dtype=np.uint8).reshape(-1, 16)
+        if protegidos is not None and protegidos.any():
+            # En BC2 los 16 texeles comparten extremos RGB. Un bloque puede
+            # estar en dos islas UV: mantenerlo si la recompresión alteraría la vecina.
+            rgb &= ~agrupar(protegidos).any(axis=1)
         bloques[rgb, 8:] = nuevos[rgb, 8:]
     alfa = agrupar(antes[..., 3] != despues[..., 3])
     if alfa.any():
@@ -70,7 +74,7 @@ def reempacar(original, antes, despues):
 
 
 def mascaras(data, v, texturas, expresiones=True):
-    """Máscaras por textura GLOBAL, incluso al montar un AWG facial (attach duplica la tabla en RAM)."""
+    """UV de todos los dibujos que pueden compartir los bloques BC2 editados."""
     m = v.mr.Model(data)
     n0 = len(m.tex)
     grupos = {}
@@ -92,11 +96,15 @@ def mascaras(data, v, texturas, expresiones=True):
     p, _ = m.posed(v.pose_de(m))
     agregar(m, v.zonas_ficha(m, p), range(len(m.tris)))
     if expresiones:
-        for label in sorted(k for k in m.variants() if 'FACE' in k):
-            alt = v.mr.Model(data)
-            if alt.use_variant(label):
-                ids = [i for i, t in enumerate(alt.tri_mat) if t >= len(m.mats)]
-                agregar(alt, ['cara'] * len(alt.tris), ids)
+        for label, awg in sorted(m.variants().items()):
+            if not label.endswith(('_FACE', '_LHAND', '_RHAND')):
+                continue
+            # La UV del AWG auxiliar ya apunta al AZT global. No hace falta
+            # adjuntarlo al cuerpo: eso sólo cambia el marco y duplica la tabla.
+            # Una isla usada sólo por un puño/palma también puede compartir
+            # los extremos RGB de BC2 con otro draw del cuerpo.
+            alt = v.mr.Model(data, awg=awg)
+            agregar(alt, [v.zona_de(label)] * len(alt.tris), range(len(alt.tris)))
     return grupos
 
 
@@ -165,6 +173,31 @@ def proyectar(directas, muestras, permitidas, umbral=0.025):
     return out
 
 
+def paleta_raza(data, fuente, ficha, v):
+    """El ordinal pertenece al traje base. No traspasar a formas ni a un atlas de otro tamaño."""
+    if ficha.get('_ssj') or ficha.get('_raza_modelo_forma'):
+        return data, []
+    originales, destino = dxt3(fuente), dxt3(data)
+    out, cambios = bytearray(data), []
+    for ti, paleta in v.texcol_de(ficha).items():
+        if ti not in originales or ti not in destino:
+            continue
+        antes = leer(data, destino[ti])
+        ref = leer(fuente, originales[ti])
+        if ref.shape != antes.shape:
+            continue
+        labels = v.texcol_entradas(ref[..., :3].astype(np.float32)/255)[0]
+        color = v.texcol_pintar(antes.astype(np.float32)/255, labels, paleta)
+        nuevo = np.rint(np.clip(color, 0, 1)*255).astype(np.uint8)
+        a = destino[ti]['bitmap_abs']
+        b = a + antes.shape[0]*antes.shape[1]
+        bloque = reempacar(data[a:b], antes, nuevo)
+        if bloque != data[a:b]:
+            out[a:b] = bloque
+            cambios.append(ti)
+    return bytes(out), cambios
+
+
 def aplicar(data, fuente, ficha, v):
     sombras, brillos = ajustes(ficha)
     pintura = ficha.get('pintura17')
@@ -197,18 +230,26 @@ def aplicar(data, fuente, ficha, v):
             if (z, False) not in grupos:
                 continue
             mask = exclusiva(grupos, z)
-            # 5F27AACEB38B1088: base menos rampa; alfa DXT3 selecciona banda,
-            # 15 deja solo la base. La textura de sombra respeta el dibujo oscuro.
+            # 5F27AACEB38B1088: base menos rampa (fila 0; el alfa no elige fila);
+            # alfa 15 deja solo la base. La textura de sombra respeta el dibujo oscuro.
             tono = antes[..., :3].max(axis=2) / 255
             if z in sombras:
                 sel = mask & (antes[..., 3] <= 7 * 17) & (tono >= .15)
                 img[sel, :3] = np.rint(255 * tono[sel, None] * sombras[z]).astype(np.uint8)
             if z in brillos:
                 nivel = brillos[z]; sel = mask & (tono >= .15)
-                img[sel, 3] = 255
-                if nivel > 1:
-                    f = .175 * (nivel - 1)
-                    img[sel, :3] = np.rint((1-f)*img[sel, :3] + f*255).astype(np.uint8)
+                # Alfa 15 = sin sombrear. Ponerlo a 255 en el pelo de
+                # Goku SSJ desactiva el sombreado que aporta el dorado.
+                if z != 'pelo':
+                    img[sel, 3] = 255
+                pasos = nivel if z == 'pelo' else nivel - 1
+                if pasos > 0:
+                    # Subir el valor sin mezclar blanco: el pelo SSJ debe seguir dorado.
+                    # Un único factor por texel, limitado por el canal más claro.
+                    rgb = img[sel, :3].astype(np.float32)
+                    techo = np.maximum(1.0, rgb.max(axis=1, keepdims=True))
+                    factor = np.minimum(1 + .12 * pasos, 255 / techo)
+                    img[sel, :3] = np.rint(rgb * factor).astype(np.uint8)
         if ti in dm:
             c = dm[ti]; opacas = np.zeros(img.shape[:2], bool); otras = opacas.copy()
             for (_, blend), g in grupos.items():
@@ -217,7 +258,20 @@ def aplicar(data, fuente, ficha, v):
             f = c[sel, 3, None] / 255
             img[sel, :3] = np.rint(img[sel, :3]*(1-f) + c[sel, :3]*f).astype(np.uint8)
         if np.any(img != antes):
-            nuevo = reempacar(data[a:fin], antes, img)
+            rgb_editado = np.any(img[..., :3] != antes[..., :3], axis=2)
+            protegidos = np.zeros(img.shape[:2], bool)
+            usadas = np.zeros_like(protegidos)
+            permitidas = np.zeros_like(protegidos)
+            for (z, blend), g in grupos.items():
+                usadas |= g
+                if blend:
+                    protegidos |= g
+                else:
+                    exclusiva_z = exclusiva(grupos, z)
+                    if np.any(rgb_editado & exclusiva_z):
+                        permitidas |= exclusiva_z
+            protegidos |= usadas & ~permitidas
+            nuevo = reempacar(data[a:fin], antes, img, protegidos)
             if nuevo != data[a:fin]:
                 out[a:fin] = nuevo
                 editadas.append(ti)
@@ -239,7 +293,7 @@ def lienzo(data, ti, dst, v):
     if not mask.any():
         raise ValueError('CAC-17: textura sin islas editables')
     img = leer(data, t)
-    img[..., 3] = 255  # el alfa del lienzo no es el selector de banda de B3
+    img[..., 3] = 255  # alfa del lienzo, no la marca sin-sombrear de B3
     dst = Path(dst)
     tmp = dst.with_suffix('.tmp')
     tmp.write_bytes(huella(data, t).encode('ascii') + img.tobytes() + mask.astype(np.uint8).tobytes())

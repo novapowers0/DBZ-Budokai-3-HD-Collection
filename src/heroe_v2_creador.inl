@@ -56,6 +56,7 @@ double g_anim_t0 = 0;            // cuando se eligio (la animacion empieza en su
 int g_anim_fijo = -1;            // DBZ3_TEST_HEROE_ANIM=tipo:cuadro -> cuadro fijo
 std::vector<int> g_tipos_v2;     // animaciones de la malla que se pinta (las pone FiguraV2)
 constexpr float kGiroVistaV2 = 2.0f;   // g_giro de una vista a la siguiente (g_giro va en octavos de vuelta)
+bool ProbandoTrajeCac12();
 
 void ControlesVistaV2(const S::Area& a, uint16_t p, float dt, double ahora) {
   static double t_gat = -1;
@@ -86,7 +87,7 @@ void ControlesVistaV2(const S::Area& a, uint16_t p, float dt, double ahora) {
     obj += 8.0f * std::round((g_giro - obj) / 8.0f);
     g_giro += (obj - g_giro) * std::min(1.0f, dt * 12.0f);
   }
-  if (p & kLb) {
+  if ((p & kLb) && !ProbandoTrajeCac12()) {
     const auto& t = g_tipos_v2;
     if (!t.empty()) {
       const auto it = std::upper_bound(t.begin(), t.end(), g_anim_v2);
@@ -120,10 +121,6 @@ bool FilaArribaV2() {
 // acercar (solo el creador): con la vista 3D y la camara de serie (preset 1, zoom 1), si la fila es de cabeza o pecho se
 // pinta con el preset "busto" que ya existe (kCams[2]) y se deja como estaba; sin peana, que quedaria bajo el pecho.
 // No genera nada nuevo: las tiras (PNG) y el retrato no se acercan.
-// Aro pintado en el suelo de fondo_creador_domos.png (1920x1080: centro 480,859, ancho 518) en el lienzo de 1600x900 (x0,8333);
-// la figura del creador va 30 px mas arriba (qf), de ahi el +30. Usuario 21/11: la peana y el aro no coincidian.
-bool g_aro_creador = false;
-constexpr float kAroCx = 400, kAroPies = 716 + 30, kAroAncho = 432;
 // CAC3: dos imágenes nativas del ACE 12. Consumo directo: no admite PNG de mods ni reservas ajenas al juego.
 S::Pic TexturaEstallidoCac3(const char* nombre) {
   namespace N = dbz3::ingame::native_ui;
@@ -185,8 +182,39 @@ void PintarEstallidoCac3(ImDrawList* dl, const S::Area& q, float cx, float y0, f
   }
 }
 
-void FiguraV2(ImDrawList* dl, const S::Area& q, bool acercar = false, bool creador = false) {
+// Limites del frustum de Pintar3D para toda la vuelta de la guardia. El alto de la
+// pose de reposo no tiene en cuenta lo que se acerca al ojo el pie adelantado.
+// Mantener el encuadre fijo (ni respirar ni ocultar un mechon debe mover la camara).
+CamPreview EncuadreGuardiaB3(const Modelo3D& m, CamPreview cam, float aspecto, float suelo, bool neutra = false) {
+  const float h = std::max(m.alto, 0.01f);
+  const float pitch = cam.pitch * 3.14159265f / 180.f;
+  const float s = std::sin(pitch), c = std::cos(pitch), f = 1.f / std::tan(cam.fov * 0.5f);
+  // En unidades de alto: profundidad y*s + z*c, vertical y*c - z*s.
+  // Para cada plano, max(a*x + b*z) al girar es radio * norma(a,b).
+  const float lateral = std::hypot(c, f / aspecto);
+  const float arriba = std::abs(c - f*s), abajo = std::abs(c + f*s/suelo);
+  const auto& guardia = neutra ? m.malla : MallaCuadro(m, 0, 0.0);
+  for (const auto& t : guardia.tris) {
+    for (const auto& p : t.p) {
+      const float y = p.y / h - cam.target, radio = std::sqrt(p.x*p.x + p.z*p.z) / h;
+      cam.dist = std::max(cam.dist, y*s + std::max({radio*lateral, y*c*f + radio*arriba,
+                                                   -y*c*f/suelo + radio*abajo}));
+    }
+  }
+  return cam;
+}
+
+// Luz del combate HD: la global del escenario (0x823892A0, medida con DBZ3_SONDA_VOLCADO: (-0,58; 0,58; 0,58) hacia la
+// luz) vista por una camara que mira a -z, y el brillo de borde c39.x = 1 con la escala que aplica el SDK.
+dbz3::ps2::LuzCombate LuzPreviaCombate() {
+  return {dbz3::ps2::V3{-0.57735f, 0.57735f, 0.57735f}, float(rex::cvar::Query<double>("dbz3_rim_light_scale"))};
+}
+
+void FiguraV2(ImDrawList* dl, const S::Area& q, bool acercar = false, bool creador = false, std::string* aviso_carta = nullptr,
+              bool entero = false) {
   const bool forma = creador && !g_nom_abierto && !g_imp_abierto && g_panel < 0 && EsFilaFormaCac2(g_fila) && g_forma_cac2;
+  if (!creador && g_anim_v2 < 0) g_anim_v2 = 0, g_anim_t0 = dbz3::RelojT(ImGui::GetTime());   // fuera del creador, en guardia
+  g_motor_forma = forma ? g_forma_cac2 : 0;
   VistaElegida v = forma ? VistaFormaCac2() : ElegirVista();
   // Arnes: muestra una geometria sintetica en vez de su vista temporal, sin tocar el cache ni el contenido nativo.
   if (creador) {
@@ -196,31 +224,114 @@ void FiguraV2(ImDrawList* dl, const S::Area& q, bool acercar = false, bool cread
       if (leido) v.m3 = &test;
     }
   }
-  if (creador && !forma) GuardarTirasCreador(v.m3);
-  const bool aro = creador && g_aro_creador;
-  const float cx = aro ? kAroCx : v2::kFigCx, pies = aro ? kAroPies : v2::kFigPies;
-  const bool cerca = acercar && v.m3 && g_cam_preset == 1 && g_cam_zoom == 1.0f && FilaArribaV2();
-  if (!cerca) v2::Peana(dl, q, cx, pies, aro ? kAroAncho : 375);
+  if (creador && !forma) GuardarTirasCreador(v.reserva ? nullptr : v.m3);
+  const float cx = v2::kFigCx, pies = v2::kFigPies;
+  const bool auto100 = creador && !entero && Editor100() && g_cam_preset == 1 && g_cam_zoom == 1.0f && !forma && !g_nom_abierto && !g_imp_abierto;
+  const int zona = auto100 && !g_edit && !RazaB3UI() ? ZonaB3Fila(g_fila) : -1;
+  const int modular = auto100 ? Grupo20(g_fila) : -1;
+  // En las recetas modulares la fila indica la pieza real. La fila Modelo
+  // conserva el plano entero y al elegir otra cámara manda el jugador.
+  const bool torso20 = modular == MO::Pectoral || modular == MO::Hombros;
+  const bool pies100 = zona == 3 || zona == 1 || modular == MO::Botas || modular == MO::Caderas;
+  const bool cara20 = modular == MO::Rostro || modular == MO::Expresion;
+  const bool cabeza100 = cara20 || modular == MO::Cabeza || (modular == MO::Cola && H::Cuerpo() == 35) ||
+                         (auto100 && g_edit && g_fila < 6);
+  const bool cerca = auto100 ? (cabeza100 || pies100 || torso20 || zona == 0 || zona == 2) :
+      acercar && v.m3 && g_cam_preset == 1 && g_cam_zoom == 1.0f && FilaArribaV2();
+  const bool plano20 = creador && Editor100() && Activo20() && !forma && !g_nom_abierto &&
+      !g_imp_abierto && g_anim_v2 < 0 && g_cam_preset >= 2 && v.m3 && v.m3->retrato.radio > 0 &&
+      !CuerpoUT() && REXCVAR_QUERY(bool, dbz3_cac100_vista);
+  if (!cerca && !plano20 && !(g_motor_aqui && MotorListo())) v2::Peana(dl, q, cx, pies, 375);
   bool pintada = false;
   if (v.m3) {
     // misma caja que la de siempre (342x464) escalada a 680 de alto: los pies caen al 94 % de la caja (medido en las
     // capturas del juego del 11/11: Goku y Piccolo; con el 84 % de antes quedaban 75 px bajo la peana, tras la placa)
-    const float alto = 680, ancho = alto * 342.0f / 464.0f, y0 = pies - 0.94f * alto;
+    const bool detalle20 = plano20 || (cerca && modular >= 0);
+    // Los rótulos de las cuatro vistas terminan en y=200. En los primeros
+    // planos dejar la zona del título y la placa inferior fuera del visor.
+    const float alto = detalle20 ? 580.f : (creador && Editor100() ? 700.f : 680.f);
+    const float ancho = detalle20 ? 574.f : alto * (creador && Editor100() ? .82f : 342.0f / 464.0f);
+    const float y0 = detalle20 ? 205.f : pies - 0.94f * alto;
     const int preset = g_cam_preset;
     const float yaw = g_cam_yaw;
     if (cerca) g_cam_preset = 2;
+    const int anim = g_anim_v2;
+    if (cabeza100) g_anim_v2 = -1;   // en guardia la cabeza se sale del primer plano
     g_cam_yaw = 30.0f * std::max(0.0f, 1.0f - std::min(std::fmod(std::fmod(g_giro, 8.0f) + 8.0f, 8.0f), 8.0f - std::fmod(std::fmod(g_giro, 8.0f) + 8.0f, 8.0f)));   // 30 grados solo de frente (la guardia de frente tapa la cara con el puno); lados y espalda exactos
     // POST3: las vistas son de verdad (frente, lado, espalda): la camara no orbita los 25 grados de siempre
+    if (Editor100() && (g_anim_v2 < 0 || (dbz3::pulido100::Activo() && g_anim_v2 == 0))) g_cam_yaw = 0;
     g_tipos_v2.clear();
     for (const auto& an : v.m3->anims) g_tipos_v2.push_back(an.tipo);
     std::sort(g_tipos_v2.begin(), g_tipos_v2.end());
     const double t_anim = g_anim_fijo >= 0 ? g_anim_fijo / 60.0 : dbz3::RelojT(ImGui::GetTime()) - g_anim_t0;
-    const auto& cuadro = MallaCuadro(*v.m3, g_anim_v2, t_anim);
-    pintada = Pintar3D(dl, *v.m3, q.At(cx - ancho * 0.5f, y0), q.At(cx + ancho * 0.5f, y0 + alto), g_giro * 6.2831853f / 8.0f,
-             forma ? &cuadro : &MallaConOcultas(*v.m3, cuadro));
+    const bool vista100 = (creador || FichaUnica()) && !CuerpoUT() && REXCVAR_QUERY(bool, dbz3_cac100_vista);
+    const bool neutra = vista100 && Editor100() && g_anim_v2 < 0;
+    const bool combate = vista100 || (!CuerpoUT() && REXCVAR_QUERY(bool, dbz3_cac_modelo_b3));
+    // Cuerpos anchos (la cola de Freezer): la distancia por altura los corta; alejar hasta que quepan.
+    const bool ajustar = (combate || (!CuerpoUT() && v.m3->ancho > 0.9f * v.m3->alto)) && g_cam_preset <= 1 && g_cam_zoom == 1.f;
+    CamPreview cam{};
+    float bajar = 0;
+    if (ajustar) {
+      const CamPreview base = kCams[std::clamp(g_cam_preset, 0, 1)];
+      CamPreview inicial = base;
+      if (neutra) inicial.dist = 1.05f / std::max(v.m3->alto, 0.01f);
+      cam = EncuadreGuardiaB3(*v.m3, inicial, ancho / alto, 2.f * (pies - y0) / alto - 1.f, neutra);
+      if (neutra) cam.dist *= 1.025f;
+      // Al alejarse la camara el suelo sube en la imagen. Se baja la caja la mitad de eso: entero, el pie adelantado de
+      // tres cuartos pisa la placa del nombre; nada, de perfil los pies flotan sobre la peana.
+      const float pt = cam.pitch * 3.14159265f / 180.f, ts = cam.target * std::sin(pt);
+      bajar = cam.target * std::cos(pt) / std::tan(cam.fov * 0.5f) * alto * 0.25f * (1.f / (base.dist + ts) - 1.f / (cam.dist + ts));
+    }
+    if (cabeza100) cam = {"cabeza", 2.f, 1.22f, .40f, .803f};
+    // Mantener el cráneo centrado durante toda la vuelta. Las cuatro
+    // vistas son la misma pose, incluso con una cola que desplace el eje.
+    const bool centrar = neutra && detalle20 && (plano20 || cabeza100) && v.m3->retrato.radio > 0;
+    if (centrar) {
+      const auto& r = v.m3->retrato;
+      if (plano20) {
+        cam = preset == 3 ? CamPreview{"retrato", 2.f, .98f, .22f, .889f}
+                          : CamPreview{"busto", 3.f, 1.28f, .44f, .754f};
+      } else if (cara20) {
+        cam = {"cara", 2.f, 1.03f, .29f, .869f};
+      }
+      cam.centro_x = r.x;
+      cam.centro_z = r.z;
+      cam.dist = std::max(cam.dist, r.Distancia(ancho / alto, cam.target, cam.fov, cam.pitch));
+      if (plano20) cam.dist *= g_cam_zoom;
+    }
+    if (torso20) {
+      cam = modular == MO::Pectoral ? CamPreview{"torso", 3.f, 1.55f, .49f, .67f}
+                                    : CamPreview{"brazos", 3.f, 1.76f, .49f, .575f};
+      // Los guantes o las hombreras de un cuerpo ancho pueden salir del plano.
+      // Calcular el margen horizontal para toda la vuelta sobre la pose estable.
+      const float anchoRel = ancho / alto;
+      const float h = std::max(v.m3->alto, .01f);
+      const float lado = std::hypot(1.f, 1.f / (anchoRel * std::tan(cam.fov * .5f)));
+      for (const auto& t : v.m3->malla.tris) for (const auto& p : t.p) {
+        if (p.y < .31f * h || p.y > .89f * h) continue;
+        const float radio = std::sqrt(p.x * p.x + p.z * p.z) / h;
+        cam.dist = std::max(cam.dist, std::min(kCams[1].dist, radio * lado * 1.04f + .02f));
+      }
+    }
+    if (pies100) cam = {"piernas", 3.f, 1.40f, .48f, zona == 3 || modular==MO::Botas ? .22f : .335f};
+    const auto& cuadro = Editor100() && g_anim_v2 < 0 && v.m3->manto.empty() ? v.m3->malla : MallaCuadro(*v.m3, !v.m3->manto.empty() && g_anim_v2 < 0 ? 0 : g_anim_v2, t_anim);
+    dbz3::ps2::LuzCombate luz = combate ? LuzPreviaCombate() : dbz3::ps2::LuzCombate{};
+    luz.por_pixel = vista100;
+    // Misma dirección que en combate. El pase aditivo del visor blanquea la tinta
+    // de ojos y pelo en primer plano, incluso con la rampa por píxel.
+    if (creador && Activo20()) luz.brillo = 0.f;
+    dbz3::ps2::PonerLuzCombate(combate ? &luz : nullptr);
+    // La talla se ve de cuerpo entero, creciendo desde los pies. Los primeros planos no cambian.
+    const float talla = creador && preset <= 1 && !cabeza100 && !pies100 && !torso20 ? H::EscalaTalla() / 1.03f : 1.f;   // 1.03: el pelo de la talla L no entra en la barra de vistas
+    pintada = Pintar3D(dl, *v.m3, q.At(cx - ancho * 0.5f * talla, y0 + bajar + alto * (1 - talla)), q.At(cx + ancho * 0.5f * talla, y0 + bajar + alto), g_giro * 6.2831853f / 8.0f,
+             (forma || Activo20() || (REXCVAR_QUERY(bool, dbz3_cac100_piezas) && !Ficha().cac100.empty())) ? &cuadro : &MallaConOcultas(*v.m3, cuadro),
+             (ajustar || cabeza100 || pies100 || torso20 || centrar) ? &cam : nullptr, g_cam_yaw, vista100,
+             creador && neutra && Activo20(), !g_motor_aqui ? -2 : creador || g_anim_v2 > 0 ? g_anim_v2 : -1);   // fuera del creador, de pie: en guardia, según el estilo, un brazo tapa la cara
+    dbz3::ps2::PonerLuzCombate(nullptr);
     if (forma && pintada && H::RecetaFormaCac2() && H::FormaReceta(g_forma_cac2) >= 0)
       PintarEstallidoCac3(dl, q, cx, y0, ancho, alto, g_anim_v2, Ficha().forma_estallido[g_forma_cac2]);
     g_cam_preset = preset;
+    g_anim_v2 = anim;
     g_cam_yaw = yaw;
   }
   if (!pintada) {
@@ -232,8 +343,12 @@ void FiguraV2(ImDrawList* dl, const S::Area& q, bool acercar = false, bool cread
       }
     }
     g_tipos_v2.clear();
-    const S::Pic tira = forma ? S::Pic{} : v.p ? v.p : v.m3 && !CuerpoUT() ? Vista(H::Cuerpo(), H::Traje(), dbz3::RelojT(ImGui::GetTime())) : S::Pic{};
+    const bool exacta = VistaExacta100() && !CuerpoUT() && (!H::FichaNativa() || H::PosturaCac18());
+    const S::Pic tira = forma || exacta ? S::Pic{} : v.p ? v.p : v.m3 && !CuerpoUT() ? Vista(H::Cuerpo(), H::Traje(), dbz3::RelojT(ImGui::GetTime())) : S::Pic{};
     if (tira) PintarTira(dl, q, tira, cx - 240, 170, cx + 240, pies + 6);
+    else if (exacta || (FichaUnica() && CuerpoUT())) {
+      if (v.aviso.empty()) v.aviso = T::T("No se pudo mostrar esta vista.", "This preview is unavailable.");
+    }
     else if (!forma) {
       Cara(dl, q, CuerpoUT() ? H::EstiloId() : H::Cuerpo(), cx, 430, 220);
       v2::Texto(dl, q, cx, 590, v2::kLetraPeque,
@@ -248,12 +363,17 @@ void FiguraV2(ImDrawList* dl, const S::Area& q, bool acercar = false, bool cread
       dicho = v.aviso + v.clave_error;
       REXLOG_WARN("dbz3 heroe: {} (registro: {})", v.aviso, Utf8(Vistas() / (v.clave_error + ".log")));
     }
-    v2::Explicacion(dl, q, 40, 560, 585, v.aviso, 4);
+    if (aviso_carta) *aviso_carta = v.aviso;
+    else v2::Explicacion(dl, q, 40, 560, 585, v.aviso, 4);
   }
   if (creador && !v.clave_error.empty() && v.clave_error.rfind("f_", 0) == 0) {   // CAC-13: barra de progreso y aviso del tope de ventanas
     int pn = 0, pt = 1;
     std::string ptxt;
     if (EnMarcha(v.clave_error) && ProgresoClave(v.clave_error, &pn, &pt, &ptxt)) {
+      pn = std::clamp(pn, 0, pt);
+      const std::string estado = PreparandoGuerrero();   // el paso (ptxt) es interno y solo esta en espanol
+      dl->AddRectFilled(q.At(50, 704), q.At(550, 754), IM_COL32(8, 14, 30, 200), 6 * q.s);
+      v2::Texto(dl, q, 300, 722, v2::kLetraPeque, estado, 1, 0, false, true, 480);
       dl->AddRectFilled(q.At(60, 742), q.At(540, 747), IM_COL32(255, 255, 255, 40), 2 * q.s);
       dl->AddRectFilled(q.At(60, 742), q.At(60 + 480.0f * std::min(pn, pt) / float(pt), 747), IM_COL32(255, 200, 90, 230), 2 * q.s);
     }
@@ -271,6 +391,42 @@ void FiguraV2(ImDrawList* dl, const S::Area& q, bool acercar = false, bool cread
 // color, que dicen que hace A y de que parte es (maqueta: "A: elige el color de la camisa (Parte 2)."; el nombre de la
 // prenda no se sabe en el creador, se dice la parte). Tras Exportar / Importar, su resultado.
 std::string AyudaV2() {
+  if (!ZonaTinte25(g_panel).empty() && g_z.aviso.empty())
+    return T::T("A confirma el color. B restaura el color anterior.",
+                "A confirms the color. B restores the previous color.");
+  if (Editor100() && !g_z.aviso.empty()) return g_z.aviso;
+  if (Editor100() && g_panel < 0 && !g_imp_abierto && !g_ayuda_v2) {
+    if (ConTaller25() && !Identidad25(Ficha()))
+      return T::T("Este modelo ya no está en el catálogo. Conserva sus colores.",
+                  "This model is no longer in the catalog. Its colors are preserved.");
+    if (ConTaller25() && !ColoresTaller25())
+      return T::T("Este modelo no tiene zonas de tinte verificadas para todas sus formas.",
+                  "This model has no dye zones verified for all its forms.");
+    if (FilaCola31(g_fila))
+      return T::T("Izquierda o derecha para poner o quitar la cola.", "Press left or right to add or remove the tail.");
+    if (FilaTalla(g_fila))
+      return T::T("Izquierda/derecha: S, M o L. Cambia la altura en combate, no la vida ni el daño.",
+                  "Left/right: S, M or L. Changes height in battle, not health or damage.");
+    if (Fila25(g_fila)) return T::T("A elige raza y cuerpo. B vuelve al menú.",
+                                       "A chooses race and body. B goes back.");
+    if (Plantilla100(g_fila)) return T::T("A: empieza con un guerrero instalado en tu equipo.","A: start with a warrior installed on your PC.");
+    if (Grupo20(g_fila) == MO::Modelo && H::Cuerpo() == 35 && !MO::Taller(Ficha()).empty())
+      return T::T("Esta Nimba pelea siempre con su propio estilo.", "This Nimba always fights in her own style.");
+    if (Grupo20(g_fila) >= 0 && !MO::Taller(Ficha()).empty())
+      return T::T("Cambiar una pieza sustituye el modelo. Para teñirlo, usa Colores.",
+                  "Changing a part replaces the model. Use Colors to dye it.");
+    if (Grupo20(g_fila) == MO::Modelo && MO::BuscaEstiloHumano(Ficha().mod20))
+      return T::T("Conserva la cara y el pelo. Cambia las prendas y los colores en Vestuario.",
+                  "Keeps this face and hair. Change clothes and colors in Wardrobe.");
+    if (Grupo20(g_fila) == MO::Modelo)
+      return T::T("Elige una plantilla con A. Personaliza el traje y el rostro por separado.",
+                  "Press A to choose a template. Customize the outfit and face separately.");
+    if (Grupo20(g_fila) >= 0)
+      return T::T("Pulsa A para probar una pieza. El resto de tu diseño se conserva.",
+                  "Press A to try a part. The rest of your design stays the same.");
+    if (EsGaleria100(g_fila)) return T::T("A: compara las opciones. LT y RT giran al guerrero.","A: compare options. LT and RT turn your warrior.");
+    if (EsFilaQuitar(g_fila) || EsFilaMechon(g_fila)) return T::T("Elige el detalle que parpadea y pulsa A para ocultarlo o mostrarlo.","Select a flashing detail and press A to hide or show it.");
+  }
   if (g_panel < 0 && !g_imp_abierto && g_ayuda_v2 == 4) return TextoExportar();
   if (g_panel < 0 && !g_imp_abierto && g_ayuda_v2 == 5 && REXCVAR_GET(dbz3_heroe_importar)) return TextoImportar();
   if (g_panel >= 0) {
@@ -279,15 +435,21 @@ std::string AyudaV2() {
       case 0: return n + ": " + T::T("elige el tono.", "choose the hue.");
       case 1: return n + ": " + T::T("elige la saturación.", "choose the saturation.");
       case 2: return n + ": " + T::T("elige el brillo.", "choose the brightness.");
+      case 4: return T::T("A: recupera un color usado en esta sesión.", "A: reuse a color from this session.");
       default: return T::T("Colores rápidos: A pone el color elegido; X vuelve al original.",
                            "Quick colors: A applies the chosen color; X goes back to the original.");
     }
   }
+  if (!g_imp_abierto && !g_edit && g_fila == 0 && !CuerpoUT() && !Xv2() && TituloCac12() && VestuarioPropio())
+    return T::T("Pulsa A para abrir el vestuario de tu personaje.", "Press A to open your character's wardrobe.");
+  if (!g_imp_abierto && !g_edit && g_fila == 0 && !CuerpoUT() && !Xv2() && TituloCac12())
+    return T::T("Pulsa A para probar trajes y paletas. Izq./der. cambia de traje.",
+                "Press A to try costumes and palettes. Left/right changes costume.");
   if (!g_imp_abierto && EsFilaFormaCac2(g_fila) && g_forma_cac2 && H::RecetaFormaCac2()) {
     const auto& col = Ficha().forma_estallido[g_forma_cac2];
     return std::string(T::T("Y: receta · X: color de estallido (solo vista previa): ",
                           "Y: recipe · X: burst color (preview only): ")) +
-        (col.empty() ? T::T("Nativo", "Native") : col);
+        (col.empty() ? T::T("Original", "Original") : col);
   }
   if (!g_imp_abierto && EsFilaFormaCac2(g_fila))
     return T::T("Izq./der. o A: recorrer las formas. No equipa ni desbloquea cápsulas.",
@@ -299,7 +461,7 @@ std::string AyudaV2() {
     if (g_edit && !Xv2()) {   // Edit ya tiene una frase por fila ("Elige el color base del pelo..."): con "A: " delante
       std::string s = Ayuda();
       if (!s.empty() && s[0] >= 'A' && s[0] <= 'Z') s[0] = char(s[0] - 'A' + 'a');
-      return "A: " + s;
+      return T::T("A: ", "A: ") + s;   // con teclado, la tecla (i18n.cpp)
     }
     return std::string(T::T("A: elige el color propio (", "A: choose a custom color (")) + NombreColor(g_fila) + ").";
   }
@@ -311,25 +473,32 @@ std::string AyudaV2() {
 // sin tira aun la pide en segundo plano y sale como "?" mientras.
 void MiniaturasTrajeV2(ImDrawList* dl, const S::Area& q, float x0, float cy, float alto) {
   const int n = std::min(H::NumTrajes(), 4), id = H::Cuerpo(), elegido = H::Traje();
+  const int ini = std::max(0, elegido - n + 1);   // con mas de 4 trajes la tira sigue al elegido
   const double ahora = dbz3::RelojT(ImGui::GetTime());
   const float lado = alto - 8, paso = lado + 8;
   for (int k = 0; k < n; ++k) {
     const float x = x0 + paso * float(k), y = cy - lado * 0.5f;
     const ImVec2 p0 = q.At(x, y), p1 = q.At(x + lado, y + lado);
     dl->AddRectFilled(p0, p1, IM_COL32(8, 18, 34, 220), 6 * q.s);
-    if (const S::Pic p = Vista(id, k, ahora)) {   // fotograma 0 (de frente) de la tira: su mitad de arriba centrada = el busto
+    if (const S::Pic p = Vista(id, ini + k, ahora)) {   // fotograma 0 (de frente) de la tira: su mitad de arriba centrada = el busto
       const float fw = p.h;   // fotogramas cuadrados
       S::DrawPic(dl, p, p0, p1, ImVec4(fw * 0.25f, fw * 0.04f, fw * 0.75f, fw * 0.54f));
     } else {
       v2::Texto(dl, q, x + lado * 0.5f, cy, 26, "?", 1, 2);
     }
-    dl->AddRect(p0, p1, k == elegido ? IM_COL32(150, 245, 240, 255) : IM_COL32(232, 150, 40, 160), 6 * q.s, 0, (k == elegido ? 3.0f : 1.5f) * q.s);
+    dl->AddRect(p0, p1, ini + k == elegido ? IM_COL32(150, 245, 240, 255) : IM_COL32(232, 150, 40, 160), 6 * q.s, 0, (ini + k == elegido ? 3.0f : 1.5f) * q.s);
   }
 }
 
 // R23 HER-12: color de serie de Parte 1-4 del traje elegido (bola "Original", maqueta 01). Lo escribe vista_heroe.py junto a la
 // tira (<cuerpo>_<traje>.colores: 4 lineas "r g b" o "-"); sin archivo, 0 = la bola gris de antes. Se relee cada 3 s.
 ImU32 ColorOriginalParte(int parte) {
+  if (Activo20() && parte>=0 && parte<4) {
+    if (Banco20().familia!="freezer") return 0;
+    constexpr ImU32 colores[]={IM_COL32(228,184,229,255),IM_COL32(57,213,218,255),
+                              IM_COL32(241,139,121,255),IM_COL32(76,80,127,255)};
+    return colores[parte];
+  }
   static std::string clave;
   static ImU32 col[4] = {};
   static double leido = -1e9;
@@ -361,13 +530,15 @@ float ListaV2(ImDrawList* dl, const S::Area& q, float t) {
   const int n = tabs ? int(filas.size()) : FilaBotones();
   const float x0 = v2::kPanX0, x1 = v2::kPanX1, y0 = v2::kPanY0 + (tabs ? 42 : 0);
   if (tabs) {
-    const float paso = (x1 - x0) / float(std::size(kTabsCac2));
+    const bool color = Colores20();
+    const float paso = (x1 - x0) / float(std::size(kTabsCac2) - int(!color));
+    v2::Caja(dl, q, x0, y0 - 48, x1, y0 - 6);
+    int visible = 0;
     for (int k = 0; k < int(std::size(kTabsCac2)); ++k) {
-      const float x = x0 + k * paso;
-      v2::Caja(dl, q, x + 2, y0 - 42, x + paso - 2, y0 - 4);
-      if (k == g_tab_cac2) dl->AddRect(q.At(x + 2, y0 - 42), q.At(x + paso - 2, y0 - 4),
-                                      IM_COL32(255, 214, 64, 255), 9 * q.s, 0, 2 * q.s);
-      v2::Texto(dl, q, x + paso * .5f, y0 - 23, 22, T::T(kTabsCac2[k][0], kTabsCac2[k][1]),
+      if (k == 1 && !color) continue;
+      const float x = x0 + visible++ * paso;
+      if (k == g_tab_cac2) v2::Franja(dl, q, x + 8, y0 - 46, x + paso - 8, y0 - 10, t);
+      v2::Texto(dl, q, x + paso * .5f, y0 - 28, v2::kLetraPeque, T::T(kTabsCac2[k][0], kTabsCac2[k][1]),
                 1, k == g_tab_cac2 ? 2 : 0, false, false, paso - 14);
     }
   }
@@ -378,8 +549,13 @@ float ListaV2(ImDrawList* dl, const S::Area& q, float t) {
   const float xv = 1022 - alto * 0.36f;       // Fila pone el centro del orbe en xv + 0.36 alto
   for (int i = 0; i < n; ++i) {
     const int f = tabs ? filas[i] : i;
-    const FilaCrear r = TextosFila(f);
+    FilaCrear r = TextosFila(f);
+    if (Editor100()) {
+      Nombrar100(f,r.et,r.val);
+      if (EsGaleria100(f)) r.flechas = false;
+    }
     const bool sel = f == g_fila && g_panel < 0;
+    const bool minis = f == 0 && !g_edit && !Xv2() && !CuerpoUT() && !Activo20();
     // "Original" (0/0/0): el color de serie de la parte, que mide vista_heroe.py (zonas por hueso y textura) en el PC del
     // jugador (ColorOriginalParte); sin su archivo, gris como antes.
     v2::Fila(dl, q, t, rx0, rx1, y0 + 18 + alto * (float(i) + 0.5f), alto, r.et, r.val, sel, xv,
@@ -388,8 +564,8 @@ float ListaV2(ImDrawList* dl, const S::Area& q, float t) {
                             ? ColorOriginalParte(f - 1)
                             : ColorHsv(*r.color))
                      : 0,
-             r.flechas, true, 1115);
-    if (f == 0 && !g_edit && !Xv2() && !CuerpoUT()) MiniaturasTrajeV2(dl, q, 1335, y0 + 18 + alto * 0.5f, alto);   // R23 HER-12
+             r.flechas, true, 1115, minis ? alto * 4 - 30 : 0);
+    if (minis) MiniaturasTrajeV2(dl, q, rx1 - alto * float(std::min(H::NumTrajes(), 4)) - 4, y0 + 18 + alto * 0.5f, alto);   // R23 HER-12
   }
   return y1;
 }
@@ -440,6 +616,20 @@ float ColorV2(ImDrawList* dl, const S::Area& q, float t) {
   v2::Texto(dl, q, x0 + 60, y0 + 67, 34, NombreColor(g_panel) + ": " + T::T("color propio", "custom color"), 0, 2, false,
             false, x1 - x0 - 220);
   v2::Orbe(dl, q, x1 - 99, y0 + 66, 37, ColorHsv(*c));
+  if (Editor100()) {
+    v2::Texto(dl,q,x0+58,y0+106,23,T::T("Era", "Was"),0,1);
+    const bool original = !g_panel_antes.h && !g_panel_antes.s && !g_panel_antes.v;
+    ImU32 previo = original && !g_edit && g_panel >= 1 && g_panel <= 4 ? ColorOriginalParte(g_panel-1) : 0;
+    if (original && EsFilaEnt(g_panel)) previo = TextosFila(g_panel).orig;
+    if (original && !previo) v2::Texto(dl,q,x0+133,y0+106,21,"Original",0,0);
+    else v2::Orbe(dl,q,x0+151,y0+104,19,previo ? previo : ColorHsv(g_panel_antes));
+    if (!g_z.recientes.empty()) v2::Texto(dl,q,x0+303,y0+106,23,T::T("Recientes","Recent"),0,g_canal == 4 ? 2 : 1);
+    for (int i=0; i<int(g_z.recientes.size()); ++i) {
+      const float cx = x0+518+58*i;
+      if (g_canal==4 && g_z.reciente==i) dl->AddCircle(q.At(cx,y0+103),24*q.s,IM_COL32(255,215,75,255),32,3*q.s);
+      v2::Orbe(dl,q,cx,y0+103,19,ColorHsv(g_z.recientes[i]));
+    }
+  }
   const char* nom[3] = {T::T("Tono", "Hue"), T::T("Saturación", "Saturation"), T::T("Brillo", "Brightness")};
   const int val[3] = {c->h, c->s, c->v};
   const float bx0 = x0 + 315, bx1 = bx0 + 420;   // maqueta 752..1086 x 1.25
@@ -488,7 +678,7 @@ void VistasV2(ImDrawList* dl, const S::Area& q) {
   S::Glyph(dl, "RT", q.At(x + 10, y), h * q.s);
 }
 
-bool DibujarRetratoCac2(ImDrawList* dl, const S::Area& q, bool lista, const char*& aviso) {
+void DibujarRetratoCac2(ImDrawList* dl, const S::Area& q, bool lista, const char*& aviso) {
   const auto& h = Ficha();
   // Solo una textura de retrato y un trabajo enviado (en espera del turno UT o ejecutandose).
   static Tira textura;
@@ -501,7 +691,7 @@ bool DibujarRetratoCac2(ImDrawList* dl, const S::Area& q, bool lista, const char
       pedido.clear();
       textura = {};
     }
-    return false;
+    return;
   }
   const std::string args = H::ArgsPropio();
   const std::string clave = ClaveFicha(args + ";cac2_foto=1");
@@ -514,10 +704,10 @@ bool DibujarRetratoCac2(ImDrawList* dl, const S::Area& q, bool lista, const char
     textura = {};   // nunca mostrar el PNG de una seleccion anterior
   }
   const bool lista_antes = bool(textura.pic);
-  if (const auto p = PicPng(textura, dst, ahora, 0.25)) {
-    S::DrawPic(dl, p, q.At(136, 221), q.At(608, 693), ImVec4(0, 0, p.w, p.h));
+  if (const auto p = PicPng(textura, dst, ahora, 0.25); p && p.w > 0 && p.h > 0) {
+    S::DrawPic(dl, p, q.At(42, 154), q.At(222, 334), ImVec4(0, 0, p.w, p.h));
     if (!lista_antes) REXLOG_INFO("dbz3 heroe: CAC2 retrato dibujado {} pose {} giro {}", clave, h.foto_pose, h.foto_yaw);
-    return true;
+    return;
   }
   const std::string trabajo = "rt_" + clave;   // F4: no "ut_": compartiria el "ultimo pedido" con la malla del heroe y la saltaria
   if (ahora >= sondeo) {
@@ -533,14 +723,13 @@ bool DibujarRetratoCac2(ImDrawList* dl, const S::Area& q, bool lista, const char
   }
   aviso = en_disco || Fallida(trabajo) ? T::T("Retrato no disponible", "Portrait unavailable") :
       T::T("Preparando retrato…", "Preparing portrait…");
-  return false;   // mantener FiguraV2 hasta que la textura se pueda dibujar
 }
 
 // Pantalla entera de Create / Edit con el aspecto nuevo. Mismos estados que el dibujo de siempre: nombre abierto, lista de
 // recetas (Importar), editor de color o la lista.
 void DibujarCreadorV2(ImDrawList* dl, const S::Area& a, float t) {
   const S::Area q = v2::Lienzo(a);
-  v2::Titulo(dl, q, g_edit ? T::T("Editar héroe", "Edit hero") : T::T("Crear héroe", "Create hero"));
+  v2::Titulo(dl, q, T::T("Crear héroe", "Create hero"));
   // texto tecnico (piezas XV2 apagadas / sin XV2): al registro, una vez; ya no se pinta sobre el suelo
   if (!g_edit && (!H::Xv2Instalado() || !H::Xv2PiezasActivas())) {
     static bool dicho = false;
@@ -551,8 +740,9 @@ void DibujarCreadorV2(ImDrawList* dl, const S::Area& a, float t) {
   }
   // ranura, pequena arriba a la derecha (maqueta: "Ranura 1 de 1"; el nombre va en la placa)
   std::string ranura = std::string(T::T("Ranura ", "Slot ")) + Num(C::SlotActivo() + 1) + T::T(" de ", " of ") + Num(C::NumSlots());
+  if (Editor100() && Cambios100()) ranura += T::T(" · Sin guardar", " · Unsaved");
   if (g_historial_creador) {
-    if (g_historial_creador->HayCambiosSinGuardar(Ficha(), H::Traje())) ranura += '*';
+    if (!Editor100() && g_historial_creador->HayCambiosSinGuardar(Ficha(), H::Traje())) ranura += '*';
     ranura += " · " + std::string(T::T("Deshacer", "Undo")) + ' ' + Num(g_historial_creador->PendientesDeshacer()) +
               '/' + Num(C::HistorialCreador::kMaxEstados);
   }
@@ -564,8 +754,11 @@ void DibujarCreadorV2(ImDrawList* dl, const S::Area& a, float t) {
     qf.p1.y -= 30 * q.s;
     // HEROE-V05: en Edit el cuerpo entero como la maqueta 01 (el busto quedaba cortado a media pierna por la placa)
     const char* aviso = nullptr;
-    if (!DibujarRetratoCac2(dl, qf, lista, aviso)) FiguraV2(dl, qf, !g_edit, true);
-    if (aviso) v2::Texto(dl, q, v2::kFigCx, 228, v2::kLetraPeque, aviso, 1, 0);
+    // El retrato tiene su propio encuadre. Mantener el cuerpo en pantalla
+    // incluso durante la carga de la textura en la GPU y al cambiar el giro.
+    FiguraV2(dl, qf, !g_edit, true);
+    DibujarRetratoCac2(dl, qf, lista, aviso);
+    if (aviso) v2::Texto(dl, q, v2::kFigCx, 720, v2::kLetraPeque, aviso, 1, 0);
   }
   if (lista) VistasV2(dl, q);
   // placa del nombre bajo los pies; la linea pequena: el aviso de XV2 componiendo o como saldra en combate
@@ -573,8 +766,11 @@ void DibujarCreadorV2(ImDrawList* dl, const S::Area& a, float t) {
   const std::string nota = Xv2() && HayGenerando()
                                ? std::string(T::T("Actualizando el modelo", "Updating the model")) + std::string(size_t(int(ImGui::GetTime() * 3) % 4), '.')
                                : *combate ? std::string(combate) : (!Xv2() && !CuerpoUT() ? RasgoRazaTexto(true) : std::string());   // R23 HER-12: el rasgo de raza
-  v2::Placa(dl, q, 88, 538, 892, H::NombreMostrado(),
-            H::NombreCuerpo() + " - " + T::T("Traje ", "Costume ") + Num(H::Traje() + 1) + "/" + Num(H::NumTrajes()), nota);
+  if (const auto* m=Identidad25(Ficha()); Editor100() && m) {
+    const auto estado=MO::Taller(Ficha()).empty() ? T::T(" · Por piezas"," · Modular") : "";
+    v2::Placa(dl,q,88,538,892,H::NombreMostrado(),Nombre25(*m),m->nombre+estado);
+  } else v2::Placa(dl, q, 88, 538, 892, H::NombreMostrado(),
+            Activo20() ? H::NombreCuerpo() : H::NombreCuerpo() + " - " + T::T("Traje ", "Costume ") + H::TrajeDeN(), nota);
   // panel de la derecha y la explicacion de una linea debajo
   float y1;
   if (g_nom_abierto || g_imp_abierto) {
@@ -591,10 +787,20 @@ void DibujarCreadorV2(ImDrawList* dl, const S::Area& a, float t) {
   }
   // lineas que caben entre el panel y la barra de ayuda (1 con 10 filas; los textos largos de Exportar, hasta 3)
   const int lineas = std::clamp(int(((lista ? 769.0f : v2::kAyudaY - 36) - (y1 + 30) - 26) / 34), 1, 3);   // en la lista, sobre la segunda barra (y 769)
-  if (!g_nom_abierto) v2::Explicacion(dl, q, v2::kPanX0, y1 + 22, v2::kPanX1, AyudaV2(), lineas);
+  if (!g_nom_abierto) {
+    const std::string ayuda = AyudaV2();
+    const float fin = lista ? 762.f : v2::kAyudaY - 38;
+    if (y1 + 82 <= fin && !ayuda.empty())
+      S::Speech(dl, q.At(v2::kPanX0, y1 + 12), q.At(v2::kPanX1, std::min(y1 + 106, fin)), q.s * .75f, ayuda.c_str(), -1);
+    else v2::Explicacion(dl, q, v2::kPanX0, y1 + 22, v2::kPanX1, ayuda, lineas);
+  }
   // barra de ayuda (maquetas 01 y 02); en la lista, los botones que no caben abajo van en una segunda linea discreta
   // arriba, a la izquierda de la ranura
   if (g_nom_abierto) {
+    if (g_nom_receta < 0 && TituloCac12())   // CAC-12: LB/RB, Nombre <-> Titulo
+      v2::BarraAyuda(dl, q, {{"LB", ""}, {"RB", T::T("Nombre/Título", "Name/Title")}, {"A", T::T("Escribir", "Type")}, {"X", T::T("Borrar", "Delete")},
+                             {"Y", T::T("Aceptar", "OK")}, {"B", T::T("Cancelar", "Cancel")}});
+    else
     v2::BarraAyuda(dl, q, {{"A", T::T("Escribir", "Type")}, {"X", T::T("Borrar", "Delete")}, {"Y", T::T("Aceptar", "OK")}, {"B", T::T("Cancelar", "Cancel")}});
   } else if (g_panel >= 0) {
     if (ResetColoresCac2())
@@ -610,7 +816,10 @@ void DibujarCreadorV2(ImDrawList* dl, const S::Area& a, float t) {
     v2::BarraAyuda(dl, q, {{"A", T::T("Importar", "Import")}, {"B", T::T("Cancelar", "Cancel")}});
   } else {
     const bool receta_forma = EsFilaFormaCac2(g_fila) && g_forma_cac2 && H::RecetaFormaCac2();
-    v2::BarraAyuda(dl, q, {{"A", T::T("Cambiar", "Change")},
+    const bool traje = !g_edit && g_fila == 0 && !CuerpoUT() && !Xv2() && TituloCac12();
+    const char* accion = traje ? (VestuarioPropio() ? T::T("Vestuario", "Wardrobe") : T::T("Pruébatelo", "Try it on"))
+                              : T::T("Cambiar", "Change");
+    v2::BarraAyuda(dl, q, {{"A", accion},
                            {"X", receta_forma ? T::T("Estallido", "Burst") : T::T("Nombre", "Name")},
                            {"Y", receta_forma ? T::T("Receta", "Recipe") : T::T("Exportar", "Export")},
                            {"RB", T::T("Confirmar", "Confirm")},
@@ -621,7 +830,7 @@ void DibujarCreadorV2(ImDrawList* dl, const S::Area& a, float t) {
     if (!g_tipos_v2.empty()) {
       const bool hay = std::find(g_tipos_v2.begin(), g_tipos_v2.end(), g_anim_v2) != g_tipos_v2.end();
       const int id_pose = hay ? g_anim_v2 : 0;
-      pose = std::string(T::T("Pose", "Pose")) + ": " + (id_pose >= 0 && id_pose < 6
+      pose = Editor100() && g_anim_v2 < 0 ? T::T("Pose neutra","Neutral pose") : std::string(T::T("Pose", "Pose")) + ": " + (id_pose >= 0 && id_pose < 6
           ? std::string(T::T(kAnimsVista[id_pose][0], kAnimsVista[id_pose][1]))
           : std::to_string(id_pose));
       otros.push_back({"LB", pose.c_str()});
@@ -632,7 +841,7 @@ void DibujarCreadorV2(ImDrawList* dl, const S::Area& a, float t) {
     otros.push_back({"START", T::T("Reiniciar", "Reset")});
     if (REXCVAR_GET(dbz3_heroe_importar)) otros.push_back({"LS", T::T("Importar", "Import")});
     else if (g_historial_creador) otros.push_back({"LS", T::T("Deshacer", "Undo")});
-    v2::BarraAyuda(dl, q, otros, 1585, 797);
+    v2::BarraAyuda(dl, q, otros, 1585, 797, 34);
   }
 }
 

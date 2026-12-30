@@ -9,8 +9,11 @@
 // (YAMHAN S, el delgado de B2: las dos filas de la misma capsula 237 en la tabla de formas del ELF de B2); Goku y Mr. Satan
 // pasan a Gotan (Potara: B2 no tiene fila de fallo). ponytail: 1 de cada 4, sin medir la tasa de B2; se ajusta en kFallo.
 // PRUEBA: DBZ3_TEST_FUSION=N[,1] -> el lado 1 se fusiona a los N s de pelea (con el ki que haga falta; ,1 = sale mal).
-// Absorciones de Bu de B2: ver BuAlConectar. PRUEBA: DBZ3_TEST_BU_ABS=K -> siempre la absorcion K (0-3), 9 = la nativa.
+// Absorciones de Bu de B2: ver BuAlConectar. PRUEBA: DBZ3_TEST_BU_ABS=K -> 0-3 B2, 4-6 nativas, 7 en adelante fichas adicionales (9 reservado).
 #include <fstream>
+#include <vector>
+#include <toml++/toml.hpp>
+#include "mods.h"
 #include <rex/cvar.h>
 #include <rex/logging.h>
 
@@ -26,8 +29,11 @@
 
 #include "generated/dbz3_init.h"
 #include "eu_map.h"
+#include "forma_cargada.h"
 #include "fusion_b2.h"
 #include "fusion_ki.h"
+#include "ki_barras.h"
+#include "prilin_baile.h"
 #include "net/netplay.h"
 #include "pasarela.h"
 #include "roster_ext.h"
@@ -35,9 +41,13 @@
 
 REXCVAR_DEFINE_BOOL(dbz3_fusion_nativa, true, "DBZ3/Combate", "Potara de Goku como la nativa: tecnica con el baile de Vegito, sin relevo");
 REXCVAR_DEFINE_BOOL(dbz3_fusion_solo_ki, false, "DBZ3/Combate", "Fusiones sin límite de tiempo (solo ki)");
+REXCVAR_DEFINE_INT32(dbz3_ki_barras, 0, "DBZ3/Combate", "Barras de ki máximas para todos (0 = las del juego). Solo sin conexión.")
+    .range(0, 10);
+REXCVAR_DEFINE_STRING(dbz3_ki_barras_personajes, "", "DBZ3/Combate",
+                      "Barras de ki por personaje: clave=max[/base];... (clave = ID o nombre de mod). Solo sin conexión.");
 REXCVAR_DEFINE_BOOL(dbz3_b2_absorcion, true,  // 12/11 encendido de serie (HOJA_DECISIONES_0800 A)
     "DBZ3/Combate",
-                    "Absorciones de Super Bu con el sorteo de Budokai 2 (FUN_001ef5b0: 6 resultados, sin Piccolo); apagado = el de siempre");
+                    "Absorciones de Súper Bu con el sorteo de Budokai 2 (FUN_001ef5b0: sus 6 resultados, más Piccolo de Budokai 3); apagado = el de siempre");
 
 REX_EXTERN(dbz3eu_sub_82103A78);
 REX_EXTERN(dbz3eu_sub_821150B8);
@@ -144,9 +154,96 @@ bool NoFormLeft(PPCContext& ctx, uint8_t* base, uint32_t x) {
 constexpr uint32_t kChar372 = 0x82329CF0;
 constexpr int kPesoNativo = 30;
 // caps: las capsulas del absorbido en B3 (las pide su #BCM, y Bu no las lleva): al absorber pasan a su lista de combate
-struct Absorcion { const char* nombre; int peso; int victima, victima2; int excl[3]; uint16_t caps[7]; int ki; };
-constexpr Absorcion kAbsorciones[] = {{"BU VEGETA", 15, 7, 7, {7, 72, -1}, {38, 39, 40, 41, 43, 44}, 6}, {"BU CELL", 20, 33, 33, {33, -1, -1}, {117, 118, 119}, 6},
-                                      {"BU FREEZA", 20, 27, 27, {27, -1, -1}, {100, 101, 102}, 6}, {"BU TENYAM", 25, 12, 13, {12, 13, -1}, {63, 64, 65}, 5}};
+struct Absorcion {
+  std::string nombre;
+  int peso = 0, victima = -1, victima2 = -1, modelo_victima = 0;
+  std::vector<int> excl;
+  dbz3::roster::Oculto oc;
+  uint16_t caps[7]{};   // siete ranuras del luchador, no del sorteo
+  int ki = 0, tablero = -1, prueba = -1;
+};
+// Las fichas viven tanto como los prestamos. Solo se admiten personajes ocultos
+// montados por el gestor, con donante de B3 y las tres escenas de cambio de forma.
+// Sus archivos salen de la ficha montada: absorber no ocupa plaza. `id` es la fija o el logico (el tablero de B2 lo lanza asi).
+struct BuExtra { Absorcion ficha; int id; };
+const std::vector<BuExtra>& BuAdicionales() {
+  static const auto fichas = [] {
+    std::vector<BuExtra> out;
+    std::error_code ec;
+    for (auto it = std::filesystem::directory_iterator(ModsRoot(), ec); !ec && it != std::filesystem::directory_iterator(); it.increment(ec)) {
+      const auto dir = it->path();
+      const auto key = dir.filename().u8string();
+      if ((!key.starts_with(u8"bu_abs_") && !key.starts_with(u8"nova_bu_")) || key.ends_with(u8".disabled") || std::filesystem::exists(dir / ".disabled", ec) || ec) continue;
+      std::ifstream in(dir / "personaje.toml", std::ios::binary);
+      if (!in) continue;
+      try {
+        const auto doc = toml::parse(in);
+        const auto p = doc["personaje"];
+        Absorcion a{};
+        a.nombre = p["nombre"].value_or(std::string{});
+        a.victima = p["donante"].value_or(-1);
+        const auto ficha = doc["absorcion"];
+        a.victima2 = ficha["segunda_victima"].value_or(a.victima);
+        a.modelo_victima = ficha["modelo_victima"].value_or(0);
+        a.tablero = ficha["tablero_b2"].value_or(-1);
+        a.prueba = ficha["prueba"].value_or(-1);
+        if (a.victima2 < 0 || a.victima2 > 43 || a.modelo_victima < 0 || a.modelo_victima > 7 ||
+            (a.tablero != -1 && a.tablero < 49) || (a.prueba >= 4 && a.prueba <= 6) || a.prueba == 9) continue;
+        a.ki = p["ki_base"][0].value_or(-1);
+        a.peso = doc["absorcion"]["peso"].value_or(-1);
+        const auto* oc = dbz3::roster::OcultoPorNombre(a.nombre);
+        if (!oc) continue;
+        a.oc = *oc;
+        const int id = oc->id;
+        if (!a.nombre.starts_with("BU ") || id < 0 || a.victima < 0 || a.victima > 43 || a.victima == 35 ||
+            oc->donante != a.victima || p["celda"].value_or(true) || p["formas"].value_or(0) != 1 ||
+            a.ki < 1 || a.ki > 7 || a.peso < 1 || a.peso > 100) continue;
+        auto ficheros = [&](const char* campo, size_t n) {
+          const auto* lista = p[campo].as_array();
+          if (!lista || lista->size() != n) return false;
+          for (const auto& item : *lista) {
+            const auto ruta = std::filesystem::u8path(item.value_or(std::string{}));
+            std::error_code err;
+            if (ruta.empty() || ruta.has_root_path() || std::find(ruta.begin(), ruta.end(), "..") != ruta.end() ||
+                std::filesystem::file_size(dir / ruta, err) < 32 || err) return false;
+          }
+          return true;
+        };
+        if (!ficheros("modelos", 1) || !ficheros("bocas", 1) || !ficheros("moveset", 4)) continue;
+        const auto cam = p["camara"].value_or(std::string{});
+        if (!cam.empty()) {
+          std::error_code err;
+          const auto ruta = std::filesystem::u8path(cam);
+          if (ruta.has_root_path() || std::find(ruta.begin(), ruta.end(), "..") != ruta.end() ||
+              std::filesystem::file_size(dir / ruta, err) < 32 || err) continue;
+        }
+        if (cam.empty()) a.oc.cam = 0;   // el guion de la victima
+        const auto* caps = p["capsulas_nativas"].as_array();
+        const auto* excl = doc["absorcion"]["excluir"].as_array();
+        if (!caps || caps->empty() || caps->size() > std::size(a.caps) || !excl) continue;
+        bool ok = true;
+        for (const auto& v : *excl) {
+          const int idr = v.value_or(-1);
+          ok &= idr >= 0 && idr < 105;
+          a.excl.push_back(idr);
+        }
+        for (size_t j = 0; j < caps->size(); ++j) {
+          const int c = (*caps)[j].value_or(0);
+          ok &= c > 0 && c < 187;
+          a.caps[j] = uint16_t(c);
+        }
+        if (ok && std::none_of(out.begin(), out.end(), [&](const auto& e) { return e.id == id || (a.tablero >= 0 && e.ficha.tablero == a.tablero) ||
+            (a.prueba >= 0 && e.ficha.prueba == a.prueba); })) out.push_back({a, id});
+      } catch (const toml::parse_error&) {
+        REXLOG_WARN("dbz3 fusion: ficha de absorcion ilegible");
+      }
+    }
+    std::sort(out.begin(), out.end(), [](const auto& a, const auto& b) { if (a.ficha.tablero != b.ficha.tablero) return a.ficha.tablero > 0 && (b.ficha.tablero < 0 || a.ficha.tablero < b.ficha.tablero);
+      return a.ficha.nombre < b.ficha.nombre; });
+    return out;
+  }();
+  return fichas;
+}
 std::array<const Absorcion*, 2> g_bu_hereda{};
 // Voces del absorbido: el guion de su definitiva pide frases por indice en el banco del luchador (X+7924, el de sub_82109148); con el de Bu
 // el indice se salia y el juego caia (medido: lr 0x82155A58, cola de sonido). Se pide al conectar; se pone al llegar a la forma.
@@ -214,7 +311,9 @@ struct Puesto { uint32_t dir = 0, fid = 0; };
 std::array<Puesto, 64> g_puestos{};
 std::array<uint32_t, 2> g_bu_forma{};
 std::array<bool, 2> g_bu_sorteado{};
-std::array<uint32_t, 2> g_bu_transp{};   // dbz3_b2_absorcion: forma nativa (2 Gotenks, 3 Gohan) puesta sobre la que salio
+enum class VueltaBu { No, Activa, SinKi };
+std::array<VueltaBu, 2> g_bu_vuelta{};
+std::array<uint32_t, 2> g_bu_transp{};   // dbz3_b2_absorcion: forma nativa (1 Piccolo, 2 Gotenks, 3 Gohan) puesta sobre la que salio
 std::array<std::array<uint16_t, 8>, 2> g_bu_caps_suyas{};   // #75: lista de combate de Bu (+52 cuantas, +54 IDs) antes de heredar
 void BuDevuelveFilas(uint8_t* base) {   // en orden inverso: una fila puede estar puesta dos veces
   for (auto p = g_puestos.rbegin(); p != g_puestos.rend(); ++p) {
@@ -225,6 +324,7 @@ void BuDevuelveFilas(uint8_t* base) {   // en orden inverso: una fila puede esta
 void BuRestaura(uint8_t* base) {
   BuDevuelveFilas(base);
   g_bu_sorteado = {};
+  g_bu_vuelta = {};
   g_bu_hereda = {};
   BuOlvidaPrestamo(0);   // #75: el prestamo de voces no pasa al combate siguiente
   BuOlvidaPrestamo(1);
@@ -274,7 +374,8 @@ void BuPon(uint8_t* base, uint32_t id, uint32_t forma, uint32_t traje, uint32_t 
 // 1 el companero del baile, 2 el fallo y 3 el fusionado. El baile esta en los ficheros de la ficha, asi que quien no es Goku pasa antes a la forma 4
 // (el mismo modelo con esos ficheros). ponytail: tabla compartida; solo un personaje por combate, y un rival con esa capsula nativa ve lo mismo.
 struct Nativa { int a, pareja; const char* ok; const char* mal; int ficha; uint16_t cap_nativa; };
-constexpr Nativa kNativas[] = {{0, 14, "GOTAN", nullptr, 72, 187}, {14, 0, "GOTAN", nullptr, 72, 187},
+constexpr Nativa kNativas[] = {{10, 11, "PRILIN", nullptr, 68, 167}, {11, 10, "PRILIN", nullptr, 68, 167},
+                               {0, 14, "GOTAN", nullptr, 72, 187}, {14, 0, "GOTAN", nullptr, 72, 187},
                                {12, 13, "YAMHAN", "YAMHAN S", 68, 167}, {13, 12, "YAMHAN", "YAMHAN S", 68, 167}};
 constexpr uint32_t kFormaBaile = 4, kCodigoFusion = 0x259;
 struct FilaPuesta { uint32_t dir, antes; };
@@ -289,6 +390,82 @@ void NativaPon(uint8_t* base, uint32_t dir, uint32_t v) {
       return;
     }
 }
+
+// PRILIN20. Solo Duelo local aislado con la cápsula registrada.
+constexpr uint32_t kPrilinCap = 934;
+std::array<int, 2> g_prilin_espera{}, g_prilin_libre{};
+std::array<bool, 2> g_prilin_soltar{};
+OrigenPrilin g_prilin_origen{};
+int g_prilin_indice = -1;
+uint32_t g_prilin_mem = 0, g_prilin_sel = 0, g_prilin_mgr = 0;
+std::array<uint16_t, 11> g_prilin_antes{};
+constexpr int kPrilinCampos[] = {16,20,22,52,54,56,58,60,62,64,66};
+bool PrilinDisponible(uint8_t* base, uint32_t sel, int lado) {
+  const uint32_t m = REX_LOAD_U32(kMgr);
+  const uint32_t modelo_prilin = dbz3::roster::ModeloPrilin();
+  if (!m || (sel != m+1696 && sel != m+1776) || g_nativa_a >= 0 ||
+      !modelo_prilin || dbz3::roster::FormFilesOf(68)) return false;
+  const uint32_t r = kChar372+372*68;
+  if (REX_LOAD_U32(r)!=213 || REX_LOAD_U32(r+0x20)!=211 ||
+      REX_LOAD_U32(r+208)!=4 || REX_LOAD_U32(r+272)!=((167u<<16)|68u)) return false;
+  const uint32_t rival = m + 1696 + (sel==m+1696 ? 80 : 0);
+  const uint32_t otro = REX_LOAD_U16(rival+16);
+  if (otro>=44 || dbz3::roster::FichaNativa(otro) || dbz3::roster::DonorOf(otro)>=0) return false;
+  int propias=0;
+  for (uint32_t registro : {sel,rival}) {
+    const uint32_t n=REX_LOAD_U16(registro+52);
+    if (n>7) return false;
+    for (uint32_t j=0;j<n;++j) {
+      const auto c=REX_LOAD_U16(registro+54+2*j);
+      if (c==kPrilinCap && registro==sel) { ++propias; continue; }
+      if (c==kPrilinCap || c==167 || c==171 || c==175 || c==181 || c==187 || c==192) return false;
+      if (registro==rival && (otro==12 || otro==13 || otro==14 || otro==0) && c>=596) return false;
+    }
+  }
+  if (propias!=1 || (lado!=10 && lado!=11)) return false;
+  // Tabla de modelos temporal solo de 68. Nunca se cambia el banco de Krilin o Piccolo.
+  g_prilin_mem=dbz3::roster::GuestAlloc(4*12+4*8);
+  if (!g_prilin_mem) return false;
+  g_prilin_sel=sel;
+  for (int j=0;j<REX_LOAD_U16(sel+52);++j)
+    if (REX_LOAD_U16(sel+54+2*j)==kPrilinCap) g_prilin_indice=j;
+  for (uint32_t j=0;j<80;j+=4) REX_STORE_U32(g_prilin_mem+j,0);
+  g_prilin_mgr=m;
+  for (int j=0;j<11;++j) g_prilin_antes[j]=REX_LOAD_U16(sel+kPrilinCampos[j]);
+  for (uint32_t j=0;j<4;++j) {
+    REX_STORE_U32(g_prilin_mem+j*12,modelo_prilin);
+    REX_STORE_U32(g_prilin_mem+48+j*8,331);
+  }
+  const uint32_t c=0x8234ABB8u+96*68;
+  NativaPon(base,c+4,0x04010101u);
+  NativaPon(base,c+8,g_prilin_mem);
+  NativaPon(base,c+12,g_prilin_mem+48);
+  NativaPon(base,c+20,0);
+  NativaPon(base,r,modelo_prilin + (lado==10 ? 1 : 2));
+  return true;
+}
+void PrilinDevuelve(uint8_t* base) {
+  if (!g_prilin_mem) return;
+  if (REX_LOAD_U32(kMgr)==g_prilin_mgr) {
+    const auto id=REX_LOAD_U16(g_prilin_sel+16);
+    const auto enlace=g_prilin_sel+54+2*g_prilin_indice;
+    // Si la conversión se interrumpió, solo deshacer los dos campos prestados.
+    if (id==0 && g_prilin_indice>=0 && REX_LOAD_U16(enlace)==167 &&
+        REX_LOAD_U16(g_prilin_sel+52)==g_prilin_antes[3]) {
+      REX_STORE_U16(enlace,kPrilinCap);
+      REX_STORE_U16(g_prilin_sel+16,g_prilin_antes[0]);
+    }
+    if (id==68) {
+      for (int j=0;j<11;++j) REX_STORE_U16(g_prilin_sel+kPrilinCampos[j],g_prilin_antes[j]);
+    }
+  }
+  dbz3::roster::GuestFree(g_prilin_mem);
+  g_prilin_indice=-1;
+  g_prilin_origen={};
+  g_prilin_espera={}; g_prilin_libre={}; g_prilin_soltar={};
+  g_prilin_mem=g_prilin_mgr=g_prilin_sel=0;
+}
+
 void NativaDevuelve(uint8_t* base) {
   for (auto it = g_nativa.rbegin(); it != g_nativa.rend(); ++it)
     if (it->dir) {
@@ -296,10 +473,18 @@ void NativaDevuelve(uint8_t* base) {
       *it = {};
     }
   if (g_nativa_ficha >= 0) dbz3::roster::ClearFormFiles(g_nativa_ficha);
+  PrilinDevuelve(base);
   g_nativa_ficha = g_nativa_a = -1;
   g_baile = {};
 }
 uint32_t TecnicaDe(uint8_t* base, uint32_t id) { return REX_LOAD_U32(0x82333208u + 4 * id); }
+uint32_t GuionDe(uint8_t* base, const Absorcion& a) {
+  return a.oc.cam ? a.oc.cam : REX_LOAD_U32(kChar372 + 372 * uint32_t(a.victima) + 0x20);
+}
+void BuTecnicas(uint8_t* base, const Absorcion& a, uint32_t forma) {
+  const auto id = uint32_t(a.victima);
+  dbz3::roster::SetFormFile(35, int(forma), int(TecnicaDe(base, id)), int(GuionDe(base, a)));
+}
 void NativaFila(uint8_t* base, uint32_t r, uint32_t f, int id) {
   const uint32_t fila = r + 212 + 20 * f, g = kChar372 + 372 * uint32_t(id);
   NativaPon(base, fila, (REX_LOAD_U32(fila) & 0xFFFF0000u) | uint32_t(id));
@@ -314,12 +499,15 @@ void NativaAlPreparar(uint8_t* base, uint32_t sel) {
   for (const Nativa& n : kNativas) {
     if (n.a != id) continue;
     // PRUEBA (DBZ3_TEST_FUSION_EXITO): sin nadie que acierte el minijuego sale el fallo (forma 2); ahi el fusionado bueno, para verlo
-    const int ok = IdDeFusion(n.ok), mal = n.mal && !std::getenv("DBZ3_TEST_FUSION_EXITO") ? IdDeFusion(n.mal) : ok;
-    const int cap = ok >= 0 ? dbz3::roster::FusionCapsule(uint32_t(ok)) : 0;
+    const bool prilin = n.a == 10 || n.a == 11;
+    const int ok = prilin ? 10 : IdDeFusion(n.ok);
+    const int mal = prilin ? n.a : (n.mal && !std::getenv("DBZ3_TEST_FUSION_EXITO") ? IdDeFusion(n.mal) : ok);
+    const int cap = prilin ? int(kPrilinCap) : (ok >= 0 ? dbz3::roster::FusionCapsule(uint32_t(ok)) : 0);
     if (cap <= 0 || mal < 0) return;
     for (uint32_t k = 0, c = std::min<uint32_t>(REX_LOAD_U16(sel + 52), 7); k < c; ++k) {
       if (REX_LOAD_U16(sel + 54 + 2 * k) != cap) continue;
       if (g_nativa_a >= 0 && g_nativa_a != n.a) return;   // la ficha ya la usa otro en este combate
+      if (prilin && !PrilinDisponible(base, sel, id)) return;
       REX_STORE_U16(sel + 54 + 2 * k, n.cap_nativa);
       REX_STORE_U16(sel + 16, 0);   // la fila nativa de la tabla es la de Goku
       if (g_nativa_a >= 0) return;
@@ -338,6 +526,10 @@ void NativaAlPreparar(uint8_t* base, uint32_t sel) {
       NativaPon(base, r + 212 + 20, uint32_t(n.pareja));   // el companero del baile
       NativaFila(base, r, 2, mal);
       NativaFila(base, r, 3, ok);
+      if (prilin) {
+        NativaPon(base, r+272, (167u<<16)|68u);
+        NativaPon(base, r+248, REX_LOAD_U32(kChar372+372*uint32_t(n.pareja)+228));
+      }
       g_nativa_ficha = n.ficha;
       g_nativa_a = n.a;
       REXLOG_INFO("dbz3 fusion: id {} lleva la capsula {}: ficha {} con {} (id {})", id, cap, n.ficha, n.ok, ok);
@@ -364,13 +556,62 @@ void NativaBaile(PPCContext& ctx, uint8_t* base, uint32_t mgr) {
       c = ctx;
       c.r3.u64 = x;
     };
+    const bool es_prilin = g_prilin_mem && mgr==g_prilin_mgr;
+    if (es_prilin && g_prilin_sel != mgr+1696+80*p) continue;
+    const uint32_t banco = x + 7672 + 28 * kFormaBaile;
+    const auto origen = [&]() -> OrigenPrilin {
+      return {REX_LOAD_U32(x + 7608 + 4 * kFormaBaile), REX_LOAD_U32(banco + 20), REX_LOAD_U32(banco)};
+    };
     const auto lista = [&](uint32_t forma) {
       const uint32_t model = REX_LOAD_U32(x + 7608 + 4 * forma), nodo = REX_LOAD_U32(x + 7672 + 28 * forma + 20);
-      if (!model || REX_LOAD_U32(model + 36) || (forma && nodo && REX_LOAD_U8(nodo + 1)) || (REX_LOAD_U16(x + kAct) > 2 && REX_LOAD_U16(x + kAct) != 15)) return false;   // el de la forma 0 esta cargado desde el principio (+1 sigue a 1)
+      const bool regreso = es_prilin && forma == kFormaBaile && g_baile[p] == 8 &&
+                           g_prilin_origen.Montado(origen(), REX_LOAD_U32(banco + 24));
+      if (!model || (!regreso && (REX_LOAD_U32(model + 36) || (forma && nodo && REX_LOAD_U8(nodo + 1)) ||
+                                  !dbz3::FormaCargada(ctx, base, x, forma)))) return false;
+      if (REX_LOAD_U16(x + kAct) > 2 && REX_LOAD_U16(x + kAct) != 15) return false;
       c.r4.u64 = forma;
       DBZ3_CALL2(sub_82115270, dbz3eu_sub_82115370)(c, base);   // el cambio de la nativa 0x91 (sub_82115330 no baja a la forma 0)
       return true;
     };
+    if (es_prilin) {
+      const auto acto=REX_LOAD_U16(x+kAct);
+      const auto forma=REX_LOAD_U32(x+kForm);
+      const bool libre=acto<=2 || acto==15;
+      const int fase=g_baile[p];
+      const bool boton=PkgHeld(base,mgr,x);
+      if (!boton) g_prilin_soltar[p]=false;
+      if (fase==0) {
+        // La ficha empieza en 4 para usar los golpes del titular. El juego
+        // precarga un reloj incluso en esta forma de espera.
+        if (forma==kFormaBaile && LoadF(base,x+6720)>0) StoreF(base,x+6720,-1.0f);
+        if (!boton || g_prilin_soltar[p]) continue;
+        g_prilin_soltar[p]=true;
+        if (forma!=kFormaBaile || !libre || LoadF(base,x+kKi)<kCost) continue;
+        g_prilin_origen=origen();
+        g_prilin_espera[p]=g_prilin_libre[p]=0;
+        carga(0);
+        g_baile[p]=1;
+        continue;
+      }
+      // Ni lanzar la técnica durante un golpe ni sobreescribir la acción del rival.
+      if (fase>=1 && fase<=6 &&
+          (!libre || LoadF(base,x+kKi)<kCost || ++g_prilin_espera[p]>120)) {
+        if (forma==kFormaBaile) g_baile[p]=0;
+        else { carga(kFormaBaile); g_baile[p]=8; }
+        continue;
+      }
+      if (fase==7 && forma==0) {
+        // Conservar el mínimo 4 hasta terminar de cargar el baile. Una vez en
+        // 0, permitir que el motor descuente la fusión y devuelva a esa forma.
+        if (REX_LOAD_U16(g_prilin_sel+22)==kFormaBaile) REX_STORE_U16(g_prilin_sel+22,0);
+        // El cambio entre la entrada y el baile intercala reposo con el reloj
+        // detenido. Solo contar cuadros jugables si se interrumpe la técnica.
+        const bool control = acto <= 2 && REX_LOAD_U8(mgr + 35565) == 0;
+        g_prilin_libre[p]=control ? g_prilin_libre[p]+1 : 0;
+        if (g_prilin_libre[p]>=12) { carga(kFormaBaile); g_baile[p]=8; }
+        continue;
+      }
+    }
     if (g_baile[p] == 0) {
       // ponytail: en la forma 4 el juego no entra en modo hiper (sin averiguar por que); la tecnica sale directa con la misma pulsacion
       // y esa pulsacion puede haber lanzado ya otro golpe en este cuadro: sale al acabar, si es enseguida
@@ -403,7 +644,10 @@ void NativaBaile(PPCContext& ctx, uint8_t* base, uint32_t mgr) {
       continue;
     }
     if (g_baile[p] == 8) {
-      if (lista(kFormaBaile)) g_baile[p] = 0;
+      if (lista(kFormaBaile)) {
+        if (es_prilin) REX_STORE_U16(g_prilin_sel+22, uint16_t(kFormaBaile));
+        g_baile[p] = 0;
+      }
       continue;
     }
     // los ficheros de la forma se ponen en cuadros siguientes al cambio (tecnicas_ext): el guion del baile tiene que estar ya
@@ -683,7 +927,8 @@ static void PruebaNativa(PPCContext& ctx, uint8_t* base, uint32_t mgr, uint32_t 
   auto listo = [&](uint32_t destino) {
     const uint32_t modelo = REX_LOAD_U32(x + 7608 + 4 * destino);
     const uint32_t nodo = REX_LOAD_U32(x + 7672 + 28 * destino + 20);
-    return modelo && !REX_LOAD_U32(modelo + 36) && REX_LOAD_U32(modelo + 4) && (!nodo || !REX_LOAD_U8(nodo + 1));
+    return modelo && !REX_LOAD_U32(modelo + 36) && REX_LOAD_U32(modelo + 4) && (!nodo || !REX_LOAD_U8(nodo + 1)) &&
+           dbz3::FormaCargada(ctx, base, x, destino);
   };
   auto preparar = [&](uint32_t destino) {
     PPCContext c = ctx;
@@ -814,8 +1059,74 @@ void DuracionCuadro(uint8_t* base, uint32_t mgr) {
 }
 }  // namespace
 
+// Barras de ki por personaje (reglas en ki_barras.h). Sin ajustes no se toca nada. El tope (X+6104) se repone en cada
+// cuadro: cubre el reinicio de ronda, los relevos y las fusiones en pleno combate (el juego solo lo escribe al reiniciar).
+namespace barras {
+namespace {
+dbz3::ki_barras::Barras De(uint8_t* base, uint32_t x) {
+  static thread_local std::string texto;
+  static thread_local std::vector<dbz3::ki_barras::Ajuste> lista;
+  if (const std::string& actual = REXCVAR_GET(dbz3_ki_barras_personajes); actual != texto) {
+    texto = actual;
+    lista = dbz3::ki_barras::Lee(texto);
+  }
+  const int general = REXCVAR_GET(dbz3_ki_barras);
+  if (general <= 0 && lista.empty()) return {};
+  const int id = int(REX_LOAD_U32(x + kId));
+  const int64_t logico = dbz3::roster::LogicalForProxy(id);
+  return dbz3::ki_barras::Resuelve(general, lista, logico >= 0 ? int(logico) : id, [&](const std::string& nombre) {
+    return logico >= 0 ? dbz3::roster::HeroRosterName(int(logico)) == nombre : dbz3::roster::IdPorNombre(nombre) == id;
+  });
+}
+bool Local(uint8_t* base, uint32_t mgr) {
+  return dbz3::ki_barras::Local(REX_LOAD_U16(mgr + 2018), dbz3::hub::OwnBattle(), ki::SinRed());
+}
+}  // namespace
+
+static void Tope(uint8_t* base) {
+  static thread_local uint32_t pelea = 0;
+  static thread_local std::array<int, 2> puesto{};   // barras que pusimos en cada lado (0 = las del juego)
+  const uint32_t mgr = REX_LOAD_U32(kMgr);
+  if (mgr != pelea) pelea = mgr, puesto = {};
+  if (!mgr) return;
+  const uint32_t fase = REX_LOAD_U32(mgr + 35128);
+  if (fase < 1 || fase > 4 || !Local(base, mgr)) return;
+  for (uint32_t p = 0; p < 2; ++p) {
+    const uint32_t x = mgr + 2096 + 8240 * p;
+    const uint32_t rec = REX_LOAD_U32(x + 7412);   // registro de combate: uno de los 4 de mgr+1696
+    if (rec < mgr + 1696 || rec >= mgr + 1696 + 4 * 80 || (rec - mgr - 1696) % 80) continue;
+    const auto b = De(base, x);
+    if (!b.max) {
+      // Quien lo tenia recortado se ha convertido en alguien sin ajuste (fusion, relevo): el tope del juego.
+      if (puesto[p]) StoreF(base, x + 6104, float(int32_t(REX_LOAD_U32(rec + 48)))), puesto[p] = 0;
+      continue;
+    }
+    if (puesto[p] != b.max)
+      REXLOG_INFO("dbz3 ki: lado {}: tope {} barras, base {} (id {})", p + 1, b.max, b.base, REX_LOAD_U32(x + kId));
+    const float tope = 1000.0f * float(b.max);
+    StoreF(base, x + 6104, tope);
+    if (LoadF(base, x + kKi) > tope) StoreF(base, x + kKi, tope);
+    puesto[p] = b.max;
+  }
+}
+
+// f1 = ki al que tiende la forma del luchador x (barras del registro * 1000), recien calculado por el juego.
+static void Base(PPCContext& ctx, uint8_t* base, uint32_t x) {
+  const uint32_t mgr = REX_LOAD_U32(kMgr);
+  if (!mgr || (x != mgr + 2096 && x != mgr + 2096 + 8240) || !Local(base, mgr)) return;
+  const auto b = De(base, x);
+  if (!b.max && b.base < 0) return;
+  const double nativa = 1000.0 * int8_t(REX_LOAD_U8(REX_LOAD_U32(x + 7416) + 221 + 20 * REX_LOAD_U32(x + kForm)));
+  if (ctx.f1.f64 != nativa) return;   // rama especial del juego: no se toca
+  double v = b.base >= 0 ? 1000.0 * b.base : nativa;
+  if (b.max) v = std::min(v, 1000.0 * b.max);
+  ctx.f1.f64 = v;
+}
+}  // namespace barras
+
 void Tick(PPCContext& ctx, uint8_t* base) {
   ki::Round(base);
+  barras::Tope(base);
   static std::array<uint32_t, 2> hold{}, armed{};
   static uint32_t fight = 0;
   static const int test_s = std::getenv("DBZ3_TEST_FUSION") ? std::atoi(std::getenv("DBZ3_TEST_FUSION")) : -1;
@@ -830,11 +1141,14 @@ void Tick(PPCContext& ctx, uint8_t* base) {
       ultimo_mgr = mgr;
     }
   }
+  if (g_prilin_mem && mgr!=g_prilin_mgr) NativaDevuelve(base);
   if (!mgr || REX_LOAD_U32(mgr + 35128) != 4 || dbz3::net::Session::Get().link() != dbz3::net::Link::kIdle) {
     hold = {};
     armed = {};
     g_reloj = {};
-    if (mgr && REX_LOAD_U32(mgr + 35128) >= 5) NativaDevuelve(base);
+    if ((mgr && REX_LOAD_U32(mgr + 35128) >= 5) ||
+        (g_prilin_mem && (mgr != g_prilin_mgr || fight || dbz3::net::Session::Get().link() != dbz3::net::Link::kIdle)))
+      NativaDevuelve(base);
     // fin del combate: Bu recupera su banco antes de que el juego suelte el del luchador.
     // Solo quien es Bu (id 35) puede tener un prestamo; no se toca al rival.
     for (int p = 0; mgr && REX_LOAD_U32(mgr + 35128) >= 5 && p < 2; ++p) {
@@ -881,6 +1195,10 @@ void Tick(PPCContext& ctx, uint8_t* base) {
     const uint32_t x = mgr + 2096 + 8240 * uint32_t(p);
     const Absorcion* a = g_bu_hereda[size_t(p)];
     if (!a || REX_LOAD_U32(x + kForm) != g_bu_forma[size_t(p)] || REX_LOAD_U16(x + kAct) > 2) continue;
+    // La escena de B3 sigue usando su camara y sus efectos despues de cambiar
+    // el modelo. Prestar los de la ficha solo al recuperar el control.
+    BuTecnicas(base, *a, g_bu_forma[size_t(p)]);
+    if (a->tablero < 0) g_bu_vuelta[p] = VueltaBu::Activa;
     if (const uint32_t lista = REX_LOAD_U32(x + 7412)) {
       for (uint32_t k = 0; k < 8; ++k) g_bu_caps_suyas[size_t(p)][k] = REX_LOAD_U16(lista + 52 + 2 * k);   // #75: vuelven al salir
       uint32_t n = 0;
@@ -900,6 +1218,27 @@ void Tick(PPCContext& ctx, uint8_t* base) {
   // guardado). Antes se quedaba con las 3 capsulas del absorbido en la forma 0 (tecnicas sin nombre, "efecto 33 que no esta en
   // el banco": las busca en su ranura A) y sin su definitiva.
   static std::array<bool, 2> dentro{};
+  // Las fichas adicionales US pierden la absorcion al agotar el ki. Recordar
+  // el cero mientras dura el cansancio: al retomar el control ya hay una barra.
+  // El juego suelta la ranura B y cambia de forma. El bloque comun de abajo
+  // devuelve las voces, las capsulas y los ficheros una vez cambiado el modelo.
+  for (uint32_t p = 0; p < 2; ++p) {
+    auto& vuelta = g_bu_vuelta[p];
+    if (vuelta == VueltaBu::No || dbz3::g_guest_eu) continue;
+    const uint32_t x = mgr + 2096 + 8240 * p;
+    if (REX_LOAD_U32(x + kId) != 35 || REX_LOAD_U32(x + kForm) != g_bu_forma[p]) continue;
+    if (LoadF(base, x + kKi) <= 0.0f) vuelta = VueltaBu::SinKi;
+    if (vuelta != VueltaBu::SinKi || REX_LOAD_U16(x + kAct) > 2 || LoadF(base, x + 6080) <= 0.0f) continue;
+    vuelta = VueltaBu::No;
+    PPCContext c = ctx;
+    c.r3.u64 = x;
+    sub_821270C0(c, base);
+    c = ctx;
+    c.r3.u64 = x;
+    c.r4.u64 = 0;
+    sub_82115270(c, base);
+    REXLOG_INFO("dbz3 fusion: lado {}: Bu agoto el ki, vuelve a la forma base", p + 1);
+  }
   // PRUEBA: DBZ3_TEST_BU_VUELTA=2 -> a los 5 s en la forma absorbida, el lado 1 hace lo que la orden de guion de la vuelta
   // (sub_82128CD0: suelta la ranura B con sub_821270C0) y el cambio nativo a la forma 0 (sub_82115270, como la 0x91)
   if (static const bool vuelta2 = std::getenv("DBZ3_TEST_BU_VUELTA") && std::atoi(std::getenv("DBZ3_TEST_BU_VUELTA")) == 2; vuelta2) {
@@ -958,6 +1297,7 @@ void Tick(PPCContext& ctx, uint8_t* base) {
       fn(c, base);
     }
     g_bu_forma[size_t(p)] = g_bu_transp[size_t(p)] = 0;
+    g_bu_vuelta[p] = VueltaBu::No;
     g_bu_hereda[size_t(p)] = nullptr;
     g_bu_lang[size_t(p)] = 0;
     dbz3::roster::ClearFormFiles(35);
@@ -1018,88 +1358,95 @@ void BuAlConectar(PPCContext& ctx, uint8_t* base, uint32_t x, uint32_t forma) {
   }
   g_bu_sorteado[p] = true;
   const uint32_t rival = REX_LOAD_U32(mgr + 2096 + 8240 * (1 - p) + kId);
-  int ids[4], elegido = -1;
-  if (REXCVAR_GET(dbz3_b2_absorcion)) {   // B2-P19: sorteo de B2 (fusion_b2.h) sobre los 6 resultados; Piccolo nunca
-    const uint32_t xr = mgr + 2096 + 8240 * (1 - p), lr = REX_LOAD_U32(xr + 7412);
-    bool potara = false;   // B2 excluye a Vegeta si el rival puede ser Vegito (su forma 38): Goku con la Potara (capsula 187)
-    for (uint32_t k = 0, n = lr ? std::min<uint32_t>(REX_LOAD_U16(lr + 52), 7) : 0; k < n; ++k) potara |= REX_LOAD_U16(lr + 54 + 2 * k) == 187;
-    unsigned m = b2::Mascara(int(rival), IdDe("YAMHAN"), rival == 0 && potara);
-    int idb[4];
-    for (int k = 0; k < 4; ++k)
-      if ((idb[k] = IdDe(kAbsorciones[k].nombre)) < 0) m |= 1u << (k + 2);   // sin su mod no puede salir (en B2 siempre esta)
-    static uint32_t azar_b2 = uint32_t(mgr ^ REX_LOAD_U32(0x8245EFC0u));
-    azar_b2 = azar_b2 * 1664525u + 1013904223u + uint32_t(std::chrono::steady_clock::now().time_since_epoch().count());
-    const int total = b2::Total(m);
-    int e = total > 0 ? b2::Sorteo(m, int((azar_b2 >> 16) % uint32_t(total))) : -1;
-    static const int forzado_b2 = std::getenv("DBZ3_TEST_BU_ABS") ? std::atoi(std::getenv("DBZ3_TEST_BU_ABS")) : -1;   // PRUEBA: 0-3 mods, 4 Gotenks, 5 Gohan
-    if (forzado_b2 >= 0 && forzado_b2 <= 5) e = forzado_b2 < 4 ? forzado_b2 + 2 : forzado_b2 - 4;
-    REXLOG_INFO("dbz3 fusion: B2: Bu (lado {}) contra el id {}: excluidos {:02X}, total {}, sale la entrada {} (forma de B2 {}), forma nativa {}", p + 1, rival, m,
-                total, e, e + 47, forma);
-    if (e < 0 || (e >= 2 && idb[e - 2] < 0)) return;
-    if (e < 2) {
-      const uint32_t d = e == 0 ? 2 : 3;   // formas nativas de Bu: 2 = Gotenks (modelo 78), 3 = Gohan (79); 1 = Piccolo (84), que B2 no tiene
-      if (d != forma) {   // la forma que salio toma la de B2: modelo, boca, victima, fichero de la forma (escena y golpes) y barras de ki
-        constexpr uint32_t kFid[] = {0, 84, 78, 79}, kVic[] = {0, 11, 64, 4}, kVicM[] = {0, 0, 2, 2};
-        auto pon = [&](uint32_t dir, uint32_t v) {
-          for (Puesto& q : g_puestos)
-            if (!q.dir) {
-              q = {dir, REX_LOAD_U32(dir)};
-              REX_STORE_U32(dir, v);
-              return;
-            }
-        };
-        const uint32_t traje = REX_LOAD_U16(0x8245EFC0u + 16 + 80 * p + 18);
-        if (const uint32_t f = FilaFid(base, kFid[d], 0, traje)) BuPon(base, kFid[forma], 0, traje, REX_LOAD_U32(f));
-        BuPonBoca(base, kFid[forma], BocaDe(base, kFid[d], 0));
-        if (const uint32_t f = FilaFid(base, kVic[d], kVicM[d], 0)) {
-          const uint32_t c96 = 0x8234ABB8u + 96 * kVic[forma], filas = uint32_t(REX_LOAD_U8(c96 + 4)) * std::max<uint32_t>(1, REX_LOAD_U8(c96 + 5));
-          for (uint32_t k = 0; k < filas; ++k) BuPon(base, kVic[forma], k, 0, REX_LOAD_U32(f));
-          BuPonBoca(base, kVic[forma], BocaDe(base, kVic[d], kVicM[d]));
-        }
-        if (const uint32_t rec = REX_LOAD_U32(x + 7416)) {
-          pon(rec + 4 * forma, REX_LOAD_U32(rec + 4 * d));
-          const uint32_t ki = rec + 212 + 20 * forma + 8;
-          pon(ki, (REX_LOAD_U32(ki) & 0xFF00FFFFu) | (REX_LOAD_U32(rec + 212 + 20 * d + 8) & 0x00FF0000u));
-        }
-        g_bu_transp[p] = d;
-        g_bu_forma[p] = forma;
+  const auto& extras = BuAdicionales();
+  const bool modoB2 = REXCVAR_GET(dbz3_b2_absorcion);
+  const uint32_t lr = REX_LOAD_U32(mgr + 2096 + 8240 * (1 - p) + 7412);
+  bool potara = false;
+  for (uint32_t k = 0, n = rival == 0 && lr ? std::min<uint32_t>(REX_LOAD_U16(lr + 52), 7) : 0; k < n; ++k)
+    potara |= REX_LOAD_U16(lr + 54 + 2 * k) == 187;
+  const auto apta = [&](const BuExtra& e) {
+    if (dbz3::g_guest_eu && e.ficha.tablero < 0) return false;   // las nuevas fichas se montan en US
+    const auto& a = e.ficha;
+    if (int(rival) == a.victima || int(rival) == a.victima2 ||
+        std::find(a.excl.begin(), a.excl.end(), int(rival)) != a.excl.end()) return false;
+    if (modoB2 && ((potara && std::find(a.excl.begin(), a.excl.end(), 72) != a.excl.end()) ||
+                   (a.victima2 != a.victima && int(rival) == IdDe("YAMHAN")))) return false;
+    const auto cam = GuionDe(base, a);
+    if (!cam || cam == 0xFFFFFFFFu) return false;
+    return a.oc.modelo && a.oc.boca && a.oc.anm[forma] && REX_LOAD_U32(x + 7416);
+  };
+  static const int forzado = std::getenv("DBZ3_TEST_BU_ABS") ? std::atoi(std::getenv("DBZ3_TEST_BU_ABS")) : -1;
+  static uint32_t semilla = uint32_t(mgr ^ REX_LOAD_U32(0x8245EFC0u));
+  // B2 descuenta hasta <= 0. Mantener el orden de su ruleta antes de
+  // ampliar el intervalo con las fichas que no pertenecen al tablero.
+  struct Opcion { int peso, prueba, nativa; const BuExtra* mod; };
+  std::vector<Opcion> opciones;
+  const auto nativa = [&](int k, int tecla) {
+    for (const int v : b2::kExcl[k]) if (v >= 0 && v == int(rival)) return;
+    opciones.push_back({b2::kPesos[k], tecla, k, nullptr});
+  };
+  if (modoB2) { nativa(0, 4); nativa(1, 5); }
+  for (const auto& x : extras)
+    if (x.ficha.tablero >= 0 && apta(x)) opciones.push_back({x.ficha.peso, x.ficha.prueba, -1, &x});
+  if (modoB2) nativa(6, 6);
+  else opciones.push_back({kPesoNativo, -1, -1, nullptr});
+  int anterior = 0, total = 0;
+  for (const auto& o : opciones) anterior += o.peso;
+  for (const auto& x : extras)
+    if (x.ficha.tablero < 0 && apta(x)) opciones.push_back({x.ficha.peso, x.ficha.prueba, -1, &x});
+  for (const auto& o : opciones) total += o.peso;
+  if (!total) return;
+  semilla = semilla * 1664525u + 1013904223u + uint32_t(std::chrono::steady_clock::now().time_since_epoch().count());
+  int r = int((semilla >> 16) % uint32_t(total));
+  const bool inclusivo = modoB2 && r < anterior;
+  const Opcion* sale = nullptr;
+  for (const auto& o : opciones) {
+    if (forzado >= 0 ? o.prueba == forzado : (inclusivo ? r <= o.peso : r < o.peso)) { sale = &o; break; }
+    r -= o.peso;
+  }
+  if (!sale) return;
+  if (sale->nativa >= 0) {
+    const int e = sale->nativa;
+    const uint32_t d = e == 0 ? 2 : e == 1 ? 3 : 1;   // formas nativas de Bu: 2 = Gotenks (modelo 78), 3 = Gohan (79), 1 = Piccolo (84)
+    if (d != forma) {   // la forma que salio toma la de B2: modelo, boca, victima, fichero de la forma (escena y golpes) y barras de ki
+      constexpr uint32_t kFid[] = {0, 84, 78, 79}, kVic[] = {0, 11, 64, 4}, kVicM[] = {0, 0, 2, 2};
+      auto pon = [&](uint32_t dir, uint32_t v) {
+        for (Puesto& q : g_puestos)
+          if (!q.dir) {
+            q = {dir, REX_LOAD_U32(dir)};
+            REX_STORE_U32(dir, v);
+            return;
+          }
+      };
+      const uint32_t traje = REX_LOAD_U16(0x8245EFC0u + 16 + 80 * p + 18);
+      if (const uint32_t f = FilaFid(base, kFid[d], 0, traje)) BuPon(base, kFid[forma], 0, traje, REX_LOAD_U32(f));
+      BuPonBoca(base, kFid[forma], BocaDe(base, kFid[d], 0));
+      if (const uint32_t f = FilaFid(base, kVic[d], kVicM[d], 0)) {
+        const uint32_t c96 = 0x8234ABB8u + 96 * kVic[forma], filas = uint32_t(REX_LOAD_U8(c96 + 4)) * std::max<uint32_t>(1, REX_LOAD_U8(c96 + 5));
+        for (uint32_t k = 0; k < filas; ++k) BuPon(base, kVic[forma], k, 0, REX_LOAD_U32(f));
+        BuPonBoca(base, kVic[forma], BocaDe(base, kVic[d], kVicM[d]));
       }
-      REXLOG_INFO("dbz3 fusion: B2: Bu (lado {}) absorbe {} con la forma nativa {} (sobre la {})", p + 1, e == 0 ? "GOTENKS" : "GOHAN", d, forma);
-      return;
+      if (const uint32_t rec = REX_LOAD_U32(x + 7416)) {
+        pon(rec + 4 * forma, REX_LOAD_U32(rec + 4 * d));
+        const uint32_t ki = rec + 212 + 20 * forma + 8;
+        pon(ki, (REX_LOAD_U32(ki) & 0xFF00FFFFu) | (REX_LOAD_U32(rec + 212 + 20 * d + 8) & 0x00FF0000u));
+      }
+      g_bu_transp[p] = d;
+      g_bu_forma[p] = forma;
     }
-    std::copy(idb, idb + 4, ids);   // entradas 2-5: el camino de los mods de siempre, con la eleccion de B2
-    elegido = e - 2;
-  } else {
-  int total = kPesoNativo;
-  for (int k = 0; k < 4; ++k) {
-    const Absorcion& a = kAbsorciones[k];
-    const bool suyo = int(rival) == a.excl[0] || int(rival) == a.excl[1] || int(rival) == a.excl[2];
-    ids[k] = suyo ? -1 : IdDe(a.nombre);
-    if (ids[k] >= 0) total += a.peso;
-  }
-  if (total == kPesoNativo) return;   // sin el mod: lo nativo, sin tocar nada
-  static uint32_t azar = uint32_t(mgr ^ REX_LOAD_U32(0x8245EFC0u));
-  azar = azar * 1664525u + 1013904223u + uint32_t(std::chrono::steady_clock::now().time_since_epoch().count());
-  int t = int((azar >> 16) % uint32_t(total));
-  static const int forzado = std::getenv("DBZ3_TEST_BU_ABS") ? std::atoi(std::getenv("DBZ3_TEST_BU_ABS")) : -1;   // PRUEBA
-  for (int k = 0; k < 4 && elegido < 0; ++k) {
-    if (ids[k] < 0) continue;
-    if (forzado >= 0 ? forzado == k : t < kAbsorciones[k].peso) elegido = k;
-    t -= kAbsorciones[k].peso;
-  }
-  if (elegido < 0) {
-    REXLOG_INFO("dbz3 fusion: Bu (lado {}) conecta contra el id {}: absorbe con la forma nativa {}", p + 1, rival, forma);
+    REXLOG_INFO("dbz3 fusion: B2: Bu (lado {}) absorbe {} con la forma nativa {} (sobre la {})", p + 1, e == 0 ? "GOTENKS" : e == 1 ? "GOHAN" : "PICCOLO", d, forma);
     return;
   }
-  }
-  const Absorcion& a = kAbsorciones[elegido];
+  if (!sale->mod) return;   // sin ficha o sorteo original de B3
+  const Absorcion& a = sale->mod->ficha;
+  const int idBu = sale->mod->id;
   const uint32_t traje = REX_LOAD_U16(0x8245EFC0u + 16 + 80 * p + 18);
   // Filas de Bu en la tabla de formas (evid_tabla_b3): 1-3 = 84, 78, 79; 4-6, la victima = 11 m0, 64 m2, 4 m2
   constexpr uint32_t kFormaId[] = {0, 84, 78, 79}, kVictima[] = {0, 11, 64, 4}, kVictimaM[] = {0, 0, 2, 2};
-  if (const uint32_t d = FilaFid(base, uint32_t(ids[elegido]), 0, 0)) BuPon(base, kFormaId[forma], 0, traje, REX_LOAD_U32(d));
-  BuPonBoca(base, kFormaId[forma], BocaDe(base, uint32_t(ids[elegido]), 0));
+  BuPon(base, kFormaId[forma], 0, traje, a.oc.modelo);
+  BuPonBoca(base, kFormaId[forma], a.oc.boca);
   // la victima de la cinematica: la forma final de Freezer y Cell; Ten y Yamcha los dos
-  const uint32_t fv = a.victima == 27 ? 3 : a.victima == 33 ? 2 : 0;
+  const uint32_t fv = uint32_t(a.modelo_victima);
   if (const uint32_t d = FilaFid(base, uint32_t(a.victima), fv, 0)) {
     // todas las filas del ID de la victima: la m2 de la tabla depende del traje que elija el juego para esa forma
     const uint32_t c96 = 0x8234ABB8u + 96 * kVictima[forma], filas = uint32_t(REX_LOAD_U8(c96 + 4)) * std::max<uint32_t>(1, REX_LOAD_U8(c96 + 5));
@@ -1111,17 +1458,17 @@ void BuAlConectar(PPCContext& ctx, uint8_t* base, uint32_t x, uint32_t forma) {
     if (const uint32_t d = FilaFid(base, uint32_t(a.victima2), 0, 0)) BuPon(base, 90, 2, 0, REX_LOAD_U32(d));
   // su escena de absorcion (animaciones de B2): el mod guarda una por forma nativa en sus filas 1-3 (+4 * forma del registro de 372 B)
   const uint32_t rec = REX_LOAD_U32(x + 7416);
-  if (const uint32_t anm = rec ? REX_LOAD_U32(kChar372 + 372 * uint32_t(ids[elegido]) + 4 * forma) : 0xFFFFFFFFu; anm != 0xFFFFFFFFu && anm) {
+  if (const uint32_t anm = rec ? a.oc.anm[forma] : 0) {
     for (Puesto& q : g_puestos)
       if (!q.dir) {
         q = {rec + 4 * forma, REX_LOAD_U32(rec + 4 * forma)};
         REX_STORE_U32(rec + 4 * forma, anm);
         break;
       }
-    REXLOG_INFO("dbz3 fusion: escena de absorcion de B2: forma {} -> fichero {}", forma, anm);
+    REXLOG_INFO("dbz3 fusion: escena de absorcion: forma {} -> fichero {}", forma, anm);
   }
   // sus golpes van en ese mismo fichero (BSK de la forma); arbol de golpes, guion y efectos de tecnica, los nativos del absorbido
-  dbz3::roster::SetFormFile(35, int(forma), int(REX_LOAD_U32(0x82333208u + 4 * uint32_t(a.victima))), int(REX_LOAD_U32(kChar372 + 372 * uint32_t(a.victima) + 0x20)));
+  // Conservar la camara nativa de Bu durante el grito, tambien en las fichas del tablero.
   // barras de ki a las que tiende la forma: +9 de su entrada (char372 +212 + 20 * forma; ver roster_ext)
   if (rec) {
     const uint32_t d = rec + 212 + 20 * forma + 8;
@@ -1129,6 +1476,7 @@ void BuAlConectar(PPCContext& ctx, uint8_t* base, uint32_t x, uint32_t forma) {
       if (!q.dir) {
         q = {d, REX_LOAD_U32(d)};
         REX_STORE_U32(d, (q.fid & 0xFF00FFFFu) | (uint32_t(a.ki) << 16));
+        if (std::getenv("DBZ3_TEST_BU_DIAG")) REXLOG_INFO("dbz3 fusion: {} ki {} donante {}", a.nombre, REX_LOAD_U8(d + 1), a.victima);
         break;
       }
   }
@@ -1146,7 +1494,7 @@ void BuAlConectar(PPCContext& ctx, uint8_t* base, uint32_t x, uint32_t forma) {
       g_bu_epoca[p] = g_bu_combate;
     }
   }
-  REXLOG_INFO("dbz3 fusion: Bu (lado {}) conecta contra el id {}: absorbe {} (id {}, sobre la forma {})", p + 1, rival, a.nombre, ids[elegido], forma);
+  REXLOG_INFO("dbz3 fusion: Bu (lado {}) conecta contra el id {}: absorbe {} (id {}, sobre la forma {})", p + 1, rival, a.nombre, idBu, forma);
 }
 
 // PRUEBA: DBZ3_TEST_ULT=1 -> el lado 1 pulsa P+K+G+E cada segundo si esta libre (entra en modo hiper y lanza la definitiva),
@@ -1194,6 +1542,25 @@ void PruebaMando(uint8_t* base, uint32_t user) {
         bits = 0;
         for (uint32_t k = 0; f490 && k < 5; ++k)
           if (f - f490 + 1 >= fin[k] - 10 && f - f490 + 1 < fin[k]) bits = btn[k];
+      }
+      if (pul == 5) {   // =5: el boton que el baile espera ahora (vigia del guion: orden 0xD0 -> tarea +52 modo, +56 mascara P1 K2 G4 E8), por el mando
+        static uint32_t abierta = 0, tarea0 = 0;
+        bits = 0;
+        const uint32_t s = REX_LOAD_U32(m + 35188), t = s ? REX_LOAD_U32(s + 6856) : 0;
+        const uint32_t esp = t && REX_LOAD_U16(s + 6864) == 1 && !REX_LOAD_U16(s + 6862) && !REX_LOAD_U32(t + 52) ? REX_LOAD_U32(t + 56) : 0;
+        if (esp != 1 && esp != 2 && esp != 4 && esp != 8) {
+          abierta = 0;
+        } else {
+          if (!abierta || t != tarea0) abierta = f, tarea0 = t;
+          if (const uint32_t dt = f - abierta; dt >= 6 && (dt - 6) % 12 < 3) {
+            const uint32_t pad = REX_LOAD_U16(m + 2096 + kPadSlot);
+            for (uint32_t j = 0; j < 8 && pad < 4 && !bits; ++j)
+              if (REX_LOAD_U8(m + (pad + 4382) * 8 + j) == esp) bits = uint16_t(0x100u << j);
+            if ((dt - 6) % 12 == 0) REXLOG_INFO("dbz3 fusion: prueba: el baile espera {} -> boton {:04X} (cuadro {})", esp, bits, f);
+          }
+        }
+        static uint16_t res = 0;
+        if (const uint16_t v = REX_LOAD_U16(m + 35214); v != res) REXLOG_INFO("dbz3 fusion: prueba: resultado del baile {} (cuadro {})", res = v, f);
       }
       static uint32_t cod_ant = 0;
       if (const uint32_t cod = REX_LOAD_U32(m + 2096 + 2928); cod != cod_ant) {   // etapa del baile: que boton se pulsaba al avanzar
@@ -1333,10 +1700,18 @@ void TrasPrepararCombate(uint8_t* base, uint32_t sel) {   // quien no es Goku em
 }
 
 int IdBuAbsorbido(int c) {
-  return c >= 49 && c <= 52 ? IdDe(kAbsorciones[c - 49].nombre) : -1;
+  if (c >= 49)
+    for (const auto& x : BuAdicionales()) if (x.ficha.tablero == c) return x.id;
+  return -1;
 }
 
 }  // namespace dbz3::fusion
+
+DBZ3_HOOK(sub_82100760, dbz3eu_sub_82100860) {   // r3 = X: ki al que tiende su forma (barras propias: dbz3_ki_barras*)
+  const uint32_t x = ctx.r3.u32;
+  orig(ctx, base);
+  dbz3::fusion::barras::Base(ctx, base, x);
+}
 
 DBZ3_HOOK(sub_82115980, dbz3eu_sub_82115A80) {   // r3 = X, r4 = capsula: se puede usar ahora
   const uint32_t x = ctx.r3.u32;
@@ -1348,6 +1723,29 @@ DBZ3_HOOK(sub_82115980, dbz3eu_sub_82115A80) {   // r3 = X, r4 = capsula: se pue
 
 DBZ3_HOOK(sub_82100C10, dbz3eu_sub_82100D10) {   // EU: misma funcion (llama a 82100B10 y 82100C78), +0x100 como sus vecinas
   dbz3::fusion::BuAlConectar(ctx, base, ctx.r3.u32, ctx.r4.u32);
+  orig(ctx, base);
+}
+
+// Cara del marcador: el juego dibuja la textura numero = forma de la hoja de caras de Bu. Con otra absorcion puesta sobre esa
+// forma salia la cara de otro (Bu Gotenks con la de Piccolo). Los cuerpos de los mods no traen cara propia: la de Super Bu normal.
+DBZ3_HOOK_EU(sub_820E9B90) {   // r3 = lado; tabla 0x823CD9C0 + 208, 96 B por lado
+  const uint32_t p = ctx.r3.u32, mgr = REX_LOAD_U32(dbz3::fusion::kMgr);
+  const uint32_t dir = dbz3::GA(0x823CD9C0) + 208u + 96u * p;
+  const uint32_t cara = p < 2 && mgr ? REX_LOAD_U32(dir) : 0;
+  const bool otra = cara && cara == dbz3::fusion::g_bu_forma[p] && REX_LOAD_U32(mgr + 2096 + 8240 * p + dbz3::fusion::kId) == 35;
+  if (otra) REX_STORE_U32(dir, dbz3::fusion::g_bu_transp[p]);
+  orig(ctx, base);
+  if (otra) REX_STORE_U32(dir, cara);
+}
+
+// Tope de ki propio (dbz3_ki_barras*): el marcador del juego pinta siempre 7 huecos, porque en el original todos tienen 7.
+// Aqui solo los que ese luchador puede llenar. sub_820E9588 (unica que llama) recorre los huecos en r30, con el lado en r24.
+// Con el tope del juego (7000) no cambia nada.
+DBZ3_HOOK(sub_820E7758, dbz3eu_sub_820E7848) {
+  if (const uint32_t mgr = REX_LOAD_U32(dbz3::fusion::kMgr)) {
+    const float tope = dbz3::fusion::LoadF(base, mgr + 2096 + 8240 * (ctx.r24.u32 & 1) + 6104);
+    if (tope >= 1000.0f && 1000.0f * float(ctx.r30.s32) >= tope) return;
+  }
   orig(ctx, base);
 }
 

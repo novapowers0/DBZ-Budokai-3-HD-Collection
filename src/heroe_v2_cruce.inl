@@ -1,4 +1,4 @@
-// dbz3 - Modo Heroe, rutas (ajuste dbz3_heroe_rutas, APAGADO de serie): cruce de caminos sobre el mapa de Dragon Universe
+// dbz3 - Modo Heroe, rutas (ajuste dbz3_heroe_rutas, ENCENDIDO de serie): cruce de caminos sobre el mapa de Dragon Universe
 // (maqueta E:\DBZ3HD_trabajo\heroe_rediseno\maqueta_1_cruce, 1920x1080; aqui sus medidas de 1280x720 x 1,25 = lienzo 1600x900).
 // Solo DIBUJO, encima del mapa nativo y solo mientras hay cruce y se vuela (campaigns.cpp avisa cada cuadro y atiende X / Y;
 // heroe.cpp da los caminos). Arte: piezas de B3 que el juego extrae en ejecucion (peana 2022_06, fotos de escenario 2022_11..22,
@@ -21,6 +21,7 @@ REXCVAR_DEFINE_BOOL(dbz3_heroe_rotulo_cruce, true, "DBZ3/Mods",
 
 namespace dbz3::campaigns {
 bool CruceEnMapa();   // campaigns.cpp: mapa de DU del Heroe libre con un cruce abierto (aviso de hace < 0,25 s)
+bool NarracionAncha();   // campaigns.cpp: narracion ancha de la historia del Heroe dibujada hace < 0,25 s
 }
 
 namespace dbz3::heroe_ui::v2 {
@@ -46,7 +47,8 @@ inline void Marcador(ImDrawList* dl, const S::Area& q, float cx, float cy, const
   if (foto) S::DrawPic(dl, foto, f0, f1);
   else dl->AddCircleFilled(ImVec2((f0.x + f1.x) * 0.5f, (f0.y + f1.y) * 0.5f), dia * 0.5f * k * q.s, IM_COL32(40, 70, 110, 235), 48);
   if (boton) S::Glyph(dl, boton, q.At((cx + dia * 0.5f - 14) * k, (cy - dia * 0.5f + 1) * k), 34 * k * q.s);
-  Texto(dl, q, cx * k, (cy + dia * 0.5f + 26) * k, letra * k, nombre, 1, 2, false, false, 300);
+  Texto(dl, q, cx * k, (cy + dia * 0.5f + 26) * k, letra * k, nombre, 1, 2, false, false,
+        REXCVAR_GET(dbz3_heroe_pulido_hc) ? 370 : 300);
   if (!sub.empty()) Texto(dl, q, cx * k, (cy + dia * 0.5f + 26 + letra + 4) * k, letra_sub * k, sub, 1, 0, false, false, 300);
 }
 // Cara del rival recortada en un circulo (maqueta 1, punto 8): el retrato de dialogo de B3 recortado a la cara (retratos/<id>,
@@ -57,7 +59,7 @@ inline void Cara(ImDrawList* dl, const S::Area& q, int id, const std::string& mo
   dl->AddCircleFilled(c, (r + 2) * q.s, IM_COL32(8, 18, 34, 235), 40);
   S::Pic p = !mod.empty() ? S::Img(("rutas/rival_" + mod).c_str()) : S::Pic{};
   if (!p && id >= 0) p = S::Img(("retratos/" + std::to_string(id)).c_str());
-  if (!p && id >= 0) p = S::Img(("caras/" + std::to_string(id)).c_str());
+  if (!p && id >= 0) p = S::Img(("caras_cab/" + std::to_string(id)).c_str());
   if (p) {
     const float lado = std::min(p.w, p.h), u0 = (p.w - lado) * 0.5f / p.w, v0 = (p.h - lado) * 0.5f / p.h;
     dl->AddImageRounded(p.tex, ImVec2(c.x - r * q.s, c.y - r * q.s), ImVec2(c.x + r * q.s, c.y + r * q.s), ImVec2(u0, v0), ImVec2(1 - u0, 1 - v0),
@@ -82,9 +84,34 @@ inline void Radar(ImDrawList* dl, const S::Area& q, int esferas) {
   }
   if (aro) S::DrawPic(dl, aro, q.At(cx - d * 0.5f, y1 - d * 682.0f / 642.0f), q.At(x1, y1), ImVec4(13, 4, 655, 686));
   else dl->AddCircle(q.At(cx, cy), (rr + 6) * q.s, IM_COL32(250, 200, 40, 255), 48, 8 * q.s);
-  Texto(dl, q, cx, (720 - 54) * k, 20 * k, std::string(T::T("Esferas ", "Dragon Balls ")) + std::to_string(esferas) + " / 7", 1, 2);
+  Texto(dl, q, cx, (720 - 54) * k, 20 * k, std::string(T::T("Bolas de Dragón ", "Dragon Balls ")) + std::to_string(esferas) + " / 7", 1, 2);
 }
 }  // namespace cruce
+
+// Pie de la narracion ancha: campana.py pinta "Ⓐ Continuar  Ⓑ Saltar" dentro de la imagen, siempre con botones de mando y en un idioma. Se tapa con
+// la misma pastilla, los botones del mando o del teclado en uso y el idioma del menu; asi las historias ya montadas no cambian.
+inline void DibujarPieNarracion(ImDrawList* dl) {
+  if (!dbz3::campaigns::NarracionAncha()) return;
+  const int v0 = dl->VtxBuffer.Size;
+  namespace T = dbz3::i18n;
+  const S::Area q = LienzoImagen();
+  constexpr float y = 873.5f, h = 36;
+  if (const char* titulo = dbz3::heroe_escena3d::Titulo()) Titulo(dl, q, titulo);   // el rotulo pintado en la imagen queda debajo de la escena
+  dl->AddRectFilled(q.At(67, 846), q.At(640, 899), IM_COL32(8, 18, 34, 255), 14 * q.s);
+  float x = 82;
+  const std::pair<const char*, const char*> pie[] = {{"A", T::T("Continuar", "Continue")}, {"B", T::T("Saltar", "Skip")}};
+  for (const auto& [boton, texto] : pie) {
+    x += S::Glyph(dl, boton, q.At(x, y), h * q.s) / q.s + 10;
+    Texto(dl, q, x, y, 24, texto, 0, 0, false, false, 190);
+    x += std::min(190.0f, Ancho(24 * q.s, texto) / q.s) + 36;
+  }
+  // Con la escena 3D aún en negro no se ve; luego entra con ella.
+  if (const float entra = dbz3::heroe_escena3d::Visible(); entra < 1)
+    for (int i = v0; i < dl->VtxBuffer.Size; ++i) {
+      ImU32& c = dl->VtxBuffer[i].col;
+      c = (c & ~IM_COL32_A_MASK) | (ImU32((c >> IM_COL32_A_SHIFT) * entra) << IM_COL32_A_SHIFT);
+    }
+}
 
 inline void DibujarCruce(ImDrawList* dl) {
   if (!dbz3::campaigns::CruceEnMapa()) return;   // sin cruce en el mapa (o ajuste apagado: campaigns.cpp no avisa): nada
@@ -99,7 +126,7 @@ inline void DibujarCruce(ImDrawList* dl) {
   const S::Area q = LienzoImagen();
   {   // R23 (usuario): el mapa, quieto y atenuado detras, para que el cruce se lea como menu (campaigns.cpp para el mando)
     const S::Imagen g = S::GuestImage(ImGui::GetIO());
-    dl->AddRectFilled(g.p0, g.p1, IM_COL32(6, 12, 24, 110));
+    dl->AddRectFilled(g.p0, g.p1, IM_COL32(6, 12, 24, REXCVAR_GET(dbz3_heroe_pulido_hc) ? 35 : 110));
   }
   Titulo(dl, q, T::T("Cruce de caminos", "Crossroads"));
   // caminos punteados desde el avatar (640, 335 de la maqueta) a cada marcador; no pasan por la zona libre del avatar
@@ -107,7 +134,7 @@ inline void DibujarCruce(ImDrawList* dl) {
   cruce::Punteado(dl, q, 745, 345, 845, 335, -50);
   const dbz3::heroe::InfoCamino &a = c.caminos[0], &b = c.caminos[1];
   auto lugar = [](const dbz3::heroe::InfoCamino& x) { return x.lugar.empty() ? dbz3::escenarios::Nombre(x.escenario) : x.lugar; };
-  const bool rotulo = REXCVAR_GET(dbz3_heroe_rotulo_cruce);
+  const bool rotulo = REXCVAR_GET(dbz3_heroe_rotulo_cruce) && !REXCVAR_GET(dbz3_heroe_pulido_hc);
   cruce::Marcador(dl, q, 330, 345, cruce::Foto(a.escenario), "X", (rotulo ? T::T("Camino A: ", "Path A: ") : "A: ") + a.nombre, lugar(a));
   cruce::Marcador(dl, q, 925, 345, cruce::Foto(b.escenario), "Y", (rotulo ? T::T("Camino B: ", "Path B: ") : "B: ") + b.nombre, lugar(b));
   if (!c.opcional.empty()) {   // opcional sorteado: foto "?" hasta acercarse

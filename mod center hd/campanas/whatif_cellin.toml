@@ -1,0 +1,193 @@
+# What-If: Cellin (fiel a Budokai 1, 3 combates + epilogo con Tenshinhan). Receta: campanas/WHATIF.md.
+# Version puesta al dia el 28/12 en WHATIF41 (kit de HISTORIA40: fondo_dialogo, salida a 500 de la marca
+# donde se peleo, traje_companero/traje_companero2, rival con traje). En cada charla habla primero la cara
+# de la izquierda. Cellin NO lleva companero: en Budokai 1 se juega solo. Rivales 28, 10 y 13 nativos.
+# Se ofrece cuando existe el traje nova_cellin (traje 43, hecho por CELLIN43 sobre Cell Jr. nativo); si falta, la historia sale bloqueada.
+[campana]
+nombre = "What-If: Cellin"
+mod = "whatif_cellin"
+descripcion = "What-If de Universo Dragon: Cell absorbe a Krilin por error (Budokai 1)."
+
+[whatif]
+capsulas = [114, 117]
+personajes = [33]
+jugador = 33
+retrato = 1475
+busto_catalogo = 1492
+busto_premio = 1492
+orden = 10
+dificultad = 2
+escena = "whatif_cellin_mini"
+titulo_es = "Cellin"
+titulo_en = "Cellin"
+titulo_fr = "Cellin"
+titulo_de = "Cellin"
+titulo_it = "Cellin"
+titulo_pt = "Cellin"
+titulo_ja = "セルリン"
+subtitulo_es = "La pesadilla de la perfección"
+subtitulo_en = "The Nightmare of Perfection"
+subtitulo_fr = "Le cauchemar de la perfection"
+subtitulo_de = "Der Albtraum der Perfektion"
+subtitulo_it = "L'incubo della perfezione"
+subtitulo_pt = "O pesadelo da perfeição"
+subtitulo_ja = "完璧の悪夢"
+descripcion_es = "Krilin se cruza en el peor momento y Cell lo absorbe por error en vez de a A-18. Inspirado en Dragon Ball Z: Budokai."
+descripcion_en = "Krillin jumps in at the worst moment and Cell absorbs him instead of Android 18. Inspired by Dragon Ball Z: Budokai."
+descripcion_fr = "Krilin s'interpose au pire moment et Cell l'absorbe par erreur au lieu de C-18."
+descripcion_de = "Krillin geht im dümmsten Moment dazwischen und Cell absorbiert ihn statt Nr. 18."
+descripcion_it = "Crilin si intromette nel momento peggiore e Cell lo assorbe per errore invece del N. 18."
+descripcion_pt = "Kuririn aparece na pior hora e Cell absorve-o por engano em vez do Nº 18."
+descripcion_ja = "クリリンが最悪のタイミングで割り込み、セルは18号ではなく彼を吸収してしまう。"
+recompensa_es = "Traje: Cellin"
+recompensa_en = "Costume: Cellin"
+recompensa_fr = "Tenue : Cellin"
+recompensa_de = "Kostüm: Cellin"
+recompensa_it = "Costume: Cellin"
+recompensa_pt = "Traje: Cellin"
+recompensa_ja = "コスチューム：セルリン"
+
+requiere = [{ traje = 43, nombre = "Cellin" }]
+traje_puesto = true      # con `jugador = 43` (cap. 3): alli lleva el traje premio nova_cellin
+
+# Dibujos propios, en 2D con el estilo de los del juego. nativo = retrato del juego mientras falte
+# (solo con --bustos-nativos). 1475 = Cell (33); 1492 = Cell Jr. (43), reserva de cellin_panico.
+# [bustos] pendientes de dibujar (cell_serio, cellin_panico). Mientras tanto: 1475 (Cell) y 1492 (Cell Jr.)
+
+# --- Saga 1: A por la forma perfecta (regs 31 y 32 de Budokai 1) ---
+[[capitulo]]
+rival = 28
+forma_jugador = 0
+escenario = 2
+salida = [6900, 2900, 100]   # lejos de las casas del mapa (la salida por defecto cae sobre una)
+fondo_dialogo = 1528    # islas rocosas (H2); no hay nativo de islas sin Kame House
+nivel = 1
+retratos_dialogo = [1467, 1475]
+retratos_victoria = [1467, 1476]
+retrato_mapa = 1476
+imagenes = [{ imagen = "whatif_cellin_caza", paginas = 2 }]
+es = ["Cell busca a los androides por las islas. Quiere absorber a A-17 y a A-18 para ser perfecto.", "El primero que se le cruza es A-16, y no piensa apartarse."]
+en = ["Cell hunts the androids across the islands. He means to absorb 17 and 18 to become perfect.", "The first to block his path is Android 16, and he won't step aside."]
+fr = ["Cell traque les androïdes sur les îles. Il veut absorber 17 et 18 pour être parfait.", "Le premier à lui barrer la route est 16, et il ne compte pas s'écarter."]
+de = ["Cell jagt die Androiden über die Inseln. Er will 17 und 18 absorbieren, um vollkommen zu werden.", "Der Erste, der sich ihm in den Weg stellt, ist 16, und er denkt nicht daran, beiseitezutreten."]
+it = ["Cell dà la caccia agli androidi per le isole. Vuole assorbire il 17 e il 18 per diventare perfetto.", "Il primo a sbarargli la strada è il 16, e non ha intenzione di farsi da parte."]
+pt = ["Cell caça os androides pelas ilhas. Quer absorver o 17 e o 18 para se tornar perfeito.", "O primeiro a cruzar o seu caminho é o 16, e não pensa sair da frente."]
+ja = ["セルは島々を巡って人造人間を探す。17号と18号を吸収し、完全体になるつもりだ。", "最初に立ちはだかったのは16号。道を譲る気はない。"]
+llegada_es = ["¡Vaya, vaya! No corráis. Vais a hacerme perfecto."]
+llegada_en = ["Well, well! Don't run. You're going to make me perfect."]
+llegada_fr = ["Tiens, tiens ! Ne courez pas. Vous allez me rendre parfait."]
+llegada_de = ["Na, na! Lauft nicht weg. Ihr macht mich vollkommen."]
+llegada_it = ["Oh, oh! Non scappate. Mi renderete perfetto."]
+llegada_pt = ["Ora, ora! Não fujam. Vão tornar-me perfeito."]
+llegada_ja = ["おやおや、逃げるな。お前たちが俺を完全体にするんだ。"]
+dialogo_es = ["No pasarás. A-18 no es para ti.", "¿Una lata con sermones? Prepárate para ser chatarra."]
+dialogo_en = ["You won't pass. Android 18 is off limits.", "A tin can giving lectures? Get ready to become scrap."]
+dialogo_fr = ["Tu ne passeras pas. C-18 n'est pas pour toi.", "Une boîte qui fait la morale ? Prépare-toi à finir à la casse."]
+dialogo_de = ["Du kommst nicht durch. Nr. 18 ist nicht für dich.", "Eine Blechdose mit Vorträgen? Bald bist du Schrott."]
+dialogo_it = ["Non passerai. Il N. 18 non è per te.", "Una scatoletta che fa prediche? Preparati a diventare rottame."]
+dialogo_pt = ["Não vais passar. A Nº 18 não é para ti.", "Uma lata a dar sermões? Prepara-te para virares sucata."]
+dialogo_ja = ["通さない。18号はお前のものじゃない。", "説教するブリキ缶か？スクラップにしてやる。"]
+victoria_es = ["¡Corre… A-18…!", "A-17 ya está dentro. Ahora sí, ven aquí, A-18."]
+victoria_en = ["Run... Android 18...!", "17 is already inside. Now come here, Android 18."]
+victoria_fr = ["Cours… C-18… !", "17 est déjà en moi. Maintenant, viens ici, C-18."]
+victoria_de = ["Lauf… Nr. 18…!", "17 ist schon in mir. Jetzt komm her, Nr. 18."]
+victoria_it = ["Corri… N. 18…!", "Il 17 è già dentro di me. Ora sì, vieni qui, N. 18."]
+victoria_pt = ["Corre… Nº 18…!", "O 17 já está dentro. Agora sim, vem cá, Nº 18."]
+victoria_ja = ["逃げろ…18号…！", "17号はもう中にいる。さあ来い、18号。"]
+mapa_es = ["Solo falta A-18… ¿y quién es ese calvo?"]
+mapa_en = ["Only 18 left... and who's that bald guy?"]
+mapa_fr = ["Il ne manque que C-18… et qui est ce chauve ?"]
+mapa_de = ["Nur Nr. 18 fehlt noch… und wer ist dieser Glatzkopf?"]
+mapa_it = ["Manca solo il N. 18… e chi è quel pelato?"]
+mapa_pt = ["Só falta a Nº 18… e quem é aquele careca?"]
+mapa_ja = ["残るは18号だけ…あのハゲは誰だ？"]
+
+# Cap. 2: al ganar el 17 queda absorbido (frase de victoria del cap. 1) y el jugador empieza en Semi-Perfecto (114).
+[[capitulo]]
+rival = 10
+forma_jugador = 1
+modelo_mapa = 1
+obligadas = [114]
+escenario = 2
+fondo_dialogo = 1528    # islas rocosas (H2); no hay nativo de islas sin Kame House
+nivel = 1
+retratos_dialogo = [1446, 1476]
+retratos_victoria = [1446, 1492]
+dialogo_es = ["¡Aún no! ¡Aparta tus zarpas de A-18! ¡Corre, A-18!", "¿Tú, un mosquito? ¡Se acabó! ¡Ahora eres mía, A-18!"]
+dialogo_en = ["Not yet! Keep your claws off 18! Run, 18!", "You, a gnat? Time's up! You're mine now, 18!"]
+dialogo_fr = ["Pas encore ! Écarte tes griffes de 18 ! Cours, 18 !", "Toi, un moustique ? Fini ! Maintenant tu es à moi, 18 !"]
+dialogo_de = ["Noch nicht! Nimm deine Krallen weg von 18! Lauf, 18!", "Du, eine Mücke? Aus! Jetzt bist du mein, 18!"]
+dialogo_it = ["Non ancora! Giù le zampe da 18! Corri, 18!", "Tu, una zanzara? Finita! Ora sei mia, 18!"]
+dialogo_pt = ["Ainda não! Tira as garras da 18! Corre, 18!", "Tu, um mosquito? Acabou! Agora és minha, 18!"]
+dialogo_ja = ["まだだ！18号から手を引け！逃げろ、18号！", "蚊のくせに？終わりだ！18号は俺のものだ！"]
+victoria_es = ["¡Espera, que la he apartado! ¡Te has tragado al calvo equivocado!", "¡Lo veo todo gigante! ¡Mi perfección! ¡Mi voz! ¡Y estos puntos?!"]
+victoria_en = ["Wait, I shoved her clear! You swallowed the wrong bald guy!", "Why is everything huge?! My perfection! My voice! And these dots?!"]
+victoria_fr = ["Attends, je l'ai écartée ! Tu as avalé le mauvais chauve !", "Pourquoi tout est géant ?! Ma perfection ! Ma voix ! Et ces points ?!"]
+victoria_de = ["Warte, ich schubste sie weg! Du schluckst den falschen Glatzkopf!", "Alles riesig?! Meine Perfektion! Meine Stimme! Diese Punkte?!"]
+victoria_it = ["Aspetta, l'ho spinta via! Hai ingoiato il pelato sbagliato!", "Perché è tutto gigante?! La mia perfezione! La mia voce! E i puntini?!"]
+victoria_pt = ["Espera, fui eu que a afastei! Engoliste o careca errado!", "Tudo gigante?! A minha perfeição! A minha voz! E estes pontos?!"]
+victoria_ja = ["待て、彼女は押しのけた！間違ったハゲを飲み込んだな！", "なぜ全部でかいんだ？！俺の完璧さ！声まで！この点は何だ？！"]
+
+# --- Saga 2: Un asesino... en miniatura (reg 33 y escena 1993 de Budokai 1) ---
+[[capitulo]]
+saga = true
+planeta = 0
+premio = 115
+jugador = 43           # esta pelea es Cellin (Cell Jr. 43 con su traje de premio)
+obligadas = [149]      # su Kamehameha: el equipo de Cell no le vale
+rival = 13
+escenario = 2
+salida = [6900, 2900, 100]   # lejos de las casas del mapa (la salida por defecto cae sobre una)
+fondo_dialogo = 1528    # islas rocosas (H2); no hay nativo de islas sin Kame House
+nivel = 2
+retratos = [1452, 1492]
+retrato_llegada = 1492
+retratos_dialogo = [1452, 1492]
+retratos_victoria = [1450, 1492]
+imagenes = [{ imagen = "whatif_cellin_broma", paginas = 2 }]
+es = ["En lugar de la perfección, nació un Cell en miniatura con la cara de Krilin.", "Su poder se hundió… y Yamcha, que lo vio todo, viene a ajustar cuentas."]
+en = ["Instead of perfection, out popped a tiny Cell wearing Krillin's face.", "His power collapsed... and Yamcha, who saw it all, comes to settle the score."]
+fr = ["Au lieu de la perfection, un Cell miniature est né avec le visage de Krilin.", "Sa puissance s'est effondrée… et Yamcha, qui a tout vu, vient régler ses comptes."]
+de = ["Statt Vollkommenheit entstand ein winziger Cell mit Krillins Gesicht.", "Seine Kraft brach zusammen… und Yamcha, der alles sah, kommt, um abzurechnen."]
+it = ["Invece della perfezione, nacque un Cell in miniatura con la faccia di Crilin.", "Il suo potere crollò… e Yamcha, che ha visto tutto, viene a regolare i conti."]
+pt = ["Em vez da perfeição, nasceu um Cell em miniatura com a cara do Kuririn.", "O seu poder desabou… e Yamcha, que viu tudo, vem acertar contas."]
+ja = ["完全体ではなく、クリリンの顔を持つ小さなセルが生まれた。", "その力は暴落し…すべてを見ていたヤムチャが仕返しに来る。"]
+llegada_es = ["Soy… ¡un error de fábrica! Que no me mire nadie."]
+llegada_en = ["I'm... a factory defect! Nobody look at me."]
+llegada_fr = ["Je suis… un défaut d'usine ! Que personne ne me regarde."]
+llegada_de = ["Ich bin… ein Fabrikfehler! Niemand soll mich ansehen."]
+llegada_it = ["Sono… un difetto di fabbrica! Che nessuno mi guardi."]
+llegada_pt = ["Sou… um defeito de fábrica! Que ninguém olhe para mim."]
+llegada_ja = ["俺は…工場欠陥品だ！誰もこっちを見るな。"]
+dialogo_es = ["¡Pagarás por Krilin…! ¿Su cara y el símbolo de la Escuela Tortuga?", "¡El perjudicado soy yo! ¡Silencio, soy un asesino a sangre fría!"]
+dialogo_en = ["You'll pay for Krillin...! Why his face and the Turtle School symbol?", "Hey, I'm the real victim here! Silence, I'm still a cold-blooded assassin!"]
+dialogo_fr = ["Tu paieras pour Krilin… ! Sa face et le symbole de l'École Tortue ?", "C'est moi la victime ! Silence, je suis un assassin de sang-froid !"]
+dialogo_de = ["Büße für Krillin…! Sein Gesicht und das Symbol der Schildkrötenschule?", "Hey, Opfer bin hier ich! Ruhe, ich bin ein kaltblütiger Killer!"]
+dialogo_it = ["Pagherai per Crilin…! La sua faccia e il simbolo della Scuola Tartaruga?", "La vittima sono io! Silenzio, sono un killer a sangue freddo!"]
+dialogo_pt = ["Pagas pelo Kuririn…! A cara dele e o símbolo da Escola Tartaruga?", "O prejudicado sou eu! Silêncio, sou um assassino a sangue frio!"]
+dialogo_ja = ["クリリンにしたことを償わせてやる…！なぜその顔と亀仙流の紋章なんだ？", "被害者は俺だぞ！黙れ、俺は冷血な殺し屋だ！"]
+victoria_es = ["Yamcha vino a por ti. Yo vengo a sacar a Krilin. ¡Un Kikoho basta!", "¡Fue un fallo de la cola! ¡Aún tengo nariz… digo, ni eso! ¡Nooo!"]
+victoria_en = ["Yamcha came for you. I'm pulling Krillin out. One Tri-Beam is plenty!", "Tail malfunction! I still have a nose... no, not even that! Nooo!"]
+victoria_fr = ["Yamcha est venu pour toi. Je viens sortir Krilin. Un Kikoho suffit !", "Calme, raté de la queue ! Encore un nez… non, même pas ! Nooon !"]
+victoria_de = ["Yamcha kam wegen dir. Ich hole Krillin raus. Ein Kikoho reicht!", "Ein Schwanzfehler! Noch eine Nase… nein, nicht mal das! Neeiiin!"]
+victoria_it = ["Yamcha è venuto per te. Io tiro fuori Crilin. Basta un Kikoho!", "Errore della coda! Ho ancora il naso… no, neanche quello! Nooo!"]
+victoria_pt = ["Yamcha veio atrás de ti. Eu vim tirar o Kuririn. Um Kikoho basta!", "Foi falha da cauda! Ainda tenho nariz… não, nem isso! Nãooo!"]
+victoria_ja = ["ヤムチャはお前を狙い、俺はクリリンを助けに来た。気功砲で十分。", "尻尾の故障だ！待て、まだ鼻が…いや、それもない！いやああ！"]
+
+# --- Epilogo y final (despertar en el Ring de Cell). Sin charla: la narracion va sobre la escena 3D ---
+[[capitulo]]
+cierre_imagenes = [{ imagen = "whatif_cellin_despierta", paginas = 2 }]
+cierre_es = ["El fogonazo del Kikoho lo saca de golpe de la pesadilla en el Ring de Cell.", "Cell se toca la cabeza y prueba su voz: sigue alto, sigue verde, sigue perfecto."]
+cierre_en = ["The flash of the Tri-Beam jolts him awake from the nightmare on the Cell Ring.", "Cell checks his head and tries his voice: still tall, still green, still perfect."]
+cierre_fr = ["L'éclair du Kikoho le tire d'un coup du cauchemar, sur le Ring de Cell.", "Cell se touche la tête et essaie sa voix : toujours grand, toujours vert, toujours parfait."]
+cierre_de = ["Der Blitz des Kikoho reißt ihn jäh aus dem Albtraum im Cell-Ring.", "Cell fasst sich an den Kopf und testet seine Stimme: noch groß, noch grün, noch perfekt."]
+cierre_it = ["Il lampo del Kikoho lo strappa di colpo all'incubo sul Ring di Cell.", "Cell si tocca la testa e prova la voce: ancora alto, ancora verde, ancora perfetto."]
+cierre_pt = ["O clarão do Kikoho arranca-o de repente do pesadelo no Ringue do Cell.", "Cell toca na cabeça e testa a voz: ainda alto, ainda verde, ainda perfeito."]
+cierre_ja = ["気功砲の閃光が、セルゲームのリングの悪夢から彼を一気に叩き起こす。", "セルは頭を触り、声を確かめる。まだ高い、まだ緑、まだ完璧だ。"]
+es = ["Uf… solo era un sueño. Diez días de espera son demasiados.", "Pero por si acaso… el día del torneo, a Krilin ni mirarlo."]
+en = ["Phew... just a dream. Ten days of waiting is far too long.", "Still, just in case... on tournament day, don't even glance at Krillin."]
+fr = ["Ouf… ce n'était qu'un rêve. Dix jours d'attente, c'est trop long.", "Mais au cas où… le jour du tournoi, ne regarde même pas Krilin."]
+de = ["Puh… es war nur ein Traum. Zehn Tage Warten sind viel zu lang.", "Aber nur für den Fall… am Turniertag bloß nicht Krillin ansehen."]
+it = ["Uff… era solo un sogno. Dieci giorni di attesa sono troppi.", "Ma per sicurezza… il giorno del torneo, non guardare nemmeno Crilin."]
+pt = ["Uf… era só um sonho. Dez dias de espera são demasiado.", "Mas por precaução… no dia do torneio, nem olhar para o Kuririn."]
+ja = ["ふう…ただの夢か。十日も待つのは長すぎる。", "でも念のため…大会の日はクリリンを見るな。"]

@@ -6,15 +6,19 @@
 
 #define DBZ3EU_sub_820800A8 dbz3eu_sub_82080060
 #define DBZ3EU_sub_82080750 dbz3eu_sub_82080708
+#define DBZ3EU_sub_820807F8 dbz3eu_sub_820807B0
 #define DBZ3EU_sub_82081A48 dbz3eu_sub_82081A48
 #define DBZ3EU_sub_82081FE8 dbz3eu_sub_82081FE8
 #define DBZ3EU_sub_82082338 dbz3eu_sub_82082338
+#define DBZ3EU_sub_820823B8 dbz3eu_sub_820823B8
 #define DBZ3EU_sub_82082468 dbz3eu_sub_82082468
+#define DBZ3EU_sub_82082A80 dbz3eu_sub_82082A80
 #define DBZ3EU_sub_82083618 dbz3eu_sub_82083618
 #define DBZ3EU_sub_82083968 dbz3eu_sub_82083968
 #define DBZ3EU_sub_82083A68 dbz3eu_sub_82083A68
 #define DBZ3EU_sub_82083D08 dbz3eu_sub_82083D08
 #define DBZ3EU_sub_82084820 dbz3eu_sub_82084820
+#define DBZ3EU_sub_82084988 dbz3eu_sub_82084988
 #define DBZ3EU_sub_82084A78 dbz3eu_sub_82084A78
 #define DBZ3EU_sub_82084AC0 dbz3eu_sub_82084AC0
 #define DBZ3EU_sub_82085650 dbz3eu_sub_82085650
@@ -23,7 +27,10 @@
 #define DBZ3EU_sub_820856B8 dbz3eu_sub_820856B8
 #define DBZ3EU_sub_820860B8 dbz3eu_sub_820860B8
 #define DBZ3EU_sub_82088F70 dbz3eu_sub_82088F70
+#define DBZ3EU_sub_82089B60 dbz3eu_sub_82089B28
 #define DBZ3EU_sub_82089C10 dbz3eu_sub_82089BD8
+#define DBZ3EU_sub_82089F58 dbz3eu_sub_82089F20
+#define DBZ3EU_sub_8208A0A0 dbz3eu_sub_8208A068
 #define DBZ3EU_sub_8208B3E0 dbz3eu_sub_8208B3A8
 #define DBZ3EU_sub_8208C7A8 dbz3eu_sub_8208C770
 #define DBZ3EU_sub_8208D2C8 dbz3eu_sub_8208D290
@@ -54,6 +61,7 @@
 #define DBZ3EU_sub_82096FF0 dbz3eu_sub_82096F88
 #define DBZ3EU_sub_82097F20 dbz3eu_sub_82097EB8
 #define DBZ3EU_sub_82098100 dbz3eu_sub_82098098
+#define DBZ3EU_sub_8209D7E8 dbz3eu_sub_8209D520
 #define DBZ3EU_sub_8209D988 dbz3eu_sub_8209D6C0
 #define DBZ3EU_sub_8209DA08 dbz3eu_sub_8209D740
 #define DBZ3EU_sub_8209E650 dbz3eu_sub_8209E388
@@ -83,6 +91,10 @@
 #define DBZ3EU_sub_820BEDE0 dbz3eu_sub_820BEDC0
 #define DBZ3EU_sub_820BEFB8 dbz3eu_sub_820BEF98
 #define DBZ3EU_sub_820BFA20 dbz3eu_sub_820BFA00
+#define DBZ3EU_sub_820BD628 dbz3eu_sub_820BD5B8
+#define DBZ3EU_sub_820BD678 dbz3eu_sub_820BD608
+#define DBZ3EU_sub_820BE1D0 dbz3eu_sub_820BE1B0
+#define DBZ3EU_sub_820C1390 dbz3eu_sub_820C1370
 #define DBZ3EU_sub_820C11B0 dbz3eu_sub_820C1190
 #define DBZ3EU_sub_820C13A8 dbz3eu_sub_820C1388
 #define DBZ3EU_sub_820C1418 dbz3eu_sub_820C13F8
@@ -118,6 +130,7 @@
 #define DBZ3EU_sub_820DE490 dbz3eu_sub_820DE4F0
 #define DBZ3EU_sub_820E6D70 dbz3eu_sub_820E6E60
 #define DBZ3EU_sub_820E7058 dbz3eu_sub_820E7148
+#define DBZ3EU_sub_820E9B90 dbz3eu_sub_820E9C80
 #define DBZ3EU_sub_820F3980 dbz3eu_sub_820F3A70
 #define DBZ3EU_sub_820F4678 dbz3eu_sub_820F4768
 #define DBZ3EU_sub_820F47E0 dbz3eu_sub_820F48D0
@@ -128,6 +141,7 @@
 #define DBZ3EU_sub_820FA378 dbz3eu_sub_820FA478
 #define DBZ3EU_sub_820FA4B8 dbz3eu_sub_820FA5B8
 #define DBZ3EU_sub_820FB5D0 dbz3eu_sub_820FB6D0
+#define DBZ3EU_sub_820FC3D0 dbz3eu_sub_820FC4D0
 #define DBZ3EU_sub_820FD408 dbz3eu_sub_820FD508
 #define DBZ3EU_sub_820FD678 dbz3eu_sub_820FD778
 #define DBZ3EU_sub_820FE3D8 dbz3eu_sub_820FE4D8
@@ -241,6 +255,9 @@
 #define DBZ3EU_sub_8214F938 dbz3eu_sub_8214F8F8
 #define DBZ3EU_sub_8214FC10 dbz3eu_sub_8214FBD0
 #define DBZ3EU_sub_82150310 dbz3eu_sub_821502D0
+#define DBZ3EU_sub_82151928 dbz3eu_sub_821518E8
+#define DBZ3EU_sub_82152FC8 dbz3eu_sub_82152F88
+#define DBZ3EU_sub_821537D8 dbz3eu_sub_82153798
 #define DBZ3EU_sub_82153FD8 dbz3eu_sub_82153F98
 #define DBZ3EU_sub_82155228 dbz3eu_sub_821551E8
 #define DBZ3EU_sub_821554E8 dbz3eu_sub_821554A8
@@ -272,6 +289,7 @@
 #define DBZ3EU_sub_8217A5A0 dbz3eu_sub_8217A558
 #define DBZ3EU_sub_8217ABA0 dbz3eu_sub_8217AB58
 #define DBZ3EU_sub_8217AD68 dbz3eu_sub_8217AD20
+#define DBZ3EU_sub_8217ADE8 dbz3eu_sub_8217ADA0
 #define DBZ3EU_sub_8217CB10 dbz3eu_sub_8217CAC8
 #define DBZ3EU_sub_8217CC68 dbz3eu_sub_8217CC20
 #define DBZ3EU_sub_8217CF60 dbz3eu_sub_8217CF18
@@ -460,6 +478,7 @@
 #define DBZ3EU_sub_822360E8 dbz3eu_sub_82234898
 #define DBZ3EU_sub_822362F8 dbz3eu_sub_82234AA8
 #define DBZ3EU_sub_82237D40 dbz3eu_sub_822364F8
+#define DBZ3EU_sub_82237E18 dbz3eu_sub_82236438
 #define DBZ3EU_sub_82237ED8 dbz3eu_sub_82236688
 #define DBZ3EU_sub_82237FF8 dbz3eu_sub_822367A8
 #define DBZ3EU_sub_82238258 dbz3eu_sub_82236A08
@@ -479,6 +498,7 @@
 #define DBZ3EU_sub_8227E460 dbz3eu_sub_8227C768
 #define DBZ3EU_sub_8227ECB0 dbz3eu_sub_8227CFB8
 #define DBZ3EU_sub_8228FC28 dbz3eu_sub_8228DC70
+#define DBZ3EU_sub_822BD7D8 dbz3eu_sub_8209C180
 #define DBZ3EU_sub_822EAC90 dbz3eu_sub_822E9450
 #define DBZ3EU_sub_822EACA0 dbz3eu_sub_822E9460
 #define DBZ3EU_sub_822EAD00 dbz3eu_sub_822E94C0
@@ -491,9 +511,19 @@
 #define DBZ3EU_sub_822EB450 dbz3eu_sub_822E9C10
 #define DBZ3EU_sub_822EB578 dbz3eu_sub_822E9D38
 #define DBZ3EU_sub_822EB580 dbz3eu_sub_822E9D40
+#define DBZ3EU_sub_822F5460 dbz3eu_sub_822F3C28
+#define DBZ3EU_sub_822F56C0 dbz3eu_sub_822F3E90
 #define DBZ3EU_sub_822F6A00 dbz3eu_sub_822F51D0
 #define DBZ3EU_sub_822F8988 dbz3eu_sub_822F7158
 #define DBZ3EU_sub_82308398 dbz3eu_sub_82306B68
+#define DBZ3EU_sub_82182C98 dbz3eu_sub_82182C50
+#define DBZ3EU_sub_82184138 dbz3eu_sub_82184100
+#define DBZ3EU_sub_8218F8B8 dbz3eu_sub_8218F1C8
+#define DBZ3EU_sub_821D2808 dbz3eu_sub_821D15F0
+#define DBZ3EU_sub_821D2820 dbz3eu_sub_821D1608
+#define DBZ3EU_sub_821D34A8 dbz3eu_sub_821D2290
+#define DBZ3EU_sub_821D3E58 dbz3eu_sub_821D2C40
+#define DBZ3EU_sub_821DB0F8 dbz3eu_sub_821D9EB0
 
 #if defined(DBZ3_DUAL_REGION)
 #include <rex/hook.h>
@@ -502,14 +532,20 @@ REX_EXTERN(dbz3eu_sub_82080060);
 REX_EXTERN(__imp__dbz3eu_sub_82080060);
 REX_EXTERN(dbz3eu_sub_82080708);
 REX_EXTERN(__imp__dbz3eu_sub_82080708);
+REX_EXTERN(dbz3eu_sub_820807B0);
+REX_EXTERN(__imp__dbz3eu_sub_820807B0);
 REX_EXTERN(dbz3eu_sub_82081A48);
 REX_EXTERN(__imp__dbz3eu_sub_82081A48);
 REX_EXTERN(dbz3eu_sub_82081FE8);
 REX_EXTERN(__imp__dbz3eu_sub_82081FE8);
 REX_EXTERN(dbz3eu_sub_82082338);
 REX_EXTERN(__imp__dbz3eu_sub_82082338);
+REX_EXTERN(dbz3eu_sub_820823B8);
+REX_EXTERN(__imp__dbz3eu_sub_820823B8);
 REX_EXTERN(dbz3eu_sub_82082468);
 REX_EXTERN(__imp__dbz3eu_sub_82082468);
+REX_EXTERN(dbz3eu_sub_82082A80);
+REX_EXTERN(__imp__dbz3eu_sub_82082A80);
 REX_EXTERN(dbz3eu_sub_82083618);
 REX_EXTERN(__imp__dbz3eu_sub_82083618);
 REX_EXTERN(dbz3eu_sub_82083968);
@@ -520,6 +556,8 @@ REX_EXTERN(dbz3eu_sub_82083D08);
 REX_EXTERN(__imp__dbz3eu_sub_82083D08);
 REX_EXTERN(dbz3eu_sub_82084820);
 REX_EXTERN(__imp__dbz3eu_sub_82084820);
+REX_EXTERN(dbz3eu_sub_82084988);
+REX_EXTERN(__imp__dbz3eu_sub_82084988);
 REX_EXTERN(dbz3eu_sub_82084A78);
 REX_EXTERN(__imp__dbz3eu_sub_82084A78);
 REX_EXTERN(dbz3eu_sub_82084AC0);
@@ -536,8 +574,14 @@ REX_EXTERN(dbz3eu_sub_820860B8);
 REX_EXTERN(__imp__dbz3eu_sub_820860B8);
 REX_EXTERN(dbz3eu_sub_82088F70);
 REX_EXTERN(__imp__dbz3eu_sub_82088F70);
+REX_EXTERN(dbz3eu_sub_82089B28);
+REX_EXTERN(__imp__dbz3eu_sub_82089B28);
 REX_EXTERN(dbz3eu_sub_82089BD8);
 REX_EXTERN(__imp__dbz3eu_sub_82089BD8);
+REX_EXTERN(dbz3eu_sub_82089F20);
+REX_EXTERN(__imp__dbz3eu_sub_82089F20);
+REX_EXTERN(dbz3eu_sub_8208A068);
+REX_EXTERN(__imp__dbz3eu_sub_8208A068);
 REX_EXTERN(dbz3eu_sub_8208B3A8);
 REX_EXTERN(__imp__dbz3eu_sub_8208B3A8);
 REX_EXTERN(dbz3eu_sub_8208C770);
@@ -598,6 +642,10 @@ REX_EXTERN(dbz3eu_sub_82097EB8);
 REX_EXTERN(__imp__dbz3eu_sub_82097EB8);
 REX_EXTERN(dbz3eu_sub_82098098);
 REX_EXTERN(__imp__dbz3eu_sub_82098098);
+REX_EXTERN(dbz3eu_sub_8209C180);
+REX_EXTERN(__imp__dbz3eu_sub_8209C180);
+REX_EXTERN(dbz3eu_sub_8209D520);
+REX_EXTERN(__imp__dbz3eu_sub_8209D520);
 REX_EXTERN(dbz3eu_sub_8209D6C0);
 REX_EXTERN(__imp__dbz3eu_sub_8209D6C0);
 REX_EXTERN(dbz3eu_sub_8209D740);
@@ -746,6 +794,8 @@ REX_EXTERN(dbz3eu_sub_820FA5B8);
 REX_EXTERN(__imp__dbz3eu_sub_820FA5B8);
 REX_EXTERN(dbz3eu_sub_820FB6D0);
 REX_EXTERN(__imp__dbz3eu_sub_820FB6D0);
+REX_EXTERN(dbz3eu_sub_820FC4D0);
+REX_EXTERN(__imp__dbz3eu_sub_820FC4D0);
 REX_EXTERN(dbz3eu_sub_820FD508);
 REX_EXTERN(__imp__dbz3eu_sub_820FD508);
 REX_EXTERN(dbz3eu_sub_820FD778);
@@ -970,6 +1020,12 @@ REX_EXTERN(dbz3eu_sub_8214FBD0);
 REX_EXTERN(__imp__dbz3eu_sub_8214FBD0);
 REX_EXTERN(dbz3eu_sub_821502D0);
 REX_EXTERN(__imp__dbz3eu_sub_821502D0);
+REX_EXTERN(dbz3eu_sub_821518E8);
+REX_EXTERN(__imp__dbz3eu_sub_821518E8);
+REX_EXTERN(dbz3eu_sub_82152F88);
+REX_EXTERN(__imp__dbz3eu_sub_82152F88);
+REX_EXTERN(dbz3eu_sub_82153798);
+REX_EXTERN(__imp__dbz3eu_sub_82153798);
 REX_EXTERN(dbz3eu_sub_82153F98);
 REX_EXTERN(__imp__dbz3eu_sub_82153F98);
 REX_EXTERN(dbz3eu_sub_821551E8);
@@ -1032,6 +1088,8 @@ REX_EXTERN(dbz3eu_sub_8217AB58);
 REX_EXTERN(__imp__dbz3eu_sub_8217AB58);
 REX_EXTERN(dbz3eu_sub_8217AD20);
 REX_EXTERN(__imp__dbz3eu_sub_8217AD20);
+REX_EXTERN(dbz3eu_sub_8217ADA0);
+REX_EXTERN(__imp__dbz3eu_sub_8217ADA0);
 REX_EXTERN(dbz3eu_sub_8217CAC8);
 REX_EXTERN(__imp__dbz3eu_sub_8217CAC8);
 REX_EXTERN(dbz3eu_sub_8217CC20);
@@ -1408,6 +1466,8 @@ REX_EXTERN(dbz3eu_sub_82234898);
 REX_EXTERN(__imp__dbz3eu_sub_82234898);
 REX_EXTERN(dbz3eu_sub_82234AA8);
 REX_EXTERN(__imp__dbz3eu_sub_82234AA8);
+REX_EXTERN(dbz3eu_sub_82236438);
+REX_EXTERN(__imp__dbz3eu_sub_82236438);
 REX_EXTERN(dbz3eu_sub_822364F8);
 REX_EXTERN(__imp__dbz3eu_sub_822364F8);
 REX_EXTERN(dbz3eu_sub_82236688);
@@ -1472,12 +1532,32 @@ REX_EXTERN(dbz3eu_sub_822E9D38);
 REX_EXTERN(__imp__dbz3eu_sub_822E9D38);
 REX_EXTERN(dbz3eu_sub_822E9D40);
 REX_EXTERN(__imp__dbz3eu_sub_822E9D40);
+REX_EXTERN(dbz3eu_sub_822F3C28);
+REX_EXTERN(__imp__dbz3eu_sub_822F3C28);
+REX_EXTERN(dbz3eu_sub_822F3E90);
+REX_EXTERN(__imp__dbz3eu_sub_822F3E90);
 REX_EXTERN(dbz3eu_sub_822F51D0);
 REX_EXTERN(__imp__dbz3eu_sub_822F51D0);
 REX_EXTERN(dbz3eu_sub_822F7158);
 REX_EXTERN(__imp__dbz3eu_sub_822F7158);
 REX_EXTERN(dbz3eu_sub_82306B68);
 REX_EXTERN(__imp__dbz3eu_sub_82306B68);
+REX_EXTERN(dbz3eu_sub_82182C50);
+REX_EXTERN(__imp__dbz3eu_sub_82182C50);
+REX_EXTERN(dbz3eu_sub_82184100);
+REX_EXTERN(__imp__dbz3eu_sub_82184100);
+REX_EXTERN(dbz3eu_sub_8218F1C8);
+REX_EXTERN(__imp__dbz3eu_sub_8218F1C8);
+REX_EXTERN(dbz3eu_sub_821D15F0);
+REX_EXTERN(__imp__dbz3eu_sub_821D15F0);
+REX_EXTERN(dbz3eu_sub_821D1608);
+REX_EXTERN(__imp__dbz3eu_sub_821D1608);
+REX_EXTERN(dbz3eu_sub_821D2290);
+REX_EXTERN(__imp__dbz3eu_sub_821D2290);
+REX_EXTERN(dbz3eu_sub_821D2C40);
+REX_EXTERN(__imp__dbz3eu_sub_821D2C40);
+REX_EXTERN(dbz3eu_sub_821D9EB0);
+REX_EXTERN(__imp__dbz3eu_sub_821D9EB0);
 #endif
 
 namespace dbz3::eu_map {
@@ -1503,15 +1583,19 @@ inline constexpr Par kPares[] = {
     {0x82080000u, 0x82080000u},  // funcion
     {0x820800A8u, 0x82080060u},  // funcion
     {0x82080750u, 0x82080708u},  // funcion
+    {0x820807F8u, 0x820807B0u},  // funcion
     {0x82081A48u, 0x82081A48u},  // funcion
     {0x82081FE8u, 0x82081FE8u},  // funcion
     {0x82082338u, 0x82082338u},  // funcion
+    {0x820823B8u, 0x820823B8u},  // funcion
     {0x82082468u, 0x82082468u},  // funcion
+    {0x82082A80u, 0x82082A80u},  // funcion
     {0x82083618u, 0x82083618u},  // funcion
     {0x82083968u, 0x82083968u},  // funcion
     {0x82083A68u, 0x82083A68u},  // funcion
     {0x82083D08u, 0x82083D08u},  // funcion
     {0x82084820u, 0x82084820u},  // funcion
+    {0x82084988u, 0x82084988u},  // funcion
     {0x82084A78u, 0x82084A78u},  // funcion
     {0x82084AC0u, 0x82084AC0u},  // funcion
     {0x82085650u, 0x82085650u},  // funcion
@@ -1520,7 +1604,10 @@ inline constexpr Par kPares[] = {
     {0x820856B8u, 0x820856B8u},  // funcion
     {0x820860B8u, 0x820860B8u},  // funcion
     {0x82088F70u, 0x82088F70u},  // funcion
+    {0x82089B60u, 0x82089B28u},  // funcion
     {0x82089C10u, 0x82089BD8u},  // funcion
+    {0x82089F58u, 0x82089F20u},  // funcion
+    {0x8208A0A0u, 0x8208A068u},  // funcion
     {0x8208B3E0u, 0x8208B3A8u},  // funcion
     {0x8208C7A8u, 0x8208C770u},  // funcion
     {0x8208D2C8u, 0x8208D290u},  // funcion
@@ -1555,17 +1642,21 @@ inline constexpr Par kPares[] = {
     {0x82096FF0u, 0x82096F88u},  // funcion
     {0x82097F20u, 0x82097EB8u},  // funcion
     {0x82098100u, 0x82098098u},  // funcion
+    {0x8209D7E8u, 0x8209D520u},  // funcion
     {0x8209D988u, 0x8209D6C0u},  // funcion
     {0x8209DA08u, 0x8209D740u},  // funcion
     {0x8209E650u, 0x8209E388u},  // funcion
+    {0x8209EA00u, 0x8209E738u},  // codigo
     {0x8209ECE0u, 0x8209EA18u},  // funcion
     {0x8209F568u, 0x8209F290u},  // funcion
     {0x8209F668u, 0x8209F390u},  // codigo
     {0x820A1B50u, 0x820A1878u},  // funcion
+    {0x820A2000u, 0x820A1D28u},  // codigo
     {0x820A2AD8u, 0x820A2800u},  // funcion
     {0x820A32D0u, 0x820A2EF8u},  // funcion
     {0x820A5820u, 0x820A5478u},  // funcion
     {0x820AAD30u, 0x820AACC0u},  // funcion
+    {0x820AB000u, 0x820AAF90u},  // codigo
     {0x820ACCF0u, 0x820ACC80u},  // funcion
     {0x820AD6E0u, 0x820AD670u},  // funcion
     {0x820ADD18u, 0x820ADCA8u},  // funcion
@@ -1621,6 +1712,7 @@ inline constexpr Par kPares[] = {
     {0x820DE490u, 0x820DE4F0u},  // funcion
     {0x820E6D70u, 0x820E6E60u},  // funcion
     {0x820E7058u, 0x820E7148u},  // funcion
+    {0x820E9B90u, 0x820E9C80u},  // funcion
     {0x820F3980u, 0x820F3A70u},  // funcion
     {0x820F4678u, 0x820F4768u},  // funcion
     {0x820F47E0u, 0x820F48D0u},  // funcion
@@ -1632,6 +1724,7 @@ inline constexpr Par kPares[] = {
     {0x820FA378u, 0x820FA478u},  // funcion
     {0x820FA4B8u, 0x820FA5B8u},  // funcion
     {0x820FB5D0u, 0x820FB6D0u},  // funcion
+    {0x820FC3D0u, 0x820FC4D0u},  // funcion
     {0x820FD408u, 0x820FD508u},  // funcion
     {0x820FD678u, 0x820FD778u},  // funcion
     {0x820FE3D8u, 0x820FE4D8u},  // funcion
@@ -1760,6 +1853,9 @@ inline constexpr Par kPares[] = {
     {0x8214F938u, 0x8214F8F8u},  // funcion
     {0x8214FC10u, 0x8214FBD0u},  // funcion
     {0x82150310u, 0x821502D0u},  // funcion
+    {0x82151928u, 0x821518E8u},  // funcion
+    {0x82152FC8u, 0x82152F88u},  // funcion
+    {0x821537D8u, 0x82153798u},  // funcion
     {0x82153FD8u, 0x82153F98u},  // funcion
     {0x82155228u, 0x821551E8u},  // funcion
     {0x821554E8u, 0x821554A8u},  // funcion
@@ -1792,6 +1888,7 @@ inline constexpr Par kPares[] = {
     {0x8217A5A0u, 0x8217A558u},  // funcion
     {0x8217ABA0u, 0x8217AB58u},  // funcion
     {0x8217AD68u, 0x8217AD20u},  // funcion
+    {0x8217ADE8u, 0x8217ADA0u},  // funcion
     {0x8217CB10u, 0x8217CAC8u},  // funcion
     {0x8217CC68u, 0x8217CC20u},  // funcion
     {0x8217CF60u, 0x8217CF18u},  // funcion
@@ -1927,7 +2024,9 @@ inline constexpr Par kPares[] = {
     {0x821D7FE8u, 0x821D6DD0u},  // funcion
     {0x821D98B8u, 0x821D8680u},  // funcion
     {0x821DA2B0u, 0x821D9068u},  // funcion
+    {0x821DC000u, 0x821DADB8u},  // codigo
     {0x821F9920u, 0x821F84E8u},  // funcion
+    {0x8221C000u, 0x8221A7C8u},  // codigo
     {0x8221C178u, 0x8221A940u},  // funcion
     {0x8221CD48u, 0x8221B510u},  // funcion
     {0x8221CED8u, 0x8221B6A0u},  // funcion
@@ -2000,6 +2099,7 @@ inline constexpr Par kPares[] = {
     {0x822360E8u, 0x82234898u},  // funcion
     {0x822362F8u, 0x82234AA8u},  // funcion
     {0x82237D40u, 0x822364F8u},  // funcion
+    {0x82237E18u, 0x82236438u},  // funcion
     {0x82237ED8u, 0x82236688u},  // funcion
     {0x82237FF8u, 0x822367A8u},  // funcion
     {0x82238258u, 0x82236A08u},  // funcion
@@ -2018,8 +2118,10 @@ inline constexpr Par kPares[] = {
     {0x8227DD40u, 0x8227C048u},  // funcion
     {0x8227E460u, 0x8227C768u},  // funcion
     {0x8227ECB0u, 0x8227CFB8u},  // funcion
+    {0x82283000u, 0x82281220u},  // codigo
     {0x82283F58u, 0x822821A8u},  // funcion
     {0x8228FC28u, 0x8228DC70u},  // funcion
+    {0x822BD7D8u, 0x8209C180u},  // funcion
     {0x822EAC90u, 0x822E9450u},  // funcion
     {0x822EACA0u, 0x822E9460u},  // funcion
     {0x822EAD00u, 0x822E94C0u},  // funcion
@@ -2032,6 +2134,9 @@ inline constexpr Par kPares[] = {
     {0x822EB450u, 0x822E9C10u},  // funcion
     {0x822EB578u, 0x822E9D38u},  // funcion
     {0x822EB580u, 0x822E9D40u},  // funcion
+    {0x822F4000u, 0x822F27D0u},  // codigo
+    {0x822F5460u, 0x822F3C28u},  // funcion
+    {0x822F56C0u, 0x822F3E90u},  // funcion
     {0x822F6A00u, 0x822F51D0u},  // funcion
     {0x822F8988u, 0x822F7158u},  // funcion
     {0x82308398u, 0x82306B68u},  // funcion
@@ -2080,6 +2185,7 @@ inline constexpr Par kPares[] = {
     {0x8238941Cu, 0x8238941Cu},  // dato
     {0x82389424u, 0x82389424u},  // dato
     {0x82389430u, 0x82389430u},  // dato
+    {0x8238A6F0u, 0x8238A6F0u},  // dato
     {0x8238B670u, 0x8238B670u},  // dato
     {0x8238B6C0u, 0x8238B6C0u},  // dato
     {0x8238B780u, 0x8238B780u},  // dato
@@ -2098,18 +2204,24 @@ inline constexpr Par kPares[] = {
     {0x82395930u, 0x82395930u},  // dato
     {0x823A3D80u, 0x823A3D80u},  // dato
     {0x823A3DC0u, 0x823A3DC0u},  // dato
+    {0x823A5B10u, 0x823A5B10u},  // dato
+    {0x823C7650u, 0x823C7650u},  // dato
     {0x823CD870u, 0x823CD870u},  // dato
+    {0x823CD9C0u, 0x823CD9C0u},  // dato
+    {0x823CE1E0u, 0x823CE1E0u},  // dato
     {0x823CEA10u, 0x823CEA10u},  // dato
     {0x823D0A40u, 0x823D0A40u},  // dato
     {0x823D6CE0u, 0x823D6CE0u},  // dato
     {0x823D6CF4u, 0x823D6CF4u},  // dato
     {0x823D76EEu, 0x823D76EEu},  // dato
+    {0x823EE7F0u, 0x823EE7F0u},  // dato
     {0x823EE81Cu, 0x823EE81Cu},  // dato
     {0x823F3980u, 0x823F3980u},  // dato
     {0x823F39A0u, 0x823F39A0u},  // dato
     {0x823F39A4u, 0x823F39A4u},  // dato
     {0x823F39A8u, 0x823F39A8u},  // dato
     {0x824370B0u, 0x824370B0u},  // dato
+    {0x82439320u, 0x82439320u},  // dato
     {0x8243A278u, 0x8243A278u},  // dato
     {0x82456480u, 0x82456480u},  // dato
     {0x8245EF92u, 0x8245EF92u},  // dato
@@ -2139,5 +2251,18 @@ inline constexpr Par kPares[] = {
     {0x824F0DDCu, 0x824F0DCCu},  // dato
     {0x824F0F08u, 0x824F0EF8u},  // dato
     {0x824F0FA4u, 0x824F0F94u},  // dato
+    {0x8202072Cu, 0x82020734u},  // dato
+    {0x82182C98u, 0x82182C50u},  // funcion
+    {0x82184138u, 0x82184100u},  // funcion
+    {0x8218F8B8u, 0x8218F1C8u},  // funcion
+    {0x821D2808u, 0x821D15F0u},  // funcion
+    {0x821D2820u, 0x821D1608u},  // funcion
+    {0x821D34A8u, 0x821D2290u},  // funcion
+    {0x821D3E58u, 0x821D2C40u},  // funcion
+    {0x821DB0F8u, 0x821D9EB0u},  // funcion
+    {0x82373328u, 0x82373328u},  // dato
+    {0x8238AFD8u, 0x8238AFD8u},  // dato
+    {0x8238AFDCu, 0x8238AFDCu},  // dato
+    {0x8238AFE0u, 0x8238AFE0u},  // dato
 };
 }  // namespace dbz3::eu_map

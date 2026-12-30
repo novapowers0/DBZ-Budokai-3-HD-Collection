@@ -125,7 +125,7 @@ def _bloque_libre(tx, mask, excluir, ancho=4):
 
 def _pintar_bloque_dxt3(data, tex, bx, by, rgb, alfa=None):
     """Pone el bloque (bx, by) de la textura DXT3 `tex` del #AMB `data` (bytearray) a un color liso (conserva el alfa,
-    salvo con `alfa` = nibble 0..15: es la banda de la rampa toon)."""
+    salvo con `alfa` = nibble 0..15: solo 15 cambia algo: sin sombrear)."""
     import texture_b3 as tb  # noqa: PLC0415
     _, texs = tb.parse_azt(bytes(data))
     t = next(x for x in texs if x["idx"] == tex)
@@ -142,7 +142,7 @@ def _pintar_bloque_dxt3(data, tex, bx, by, rgb, alfa=None):
 
 def _bloques_calvo(model, tex_idx, tx, n):
     """Calvos (sin pelo nativo): `n` bloques 4x4 de la textura `tex_idx` que ningun triangulo del cuerpo cubre (ni a un bloque
-    de distancia: el filtrado no los mezcla con la piel), y el nibble de alfa (banda toon) mas comun de los texeles cubiertos.
+    de distancia: el filtrado no los mezcla con la piel), y el nibble de alfa (sombreado o no) mas comun de los texeles cubiertos.
     Devuelve ([(bx, by)], alfa_nibble) (menos de n bloques si no hay sitio)."""
     from PIL import Image, ImageDraw  # noqa: PLC0415
     h, w = tx.shape[:2]
@@ -533,7 +533,7 @@ RIGIDO = False   # 9/11: scouter como lista rigida de un hueso hijo de la cabeza
 def _recolor_rampa(donor, src, rsrc, amb, candidatas, tinte=None):
     """CAC-15: elige entre las rampas `candidatas` (texturas del cuerpo del tamano de la del donante) la que deja el color
     de la pieza mas fiel y devuelve (donor con la textura `src` (DXT3 sin mips) corregida para esa rampa, su indice).
-    Formula "resta" de model_render: final = rgb - K * rampa[banda] (la banda 15 no se sombrea); la correccion se
+    Formula "resta" del juego: final = rgb - K * rampa fila 0 (el alfa 15 no se sombrea); la correccion se
     recorta a 0..1, y por eso se elige la rampa de menor error.
     ponytail: solo la columna clara; el tono de las sombras sigue el de la rampa del cuerpo."""
     import io  # noqa: PLC0415
@@ -542,10 +542,10 @@ def _recolor_rampa(donor, src, rsrc, amb, candidatas, tinte=None):
     import texture_b3 as tb  # noqa: PLC0415
     dec = lambda d, t: np.asarray(Image.open(io.BytesIO(bytes(d[t["bitmap_abs"] - 128:t["bitmap_abs"] + t["w"] * t["h"]]))).convert("RGBA"), np.float32) / 255.0  # noqa: E731
 
-    def filas(d, t, col=-1):
-        r = dec(d, t)
-        yi = np.clip(((np.arange(16) + 0.5) * t["h"] / 16).astype(int), 0, t["h"] - 1)
-        return r[yi, col % t["w"], :3]
+    def filas(d, t, col=-1):   # el juego solo lee la fila 0: la misma resta para los 16 niveles de alfa
+        out = np.tile(dec(d, t)[mr.FILA_TOON, col % t["w"], :3], (16, 1))
+        out[15] = 0.0   # sin sombrear: ni se resta ni se suma
+        return out
     im = dec(donor, src)
     band = np.clip(np.round(im[..., 3] * 15), 0, 15).astype(int)
     rd, rw = filas(donor, rsrc), rsrc["w"]
@@ -771,7 +771,7 @@ def injertar_nativo(amb, ex, donor, ddraw, recorte=None, rampa_nueva=False, tint
             struct.pack_into("<III", hdr, 12, src["h"], src["w"], src["w"] * src["h"])
             im4 = Image.open(io.BytesIO(bytes(hdr) + sb)).convert("RGBA")
             nw, nh = max(4, -(-src["w"] // 8) * 4), max(4, -(-src["h"] // 8) * 4)
-            im4 = np.asarray(im4)   # canal a canal: el alfa es la banda toon, y con RGBA Pillow premultiplica (RGB 0 donde alfa 0)
+            im4 = np.asarray(im4)   # canal a canal: el alfa marca sin sombrear, y con RGBA Pillow premultiplica (RGB 0 donde alfa 0)
             im4 = np.stack([np.asarray(Image.fromarray(np.ascontiguousarray(im4[..., c]), "L").resize((nw, nh), Image.Resampling.BOX))
                             for c in range(4)], 2)
             sb = tb.encode_dxt3(im4)

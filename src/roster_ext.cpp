@@ -69,18 +69,32 @@
 //   dir = 0x8234AF7C
 //   u32 = [1, 2]            # o u16 = [...] / u8 = [...]
 
+#include "ficha98.h"
 #include "roster_ext.h"
+#include "prilin_baile.h"
+#include "rueda_catalogo.h"
+#include "roster_fid_limit.h"
 #include "heroe_rutas.h"
 #include "lim3_limits.h"
 #include "net/netplay.h"
+#include "net/f10_guards.h"
+#include "eu_map.h"
 #include "ids_registry.h"
 #include "form_selection_state.h"
 #include "launcher/settings.h"
 #include "tagteam.h"
+#include "tagteam_du.h"
+#include "heroe_api.h"
 #include "ingame/tagteam_panel.h"
+#include "ingame/rueda_alt.h"
 #include "modos.h"
 
 #include "mods.h"
+#include "sdbh.h"
+#include "sdbh_util.h"
+#include "another_road/trunks20.h"
+#include "launcher/update_check.h"
+#include "launcher/i18n.h"
 
 #include <cstdlib>
 #include <rex/cvar.h>
@@ -92,9 +106,14 @@
 
 #include "generated/dbz3_init.h"
 #include "guest_region.h"
+#include "modelo_sin_limites.h"
 #include "region.h"
+#include "whatif.h"
 
 REXCVAR_DECLARE(std::string, dbz3_iso_path);
+REXCVAR_DECLARE(bool, dbz3_sdbh_escenas);
+REXCVAR_DEFINE_BOOL(dbz3_rueda_sin_topes, false, "DBZ3/Mods",
+                    "Paginas completas incluso con equipos elegidos y carrusel de escenarios ampliado (reiniciar y remontar)");
 REXCVAR_DEFINE_BOOL(dbz3_lim3_arranque, false, "DBZ3/Mods",
                     "LIM3: preparar el indice AFS sin marcadores temporales cuando solo hay fuentes puras");
 REXCVAR_DEFINE_BOOL(dbz3_dynamic_roster, false, "DBZ3/Mods",
@@ -107,7 +126,7 @@ REXCVAR_DEFINE_BOOL(dbz3_capsulas_sin_tope, false, "DBZ3/Mods",
 REXCVAR_DEFINE_BOOL(dbz3_capsula_unica_paginas, false, "DBZ3/Mods",
                     "SLOTS_PJ-07: capsula de transformacion unica tambien para los personajes de pagina "
                     "(la 1984+plaza del proxy que tienen asignado; sin nombres propios todavia)");
-REXCVAR_DEFINE_BOOL(dbz3_edit_skills_ventana, false, "DBZ3/Mods",
+REXCVAR_DEFINE_BOOL(dbz3_edit_skills_ventana, true, "DBZ3/Mods",
                     "SLOTS_PJ-08: Edit Skills dibuja tambien las capsulas nuevas de la ventana visible de la "
                     "bandeja (9), no solo las equipadas");
 REXCVAR_DEFINE_BOOL(dbz3_roster_sin_fugas, true,  // 12/11 encendido de serie (HOJA_DECISIONES_0800 A)
@@ -117,6 +136,7 @@ REXCVAR_DEFINE_BOOL(dbz3_roster_sin_fugas, true,  // 12/11 encendido de serie (H
 
 #include <algorithm>
 #include <array>
+#include <bit>
 #include <bitset>
 #include <cctype>
 #include <atomic>
@@ -127,6 +147,9 @@ REXCVAR_DEFINE_BOOL(dbz3_roster_sin_fugas, true,  // 12/11 encendido de serie (H
 #include <fstream>
 #include <sstream>
 #include <string>
+#include <tuple>
+#include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 namespace dbz3::formas {
@@ -144,6 +167,10 @@ struct PendingDynamicCharacter {
   toml::table config;
 };
 std::vector<PendingDynamicCharacter> g_pending_dynamic_characters;
+std::unordered_map<uint32_t, size_t> g_pending_index;
+size_t g_pending_visibles = 0;   // los de la rueda van primero; detras, los ocultos: ni pagina ni plaza hasta que alguien los pide
+std::map<std::string, Oculto> g_ocultos;
+std::vector<WheelEntry> g_wheel_extras;
 std::atomic<int> g_hero_roster_request{-1};
 // Una sola publicacion: 32 bits de identidad y 8 de plaza; cero invalida ambas.
 std::atomic<uint64_t> g_hero_roster_binding{0};
@@ -195,6 +222,29 @@ std::atomic<int> g_extra_costumes[kIds];
 std::atomic<int> g_fusion_cap[kIds];   // roster.toml capsula_fusion
 std::atomic<int> g_ficha_nativa[kIds], g_forma_nativa[kIds];   // roster.toml ficha_nativa / forma_inicial (0 = ninguna)
 std::atomic<bool> g_obj_cel[kIds];   // acabado OBJ opcional; brillo HD fuera de sus combates intacto
+std::mutex g_trajes_mu;
+using RectOjos = std::array<int32_t, 5>;
+std::map<std::pair<int, int>, RectOjos> g_ojos_variantes[kIds];
+
+RectOjos RectanguloOjos(const std::vector<int64_t>& v, size_t desde = 0) {
+  if (v.size() != desde + 5 || v[desde] < 0 || v[desde] > INT32_MAX ||
+      v[desde + 1] < 0 || v[desde + 2] < 0 ||
+      v[desde + 3] <= v[desde + 1] || v[desde + 4] <= v[desde + 2] ||
+      v[desde + 3] > 2048 || v[desde + 4] > 2048) return {-1, 0, 0, 0, 0};
+  RectOjos rect{};
+  std::copy_n(v.begin() + desde, rect.size(), rect.begin());
+  return rect;
+}
+
+std::map<int, std::string> g_trajes_nombre[kIds];   // [id][indice de traje] = nombre de su traje.toml
+std::map<int, std::string> g_trajes_premio[kIds];   // [id][indice de traje] = historia What-If que lo da (traje.toml `premio_de`)
+// Cara de la barra de vida propia de un traje extra (roster.toml `traje_cara` = fid data_cmn de su hoja _HUD.amt):
+// fila nueva de la tabla de caras 0x82324468 para el bit de ESE traje; SkillTable la pone mientras el juego la lee.
+struct CaraTraje {
+  uint32_t id = 0, mask = 0, fid = 0, index = 0;
+};
+std::vector<CaraTraje> g_caras_traje;   // bajo g_trajes_mu
+std::string g_identidad_z[kIds];
 std::string g_roster_nombre[kIds];     // roster.toml nombre (los IDs reutilizados conservan el nombre interno del juego)
 // trajes reales de cada personaje anadido por roster.toml (0 = no anadido)
 std::atomic<int> g_costume_count[kIds];
@@ -204,8 +254,12 @@ std::map<uint32_t, std::array<uint32_t, 14>> g_selpos;
 std::map<uint32_t, uint32_t> g_host_slot;
 // capsulas: registros nuevos y bits de dueno anadidos a las existentes
 std::map<uint32_t, std::array<uint8_t, 40>> g_new_caps;
+std::atomic<int> g_prilin_registro{0};
+std::atomic<uint32_t> g_prilin_base{0};
 // panel de descripcion de las capsulas nuevas: ID -> entrada de data_usi (#AZT de 5 lineas)
 std::map<uint32_t, uint32_t> g_cap_desc;
+std::map<uint32_t, std::string> g_cap_nombre;   // transformaciones nuevas: lo lee la rejilla
+std::mutex g_cap_nombre_mu;
 std::map<int, FormFiles> g_form_files;     // tecnicas_forma / cam_forma por ID (tecnicas_ext.inl)
 std::mutex g_form_files_mu;
 std::atomic<bool> g_any_form_files{false};
@@ -233,6 +287,7 @@ struct SkillEntry {
   int32_t index;
 };
 std::vector<SkillEntry> g_skill_entries;
+uint32_t g_bu_rotulos = 0;
 std::vector<uint32_t> g_skill_recs;            // registros propios (guest)
 // listas "Custom" propias de los personajes nuevos (la partida guarda una por casilla)
 constexpr uint32_t kInventorySize = 2048;
@@ -342,12 +397,14 @@ struct GuestProxyBase {
   std::array<uint8_t, 96> char96{};
   std::array<uint8_t, 372> char372{};
   std::array<uint8_t, 4> aura{}, bsp{}, voice_ptr{}, voice_count{};
+  std::array<uint8_t, 12> fx{};
   std::array<uint8_t, 2> hud_face{};
   std::array<uint8_t, 56> select_pos{};
   std::array<uint8_t, 40> aura_types{};
   int donor = -1, team_size = 0, extra_costumes = 0, costume_count = 0;
   bool obj_cel = false;
   std::array<int, 5> team_members{};
+  std::map<int, std::string> trajes_nombre;
 };
 
 struct DynamicRosterBase {
@@ -361,6 +418,7 @@ struct DynamicRosterBase {
   std::map<uint32_t, uint64_t> capsule_owners;
   std::vector<SkillEntry> skill_entries;
   std::vector<uint32_t> skill_records;
+  std::vector<CaraTraje> trajes_cara;   // caras propias de trajes extra (se restauran al cambiar de pagina)
   std::vector<uint8_t> skc_blob;
   uint32_t skc_start = 0, skc_count = 0;
 };
@@ -368,11 +426,14 @@ struct DynamicRosterBase {
 DynamicRosterBase g_dynamic_base;
 std::atomic<int> g_dynamic_page_current{0};
 std::atomic<int> g_dynamic_page_delta{0};
+std::atomic<int> g_window_first{0}, g_window_last{0};   // los anadidos que se ven: [primero, ultimo) de la lista
+std::atomic<int> g_dynamic_want_id{-1};              // personaje concreto pedido por la rejilla
 std::atomic<int> g_dynamic_page_abs{-1};            // online: pagina pedida a los dos PC en el mismo tick
 std::vector<dbz3::ids::ProxyBinding> g_online_pins;   // online: miembros de equipos de otra pagina
 std::mutex g_online_pins_mu;                          // ClearOnlinePins llega desde el hilo de red
 std::atomic<bool> g_dynamic_test_page_sent{false};
 size_t g_dynamic_page_size = 0;
+size_t g_dynamic_capacity = 0;  // page plus other pages' pinned team members
 
 std::vector<int64_t> Ints(const toml::node_view<const toml::node>& v) {
   std::vector<int64_t> out;
@@ -382,6 +443,20 @@ std::vector<int64_t> Ints(const toml::node_view<const toml::node>& v) {
     }
   }
   return out;
+}
+
+void CargarVariantesOjos(uint32_t id, const toml::table& t, int traje_extra = -1) {
+  std::lock_guard<std::mutex> lk(g_trajes_mu);
+  auto& mapa = g_ojos_variantes[id];
+  if (traje_extra >= 0) mapa[{traje_extra, 0}] = RectanguloOjos(Ints(t["ojos"]));
+  if (const auto* variantes = t["ojos_variantes"].as_array()) {
+    for (size_t i = 0; i < variantes->size(); ++i) {
+      const auto v = Ints(t["ojos_variantes"][i]);
+      if (v.size() != 7 || v[0] < 0 || v[0] > 99 || v[1] < 0 || v[1] >= 8 ||
+          (traje_extra >= 0 && v[0] != 0)) continue;
+      mapa[{traje_extra < 0 ? int(v[0]) : traje_extra, int(v[1])}] = RectanguloOjos(v, 2);
+    }
+  }
 }
 
 std::vector<double> Floats(const toml::node_view<const toml::node>& v) {
@@ -416,11 +491,139 @@ uint32_t FloatBits(double d) {
 bool ValidId(int64_t id) { return id >= 0 && id < kIds; }
 
 
+// fisica_modelo = FID, o [FID, FID...] para juntar cadenas (traje.toml): la fisica nativa de ese modelo (pelo, colgantes y la TELA de una capa) para el traje
+// extra. El juego la guarda en el ejecutable por modelo, no en el AWO; sin ella una capa ni se dibuja: su malla la crea
+// sub_821371B0. Los huesos se buscan por nombre: el modelo del traje tiene que llevarlos (MANT, LMANT, RMANT, MANT1-7).
+//   fisica_talla = 0.65        largos y esferas de choque a la talla del que la lleva
+//   capa_textura / capa_sombra = N   lamina de la tela y lamina de su rampa de sombras, por indice en el AWO del traje
+//   capa_largos = [6]          tramo de cada fila, de arriba abajo; capa_ajuste = [4] (muelle y rozamientos)
+//   capa_choques = [x,y,z,r, ...]      en el orden de los choques del modelo de origen
+uint32_t FisicaNativa(Guest& g, int64_t fid) {
+  for (uint32_t i = 0; i < 105 && fid >= 0; ++i) {
+    const uint32_t c = kChar96 + i * 96, l = g.U32(c + 8), n = uint32_t(g.U8(c + 4)) * g.U8(c + 5);
+    for (uint32_t k = 0; l && k < n; ++k) {
+      if (g.U32(l + 12 * k) == uint32_t(fid) && g.U32(l + 12 * k + 4)) return g.U32(l + 12 * k + 4);
+    }
+  }
+  return 0;
+}
+
+//   fisica_formas = [FID por forma]   cambia el primero de fisica_modelo en cada forma (Goku: el pelo de cada
+//                              transformacion); si es el propio modelo de la forma, va con su fisica nativa tal cual
+uint32_t FisicaDeTraje(Guest& g, const toml::table& t, const std::string& mod, int64_t primero = -1) {
+  const toml::array* varios = t["fisica_modelo"].as_array();
+  const int64_t fid = primero >= 0 ? primero
+                      : varios   ? Int(t["fisica_modelo"][0], -1)
+                                 : Int(t["fisica_modelo"], -1);
+  if (fid < 0) return 0;
+  const uint32_t src = FisicaNativa(g, fid);
+  if (!src) {
+    REXLOG_WARN("dbz3 roster [{}]: fisica_modelo {} no tiene fisica en el juego", mod, fid);
+    return 0;
+  }
+  const double talla = std::clamp(t["fisica_talla"].value_or(1.0), 0.1, 10.0);
+  const auto escala = [&](uint32_t a) {
+    const uint32_t u = g.U32(a);
+    float f;
+    std::memcpy(&f, &u, 4);
+    g.W32(a, FloatBits(f * talla));
+  };
+  constexpr uint32_t kCab = 48, kCadena = 384, kTela = 192, kChoque = 32;
+  const uint32_t d = g.Alloc(kCab);
+  if (!d) return 0;
+  g.Copy(d, src, kCab);
+  // Las cadenas del primero y, de los demas, las de huesos que falten (Goku con armadura: su pelo y las placas de Raditz).
+  std::vector<uint32_t> cadenas;
+  const auto suma = [&](uint32_t f, bool solo_placas = false) {
+    for (uint32_t i = 0; f && i < std::min<uint32_t>(g.U8(f), 8) && cadenas.size() < 8; ++i) {
+      const uint32_t q = g.U32(f + 4 + 4 * i);
+      if (!q) continue;
+      const auto igual = [&](uint32_t o) {   // el nombre del hueso ocupa los 16 primeros bytes
+        for (uint32_t b = 0; b < 16; ++b) {
+          if (g.U8(o + b) != g.U8(q + b)) return false;
+          if (!g.U8(q + b)) break;
+        }
+        return true;
+      };
+      if (solo_placas) {   // con fisica_formas el pelo es el de la forma: del donante, solo las placas de la cintura (?WPAT)
+        std::string hueso;
+        for (uint32_t b = 0; b < 16 && g.U8(q + b); ++b) hueso += char(g.U8(q + b));
+        if (hueso.find("WPAT") == std::string::npos) continue;
+      }
+      if (std::none_of(cadenas.begin(), cadenas.end(), igual)) cadenas.push_back(q);
+    }
+  };
+  suma(src);
+  for (size_t k = 1; varios && k < varios->size(); ++k) suma(FisicaNativa(g, Int(t["fisica_modelo"][k], -1)), primero >= 0);
+  g.W8(d, uint8_t(cadenas.size()));
+  for (uint32_t i = 0; i < cadenas.size(); ++i) {
+    const uint32_t c = g.Alloc(kCadena);
+    if (!c) return 0;
+    g.Copy(c, cadenas[i], kCadena);
+    const uint32_t nc = std::min<uint32_t>(g.U32(c + 28), 8);
+    for (uint32_t k = 0; k < nc; ++k) {
+      for (uint32_t b = 0; b < 16; b += 4) escala(c + 128 + 32 * k + b);
+    }
+    g.W32(d + 4 + 4 * i, c);
+  }
+  if (g.U8(src + 2)) {
+    const uint32_t o = g.U32(src + 44), nc = std::min<uint32_t>((g.U8(o + 4) << 8) | g.U8(o + 5), 8);
+    const uint32_t c = g.Alloc(kTela + kChoque * nc);
+    if (!c) return 0;
+    g.Copy(c, o, kTela + kChoque * nc);
+    const auto w16 = [&](uint32_t a, int64_t v) { g.W8(a, uint8_t(v >> 8)); g.W8(a + 1, uint8_t(v)); };
+    if (const int64_t v = Int(t["capa_textura"], -1); v >= 0) w16(c, v);
+    if (const int64_t v = Int(t["capa_sombra"], -1); v >= 0) w16(c + 2, v);
+    const auto largos = Floats(t["capa_largos"]), ajuste = Floats(t["capa_ajuste"]), choques = Floats(t["capa_choques"]);
+    for (uint32_t k = 0; k < 4 && ajuste.size() == 4; ++k) g.W32(c + 16 + 4 * k, FloatBits(ajuste[k]));
+    for (uint32_t k = 0; k < 6; ++k) {
+      if (largos.size() == 6) g.W32(c + 32 + 4 * k, FloatBits(largos[k]));
+      else escala(c + 32 + 4 * k);
+    }
+    for (uint32_t k = 0; k < 4 * nc; ++k) {
+      const uint32_t a = c + kTela + 32 * (k / 4) + 16 + 4 * (k % 4);
+      if (choques.size() == 4 * nc) g.W32(a, FloatBits(choques[k]));
+      else escala(a);
+    }
+    g.W32(d + 44, c);
+  }
+  REXLOG_INFO("dbz3 roster [{}]: fisica del modelo {} (talla {:.2f}): {} cadenas, {} telas", mod, fid, talla,
+              cadenas.size(), g.U8(src + 2));
+  return d;
+}
+
+// cola_cinturon = true (héroe con una faja del vestuario): su física de siempre más la cadena LOBI1 del Goku del traje 2
+// (modelo 270). El modelo lleva los huesos LOBI1-4 (vestuario.py, con_cola). Si ya tiene esa cadena, no se repite.
+uint32_t ColaDeCinturon(Guest& g, uint32_t fisica) {
+  const uint32_t trajes = g.U32(kChar96 + 8), formas = g.U8(kChar96 + 5);
+  if (!trajes || !formas || g.U8(kChar96 + 4) < 2) return fisica;
+  const uint32_t segundo = trajes + 12 * formas;
+  if (g.U32(segundo) != 270) return fisica;
+  const uint32_t goku = g.U32(segundo + 4);
+  if (!goku) return fisica;
+  const auto lobi = [&](uint32_t f) -> uint32_t {
+    for (uint32_t i = 0; f && i < std::min<uint32_t>(g.U8(f), 8); ++i) {
+      const uint32_t c = g.U32(f + 4 + 4 * i);
+      if (c && g.U32(c) == 0x4C4F4249u && g.U8(c + 4) == '1') return c;   // "LOBI1"
+    }
+    return 0;
+  };
+  const uint32_t cadena = lobi(goku), n = fisica ? g.U8(fisica) : 0;
+  if (!cadena || n >= 8 || lobi(fisica)) return fisica;
+  const uint32_t d = g.Alloc(48);
+  if (!d) return fisica;
+  if (fisica) g.Copy(d, fisica, 48);
+  g.W32(d + 4 + 4 * n, cadena);
+  g.W8(d, uint8_t(n + 1));
+  return d;
+}
+
 // Traje extra de un personaje del juego (traje.toml): un modelo por forma, en el orden
 // de las formas del registro de combate (char372 +212 + 20*f: +2 u16 ID cuyo modelo se
 // usa, +4 u16 modelo dentro del traje). Las formas de otro ID (p.ej. Goku SSJ4 = ID 91)
 // reciben el modelo en ESE ID, en el mismo numero de traje (rellenando con su traje 1).
-void AppendCostume(Guest& g, uint32_t id, uint32_t costume, uint32_t model_idx, uint32_t fid) {
+void AppendCostume(Guest& g, uint32_t id, uint32_t costume, uint32_t model_idx, uint32_t fid,
+                   uint32_t fisica = 0) {
   const uint32_t c96 = kChar96 + id * 96;
   const uint32_t ncos = g.U8(c96 + 4), per = std::max<uint32_t>(1, g.U8(c96 + 5));
   const uint32_t lpc = std::max<uint32_t>(1, g.U8(c96 + 6));
@@ -449,7 +652,7 @@ void AppendCostume(Guest& g, uint32_t id, uint32_t costume, uint32_t model_idx, 
   }
   const uint32_t e = list + 12 * (costume * per + std::min(model_idx, per - 1));
   g.W32(e, fid);
-  g.W32(e + 4, 0);   // cadenas de fisica del modelo original: no valen para otro modelo
+  g.W32(e + 4, fisica);   // la del modelo original no vale para otro: 0, o la de fisica_modelo
   g.W32(e + 8, 0);
 }
 
@@ -462,6 +665,8 @@ void ApplyExtraCostume(Guest& g, const toml::table& t, const std::string& mod, u
   uint32_t nforms = g.U32(c372 + 0xD0);
   if (nforms == 0 || nforms > 8) nforms = std::max<uint32_t>(1, g.U8(c96 + 7));
   std::vector<uint32_t> done;   // (id << 8 | modelo) ya escritos en este traje
+  const uint32_t comun = FisicaDeTraje(g, t, mod);
+  const auto por_forma = Ints(t["fisica_formas"]);
   for (uint32_t f = 0; f < nforms; ++f) {
     const uint32_t e = c372 + 212 + 20 * f;
     uint32_t fid_id = (g.U8(e + 2) << 8) | g.U8(e + 3);
@@ -486,11 +691,58 @@ void ApplyExtraCostume(Guest& g, const toml::table& t, const std::string& mod, u
       continue;
     }
     done.push_back((fid_id << 8) | mi);
-    AppendCostume(g, fid_id, costume, mi, fid);
+    const uint32_t fisica = f >= por_forma.size() || por_forma[f] < 0 ? comun
+                            : uint32_t(por_forma[f]) == fid           ? FisicaNativa(g, fid)
+                                                                      : FisicaDeTraje(g, t, mod, por_forma[f]);
+    AppendCostume(g, fid_id, costume, mi, fid, fisica);
     REXLOG_INFO("dbz3 roster [{}]: traje {} de id {}: forma {} -> id {} modelo {} = {}", mod,
                 costume + 1, id, f, fid_id, mi, fid);
   }
+  CargarVariantesOjos(id, t, int(costume));
   g_extra_costumes[id].fetch_add(1);
+  // Cara propia del traje extra (opcional; roster.toml `traje_cara` = fid de su hoja _HUD.amt, de hud.png / hud_N.png en
+  // la carpeta del traje). Fila de la tabla de caras para el bit de ESTE traje con el indice de ficha/retrato de la fila
+  // nativa del ID. Si una fila nativa ya cubre ese bit (su mascara suele ser 0xFF...), se le quita SOLO ese bit: es un
+  // numero de traje nuevo que ningun traje nativo usa, y asi la fila nativa no gana a la nuestra (se busca la 1.a).
+  uint32_t cara_fid = 0, cara_index = 0;
+  bool cara_ok = false;
+  if (const int64_t cara = Int(t["traje_cara"], -1); cara >= 0 && cara <= 0xFFFF && costume < 32) {
+    const uint32_t bit = 1u << (costume & 31);
+    for (uint32_t row = kSkillTable; row < kSkillTable + 16 * 256; row += 16) {
+      const uint32_t rid = g.U32(row);
+      if (rid == 0xFFFFFFFFu) break;
+      if (rid != id) continue;
+      if (!cara_ok) {
+        cara_ok = true;
+        cara_index = g.U32(row + 12);
+      }
+      const uint32_t mascara = g.U32(row + 4);
+      if (mascara & bit) g.W32(row + 4, mascara & ~bit);
+    }
+    if (!cara_ok) {   // personaje anadido por roster.toml: su fila vive en g_skill_entries, no en la tabla nativa
+      for (const auto& e : g_skill_entries)
+        if (e.id == id) {
+          cara_ok = true;
+          cara_index = uint32_t(e.index);
+          break;
+        }
+    }
+    if (cara_ok) cara_fid = uint32_t(cara);
+  }
+  {
+    std::lock_guard<std::mutex> lk(g_trajes_mu);
+    g_trajes_nombre[id][int(costume)] = t["traje_nombre"].value_or(std::string());
+    if (const auto p = t["traje_premio"].value<std::string>()) g_trajes_premio[id][int(costume)] = *p;
+    if (cara_ok) {
+      const uint32_t bit = 1u << (costume & 31);
+      g_caras_traje.erase(std::remove_if(g_caras_traje.begin(), g_caras_traje.end(),
+                                         [&](const CaraTraje& c) { return c.id == id && c.mask == bit; }),
+                          g_caras_traje.end());
+      g_caras_traje.push_back({id, bit, cara_fid, cara_index});
+      REXLOG_INFO("dbz3 roster [{}]: traje {} de id {}: cara propia {} para el bit {} (ficha/retrato {})", mod,
+                  costume + 1, id, cara_fid, costume, cara_index);
+    }
+  }
   // aplicar_estudios (entrega 15): AddExtraCostumes solo cuenta id < 44 (tabla nativa por casilla); la rueda de una
   // casilla nueva (44-63) usa CostumeCountOf, que fijaba ApplyCharacter sin este traje: se le suma aqui.
   if (id >= 44 && id < 64 && g_costume_count[id].load() > 0) {
@@ -532,22 +784,125 @@ struct ApplyAllocScope {
 };
 }  // namespace
 
+VirtualCell ReadCell(Guest& g, const toml::table& t, uint32_t id, int64_t donor) {
+  VirtualCell vc;
+  vc.id = id;
+  int64_t alias = Int(t["anfitrion"], -1);
+  if (alias < 0 && donor >= 0 && donor < 44) alias = g.U16(kIdToSlot + uint32_t(donor) * 2);
+  vc.alias = (alias >= 0 && alias < 38) ? uint32_t(alias) : 0;
+  const int64_t after = Int(t["tras_casilla"], -1);
+  vc.after = (after >= 0 && after < 38) ? uint32_t(after) : vc.alias;
+  auto rect = [&](const char* key, int32_t (&out)[5]) {
+    const auto v = Ints(t[key]);
+    if (v.size() == 5) for (int k = 0; k < 5; ++k) out[k] = int32_t(v[k]);
+  };
+  rect("icono", vc.icon);
+  rect("rotulo", vc.name);
+  rect("torneo_icono", vc.tor_icon);
+  rect("torneo_rotulo", vc.tor_name);
+  const auto por = Ints(t["retrato"]);
+  if (!por.empty()) {
+    vc.portrait[0] = uint32_t(por[0]);
+    vc.portrait[1] = uint32_t(por.size() > 1 ? por[1] : por[0]);
+  }
+  return vc;
+}
+
+void CatalogCell(const toml::table& t, const std::string& mod, const VirtualCell& cell, int page) {
+  const auto per = std::max<int64_t>(1, Int(t["modelos_por_traje"], 1));
+  const auto n = t["modelos"].as_array();
+  const int suits = n ? std::max(1, int(n->size() / size_t(per))) : 1;
+  g_wheel_extras.push_back({int(cell.id), int(Int(t["donante"], -1)), page, suits,
+                            t["nombre_rueda"].value_or(t["nombre"].value_or(std::to_string(cell.id))),
+                            t["origen"].value_or(std::string{}), t["mod_rueda"].value_or(std::string(mod)), cell});
+}
+
+// El sprite guarda la textura en +24 como s16 (lha en 820ADBC8 / EU 820ADB58).
+// Prestar un numero por plaza fisica y uso; el indice largo solo vive en host.
+// Cero = plaza libre. Codificar también las texturas residentes (incluida la 0):
+// el sprite anterior puede seguir dibujándose durante la transición disco -> banco.
+std::array<std::atomic<uint32_t>, kWheelSpriteCount> g_sprite_keys{};
+void ClearWheelSprites(uint32_t id) {
+  if (id < 64)
+    for (uint32_t k = 0; k < 5; ++k) g_sprite_keys[id * 5 + k].store(0);
+}
+int32_t BindWheelSprite(uint32_t id, uint32_t kind, int32_t key) {
+  if (id >= 64 || kind >= 5 || !WideWheel()) return key;
+  const uint32_t i = id * 5 + kind;
+  g_sprite_keys[i].store(key < 0 ? 0u : uint32_t(key) + 1u);
+  return key >= kWheelDisk ? int32_t(kWheelSprite + i) : key;
+}
+
+// Primer campo con un fid fuera de las 8192 entradas de la rueda estrecha (nullptr = todo cabe).
+const char* CampoQueNoCabe(const toml::table& t) {
+  for (const char* key : {"modelos", "bocas", "retrato", "anm", "hud_cara", "traje_formas", "traje_cara", "cam"}) {
+    auto vals = Ints(t[key]);
+    if (auto one = t[key].value<int64_t>()) vals.push_back(*one);
+    for (auto v : vals)
+      if (!FidFits(v, false, std::string_view(key) == "retrato")) return key;
+  }
+  return nullptr;
+}
+
+std::map<uint16_t, uint16_t> g_capsulas_gemelas;   // capsulas_gemelas = [otra, la que pide el arbol de golpes, ...]
+
+void AnotarOculto(const toml::table& t, int64_t id, int64_t donante) {
+  const auto modelos = Ints(t["modelos"]), bocas = Ints(t["bocas"]), anm = Ints(t["anm"]);
+  const std::string nombre = t["nombre"].value_or(std::string());
+  if (t["celda"].value_or(false) || nombre.empty() || modelos.empty() || bocas.empty()) return;
+  Oculto o{int(id), int(donante), uint32_t(modelos[0]), uint32_t(bocas[0]), uint32_t(std::max<int64_t>(0, Int(t["cam"], 0))), {}};
+  for (size_t f = 0; f < anm.size() && f < o.anm.size(); ++f) o.anm[f] = uint32_t(std::max<int64_t>(0, anm[f]));
+  g_ocultos.try_emplace(nombre, o);   // al prestarle plaza se repite con la prestada: vale el primero
+}
+
+bool HasFixedCell(int64_t id) {
+  return std::any_of(g_cells.begin(), g_cells.end(), [id](const auto& cell) { return cell.id == uint32_t(id); });
+}
+
 void ApplyCharacter(Guest& g, const toml::table& t, const std::string& mod) {
   const int64_t id = Int(t["id"], -1);
   const int64_t donor = Int(t["donante"], -1);
+  // OC5 19/12: sin dbz3_rueda_sin_topes cada particion reserva solo 8192 entradas (sub_82083618): un recurso con fid
+  // mayor se carga en un banco invalido y cierra el juego al llegar a la casilla. Se omite el personaje entero, con aviso.
+  // Desde el 25/12 el arranque la enciende solo si algun recurso no cabe; esto queda como red de seguridad.
+  if (!WideWheel()) {
+    if (const char* key = CampoQueNoCabe(t)) {
+      REXLOG_WARN("dbz3 roster [{}]: id {}: '{}' fuera de las {} entradas por particion sin dbz3_rueda_sin_topes: "
+                  "personaje omitido", mod, id, key, kNarrowEntries);
+      return;
+    }
+  }
+  // Validar tambien antes del registro logico: una plaza rechazada no debe aparecer en el catalogo.
+  // Entradas de data_cmn ANADIDAS (indice >= 3990): solo las sirve el runtime con el
+  // parche AfsVirtualSize (publica la cvar dbz3_afs_append). Con otro runtime el
+  // guest pediria entradas inexistentes: mejor no aplicar el personaje.
+  if (!rex::cvar::Query<bool>("dbz3_afs_append")) {
+    for (const char* key : {"modelos", "bocas", "retrato", "anm", "hud_cara", "traje_formas", "traje_cara", "cam"}) {
+      auto vals = Ints(t[key]);
+      if (auto one = t[key].value<int64_t>()) vals.push_back(*one);
+      for (auto v : vals) {
+        if (v >= kDataCmnEntries) {
+          REXLOG_WARN("dbz3 roster [{}]: id {} usa entradas nuevas de data_cmn ({}) y este "
+                      "rexruntime no las admite (falta dbz3_afs_append): personaje omitido",
+                      mod, id, v);
+          return;
+        }
+      }
+    }
+  }
   static const bool sin_fugas = rex::cvar::Query<bool>("dbz3_roster_sin_fugas");
   ApplyAllocScope allocs(id, sin_fugas);
   if (id >= dbz3::ids::kFirstLogicalId) {
+    if (id > INT32_MAX) {
+      REXLOG_WARN("dbz3 roster [{}]: id logico {} fuera de la API de seleccion", mod, id);
+      return;
+    }
     if (t["traje_formas"].as_array()) {   // traje extra de un personaje de pagina: se aplica con el, en su plaza
       g_pending_dynamic_costumes[uint32_t(id)].push_back(t);
       return;
     }
     if (!REXCVAR_GET(dbz3_dynamic_roster)) {
       REXLOG_WARN("dbz3 roster [{}]: id logico {} rechazado: activa dbz3_dynamic_roster para registrarlo", mod, id);
-      return;
-    }
-    if (uint64_t(id) > UINT32_MAX) {
-      REXLOG_WARN("dbz3 roster [{}]: id logico {} fuera de u32", mod, id);
       return;
     }
     if (donor >= 0 && (!ValidId(donor) || g.U32(kChar372 + uint32_t(donor) * 372) == 0)) {
@@ -561,11 +916,18 @@ void ApplyCharacter(Guest& g, const toml::table& t, const std::string& mod) {
     const std::string name = t["nombre"].value_or(std::string("id_") + std::to_string(id));
     const std::string key = mod + ":" + name + "#" + std::to_string(id);
     const int64_t forms = Int(t["formas"], std::max<int64_t>(1, int64_t(Ints(t["anm"]).size())));
-    if (!g_logical_ids.Register(uint32_t(id), key, mod, uint32_t(std::max<int64_t>(0, forms)))) {
+    if (forms < 1 || forms > dbz3::ids::kMaxLogicalForms ||
+        !g_logical_ids.Register(uint32_t(id), key, mod, uint32_t(forms))) {
       REXLOG_WARN("dbz3 roster [{}]: id logico {} duplicado o registro invalido", mod, id);
       return;
     }
+    // La fila del donante debe sobrevivir a todas las recargas, incluso si es una plaza prestable.
+    const auto& candidates = dbz3::ids::kProxyCandidates;
+    if (std::find(candidates.begin(), candidates.end(), donor) != candidates.end())
+      g_logical_ids.ReserveGuestId(uint32_t(donor));
+    g_pending_index.emplace(uint32_t(id), g_pending_dynamic_characters.size());
     g_pending_dynamic_characters.push_back({uint32_t(id), mod, t});
+    AnotarOculto(t, id, donor);
     REXLOG_INFO("dbz3 roster [{}]: id logico {} ({}) registrado para proxy guest", mod, id, key);
     return;
   }
@@ -582,34 +944,30 @@ void ApplyCharacter(Guest& g, const toml::table& t, const std::string& mod) {
     REXLOG_WARN("dbz3 roster [{}]: id {} sin donante ni encuadre: omitido", mod, id);
     return;
   }
-  // Entradas de data_cmn ANADIDAS (indice >= 3990): solo las sirve el runtime con el
-  // parche AfsVirtualSize (publica la cvar dbz3_afs_append). Con otro runtime el
-  // guest pediria entradas inexistentes: mejor no aplicar el personaje.
-  if (!rex::cvar::Query<bool>("dbz3_afs_append")) {
-    for (const char* key : {"modelos", "bocas", "retrato", "anm", "hud_cara", "traje_formas", "cam"}) {
-      auto vals = Ints(t[key]);
-      if (auto one = t[key].value<int64_t>()) vals.push_back(*one);
-      for (auto v : vals) {
-        if (v >= kDataCmnEntries) {
-          REXLOG_WARN("dbz3 roster [{}]: id {} usa entradas nuevas de data_cmn ({}) y este "
-                      "rexruntime no las admite (falta dbz3_afs_append): personaje omitido",
-                      mod, id, v);
-          return;
-        }
-      }
-    }
-  }
   if (t["traje_formas"].as_array()) {
     ApplyExtraCostume(g, t, mod, uint32_t(id));
     return;
   }
   const uint32_t c96 = kChar96 + uint32_t(id) * 96;
   const uint32_t c372 = kChar372 + uint32_t(id) * 372;
+  // Una segunda alta visible no puede sobrescribir la ficha de la primera.
+  // Los trajes y parches sin celda conservan su tratamiento anterior.
+  if (t["celda"].value_or(false) && !g_logical_ids.LogicalForGuest(uint32_t(id)) && HasFixedCell(id)) {
+    REXLOG_WARN("dbz3 roster [{}]: casilla fija {} duplicada, se conserva la primera", mod, id);
+    return;
+  }
   g_fusion_cap[id] = Int(t["capsula_fusion"], 0);
   g_ficha_nativa[id] = int(Int(t["ficha_nativa"], 0));
   g_forma_nativa[id] = int(Int(t["forma_inicial"], 0));
   g_obj_cel[id] = t["obj_cel"].value_or(false);
   g_roster_nombre[id] = t["nombre"].value_or(std::string());
+  // El mismo camino para plazas fijas y altas temporales. Los trajes regresan
+  // antes de este punto. Nunca usar logical_id ni el nombre traducido en disco.
+  const auto paquete_z=t["mod_rueda"].value_or(std::string(mod));
+  const auto actor_z=t["ficha_z"].value_or(g_roster_nombre[id]);
+  g_identidad_z[id]=paquete_z.empty() || actor_z.empty() ? std::string{} :
+      "mod/"+std::to_string(paquete_z.size())+"/"+paquete_z+"/"+actor_z;
+  AnotarOculto(t, id, donor);
   const auto models = Ints(t["modelos"]);
   auto lips = Ints(t["bocas"]);
   const auto anm = Ints(t["anm"]);
@@ -650,6 +1008,8 @@ void ApplyCharacter(Guest& g, const toml::table& t, const std::string& mod) {
     if (v >= 0) g.W32(table + uint32_t(id) * 4, uint32_t(v));
   };
   per_id32(kAura, "aura");
+  dbz3::sdbh::Registrar(uint32_t(id), t["escenas_heroes"].value_or(std::string{}));
+  dbz3::tag::TeleTecnicaDe(uint32_t(id), t["tele_tecnica"].value_or(false));
   per_id32(kBsp, "tecnicas");
   // Tecnicas y guion propios de una forma (tecnicas_ext.inl); un proxy reutilizado pierde los del anterior
   {
@@ -677,7 +1037,7 @@ void ApplyCharacter(Guest& g, const toml::table& t, const std::string& mod) {
     const uint32_t dst = kAuraTipo + 40 * uint32_t(id), src = kAuraTipo + 40 * uint32_t(de);
     bool vacia = true;
     for (uint32_t k = 0; k < 40 && vacia; ++k) vacia = g.U8(dst + k) == 0 || (k % 5 == 4 && g.U8(dst + k) == 0xFF);
-    if (vacia && g.U8(src) >= 2) {
+    if (vacia && (g.U8(src) >= 2 || g.U8(src + 4) == 0xFF)) {   // HE6: el donante sin aura (androides) tambien: su FF = sin chispas
       for (uint32_t k = 0; k < 40; ++k) g.W8(dst + k, g.U8(src + k));
       REXLOG_INFO("dbz3 roster [{}]: id {}: tipos de aura por forma del ID {} ({:02X} {:02X} {:02X} {:02X})", mod, id,
                   de, g.U8(src), g.U8(src + 5), g.U8(src + 10), g.U8(src + 15));
@@ -691,9 +1051,10 @@ void ApplyCharacter(Guest& g, const toml::table& t, const std::string& mod) {
     for (uint32_t f = 0; f < tf.size() && f < 8; ++f) {
       const uint32_t dst = kAuraTipo + 40 * uint32_t(id) + 5 * f;
       if (tf[f] == -1) {
-        for (uint32_t k = 0; k < 5; ++k) g.W8(dst + k, 0);
-      } else if (tf[f] >= 0 && tf[f] < 6) {
-        for (uint32_t k = 0; k < 5; ++k) g.W8(dst + k, g.U8(kAuraTipo + 5 * uint32_t(tf[f]) + k));
+        for (uint32_t k = 0; k < 5; ++k) g.W8(dst + k, k == 4 ? 0xFF : 0);   // HE6: byte 4 a 0 dibujaba chispas
+      } else if (tf[f] >= 0 && (tf[f] & 15) < 6 && tf[f] < 32) {   // +16 = el mismo tipo sin rayos (byte 4 a FF)
+        for (uint32_t k = 0; k < 5; ++k)
+          g.W8(dst + k, k == 4 && tf[f] >= 16 ? 0xFF : g.U8(kAuraTipo + 5 * uint32_t(tf[f] & 15) + k));
       }
     }
     if (!tf.empty()) REXLOG_INFO("dbz3 roster [{}]: id {}: aura de cada forma elegida ({} formas)", mod, id, tf.size());
@@ -755,7 +1116,6 @@ void ApplyCharacter(Guest& g, const toml::table& t, const std::string& mod) {
   if (!g.U32(c96) || logical_proxy) {
     if (const uint32_t rec = g.Alloc(32)) {
       std::string nm = t["nombre"].value_or(std::string("NEW ") + std::to_string(id));
-      for (auto& ch : nm) ch = char(std::toupper(uint8_t(ch)));
       const uint32_t drec = donor >= 0 ? g.U32(kChar96 + uint32_t(donor) * 96) : 0;
       if (drec) g.Copy(rec, drec, 32);
       std::memset(g.P(rec), 0, 29);
@@ -800,6 +1160,43 @@ void ApplyCharacter(Guest& g, const toml::table& t, const std::string& mod) {
     const uint32_t p96 = kChar96 + uint32_t(std::max<int64_t>(0, phys_id)) * 96;
     const uint32_t plist = (phys_id >= 0 && phys_id < 105 && phys_id != id) ? g.U32(p96 + 8) : 0;
     const uint32_t pcos = plist ? g.U8(p96 + 4) : 0, pper = std::max<uint32_t>(1, g.U8(p96 + 5));
+    const uint32_t fisica_de = uint32_t(std::clamp<int64_t>(Int(t["fisica_traje"], 0), 0, 7));
+    const bool cola = t["cola_cinturon"].value_or(false);
+    // fisica_modelo (con fisica_talla, capa_largos, capa_choques): como en los trajes, copia ajustada a este cuerpo.
+    // Con `fisica` a secas la capa trae los largos y los choques del dueño: a un niño le sobra tela y le sale en horizontal.
+    uint32_t fisica_propia = FisicaDeTraje(g, t, mod);
+    if (!fisica_propia && t["mod_rueda"].value_or(std::string{}) == "imp_iw_super17") {
+      const auto datos = Floats(t["iw_cadenas_17"]);
+      if (datos.size() == 8 * 20) {
+        constexpr const char* hueso[] = {"BHAIR1","BHAIR3","BSCARF2","FSCARF2","THAIRL2","THAIRR2","UHAIRL2","UHAIRR2"};
+        constexpr uint32_t tipo[] = {0,16,16,16,24,24,0,0};
+        const uint32_t cab = g.Alloc(48 + 8 * 384);
+        if (cab) {
+          for (uint32_t j = 0; j < 48 + 8 * 384; j += 4) g.W32(cab + j, 0);
+          for (uint32_t i = 0; i < 8; ++i) {
+            const uint32_t c = cab + 48 + i * 384;
+            g.W32(cab + 4 + 4 * i, c);
+            for (size_t j = 0; hueso[i][j]; ++j) g.W8(c + uint32_t(j), uint8_t(hueso[i][j]));
+            g.W32(c + 24, tipo[i]);
+            if (i < 2 || i >= 6) {
+              g.W32(c + 28, 1);
+              g.W32(c + 112, 0x43484553);
+              g.W8(c + 116, 'T');
+            }
+            for (uint32_t j : {88u,92u,376u,380u}) g.W32(c + j, FloatBits(1.0f));
+            for (uint32_t j = 0; j < 20; ++j) {
+              const uint32_t off = j < 12 ? 32 : j < 16 ? 48 : 64;
+              g.W32(c + off + 4 * j, FloatBits(float(datos[20 * i + j])));
+            }
+          }
+          g.W8(cab, 8);
+          fisica_propia = cab;
+          REXLOG_INFO("dbz3 roster: Super 17 IW, 8 cadenas de pelo y tela");
+        }
+      }
+    }
+    // El relleno de los trajes suele apuntar a la misma cabecera. Basta una copia por física.
+    std::map<uint32_t, uint32_t> cinturon;
     g.W32(c96 + 8, list);
     g.W32(c96 + 12, lips_list);
     for (uint32_t k = 0; k < padded_models; ++k) {
@@ -807,9 +1204,21 @@ void ApplyCharacter(Guest& g, const toml::table& t, const std::string& mod) {
       const uint32_t src = k < n ? k : (k % per) % n;
       g.W32(list + 12 * k, uint32_t(models[src]));  // +4 cadenas de fisica, +8 cache: 0
       if (pcos) {
-        const uint32_t pc = std::min(k < n ? k / per : 0u, pcos - 1);   // relleno = traje 0
+        // fisica_traje = N: el modelo propio sale del traje N de ese personaje (Héroe con el traje 3 de Goku: colas del cinturón).
+        const uint32_t pc = std::min((k < n ? k / per : 0u) + fisica_de, pcos - 1);   // relleno = traje 0
         const uint32_t pm = std::min(k % per, pper - 1);
         g.W32(list + 12 * k + 4, g.U32(plist + 12 * (pc * pper + pm) + 4));
+      }
+      if (fisica_propia) g.W32(list + 12 * k + 4, fisica_propia);
+      if (cola) {
+        const uint32_t fisica = g.U32(list + 12 * k + 4);
+        const auto [it, nueva] = cinturon.try_emplace(fisica, fisica);
+        if (nueva) {
+          it->second = ColaDeCinturon(g, fisica);
+          if (it->second != fisica)
+            REXLOG_INFO("dbz3 roster: cadena de cintura LOBI1 aplicada");
+        }
+        g.W32(list + 12 * k + 4, it->second);
       }
     }
     for (uint32_t k = 0; k < padded_lips; ++k) {
@@ -857,6 +1266,9 @@ void ApplyCharacter(Guest& g, const toml::table& t, const std::string& mod) {
           const uint32_t si = std::min<uint32_t>((recs[f][4] << 8) | recs[f][5], 7);
           if (sid >= 105 || !g.U32(kChar96 + sid * 96 + 8)) sid = uint32_t(src_id);
           for (uint32_t b = 0; b < 8; ++b) fms[f][b] = g.U8(kChar96 + sid * 96 + 16 + 8 * si + b);
+          // +6 = tipo: 6 (ultima) o 7 (especial) con otra forma detras cierran la subida nativa (sub_82119108). Pasa al
+          // repetir la fila 0 de un donante sin transformaciones (Bardock 39, Broly 19...): ahi es una forma normal (1).
+          if (fde.size() < 4 && f + 1 < nf && (recs[f][6] == 6 || recs[f][6] == 7)) recs[f][6] = 1;
         }
         for (uint32_t f = 0; f < nf; ++f) {
           recs[f][2] = uint8_t(id >> 8), recs[f][3] = uint8_t(id);
@@ -907,6 +1319,30 @@ void ApplyCharacter(Guest& g, const toml::table& t, const std::string& mod) {
     for (uint32_t f = nf; f < 8; ++f)
       for (uint32_t b = 0; b < 20; b += 4) g.W32(c372 + 212 + 20 * f + b, 0);
   }
+  // ayudantes = [ID, forma, ID, forma...]: filas de tipo 8 detras de las formas, los que salen en la definitiva (Gohan en
+  // la de Videl). ID -1 = modelo `forma` de su propio traje (Giru en la de Pan). Sin su fila el guion cargaba el ID 0, Goku.
+  const auto ay = Ints(t["ayudantes"]);
+  for (size_t k = 0; k + 1 < ay.size() && k < 14; k += 2) {
+    const uint32_t f = std::max<uint32_t>(1, g.U32(c372 + 0xD0));
+    if (f >= 8 || ay[k] >= 105) break;
+    const bool propio = ay[k] < 0;
+    const uint32_t fila = c372 + 212 + 20 * f, forma = propio ? f : uint32_t(std::clamp<int64_t>(ay[k + 1], 0, 7));
+    g.Copy(fila, c372 + 212, 20);
+    g.W16(fila, 0);
+    g.W16(fila + 2, uint16_t(propio ? id : ay[k]));
+    g.W16(fila + 4, uint16_t(forma));
+    g.W8(fila + 6, 8);
+    g.W8(fila + 7, 0);
+    if (propio) {
+      const uint32_t e = c96 + 16 + 8 * f;
+      g.Copy(e, c96 + 16, 8);
+      g.W8(e + 2, uint8_t(std::clamp<int64_t>(ay[k + 1], 0, std::max<int64_t>(1, g.U8(c96 + 5)) - 1)));
+      g.W32(e + 4, 0);
+    }
+    g.W32(c372 + 0xD0, f + 1);
+    REXLOG_INFO("dbz3 roster [{}]: id {}: ayudante de la definitiva en la fila {} (id {}, forma {})", mod, id, f,
+                propio ? int64_t(id) : ay[k], forma);
+  }
   // 3b) capsulas: lista por defecto, la de cada forma y las heredadas del donante
   if (auto* arr = t["capsulas"].as_array()) {
     const auto caps = Ints(t["capsulas"]);
@@ -928,6 +1364,8 @@ void ApplyCharacter(Guest& g, const toml::table& t, const std::string& mod) {
       g.W8(c372 + 212 + 20 * f + 9, uint8_t(std::clamp<int64_t>(kb[f], 0, 7)));
     }
   }
+  const auto gemelas = Ints(t["capsulas_gemelas"]);
+  for (size_t k = 0; k + 1 < gemelas.size(); k += 2) g_capsulas_gemelas[uint16_t(gemelas[k])] = uint16_t(gemelas[k + 1]);
   for (auto cap : Ints(t["hereda"])) {
     if (cap > 0 && cap < 0x10000) g_cap_owner_add[uint32_t(cap)] |= uint64_t(1) << id;
   }
@@ -978,35 +1416,23 @@ void ApplyCharacter(Guest& g, const toml::table& t, const std::string& mod) {
     if (int(g_cells.size()) >= kMaxVirtualCells) {
       REXLOG_WARN("dbz3 roster [{}]: maximo de {} casillas nuevas", mod, kMaxVirtualCells);
     } else {
-      VirtualCell vc;
-      vc.id = uint32_t(id);
-      int64_t alias = Int(t["anfitrion"], -1);
-      if (alias < 0 && donor >= 0) {
-        alias = (g.U8(kIdToSlot + uint32_t(donor) * 2) << 8) | g.U8(kIdToSlot + uint32_t(donor) * 2 + 1);
-      }
-      vc.alias = (alias >= 0 && alias < 38) ? uint32_t(alias) : 0;
-      const int64_t after = Int(t["tras_casilla"], -1);
-      vc.after = (after >= 0 && after < 38) ? uint32_t(after) : vc.alias;
+      auto vc = ReadCell(g, t, uint32_t(id), donor);
       g_host_slot[uint32_t(id)] = vc.alias;
-      const auto icon = Ints(t["icono"]);
-      if (icon.size() == 5) for (int k = 0; k < 5; ++k) vc.icon[k] = int32_t(icon[k]);
-      const auto name = Ints(t["rotulo"]);
-      if (name.size() == 5) for (int k = 0; k < 5; ++k) vc.name[k] = int32_t(name[k]);
-      const auto ticon = Ints(t["torneo_icono"]), tname = Ints(t["torneo_rotulo"]);
-      if (ticon.size() == 5) for (int k = 0; k < 5; ++k) vc.tor_icon[k] = int32_t(ticon[k]);
-      if (tname.size() == 5) for (int k = 0; k < 5; ++k) vc.tor_name[k] = int32_t(tname[k]);
-      const auto por = Ints(t["retrato"]);
-      for (size_t k = 0; k < 2 && k < por.size(); ++k) vc.portrait[k] = uint32_t(por[k]);
-      if (por.size() == 1) vc.portrait[1] = vc.portrait[0];
+      if (!logical_proxy) CatalogCell(t, mod, vc, -1);
+      vc.icon[0] = BindWheelSprite(vc.id, 0, vc.icon[0]);
+      vc.name[0] = BindWheelSprite(vc.id, 1, vc.name[0]);
+      vc.tor_icon[0] = BindWheelSprite(vc.id, 2, vc.tor_icon[0]);
+      vc.tor_name[0] = BindWheelSprite(vc.id, 3, vc.tor_name[0]);
       g_cells.push_back(vc);
     }
   }
   g_unlock.fetch_or(uint64_t(1) << id);
   g_donor[id].store(int(donor));
   {
-    const auto oj = Ints(t["ojos"]);
-    for (int k = 0; k < 5; ++k) g_ojos[id][k].store(oj.size() == 5 ? int32_t(oj[size_t(k)]) : -1);
+    const auto rect = RectanguloOjos(Ints(t["ojos"]));
+    for (int k = 0; k < 5; ++k) g_ojos[id][k].store(rect[size_t(k)]);
   }
+  CargarVariantesOjos(uint32_t(id), t);
   const auto team = Ints(t["equipo"]);
   g_team_size[id].store(int(team.size()));
   for (size_t k = 0; k < 5; ++k) {
@@ -1025,14 +1451,36 @@ void ReadCapsule(const toml::table& t, const std::string& mod) {
   const int64_t id = Int(t["id"], -1);
   const std::string hex = t["registro"].value_or(std::string());
   // H6 24/10: un "registro" con letras no hex hacia saltar std::stoul (excepcion sin capturar = cierre al cargar)
-  if (id < 596 || id > 4095 || hex.size() != 80 ||
+  if (id < 596 || id >= (WideWheel() ? CatalogueLimit() : 4096u) || hex.size() != 80 ||
       !std::all_of(hex.begin(), hex.end(), [](unsigned char c) { return std::isxdigit(c) != 0; })) {
     REXLOG_WARN("dbz3 roster [{}]: capsula invalida (id {})", mod, id);
     return;
   }
   std::array<uint8_t, 40> rec{};
   for (size_t k = 0; k < 40; ++k) rec[k] = uint8_t(std::stoul(hex.substr(2 * k, 2), nullptr, 16));
+  if (t["prilin20"].value_or(false) && (dbz3::g_guest_eu || id != 934)) return;
+  if (id == 934) {
+    const bool propia = t["prilin20"].value_or(false) && hex == "0000000000000c00170000ffff09ff1e000000000100000000000000000000000000000000000000";
+    if (g_prilin_registro.load()!=0 && (propia || g_prilin_registro.load()==1)) {
+      g_prilin_registro.store(-1);
+      REXLOG_WARN("dbz3 Prilin: ID de capsula duplicado");
+      if (propia) return;
+    } else if (propia) {
+      const auto base = dbz3::fusion::BasePrilin(t.contains("prilin_base"), Int(t["prilin_base"], -1));
+      if (!base) {
+        REXLOG_WARN("dbz3 Prilin: registro de modelo fuera del rango de la rueda");
+        return;
+      }
+      g_prilin_base.store(base);
+      g_prilin_registro.store(1);
+      REXLOG_INFO("dbz3 Prilin: modelo {} y bailes {} y {}", base, base+1, base+2);
+    } else g_prilin_registro.store(-1);
+  }
   g_new_caps[uint32_t(id)] = rec;
+  if (const std::string n = t["nombre"].value_or(std::string()); !n.empty()) {
+    std::lock_guard<std::mutex> lk(g_cap_nombre_mu);
+    g_cap_nombre[uint32_t(id)] = n;
+  }
   if (const int64_t d = Int(t["descripcion"], -1); d > 0 && d < 0x10000) g_cap_desc[uint32_t(id)] = uint32_t(d);
 }
 
@@ -1068,7 +1516,8 @@ std::string RosterStamp() {
 
 // [forma_unica] descripcion = fid, bancos = [de, a, ...] (nativos), bancos_roster = [de, a, ...] y
 // roster_hash: los bancos del _roster (y 2663/2684) solo valen con el mismo _roster con que se hicieron.
-void ReadUnified(const toml::table& t, const std::string& mod) {
+// avisar = false en la primera lectura de _forma_unica: aun se puede rehacer mas abajo (PrepareNamesMod).
+void ReadUnified(const toml::table& t, const std::string& mod, bool avisar = true) {
   g_unified_on.store(true);
   g_unified_all = t["todas"].value_or(false);
   g_unified_desc = uint32_t(std::clamp<int64_t>(Int(t["descripcion"], 0), 0, 0xFFFF));
@@ -1082,7 +1531,7 @@ void ReadUnified(const toml::table& t, const std::string& mod) {
   const std::string want = t["roster_hash"].value_or(std::string());
   if (want == RosterStamp()) {
     pairs(Ints(t["bancos_roster"]));
-  } else {
+  } else if (avisar) {
     REXLOG_WARN("dbz3 roster [{}]: capsula unica: el _roster cambio desde que se hizo (vuelve a ejecutar "
                 "forma_unica.py): sin nombres en los menus de los personajes nuevos", mod);
   }
@@ -1105,12 +1554,28 @@ void ApplyPatch(Guest& g, const toml::table& t, const std::string& mod) {
 
 }  // namespace
 
+const std::vector<WheelEntry>& WheelExtras() { return g_wheel_extras; }
+uint32_t WheelSpriteKey(uint32_t texture) {
+  const uint32_t i = texture - kWheelSprite;
+  if (i >= g_sprite_keys.size()) return texture;
+  if (!WideWheel()) return texture;
+  // El guest entiende -1 como textura ausente. Nunca pasarle el alias 0x70xx.
+  const uint32_t value = g_sprite_keys[i].load();
+  return value ? value - 1u : UINT32_MAX;
+}
+// Encendida sola por falta de sitio. Aparte del ajuste: si se guardara, el montador cambiaria los ID de casi todos.
+bool g_rueda_sin_topes_sola = false;
+bool WideWheel() {
+  static const bool on = REXCVAR_GET(dbz3_rueda_sin_topes) || g_rueda_sin_topes_sola;
+  return on;
+}
+
 // SLOTS_PJ-06: tope del catalogo. Apagado (de serie) = 2048, como el inventario de la partida; con
 // dbz3_capsulas_sin_tope el catalogo puede pasar de 2048 y las capsulas >= 596 cuentan como tuyas sin
 // leer el inventario (que solo tiene 2048 B y una lectura fuera de el seria otro campo de la partida).
 bool CapsulesSinTope() {
   static const bool on = rex::cvar::Query<bool>("dbz3_capsulas_sin_tope");
-  return on;
+  return on || WideWheel();
 }
 
 uint32_t CatalogueLimit() { return CapsulesSinTope() ? 65535u : kInventorySize; }
@@ -1120,6 +1585,128 @@ uint64_t ExtraUnlockMask() { return g_unlock.load(); }
 std::atomic<uint64_t> g_extra_slots{0};
 
 int CostumeCountOf(uint32_t id) { return id < 64 ? g_costume_count[id].load() : 0; }
+int TrajesTotales(uint32_t id, int* extra) {
+  if (extra) *extra = id < uint32_t(kIds) ? g_extra_costumes[id].load() : 0;
+  return g_memory && id < uint32_t(kIds) ? Guest(g_memory).U8(kChar96 + id * 96 + 4) : 0;
+}
+std::string NombreLocalizado(std::string_view nombre) {
+  // Personajes y trajes con nombre español. "King Vegeta" y "King Cold" van en inglés en todos los idiomas, y
+  // Krillin y Frieza se escriben así también en español, como en su placa nativa.
+  const std::string_view idioma = dbz3::i18n::LangCode();
+  const int col = idioma == "es" ? 0 : idioma == "fr" ? 2 : idioma == "de" ? 3 : idioma == "it" ? 4
+                : idioma == "pt" ? 5 : idioma == "ja" ? 6 : 1;
+  struct Nombre { const char *es, *en, *fr, *de, *it, *pt, *ja; };
+  static constexpr Nombre nombres[] = {
+      {"Máximo poder", "Full Power", "Pleine puissance", "Volle Kraft", "Massima potenza", "Poder total", "フルパワー"},
+      {"Poder aumentado", "Powered Up", "Puissance accrue", "Verstärkt", "Potenziato", "Poder aumentado", "パワーアップ"},
+      {"Gohan del Futuro", "Future Gohan", "Gohan du futur", "Gohan der Zukunft", "Gohan del futuro", "Gohan do futuro", "未来のゴハン"},
+      {"Tao Mercenario", "Mercenary Tao", "Tao Mercenaire", "Söldner Tao", "Tao Mercenario", "Tao Mercenário", "殺し屋タオ"},
+      {"Tao Cíborg", "Cyborg Tao", "Tao Cyborg", "Cyborg Tao", "Tao Cyborg", "Tao Ciborgue", "サイボーグタオ"},
+      {"Gohan (adulto, Heroes)", "Gohan (Adult, Heroes)", "Gohan (adulte, Heroes)", "Gohan (Erwachsener, Heroes)", "Gohan (adulto, Heroes)", "Gohan (adulto, Heroes)", "ゴハン（大人・Heroes）"},
+      {"Trunks (niño)", "Trunks (Kid)", "Trunks (enfant)", "Trunks (Kind)", "Trunks (bambino)", "Trunks (criança)", "トランクス（子供）"},
+      {"Trunks (adulto)", "Trunks (Adult)", "Trunks (adulte)", "Trunks (Erwachsener)", "Trunks (adulto)", "Trunks (adulto)", "トランクス（大人）"},
+      {"Vegeta (niño)", "Vegeta (Kid)", "Vegeta (enfant)", "Vegeta (Kind)", "Vegeta (bambino)", "Vegeta (criança)", "ベジータ（子供）"},
+      {"Androide 13", "Android 13", "Androïde 13", "Android 13", "Androide 13", "Androide 13", "人造人間13号"},
+      {"Androide 14", "Android 14", "Androïde 14", "Android 14", "Androide 14", "Androide 14", "人造人間14号"},
+      {"Androide 15", "Android 15", "Androïde 15", "Android 15", "Androide 15", "Androide 15", "人造人間15号"},
+      {"Androide 17 (Heroes)", "Android 17 (Heroes)", "C-17 (Heroes)", "Android 17 (Heroes)", "Androide 17 (Heroes)", "Androide 17 (Heroes)", "人造人間17号（Heroes）"},
+      {"Androide 17 (Super)", "Android 17 (Super)", "C-17 (Super)", "Android 17 (Super)", "Androide 17 (Super)", "Androide 17 (Super)", "人造人間17号（超）"},
+      {"Androide 18 (Super)", "Android 18 (Super)", "C-18 (Super)", "Android 18 (Super)", "Androide 18 (Super)", "Androide 18 (Super)", "人造人間18号（超）"},
+      {"Androide 19", "Android 19", "Androïde 19", "Android 19", "Androide 19", "Androide 19", "人造人間19号"},
+      {"Androide 21", "Android 21", "Androïde 21", "Android 21", "Androide 21", "Androide 21", "人造人間21号"},
+      {"Super Androide 13", "Super Android 13", "Super Androïde 13", "Super-Android 13", "Super Androide 13", "Super Androide 13", "超人造人間13号"},
+      {"Gran Saiyaman 2", "Great Saiyaman 2", "Great Saiyaman 2", "Great Saiyaman 2", "Great Saiyaman 2", "Great Saiyaman 2", "グレートサイヤマン2号"},
+      {"Gran Saiyaman 3", "Great Saiyaman 3", "Great Saiyaman 3", "Great Saiyaman 3", "Great Saiyaman 3", "Great Saiyaman 3", "グレートサイヤマン3号"},
+      {"Gran Saiyaman 4", "Great Saiyaman 4", "Great Saiyaman 4", "Great Saiyaman 4", "Great Saiyaman 4", "Great Saiyaman 4", "グレートサイヤマン4号"},
+      {"Krillin - Torneo 25", "Krillin - Tournament 25", "Krilin - Tournoi 25", "Krillin - Turnier 25", "Crilin - Torneo 25", "Kuririn - Torneio 25", "クリリン - 第25回天下一武道会"},
+      {"Frieza (placas azul oscuro)", "Frieza (Dark Blue Armor Plates)", "Freezer (plaques bleu foncé)", "Freezer (dunkelblaue Rüstungsplatten)", "Freezer (placche blu scuro)", "Freezer (placas azul-escuras)", "フリーザ（濃紺の装甲板）"},
+      {"Piccolo (gi gris)", "Piccolo (Gray Gi)", "Piccolo (gi gris)", "Piccolo (grauer Gi)", "Piccolo (gi grigio)", "Piccolo (gi cinza)", "ピッコロ（灰色の道着）"},
+      {"Trunks (adulto, color alternativo)", "Trunks (Adult, Alternate Color)", "Trunks (adulte, couleur alternative)", "Trunks (Erwachsener, alternative Farbe)", "Trunks (adulto, colore alternativo)", "Trunks (adulto, cor alternativa)", "トランクス（大人・別カラー）"},
+      {"Android 17 (infernal)", "Android 17 (Infernal)", "Android 17 (infernal)", "Android 17 (infernal)", "Android 17 (infernale)", "Android 17 (infernal)", "人造人間17号（地獄）"},
+  };
+  for (const auto& n : nombres) {
+    if (nombre == n.es || nombre == n.en) {
+      const char* v[7] = {n.es, n.en, n.fr, n.de, n.it, n.pt, n.ja};
+      return std::string(v[col]);
+    }
+  }
+  return std::string(nombre);
+}
+
+// Nombre nativo de las cápsulas de transformación, como en sus bancos (2684 de data_usi/spn/fra/ger/ita) y sin el
+// paréntesis del personaje.
+struct NombreForma { std::initializer_list<uint16_t> ids; const char *en, *es, *fr, *de, *it, *pt, *ja; };
+std::string NombreFormaNativa(uint32_t id, std::string_view idioma) {
+  static const NombreForma tabla[] = {
+      {{1}, "Kaioken", "Puño de Kaio", "Kaïoken", "Kaio-Faust", "Kaiohken", "Kaiohken", "界王拳"},
+      {{2, 18, 23, 32, 35, 45, 50}, "Super Saiyan", "Super Saiyan", "Super Saiyan", "Super-Saiyan", "Super Saiyan", "Super Saiyajin", "超サイヤ人"},
+      {{3, 19, 24, 36, 46}, "Super Saiyan 2", "Super Saiyan 2", "Super Saiyan 2", "Super-Saiyan 2", "Super Saiyan 2", "Super Saiyajin 2", "超サイヤ人2"},
+      {{4}, "Super Saiyan 3", "Super Saiyan 3", "Super Saiyan 3", "Super-Saiyan 3", "Super Saiyan 3", "Super Saiyajin 3", "超サイヤ人3"},
+      {{5, 37, 176, 182}, "Super Saiyan 4", "Super Saiyan 4", "Super Saiyan 4", "Super-Saiyan 4", "Super Saiyan 4", "Super Saiyajin 4", "超サイヤ人4"},
+      {{16, 53}, "Unlock Potential", "Potencial Desbloqueado", "Libération du Potentiel", "Potenzial verfügbar", "Sblocca potenziale", "Potencial Desbloqueado", "潜在能力解放"},
+      {{25}, "Elder Kai Unlock Ability", "Pot. desb. anc. Kaiyoshin", "Lib. Pot. Rokai Kaïo Shin", "A.-Kaioshin kann freisch.", "Sbloccare Vecchio Kaioh", "Pot. desb. anc. Kaioshin", "老界王神の潜在能力解放"},
+      {{57}, "Sync With Nail", "Sincronizado Con Nail", "Sync avec Nail", "Synchronisation mit Nail", "Unione con Nail", "Sincronizado com Nail", "ネイルと同化"},
+      {{58}, "Fuse With Kami", "Fundido Con Kami-sama", "Fusion avec Dieu", "Fusion mit Gott", "Fusione con Dio", "Fundido com Kami-sama", "神様と融合"},
+      {{69}, "High Tension", "Alta Tensión", "Haute Tension", "Hochspannung", "Alta tensione", "Alta Tensão", "ハイテンション"},
+      {{96}, "Second Form", "Segunda Forma", "Deuxième forme", "Zweite Form", "Seconda trasformazione", "Segunda Forma", "第二形態"},
+      {{97}, "Third Form", "Tercera Forma", "Troisième forme", "Dritte Form", "Terza trasformazione", "Terceira Forma", "第三形態"},
+      {{98, 133}, "Final Form", "Forma Final", "Forme finale", "Endgültige Form", "Trasformazione finale", "Forma Final", "最終形態"},
+      {{99}, "100% Full Power", "100% Máximo Poder", "100% Pleine puissance", "100% Volle Kraft", "Massima potenza 100%", "100% Poder Total", "100%フルパワー"},
+      {{114}, "#17 Absorption", "Absorción N°17", "Absorption de C-17", "Absorption Cyborg Nr. 17", "Assorbimento N° 17", "Absorção N.º 17", "17号吸収"},
+      {{115}, "Perfect Form", "Forma Perfecta", "Forme parfaite", "Perfekte Form", "Forma perfetta", "Forma Perfeita", "完全体"},
+      {{116}, "Super Perfect Form", "Superforma Perfecta", "Forme super parfaite", "Super-Perfekte Form", "Forma super perfetta", "Superforma Perfeita", "超完全体"},
+      {{123}, "Absorption", "Absorción", "Absorption", "Absorption", "Assorbimento", "Absorção", "吸収"},
+      {{129}, "Demonic Will", "Voluntad Demoníaca", "Volonté démoniaque", "Dämonischer Wille", "Desiderio demoniaco", "Vontade Demoníaca", "魔の意思"},
+      {{140}, "Legendary Super Saiyan", "Super Saiyan Legendario", "Super Saiyan Légendaire", "Legendärer Super-Saiyan", "Super Saiyan Leggendario", "Super Saiyajin Lendário", "伝説の超サイヤ人"},
+      {{405}, "Frieza's Space Ship", "Nave Espacial de Frieza", "Vaisseau de Frieza", "Friezas Raumschiff", "Nav. spaziale di Frieza", "Nave Espacial de Frieza", "フリーザの宇宙船"},
+      {{406}, "Cooler's Space Ship", "Nave Espacial de Cooler", "Vaisseau de Cooler", "Coolers Raumschiff", "Nav. spaziale di Cooler", "Nave Espacial de Cooler", "クウラの宇宙船"},
+      {{407}, "Babidi's Mind Control", "Control Mental de Babidi", "Contrôle mental de Babidi", "Babidis Gedankensteuerung", "Controllo mentale di Babidy", "Controle Mental de Babidi", "バビディの洗脳"},
+  };
+  for (const auto& f : tabla)
+    if (std::find(f.ids.begin(), f.ids.end(), id) != f.ids.end())
+      return idioma == "es" ? f.es : idioma == "fr" ? f.fr : idioma == "de" ? f.de : idioma == "it" ? f.it
+           : idioma == "pt" ? f.pt : idioma == "ja" ? f.ja : f.en;
+  return {};
+}
+std::string NombreCapsula(uint32_t id) {
+  if (id < 596) return NombreFormaNativa(id, dbz3::i18n::LangCode());
+  std::lock_guard<std::mutex> lk(g_cap_nombre_mu);
+  const auto it = g_cap_nombre.find(id);
+  if (it == g_cap_nombre.end()) return {};
+  const std::string& nombre = it->second;
+  if (nombre == "Full Power" || nombre == "Powered Up") return NombreLocalizado(nombre);
+  return nombre;
+}
+
+std::string NombreTraje(uint32_t id, int traje) {
+  if (id >= uint32_t(kIds)) return {};
+  std::lock_guard<std::mutex> lk(g_trajes_mu);
+  const auto it = g_trajes_nombre[id].find(traje);
+  return it == g_trajes_nombre[id].end() ? std::string() : NombreLocalizado(it->second);
+}
+
+int TrajePremio(uint32_t id, const std::string& historia) {
+  if (id >= uint32_t(kIds)) return -1;
+  std::lock_guard<std::mutex> lk(g_trajes_mu);
+  for (const auto& [traje, de] : g_trajes_premio[id]) if (de == historia || de.substr(0, de.rfind(':')) == historia) return traje;   // «mod» o «mod:4»
+  return -1;
+}
+int TrajeDeModelo(int id, int fid) {
+  if (!g_memory || id < 0 || id >= 105) return -1;
+  Guest g(g_memory);
+  const uint32_t c = kChar96 + uint32_t(id) * 96, l = g.U32(c + 8), por = g.U8(c + 5);
+  for (int k = l ? int(g.U8(c + 4) * por) - 1 : -1; k >= 0; --k)
+    if (g.U32(l + 12 * k) == uint32_t(fid)) return k / int(por);
+  return -1;
+}
+bool TrajeBloqueado(uint32_t id, int traje) {
+  std::string de;
+  if (id < uint32_t(kIds)) {
+    std::lock_guard<std::mutex> lk(g_trajes_mu);
+    if (const auto it = g_trajes_premio[id].find(traje); it != g_trajes_premio[id].end()) de = it->second;
+  }
+  return !de.empty() && !dbz3::whatif::Ganada(de);
+}
 
 std::atomic<int> g_slot_extra[64], g_slot_nat[64];
 
@@ -1173,13 +1760,26 @@ int TeamMember(uint32_t id, int k) {
   return id < uint32_t(kIds) && k >= 0 && k < 5 ? g_team_member[id][k].load() : -1;
 }
 
+uint32_t ModeloPrilin() {
+  // Con relevos no: Prilin guarda y repone la fila de seleccion del titular, y el relevo escribe en ella al companero.
+  // Los equipos ya estan resueltos aqui (BeforeBattleSetup corre antes de preparar y los vacia fuera de TAG TEAM).
+  for (int lado = 0; lado < 2; ++lado)
+    if (dbz3::tag::DynamicTeam(lado).size() >= 2) {
+      REXLOG_INFO("dbz3 fusion: Prilin vetado: combate por equipos (lado {})", lado + 1);
+      return 0;
+    }
+  return !dbz3::g_guest_eu && g_prilin_registro.load() == 1 ? g_prilin_base.load() : 0;
+}
 int FusionCapsule(uint32_t id) { return id < kIds ? g_fusion_cap[id].load() : 0; }
 int FichaNativa(uint32_t id) { return id < kIds ? g_ficha_nativa[id].load() : 0; }
 int FormaNativa(uint32_t id) { return id < kIds ? g_forma_nativa[id].load() : 0; }
 bool ObjCel(uint32_t id) { return id < kIds && g_obj_cel[id].load(); }
 int IdPorNombre(const std::string& nombre) {
+  // Sin distinguir mayúsculas: las historias guardadas con versiones anteriores llevan "KING COLD".
+  const auto igual = [](char a, char b) { return std::tolower(uint8_t(a)) == std::tolower(uint8_t(b)); };
+  const std::string_view n = nombre == "REY VEGETA" ? "King Vegeta" : std::string_view(nombre);  // su nombre hasta el 27/12
   for (int k = 0; k < kIds; ++k)
-    if (g_roster_nombre[k] == nombre) return k;
+    if (std::equal(n.begin(), n.end(), g_roster_nombre[k].begin(), g_roster_nombre[k].end(), igual)) return k;
   return -1;
 }
 
@@ -1206,8 +1806,20 @@ int PickedCellFor(int player, int host) {
   if (player < 0 || player > 1 || g_pick_id[player].load() < 0) return -1;
   return g_pick_host[player].load() == host ? g_pick_id[player].load() : -1;
 }
+namespace {
+struct TorneoPick { std::atomic<int> id{-1}, host{-1}; };
+std::array<TorneoPick, 8> g_torneo_pick;   // un perfil de 4448 B por humano en 0x82456480
+}  // namespace
+int TorneoPickFor(int humano, int host) {
+  if (humano < 0 || humano >= int(g_torneo_pick.size())) return -1;
+  const auto& p = g_torneo_pick[size_t(humano)];
+  return p.host.load() == host ? p.id.load() : -1;
+}
 void ClearPickedCells() {
   for (int k = 0; k < 2; ++k) SetPickedCell(k, -1, -1);
+  // La rueda se crea de nuevo para cada humano del Torneo (pantalla 16): alli se conserva lo que eligieron los demas.
+  if (g_memory && Guest(g_memory).U8(dbz3::GA(0x824BA110)) == 16) return;
+  for (auto& p : g_torneo_pick) p.id = -1, p.host = -1;
 }
 
 int VirtualCellCount() { return int(g_cells.size()); }
@@ -1330,10 +1942,10 @@ void EnsureCapsules() {
   const uint32_t hdr = g.U32(kSkcHdrPtr);
   // ya ampliado una vez (cambio de pagina) el catalogo vive en el heap del sistema, por debajo de la imagen
   static uint32_t bufs[2] = {0, 0};
-  if ((hdr < 0x82000000u && hdr != bufs[0] && hdr != bufs[1]) || std::memcmp(g.P(hdr), "#SKC", 4) != 0) return;   // aun no cargado
+  if (!hdr || (hdr < 0x82000000u && hdr != bufs[0] && hdr != bufs[1]) || std::memcmp(g.P(hdr), "#SKC", 4) != 0) return;   // aun no cargado
   const uint32_t n = g.U32(hdr + 0x10);
   const uint32_t start = g.U32(hdr + 0x14);
-  if (n == 0 || n > 4096 || g.U32(kSkcRecPtr) != hdr + start) return;
+  if (n == 0 || n > 4096 || start < 24 || start > 0x100000u - kSkcRec * n || g.U32(kSkcRecPtr) != hdr + start) return;
   if (g_dynamic_base.ready && g_dynamic_base.skc_blob.empty()) {
     const uint64_t bytes = uint64_t(start) + uint64_t(kSkcRec) * n;
     if (bytes <= 0x100000u) {
@@ -1355,6 +1967,7 @@ void EnsureCapsules() {
     return;
   }
   std::memcpy(g.P(buf), g.P(hdr), start + kSkcRec * n);
+  if (WideWheel() && total > n) std::memset(g.P(buf + start + kSkcRec * n), 0, kSkcRec * (total - n));
   for (const auto& [cid, rec] : g_new_caps) std::memcpy(g.P(buf + start + kSkcRec * cid), rec.data(), 40);
   const uint64_t extra_ids = g_unlock.load() & ~kSkcEveryone;   // IDs 44-63 de personajes nuevos
   auto or_owner = [&](uint32_t cid, uint64_t bits) {
@@ -1418,8 +2031,14 @@ void CaptureDynamicBase(Guest& g) {
   g_dynamic_base.capsule_owners = g_cap_owner_add;
   g_dynamic_base.skill_entries = g_skill_entries;
   g_dynamic_base.skill_records = g_skill_recs;
+  {
+    std::lock_guard<std::mutex> lk(g_trajes_mu);
+    g_dynamic_base.trajes_cara = g_caras_traje;
+  }
   constexpr uint32_t kAuraTypes = 0x82321A38;
   for (uint8_t id : dbz3::ids::kProxyCandidates) {
+    // Las plazas fijas no se prestan. Restaurarlas tambien borraba sus ojos, formas y fusiones.
+    if (g_logical_ids.IsReserved(id)) continue;
     GuestProxyBase p;
     p.id = id;
     std::memcpy(p.char96.data(), g.P(kChar96 + uint32_t(id) * 96), p.char96.size());
@@ -1428,7 +2047,8 @@ void CaptureDynamicBase(Guest& g) {
     std::memcpy(p.bsp.data(), g.P(kBsp + uint32_t(id) * 4), p.bsp.size());
     std::memcpy(p.voice_ptr.data(), g.P(kVoicePtr + uint32_t(id) * 4), p.voice_ptr.size());
     std::memcpy(p.voice_count.data(), g.P(kVoiceCount + uint32_t(id) * 4), p.voice_count.size());
-    std::memcpy(p.hud_face.data(), g.P(kHudFace + uint32_t(id) * 2), p.hud_face.size());
+    if (WideWheel()) std::memcpy(p.fx.data(), g.P(kFxTabla + uint32_t(id) * 12), p.fx.size());
+    if (id < 44) std::memcpy(p.hud_face.data(), g.P(kHudFace + uint32_t(id) * 2), p.hud_face.size());
     std::memcpy(p.aura_types.data(), g.P(kAuraTypes + uint32_t(id) * 40), p.aura_types.size());
     if (id < kSelectPosIds)
       std::memcpy(p.select_pos.data(), g.P(kSelectPos + uint32_t(id) * 56), p.select_pos.size());
@@ -1436,6 +2056,7 @@ void CaptureDynamicBase(Guest& g) {
     p.team_size = g_team_size[id].load();
     p.extra_costumes = g_extra_costumes[id].load();
     p.costume_count = g_costume_count[id].load();
+    p.trajes_nombre = g_trajes_nombre[id];
     p.obj_cel = g_obj_cel[id].load();
     for (size_t k = 0; k < p.team_members.size(); ++k) p.team_members[k] = g_team_member[id][k].load();
     g_dynamic_base.proxies.push_back(std::move(p));
@@ -1449,21 +2070,39 @@ void RestoreDynamicBase(Guest& g) {
   constexpr uint32_t kAuraTypes = 0x82321A38;
   for (const GuestProxyBase& p : g_dynamic_base.proxies) {
     const uint32_t id = p.id;
+    if (WideWheel()) ClearWheelSprites(id);
     g.Write(kChar96 + id * 96, p.char96.data(), uint32_t(p.char96.size()));
     g.Write(kChar372 + id * 372, p.char372.data(), uint32_t(p.char372.size()));
     g.Write(kAura + id * 4, p.aura.data(), uint32_t(p.aura.size()));
     g.Write(kBsp + id * 4, p.bsp.data(), uint32_t(p.bsp.size()));
     g.Write(kVoicePtr + id * 4, p.voice_ptr.data(), uint32_t(p.voice_ptr.size()));
     g.Write(kVoiceCount + id * 4, p.voice_count.data(), uint32_t(p.voice_count.size()));
-    g.Write(kHudFace + id * 2, p.hud_face.data(), uint32_t(p.hud_face.size()));
+    if (WideWheel()) {
+      g.Write(kFxTabla + id * 12, p.fx.data(), uint32_t(p.fx.size()));
+      dbz3::sdbh::Registrar(id, {});
+    }
+    if (id < 44) g.Write(kHudFace + id * 2, p.hud_face.data(), uint32_t(p.hud_face.size()));
     g.Write(kAuraTypes + id * 40, p.aura_types.data(), uint32_t(p.aura_types.size()));
     if (id < kSelectPosIds) g.Write(kSelectPos + id * 56, p.select_pos.data(), uint32_t(p.select_pos.size()));
     g_donor[id].store(p.donor);
     g_team_size[id].store(p.team_size);
     g_extra_costumes[id].store(p.extra_costumes);
     g_costume_count[id].store(p.costume_count);
+    {
+      std::lock_guard<std::mutex> lk(g_trajes_mu);
+      g_trajes_nombre[id] = p.trajes_nombre;
+      g_ojos_variantes[id].clear();
+    }
     g_obj_cel[id].store(p.obj_cel);
     for (size_t k = 0; k < p.team_members.size(); ++k) g_team_member[id][k].store(p.team_members[k]);
+    // lo que el base no guarda: en una ultima pagina incompleta la plaza libre no debe seguir con el nombre de la anterior
+    g_roster_nombre[id].clear();
+    g_identidad_z[id].clear();
+    g_fusion_cap[id].store(0);
+    g_ficha_nativa[id].store(0);
+    g_forma_nativa[id].store(0);
+    g_ojos[id][0].store(-1);
+    ClearFormFiles(int(id));
   }
   g_unlock.store(g_dynamic_base.unlock);
   g_extra_slots.store(g_dynamic_base.extra_slots);
@@ -1474,12 +2113,16 @@ void RestoreDynamicBase(Guest& g) {
   g_cap_owner_add = g_dynamic_base.capsule_owners;
   g_skill_entries = g_dynamic_base.skill_entries;
   g_skill_recs = g_dynamic_base.skill_records;
+  {
+    std::lock_guard<std::mutex> lk(g_trajes_mu);
+    g_caras_traje = g_dynamic_base.trajes_cara;
+  }
   g_unified_ids.clear();
   if (!g_dynamic_base.skc_blob.empty()) {
     const uint32_t hdr = g.U32(kSkcHdrPtr);
-    g.Write(hdr, g_dynamic_base.skc_blob.data(), uint32_t(g_dynamic_base.skc_blob.size()));
-    g.W32(kSkcHdrPtr, hdr);
-    g.W32(kSkcRecPtr, hdr + g_dynamic_base.skc_start);
+    if (hdr && g.U32(kSkcRecPtr) == hdr + g_dynamic_base.skc_start && !std::memcmp(g.P(hdr), "#SKC", 4)) {
+      g.Write(hdr, g_dynamic_base.skc_blob.data(), uint32_t(g_dynamic_base.skc_blob.size()));
+    }
   }
   if (rex::cvar::Query<bool>("dbz3_roster_sin_fugas")) {   // SLOTS_PJ-12a: ya nadie mira los bloques de la pagina anterior
     std::vector<uint32_t> blocks;
@@ -1496,40 +2139,42 @@ void RestoreDynamicBase(Guest& g) {
   ClearPickedCells();
 }
 
-bool LoadDynamicPage(Guest& g, size_t page_index, const std::vector<dbz3::ids::ProxyBinding>& pins = {}) {   // L: pin
-  const auto range = dbz3::ids::PageRangeFor(g_pending_dynamic_characters.size(), uint32_t(page_index),
-                                              g_dynamic_page_size);
-  if (!range) return false;
+// Una sola puerta para prestar plazas: rueda, rejilla, duelos lanzados, Another Road, heroe y online. `pins` conservan la
+// suya; `w` trae los que piden una de las que quedan.
+bool LoadDynamicWindow(Guest& g, const dbz3::ids::Window& w, const std::vector<dbz3::ids::ProxyBinding>& pins, bool reload) {
+  if (w.last <= w.first && w.nuevos.empty()) return false;
+  const size_t page_index = w.first / g_dynamic_page_size;
   std::vector<dbz3::ids::LogicalId> ids;
-  ids.reserve(range->count);
-  for (size_t k = 0; k < range->count; ++k)
-    ids.push_back(g_pending_dynamic_characters[range->first + k].logical_id);
-  // Ultima pagina incompleta: lleva solo sus personajes (SLOTS_PJ-02). El cierre del 31/10 al mover el cursor (lr 0x82135BD8 /
-  // 0x82135CE0, sub_82135BD0 al rematar la carga de la vista previa) era de select_ext.cpp: la rueda no se rehacia al cambiar
-  // de pagina y sus casillas de mas apuntaban a plazas sin personaje. Ya no hace falta rellenar con los primeros.
-  // L: pin - los elegidos ocupan plaza: la pagina pierde las ultimas que no caben (vuelven al deshacer)
-  size_t extra = 0;
-  for (const auto& pin : pins)
-    if (std::find(ids.begin(), ids.end(), pin.logical) == ids.end()) ++extra;
-  while (!pins.empty() && ids.size() + extra > g_dynamic_page_size && !ids.empty()) ids.pop_back();
+  ids.reserve(w.nuevos.size());
+  for (size_t k : w.nuevos) ids.push_back(g_pending_dynamic_characters[k].logical_id);
   const auto bindings = g_logical_ids.BindPage(ids, pins);
   if (!bindings) return false;
+  // BindPage is transactional. Only now is it safe to release the old page and its picks.
+  const uint64_t heroe = g_hero_roster_binding.load();
+  std::array<std::pair<int, int>, 8> torneo;   // humanos del Torneo {plaza, anfitrion}: la recarga borra las elecciones
+  for (size_t h = 0; h < torneo.size(); ++h) torneo[h] = {g_torneo_pick[h].id.load(), g_torneo_pick[h].host.load()};
+  if (reload) RestoreDynamicBase(g);
+  for (const auto& p : pins)   // quien conserva la plaza conserva la eleccion
+    for (size_t h = 0; h < torneo.size(); ++h)
+      if (torneo[h].first == int(p.guest)) g_torneo_pick[h].id = torneo[h].first, g_torneo_pick[h].host = torneo[h].second;
+  for (const auto& p : pins)   // el moveset prestado al heroe sigue en su plaza
+    if ((heroe >> 8) == p.logical && (heroe & 255) == p.guest) g_hero_roster_binding.store(heroe);
   for (size_t k = 0; k < bindings->size(); ++k) {
     const auto& binding = (*bindings)[k];
-    const auto it = std::find_if(g_pending_dynamic_characters.begin(), g_pending_dynamic_characters.end(),
-                                 [&](const PendingDynamicCharacter& c) { return c.logical_id == binding.logical; });
-    if (it == g_pending_dynamic_characters.end()) continue;
-    toml::table guest_config = it->config;
+    const auto& source = g_pending_dynamic_characters[g_pending_index.at(binding.logical)];
+    toml::table guest_config = source.config;
     guest_config.insert_or_assign("id", int64_t(binding.guest));
-    ApplyCharacter(g, guest_config, it->mod);
+    ApplyCharacter(g, guest_config, source.mod);
     if (const auto tr = g_pending_dynamic_costumes.find(binding.logical); tr != g_pending_dynamic_costumes.end()) {
       for (toml::table traje : tr->second) {
         traje.insert_or_assign("id", int64_t(binding.guest));
-        ApplyCharacter(g, traje, it->mod);
+        ApplyCharacter(g, traje, source.mod);
       }
     }
     REXLOG_INFO("dbz3 roster: id logico {} -> proxy guest {} (pagina {})", binding.logical, binding.guest, page_index);
   }
+  g_window_first.store(int(w.first));
+  g_window_last.store(int(w.last));
   g_dynamic_page_current.store(int(page_index));
   REXCVAR_SET(dbz3_dynamic_roster_page, int32_t(page_index));
   forms::RememberRosterPage(int(page_index));
@@ -1538,9 +2183,177 @@ bool LoadDynamicPage(Guest& g, size_t page_index, const std::vector<dbz3::ids::P
   return true;
 }
 
+auto PinnedIn(const std::vector<dbz3::ids::ProxyBinding>& pins) {
+  return [&pins](size_t i) {
+    return std::any_of(pins.begin(), pins.end(),
+                       [&](const auto& p) { return p.logical == g_pending_dynamic_characters[i].logical_id; });
+  };
+}
+size_t RoomFor(const std::vector<dbz3::ids::ProxyBinding>& pins) {
+  return g_dynamic_capacity > pins.size() ? g_dynamic_capacity - pins.size() : 0;
+}
+
+// El personaje `index` de la lista, con sus vecinos de pagina si caben.
+bool LoadDynamicCharacter(Guest& g, size_t index, const std::vector<dbz3::ids::ProxyBinding>& pins) {
+  const size_t total = g_pending_visibles, sitio = RoomFor(pins);
+  if (!sitio || index >= g_pending_dynamic_characters.size()) return false;
+  if (index >= total) {   // oculto: una plaza para el y el resto de la pagina que se ve
+    auto w = dbz3::ids::WindowFrom(total, std::min(total, size_t(g_window_first.load())), sitio - 1, PinnedIn(pins));
+    w.nuevos.push_back(index);
+    return LoadDynamicWindow(g, w, pins, true);
+  }
+  auto w = dbz3::ids::WindowFrom(total, index / g_dynamic_page_size * g_dynamic_page_size, sitio, PinnedIn(pins));
+  if (index >= w.last) w = dbz3::ids::WindowFrom(total, index, sitio, PinnedIn(pins));
+  return LoadDynamicWindow(g, w, pins, true);
+}
+
+// Con otra version del juego al otro lado, las paginas de siempre: los dos PC tienen que repartir igual.
+bool LoadLegacyPage(Guest& g, int page, int delta, const std::vector<dbz3::ids::ProxyBinding>& pins) {
+  const size_t total = g_pending_visibles;
+  const size_t size = WideWheel() && total > g_dynamic_capacity ? std::max<size_t>(g_dynamic_capacity, 11) - 10 : g_dynamic_capacity;
+  const int pages = int((total + size - 1) / size);
+  if (page < 0) page = int((g_window_first.load() / int64_t(size) + delta + pages) % pages);
+  const auto range = dbz3::ids::PageRangeFor(total, uint32_t(page), size);
+  if (!range) return false;
+  const auto anclado = PinnedIn(pins);
+  size_t extra = pins.size(), last = range->first + range->count;
+  for (size_t i = range->first; i < last; ++i) extra -= anclado(i);
+  while (last > range->first && last - range->first + extra > g_dynamic_capacity) --last;
+  dbz3::ids::Window w{range->first, last, {}};
+  for (size_t i = w.first; i < last; ++i) if (!anclado(i)) w.nuevos.push_back(i);
+  return LoadDynamicWindow(g, w, pins, true);
+}
+
+// La plaza del moveset del heroe, si la tiene.
+void PinHero(std::vector<dbz3::ids::ProxyBinding>& pins) {
+  const uint64_t b = g_hero_roster_binding.load();
+  if ((b & 255) >= 64 || g_logical_ids.GuestForLogical(uint32_t(b >> 8)) != std::optional<uint8_t>(uint8_t(b & 255))) return;
+  for (const auto& p : pins) if (p.logical == uint32_t(b >> 8)) return;
+  pins.push_back({uint32_t(b >> 8), uint8_t(b & 255)});
+}
+
+// El montaje privado no se registra como personaje, extra ni opción de la rueda.
+// Sólo Launch y el fin del duelo intercambian las tablas en el hilo del juego.
+namespace {
+struct TablasAR {
+  uint32_t modelos = 0, bocas = 0;
+  int numero = 0;
+};
+TablasAR normalAR, privadaAR;
+uint32_t caraArmaduraAR = 0;
+std::atomic<bool> activaAR{false};
+std::atomic<int> indiceAR{0};
+constexpr uint32_t filaAR = kChar96 + 8 * 96;
+TablasAR LeerTablasAR(Guest& g) {
+  return {g.U32(filaAR + 8), g.U32(filaAR + 12), g.U8(filaAR + 4)};
+}
+void PonerTablasAR(Guest& g, TablasAR t) {
+  g.W32(filaAR + 8, t.modelos);
+  g.W32(filaAR + 12, t.bocas);
+  g.W8(filaAR + 4, uint8_t(t.numero));
+}
+void PrepararTrunksAR(Guest& g, const toml::table& t) {
+  const auto f = Ints(t["modelos_ar"]);
+  if (f.size() != 3 || f[0] == f[1] || f[1] != f[2] ||
+      f[0] <= 0 || f[0] >= 65535 || f[1] <= 0 || f[1] >= 65535 ||
+      !FidFits(f[0], WideWheel()) || !FidFits(f[1], WideWheel())) return;
+  normalAR = LeerTablasAR(g);
+  const int n = normalAR.numero;
+  if (n < 3 || n >= 255 || !normalAR.modelos || !normalAR.bocas || g.U8(filaAR + 5) != 2) return;
+  AppendCostume(g, 8, n, 0, uint32_t(f[0]));
+  if (g.U8(filaAR + 4) != n + 1) return;
+  AppendCostume(g, 8, n, 1, uint32_t(f[1]));
+  privadaAR = LeerTablasAR(g);
+  PonerTablasAR(g, normalAR);
+  indiceAR = n;
+  const auto cara = Int(t["cara_ar"], -1);
+  if (cara >= 3990 && cara < 65535 && n < 32 && FidFits(cara, WideWheel())) {
+    std::error_code ec;
+    const auto ruta = ModsRoot() / "_roster/us/data_cmn.afs" / std::to_string(cara) / "geom.bin";
+    if (std::filesystem::file_size(ruta, ec) > 0 && !ec) caraArmaduraAR = uint32_t(cara);
+  }
+  REXLOG_INFO("dbz3 AR: traje de Trunks privado indice {}", n);
+}
+}
+int IndiceTrunksAR() { return indiceAR.load(); }
+bool TrunksARActivo() { return activaAR.load(); }
+bool ActivarTrunksAR(int traje) {
+  if (!g_memory || activaAR || traje < 3 || traje != indiceAR || std::getenv("DBZ3_TEST_TRAJES") ||
+      dbz3::net::Session::Get().link() != dbz3::net::Link::kIdle) return false;
+  Guest g(g_memory);
+  const auto actual = LeerTablasAR(g);
+  if (actual.numero != traje || actual.modelos != normalAR.modelos || actual.bocas != normalAR.bocas) return false;
+  PonerTablasAR(g, privadaAR);
+  activaAR = true;
+  return true;
+}
+#include "another_road/remate21.inl"
+
+void RestaurarTrunksAR() {
+  CerrarRemateAR();
+  if (!activaAR.exchange(false)) return;
+  Guest g(g_memory);
+  PonerTablasAR(g, normalAR);
+}
+
+// Un reparto montado puede seguir conteniendo una fuente desactivada.
+// Una clave ausente es valida en paquetes autocontenidos y mods propios.
+static void FilterDisabledSources(toml::table& doc, const std::unordered_set<std::string>& disabled) {
+  auto* rows = doc["personaje"].as_array();
+  if (!rows || disabled.empty()) return;
+  for (size_t i = rows->size(); i > 0; --i) {
+    const auto* t = (*rows)[i - 1].as_table();
+    if (!t) continue;
+    const auto key = (*t)["mod_rueda"].value<std::string>();
+    if (key && disabled.contains(*key)) rows->erase(rows->begin() + (i - 1));
+  }
+}
+
+// Si este documento vuelve a definir una ficha de otro mod, sus trajes
+// tampoco pertenecen al ganador. Un mod solo de trajes sigue siendo valido.
+static void ApplyRosterCharacters(Guest& g, const toml::array& rows, const std::string& mod) {
+  std::unordered_set<int64_t> conflicts;
+  for (const auto& e : rows) {
+    const auto* t = e.as_table();
+    if (!t || (*t)["traje_formas"].as_array()) continue;
+    const auto id = Int((*t)["id"], -1);
+    if (id < 0 || id > INT32_MAX) continue;
+    const bool taken = id >= dbz3::ids::kFirstLogicalId
+                           ? g_logical_ids.Find(uint32_t(id)) != nullptr
+                           : (*t)["celda"].value_or(false) && HasFixedCell(id);
+    if (taken && conflicts.insert(id).second)
+      REXLOG_WARN("dbz3 roster [{}]: id {} ya asignado, se omite la ficha repetida con sus trajes", mod, id);
+  }
+  for (const auto& e : rows) {
+    const auto* t = e.as_table();
+    if (t && !conflicts.contains(Int((*t)["id"], -1))) ApplyCharacter(g, *t, mod);
+  }
+}
+
 void ApplyAtLaunch(rex::memory::Memory* memory) {
+  // La imagen previa puede haber dejado de existir. No desreferenciar sus tablas.
+  if (dueloAR.cab) sdbh::RetirarRemateAR();
+  dueloAR = {};
+  remate = {};
+  sombra = 0;
+  indiceAR = 0;
+  caraArmaduraAR = 0;
+  activaAR = false;
   g_logical_ids.Reset();
   g_pending_dynamic_characters.clear();
+  g_pending_index.clear();
+  g_pending_visibles = 0;
+  g_ocultos.clear();
+  g_wheel_extras.clear();
+  g_hero_roster_request = -1;
+  g_hero_roster_binding = 0;
+  for (auto& nombre : g_roster_nombre) nombre.clear();
+  for (auto& z : g_identidad_z) z.clear();
+  ClearOnlinePins();
+  g_dynamic_page_abs = -1;
+  g_dynamic_want_id = -1;
+  g_window_first = g_window_last = 0;
+  g_dynamic_capacity = 0;
   g_pending_dynamic_costumes.clear();
   g_dynamic_base = {};
   g_dynamic_page_current = 0;
@@ -1551,13 +2364,24 @@ void ApplyAtLaunch(rex::memory::Memory* memory) {
   for (auto& d : g_donor) d.store(-1);
   for (auto& o : g_ojos) o[0].store(-1);
   for (auto& c : g_extra_costumes) c.store(0);
+  {
+    std::lock_guard<std::mutex> lk(g_trajes_mu);
+    for (auto& m : g_trajes_nombre) m.clear();
+    for (auto& m : g_ojos_variantes) m.clear();
+  }
   for (auto& c : g_costume_count) c.store(0);
   for (auto& c : g_obj_cel) c.store(false);
   g_cells.clear();
   g_selpos.clear();
   g_host_slot.clear();
   g_new_caps.clear();
+  g_prilin_registro.store(0);
+  g_prilin_base.store(0);
   g_cap_desc.clear();
+  {
+    std::lock_guard<std::mutex> lk(g_cap_nombre_mu);
+    g_cap_nombre.clear();
+  }
   g_hud_fid.clear();
   g_cap_owner_add.clear();
   g_caps_done.store(false);
@@ -1569,6 +2393,7 @@ void ApplyAtLaunch(rex::memory::Memory* memory) {
   g_unlock.store(0);
   g_skill_entries.clear();
   g_skill_recs.clear();
+  g_bu_rotulos = 0;
   {
     std::lock_guard<std::mutex> lk(g_apply_mu);   // SLOTS_PJ-12a: punteros de un arranque anterior
     g_apply_allocs.clear();
@@ -1602,12 +2427,20 @@ void ApplyAtLaunch(rex::memory::Memory* memory) {
     toml::table doc;
   };
   std::vector<LoadedRoster> rosters;
-  for (const auto& info : ListMods(false)) {
+  const auto mods = ListMods(false);
+  std::unordered_set<std::string> disabled;
+  for (const auto& info : mods) if (!info.enabled) disabled.insert(info.name);
+  for (const auto& info : mods) {
     if (sin_overrides) break;
     if (!info.enabled) continue;
-    const auto file = ModsRoot() / info.name / "roster.toml";
+    // ListMods devuelve UTF-8 tambien en Windows (tildes y nombres no latinos).
+    const auto file = ModsRoot() / std::u8string(info.name.begin(), info.name.end()) / "roster.toml";
     if (!std::filesystem::is_regular_file(file, ec)) continue;
     std::ifstream in(file, std::ios::binary);
+    if (!in) {
+      REXLOG_WARN("dbz3 roster [{}]: no se pudo abrir roster.toml", info.name);
+      continue;
+    }
     std::stringstream ss;
     ss << in.rdbuf();
     toml::table doc;
@@ -1617,36 +2450,70 @@ void ApplyAtLaunch(rex::memory::Memory* memory) {
       REXLOG_ERROR("dbz3 roster [{}]: roster.toml invalido: {}", info.name, e.description());
       continue;
     }
+    if (info.name == "_roster") FilterDisabledSources(doc, disabled);
+    // La etiqueta en combate se busca en la ficha de habilidades (#SCM 13).
+    // Solo el elenco montado conoce el orden de las parejas de imagenes añadidas.
+    if (info.name == "_roster" && g_memory) {
+      const auto extra = Ints(static_cast<const toml::table&>(doc)["bu_rotulos"]);
+      if (!extra.empty() && extra.size() <= 117 &&
+          std::all_of(extra.begin(), extra.end(), [](auto c) { return c > 0 && c < 187; })) {
+        Guest mem(g_memory);
+        const uint32_t src = mem.U32(kSkillRecs + 4 * 30);  // Super Bu, indice 29 + 1
+        if (src && mem.U32(src) == 13 && mem.U32(src + 4) && mem.U8(src + 12) == 10 && !mem.U8(src + 13)) {
+          const uint32_t n = 10 + uint32_t(extra.size());
+          if (const uint32_t rec = mem.Alloc(16 + 2 * n + 4)) {
+            std::memcpy(mem.P(rec), mem.P(src), 16);
+            std::memcpy(mem.P(rec + 16), mem.P(mem.U32(src + 4)), 20);
+            mem.W32(rec + 4, rec + 16);
+            mem.W8(rec + 12, uint8_t(n));
+            for (size_t j = 0; j < extra.size(); ++j) mem.W16(rec + 36 + 2 * uint32_t(j), uint16_t(extra[j]));
+            g_bu_rotulos = rec;
+            REXLOG_INFO("dbz3 roster: Super Bu: {} rotulos de absorcion", extra.size());
+          }
+        }
+      }
+    }
+    dbz3::limites::ActivarTrajes(doc);
     rosters.push_back({info.name, std::move(doc)});
   }
   // roster_build.py solo emite IDs de pagina (>= 64) con mas personajes que casillas: ese caso enciende las paginas solo.
   for (const auto& roster : rosters) {
     if (auto* arr = roster.doc["personaje"].as_array()) {
       for (auto& e : *arr) {
-        if (auto* t = e.as_table(); t && Int((*t)["id"], -1) >= dbz3::ids::kFirstLogicalId) REXCVAR_SET(dbz3_dynamic_roster, true);
+        auto* t = e.as_table();
+        if (!t) continue;
+        if (Int((*t)["id"], -1) >= dbz3::ids::kFirstLogicalId) REXCVAR_SET(dbz3_dynamic_roster, true);
+        // Muchos trajes o personajes pasan de 8192 recursos: antes se perdian sin aviso en pantalla.
+        if (!REXCVAR_GET(dbz3_rueda_sin_topes) && !g_rueda_sin_topes_sola && CampoQueNoCabe(*t)) {
+          g_rueda_sin_topes_sola = true;
+          REXLOG_INFO("dbz3 roster [{}]: mas de {} recursos: rueda sin topes encendida sola", roster.mod, kNarrowEntries);
+        }
       }
     }
   }
   // Reserve every legacy guest index before assigning any logical ID, so the
   // result does not depend on whether its mod sorts before/after a legacy mod.
+  size_t personajes = 0, con_escena = 0;
   for (const auto& roster : rosters) {
     if (auto* arr = roster.doc["personaje"].as_array()) {
       for (auto& e : *arr) {
         if (auto* t = e.as_table()) {
           const int64_t id = Int((*t)["id"], -1);
           if (id >= 0 && id < kIds) g_logical_ids.ReserveGuestId(uint32_t(id));
+          ++personajes;
+          if (!(*t)["escenas_heroes"].value_or(std::string{}).empty()) ++con_escena;
         }
       }
     }
   }
+  // El montador solo escribe escenas_heroes con la opcion encendida: activarla despues no basta.
+  if (REXCVAR_GET(dbz3_sdbh_escenas) && personajes && !con_escena &&
+      dbz3::sdbh::EsperaEscenas(ModsRoot(), mods))
+    REXLOG_WARN("dbz3 Heroes: reparto sin escenas ({} personajes, 0 escenas_heroes): reconstruir el reparto con dbz3_sdbh_escenas encendida", personajes);
   for (auto& roster : rosters) {
     const std::string& mod = roster.mod;
     toml::table& doc = roster.doc;
-    if (auto* arr = doc["personaje"].as_array()) {
-      for (auto& e : *arr) {
-        if (auto* t = e.as_table()) ApplyCharacter(g, *t, mod);
-      }
-    }
+    if (auto* arr = doc["personaje"].as_array()) ApplyRosterCharacters(g, *arr, mod);
     if (auto* arr = doc["capsula"].as_array()) {
       for (auto& e : *arr) {
         if (auto* t = e.as_table()) ReadCapsule(*t, mod);
@@ -1657,22 +2524,48 @@ void ApplyAtLaunch(rex::memory::Memory* memory) {
         if (auto* t = e.as_table()) ApplyPatch(g, *t, mod);
       }
     }
-    if (auto* t = doc["forma_unica"].as_table()) ReadUnified(*t, mod);
+    if (auto* t = doc["forma_unica"].as_table()) ReadUnified(*t, mod, mod != "_forma_unica");
   }
   // Step 1 proxy page: load at most the available cut guest rows. Logical IDs
   // remain in the host registry; copied TOML records are rewritten only in the
   // temporary guest view. L1/R1 can request a different page on the guest thread.
   if (REXCVAR_GET(dbz3_dynamic_roster) && !g_pending_dynamic_characters.empty()) {
+    const auto ocultos = std::stable_partition(g_pending_dynamic_characters.begin(), g_pending_dynamic_characters.end(),
+                                               [](const auto& c) { return c.config["celda"].value_or(false); });
+    g_pending_visibles = size_t(ocultos - g_pending_dynamic_characters.begin());
+    for (size_t i = 0; i < g_pending_dynamic_characters.size(); ++i) g_pending_index[g_pending_dynamic_characters[i].logical_id] = i;
     const size_t cell_room = g_cells.size() < size_t(kMaxVirtualCells) ? size_t(kMaxVirtualCells) - g_cells.size() : 0;
-    const size_t page_size = std::min(cell_room, g_logical_ids.ProxyCapacity());
+    if (WideWheel()) {
+      // Conservar el reparto historico de proxies en red y local, incluso con escenas apagadas.
+      for (const auto& c : g_pending_dynamic_characters) {
+        if (!c.config["escenas_heroes"].is_string()) continue;
+        for (auto id : dbz3::ids::kProxyCandidates) if (id < 44) g_logical_ids.ReserveGuestId(id);
+        break;
+      }
+    }
+    g_dynamic_capacity = std::min(cell_room, g_logical_ids.ProxyCapacity());
+    // Los ya elegidos (hasta 2 equipos de 5) descuentan sitio al pasar pagina (WindowFrom), no de antemano.
+    const size_t page_size = g_dynamic_capacity;
     g_dynamic_page_size = page_size;
+    if (page_size) {
+      g_wheel_extras.reserve(g_wheel_extras.size() + g_pending_visibles);
+      for (size_t i = 0; i < g_pending_visibles; ++i) {
+        const auto& c = g_pending_dynamic_characters[i];
+        CatalogCell(c.config, c.mod, ReadCell(g, c.config, c.logical_id, Int(c.config["donante"], -1)), int(i / page_size));
+      }
+    }
+    REXLOG_INFO("dbz3 roster: {} de pagina y {} ocultos sin plaza; {} plazas para prestar", g_pending_visibles,
+                g_pending_dynamic_characters.size() - g_pending_visibles, page_size);
     CaptureDynamicBase(g);
     const int pages = DynamicRosterPageCount();
     int page_index = REXCVAR_GET(dbz3_dynamic_roster_page);
     if (page_index < 0) page_index = forms::RosterPagePreference();
     page_index = std::max(0, page_index);
     if (pages && page_index >= pages) page_index = 0;
-    if (page_size && LoadDynamicPage(g, size_t(page_index))) {
+    if (!pages && page_size) {
+      REXLOG_INFO("dbz3 roster: solo ocultos, carga bajo demanda");
+    } else if (page_size && LoadDynamicWindow(g, dbz3::ids::WindowFrom(g_pending_visibles, size_t(page_index) * page_size,
+                                                                page_size, [](size_t) { return false; }), {}, false)) {
       REXLOG_INFO("dbz3 roster: pagina logica {}/{} activa", page_index + 1, std::max(1, pages));
     } else if (!page_size) {
       REXLOG_WARN("dbz3 roster: no hay proxies o casillas libres para la pagina logica {}", page_index);
@@ -1681,6 +2574,17 @@ void ApplyAtLaunch(rex::memory::Memory* memory) {
                   g_pending_dynamic_characters.size());
     }
   }
+  for (const auto& roster : rosters)
+    if (roster.mod == "_roster")
+      if (const auto* t = roster.doc["ar_trunks20"].as_table()) {
+        const auto fids = Ints((*t)["modelos_ar"]);
+        const auto cmn = ModsRoot() / "_roster/us/data_cmn.afs";
+        if (fids.size() == 3 && std::all_of(fids.begin(), fids.end(), [&](int64_t fid) {
+              std::error_code error;
+              const auto bytes = std::filesystem::file_size(cmn / std::to_string(fid) / "geom.bin", error);
+              return !error && bytes > 0;
+            }) && LeerFichaRemate(*t)) PrepararTrunksAR(g, *t);
+      }
   // capsula unica: su nombre y su panel los hace el juego desde tus AFS (mods/_forma_unica, transformaciones.cpp)
   // para cada personaje con 2+ formas con capsula, con el banco de nombres que usa (los IDs >= 44, el de g_hud_fid)
   {
@@ -1731,14 +2635,20 @@ void ApplyAtLaunch(rex::memory::Memory* memory) {
 bool DynamicRosterEnabled() { return REXCVAR_GET(dbz3_dynamic_roster); }
 int DynamicRosterPage() { return g_dynamic_page_current.load(); }
 int DynamicRosterPageCount() {
-  if (!DynamicRosterEnabled() || !g_dynamic_page_size || g_pending_dynamic_characters.empty()) return 0;
-  return int((g_pending_dynamic_characters.size() + g_dynamic_page_size - 1) / g_dynamic_page_size);
+  if (!DynamicRosterEnabled() || !g_dynamic_page_size || !g_pending_visibles) return 0;
+  return int((g_pending_visibles + g_dynamic_page_size - 1) / g_dynamic_page_size);
 }
 void RequestDynamicRosterPage(int delta) {
   if (!delta || DynamicRosterPageCount() <= 1) return;
   g_dynamic_page_delta.store(delta > 0 ? 1 : -1);
 }
 void RequestDynamicRosterPageAbs(int page) { g_dynamic_page_abs.store(page); }
+void RequestDynamicRosterId(int logical) { g_dynamic_want_id.store(logical); }
+void DynamicRosterRange(int& first, int& last, int& total) {
+  first = g_window_first.load() + 1;
+  last = g_window_last.load();
+  total = int(g_pending_visibles);
+}
 bool IsLogicalRosterId(int id) { return id >= int(dbz3::ids::kFirstLogicalId) && g_logical_ids.Find(uint32_t(id)); }
 int ActiveGuestForLogical(int logical) {
   const auto slot = logical >= 64 ? g_logical_ids.GuestForLogical(uint32_t(logical)) : std::nullopt;
@@ -1751,6 +2661,7 @@ int OnlineWireId(int guest) {
 // Plaza de un ID del protocolo. Mismo orden de llamadas en los dos PC (lado 1 y lado 2) = misma plaza en los dos.
 int OnlineGuestId(int wire) {
   if (wire < int(dbz3::ids::kFirstLogicalId)) return wire;
+  if (WideWheel() && !IsLogicalRosterId(wire)) return -1;
   std::lock_guard<std::mutex> lock(g_online_pins_mu);
   for (const auto& p : g_online_pins)
     if (int(p.logical) == wire) return p.guest;
@@ -1773,16 +2684,54 @@ int64_t LogicalForProxy(int guest) {   // L: -1 si no es un proxy del roster din
   const auto l = guest >= 0 ? g_logical_ids.LogicalForGuest(uint32_t(guest)) : std::nullopt;
   return l ? int64_t(*l) : -1;
 }
+int HudFace(int id) {
+  if (const int64_t l = IsLogicalRosterId(id) ? int64_t(id) : LogicalForProxy(id); l >= 0) {
+    const auto it = g_pending_index.find(uint32_t(l));
+    return it == g_pending_index.end() ? -1 : int(g_pending_dynamic_characters[it->second].config["hud_cara"].value_or(int64_t(-1)));
+  }
+  // las fijas; con paginas, g_skill_entries se rehace al cambiar y esta copia no
+  for (const auto& e : g_dynamic_base.ready ? g_dynamic_base.skill_entries : g_skill_entries)
+    if (int(e.id) == id) return e.hud;
+  return -1;
+}
+int PoseSelectOf(int guest) {   // codigo de pose del select (#CSK 3882) del personaje que ocupa este proxy, o -1
+  const int64_t l = LogicalForProxy(guest);
+  if (l < 0) return -1;
+  const auto it = g_pending_index.find(uint32_t(l));
+  if (it == g_pending_index.end()) return -1;
+  const toml::table& t = g_pending_dynamic_characters[it->second].config;
+  return int(Int(t["pose_select"], -1));
+}
 std::vector<int> HeroRosterIds() {
   std::vector<int> ids;
   if (!DynamicRosterPageCount()) return ids;
-  for (const auto& c : g_pending_dynamic_characters) ids.push_back(int(c.logical_id));
+  ids.reserve(g_pending_visibles);
+  for (const auto& entry : WheelExtras())
+    if (entry.page >= 0) ids.push_back(entry.id);
   return ids;
 }
-std::string HeroRosterName(int logical) {
+const Oculto* OcultoPorNombre(const std::string& nombre) {
+  const auto it = g_ocultos.find(nombre);
+  return it == g_ocultos.end() ? nullptr : &it->second;
+}
+int LogicoPorNombre(const std::string& nombre) {
   for (const auto& c : g_pending_dynamic_characters)
-    if (c.logical_id == uint32_t(logical))
-      return c.config["nombre"].value_or(std::string("#") + std::to_string(logical));
+    if (c.config["nombre"].value_or(std::string()) == nombre) return int(c.logical_id);
+  return -1;
+}
+int IdPorClave(const std::string& clave) {
+  if (clave.empty()) return -1;
+  if (const int id = IdPorNombre(clave); id >= 0) return id;
+  if (const int id = LogicoPorNombre(clave); id >= 0) return id;
+  for (const auto& c : g_pending_dynamic_characters)
+    if (c.config["mod_rueda"].value_or(std::string()) == clave) return int(c.logical_id);
+  for (const auto& e : g_wheel_extras)
+    if (e.mod == clave) return e.id;
+  return -1;
+}
+std::string HeroRosterName(int logical) {
+  if (const auto it = g_pending_index.find(uint32_t(logical)); it != g_pending_index.end())
+    return NombreLocalizado(g_pending_dynamic_characters[it->second].config["nombre"].value_or(std::string("#") + std::to_string(logical)));
   return {};
 }
 void RequestHeroRosterId(int logical) { g_hero_roster_request.store(logical); }
@@ -1795,16 +2744,12 @@ bool HeroRosterAnswered(int logical) {
 }
 void ProcessHeroRosterRequest() {
   const int id = g_hero_roster_request.exchange(-1);
-  if (id < 64 || HeroRosterAnswered(id) || !DynamicRosterPageCount() || !g_dynamic_base.ready || !g_memory) return;
-  const auto it = std::find_if(g_pending_dynamic_characters.begin(), g_pending_dynamic_characters.end(),
-                               [id](const auto& c) { return c.logical_id == uint32_t(id); });
-  if (it == g_pending_dynamic_characters.end()) return;
+  if (id < 64 || HeroRosterAnswered(id) || !DynamicRosterEnabled() || !g_dynamic_page_size || !g_dynamic_base.ready || !g_memory) return;
+  const auto it = g_pending_index.find(uint32_t(id));
+  if (it == g_pending_index.end()) return;
   if (!g_logical_ids.GuestForLogical(uint32_t(id))) {
     Guest g(g_memory);
-    const int old = DynamicRosterPage();
-    const size_t page = size_t(it - g_pending_dynamic_characters.begin()) / g_dynamic_page_size;
-    RestoreDynamicBase(g);
-    if (!LoadDynamicPage(g, page)) LoadDynamicPage(g, size_t(old));
+    if (!LoadDynamicCharacter(g, it->second, {})) return;
     forms::ClearMembers();
   }
   uint8_t result = 255;
@@ -1816,10 +2761,49 @@ void ProcessHeroRosterRequest() {
   g_hero_roster_binding.store((uint64_t(uint32_t(id)) << 8) | result);
 }
 
+// Una campana puede necesitar mas de dos IDs simultaneos.
+int BindForStory(int logical, const std::vector<int>& conservar) {
+  if (logical < 64 || !DynamicRosterEnabled() || !g_dynamic_base.ready || !g_memory || !g_dynamic_page_size) return -1;
+  const auto it = g_pending_index.find(uint32_t(logical));
+  if (it == g_pending_index.end()) return -1;
+  if (!g_logical_ids.GuestForLogical(uint32_t(logical))) {
+    std::vector<dbz3::ids::ProxyBinding> pins;   // el otro luchador conserva su plaza al cambiar de pagina
+    auto anclar = [&](int id) {
+      if (id < 64 || id == logical) return;
+      if (const auto slot = g_logical_ids.GuestForLogical(uint32_t(id)); slot &&
+          std::none_of(pins.begin(), pins.end(), [&](const auto& p) { return p.guest == *slot; }))
+        pins.push_back({uint32_t(id), *slot});
+    };
+    for (int id : conservar) anclar(id);
+    for (const auto& p : g_torneo_pick) {
+      const int guest = p.id.load();
+      if (guest >= 0 && guest < 64) anclar(OnlineWireId(guest));
+    }
+    Guest g(g_memory);
+    PinHero(pins);
+    if (!LoadDynamicCharacter(g, it->second, pins)) return -1;
+    forms::ClearMembers();
+  }
+  const auto slot = g_logical_ids.GuestForLogical(uint32_t(logical));
+  if (!slot) return -1;
+  Guest g(g_memory);
+  const auto fid = g.U32(kChar372 + uint32_t(*slot) * 372);
+  if (!fid || fid == 0xFFFFFFFFu) return -1;
+  REXLOG_INFO("dbz3 roster: hub: id logico {} -> plaza {}", logical, int(*slot));
+  return int(*slot);
+}
+
+int BindLogicalForLaunch(int logical, int conservar) {
+  return BindForStory(logical, {conservar});
+}
+
 bool ProcessDynamicRosterPage(uint64_t& removed_proxy_mask, uint64_t& added_proxy_mask) {
   removed_proxy_mask = added_proxy_mask = 0;
   const int pages = DynamicRosterPageCount();
-  if (pages <= 1 || !g_dynamic_base.ready || !g_memory) return false;
+  if (!pages || !g_dynamic_base.ready || !g_memory) return false;
+  // Con una sola pagina un oculto o un anclaje puede haber desplazado al solicitado.
+  // En red sigue vigente el protocolo de paginas, sin peticiones locales por ID.
+  if (pages == 1 && g_dynamic_want_id.load() < 0) return false;
   // L: DBZ3_TEST_DYNAMIC_ROSTER_PAGE_TRAS_ELEGIR=1 espera a que P1 tenga un port elegido (prueba del pin)
   const bool wait_pick = std::getenv("DBZ3_TEST_DYNAMIC_ROSTER_PAGE_TRAS_ELEGIR") && g_pick_id[0].load() < 0;
   if (const char* test_page = std::getenv("DBZ3_TEST_DYNAMIC_ROSTER_PAGE");
@@ -1832,11 +2816,13 @@ bool ProcessDynamicRosterPage(uint64_t& removed_proxy_mask, uint64_t& added_prox
   }
   const int abs_page = g_dynamic_page_abs.exchange(-1);
   const int delta = g_dynamic_page_delta.exchange(0);
-  if (!delta && abs_page < 0) return false;
-  const int old_page = g_dynamic_page_current.load();
-  const int next_page = abs_page >= 0 ? std::clamp(abs_page, 0, pages - 1) : (old_page + delta + pages) % pages;
+  const int want = g_dynamic_want_id.exchange(-1);
+  const auto wanted_at = g_pending_index.find(uint32_t(want));
+  const bool by_id = want >= 0 && wanted_at != g_pending_index.end() && !g_logical_ids.GuestForLogical(uint32_t(want));
+  if (!delta && abs_page < 0 && !by_id) return false;
   const bool online = dbz3::net::Session::Get().active();
-  if (next_page == old_page && !(online && abs_page >= 0)) return false;
+  if (pages == 1 && (online || !by_id)) return false;
+  if (online && !delta && abs_page < 0) return false;
 
   const uint64_t old_mask = g_logical_ids.ActiveProxyMask();
   Guest g(g_memory);
@@ -1869,17 +2855,35 @@ bool ProcessDynamicRosterPage(uint64_t& removed_proxy_mask, uint64_t& added_prox
   } else {
     for (int k = 0; k < 2; ++k) add_pin(saved_pick[k]);
     for (int id : dbz3::ingame::TeamPickedIds()) add_pin(id);
+    for (const auto& p : g_torneo_pick) add_pin(p.id.load());
+    PinHero(pins);
   }
   if (std::getenv("DBZ3_NO_PIN")) pins.clear();   // L: solo para la prueba antes/despues del arreglo
-  RestoreDynamicBase(g);
-  if (!LoadDynamicPage(g, size_t(next_page), pins)) {
-    REXLOG_WARN("dbz3 roster: no se pudo activar la pagina logica {} (se conserva la pagina {})", next_page, old_page);
-    LoadDynamicPage(g, size_t(old_page), pins);
+  const size_t total = g_pending_visibles, sitio = RoomFor(pins);
+  const size_t old_first = size_t(g_window_first.load()), old_last = size_t(g_window_last.load());
+  bool ok;
+  if (online && dbz3::net::Session::Get().cross_build()) {
+    ok = LoadLegacyPage(g, abs_page >= 0 ? std::clamp(abs_page, 0, pages - 1) : -1, delta, pins);
+  } else if (by_id && !online) {
+    ok = LoadDynamicCharacter(g, wanted_at->second, pins);
+  } else if (!sitio) {
+    ok = false;
+  } else {
+    const auto anclado = PinnedIn(pins);
+    const auto w = abs_page >= 0 ? dbz3::ids::WindowFrom(total, size_t(std::clamp(abs_page, 0, pages - 1)) * g_dynamic_page_size, sitio, anclado)
+                   : delta > 0   ? dbz3::ids::WindowFrom(total, old_last < total ? old_last : 0, sitio, anclado)
+                                 : dbz3::ids::WindowBefore(old_first ? old_first : total, sitio, anclado);
+    ok = LoadDynamicWindow(g, w, pins, true);
+  }
+  if (!ok) {
+    REXLOG_WARN("dbz3 roster: no se pudo cambiar de pagina ({} elegidos, {} plazas): se conserva {}-{}", pins.size(),
+                g_dynamic_capacity, old_first + 1, old_last);
     return false;
   }
   for (int k = 0; k < 2; ++k) {   // RestoreDynamicBase borra los picks: se devuelven los que siguen anclados
     const bool pinned = std::any_of(pins.begin(), pins.end(), [&](const auto& p) { return p.guest == saved_pick[k]; });
-    if (pinned) SetPickedCell(k, saved_pick[k], saved_host[k]);
+    if (pinned || (WideWheel() && saved_pick[k] >= 0 && g_logical_ids.IsReserved(uint8_t(saved_pick[k]))))
+      SetPickedCell(k, saved_pick[k], saved_host[k]);
   }
   for (const auto& p : pins) {   // L: verificacion: el anclado conserva su fila y su id logico
     const auto now = g_logical_ids.GuestForLogical(p.logical);
@@ -1889,45 +2893,108 @@ bool ProcessDynamicRosterPage(uint64_t& removed_proxy_mask, uint64_t& added_prox
   const uint64_t new_mask = g_logical_ids.ActiveProxyMask();
   removed_proxy_mask = old_mask & ~new_mask;
   added_proxy_mask = new_mask & ~old_mask;
-  forms::ClearMembers();  // los proxies se reutilizan; las preferencias quedan en identidad logica
-  REXLOG_INFO("dbz3 roster: pagina logica {} -> {} de {}", old_page + 1, next_page + 1, pages);
+  // las plazas que se reutilizan olvidan su traje y su forma; los ya elegidos (anclados) y los nativos los conservan
+  if (online) forms::ClearMembers();
+  else for (int id = 0; id < 64; ++id)
+    if ((old_mask >> id & 1) && std::none_of(pins.begin(), pins.end(), [&](const auto& p) { return p.guest == id; }))
+      for (int k = 0; k < 2; ++k) forms::ForgetMember(k, id);
+  REXLOG_INFO("dbz3 roster: anadidos {}-{} -> {}-{} de {} ({} anclados)", old_first + 1, old_last, g_window_first.load() + 1,
+              g_window_last.load(), total, pins.size());
   return true;
 }
 
 // La tabla ID -> ficha (0x82324468) acaba en ID -1 y la lee sub_820E6D70 al empezar el
-// combate: durante esa llamada se anaden las entradas de los personajes nuevos tras ella.
+// combate: durante esa llamada se anaden tras ella las caras propias de trajes extra (g_caras_traje,
+// antes para que ganen a la fila de un personaje nuevo) y las entradas de los personajes nuevos.
 void SkillTable(bool push) {
+  static std::vector<std::pair<uint32_t, uint32_t>> mascarasAR;
   static std::vector<uint8_t> saved;
   static uint32_t at = 0;
-  if (!g_memory || g_skill_entries.empty()) return;
+  static int depth = 0;
+  if (!g_memory) return;
   Guest g(g_memory);
   if (push) {
+    if (depth > 0) {   // ya puesta
+      ++depth;
+      return;
+    }
+    std::vector<std::array<uint32_t, 4>> filas;
+    {
+      std::lock_guard<std::mutex> lk(g_trajes_mu);
+      filas.reserve(g_caras_traje.size() + g_skill_entries.size());
+      for (const auto& c : g_caras_traje) filas.push_back({c.id, c.mask, c.fid, c.index});
+    }
+    for (const auto& e : g_skill_entries) filas.push_back({e.id, 0xFFu, uint32_t(e.hud), uint32_t(e.index)});
+    const bool armadura = TrunksARActivo() && caraArmaduraAR;
+    if (filas.empty() && !armadura) return;
     uint32_t t = 0;
     while (t < 256 && g.U32(kSkillTable + 16 * t) != 0xFFFFFFFFu) ++t;
-    if (t >= 256) return;
+    // Sólo durante esta consulta. Reservar un bit privado sin tocar los trajes normales,
+    // incluso si la máscara nativa de Trunks incluía todos los bits.
+    if (armadura && t + filas.size() + 1 < 256) {
+      const auto bit = 1u << (IndiceTrunksAR() & 31);
+      bool puesta = false;
+      for (uint32_t i = 0; i < t; ++i) {
+        const auto row = kSkillTable + 16 * i;
+        if (g.U32(row) != 8) continue;
+        if (!puesta) {
+          filas.push_back({8u, bit, caraArmaduraAR, g.U32(row + 12)});
+          REXLOG_INFO("dbz3 AR: cara de armadura {} traje {}", caraArmaduraAR, IndiceTrunksAR());
+          puesta = true;
+        }
+        const auto mask = g.U32(row + 4);
+        if (mask & bit) mascarasAR.emplace_back(row + 4, mask);
+      }
+    }
+    if (filas.empty()) return;
+    if (t >= 256 || t + filas.size() >= 256) return;   // no cabe: la tabla se queda como hoy
     at = kSkillTable + 16 * t;
-    const uint32_t n = uint32_t(g_skill_entries.size()) + 1;
+    const uint32_t n = uint32_t(filas.size()) + 1;
     saved.assign(g.P(at), g.P(at) + 16 * n);
     std::vector<uint8_t> blk(16 * n);
     auto put = [&](size_t o, uint32_t v) {
       blk[o] = uint8_t(v >> 24); blk[o + 1] = uint8_t(v >> 16); blk[o + 2] = uint8_t(v >> 8); blk[o + 3] = uint8_t(v);
     };
-    for (size_t k = 0; k < g_skill_entries.size(); ++k) {
-      put(16 * k, g_skill_entries[k].id);
-      put(16 * k + 4, 0xFF);
-      put(16 * k + 8, uint32_t(g_skill_entries[k].hud));
-      put(16 * k + 12, uint32_t(g_skill_entries[k].index));
+    for (size_t k = 0; k < filas.size(); ++k) {
+      put(16 * k, filas[k][0]);
+      put(16 * k + 4, filas[k][1]);
+      put(16 * k + 8, filas[k][2]);
+      put(16 * k + 12, filas[k][3]);
     }
     std::memcpy(blk.data() + 16 * (n - 1), saved.data(), 16);   // el terminador original
+    for (auto [p, mask] : mascarasAR) g.W32(p, mask & ~(1u << (IndiceTrunksAR() & 31)));
     g.Write(at, blk.data(), uint32_t(blk.size()));
-  } else if (at && !saved.empty()) {
-    g.Write(at, saved.data(), uint32_t(saved.size()));
-    saved.clear();
+    depth = 1;
+  } else {
+    if (depth <= 0 || --depth > 0) return;
+    for (auto [p, mask] : mascarasAR) g.W32(p, mask);
+    mascarasAR.clear();
+    if (at && !saved.empty()) {
+      g.Write(at, saved.data(), uint32_t(saved.size()));
+      saved.clear();
+      at = 0;
+    }
   }
+}
+
+// Cara propia de un traje extra (g_caras_traje): fid de su hoja _HUD.amt y indice de ficha/retrato, o false si ese
+// (id, traje) no tiene. El indice del traje es el mismo que usa sub_820E6D70: bit 0..31 del u32 de la mascara.
+bool CaraTraje(uint32_t id, uint32_t traje, uint32_t* fid, uint32_t* index) {
+  if (traje > 31) return false;
+  const uint32_t bit = 1u << (traje & 31);
+  std::lock_guard<std::mutex> lk(g_trajes_mu);
+  for (const auto& c : g_caras_traje)
+    if (c.id == id && (c.mask & bit)) {
+      if (fid) *fid = c.fid;
+      if (index) *index = c.index;
+      return true;
+    }
+  return false;
 }
 
 // Registro de ficha k (= indice + 1): los propios (>= 1001) se sirven por el hueco 1.
 uint32_t SkillRecordFor(uint32_t k) {
+  if (k == 30 && g_bu_rotulos) return g_bu_rotulos;
   if (k < uint32_t(kVirtualSkill) + 1) return 0;
   const uint32_t i = k - uint32_t(kVirtualSkill) - 1;
   return i < g_skill_recs.size() ? g_skill_recs[i] : 0;
@@ -1943,6 +3010,11 @@ uint32_t SkillSlot1() {
   if (!g_memory) return 0;
   Guest g(g_memory);
   return g.U32(kSkillRecs + 4);
+}
+
+uint16_t CapsulaGemela(uint16_t cap) {
+  const auto it = g_capsulas_gemelas.find(cap);
+  return it == g_capsulas_gemelas.end() ? cap : it->second;
 }
 
 uint32_t CapsuleCount() {
@@ -1978,12 +3050,113 @@ uint32_t UnifiedListed(int id) {
   return std::bitset<8>(UnifiedForms(id)).count() >= 2 ? forms::UnifiedId(id) : 0;
 }
 
+namespace {
+namespace estado = dbz3::net::f10;
+static_assert(kInventorySize == estado::kInventoryLimit);
+constexpr uint32_t kInventoryOffset = 0x2AFE9;
+constexpr uint32_t CustomOffset(uint32_t id) { return 4928u + 4624u * id; }
+static_assert(CustomOffset(37) + 14 <= kInventoryOffset);
+
+// Copia local de los campos sustituidos, nunca se envia. La partida puede
+// autoguardarse durante la sesion, antes de RestoreOnlineEstado.
+struct LocalEstado {
+  uint8_t* ui = nullptr;
+  uint64_t teams = 0;
+  size_t n = 0;
+  std::array<uint8_t, kInventorySize> inventory{};
+  std::array<std::array<uint8_t, 14>, estado::kCustomSlots> custom{};
+
+  void RestoreRange(uint8_t* dst, uint32_t offset, uint32_t len) const {
+    // Solo sustituir los campos contenidos en esta copia del serializador.
+    auto restore = [&](uint32_t pos, const uint8_t* src, size_t size) {
+      if (pos >= offset && uint64_t(pos) + size <= uint64_t(offset) + len)
+        std::memcpy(dst + (pos - offset), src, size);
+    };
+    restore(kInventoryOffset, inventory.data(), n);
+    for (unsigned id = 0; id < custom.size(); ++id)
+      if (!(teams & (1ull << id))) restore(CustomOffset(id), custom[id].data(), 14);
+  }
+};
+LocalEstado g_local_estado;
+std::mutex g_estado_mu;
+}  // namespace
+
 bool SaveCustomList(uint32_t id, uint16_t out[7]) {   // lista Custom de la partida guardada (casilla = ID < 38)
   if (!g_memory || id >= 38) return false;
   Guest g(g_memory);
-  const uint32_t lst = 0x824BA110u + 4928u + 4624u * id;
+  const uint32_t lst = dbz3::GA(0x824BA110) + CustomOffset(id);
   for (uint32_t i = 0; i < 7; ++i) out[i] = uint16_t((g.U8(lst + 2 * i) << 8) | g.U8(lst + 1 + 2 * i));
   return true;
+}
+
+bool CaptureOnlineEstado(std::vector<uint8_t>& out, uint64_t teams) {
+  if (!g_memory) return false;
+  const auto count = CapsuleCount(), n = std::min(count, kInventorySize);
+  if (!n) return false;
+  Guest g(g_memory);
+  const uint8_t* inv = g.P(dbz3::GA(0x824BA110) + kInventoryOffset);
+  std::vector<uint8_t> data{1, uint8_t(n), uint8_t(n >> 8)};
+  data.insert(data.end(), inv, inv + n);
+  data.push_back(0);
+  for (unsigned id = 0; id < estado::kCustomSlots; ++id) {
+    if (teams & (1ull << id)) continue;
+    uint16_t skills[7];
+    if (!SaveCustomList(id, skills)) return false;
+    const auto at = data.size();
+    data.push_back(uint8_t(id));
+    data.push_back(0);
+    for (uint16_t skill : skills) {
+      if (skill == 0 || skill == 0xFFFF) continue;
+      if (skill >= count) return false;
+      ++data[at + 1];
+      data.push_back(uint8_t(skill));
+      data.push_back(uint8_t(skill >> 8));
+    }
+    if (!data[at + 1]) data.resize(at);
+    else ++data[3 + n];
+  }
+  if (!estado::SaveEstadoOk(data, count, teams)) return false;
+  out.swap(data);
+  return true;
+}
+
+bool ApplyOnlineEstado(const std::vector<uint8_t>& data, uint64_t teams) {
+  if (!g_memory) return false;
+  const auto count = CapsuleCount();
+  estado::SaveEstado parsed;
+  if (!estado::SaveEstadoOk(data, count, teams, &parsed) ||
+      parsed.inventory.size() != std::min(count, kInventorySize)) return false;
+
+  std::lock_guard<std::mutex> lock(g_estado_mu);
+  auto& saved = g_local_estado;
+  if (saved.ui) return false;
+  Guest g(g_memory);
+  auto* ui = g.P(dbz3::GA(0x824BA110));
+  saved.ui = ui;
+  saved.teams = teams;
+  saved.n = parsed.inventory.size();
+  std::memcpy(saved.inventory.data(), ui + kInventoryOffset, saved.n);
+  for (unsigned id = 0; id < estado::kCustomSlots; ++id)
+    std::memcpy(saved.custom[id].data(), ui + CustomOffset(id), 14);
+  // A partir de aqui no se valida, no se asigna ni se llama al juego.
+  std::memcpy(ui + kInventoryOffset, parsed.inventory.data(), saved.n);
+  for (unsigned id = 0; id < estado::kCustomSlots; ++id) {
+    if (teams & (1ull << id)) continue;
+    uint8_t* list = ui + CustomOffset(id);
+    for (uint16_t skill : parsed.custom[id]) {
+      *list++ = uint8_t(skill >> 8);
+      *list++ = uint8_t(skill);
+    }
+  }
+  return true;
+}
+
+void RestoreOnlineEstado() {
+  std::lock_guard<std::mutex> lock(g_estado_mu);
+  auto& saved = g_local_estado;
+  if (!saved.ui) return;
+  saved.RestoreRange(saved.ui, 0, kInventoryOffset + kInventorySize);
+  saved = {};
 }
 
 void GetCustomList(uint32_t id, uint16_t out[7]) {
@@ -2028,7 +3201,31 @@ int HostSlotOf(uint32_t id) {
   return it == g_host_slot.end() ? -1 : int(it->second);
 }
 
+dbz3::ficha98::Personaje PersonajeZ(int id) {
+  if (id<0 || id>=kIds || g_identidad_z[id].empty()) return {};
+  return {g_identidad_z[id],NombreLocalizado(g_roster_nombre[id]),id};
+}
 }  // namespace dbz3::roster
+
+dbz3::ficha98::Personaje dbz3::ficha98::DelRoster(int id) {
+  return dbz3::roster::PersonajeZ(id);
+}
+// #80. El serializador nativo copia por separado 38 listas de 14 B,
+// registros de 4624 B y el inventario de 2048 B. Corregir solo su salida,
+// sin intercambiar la partida viva ni interferir con el aislamiento del RNG.
+DBZ3_HOOK_EU(sub_822F56C0) {
+  if (ctx.lr < dbz3::GA(0x821D2BD8) || ctx.lr >= dbz3::GA(0x821D2F80)) {
+    orig(ctx, base);
+    return;
+  }
+  const uint32_t src = ctx.r4.u32, dst = ctx.r3.u32, len = ctx.r5.u32;
+  orig(ctx, base);
+  const uint32_t ui = dbz3::GA(0x824BA110);
+  if (src < ui || (len != 14 && len != 4624 && len != 2048)) return;
+  std::lock_guard<std::mutex> lock(dbz3::roster::g_estado_mu);
+  const auto& saved = dbz3::roster::g_local_estado;
+  if (saved.ui == base + ui) saved.RestoreRange(base + dst, src - ui, len);
+}
 
 // ---------------------------------------------------------------------------
 // Hooks (US codegen + its EU/PAL twin, guest_region.h)
@@ -2042,9 +3239,14 @@ DBZ3_HOOK(sub_82083618, dbz3eu_sub_82083618) {
   const uint32_t n = ctx.r9.u32;
   const uint32_t arr = ctx.r10.u32;
   if (n > 0 && n < 16 && arr) {
+    // 8216575C (EU 8216571C): 820837C8 reserva (n+142)*2 alineado
+    // a 4; 821DCA14 suma un u16 por fichero desde +282. Reservar para
+    // todos los fid de 16 bits en cmn e idioma; la cola no cambia.
+    const bool wide = dbz3::roster::WideWheel();
     for (uint32_t i = 0; i < n; ++i) {
       const uint32_t v = REX_LOAD_U32(arr + 4 * i);
-      if (v > 0 && v < 8192) REX_STORE_U32(arr + 4 * i, 8192);
+      const uint32_t entries = wide && i < 2 ? 65536 : 8192;
+      if (v > 0 && v < entries) REX_STORE_U32(arr + 4 * i, entries);
     }
   }
   orig(ctx, base);
@@ -2089,9 +3291,32 @@ thread_local bool t_in_setup = false;
 namespace dbz3::campaigns {
 int DuFighter(uint8_t* base);   // campaigns.cpp: el luchador de una campana (el Heroe en DU), -1 = el del juego
 }
+// Torneo Mundial, eleccion de participantes: al confirmar en la rueda guarda la casilla del humano obj+182 en su perfil
+// y pasa al siguiente. Se guarda a la vez que personaje nuevo era (la casilla solo dice el anfitrion).
+DBZ3_HOOK(sub_821AB150, dbz3eu_sub_821A9F38) {
+  using namespace dbz3::roster;
+  const uint32_t menu = REX_LOAD_U32(ctx.r3.u32 + 48), h = REX_LOAD_U8(menu + 182);
+  orig(ctx, base);
+  if (h >= g_torneo_pick.size() || REX_LOAD_U8(menu + 182) != h + 1) return;
+  const uint32_t casilla = REX_LOAD_U16(menu + 2 * (h + 92));
+  if (casilla >= 38) return;
+  const int host = REX_LOAD_U16(kSlotToId + 2 * casilla);
+  int id = PickedCellFor(0, host);
+  if (id < 0) id = PickedCellFor(1, host);
+  g_torneo_pick[h].id = id, g_torneo_pick[h].host = host;
+  REXLOG_INFO("dbz3 roster: torneo: humano {} casilla {} (id {}) -> personaje nuevo {}", h + 1, casilla, host, id);
+}
+
 DBZ3_HOOK(sub_820FE668, dbz3eu_sub_820FE768) {
   const uint32_t sel = ctx.r3.u32;
-  const int du_f = sel ? dbz3::campaigns::DuFighter(base) : -1;
+  const bool du = dbz3::tag::du::Entrada(sel, uint32_t(ctx.lr), dbz3::g_guest_eu);
+  // El ultimo combate de historia puede seguir anotado al cambiar de modo.
+  const bool historia = du && dbz3::net::Session::Get().link() == dbz3::net::Link::kIdle &&
+      !dbz3::ingame::TagTeamMode() && !dbz3::rpg::EquiposMision();
+  const int du_f = historia ? dbz3::campaigns::DuFighter(base) : -1;
+  const int slot = du_f >= 0 ? int(REX_LOAD_U8(dbz3::GA(0x824A58A0))) : -1;
+  // Incluso en solitario se conserva la seleccion de la historia. EquipoDu decide el aliado.
+  const bool personal = slot >= 0 && slot == dbz3::heroe::CasillaDu();
   if (du_f >= 0 && int(REX_LOAD_U16(sel + 32)) != du_f) {   // C3: el Heroe en DU
     REXLOG_INFO("dbz3 roster: combate de historia de una campana: jugador 1 = id {} (la seleccion decia {})", du_f, REX_LOAD_U16(sel + 32));
     REX_STORE_U16(sel + 32, uint16_t(du_f));
@@ -2110,9 +3335,21 @@ DBZ3_HOOK(sub_820FE668, dbz3eu_sub_820FE768) {
     }
   }
   // Fase 2: BeforeBattleSetup se ejecuta tras recuperar PickedCell.
-  for (uint32_t k = 0; sel && k < 2; ++k) {     // casilla nueva que la lista del rival deshizo
+  const bool torneo = REX_LOAD_U8(dbz3::GA(0x824BA110)) == 18;
+  // Saliendo del cuadro (pantalla 17) los dos lados ya vienen puestos (sub_821A5A30, modos.cpp): la ultima eleccion de la
+  // rueda es de un humano, no de un lado, y cambiaba a un COM original por el personaje nuevo del jugador.
+  const bool del_cuadro = REX_LOAD_U8(dbz3::GA(0x824BA110)) == 17;
+  for (uint32_t k = 0; sel && !personal && !del_cuadro && k < 2; ++k) {   // DU personal no viene de la rueda de VS
     const int now = int(REX_LOAD_U16(sel + 32 + 80 * k));
-    if (const int id = dbz3::roster::PickedCellFor(int(k), now); id >= 0 && id != now) {
+    int id = -1;
+    if (torneo) {   // el lado lo da el cuadro (guardado 640 B antes de la pareja actual), no el orden de eleccion
+      const dbz3::GA pareja = 0x824681C0;
+      const int idx = int8_t(REX_LOAD_U8(pareja + k));
+      if (idx >= 0 && idx < 32) id = dbz3::roster::TorneoPickFor(int16_t(REX_LOAD_U16(pareja - 640 + 20 * idx + 10)), now);
+    } else {
+      id = dbz3::roster::PickedCellFor(int(k), now);
+    }
+    if (id >= 0 && id != now) {
       REX_STORE_U16(sel + 32 + 80 * k, uint16_t(id));
       REXLOG_INFO("dbz3 roster: jugador {}: casilla nueva -> id {} (la seleccion decia {})", k + 1, id, now);
     }
@@ -2122,12 +3359,48 @@ DBZ3_HOOK(sub_820FE668, dbz3eu_sub_820FE768) {
     if (const int64_t logical = dbz3::roster::LogicalForProxy(id); logical >= 0)
       REXLOG_INFO("dbz3 roster: combate: lado {} = proxy {} (id logico {})", k + 1, id, logical);
   }
-  dbz3::tag::BeforeBattleSetup(base, sel);   // despues de restaurar la casilla, antes de copiar a combate
+  if (historia) {
+    const auto pide = dbz3::whatif::EnCombate();
+    if (const int t = pide.traje >= 0 ? pide.traje : du_f < 0 ? dbz3::whatif::Traje() : -1; t >= 0) REX_STORE_U16(sel + 34, uint16_t(t));
+    if (pide.rival >= 0) REX_STORE_U16(sel + 112, uint16_t(pide.rival));
+  }
+  if (dbz3::net::Session::Get().link()==dbz3::net::Link::kIdle && !dbz3::ingame::TagTeamMode())
+    dbz3::ficha98::Combate(base,sel,historia);
+  dbz3::roster::EnsureCapsules();   // antes de repartir listas: sin el catalogo ampliado se descartan las capsulas nuevas
+  // En DU la escena construye la selección sin pasar por las reglas de Héroe.
+  // Hacer visible el equipo tanto al relevo como a la copia nativa del titular.
+  dbz3::tag::du::Caps du_antes{}, du_con_equipo{};
+  if (personal && du_f >= 44 && du_f < 64 && du_f == dbz3::heroe::IdPropio() &&
+      dbz3::roster::FormSelectionRange(sel, 176, true)) {
+    for (uint32_t k = 0; k < 8; ++k) du_antes[k] = REX_LOAD_U16(sel + 68 + 2*k);
+    du_con_equipo = dbz3::tag::du::ConEquipo(du_antes, dbz3::heroe::EquipoDu(), dbz3::roster::CapsuleCount());
+    if (du_antes != du_con_equipo) {
+      for (uint32_t k = 0; k < 8; ++k) REX_STORE_U16(sel + 68 + 2*k, du_con_equipo[k]);
+      REXLOG_INFO("dbz3 heroe DU: id {} capsulas de la escena {} -> {}", du_f, du_antes[0], du_con_equipo[0]);
+    }
+  }
+  dbz3::tag::BeforeBattleSetup(base, sel, personal ? slot : -1, historia);   // despues de restaurar la casilla, antes de copiar a combate
+  // La copia nativa tira las capsulas sin dueno: el numero antiguo de una capsula (partidas guardadas) llegaba al combate
+  // vacio y la definitiva acababa en modo hiper. Se cambia aqui por la vigente, antes de copiar.
+  for (uint32_t k = 0; sel && k < 4; ++k) {
+    const uint32_t caps = sel + 68 + 80 * k;   // u16 cuantas + 7 u16
+    const int n = std::clamp<int>(int16_t(REX_LOAD_U16(caps)), 0, 7);
+    for (int j = 0; j < n; ++j) {
+      const uint16_t cap = REX_LOAD_U16(caps + 2 + 2 * uint32_t(j)), g = dbz3::roster::CapsulaGemela(cap);
+      bool esta = g == cap;
+      for (int i = 0; i < n; ++i) esta |= REX_LOAD_U16(caps + 2 + 2 * uint32_t(i)) == g;
+      if (esta) continue;
+      REX_STORE_U16(caps + 2 + 2 * uint32_t(j), g);
+      REXLOG_INFO("dbz3 roster: lado {}: capsula antigua {} -> {}", k + 1, cap, g);
+    }
+  }
   for (uint32_t k = 0; k < 4; ++k) {
     const int id = sel ? int(REX_LOAD_U16(sel + 32 + 80 * k)) : -1;
     t_sel_ids[k] = (id >= 0 && id < 64 && dbz3::roster::DonorOf(uint32_t(id)) >= 0) ? id : -1;
   }
-  dbz3::roster::EnsureCapsules();
+  // Tras las reglas del HUB, PickedCell y BeforeBattleSetup. La CFG ya es la definitiva.
+  if (sel == uint32_t(dbz3::GA(0x8245EFC0)) && dbz3::roster::TrunksARActivo() && !dbz3::ingame::TagTeamMode())
+    dbz3::roster::ConfigurarRemateAR(sel);
   if (static const bool fix = std::getenv("DBZ3_FIX_A928") != nullptr; fix && sel) {   // C7: experimento (flags del struct de DU 0x8247A8E0)
     REXLOG_INFO("dbz3 carga-diag: A928 {:08X} A974 {:08X} -> 1 / 0", REX_LOAD_U32(0x8247A928u), REX_LOAD_U32(0x8247A974u));
     REX_STORE_U32(0x8247A928u, 1);
@@ -2136,6 +3409,10 @@ DBZ3_HOOK(sub_820FE668, dbz3eu_sub_820FE768) {
   t_in_setup = true;
   orig(ctx, base);
   t_in_setup = false;
+  // La selección pertenece al mapa. No arrastrar técnicas a otro combate.
+  if (du_antes != du_con_equipo) {
+    for (uint32_t k = 0; k < 8; ++k) REX_STORE_U16(sel + 68 + 2*k, du_antes[k]);
+  }
   if (static const bool diag = std::getenv("DBZ3_CARGA_DIAG") != nullptr; diag && sel) {   // C7: parametros de carga de un combate
     const uint32_t cfg = REX_LOAD_U32(kBattleCfgPtr);
     std::string w;
@@ -2212,6 +3489,30 @@ DBZ3_HOOK(sub_821007E8, dbz3eu_sub_821008E8) {
   dbz3::fusion::TrasPrepararCombate(base, rec);
 }
 
+// Plaza (44-63) del modelo que ensena el VS del Torneo, o 0 si es un original.
+static uint32_t TorneoVsPlaza(uint8_t* base, uint32_t inst) {
+  const uint32_t ficha = inst ? REX_LOAD_U32(inst) : 0;
+  const uint32_t id = ficha ? REX_LOAD_U32(ficha + 12) : 0;
+  return id >= 44 && id < 64 ? id : 0;
+}
+
+// Torneo, dibujo del VS (sub_821A3CB0): coloca cada figura con la tabla de la rueda (0x82372950, 28 B por ID y lado), que
+// acaba en el ID 44; una plaza leia lo que hay detras y salia gigante. La fila ya esta calculada en r27 al empezar cada
+// figura (r24 = lado): se cambia por la del anadido. No se escribe tras la tabla: ahi hay datos vivos (0x823734B0...).
+// Lo llama el gancho de sub_8208A230 (modelo_grande.cpp), que ya existia.
+void dbz3_torneo_vs_fila(PPCContext& ctx, uint8_t* base) {
+  if (uint32_t(ctx.lr) == dbz3::GuestAddr(0x821A40AC, 0x821A2E8C) && ctx.r24.u32 < 2) {
+    static uint32_t fila = 0;   // un bloque para toda la sesion
+    const uint32_t obj = REX_LOAD_U32(dbz3::GuestAddr(0x824681D0, 0x824681C0));
+    const uint32_t id = obj ? TorneoVsPlaza(base, REX_LOAD_U32(obj + 116 + 4 * ctx.r24.u32)) : 0;
+    uint32_t v[7];
+    if (id && dbz3::roster::SelectPos(id, ctx.r24.u32, v) && (fila || (fila = dbz3::roster::GuestAlloc(28)))) {
+      for (uint32_t k = 0; k < 7; ++k) REX_STORE_U32(fila + 4 * k, k < 4 ? v[k] : v[k] & 0xFFFF);
+      ctx.r27.u64 = fila;
+    }
+  }
+}
+
 // Animation player: r3 = model instance, r4 = motion index. In the select screen
 // the index is the CHARACTER ID inside the common select pose banks (data_cmn
 // 3881-3883), which have no pose for the cut IDs: use the donor's pose.
@@ -2220,10 +3521,30 @@ DBZ3_HOOK(sub_82136328, dbz3eu_sub_82136430) {
   // Sonda (DBZ3_ANIM_PROBE=1): que movimiento pone el juego a cada modelo (para la caida del relevo)
   static const bool probe = std::getenv("DBZ3_ANIM_PROBE") != nullptr;
   if (probe) REXLOG_INFO("dbz3 animprobe: inst={:08X} motion={} lr={:08X}", inst, ctx.r4.u32, uint32_t(ctx.lr));
+  // VS del Torneo (sub_821A5868): el juego pide la pose del ID de la casilla, que en un anadido es la de su anfitrion.
+  if (inst && uint32_t(ctx.lr) == dbz3::GuestAddr(0x821A5918, 0x821A46F8)) {
+    if (const uint32_t id = TorneoVsPlaza(base, inst)) ctx.r4.u64 = id;
+  }
   if (inst && ctx.r4.u32 < 64) {
     const uint32_t mt = REX_LOAD_U32(inst + 656);
     if (mt) {
       const uint32_t tbl = REX_LOAD_U32(mt + 20);
+      // Personaje de la rueda paginada: su pose propia vive en un codigo fijo (pose_select de roster.toml), no en el del proxy.
+      if (tbl) {
+        if (const int own = dbz3::roster::PoseSelectOf(int(ctx.r4.u32)); own >= 0 && REX_LOAD_U32(tbl + 4 * uint32_t(own))) {
+          // Solo cambia el PUNTERO de pose: el resto de tablas por id (escala/posicion de la vista) se sigue leyendo con el
+          // id del donante, como antes. Pasar el codigo propio (>=64) como indice dejaba a Vegito flotando (19/12).
+          const int donor = dbz3::roster::DonorOf(ctx.r4.u32);
+          const uint32_t idx = (donor >= 0 && donor < 64 && REX_LOAD_U32(tbl + 4 * uint32_t(donor))) ? uint32_t(donor) : ctx.r4.u32;
+          const uint32_t saved = REX_LOAD_U32(tbl + 4 * idx);
+          REXLOG_INFO("dbz3 roster: pose del select: proxy {} -> codigo propio {} (indice {})", ctx.r4.u32, own, idx);
+          REX_STORE_U32(tbl + 4 * idx, REX_LOAD_U32(tbl + 4 * uint32_t(own)));
+          ctx.r4.u64 = uint64_t(idx);
+          orig(ctx, base);
+          REX_STORE_U32(tbl + 4 * idx, saved);
+          return;
+        }
+      }
       if (tbl && !REX_LOAD_U32(tbl + 4 * ctx.r4.u32)) {
         const int donor = dbz3::roster::DonorOf(ctx.r4.u32);
         if (donor >= 0 && REX_LOAD_U32(tbl + 4 * uint32_t(donor))) {
@@ -2335,30 +3656,119 @@ int dbz3_select_preview_max_form(int side) {
   return dbz3::forms::CountValid(s) ? s.count - 1 : -1;
 }
 
+namespace dbz3::modos { bool TorneoPorPelear(); }
+
+// Para las pruebas (tagteam.cpp, DBZ3_TEST_RINGOUT): lado del humano segun el ultimo VS del Torneo. En la pelea el cuadro ya no esta.
+int dbz3_torneo_lado_humano = -1;
+
+// En Duelo local US, 84210 termina una lectura y espera al siguiente
+// cuadro para arrancar otra. Guardar solo la identidad de las solicitudes
+// que acaba de añadir 135B00. Ningún modelo, textura o nodo queda retenido.
+namespace dbz3::ingame { bool Online(); }
+namespace {
+namespace previa_rueda {
+constexpr uint32_t cabeza = 0x823863C0u, cola = 0x823863C4u;
+struct Lote {
+  struct Nodo { uint32_t dir, archivo; };
+  Nodo nodos[16];  // de la cola a la cabeza
+  int n, inicial, pasos, avances;
+  int64_t desde;
+};
+thread_local Lote lote{};
+bool Local(uint8_t* base, int64_t ahora) {
+  using namespace dbz3::ingame;
+  return !dbz3::g_guest_eu && REX_LOAD_U8(0x824BA110u) == 14 &&
+         rueda_alt::capturar_hasta.load() >= ahora && ahora - rueda_alt::presentando.load() < 180 &&
+         rueda_alt::Activa() && !Online() && !TagTeamMode();
+}
+
+void Marcar(uint8_t* base, uint32_t anterior) {
+  auto& l = lote;
+  l.n = l.pasos = l.avances = 0;
+  auto p = REX_LOAD_U32(cola);
+  while (p != anterior) {
+    if (p < 0x40000000u || p >= 0xA0000000u || (p & 3) || l.n == 16 ||
+        REX_LOAD_U8(p) != 0 || REX_LOAD_U16(p + 4) != 0) {
+      l.n = 0;
+      return;
+    }
+    l.nodos[l.n++] = {p, REX_LOAD_U32(p + 196)};
+    p = REX_LOAD_U32(p + 220);
+  }
+  l.inicial = l.n;
+  l.desde = dbz3_select_now_ms();
+}
+}  // namespace previa_rueda
+}  // namespace
+
+REX_HOOK_RAW(sub_82084820) {
+  using namespace previa_rueda;
+  auto& l = lote;
+  // Solo el bucle principal US. La otra llamada vacía recursos al salir.
+  if (!l.n || ctx.lr != 0x82165C44) return __imp__sub_82084820(ctx, base);
+  const auto inicio = dbz3_select_now_ms();
+  if (inicio - l.desde > 500 || !Local(base, inicio) || REX_LOAD_U32(cola) != l.nodos[0].dir) {
+    l.n = 0;
+    return __imp__sub_82084820(ctx, base);
+  }
+  const auto antes = REX_LOAD_U32(cabeza);
+  int i = l.n - 1;
+  while (i >= 0 && l.nodos[i].dir != antes) --i;
+  // Solo se lee la cabeza viva. Las direcciones guardadas se usan para comparar.
+  const bool propia = i >= 0 && REX_LOAD_U32(antes + 196) == l.nodos[i].archivo &&
+                      REX_LOAD_U8(antes) == 0 && REX_LOAD_U16(antes + 4) != 0;
+  __imp__sub_82084820(ctx, base);
+  ++l.pasos;
+  const auto ahora = REX_LOAD_U32(cabeza);
+  if (antes == ahora) return;
+  static const bool control = std::getenv("DBZ3_TEST_REJILLA_BASE") != nullptr;
+  static const bool traza = std::getenv("DBZ3_TEST_REJILLA_TIEMPOS") != nullptr;
+  // Una sola apertura, nunca un sondeo ni un segundo ciclo de descompresión.
+  // El cargador nativo comprueba su caché, inicia la lectura y vuelve. No
+  // adelantar nada al cambiar de lote, con error o en un cuadro ya costoso.
+  if (propia && i > 0 && ahora == l.nodos[i-1].dir && !control &&
+      REX_LOAD_U32(ahora + 196) == l.nodos[i-1].archivo && REX_LOAD_U8(ahora) == 0 &&
+      REX_LOAD_U16(ahora + 4) == 0 && !REX_LOAD_U32(0x82386348u) &&
+      dbz3_select_now_ms() - inicio < 4) {
+    PPCContext copia = ctx;
+    sub_82083ED8(copia, base);
+    ++l.avances;
+  }
+  if (i > 0) l.n = i;
+  if (!REX_LOAD_U32(cabeza) || REX_LOAD_U32(cola) != l.nodos[0].dir) {
+    if (traza) REXLOG_INFO("rueda_alt: carga n={} pasos={} avances={} ms={} control={}",
+                           l.inicial, l.pasos, l.avances, dbz3_select_now_ms()-l.desde, control);
+    l.n = 0;
+  }
+}
+
+
 DBZ3_HOOK(sub_82135B00, dbz3eu_sub_82135C08) {
   // S5-I1 (issue #33): el VS del Torneo mundial (sub_821A6270, lr 0x821A6594) carga el modelo del ID que da la tabla
   // casilla -> ID, es decir el del anfitrion de la celda nueva (Vegeta para Baby). El combate ya recupera el ID elegido
   // (PickedCellFor en sub_820FE668); aqui igual, solo para el lado humano de la pareja (G+36688+lado = indice del
   // participante; objeto del cuadro en *0x824681D0, entradas de 20 B en +748, +10 = mando del humano).
-  if (uint32_t(ctx.lr) == dbz3::GuestAddr(0x821A6594, 0x821A5374) && ctx.r6.u32 >= 1 && ctx.r6.u32 <= 2) {
+  // Del segundo combate en adelante la misma figura la crea sub_821A7398 (lr 0x821A75F8).
+  if ((uint32_t(ctx.lr) == dbz3::GuestAddr(0x821A6594, 0x821A5374) || uint32_t(ctx.lr) == dbz3::GuestAddr(0x821A75F8, 0x821A63D8)) &&
+      ctx.r6.u32 >= 1 && ctx.r6.u32 <= 2) {
     const uint32_t obj = REX_LOAD_U32(dbz3::GuestAddr(0x824681D0, 0x824681C0));
     const int idx = int8_t(REX_LOAD_U8(dbz3::GuestAddr(0x824681C0, 0x824681B0) + (ctx.r6.u32 - 1)));
     REXLOG_INFO("dbz3 roster: VS del torneo, lado {}: id {} del cuadro (participante {}, mando {})", ctx.r6.u32, ctx.r3.u32, idx,
                 (obj && idx >= 0 && idx < 32) ? int16_t(REX_LOAD_U16(obj + 748 + 20 * idx + 10)) : -9);
+    if (ctx.r6.u32 == 1) dbz3_torneo_lado_humano = -1;
+    if (dbz3_torneo_lado_humano < 0 && obj && idx >= 0 && idx < 32 && int16_t(REX_LOAD_U16(obj + 748 + 20 * idx + 10)) >= 0)
+      dbz3_torneo_lado_humano = int(ctx.r6.u32) - 1;
     // DS193 (issue #55): con el Torneo ya terminado (obj+104 = 1, sub_821A3260) el cuadro se apaga y la celebracion
     // vuelve a pedir un modelo con este mismo camino: no se cambia por un ID de mod. Antes, una celda elegida en un
     // Duelo anterior (PickedCellFor sigue puesta hasta la rueda siguiente) podia mandar a cargar el modelo de un
     // personaje que ya no esta en el cuadro y dejar el juego esperando.
-    const bool torneo_vivo = obj && !REX_LOAD_U32(obj + 104);
+    const bool torneo_vivo = dbz3::modos::TorneoPorPelear();
     if (torneo_vivo && idx >= 0 && idx < 32 && int16_t(REX_LOAD_U16(obj + 748 + 20 * idx + 10)) < 0) {   // COM de mod (torneo.toml)
-      if (const int id = dbz3::modos::TorneoIdReal(idx); id >= 0) ctx.r3.u64 = uint64_t(id);
+      if (const int id = dbz3::modos::TorneoPlaza(idx); id >= 0) ctx.r3.u64 = uint64_t(id);
     } else if (torneo_vivo && idx >= 0 && idx < 32) {
-      for (int k = 0; k < 2; ++k) {
-        if (const int id = dbz3::roster::PickedCellFor(k, int(ctx.r3.u32)); id >= 0) {
-          REXLOG_INFO("dbz3 roster: VS del torneo, lado {}: modelo del id {} (la tabla decia {})", ctx.r6.u32, id, ctx.r3.u32);
-          ctx.r3.u64 = uint64_t(id);
-          break;
-        }
+      if (const int id = dbz3::roster::TorneoPickFor(int16_t(REX_LOAD_U16(obj + 748 + 20 * idx + 10)), int(ctx.r3.u32)); id >= 0) {
+        REXLOG_INFO("dbz3 roster: VS del torneo, lado {}: modelo del id {} (la tabla decia {})", ctx.r6.u32, id, ctx.r3.u32);
+        ctx.r3.u64 = uint64_t(id);
       }
     }
   }
@@ -2366,7 +3776,10 @@ DBZ3_HOOK(sub_82135B00, dbz3eu_sub_82135C08) {
     ctx.r3.u64 = uint64_t(t_preview_result.model_id);
     ctx.r4.u64 = uint64_t(t_preview_result.model_index);
   }
+  const bool marcar = ctx.lr == 0x8217FFB4 && previa_rueda::Local(base, dbz3_select_now_ms());
+  const uint32_t anterior = marcar ? REX_LOAD_U32(previa_rueda::cola) : 0;
   orig(ctx, base);
+  if (marcar) previa_rueda::Marcar(base, anterior);
 }
 
 DBZ3_HOOK(sub_8217FF20, dbz3eu_sub_8217FED8) {
@@ -2382,7 +3795,12 @@ DBZ3_HOOK(sub_8217FF20, dbz3eu_sub_8217FED8) {
       if (previous.snapshot.identity == snapshot.identity) snapshot.capsules = previous.snapshot.capsules;
       dbz3::forms::Publish(side, snapshot, !dbz3::ingame::FormSelectorEnabled());
       t_preview_id = id;
-      t_preview_result = dbz3::forms::Resolve(snapshot, dbz3::ingame::ChosenForm(side), dbz3::ingame::FormSelectorEnabled());
+      auto& r = t_preview_result = dbz3::forms::Resolve(snapshot, dbz3::ingame::ChosenForm(side), dbz3::ingame::FormSelectorEnabled());
+      // Falta su capsula (el juego Normal/Custom se elige despues): se ensena la forma igual; el combate decide.
+      if (r.reason == dbz3::forms::Reason::kCapsule && dbz3::forms::Availability(snapshot, r.requested, false) == dbz3::forms::Reason::kOk) {
+        const auto& f = snapshot.forms[size_t(r.requested)];
+        r.applied = r.requested, r.model_id = f.model_id, r.model_index = f.model_index;
+      }
     }
     else {  // sin lectura valida: no dejar las formas del personaje anterior en la vista previa
       dbz3::forms::Publish(side, dbz3::forms::Snapshot{}, !dbz3::ingame::FormSelectorEnabled());
@@ -2591,64 +4009,108 @@ DBZ3_HOOK(sub_821B7290, dbz3eu_sub_821B6078) {
   REX_STORE_U32(st + 32, slots < 7 ? slots + 1 : slots);
 }
 
-// Editor de "Edit Skills" por frame (r3 = estado del editor): dibuja la cara del
-// personaje con un indice de sprite de la tabla u8 0x82373D38[ID] (44 entradas; los IDs
-// recortados tienen 0xFF y los 44-63 leen fuera) -> puntero nulo y cierre. Durante la
-// llamada los personajes nuevos usan la cara de su donante (+28 solo se lee ahi).
+namespace {
+thread_local bool t_ojos_neutros = false;
+}
+
+// El fondo Ability ya lo dibujó el juego. Omitir sólo la llamada de la franja.
+bool dbz3_ojos_neutros(uint32_t lr) {
+  return t_ojos_neutros && lr == dbz3::GuestAddr(0x821B92DC, 0x821B80C4);
+}
+
+// El editor nativo lee la franja por ID. Para la rueda, toma además la forma y el
+// traje del lado que abri? el editor. Nunca se conserva la imagen de la plaza anterior.
 DBZ3_HOOK(sub_821B8FC8, dbz3eu_sub_821B7DB0) {
   const uint32_t st = ctx.r3.u32;
   const uint32_t id = st ? REX_LOAD_U32(st + 28) : 0xFFFFFFFFu;
-  const int donor = id < 64 ? dbz3::roster::DonorOf(id) : -1;
-  const bool swap = donor >= 0 && (id >= 44 || REX_LOAD_U8(0x82373D38 + id) == 0xFF);
-  if (swap) REX_STORE_U32(st + 28, uint32_t(donor));
-  {   // C4: DIAGNOSTICO de la franja de ojos de la bandeja Ability (DBZ3_OJOS_DIAG=1): sprite y banco que usa la funcion
-    static const bool ojos = std::getenv("DBZ3_OJOS_DIAG") != nullptr;
-    static std::atomic<int> n{0};
-    if (ojos && st && n.fetch_add(1) < 3) {
-      const uint32_t G = REX_LOAD_U32(0x8247971C), res = G ? REX_LOAD_U32(G + 16) : 0, lista = res ? REX_LOAD_U32(res + 28) : 0;
-      const uint32_t cid = swap ? uint32_t(donor) : id;
-      const uint32_t idx = cid < 64 ? REX_LOAD_U8(0x82373D38 + cid) : 0xFF;
-      const uint32_t spr = lista && idx != 0xFF ? REX_LOAD_U32(lista + 4 * idx) : 0;
-      const uint32_t bank = REX_LOAD_U32(0x8238CE10);
-      REXLOG_INFO("dbz3 ojos-diag: id {} (cara de {}) idx {} G {:08X} recurso {:08X} lista {:08X} sprite {:08X} banco {:08X} (n {} primero {}) G+20 {:08X}",
-                  id, cid, idx, G, res, lista, spr, bank, bank ? REX_LOAD_U32(bank + 16) : 0, bank ? REX_LOAD_U32(bank + 24) : 0,
-                  G ? REX_LOAD_U32(G + 20) : 0);
-      if (spr) {
-        std::string w;
-        for (uint32_t o = 0; o < 0x80; o += 4) w += fmt::format("{:08X} ", REX_LOAD_U32(spr + o));
-        REXLOG_INFO("dbz3 ojos-diag: sprite {:08X}: {}", spr, w);
-      }
+  if (id >= 64) {
+    orig(ctx, base);
+    return;
+  }
+  const int donor = dbz3::roster::DonorOf(id);
+  const uint32_t g = REX_LOAD_U32(dbz3::GuestAddr(0x8247971C, 0x8247970C));
+  int traje = 0, forma = 0;
+  const int lado = st == g + 68 ? 0 : st == g + 528 ? 1 : -1;
+  if (g && lado >= 0) {
+    const auto estado = dbz3::forms::Copy(lado);
+    if (estado.snapshot.id == int(id)) {
+      traje = estado.snapshot.suit;
+      forma = estado.result.applied;
     }
   }
-  // Franja propia (roster.toml `ojos`): se clona el descriptor del sprite del donante (208 B, bloque de textura en
-  // +0xB0 = [tex, 3, 1.0, 0, x0, y0, x1, y1]) con la textura/rect del atlas nuevo de data_usi 2064 y se pone un
-  // momento en la lista del recurso. Con un banco sin esa textura (idioma sin atlas) se queda la del donante.
-  uint32_t slot_at = 0, slot_saved = 0;
-  int32_t oj[5];
-  if (st && id < 64 && dbz3::roster::EyeStrip(id, oj)) {
-    const uint32_t G = REX_LOAD_U32(0x8247971C), res = G ? REX_LOAD_U32(G + 16) : 0, lista = res ? REX_LOAD_U32(res + 28) : 0;
-    const uint32_t cid = swap ? uint32_t(donor) : id, idx = cid < 64 ? REX_LOAD_U8(0x82373D38 + cid) : 0xFFu;
-    const uint32_t bank = REX_LOAD_U32(0x8238CE10);
-    const uint32_t src = lista && idx != 0xFF ? REX_LOAD_U32(lista + 4 * idx) : 0;
-    static uint32_t buf = 0;
-    if (!buf) buf = dbz3::roster::GuestAlloc(0x100);
-    if (src && buf && bank && uint32_t(oj[0]) < REX_LOAD_U32(bank + 16) && REX_LOAD_U32(src + 0xB0 + 4) == 3) {
-      for (uint32_t o = 0; o < 0xD0; o += 4) {   // 208 B; punteros internos al descriptor se reubican
-        uint32_t v = REX_LOAD_U32(src + o);
-        if (v >= src && v < src + 0xD0) v = v - src + buf;
-        REX_STORE_U32(buf + o, v);
-      }
-      auto f = [](float x) { uint32_t u; std::memcpy(&u, &x, 4); return u; };
-      REX_STORE_U32(buf + 0xB0, uint32_t(oj[0]));
-      for (int k = 0; k < 4; ++k) REX_STORE_U32(buf + 0xB0 + 0x10 + 4 * k, f(float(oj[1 + k])));
-      slot_at = lista + 4 * idx;
-      slot_saved = src;
-      REX_STORE_U32(slot_at, buf);
+
+  dbz3::roster::RectOjos rect{-1, 0, 0, 0, 0};
+  bool propio = donor >= 0;
+  {
+    std::lock_guard<std::mutex> lk(dbz3::roster::g_trajes_mu);
+    const auto& mapa = dbz3::roster::g_ojos_variantes[id];
+    auto it = mapa.find({traje, forma});
+    if (it == mapa.end()) it = mapa.find({traje, 0});
+    if (it != mapa.end()) {
+      rect = it->second;
+      propio = true;
+    } else if (propio && traje == 0) {
+      dbz3::roster::EyeStrip(id, rect.data());
     }
   }
+  if (!propio) {
+    orig(ctx, base);
+    return;
+  }
+
+  const uint32_t idx = id < 44 ? REX_LOAD_U8(0x82373D38 + id) : 0xFF;
+  const bool swap = idx == 0xFF && donor >= 0 && donor < 44;
+  const uint32_t dibujo = swap ? REX_LOAD_U8(0x82373D38 + uint32_t(donor)) : idx;
+  // El ?ndice nativo fuera de rango no es seguro ni aunque se omita el dibujo.
+  // Cualquier descriptor nativo válido sirve sólo como geometría.
+  const uint32_t tabla = 0x82373D38;
+  const uint32_t cid = dibujo != 0xFF ? (swap ? uint32_t(donor) : id) : 0u;
+  const uint32_t sprite = REX_LOAD_U8(tabla + cid);
+  if (cid != id) REX_STORE_U32(st + 28, cid);
+  const uint32_t res = g ? REX_LOAD_U32(g + 16) : 0;
+  const uint32_t lista = res ? REX_LOAD_U32(res + 28) : 0;
+  const uint32_t slot = lista && sprite != 0xFF ? lista + 4 * sprite : 0;
+  const uint32_t src = slot ? REX_LOAD_U32(slot) : 0;
+  const uint32_t bank = REX_LOAD_U32(0x8238CE10);
+  const bool disco = rect[0] >= dbz3::roster::kWheelDisk;
+  bool sustituido = false;
+  static uint32_t buf[2]{};
+  uint32_t& dst = buf[lado == 1];
+  if (rect[0] >= 0 && src && bank &&
+      (disco ? dbz3::roster::WideWheel() : uint32_t(rect[0]) < REX_LOAD_U32(bank + 16)) &&
+      REX_LOAD_U32(src + 0xB4) == 3) {
+    if (!dst) dst = dbz3::roster::GuestAlloc(0x100);
+    if (dst) {
+      for (uint32_t off = 0; off < 0xD0; off += 4) {
+        uint32_t v = REX_LOAD_U32(src + off);
+        if (v >= src && v < src + 0xD0) v = v - src + dst;
+        REX_STORE_U32(dst + off, v);
+      }
+      REX_STORE_U32(dst + 0xB0, uint32_t(dbz3::roster::BindWheelSprite(id, 4, rect[0])));
+      for (int k = 0; k < 4; ++k)
+        REX_STORE_U32(dst + 0xC0 + 4 * k, std::bit_cast<uint32_t>(float(rect[1 + k])));
+      REX_STORE_U32(slot, dst);
+      sustituido = true;
+    }
+  }
+
+  static const bool diag = std::getenv("DBZ3_OJOS_DIAG") != nullptr;
+  static std::array<std::tuple<uint32_t, int, int, int>, 3> anterior{};
+  if (diag) {
+    const auto actual = std::make_tuple(id, traje, forma, sustituido ? rect[0] : -1);
+    auto& previo = anterior[lado + 1];
+    if (actual != previo) {
+      REXLOG_INFO("dbz3 ojos: lado {} id {} traje {} forma {} textura {}", lado + 1, id, traje, forma,
+                  sustituido ? rect[0] : -1);
+      previo = actual;
+    }
+  }
+  const bool previo = t_ojos_neutros;
+  t_ojos_neutros = !sustituido;
   orig(ctx, base);
-  if (slot_at) REX_STORE_U32(slot_at, slot_saved);
-  if (swap) REX_STORE_U32(st + 28, id);
+  t_ojos_neutros = previo;
+  if (sustituido) REX_STORE_U32(slot, src);
+  if (cid != id) REX_STORE_U32(st + 28, id);
 }
 
 // Bandeja de "Edit Skills" (r3 = estado del editor, +188 lista equipada): sub_821B7C50 no
@@ -2715,19 +4177,22 @@ DBZ3_HOOK(sub_821B7C50, dbz3eu_sub_821B6A38) {
   const uint32_t cnt = std::min<uint32_t>(REX_LOAD_U32(st + 188), 7);
   std::vector<uint32_t> list(cnt);
   for (uint32_t k = 0; k < cnt; ++k) list[k] = REX_LOAD_U32(st + 192 + 4 * k);
-  for (uint32_t k = 0; k < cnt; ++k) {
-    if (list[k] >= 595 && list[k] < n) REX_STORE_U32(st + 192 + 4 * k, ProxyFor(base, list[k], list));
-  }
   // SLOTS_PJ-08: la bandeja dibuja su ventana de 9 capsulas (bloque de la pestana +8) y el original
   // se salta las >= 595. Con el ajuste, esas 9 se presentan con un ID prestado igual que las equipadas.
   uint32_t vis = 0;
   constexpr uint32_t kVis = 9;
+  std::vector<uint32_t> used = list;   // un prestado no puede ser ni una equipada ni una visible: al deshacer la pisaria
   if (ventana) {
     vis = st + 76 + 28 * (REX_LOAD_U32(st + 36) & 3) + 8;
-    std::vector<uint32_t> vlist(kVis);
-    for (uint32_t k = 0; k < kVis; ++k) vlist[k] = REX_LOAD_U16(vis + 2 * k);
+    for (uint32_t k = 0; k < kVis; ++k) used.push_back(REX_LOAD_U16(vis + 2 * k));
+  }
+  for (uint32_t k = 0; k < cnt; ++k) {
+    if (list[k] >= 595 && list[k] < n) REX_STORE_U32(st + 192 + 4 * k, ProxyFor(base, list[k], used));
+  }
+  if (vis) {
     for (uint32_t k = 0; k < kVis; ++k) {
-      if (vlist[k] >= 595 && vlist[k] < n) REX_STORE_U16(vis + 2 * k, uint16_t(ProxyFor(base, vlist[k], vlist)));
+      const uint32_t v = used[cnt + k];
+      if (v >= 595 && v < n) REX_STORE_U16(vis + 2 * k, uint16_t(ProxyFor(base, v, used)));
     }
   }
   if (t_proxy_n == 0) {
@@ -2766,8 +4231,25 @@ DBZ3_HOOK(sub_820FE3D8, dbz3eu_sub_820FE4D8) {
       if (v >= 595 && v < n) REX_STORE_U16(a, uint16_t(ProxyFor(base, v, used)));
     }
   }
+  // El requisito del registro (+16 y +18: otra capsula de la lista) lleva el ID real: sin pasarlo tambien al
+  // prestado, el filtro no lo encontraba y quitaba toda transformacion nueva a partir de la segunda.
+  std::vector<std::pair<uint32_t, uint16_t>> requisitos;   // direccion y valor original
+  const uint32_t recs = REX_LOAD_U32(kSkcRecs);
+  for (int i = 0; i < t_proxy_n; ++i) {
+    for (uint32_t c = 16; c <= 18; c += 2) {
+      const uint32_t a = recs + 40 * t_proxy_from[i] + c;
+      const uint16_t req = REX_LOAD_U16(a);
+      for (int j = 0; j < t_proxy_n; ++j) {
+        if (t_proxy_to[j] != req) continue;
+        requisitos.emplace_back(a, req);
+        REX_STORE_U16(a, uint16_t(t_proxy_from[j]));
+        break;
+      }
+    }
+  }
   orig(ctx, base);
   if (t_proxy_n == 0) return;
+  for (const auto& [a, req] : requisitos) REX_STORE_U16(a, req);
   for (int p = 0; p < players; ++p) {
     for (uint32_t k = 0; k < 7; ++k) {
       const uint32_t a = sel + 70 + 80 * p + 2 * k;
@@ -2915,7 +4397,7 @@ void FixAnchorTable(uint8_t* base, uint32_t pl) {
     if (d < 0x40000000u || d >= 0xA0000000u) continue;
     const uint16_t slot = REX_LOAD_U16(d + 10);
     const int16_t bone = slot < 31 ? int16_t(REX_LOAD_U16(tbl + 2 * slot)) : -1;
-    if (slot < 31 && bone >= 0 && bone < 128) continue;
+    if (slot < 31 && bone >= 0 && bone < 256) continue;
     if (logged++ < 20) REXLOG_INFO("dbz3: anchor fix: efecto {:08X} slot {} hueso {} -> 0", d, slot, bone);
     REX_STORE_U16(d + 10, 0);
   }
@@ -2932,7 +4414,7 @@ DBZ3_HOOK(sub_82112AB0, dbz3eu_sub_82112BB0) {
 // el ultimo). Con trajes anadidos: recorrido circular de todos, sin el 3 en Goku.
 int dbz3_select_active_cell();  // select_ext.cpp
 
-DBZ3_HOOK(sub_8217A5A0, dbz3eu_sub_8217A558) {
+static void PasoTraje(PPCContext& ctx, uint8_t* base, Dbz3GuestFn orig) {
   const int slot = int16_t(ctx.r3.u32 & 0xFFFF);
   // v1.4.1: en una casilla nueva se recorren SOLO los trajes del personaje nuevo (antes los
   // del anfitrion: Janemba sobre Krillin ofrecia trajes que no tiene).
@@ -2955,6 +4437,13 @@ DBZ3_HOOK(sub_8217A5A0, dbz3eu_sub_8217A558) {
   // Goku: la tabla cuenta los trajes elegibles (0, 1, 2, 4 y los anadidos 5, 6...)
   const bool skip3 = slot == 0;
   const int n = count;
+  if (skip3 && dbz3::roster::g_slot_extra[0] > 0) {   // cualquier traje anadido de Goku, no solo los ampliados (SK1 25/12)
+    const int next = dbz3::limites::Siguiente(n, dbz3::roster::g_slot_nat[0], dbz3::roster::g_slot_extra[0], cur, step);
+    if (next >= 0) {
+      ctx.r3.u64 = uint32_t(next);
+      return;
+    }
+  }
   if (!skip3 && slot < 64) {
     // Piccolo (piccolorr 31/10): con un nativo bloqueado en la partida (3 de 4 elegibles) el traje anadido es el indice 4, no el 3
     // (el 3 es el nativo bloqueado, que salia al pulsar el cambio de traje y el anadido nunca). Se recorren los e elegibles y luego
@@ -2970,6 +4459,20 @@ DBZ3_HOOK(sub_8217A5A0, dbz3eu_sub_8217A558) {
   int pos = (skip3 && cur > 3) ? cur - 1 : cur;
   pos = n > 0 ? ((pos + step) % n + n) % n : 0;
   ctx.r3.u64 = uint64_t(int64_t((skip3 && pos >= 3) ? pos + 1 : pos));
+}
+// Los trajes que se ganan en un What-If se saltan hasta ganarlos.
+DBZ3_HOOK(sub_8217A5A0, dbz3eu_sub_8217A558) {
+  const uint64_t slot = ctx.r3.u64, trajes = ctx.r4.u64, paso = ctx.r6.u64;
+  const int vc = dbz3_select_active_cell();
+  uint32_t id = 0;
+  while (id < 44 && REX_LOAD_U16(dbz3::GA(0x82020668) + id * 2) != (slot & 0xFFFF)) ++id;
+  if (vc >= 0 && vc < dbz3::roster::VirtualCellCount()) id = 44;   // casilla nueva: sus trajes no son premio
+  for (int i = 0; i < 32; ++i) {
+    PasoTraje(ctx, base, orig);
+    if (id >= 44 || !dbz3::roster::TrajeBloqueado(id, int16_t(ctx.r3.u32 & 0xFFFF))) return;
+    ctx.r5.u64 = ctx.r3.u64, ctx.r3.u64 = slot, ctx.r4.u64 = trajes;
+    ctx.r6.u64 = int16_t(paso & 0xFFFF) ? paso : 1;
+  }
 }
 
 // Fichero de datos localizado de la imagen US/NA (sub_821D3EB8: ruta de la ranura 1 de AFS segun el idioma Xbox que da

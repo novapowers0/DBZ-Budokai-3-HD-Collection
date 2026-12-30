@@ -233,11 +233,11 @@ constexpr Nombre kNombres[] = {
     {0, "Goku", "Goku"}, {2, "Gohan (niño)", "Kid Gohan"}, {3, "Gohan (adolescente)", "Teen Gohan"}, {4, "Gohan", "Gohan"},
     {5, "Gran Saiyaman", "Great Saiyaman"}, {6, "Goten", "Goten"}, {7, "Vegeta", "Vegeta"}, {8, "Trunks", "Trunks"},
     {9, "Trunks (niño)", "Kid Trunks"}, {10, "Krilin", "Krillin"}, {11, "Piccolo", "Piccolo"},
-    {12, "Ten Shin Han", "Tien"}, {13, "Yamcha", "Yamcha"}, {14, "Mr. Satán", "Hercule"}, {15, "Videl", "Videl"}, {16, "Kaio-shin", "Supreme Kai"}, {18, "Raditz", "Raditz"},
+    {12, "Ten Shin Han", "Tien"}, {13, "Yamcha", "Yamcha"}, {14, "Mr. Satán", "Mr. Satan"}, {15, "Videl", "Videl"}, {16, "Kaio-shin", "Supreme Kai"}, {18, "Raditz", "Raditz"},
     {19, "Nappa", "Nappa"}, {20, "Ginyu", "Ginyu"}, {21, "Recoome", "Recoome"}, {27, "Freezer", "Frieza"},
     {28, "Androide 16", "Android 16"}, {29, "Androide 17", "Android 17"}, {30, "Androide 18", "Android 18"},
-    {32, "Dr. Gero", "Dr. Gero"}, {33, "Cell", "Cell"}, {34, "Majin Bu", "Majin Buu"}, {35, "Súper Bu", "Super Buu"},
-    {36, "Bu (niño)", "Kid Buu"}, {37, "Dabura", "Dabura"}, {38, "Cooler", "Cooler"}, {41, "1-Star Dragon", "1-Star Dragon"}, {42, "Saibaman", "Saibaman"}, {43, "Cell Jr.", "Cell Jr."}};
+    {32, "Dr. Gero", "Dr. Gero"}, {33, "Cell", "Cell"}, {34, "Majin Buu", "Majin Buu"}, {35, "Súper Buu", "Super Buu"},
+    {36, "Buu (niño)", "Kid Buu"}, {37, "Dabura", "Dabura"}, {38, "Cooler", "Cooler"}, {41, "1-Star Dragon", "1-Star Dragon"}, {42, "Saibaman", "Saibaman"}, {43, "Cell Jr.", "Cell Jr."}};
 
 // Personajes de mods: mods/_roster/roster.toml ("# <Nombre> (mod <carpeta>)" + "id = N", como tagteam_panel.cpp) y el
 // origen de cada uno en mods/<carpeta>/personaje.toml (origen_fuente / origen_clave, los escribe importar.py).
@@ -299,6 +299,8 @@ Roster LeerRoster() {
 std::map<int, Port> Ports() { return LeerRoster().ports; }
 
 }  // namespace
+
+bool LeyendoDatosB1() { return g_leyendo.load(); }
 
 std::shared_ptr<const DatosB1> DatosLeidos() {
   auto d = Datos();
@@ -1072,7 +1074,7 @@ void VigilarCombate(const char* quien, const Reglas& r, std::function<void(const
 
 namespace {
 S::Pic CaraPic(int id) {   // hilo de dibujo
-  if (const S::Pic f = S::Img(("caras/" + std::to_string(id)).c_str())) return f;
+  if (const S::Pic f = S::Img(("caras_cab/" + std::to_string(id)).c_str())) return f;
   static std::map<int, std::pair<std::string, std::unique_ptr<rex::ui::ImmediateTexture>>> cache;
   static std::map<int, S::Pic> pics;
   const auto ports = Ports();
@@ -3226,6 +3228,43 @@ void DibujarPropsLlegada(ImGuiIO& io) {
         t.col[0] = t.col[1] = t.col[2] = col;
       }
     }
+    if (!translucido) {   // el coche no tiene z-buffer (orden de pintor): los triangulos grandes tapaban piezas mas cercanas
+      constexpr size_t kMax = 21000;         // ponytail: tope de 65535 vertices por lista; z-buffer propio si hiciera falta mas
+      // El lado se mide EN PANTALLA: el dentado donde se cruzan dos piezas (parachoques, llanta) no pasa de ~1/60 de la
+      // altura. De grueso a fino, para que si se llega al tope quede igual de fino todo lo que se ve.
+      for (float lado = io.DisplaySize.y / 7.5f; lado > io.DisplaySize.y / 61.0f; lado *= 0.5f)
+      for (size_t i = 0; i < pose.tris.size() && pose.tris.size() < kMax;) {
+        ps2::Malla::Tri& x = pose.tris[i];
+        int c = 0;
+        float l2 = 0.0f;
+        for (int e = 0; e < 3; ++e) {
+          const ps2::V3 &p0 = x.p[e], &p1 = x.p[(e + 1) % 3];
+          const float dx = p1.x - p0.x, dy = p1.y - p0.y, dz = p1.z - p0.z, q = dx * dx + dy * dy + dz * dz;
+          if (q > l2) l2 = q, c = e;
+        }
+        float kp = 0.0f, k1 = 0.0f, x0 = 1e9f, x1 = -1e9f, y0 = 1e9f, y1 = -1e9f;
+        ImVec2 s0;
+        for (const ps2::V3& v : x.p)
+          if (cam.P(v, s0, k1)) {   // px por unidad del vertice mas cercano
+            kp = std::max(kp, k1);
+            x0 = std::min(x0, s0.x), x1 = std::max(x1, s0.x), y0 = std::min(y0, s0.y), y1 = std::max(y1, s0.y);
+          }
+        const bool fuera = x1 < 0 || y1 < 0 || x0 > io.DisplaySize.x || y0 > io.DisplaySize.y;
+        if (fuera || l2 < 0.04f || std::sqrt(l2) * kp <= lado) { ++i; continue; }
+        const int e = (c + 1) % 3;           // parte el lado mas largo por la mitad: [c, m, o] y [m, e, o]
+        auto medio = [](const ps2::V3& u, const ps2::V3& v) { return ps2::V3{(u.x + v.x) * 0.5f, (u.y + v.y) * 0.5f, (u.z + v.z) * 0.5f}; };
+        ps2::Malla::Tri y = x;
+        y.p[c] = x.p[e] = medio(x.p[c], x.p[e]);
+        y.n[c] = x.n[e] = medio(x.n[c], x.n[e]);
+        y.uv[c] = x.uv[e] = ImVec2((x.uv[c].x + x.uv[e].x) * 0.5f, (x.uv[c].y + x.uv[e].y) * 0.5f);
+        y.col[c] = x.col[e] = ImGui::ColorConvertFloat4ToU32(ImVec4(
+            (ImGui::ColorConvertU32ToFloat4(x.col[c]).x + ImGui::ColorConvertU32ToFloat4(x.col[e]).x) * 0.5f,
+            (ImGui::ColorConvertU32ToFloat4(x.col[c]).y + ImGui::ColorConvertU32ToFloat4(x.col[e]).y) * 0.5f,
+            (ImGui::ColorConvertU32ToFloat4(x.col[c]).z + ImGui::ColorConvertU32ToFloat4(x.col[e]).z) * 0.5f,
+            (ImGui::ColorConvertU32ToFloat4(x.col[c]).w + ImGui::ColorConvertU32ToFloat4(x.col[e]).w) * 0.5f));
+        pose.tris.push_back(y);
+      }
+    }
     // DS148: caja y centro reales de lo que se va a pintar (posicion y escala en unidades del mundo de B3).
     float lo[3] = {1e9f, 1e9f, 1e9f}, hi[3] = {-1e9f, -1e9f, -1e9f};
     for (const auto& t : pose.tris)
@@ -3312,21 +3351,13 @@ void DibujarPropsLlegada(ImGuiIO& io) {
       }
   }
   if (!proy_b1) esc.Tapar(cam, base, mgr + kX0);
-  {   // Satan 30/10 (d): el original es 4:3 y a la derecha del coche no hay nada; en 16:9 el coche asomaba por la franja
-      // ancha. Con la proyeccion de B1 (4:3) se recorta al centro 4:3 de la imagen del juego (DBZ3_SIN_RECORTE_43_COCHE lo quita).
+  {
     ImDrawList* bg = ImGui::GetBackgroundDrawList();
     if (MideSatan() && g_sat_alfa_fondo.load() >= 0) {
       const int c = g_sat_alfa_fondo.load();
       bg->AddRectFilled(ImVec2(0, 0), io.DisplaySize, IM_COL32(c, c, c, 255));
     }
-    const bool recorta = proy_b1 && !std::getenv("DBZ3_SIN_RECORTE_43_COCHE");
-    if (recorta) {
-      const S::Imagen gi = S::GuestImage(io);
-      const float w43 = (gi.p1.y - gi.p0.y) * 4.0f / 3.0f, cx = (gi.p0.x + gi.p1.x) * 0.5f;
-      bg->PushClipRect(ImVec2(std::max(gi.p0.x, cx - w43 * 0.5f), gi.p0.y), ImVec2(std::min(gi.p1.x, cx + w43 * 0.5f), gi.p1.y), true);
-    }
     esc.Pintar(bg);
-    if (recorta) bg->PopClipRect();
   }
   {   // sonda: centro de cada prop en pantalla (DBZ3_TEST_PROPS_LLEGADA_LOG=<ms>)
     static const int ms = [] { const char* v = std::getenv("DBZ3_TEST_PROPS_LLEGADA_LOG"); const int n = v ? std::atoi(v) : 0; return n <= 0 ? 0 : n == 1 ? 1000 : std::max(n, 50); }();
@@ -4048,7 +4079,7 @@ bool Disponible() {
 const char* Motivo() {
   if (Disponible()) {
     return T::T("La leyenda de Mr. Satán de Budokai 1: once retadores seguidos con las charlas de tu copia del juego.",
-                "Hercule's legend from Budokai 1: eleven challengers in a row, with the talks from your copy of the game.");
+                "Mr. Satan's legend from Budokai 1: eleven challengers in a row, with the talks from your copy of the game.");
   }
   // pulsar A en la fila abre el dialogo para elegir la ISO (hub_menu.cpp Launch); el aviso sigue el proceso
   static thread_local std::string s;
@@ -4515,7 +4546,7 @@ class Panel : public rex::ui::ImGuiDialog {
       const float h = 150, w = l->w * h / l->h;
       Pic(dl, *l, a.At(60, 18), a.At(60 + w, 18 + h));
     } else {
-      S::Banner(dl, a, T::T("La leyenda de Mr. Satán", "Hercule's legend"));
+      S::Banner(dl, a, T::T("La leyenda de Mr. Satán", "Mr. Satan's legend"));
     }
   }
 

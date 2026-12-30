@@ -1,0 +1,31 @@
+# Animaciones del tablero B2. Solo constantes MEDIDAS del descompilado; NO se embarca arte.
+[iris]
+cuadros = 100              # b2.c:199156-199157: p -= 0,01 por cuadro
+giro_rad = -0.008726644    # b2.c (FUN_00248990) y pasarela_b2.cpp DibIris
+radio = 551                # b2.c:198632+
+centro_x = 320
+centro_y = 224
+estilos = 8                # b2.c:199325-199328: (FUN_00124ea8()&7)+1
+
+[camara]
+rival_mira_cuadros = 50    # b2.c:189153-189155 (0x32)
+rival_mitad_cuadros = 25   # b2.c:189143-189145 (0x19)
+suave_fraccion = 0.0833333 # 1/12, b2.c:191776-191814
+lineal_px_cuadro = 5       # b2.c:191749-191765
+
+[clips_ama397]
+barra_vacia = 52           # 0x34
+barra_llena = 53           # 0x35
+barra_sube = 54            # 0x36 (81 cuadros)
+barra_baja = 55            # 0x37 (41 cuadros)
+marca_entrada = 42         # 0x2A (51 cuadros)
+marca_bucle = 43           # 0x2B (21 cuadros)
+estrella = 32              # 0x20 -> 133 (0x85)
+cifras = 107               # 0x6b -> 113 (0x71)
+
+[saibaman]
+banco = 343                # 343+5*fase
+textura_base = 146         # DATA_<idioma> 146+k
+entradas_fila = 9          # b2.c:224266-224281
+reposo = 3
+brote = 4

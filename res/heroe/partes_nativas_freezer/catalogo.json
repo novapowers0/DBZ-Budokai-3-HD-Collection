@@ -1,0 +1,481 @@
+{
+  "version": 1,
+  "original": true,
+  "license": "original, made for this project",
+  "source": "tools/cac_nativas_diseno.py",
+  "bind": {
+    "WAIST": [
+      0,
+      2.85,
+      0
+    ],
+    "STMC": [
+      0,
+      3.5,
+      0
+    ],
+    "CHEST": [
+      0,
+      4.25,
+      0
+    ],
+    "NECK": [
+      0,
+      4.9,
+      0
+    ],
+    "HEAD": [
+      0,
+      5.35,
+      0
+    ],
+    "LCHN": [
+      0.82,
+      4.52,
+      0
+    ],
+    "LARM1": [
+      1.02,
+      4.43,
+      0
+    ],
+    "LARM2": [
+      1.65,
+      3.98,
+      0
+    ],
+    "LHAND": [
+      2.24,
+      3.55,
+      0
+    ],
+    "LLEG1": [
+      0.38,
+      2.65,
+      0
+    ],
+    "LLEG2": [
+      0.43,
+      1.43,
+      0.04
+    ],
+    "LFOOT1": [
+      0.43,
+      0.23,
+      0
+    ],
+    "LFOOT2": [
+      0.43,
+      0.15,
+      0.4
+    ],
+    "RCHN": [
+      -0.82,
+      4.52,
+      0
+    ],
+    "RARM1": [
+      -1.02,
+      4.43,
+      0
+    ],
+    "RARM2": [
+      -1.65,
+      3.98,
+      0
+    ],
+    "RHAND": [
+      -2.24,
+      3.55,
+      0
+    ],
+    "RLEG1": [
+      -0.38,
+      2.65,
+      0
+    ],
+    "RLEG2": [
+      -0.43,
+      1.43,
+      0.04
+    ],
+    "RFOOT1": [
+      -0.43,
+      0.23,
+      0
+    ],
+    "RFOOT2": [
+      -0.43,
+      0.15,
+      0.4
+    ],
+    "T_TAIL1": [
+      0,
+      2.52,
+      -0.7
+    ],
+    "T_TAIL2": [
+      0,
+      2.3400000000000003,
+      -1.12
+    ],
+    "T_TAIL3": [
+      0,
+      2.16,
+      -1.54
+    ],
+    "T_TAIL4": [
+      0,
+      1.9800000000000002,
+      -1.96
+    ],
+    "T_TAIL5": [
+      0,
+      1.8000000000000003,
+      -2.38
+    ]
+  },
+  "palette": {
+    "freezer": [
+      "e5e1cd",
+      "267c86",
+      "bd7445",
+      "3d4e63",
+      "f4e8b9",
+      "18202c",
+      "f8f1dc",
+      "ce693c"
+    ],
+    "namek": [
+      "71964b",
+      "ab6563",
+      "d9cba4",
+      "354d66",
+      "a7b86e",
+      "1d2830",
+      "f3efda",
+      "c68a41"
+    ],
+    "majin": [
+      "c579a1",
+      "9c4e7d",
+      "dad5c7",
+      "37475b",
+      "e6adbe",
+      "20202c",
+      "faf0dd",
+      "d49e4f"
+    ]
+  },
+  "catalog": [
+    {
+      "id": 3300,
+      "race": "freezer",
+      "kind": "head",
+      "variant": 0,
+      "name": "Arista",
+      "file": "freezer/cabeza_00.json",
+      "original": true
+    },
+    {
+      "id": 3301,
+      "race": "freezer",
+      "kind": "head",
+      "variant": 1,
+      "name": "Marea",
+      "file": "freezer/cabeza_01.json",
+      "original": true
+    },
+    {
+      "id": 3302,
+      "race": "freezer",
+      "kind": "head",
+      "variant": 2,
+      "name": "Cometa",
+      "file": "freezer/cabeza_02.json",
+      "original": true
+    },
+    {
+      "id": 3303,
+      "race": "freezer",
+      "kind": "head",
+      "variant": 3,
+      "name": "Ónice",
+      "file": "freezer/cabeza_03.json",
+      "original": true
+    },
+    {
+      "id": 3304,
+      "race": "freezer",
+      "kind": "head",
+      "variant": 4,
+      "name": "Astilla",
+      "file": "freezer/cabeza_04.json",
+      "original": true
+    },
+    {
+      "id": 3305,
+      "race": "freezer",
+      "kind": "head",
+      "variant": 5,
+      "name": "Albor",
+      "file": "freezer/cabeza_05.json",
+      "original": true
+    },
+    {
+      "id": 3306,
+      "race": "freezer",
+      "kind": "head",
+      "variant": 6,
+      "name": "Prisma",
+      "file": "freezer/cabeza_06.json",
+      "original": true
+    },
+    {
+      "id": 3307,
+      "race": "freezer",
+      "kind": "head",
+      "variant": 7,
+      "name": "Cenit",
+      "file": "freezer/cabeza_07.json",
+      "original": true
+    },
+    {
+      "id": 3340,
+      "race": "freezer",
+      "kind": "body",
+      "variant": 0,
+      "name": "Caminante",
+      "file": "freezer/cuerpo_00.json",
+      "original": true
+    },
+    {
+      "id": 3341,
+      "race": "freezer",
+      "kind": "body",
+      "variant": 1,
+      "name": "Guardián",
+      "file": "freezer/cuerpo_01.json",
+      "original": true
+    },
+    {
+      "id": 3342,
+      "race": "freezer",
+      "kind": "body",
+      "variant": 2,
+      "name": "Explorador",
+      "file": "freezer/cuerpo_02.json",
+      "original": true
+    },
+    {
+      "id": 3343,
+      "race": "freezer",
+      "kind": "body",
+      "variant": 3,
+      "name": "Centinela",
+      "file": "freezer/cuerpo_03.json",
+      "original": true
+    }
+  ],
+  "files": [
+    {
+      "file": "freezer/cabeza_00.json",
+      "sha256": "ef90c252b010c7df23e5597c70aeb4637874ad7dec172eef2d66bd089d10261f",
+      "vertices": 609,
+      "triangles": 1135
+    },
+    {
+      "file": "freezer/cabeza_00_exp1.json",
+      "sha256": "97b4257c05170098f9010e4b688891bc1acb595428dd9e0510f50ad5fd968b3a",
+      "vertices": 641,
+      "triangles": 1195
+    },
+    {
+      "file": "freezer/cabeza_00_exp2.json",
+      "sha256": "4a3f29a41b3a39b836efdb8dd3da7e2e86c5ef9d028910c0f974d41605a1d0dc",
+      "vertices": 517,
+      "triangles": 967
+    },
+    {
+      "file": "freezer/cabeza_01.json",
+      "sha256": "398a0a9d84c42962eb7d0b44ddc24699a254ecc63317c430534ed77e06bd19f4",
+      "vertices": 609,
+      "triangles": 1135
+    },
+    {
+      "file": "freezer/cabeza_01_exp1.json",
+      "sha256": "fcbd3a137d09d470e472aef3406c08c8516ff3270e662f7190ca12e020ae9330",
+      "vertices": 641,
+      "triangles": 1195
+    },
+    {
+      "file": "freezer/cabeza_01_exp2.json",
+      "sha256": "f767da108a9849405e58874fa492725fafb1c6a863fc3349e7c63d60a11972ed",
+      "vertices": 517,
+      "triangles": 967
+    },
+    {
+      "file": "freezer/cabeza_02.json",
+      "sha256": "52313b980c236581451d3bb5ddc5e53e9b4987499bfeef43b88072f18fb0fa48",
+      "vertices": 609,
+      "triangles": 1135
+    },
+    {
+      "file": "freezer/cabeza_02_exp1.json",
+      "sha256": "4f3f674b8360751ad5ed9f955b85f6216912832c36a71787c3cd9041838196e8",
+      "vertices": 641,
+      "triangles": 1195
+    },
+    {
+      "file": "freezer/cabeza_02_exp2.json",
+      "sha256": "f876a5ae38ed9dbf730fae3a9585056d36ee28587d300457eebc409e5c05750c",
+      "vertices": 517,
+      "triangles": 967
+    },
+    {
+      "file": "freezer/cabeza_03.json",
+      "sha256": "ed58244db476416474a895be7ea14f16aeea531143fbc7cef0cdc2e1721677a4",
+      "vertices": 643,
+      "triangles": 1199
+    },
+    {
+      "file": "freezer/cabeza_03_exp1.json",
+      "sha256": "71f1b8d9b8b10ceffd5867cfa495bf7e7f31119671595dc7467779098d86b650",
+      "vertices": 675,
+      "triangles": 1259
+    },
+    {
+      "file": "freezer/cabeza_03_exp2.json",
+      "sha256": "ac4e4950a09cca42b43ca6d9e06c53f488e990258ceba5917aff69400a7920ce",
+      "vertices": 551,
+      "triangles": 1031
+    },
+    {
+      "file": "freezer/cabeza_04.json",
+      "sha256": "17205d0e015858219403bbaeeb7d4f2f3233f8a21a6bcf6495ff21111e6388a6",
+      "vertices": 609,
+      "triangles": 1135
+    },
+    {
+      "file": "freezer/cabeza_04_exp1.json",
+      "sha256": "ad5249d3503d7134954c7a820916299e66c5c7c1ce67d37a63efafde38cc700a",
+      "vertices": 641,
+      "triangles": 1195
+    },
+    {
+      "file": "freezer/cabeza_04_exp2.json",
+      "sha256": "c9f84274967846e066276c0e9e435a60b1569a42c6e92a702a1bb57e7f64b8d3",
+      "vertices": 517,
+      "triangles": 967
+    },
+    {
+      "file": "freezer/cabeza_05.json",
+      "sha256": "308e824e5a94ffb23c5b2d56dd4df451a794f8666f8081f860941a278daff5b2",
+      "vertices": 497,
+      "triangles": 911
+    },
+    {
+      "file": "freezer/cabeza_05_exp1.json",
+      "sha256": "01423c8381fe995658b07f5ea1af7b47c9f3598dd7938fb604c1327ff7ec4fca",
+      "vertices": 529,
+      "triangles": 971
+    },
+    {
+      "file": "freezer/cabeza_05_exp2.json",
+      "sha256": "a4375037e0b1c5b06efef46068891ddf226d0f17f4f319ef25f183cb99b6fc9e",
+      "vertices": 405,
+      "triangles": 743
+    },
+    {
+      "file": "freezer/cabeza_06.json",
+      "sha256": "37ad3945bc79b991001bf65d0d8aa23ef08146afd9f9eaa8e8e3a8b0b920b2e7",
+      "vertices": 643,
+      "triangles": 1199
+    },
+    {
+      "file": "freezer/cabeza_06_exp1.json",
+      "sha256": "50af40b0f14878008fddc055adbbf0595a9685544cc4083e067b263bad2a8680",
+      "vertices": 675,
+      "triangles": 1259
+    },
+    {
+      "file": "freezer/cabeza_06_exp2.json",
+      "sha256": "ea0e1ad8e874705c36b38b9f37844f5a3da53bc9cb7a596ecb230fa85117e556",
+      "vertices": 551,
+      "triangles": 1031
+    },
+    {
+      "file": "freezer/cabeza_07.json",
+      "sha256": "be3da6088325e640ded3c3e6120a3b1a02d84c89eb12690acd3871ff83dd6d2c",
+      "vertices": 463,
+      "triangles": 847
+    },
+    {
+      "file": "freezer/cabeza_07_exp1.json",
+      "sha256": "61a8401b81fd1a193c328a944027fcc9e33fcccfff4217760a867f9e5354fa64",
+      "vertices": 495,
+      "triangles": 907
+    },
+    {
+      "file": "freezer/cabeza_07_exp2.json",
+      "sha256": "efa93022a8d2d396cf9a1f0d5dd90f310eb7383b95621f8e6c9624ca6ea2edb4",
+      "vertices": 371,
+      "triangles": 679
+    },
+    {
+      "file": "freezer/cuerpo_00.json",
+      "sha256": "3540b84b03eb8da909f09ca0d9ff45aa93da189705358439d2b8c81ba51f390f",
+      "vertices": 1123,
+      "triangles": 2144
+    },
+    {
+      "file": "freezer/cuerpo_01.json",
+      "sha256": "3f47a5a732fdf642ee097d47bac52f4791ccd96c53cdb7f936b265fcc33037ac",
+      "vertices": 1223,
+      "triangles": 2336
+    },
+    {
+      "file": "freezer/cuerpo_02.json",
+      "sha256": "25630fb66325d67febc768546586d99ae231be90566ce304ac58407c520ba9c8",
+      "vertices": 1123,
+      "triangles": 2144
+    },
+    {
+      "file": "freezer/cuerpo_03.json",
+      "sha256": "31303bf1054fbe5c057da87e097a01a604a7785128bdb5280047259e57e5bb95",
+      "vertices": 1223,
+      "triangles": 2336
+    },
+    {
+      "file": "freezer/mano_L_0.json",
+      "sha256": "67527c4c9e9af36f9f2dbadedc1fb9c5387c4cb3f1191145ca02754da2dd03a3",
+      "vertices": 208,
+      "triangles": 392
+    },
+    {
+      "file": "freezer/mano_L_1.json",
+      "sha256": "773d89b29e233a96f09e53d49ae561d64fa044917845784c5a38679f989ef663",
+      "vertices": 208,
+      "triangles": 392
+    },
+    {
+      "file": "freezer/mano_R_0.json",
+      "sha256": "2866bee01ef247820acf5dd6ac42043a02b26716cbe0b177f62817eeddcdfa32",
+      "vertices": 208,
+      "triangles": 392
+    },
+    {
+      "file": "freezer/mano_R_1.json",
+      "sha256": "6564813fc1a5d43fa321cd9b0f836458f12c60c08cf6dfa69fcae1f4c276d5da",
+      "vertices": 208,
+      "triangles": 392
+    }
+  ],
+  "rig_checks": {
+    "freezer": {
+      "HEAD": 609,
+      "LARM2": 51
+    }
+  },
+  "acceptance": "pendiente de revisión en el juego"
+}

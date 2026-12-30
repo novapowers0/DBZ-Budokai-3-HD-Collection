@@ -334,7 +334,7 @@ struct Fig {
   int hueso = -1;
   bool ok = false;
 };
-std::map<int, Fig> g_figs;
+std::map<std::array<int, 5>, Fig> g_figs;
 std::vector<uint8_t> g_amm931;
 int g_fig_id = -1;
 ImVec2 g_fig_pie(0, 0);
@@ -344,6 +344,12 @@ const uint8_t kPose37B8B0[40] = {1, 1, 0, 3, 3, 0, 2, 1, 0, 3, 2, 2, 3, 1, 1, 5,
 int modo_rel() { static const int m = std::getenv("DBZ3_SEL_REL") ? std::atoi(std::getenv("DBZ3_SEL_REL")) : 0; return m; }
 std::vector<ps2::M34> EjesMundo(const ps2::Esqueleto& esq, const ps2::Anim& an, float t) {
   const size_t nb = esq.padre.size();
+  if (an.cuaternion && an.absoluta) {
+    auto w = ps2::Locales(esq, an, t);
+    for (size_t j = 0; j < w.size(); ++j)
+      if (esq.padre[j] >= 0) w[j] = w[size_t(esq.padre[j])] * w[j];
+    return w;
+  }
   static const char* fija = std::getenv("DBZ3_SEL_POSEFRAC");   // prueba: fotograma fijo (fraccion de la animacion)
   const float fc = fija ? std::atof(fija) * float(std::max(an.cuadros - 1, 1)) : std::fmod(t * 60.0f, float(std::max(an.cuadros, 1)));
   std::vector<ps2::M34> w(nb);
@@ -389,27 +395,37 @@ std::vector<ps2::M34> EjesMundo(const ps2::Esqueleto& esq, const ps2::Anim& an, 
 }
 // pbank/panim: banco #AMM de pose propio (panel comic: CMN 844 Saibaman anim 0, CMN 827 Goku anim 4; medido en PCSX2 en p2, modelo+0x45c / +0x41c);
 // 0 = el banco de la rueda (CMN 931, anim por personaje).
-const Fig& FigDe(int id_b2, int traje = 0, int pbank = 0, int panim = 0) {   // traje = `forma` de FUN_002AE9B0 (el Saibaman: su color)
-  const int clave = id_b2 + 100 * traje + 10000 * pbank + 100000000 * panim;
+const Fig& FigDe(int id_b2, int traje = 0, int pbank = 0, int panim = 0, int cuerpo_panel = -1,
+                 const std::map<int, std::vector<uint8_t>>* bancos = nullptr) {   // traje = `forma` de FUN_002AE9B0 (el Saibaman: su color)
+  // La rueda sigue usando cuerpo 0. En las P, el guion puede pedir
+  // otro cuerpo dentro de ese traje (p.ej. Gotenks en lugar de Goten).
+  const std::array<int, 5> clave{id_b2, traje, pbank, panim, cuerpo_panel};
   auto it = g_figs.find(clave);
   if (it != g_figs.end()) return it->second;
   Fig& f = g_figs[clave];
-  const std::vector<uint8_t> elf = ElfB2();
+  const auto& elf = ElfB2();
   AfsPs2 cmn;
-  if (elf.size() < 0x200000 || id_b2 < 0 || id_b2 > 40 || !cmn.Abrir(g_iso, "DATA_CMN.AFS")) return f;
+  if (elf.size() < 0x200000 || id_b2 < 0 || id_b2 > 40) return f;
   const size_t rec = 0x389540 - 0x100000 + 0x80 + size_t(id_b2) * 0x2C8;   // VA 0x100000 = offset 0x80 del ELF
   if (rec + 0x2C8 > elf.size()) return f;
   const int nc = int(elf[rec + 0x30]) | int(elf[rec + 0x31]) << 8, nh = int(elf[rec + 0x32]) | int(elf[rec + 0x33]) << 8;
   if (traje < 0 || (traje > 0 && (nc <= 0 || rec + 0x114 + 4 * size_t(traje * std::max(nh, 1)) + 4 > elf.size()))) return f;
-  const uint32_t cuerpo = U32(elf, rec + 0x74 + 4 * size_t(traje * nc)), cabeza = U32(elf, rec + 0x114 + 4 * size_t(traje * nh));
-  const bool con_cab = int8_t(elf[rec + 0x25B]) >= 0 && nh > 0 && cabeza > 0;
+  if (cuerpo_panel >= 0 && (cuerpo_panel >= nc || traje >= int(elf[rec+0x2E]))) return f;
+  const uint32_t cuerpo = U32(elf, rec + 0x74 + 4 * size_t(traje * nc + std::max(0, cuerpo_panel))), cabeza = U32(elf, rec + 0x114 + 4 * size_t(traje * nh));
+  const bool con_cab = cuerpo_panel < 0 && int8_t(elf[rec + 0x25B]) >= 0 && nh > 0 && cabeza > 0;
   if (cuerpo == 0) return f;
-  const std::vector<uint8_t> amb = cmn.Entrada(cuerpo);
+  // Solo consumir la entrada exacta. Si falta o la escena se repite
+  // sin datos anticipados, mantener la ruta de lectura normal.
+  const auto* cuerpo_leido = bancos && bancos->count(int(cuerpo)) ? &bancos->at(int(cuerpo)) : nullptr;
+  const auto* anim_leida = bancos && bancos->count(pbank) ? &bancos->at(pbank) : nullptr;
+  if ((!cuerpo_leido || !anim_leida || pbank <= 0 || con_cab) && !cmn.Abrir(g_iso, "DATA_CMN.AFS")) return f;
+  const auto local = cuerpo_leido ? std::vector<uint8_t>{} : cmn.Entrada(cuerpo);
+  const auto& amb = cuerpo_leido ? *cuerpo_leido : local;
   f.m = ps2::CargarSuelto(HijoAmb(amb, 0), HijoAmb(amb, 1), true, true, true);
   if (!f.m.malla || !f.m.esq) return f;
-  if (g_amm931.empty()) g_amm931 = cmn.Entrada(931);
-  const std::vector<uint8_t> amm_pb = pbank > 0 ? cmn.Entrada(uint32_t(pbank)) : std::vector<uint8_t>();
-  const std::vector<uint8_t>& amm = pbank > 0 ? amm_pb : g_amm931;
+  if (pbank <= 0 && g_amm931.empty()) g_amm931 = cmn.Entrada(931);
+  const std::vector<uint8_t> amm_pb = pbank > 0 && !anim_leida ? cmn.Entrada(uint32_t(pbank)) : std::vector<uint8_t>();
+  const std::vector<uint8_t>& amm = anim_leida ? *anim_leida : pbank > 0 ? amm_pb : g_amm931;
   {   // pose por NOMBRE de hueso, como B2 (FUN_0013F370: se compara el nombre desde el final hasta el "_"): la animacion
     // DAT_0037B8B0[id] de DATA_CMN 931 (7 animaciones sobre los 47 huesos FRZ_*) se aplica a los huesos del modelo con el mismo sufijo
     auto nombres = [](const std::vector<uint8_t>& b, size_t ini, size_t n) {
@@ -434,7 +450,71 @@ const Fig& FigDe(int id_b2, int traje = 0, int pbank = 0, int panim = 0) {   // 
     REXLOG_INFO("dbz3 nave: pose id B2 {} anim {} cuadros {}", id_b2, pose, base.cuadros);
     if (ini > 0 && nt > 0 && base) {
       const std::vector<std::string> mn = nombres(amo, ini, nb), an = nombres(amm, off_n, nt);
+      // B2-20: la tarjeta Battle! (bancos 412..424) pone la variante de mano 1 (puno) en las dos manos: builtin #SPX 0x140, EU
+      // 0x1E8700 (arr[hueso]+8 = 1; traza SOL3/opusb2t_vigia.py, p2s PAL 10635 -> 10645). En el #AMO de B2 cada variante es un #AMG
+      // de un hueso con su nombre al final (+0x1C = tamano; GOK_L01_RHAND); se cambia la malla del hueso <pre>_L00_<mano> del cuerpo por ella,
+      // en el mismo espacio que la del cuerpo (reposo en mundo menos el desplazamiento de Centrar).
+      if (pbank >= 412 && pbank <= 424 && pbank % 2 == 0 && amo.size() > 0x20) {
+        auto u = [&](size_t o) { uint32_t v = 0; if (o + 4 <= amo.size()) std::memcpy(&v, &amo[o], 4); return v; };
+        const uint32_t namg = u(0x18), amgs = u(0x1C);
+        ps2::Malla cruda;   // el cuerpo sin centrar: de ahi sale el desplazamiento de Centrar
+        ps2::LeerAmo(amo, 0, cruda);
+        float x0 = 1e9f, x1 = -1e9f, z0 = 1e9f, z1 = -1e9f, y0 = 1e9f;
+        for (const auto& tr : cruda.tris)
+          for (const auto& p : tr.p) x0 = std::min(x0, p.x), x1 = std::max(x1, p.x), z0 = std::min(z0, p.z), z1 = std::max(z1, p.z), y0 = std::min(y0, p.y);
+        const ps2::V3 off{(x0 + x1) * 0.5f, y0, (z0 + z1) * 0.5f};
+        const auto& esq = *f.m.esq;
+        std::vector<ps2::M34> w(nb);
+        for (size_t j = 0; j < nb; ++j) w[j] = esq.padre[j] >= 0 ? w[size_t(esq.padre[j])] * esq.local[j] : esq.local[j];
+        int puestas = 0;
+        for (const char* mano : {"_RHAND", "_LHAND"}) {
+          int hb = -1;
+          for (size_t j = 0; j < mn.size(); ++j)
+            if (mn[j].size() > 10 && mn[j].ends_with(mano) && mn[j].find("_L00_") != std::string::npos) hb = int(j);
+          for (uint32_t k = 1; hb >= 0 && k < namg && k < 64; ++k) {
+            const uint32_t g = u(amgs + 4 * k);
+            const uint32_t fin_g = g + u(g + 0x1C);   // el nombre va al final del #AMG (+0x1C = su tamano)
+            if (g >= amo.size() || fin_g + 0x20 > amo.size()) continue;
+            const std::string et(reinterpret_cast<const char*>(&amo[fin_g]), strnlen(reinterpret_cast<const char*>(&amo[fin_g]), 0x20));
+            if (!et.ends_with(mano) || et.find("_L01_") == std::string::npos) continue;
+            ps2::Malla var;
+            if (!ps2::LeerAmo(amo, int(k), var, nullptr, true, true, ps2::RampasPiel(HijoAmb(amb, 1)))) break;
+            // la malla centrada (f.m.malla) y la cruda en mundo que posa Posar (esq.crudo, con sus listas de pesos por vertice)
+            const ps2::M34& W = w[size_t(hb)];
+            auto es_mano = [&](const ps2::Malla::Tri& tr) { return tr.hueso[0] == hb && tr.hueso[1] == hb && tr.hueso[2] == hb; };
+            auto& mm = f.m.malla.tris;
+            mm.erase(std::remove_if(mm.begin(), mm.end(), es_mano), mm.end());
+            auto& esqm = *f.m.esq;
+            std::vector<ps2::Malla::Tri> cr;
+            std::vector<int32_t> pd;
+            size_t quitados = 0;
+            for (size_t q = 0; q < esqm.crudo.tris.size(); ++q) {
+              if (es_mano(esqm.crudo.tris[q])) { ++quitados; continue; }
+              cr.push_back(esqm.crudo.tris[q]);
+              for (int c = 0; c < 3; ++c) pd.push_back(q * 3 + c < esqm.pesos_de.size() ? esqm.pesos_de[q * 3 + c] : -1);
+            }
+            for (auto tr : var.tris) {
+              for (int c = 0; c < 3; ++c) {
+                tr.p[c] = W.por(tr.p[c]);
+                tr.n[c] = W.gira(tr.n[c]);
+                tr.hueso[c] = uint8_t(hb);
+                pd.push_back(-1);   // rigida a su hueso
+              }
+              cr.push_back(tr);
+              for (int c = 0; c < 3; ++c) tr.p[c] = {tr.p[c].x - off.x, tr.p[c].y - off.y, tr.p[c].z - off.z};
+              mm.push_back(tr);
+            }
+            esqm.crudo.tris = std::move(cr);
+            esqm.pesos_de = std::move(pd);
+            REXLOG_INFO("dbz3 nave: tarjeta B2 mano {} hueso {} AMG {} ({}): quitados {}, puestos {}", mano, hb, k, et, quitados, var.tris.size());
+            ++puestas;
+            break;
+          }
+        }
+        REXLOG_INFO("dbz3 nave: tarjeta B2 banco {}: {} manos con la variante 1 (puno, builtin SPX 0x140)", pbank, puestas);
+      }
       f.an.cuadros = base.cuadros;
+      f.an.cuaternion = cuerpo_panel >= 0;
       f.an.relativa = true;   // piel de B2 (ps2_modelo.h, frente R2)
       f.an.absoluta = true;   // MEDIDO en PCSX2: los giros de CMN 931 son absolutos (error 0.000 en los 28 huesos con pista), no sobre el reposo
       f.an.ang.resize(nb);
@@ -454,12 +534,21 @@ const Fig& FigDe(int id_b2, int traje = 0, int pbank = 0, int panim = 0) {   // 
             break;
           }
       REXLOG_INFO("dbz3 nave: pose de la rueda id B2 {}: animacion {} de CMN 931, {} de {} huesos con pista por nombre", id_b2, pose, hechos, nb);
+      // B2-20: los #AMM de la tarjeta Battle! (CMN 412..424 pares, tabla ELF 0x388410) llevan posicion en la pelvis (GOK 414 clip 1:
+      // (-1,298, -0,538, -1,221)) que el original SUMA al reposo (FUN_0013f6e0 la deja en el bloque del hueso y FUN_00141fe0 hace
+      // T(reposo) * T(clave)); con la clave sola la figura salia 0,97 u (24 px) mas alta que PCSX2 10785. Solo esos bancos: los
+      // giros siguen absolutos y la rueda (931) no cambia.
+      if (pbank >= 412 && pbank <= 424 && pbank % 2 == 0)   // solo los pide TarjetaFiguraPal (dbz3_b2_tarjeta_camara_pal)
+        for (size_t j = 0; j < nb && j < f.an.pos.size(); ++j)
+          for (auto& c : f.an.pos[j]) c[1] += f.m.esq->local[j].m[3], c[2] += f.m.esq->local[j].m[7], c[3] += f.m.esq->local[j].m[11];
     }
     f.cuadro = 0;
   }
   for (const auto& tr : f.m.malla.tris)
     for (const auto& v : tr.p) f.alto = std::max(f.alto, v.y);
-  f.tx = ps2::Texturas(f.m);
+  // ActorPanelB2 usa el esqueleto y el color de f.m en CPU. Tanto
+  // la cabeza como las texturas que se dibujan pertenecen a la malla HD.
+  if (cuerpo_panel < 0) f.tx = ps2::Texturas(f.m);
   if (con_cab) {
     const std::vector<uint8_t> ac = cmn.Entrada(cabeza);
     f.cab = ps2::CargarSuelto(HijoAmb(ac, 0), HijoAmb(ac, 1), true, true, true);
@@ -575,6 +664,17 @@ std::set<int> g_modb3_pidiendo, g_modb3_fallo;
 std::mutex g_modb3_mu;
 int g_fig_b3 = -1;
 std::filesystem::path RutaVistaNave(int id) { return dbz3::ModsRoot().parent_path() / "ingame_ui" / "nave_vista" / (std::to_string(id) + ".malla"); }
+// B2-27: forma logica (char372 0x82329CF0 + 372 * ID: +208 cuantas, +212 + 20 * f: u16 capsula, u16 ID del modelo, u16 forma en char96)
+// -> forma de char96, solo si `forma` cae fuera de las de char96 (+7) y el modelo es del mismo ID. Vegeta: char96 tiene 4 formas y la
+// logica 4 (Majin, "Babidi's Mind Control") es la 2 de char96 -> fid 419; sin esto se leia basura de +50 y salia el modelo 0 (416).
+int FormaChar96B3(int id, int forma) {
+  uint8_t* base = rex::Runtime::instance() ? rex::Runtime::instance()->virtual_membase() : nullptr;
+  if (!base || id < 0 || id >= 105 || forma <= 0 || forma >= 8) return forma;
+  const dbz3::GA c96 = dbz3::GA(0x8234ABB8) + 96u * uint32_t(id), c372 = dbz3::GA(0x82329CF0) + 372u * uint32_t(id);
+  if (uint32_t(forma) < REX_LOAD_U8(c96 + 7) || uint32_t(forma) >= REX_LOAD_U32(c372 + 208)) return forma;
+  const uint32_t mid = REX_LOAD_U16(c372 + 212 + 20 * uint32_t(forma) + 2), mf = REX_LOAD_U16(c372 + 212 + 20 * uint32_t(forma) + 4);
+  return mid == uint32_t(id) && mf < REX_LOAD_U8(c96 + 7) ? int(mf) : forma;
+}
 // fid (entrada de data_cmn) del traje 0 de un luchador: tabla char96 0x8234ABB8 + 96 * ID (+18 modelo de la forma 0, +8 lista de fids)
 int FidB3(int id, int traje = 0, int forma = 0) {
   uint8_t* base = rex::Runtime::instance() ? rex::Runtime::instance()->virtual_membase() : nullptr;
@@ -583,11 +683,12 @@ int FidB3(int id, int traje = 0, int forma = 0) {
   const uint32_t ptr = REX_LOAD_U32(tab + 8);
   const uint32_t ntr = REX_LOAD_U8(tab + 4), nmod = std::max<uint32_t>(REX_LOAD_U8(tab + 5), 1);
   uint32_t md = REX_LOAD_U8(tab + 18);
+  forma = FormaChar96B3(id, forma);
   if (forma > 0 && forma < 8) {   // B3M: la forma k (8 B desde +16: u16 ID, u8 modelo dentro del traje)
     const uint32_t m = REX_LOAD_U8(tab + 16 + 8 * uint32_t(forma) + 2);
     if (m < nmod) md = m;
   }
-  if (ptr < 0x80000000u || ptr > 0xA0000000u) return -1;
+  if (!ptr) return -1;   // con trajes añadidos la lista vive en memoria de SystemHeapAlloc (< 0x40000000)
   const uint32_t t = (traje > 0 && uint32_t(traje) < ntr) ? uint32_t(traje) : 0;   // B3M: el traje de B2 en el de B3 con el mismo numero (si no, el 0)
   const uint32_t fid = REX_LOAD_U32(ptr + 12 * (t * nmod + md));   // la lista es de 12 B por modelo: fid, puntero, 0 (medido en la imagen del guest)
   return fid < 100000 ? int(fid) : -1;
@@ -597,6 +698,7 @@ int IdFormaB3(int id, int forma) {
   uint8_t* base = rex::Runtime::instance() ? rex::Runtime::instance()->virtual_membase() : nullptr;
   if (!base || id < 0 || id >= 105) return id;
   const dbz3::GA tab = dbz3::GA(0x8234ABB8) + 96u * uint32_t(id);
+  forma = FormaChar96B3(id, forma);
   const uint32_t v = forma > 0 && forma < 8 ? uint32_t(REX_LOAD_U16(tab + 16 + 8 * uint32_t(forma))) : uint32_t(id);
   return v < 105 ? int(v) : id;
 }
@@ -668,23 +770,28 @@ bool LanzarOculto(const std::wstring& cmd, DWORD* code) {
   PROCESS_INFORMATION pi{};
   std::vector<wchar_t> buf(cmd.begin(), cmd.end());
   buf.push_back(0);
-  if (!CreateProcessW(nullptr, buf.data(), nullptr, nullptr, FALSE, CREATE_NO_WINDOW, nullptr, nullptr, &si, &pi)) return false;
+  // RND1: la primera carga pedia decenas de Python a la vez. La mitad de los hilos del equipo (2 a 8) y por debajo del juego.
+  static std::counting_semaphore<8> turnos{std::clamp(dbz3::settings::HilosUtiles() / 2, 2, 8)};
+  turnos.acquire();
+  struct Soltar { ~Soltar() { turnos.release(); } } soltar;
+  if (!CreateProcessW(nullptr, buf.data(), nullptr, nullptr, FALSE, CREATE_NO_WINDOW | BELOW_NORMAL_PRIORITY_CLASS, nullptr, nullptr, &si, &pi)) return false;
   *code = 1;
-  if (WaitForSingleObject(pi.hProcess, 180000) == WAIT_OBJECT_0) GetExitCodeProcess(pi.hProcess, code);
+  // 10 min: con el PC cargado un horneado de 8 s pasaba de 180 s, se cortaba y la carga acababa en «faltan datos» (25/12).
+  if (WaitForSingleObject(pi.hProcess, 600000) == WAIT_OBJECT_0) GetExitCodeProcess(pi.hProcess, code);
   else TerminateProcess(pi.hProcess, 1);
   CloseHandle(pi.hThread);
   CloseHandle(pi.hProcess);
   return true;
 }
 #endif
-// Lanza un script de mod center hd/cac con el Python del juego (oculto, tope 180 s). true si salio con 0.
+// Lanza un script de mod center hd/cac con el Python del juego (oculto, tope 10 min). true si salio con 0.
 bool CorrerVista(const char* script_nombre, const std::wstring& args) {
 #if defined(_WIN32)
   namespace fs = std::filesystem;
   const fs::path juego = dbz3::ModsRoot().parent_path(), script = juego / "mod center hd" / "cac" / script_nombre;
   std::error_code ec;
   if (!fs::exists(script, ec)) {
-    REXLOG_WARN("dbz3 nave: falta {} (sin modelo B3: cara grande)", script.string());
+    REXLOG_WARN("dbz3 nave: falta {} (vista 3D no disponible)", script.string());
     return false;
   }
   // La carpeta us/ (eu/) que usa el juego, para que el script no dependa de encontrarla solo (dbz3_user.toml, rutas)
@@ -702,8 +809,11 @@ bool CorrerVista(const char* script_nombre, const std::wstring& args) {
     const std::wstring cmd = py + L" -I -X utf8 \"" + script.wstring() + L"\" --juego \"" + juego.wstring() + L"\"" + datos + L" " + args;
     DWORD code = 1;
     if (!LanzarOculto(cmd, &code) || code == 9009) continue;
-    if (code != 0)
-      REXLOG_WARN("dbz3 nave: {} {} salio con {} (sin modelo B3: cara grande)", script_nombre, fs::path(args).string(), code);
+    if (code != 0) {
+      const bool sinMarcha = code == 3 && std::string_view(script_nombre) == "vista_tactics_iw.py";
+      REXLOG_WARN("dbz3 nave: {} {} salio con {} ({})", script_nombre, fs::path(args).string(), code,
+                  sinMarcha ? "sin entrada de marcha en Tactics" : "vista 3D no disponible");
+    }
     return code == 0;
   }
   REXLOG_WARN("dbz3 nave: sin Python para {} (ni python\\ del juego ni del sistema): sin modelo B3", script_nombre);
@@ -772,8 +882,12 @@ struct SkB3 {
   // malla posada (Dragon Tactics T4): se reescriben solo p / n de la copia fija (lo demas de cada Tri no cambia) y, si piden la misma
   // animacion en el mismo instante, sigue valida sin volver a posar. Se usa en el acto (Poner), no se guarda nada entre figuras.
   mutable ps2::Malla posada;
+  mutable bool posada_con_boca = false;
   mutable const Fig* posada_de = nullptr;
   mutable float posada_t = 0;
+  // cache de skinning de Dragon Tactics (dbz3_tactics_cache_skin): la ultima pose escrita por DibujarFiguraB3En (clave exacta: clip, mezcla, tk)
+  mutable const void* cache_loc = nullptr; mutable const void* cache_prev = nullptr; mutable const void* cache_tk = nullptr;
+  mutable float cache_mez = 0, cache_ymin = 0;
   // R23 BOCA-03: poses LIPS de la forma (bloque "LIP1" del .sk): boca_h = huesos de boca; boca_p[pose*nh + i] = su local.
   std::vector<int> boca_h;
   std::vector<ps2::M34> boca_p;
@@ -788,7 +902,59 @@ std::map<int, int> g_boca_b2;
 int g_boca_fig = -1;   // id de B2 de la figura que se esta posando (FiguraB3 -> PosarSk)
 std::map<int, SkB3> g_sk;   // por fid
 std::set<int> g_sk_pidiendo, g_sk_fallo;
-std::filesystem::path RutaSk(int fid) { return dbz3::ModsRoot().parent_path() / "ingame_ui" / "nave_vista" / ("sk_" + std::to_string(fid) + ".sk"); }
+// B2-20: variante de mano (builtin #SPX 0x140 de B2, EU 0x1E8700) de la figura que se esta posando; 0 = la de serie. La tarjeta
+// Battle! pone 1 (puno). Va en la clave del .sk: fid + manos * kSkManos -> sk_<fid>_m<manos>.sk (vista_b2.py --manos).
+int g_manos_fig = 0;
+constexpr int kSkManos = 100000;
+// OPUS-B2T4 B2-27: forma de B3 pedida para la figura que se pinta (-1 = FormaFigB3). La vineta P la pone alrededor del rival.
+int g_forma_fig = -1;
+}  // namespace (anonimo): la tarjeta de pasarela_b2.cpp la pone alrededor de DibujarFiguraB2
+void PonerManosFiguraB2(int manos) { g_manos_fig = std::max(0, manos); }
+void PonerFormaFiguraB2(int forma) { g_forma_fig = forma; }
+namespace {
+// La cache de figuras (sk_ y tk_, regenerable) crecia sin fin: cada rehecho dejaba un "tk_N.tk.anterior.<reloj>" que nadie lee (2,8 GB en
+// una copia de pruebas). Una vez por sesion, en segundo plano: fuera esos restos y, si aun pasa del tope, las figuras mas viejas.
+void LimpiarVistaNave(const std::filesystem::path& dir) {
+  namespace fs = std::filesystem;
+  constexpr uintmax_t kTope = 1536ull << 20;   // ponytail: por fecha de creacion, no de uso; unas 200 figuras
+  struct F { fs::file_time_type t; uintmax_t n; fs::path p; };
+  std::vector<F> v;
+  uintmax_t total = 0, quitado = 0;
+  int n = 0;
+  std::error_code ec;
+  const auto quitar = [&](const fs::path& p, uintmax_t bytes) {
+    std::error_code e;
+    if (fs::remove(p, e)) quitado += bytes, ++n;
+  };
+  for (fs::directory_iterator it(dir, ec), fin; !ec && it != fin; it.increment(ec)) {
+    std::error_code e;
+    const std::string nom = it->path().filename().string();
+    if (!it->is_regular_file(e)) continue;
+    const uintmax_t bytes = it->file_size(e);
+    if (e) continue;
+    if (nom.rfind("tk_", 0) == 0 && nom.find(".tk.anterior.") != std::string::npos) quitar(it->path(), bytes);
+    else if (it->path().extension() == ".sk" || it->path().extension() == ".tk") total += bytes, v.push_back({it->last_write_time(e), bytes, it->path()});
+  }
+  std::sort(v.begin(), v.end(), [](const F& a, const F& b) { return a.t < b.t; });
+  for (const F& f : v) {
+    if (total <= kTope) break;
+    quitar(f.p, f.n), total -= f.n;
+  }
+  if (n) REXLOG_INFO("dbz3 nave: cache de figuras: {} archivos sobrantes fuera ({} MB); quedan {} MB", n, quitado >> 20, total >> 20);
+}
+std::filesystem::path RutaSk(int fid) {
+  const int f = fid % kSkManos, v = fid / kSkManos;
+  static const bool limpia = [] {
+    std::thread([dir = dbz3::ModsRoot().parent_path() / "ingame_ui" / "nave_vista"] { LimpiarVistaNave(dir); }).detach();
+    return true;
+  }();
+  (void)limpia;
+  return dbz3::ModsRoot().parent_path() / "ingame_ui" / "nave_vista" / ("sk_" + std::to_string(f) + (v ? "_m" + std::to_string(v) : "") + ".sk");
+}
+std::wstring ArgsSk(int fid, int cid) {
+  return L"--fid " + std::to_wstring(fid % kSkManos) + (fid >= kSkManos ? L" --manos " + std::to_wstring(fid / kSkManos) : L"") +
+         (cid >= 0 ? L" --id " + std::to_wstring(cid) : L"");
+}
 bool LeerSk(const std::filesystem::path& f, SkB3& m) {
   std::ifstream in(f, std::ios::binary);
   const std::vector<uint8_t> d((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
@@ -909,7 +1075,7 @@ int SkEstado(int fid, const SkB3** sk, int cid = -1) {
         if (g_sk_boca_pidiendo.insert(fid).second)
           std::thread([fid, cid] {
             std::error_code e2;
-            const bool ok = CorrerVista("vista_b2.py", L"--fid " + std::to_wstring(fid) + (cid >= 0 ? L" --id " + std::to_wstring(cid) : L"")) && std::filesystem::exists(RutaSk(fid), e2);
+            const bool ok = CorrerVista("vista_b2.py", ArgsSk(fid, cid)) && std::filesystem::exists(RutaSk(fid), e2);
             REXLOG_INFO("dbz3 nave: modelo B3 fid {} rehorneado con la boca: {}", fid, ok ? "si" : "no");
             std::lock_guard<std::mutex> lk2(g_modb3_mu);
             if (ok) g_sk_recargar.insert(fid);
@@ -944,7 +1110,7 @@ int SkEstado(int fid, const SkB3** sk, int cid = -1) {
   }
   std::thread([fid, cid] {
     std::error_code e2;
-    const bool ok = CorrerVista("vista_b2.py", L"--fid " + std::to_wstring(fid) + (cid >= 0 ? L" --id " + std::to_wstring(cid) : L"")) && std::filesystem::exists(RutaSk(fid), e2);
+    const bool ok = CorrerVista("vista_b2.py", ArgsSk(fid, cid)) && std::filesystem::exists(RutaSk(fid), e2);
     REXLOG_INFO("dbz3 nave: modelo B3 con huesos fid {} {}", fid, ok ? "generado" : "no se pudo generar");
     std::lock_guard<std::mutex> lk(g_modb3_mu);
     g_sk_pidiendo.erase(fid);
@@ -975,6 +1141,7 @@ const ps2::Anim& AnimSk(const SkB3& sk, const Fig& f) {
   const float l2 = LargoPierna(f.m.esq->padre, f.m.esq->local, f.suf), l3 = LargoPierna(sk.esq.padre, sk.reposo, sk.suf);
   const float k = (l2 > 0.5f && l3 > 0.5f) ? std::clamp(l3 / l2, 0.5f, 2.0f) : 1.0f;
   a.cuadros = f.an.cuadros;
+  a.cuaternion = f.an.cuaternion;
   a.relativa = f.an.relativa;
   a.absoluta = f.an.absoluta;
   a.ang.resize(sk.suf.size());
@@ -1062,7 +1229,7 @@ bool PosarSk(const SkB3& sk, const Fig& f, float t, const ps2::Malla*& out) {
   if (!a) return false;
   out = &sk.posada;
   const bool habla = !sk.boca_h.empty() && g_boca_fig >= 0 && g_boca_b2.count(g_boca_fig);   // la boca cambia aunque t no
-  if (!habla && sk.posada_de == &f && sk.posada_t == t && sk.posada.tris.size() == sk.malla.tris.size()) return true;
+  if (!habla && !sk.posada_con_boca && sk.posada_de == &f && sk.posada_t == t && sk.posada.tris.size() == sk.malla.tris.size()) return true;
   std::vector<ps2::M34> w = EjesMundo(sk.esq, a, t);
   BocaLips(sk, w);
   static const bool sin_centro = std::getenv("DBZ3_SEL_SK_SINCENTRO") != nullptr;   // prueba: B3 en coordenadas crudas del modelo (como el juego)
@@ -1079,6 +1246,7 @@ bool PosarSk(const SkB3& sk, const Fig& f, float t, const ps2::Malla*& out) {
       tr.n[k] = W.gira(src.n[k]);
     }
   }
+  sk.posada_con_boca = habla;
   sk.posada_de = &f, sk.posada_t = t;
   return true;
 }
@@ -1154,7 +1322,11 @@ int FiguraB3(int id_b2, int traje, const Fig& f, float t, const ps2::Malla*& m, 
   if (b3 < 0 || !f.ok || std::getenv("DBZ3_SEL_FORZAR_B2")) return 0;
   const SkB3* sk = nullptr;
   g_boca_fig = id_b2;   // SkEstado mira si va a hablar (rehorneo con la boca)
-  const int e = SkEstado(FidB3(b3, traje, FormaFigB3(b3)), &sk, IdFormaB3(b3, FormaFigB3(b3)));
+  const int forma = g_forma_fig >= 0 ? g_forma_fig : FormaFigB3(b3);
+  const int fid = FidB3(b3, traje, forma);
+  const int clave = fid >= 0 && g_manos_fig > 0 ? fid + g_manos_fig * kSkManos : fid;
+  int e = SkEstado(clave, &sk, IdFormaB3(b3, forma));
+  if (e == 0 && clave != fid) e = SkEstado(fid, &sk, IdFormaB3(b3, forma));   // sin esa variante de mano: la de serie
   g_boca_fig = -1;
   if (e != 2) return e;
   if (id_b2 == 22 && traje >= 2 && traje <= 4) sk = SkTinte(*sk, f, traje);   // B3M: modos azul / amarillo / rosa del Saibaman de B2
@@ -1253,7 +1425,9 @@ CamRueda CamDeRueda(int id, bool com) {
   r.F = F0;
   {   // escala del personaje: tabla de floats DAT_003892A0[id] (FUN_002AE010 la aplica a la raiz del modelo: FUN_00149E40)
     const size_t o = size_t(0x3892A0) - 0x100000 + 0x80 + 4 * size_t(id);
-    if (o + 4 <= elf.size()) { const float e = fl(o); if (e > 0.2f && e < 3.0f) r.esc = e; }
+    const float e = o + 4 <= elf.size() ? fl(o) : 0.f;
+    if (e > 0.2f && e < 3.0f) r.esc = e;
+    else if (id == pose_nave::kCell) r.esc = pose_nave::escala_cell.load();
   }
   r.ok = std::isfinite(r.cx) && std::isfinite(r.cy) && r.dz < -1.0f;
   return r;

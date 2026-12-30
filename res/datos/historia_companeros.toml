@@ -1,0 +1,145 @@
+# Compañeros de los modos historia oficiales de Dragon Universe (ajuste dbz3_historia_companero: 0 no, 1 visual, 2 funcional).
+# clave = palabra de la escena (codigo * 65536 + entrada), la misma que usan [forma_jugador] y [modelo_mapa] en campana.toml.
+# valor = ID de personaje (0-37). Lo que no está en la tabla va solo.
+#   [companero]        vuela contigo hacia ese combate y, con el ajuste en 2, entra en tu equipo.
+#   [companero_visual] solo vuela, también con el ajuste en 2: duelos que gana el protagonista, combates con condición
+#                      especial (#BPC +0xA0), con escena de derrota, o sucesos del mapa sin combate.
+#   [companero2] y [companero2_visual]: el segundo compañero, a la izquierda. Solo en filas que ya tienen el primero.
+# "Diálogo" = lo dice el texto del propio juego en ese suceso. "Historia" = manga o serie.
+# Comprobación: python -X utf8 tools/historia_companeros.py
+
+[companero]
+# Goku
+353894400 = 11   # 5400.0 Raditz: Piccolo. Historia
+373555219 = 7    # 5700.19 Omega Shenron: Vegeta. Historia (GT)
+# Gohan niño
+354025476 = 11   # 5402.4 Saibaman: Piccolo. Historia
+354025479 = 11   # 5402.7 Saibaman: Piccolo. Historia
+354025477 = 10   # 5402.5 Nappa: Krilin (Piccolo cae antes). Historia
+360579074 = 10   # 5502.2 Ginyu en el cuerpo de Goku: Krilin. Diálogo
+# Gohan adolescente
+367198220 = 7    # 5603.12 Cell superperfecto: Vegeta. Historia
+# Gohan
+373817356 = 16   # 5704.12 Majin Buu: Kaio-shin. Historia
+373817364 = 6    # 5704.20 Broly: Goten. Historia (película 10)
+# Vegeta
+360906754 = 2    # 5507.2 Freezer: Gohan niño. Historia
+360906760 = 2    # 5507.8 Freezer: Gohan niño. Historia
+367460352 = 8    # 5607.0 A-17: Trunks. Historia (manga: A-17 y A-18 se enfrentan juntos al grupo; Trunks ataca para ayudar a Vegeta y A-17 lo tumba)
+367460354 = 8    # 5607.2 A-18: Trunks. Historia
+374013968 = 0    # 5707.16 Kid Buu: Goku. Historia
+# Krilin
+354549760 = 2    # 5410.0 Saibaman: Gohan niño. Historia
+354549761 = 2    # 5410.1 Nappa: Gohan niño. Historia
+361103360 = 2    # 5510.0 Recoome: Gohan niño. Diálogo
+361103364 = 2    # 5510.4 Freezer: Gohan niño. Diálogo
+# Piccolo
+354615296 = 0    # 5411.0 Raditz: Goku. Historia
+354615307 = 0    # 5411.11 Raditz: Goku. Historia
+354615302 = 2    # 5411.6 Saibaman: Gohan niño. Historia
+354615303 = 2    # 5411.7 Nappa: Gohan niño. Historia
+361168896 = 2    # 5511.0 Freezer: Gohan niño. Historia
+361168898 = 2    # 5511.2 Freezer: Gohan niño. Historia
+361168905 = 2    # 5511.9 Freezer: Gohan niño. Historia
+367722496 = 10   # 5611.0 Dr. Gero: Krilin. Historia
+374276096 = 10   # 5711.0 Dabura: Krilin. Historia
+# Ten Shin Han
+354680832 = 10   # 5412.0 Saibaman: Krilin. Historia
+367788034 = 13   # 5612.2 Cell Jr.: Yamcha. Historia
+374341632 = 4    # 5712.0 Super Buu: Gohan. Diálogo
+374341633 = 4    # 5712.1 Super Buu: Gohan. Diálogo
+# Uub
+374669320 = 0    # 5717.8 Omega Shenron: Goku. Historia (GT)
+
+[companero_visual]
+# Goku
+360448010 = 7    # 5500.10 Metal Cooler: Vegeta. Historia (película 6: Vegeta salva a Goku y lo derrotan entre los dos); condición especial 3
+373555207 = 7    # 5700.7 Super Buu: Vegeta. Historia; condición especial 3
+373555223 = 7    # 5700.23 Super Buu: Vegeta. Historia; condición especial 3
+373555209 = 7    # 5700.9 Kid Buu: Vegeta. Historia; tiene escena de derrota
+373555210 = 7    # 5700.10 Kid Buu: Vegeta. Historia; tiene escena de derrota
+# Gohan niño
+334364684 = 10   # 5102.12 suceso previo a Recoome: Krilin (queda herido ahí; el combate 5502.0 va solo). Diálogo
+334364686 = 10   # 5102.14 suceso previo a Freezer: Krilin. Diálogo
+334364688 = 10   # 5102.16 llega Ginyu: Krilin. Diálogo
+360579076 = 10   # 5502.4 Freezer: Krilin. Diálogo; condición especial 2
+# Gohan
+373817352 = 0    # 5704.8 Dabura: Goku (mira el duelo). Historia
+373817353 = 0    # 5704.9 Dabura: Goku (mira el duelo). Historia
+373817360 = 11   # 5704.16 Super Buu: Piccolo (Gohan pelea solo). Historia
+# Vegeta
+328138752 = 19   # 5007.0 llegada a la Tierra: Nappa. Diálogo
+328138756 = 19   # 5007.4 aparece Goku: Nappa (cae en esta escena). Diálogo
+328138757 = 19   # 5007.5 Nappa. Diálogo
+328138758 = 19   # 5007.6 Nappa. Diálogo
+328138759 = 19   # 5007.7 Nappa. Diálogo
+328138760 = 19   # 5007.8 Nappa. Diálogo
+328138761 = 19   # 5007.9 Nappa. Diálogo
+328138762 = 19   # 5007.10 Nappa. Diálogo
+328138763 = 19   # 5007.11 Nappa. Diálogo
+328138764 = 19   # 5007.12 Nappa. Diálogo
+360906752 = 10   # 5507.0 Recoome: Krilin. Vegeta empieza solo y Krilin entra después: solo vuela a su lado
+360906756 = 2    # 5507.4 Freezer: Gohan niño. Historia; condición especial 4
+367460356 = 8    # 5607.4 Cell: Trunks (Vegeta pelea solo). Historia
+367460358 = 8    # 5607.6 Cell: Trunks (Vegeta pelea solo). Historia
+374013964 = 0    # 5707.12 Super Buu: Goku. Historia; condición especial 3
+374013965 = 0    # 5707.13 Super Buu: Goku. Historia; condición especial 3
+374013970 = 0    # 5707.18 Broly: Goku. Diálogo (Vegeta: «creía que solo quedábamos nosotros»; Broly llama a Kakarot) y película 8; condición especial 2
+374013971 = 0    # 5707.19 Broly: Goku. Diálogo (el mismo de 5707.18) y película 8; condición especial 2
+# Krilin
+334888962 = 2    # 5110.2 suceso previo a Recoome: Gohan niño. Diálogo
+334888963 = 2    # 5110.3 llega Ginyu: Gohan niño. Diálogo
+334888964 = 2    # 5110.4 suceso previo a Freezer: Gohan niño. Diálogo
+361103362 = 2    # 5510.2 Ginyu en el cuerpo de Goku: Gohan niño. Diálogo; condición especial 4
+# Piccolo
+361168900 = 2    # 5511.4 Freezer: Gohan niño. Historia; condición especial 1
+# Ten Shin Han
+354680833 = 11   # 5412.1 Nappa: Piccolo. Historia; condición especial 5
+# Yamcha
+354746368 = 10   # 5413.0 Saibaman: Krilin. Historia; condición especial 5
+354746370 = 10   # 5413.2 Saibaman: Krilin. Historia; condición especial 5
+
+[companero2]
+# Gohan niño
+354025476 = 10   # 5402.4 Saibaman: Krilin (con Piccolo). Historia
+354025479 = 10   # 5402.7 Saibaman: Krilin (con Piccolo). Historia
+# Gohan adolescente
+367198220 = 11   # 5603.12 Cell superperfecto: Piccolo (con Vegeta). Historia (serie: los demás atacan a Cell mientras Gohan empuja)
+# Gohan
+373817364 = 0    # 5704.20 Broly: Goku (con Goten). Historia (película 10: el Kamehameha de los tres)
+# Vegeta
+360906754 = 10   # 5507.2 Freezer: Krilin (con Gohan niño). Historia
+360906760 = 10   # 5507.8 Freezer: Krilin (con Gohan niño). Historia
+367460352 = 11   # 5607.0 A-17: Piccolo (con Trunks). Historia (manga: también ataca y A-17 lo tumba)
+# Krilin
+354549760 = 11   # 5410.0 Saibaman: Piccolo (con Gohan niño). Historia
+354549761 = 11   # 5410.1 Nappa: Piccolo (con Gohan niño). Historia (los tres atacan juntos a Nappa)
+361103364 = 7    # 5510.4 Freezer: Vegeta (con Gohan niño). Historia
+# Piccolo
+354615302 = 10   # 5411.6 Saibaman: Krilin (con Gohan niño). Historia
+354615303 = 10   # 5411.7 Nappa: Krilin (con Gohan niño). Historia
+361168896 = 10   # 5511.0 Freezer: Krilin (con Gohan niño). Historia
+361168898 = 10   # 5511.2 Freezer: Krilin (con Gohan niño). Historia
+361168905 = 10   # 5511.9 Freezer: Krilin (con Gohan niño). Historia
+# Ten Shin Han
+354680832 = 13   # 5412.0 Saibaman: Yamcha (con Krilin). Historia
+367788034 = 10   # 5612.2 Cell Jr.: Krilin (con Yamcha). Historia
+
+[companero2_visual]
+# Gohan niño
+334364684 = 7    # 5102.12 suceso previo a Recoome: Vegeta (con Krilin). Historia
+334364688 = 7    # 5102.16 llega Ginyu: Vegeta (con Krilin). Historia
+360579076 = 7    # 5502.4 Freezer: Vegeta (con Krilin). Historia; condición especial 2
+# Vegeta
+360906752 = 2    # 5507.0 Recoome: Gohan niño (con Krilin). Historia
+360906756 = 10   # 5507.4 Freezer: Krilin (con Gohan niño). Historia; condición especial 4
+# Krilin
+334888962 = 7    # 5110.2 suceso previo a Recoome: Vegeta (con Gohan niño). Historia
+334888963 = 7    # 5110.3 llega Ginyu: Vegeta (con Gohan niño). Historia
+# Piccolo
+361168900 = 10   # 5511.4 Freezer: Krilin (con Gohan niño). Historia; condición especial 1
+# Ten Shin Han
+354680833 = 10   # 5412.1 Nappa: Krilin (con Piccolo). Historia; condición especial 5
+# Yamcha
+354746368 = 12   # 5413.0 Saibaman: Ten Shin Han (con Krilin). Historia; condición especial 5
+354746370 = 12   # 5413.2 Saibaman: Ten Shin Han (con Krilin). Historia; condición especial 5

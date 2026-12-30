@@ -1,0 +1,82 @@
+# R23 HER-11: traducciones fr/de/it/pt/ja de las frases de sagas.toml que i18n_modos.toml no trae (clave = frase inglesa).
+# El generador (mod center hd/heroe_sagas_a_du.py, _trad) las mezcla con las de res/ingame_ui/i18n_modos.toml.
+["Namek"]
+es = "Namek"
+en = "Namek"
+fr = "Namek"
+de = "Namek"
+it = "Namek"
+pt = "Namekusei"
+ja = "ナメック星"
+
+["A young hero sets out to find them. On the way, Captain Ginyu."]
+es = "Un joven héroe sale a buscarlas. En el camino, el capitán Ginyu."
+en = "A young hero sets out to find them. On the way, Captain Ginyu."
+fr = "Un jeune héros part à leur recherche. En chemin, le capitaine Ginyu."
+de = "Ein junger Held macht sich auf die Suche. Unterwegs: Kommandant Ginyu."
+it = "Un giovane eroe parte alla loro ricerca. Lungo la strada, il capitano Ginyu."
+pt = "Um jovem herói parte à procura delas. No caminho, o capitão Ginyu."
+ja = "一人の若き勇者がそれを探しに旅立つ。その道中にはギニュー隊長が待ち受ける。"
+
+["Dodoria blocks your way."]
+es = "Dodoria te corta el paso."
+en = "Dodoria blocks your way."
+fr = "Dodoria te barre la route."
+de = "Dodoria versperrt dir den Weg."
+it = "Dodoria ti sbarra la strada."
+pt = "Dodoria bloqueia o seu caminho."
+ja = "ドドリアが行く手を阻む。"
+
+["Zarbon blocks your way."]
+es = "Zarbon te corta el paso."
+en = "Zarbon blocks your way."
+fr = "Zarbon te barre la route."
+de = "Zarbon versperrt dir den Weg."
+it = "Zarbon ti sbarra la strada."
+pt = "Zarbon bloqueia o seu caminho."
+ja = "ザーボンが行く手を阻む。"
+
+["A Cell Jr. is on the loose."]
+es = "Un Cell Jr. anda suelto."
+en = "A Cell Jr. is on the loose."
+fr = "Un Cell Jr. est en liberté."
+de = "Ein Cell Jr. ist auf freiem Fuß."
+it = "Un Cell Jr. è in libertà."
+pt = "Um Cell Jr. está à solta."
+ja = "セルジュニアが野放しになっている。"
+
+["Guldo blocks your way."]
+es = "Guldo te corta el paso."
+en = "Guldo blocks your way."
+fr = "Guldo te barre la route."
+de = "Guldo versperrt dir den Weg."
+it = "Guldo ti sbarra la strada."
+pt = "Guldo bloqueia o seu caminho."
+ja = "グルドが行く手を阻む。"
+
+["Piccolo is not the culprit: he fights you to train you and awaken your power."]
+es = "Piccolo no es el culpable: te combate para entrenarte y despertar tu poder."
+en = "Piccolo is not the culprit: he fights you to train you and awaken your power."
+fr = "Piccolo n'est pas le coupable : il t'affronte pour t'entraîner et éveiller ta puissance."
+de = "Piccolo ist nicht der Schuldige: Er kämpft gegen dich, um dich zu trainieren und deine Kraft zu wecken."
+it = "Piccolo non è il colpevole: combatte contro di te per allenarti e risvegliare il tuo potere."
+pt = "Piccolo não é o culpado: ele luta contra você para treiná-lo e despertar o seu poder."
+ja = "ピッコロは犯人ではない。君を鍛え、その力を目覚めさせるために戦うのだ。"
+
+["Stop right there! You're not getting past me!"]
+es = "¡Alto ahí! ¡De aquí no pasas!"
+en = "Stop right there! You're not getting past me!"
+fr = "Halte-là ! Tu n'iras pas plus loin !"
+de = "Halt! An mir kommst du nicht vorbei!"
+it = "Fermo lì! Da qui non passi!"
+pt = "Parado aí! Daqui você não passa!"
+ja = "待て！ここから先へは行かせん！"
+
+["Grrr...! Kyaaah!"]
+es = "¡Grrr...! ¡Kiiiaaa!"
+en = "Grrr...! Kyaaah!"
+fr = "Grrr... ! Kiaaah !"
+de = "Grrr...! Kiaaah!"
+it = "Grrr...! Kiaaah!"
+pt = "Grrr...! Kiaaah!"
+ja = "グルル…！キャアアッ！"

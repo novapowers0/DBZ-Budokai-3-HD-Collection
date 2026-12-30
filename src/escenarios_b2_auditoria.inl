@@ -10,15 +10,35 @@ struct B2Contacto {
 B2Contacto g_b2_contacto;
 
 // Candidatas aisladas: nunca se habilitan por aprobar solo un banco offline.
-REXCVAR_DEFINE_BOOL(dbz3_b2_transicion_base, false, "DBZ3/Dev",
-                   "Escena del robot de Base B2; candidata pendiente de cotejo visual");
-REXCVAR_DEFINE_BOOL(dbz3_b2_transicion_kami, false, "DBZ3/Dev",
-                   "Destruccion del Templo de Kami B2; candidata pendiente de cotejo visual");
-REXCVAR_DEFINE_BOOL(dbz3_b2_transicion_nieve, false, "DBZ3/Dev",
-                   "Transicion Nieve B2; candidata pendiente de cotejo visual");
-REXCVAR_DEFINE_BOOL(dbz3_b2_transicion_ciudad, false, "DBZ3/Dev",
-                   "Transicion Ciudad B2; candidata pendiente de cotejo visual");
-REXCVAR_DEFINE_BOOL(dbz3_b2_validar_inicio, false, "DBZ3/Dev",
+REXCVAR_DEFINE_BOOL(dbz3_b2_transicion_base, true, "DBZ3/Dev",
+                   "Escena del robot de Base B2");
+REXCVAR_DEFINE_BOOL(dbz3_b2_robot_rgbaq_pal, true, "DBZ3/Dev",
+                   "Base B2: cuantizar el material del robot antes de mezclar la rampa por pixel");
+REXCVAR_DEFINE_BOOL(dbz3_b2_ancla_fx_pal, true, "DBZ3/Dev",
+                   "Kami/Nieve B2: publicar las matrices de la raiz antes de situar los efectos");
+REXCVAR_DEFINE_BOOL(dbz3_b2_fx_orden_pal, true, "DBZ3/Dev",
+                   "Kami B2: efectos del guion pintados tras las raices (PAL Hang Eff = Dynamic 82000000)");
+REXCVAR_DEFINE_BOOL(dbz3_b2_transicion_kami, true, "DBZ3/Dev",
+                   "Destruccion del Templo de Kami B2");
+REXCVAR_DEFINE_BOOL(dbz3_b2_kami_agua_pal, true, "DBZ3/Dev",
+                   "Templo de Kami B2: desplazamiento UV de la fuente segun PAL 1ACDF0");
+REXCVAR_DEFINE_BOOL(dbz3_b2_kami_camara_pal, true, "DBZ3/Dev",
+                   "Templo de Kami B2: proyeccion PAL del clip de destruccion");
+REXCVAR_DEFINE_BOOL(dbz3_b2_fx_atlas_pal, true, "DBZ3/Dev",
+                   "Kami/Nieve B2: conservar color y alfa del atlas de efectos PS2 sin comprimir (al cargar)");
+REXCVAR_DEFINE_BOOL(dbz3_b2_transicion_nieve, true, "DBZ3/Dev",
+                   "Transicion Nieve B2");
+REXCVAR_DEFINE_BOOL(dbz3_b2_nieve_camara_pal, true, "DBZ3/Dev",
+                   "Nieve B2: ojo fijo y seguimiento de la victima (orden 31), proyeccion PAL");
+REXCVAR_DEFINE_BOOL(dbz3_b2_nieve_160_pal, true, "DBZ3/Dev",
+                   "Nieve B2: conservar las particulas 160 sin el desenfoque radial adicional de B3 HD");
+REXCVAR_DEFINE_BOOL(dbz3_b2_nieve_sonda_300, false, "DBZ3/Dev",
+                   "Diagnostico Nieve B2: aislar el dibujo de la nube solo en la foto 300 de prueba");
+REXCVAR_DEFINE_BOOL(dbz3_b2_transicion_ciudad, true, "DBZ3/Dev",
+                   "Transicion Ciudad B2");
+REXCVAR_DEFINE_BOOL(dbz3_b2_ciudad_avance_pal, true, "DBZ3/Dev",
+                    "Ciudad B2: conservar el avance de los estados PAL 15 y 20 al soltar la trayectoria");
+REXCVAR_DEFINE_BOOL(dbz3_b2_validar_inicio, true, "DBZ3/Dev",
                    "Preflight B2TZv2/SPX y reinicio de estado del motor B2; optativo");
 // RESCATE B2-TRANS (12/11): el centro del atacante (+1616; PAL +4B0 = ancla 0 de la pose, FUN_001f68c0)
 // sale del clip B2 del golpe solo si ForzarAtaque lo pone; exigia el codigo HD 574 y el golpe real
@@ -28,7 +48,7 @@ REXCVAR_DEFINE_BOOL(dbz3_b2_golpe_real, true,  // 12/11 encendido de serie (HOJA
                    "B2: clip B2 del golpe sobre el golpe real que abre la transicion (prueba)");
 
 REXCVAR_DEFINE_BOOL(dbz3_b2_giro_atacante, false, "DBZ3/Dev",
-                   "B2: el atacante mira a la victima al abrir la transicion (toma original de Nieve)");
+                   "B2: giro al abrir la transicion (eje del lanzamiento frontal en Kami y Nieve)");
 
 bool NieveB2Activa() {
   // Nombre histórico de la sonda; el consumidor/colisión es ahora común.

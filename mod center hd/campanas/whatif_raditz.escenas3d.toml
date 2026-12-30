@@ -1,0 +1,129 @@
+# Escenas 3D de whatif_raditz (formato: cabecera de campanas/escenas3d.toml). Las claves empiezan por el nombre del mod.
+# La caja del narrador tapa desde el 74 % de la altura: los pies tienen que quedar por encima.
+
+# miniatura del catalogo: los dos hermanos juntos
+[whatif_raditz_mini]
+escenario = 62
+partes = [0, 1, 2]
+fov = 25
+ojo0 = [0, 11, 52]
+mira0 = [0, 9, 0]
+ojo1 = [0, 11, 52]
+mira1 = [0, 9, 0]
+fig = [
+  { nat = [18, 0, 0, 364, 0], fid = 360, pos = [-6.5, 0, 0], giro = 25, clip = 0 },
+  { nat = [0, 0, 0, 292, 135], fid = 264, pos = [7, 0, 2], giro = -20, clip = 3, cuadro = 70 },
+]
+
+# Cada frase del narrador lleva su encuadre (corte seco). Figuras con gestos del juego: `nat`.
+[whatif_raditz_llegada]
+escenario = 64
+partes = [0, 1, 2]
+gira = 0
+planos = [
+  { ojo0 = [18.67, 8, 27.33], mira0 = [1.62, 11.33, -2.21], ojo1 = [17.82, 8.17, 25.85], mira1 = [1.62, 11.33, -2.21], fov = 32, habla = -1 },
+  { ojo0 = [-14.82, 14, 0.15], mira0 = [-42.85, 14.36, -2.3], ojo1 = [-16.22, 14.02, 0.03], mira1 = [-42.85, 14.36, -2.3], fov = 32, habla = -1 },
+]
+fig = [
+  { nat = [18, 0, 0, 364, 69], fid = 360, pos = [0.9365, 0, 4.251], giro = 15, desde = 16, cuadro = 40, habla = [0, 0] },
+  { nat = [18, 0, 0, 364, 73], fid = 360, pos = [-42, 0, 0], giro = 35, habla = [0, 0], cuadro = 60, desde = 36, vaiven = 0.1 },
+]
+
+[whatif_raditz_piccolo]
+escenario = 64
+partes = [0, 1, 2]
+gira = 90
+planos = [
+  { ojo0 = [-6.4, 20.62, 29.06], mira0 = [5.79, 14.19, -6.97], ojo1 = [-5.91, 20.36, 27.62], mira1 = [5.79, 14.19, -6.97], fov = 28.2, habla = -1 },
+]
+fig = [
+  { nat = [11, 0, 0, 358, 126], fid = 350, pos = [5, 0, -9], giro = -40, habla = [0, 0], cuadro = 19, desde = 0, vaiven = 6 },
+  { nat = [18, 0, 0, 364, 69], fid = 360, pos = [-3.055, 0, 0.7948], giro = 140, desde = 16, cuadro = 40, habla = [0, 0] },
+]
+
+[whatif_raditz_hermanos]
+escenario = 56
+partes = [0, 1, 2]
+gira = 0
+planos = [
+  { ojo0 = [9.48, 8, 53.33], mira0 = [4.75, 5.66, -0.65], ojo1 = [9.24, 7.88, 50.63], mira1 = [4.75, 5.66, -0.65], fov = 32, habla = -1 },
+  { ojo0 = [-1.71, 5, 22.84], mira0 = [-8.78, 7.63, 1.06], ojo1 = [-2.06, 5.13, 21.75], mira1 = [-8.78, 7.63, 1.06], fov = 32, habla = -1 },
+  { ojo0 = [9.57, 7, 30.84], mira0 = [7, 9.82, 1.37], ojo1 = [9.45, 7.14, 29.37], mira1 = [7, 9.82, 1.37], fov = 32, habla = -1 },
+]
+fig = [
+  { nat = [18, 0, 0, 292, 134], fid = 360, pos = [-4.216, 0, -4.431], giro = 50, habla = [0, 0], cuadro = 40, desde = 16, vaiven = 6 },
+  { nat = [0, 0, 0, 292, 141], fid = 264, pos = [7, 0, 1], giro = -59, desde = 0, cuadro = 20, habla = [0, 0] },
+  { nat = [2, 0, 0, 251, 73], fid = 246, pos = [15, 0, -4], giro = -50, desde = 21, cuadro = 45, habla = [0, 0] },
+]
+
+[whatif_raditz_entreno]
+escenario = 52
+partes = [0, 1, 2]
+gira = 0
+planos = [
+  { ojo0 = [-17.84, 8, 59.29], mira0 = [-1.86, 6.56, -0.38], ojo1 = [-17.04, 7.93, 56.31], mira1 = [-1.86, 6.56, -0.38], fov = 32, habla = -1 },
+  { ojo0 = [30.73, 17, 49.75], mira0 = [20.63, 14.41, 22.01], ojo1 = [30.22, 16.87, 48.36], mira1 = [20.63, 14.41, 22.01], fov = 32, habla = -1 },
+  { ojo0 = [-94.11, 9, 55.92], mira0 = [-79.5, 6.52, 1.38], ojo1 = [-93.38, 8.88, 53.2], mira1 = [-79.5, 6.52, 1.38], fov = 32, habla = -1 },
+]
+fig = [
+  { nat = [18, 0, 0, 364, 72], fid = 360, pos = [-6, 0, 0], giro = 90, habla = [0, 0], cuadro = 85, desde = 61, vaiven = 6 },
+  { nat = [0, 0, 0, 292, 0], fid = 264, pos = [6, 0, 0], giro = -90, habla = [0, 0] },
+  { nat = [11, 0, 0, 358, 126], fid = 350, pos = [26, 0, 20], giro = -30, habla = [0, 0], cuadro = 19, desde = 0, vaiven = 6 },
+  { nat = [0, 0, 0, 292, 130], fid = 264, pos = [-75, 0, 0], giro = 165, desde = 16, cuadro = 40, habla = [0, 0] },
+]
+
+[whatif_raditz_rastreador]
+escenario = 52
+partes = [0, 1, 2]
+gira = 180
+planos = [
+  { ojo0 = [16.18, 12, 11.67], mira0 = [-8.28, 14.16, 0.26], ojo1 = [14.96, 12.11, 11.1], mira1 = [-8.28, 14.16, 0.26], fov = 32, habla = -1 },
+  { ojo0 = [16.66, 6, 20.65], mira0 = [1.04, 12.21, -6.41], ojo1 = [15.88, 6.31, 19.3], mira1 = [1.04, 12.21, -6.41], fov = 32, habla = -1 },
+]
+fig = [
+  { nat = [18, 0, 0, 364, 73], fid = 360, pos = [-7, 0, 0], giro = 15, habla = [0, 0], cuadro = 60, desde = 36, vaiven = 0.1 },
+  { nat = [0, 0, 0, 292, 130], fid = 264, pos = [7, 0, -9], giro = -57, desde = 16, cuadro = 40, habla = [0, 0] },
+]
+
+[whatif_raditz_namek]
+escenario = 60
+partes = [0, 1, 2]
+gira = 120
+planos = [
+  { ojo0 = [-16.02, 2, 58.81], mira0 = [-0.17, 6.55, -0.34], ojo1 = [-15.23, 2.23, 55.86], mira1 = [-0.17, 6.55, -0.34], fov = 32, habla = -1 },
+  { ojo0 = [6.57, 11, 31.38], mira0 = [-0.17, 11.95, -0.34], ojo1 = [6.23, 11.05, 29.79], mira1 = [-0.17, 11.95, -0.34], fov = 32, habla = -1 },
+]
+fig = [
+  { nat = [18, 0, 0, 364, 69], fid = 360, pos = [-7.063, 0, 4.251], giro = 15, desde = 16, cuadro = 40, habla = [0, 0] },
+  { nat = [0, 0, 0, 292, 136], fid = 264, pos = [8, 0, 0], giro = -15, desde = 36, cuadro = 60, habla = [0, 0] },
+  { nat = [2, 1, 0, 251, 71], fid = 247, pos = [0, 0, 3], giro = 0, desde = 26, cuadro = 50, habla = [0, 0] },
+]
+
+[whatif_raditz_victoria]
+escenario = 60
+partes = [0, 1, 2]
+gira = 40
+planos = [
+  { ojo0 = [-1.9, 2, 33.77], mira0 = [-4.88, 11.25, -0.29], ojo1 = [-2.05, 2.46, 32.06], mira1 = [-4.88, 11.25, -0.29], fov = 32, habla = -1 },
+  { ojo0 = [11.02, 18.25, 39.41], mira0 = [6.78, 7.46, -1.88], ojo1 = [10.85, 17.82, 37.76], mira1 = [6.78, 7.46, -1.88], fov = 44.5, habla = -1 },
+  { ojo0 = [2.85, 10, 36.1], mira0 = [-4.88, 11.93, -0.29], ojo1 = [2.46, 10.1, 34.28], mira1 = [-4.88, 11.93, -0.29], fov = 32, habla = -1 },
+]
+fig = [
+  { nat = [18, 0, 0, 364, 69], fid = 360, pos = [-4.287, 0, 4.294], giro = 12, desde = 16, cuadro = 40, habla = [0, 0] },
+  { nat = [0, 0, 2, 292, 130], fid = 266, pos = [5, 0, 1], giro = -8, desde = 16, cuadro = 40, habla = [0, 0] },
+  { nat = [2, 1, 0, 251, 71], fid = 247, pos = [-13, 0, 3], giro = 25, desde = 26, cuadro = 50, habla = [0, 0] },
+  { nat = [7, 3, 0, 435, 124], fid = 427, pos = [13, 0, 24], giro = -161, desde = 36, cuadro = 60, habla = [0, 0] },
+]
+
+[whatif_raditz_casa]
+escenario = 52
+partes = [0, 1, 2]
+gira = 180
+planos = [
+  { ojo0 = [-0.82, 9, 61.81], mira0 = [-0.82, 6.22, 1.23], ojo1 = [-0.82, 8.86, 58.78], mira1 = [-0.82, 6.22, 1.23], fov = 32, habla = -1 },
+]
+fig = [
+  { nat = [18, 0, 0, 364, 69], fid = 360, traje = "traje_whatif_raditz", pos = [-7.34, 0, 4.023], giro = 25, desde = 16, cuadro = 40, habla = [0, 0] },
+  { nat = [0, 0, 0, 292, 136], fid = 264, pos = [8, 0, 0], giro = -20, desde = 36, cuadro = 60, habla = [0, 0] },
+  { nat = [2, 0, 0, 251, 75], fid = 246, pos = [0, 0, 4], giro = 5, habla = [0, 0], cuadro = 113, desde = 89, vaiven = 6 },
+]

@@ -1,0 +1,1085 @@
+{
+  "version": 1,
+  "catalogo": [
+    {
+      "tipo": "original_torso",
+      "id": 4000,
+      "nombre": "Tipo 1 · Estela",
+      "idx_afs": -1,
+      "archivo": "majin:4000",
+      "cuerpos": [
+        34,
+        35,
+        36
+      ]
+    },
+    {
+      "tipo": "original_torso",
+      "id": 4001,
+      "nombre": "Tipo 2 · Caracola",
+      "idx_afs": -1,
+      "archivo": "majin:4001",
+      "cuerpos": [
+        34,
+        35,
+        36
+      ]
+    },
+    {
+      "tipo": "original_torso",
+      "id": 4002,
+      "nombre": "Tipo 3 · Gemelas",
+      "idx_afs": -1,
+      "archivo": "majin:4002",
+      "cuerpos": [
+        34,
+        35,
+        36
+      ]
+    },
+    {
+      "tipo": "original_torso",
+      "id": 4003,
+      "nombre": "Tipo 4 · Brote",
+      "idx_afs": -1,
+      "archivo": "majin:4003",
+      "cuerpos": [
+        34,
+        35,
+        36
+      ]
+    },
+    {
+      "tipo": "original_torso",
+      "id": 4004,
+      "nombre": "Tipo 5 · Trenza",
+      "idx_afs": -1,
+      "archivo": "majin:4004",
+      "cuerpos": [
+        34,
+        35,
+        36
+      ]
+    },
+    {
+      "tipo": "original_torso",
+      "id": 4005,
+      "nombre": "Tipo 6 · Horquilla",
+      "idx_afs": -1,
+      "archivo": "majin:4005",
+      "cuerpos": [
+        34,
+        35,
+        36
+      ]
+    },
+    {
+      "tipo": "original_torso",
+      "id": 4006,
+      "nombre": "Tipo 7 · Vela",
+      "idx_afs": -1,
+      "archivo": "majin:4006",
+      "cuerpos": [
+        34,
+        35,
+        36
+      ]
+    },
+    {
+      "tipo": "original_torso",
+      "id": 4007,
+      "nombre": "Tipo 8 · Cascada",
+      "idx_afs": -1,
+      "archivo": "majin:4007",
+      "cuerpos": [
+        34,
+        35,
+        36
+      ]
+    },
+    {
+      "tipo": "original_piernas",
+      "id": 4020,
+      "nombre": "Tipo 1 · Almendra",
+      "idx_afs": -1,
+      "archivo": "majin:4020",
+      "cuerpos": [
+        34,
+        35,
+        36
+      ]
+    },
+    {
+      "tipo": "original_piernas",
+      "id": 4021,
+      "nombre": "Tipo 2 · Bastión",
+      "idx_afs": -1,
+      "archivo": "majin:4021",
+      "cuerpos": [
+        34,
+        35,
+        36
+      ]
+    },
+    {
+      "tipo": "original_piernas",
+      "id": 4022,
+      "nombre": "Tipo 3 · Luna",
+      "idx_afs": -1,
+      "archivo": "majin:4022",
+      "cuerpos": [
+        34,
+        35,
+        36
+      ]
+    },
+    {
+      "tipo": "original_piernas",
+      "id": 4023,
+      "nombre": "Tipo 4 · Filo",
+      "idx_afs": -1,
+      "archivo": "majin:4023",
+      "cuerpos": [
+        34,
+        35,
+        36
+      ]
+    },
+    {
+      "tipo": "original_guantes",
+      "id": 4040,
+      "nombre": "Tipo 1 · Junco",
+      "idx_afs": -1,
+      "archivo": "majin:4040",
+      "cuerpos": [
+        34,
+        35,
+        36
+      ]
+    },
+    {
+      "tipo": "original_guantes",
+      "id": 4041,
+      "nombre": "Tipo 2 · Ánfora",
+      "idx_afs": -1,
+      "archivo": "majin:4041",
+      "cuerpos": [
+        34,
+        35,
+        36
+      ]
+    },
+    {
+      "tipo": "original_guantes",
+      "id": 4042,
+      "nombre": "Tipo 3 · Yunque",
+      "idx_afs": -1,
+      "archivo": "majin:4042",
+      "cuerpos": [
+        34,
+        35,
+        36
+      ]
+    },
+    {
+      "tipo": "original_botas",
+      "id": 4060,
+      "nombre": "Tipo 1 · Chaleco Delta",
+      "idx_afs": -1,
+      "archivo": "majin:4060",
+      "cuerpos": [
+        34,
+        35,
+        36
+      ]
+    },
+    {
+      "tipo": "original_botas",
+      "id": 4061,
+      "nombre": "Tipo 2 · Capa Cometa",
+      "idx_afs": -1,
+      "archivo": "majin:4061",
+      "cuerpos": [
+        34,
+        35,
+        36
+      ]
+    },
+    {
+      "tipo": "original_botas",
+      "id": 4062,
+      "nombre": "Tipo 3 · Cinturón Órbita",
+      "idx_afs": -1,
+      "archivo": "majin:4062",
+      "cuerpos": [
+        34,
+        35,
+        36
+      ]
+    },
+    {
+      "tipo": "original_botas",
+      "id": 4063,
+      "nombre": "Tipo 4 · Bombacho Nube",
+      "idx_afs": -1,
+      "archivo": "majin:4063",
+      "cuerpos": [
+        34,
+        35,
+        36
+      ]
+    }
+  ],
+  "files": [
+    {
+      "file": "f_maj_super/4000.json",
+      "sha256": "52d90c74d9275ca2e530680a4f68251cd104e091035776355c100d708b3e5042",
+      "vertices": 98,
+      "triangles": 192
+    },
+    {
+      "file": "f_maj_super/4001.json",
+      "sha256": "3d694d624ee21c30be2c1ee423425e9d129a0b40997aae0d278f307c3671aaec",
+      "vertices": 170,
+      "triangles": 336
+    },
+    {
+      "file": "f_maj_super/4002.json",
+      "sha256": "6212a9267651ef7431121aefbfa92af0d57cc0c608b00724d0febeead364fb45",
+      "vertices": 196,
+      "triangles": 384
+    },
+    {
+      "file": "f_maj_super/4003.json",
+      "sha256": "bf19914c132f16c2e2bc63cb5b6d48c86458ef9fadeb1d9a218b31732d9422f2",
+      "vertices": 26,
+      "triangles": 48
+    },
+    {
+      "file": "f_maj_super/4004.json",
+      "sha256": "966ccf75db0ce28ee550fb5db6249fc433281f292e0380a3239af7990e408ec8",
+      "vertices": 388,
+      "triangles": 768
+    },
+    {
+      "file": "f_maj_super/4005.json",
+      "sha256": "87aa18f6537ceaf69b0151cdbd437e1a38bb306bd09e0b723834192c236b4991",
+      "vertices": 222,
+      "triangles": 432
+    },
+    {
+      "file": "f_maj_super/4006.json",
+      "sha256": "57b2f3ff8bddc44396c70ba4d7428cc79d4d012827e8e7352efd6b6f65b6558a",
+      "vertices": 98,
+      "triangles": 192
+    },
+    {
+      "file": "f_maj_super/4007.json",
+      "sha256": "ab86a0b257e2fe36fb8c1d73120ddbe0cb1c5db3a7c907ad9a286c6da22242df",
+      "vertices": 294,
+      "triangles": 576
+    },
+    {
+      "file": "f_maj_super/4020.json",
+      "sha256": "ca86b8085895a5f6ae90bffec88d20acddff6e5ad64a7c3e9bc0b7c9c0e2d413",
+      "vertices": 209,
+      "triangles": 380
+    },
+    {
+      "file": "f_maj_super/4021.json",
+      "sha256": "94d0f98c759eb3b2914079865a05c62aa4d1cc4fe18e2709df05cc7d3164437f",
+      "vertices": 209,
+      "triangles": 380
+    },
+    {
+      "file": "f_maj_super/4022.json",
+      "sha256": "547f4c8f92d2dfa3f2ca37db19f05ef38eb94f750f2bbf9d8c69d326d463b231",
+      "vertices": 209,
+      "triangles": 380
+    },
+    {
+      "file": "f_maj_super/4023.json",
+      "sha256": "79b2247097636daee5a245544ebaa707de633fa7c7e10a7c0c07dce16553322d",
+      "vertices": 209,
+      "triangles": 380
+    },
+    {
+      "file": "f_maj_super/4040.json",
+      "sha256": "c795e0077fb204c5edb6274b43e6b3a7ac0782073bc4f261926fcf68777cedec",
+      "vertices": 623,
+      "triangles": 1160
+    },
+    {
+      "file": "f_maj_super/4041.json",
+      "sha256": "bff6456403d15d2b2f249cda9149af9b3679cd0d5150d41e7c2bc334e7aa8add",
+      "vertices": 623,
+      "triangles": 1160
+    },
+    {
+      "file": "f_maj_super/4042.json",
+      "sha256": "d116020960cef3e8df2edff1289b9939aedd5aacef14fb0a904078c3598f80de",
+      "vertices": 623,
+      "triangles": 1160
+    },
+    {
+      "file": "f_maj_super/4060_c0.json",
+      "sha256": "38a7fc87916758af25200353ad5695f0fb042fcdc2f4f9e582c2158d7ef486d8",
+      "vertices": 176,
+      "triangles": 320
+    },
+    {
+      "file": "f_maj_super/4060_c1.json",
+      "sha256": "5befe908ae019de0b992461f283a73576e212cee2398a1fa01974b4d1d2facd3",
+      "vertices": 176,
+      "triangles": 320
+    },
+    {
+      "file": "f_maj_super/4060_c2.json",
+      "sha256": "fe2c766c8a5d2787ce596a6216a9aad3aba597a7b6a7251bc32e321e4dacb88a",
+      "vertices": 176,
+      "triangles": 320
+    },
+    {
+      "file": "f_maj_super/4061_c0.json",
+      "sha256": "2adaaa492af0df9ee16426797cdb7170a30b31a1a409b05a4b8933bf2f324675",
+      "vertices": 90,
+      "triangles": 132
+    },
+    {
+      "file": "f_maj_super/4061_c1.json",
+      "sha256": "30bde6fabb160cf37b96e7132863794591a2fbd9f8b337166899e197743133fc",
+      "vertices": 90,
+      "triangles": 132
+    },
+    {
+      "file": "f_maj_super/4061_c2.json",
+      "sha256": "23411bf0fb4a9d3d44f3aa8f74a14607279ff4d9bd0209d2e9fbb797a9c3c894",
+      "vertices": 90,
+      "triangles": 132
+    },
+    {
+      "file": "f_maj_super/4062_c0.json",
+      "sha256": "7b38dbfb3fda7a8df09f82debb7e07c4babd14ad65942b473a89b0414cd33209",
+      "vertices": 54,
+      "triangles": 100
+    },
+    {
+      "file": "f_maj_super/4062_c1.json",
+      "sha256": "fd4325524c4091cbc039a5c3e2dc7733c8552e53c01ecef7e2b7062c187ed303",
+      "vertices": 54,
+      "triangles": 100
+    },
+    {
+      "file": "f_maj_super/4062_c2.json",
+      "sha256": "b040e0f75acf7c0ca4ec327bab6e45dfc98178ffc02f45f95bb7eda54a343d9c",
+      "vertices": 54,
+      "triangles": 100
+    },
+    {
+      "file": "f_maj_super/4063_c0.json",
+      "sha256": "6705ce27f9095bf823cb6f28c192d9d4c9c29776c07b728912caea53c84b74c7",
+      "vertices": 158,
+      "triangles": 304
+    },
+    {
+      "file": "f_maj_super/4063_c1.json",
+      "sha256": "00a9db5255d57cb692fe82c5bc67a00d7928c491ca895cacd92b87ba8fb05eb2",
+      "vertices": 158,
+      "triangles": 304
+    },
+    {
+      "file": "f_maj_super/4063_c2.json",
+      "sha256": "820898f9af3d0566c4fc1ca0cd2b25ea140fb91be7fda1f86c75ef671646f0d8",
+      "vertices": 158,
+      "triangles": 304
+    },
+    {
+      "file": "f_maj_absorcion/4000.json",
+      "sha256": "50bb32fe361317429c726539943df0fae5b2c8b371af3198e2fece8ec7d0f421",
+      "vertices": 98,
+      "triangles": 192
+    },
+    {
+      "file": "f_maj_absorcion/4001.json",
+      "sha256": "283f52e486661d495d1ed2c83fc8f65e946dae640d753ef2e866ecfb37eee951",
+      "vertices": 170,
+      "triangles": 336
+    },
+    {
+      "file": "f_maj_absorcion/4002.json",
+      "sha256": "479cb4ef05b79a87543ea292683fd80f6e1e708c0898b14f28ac192ab828e613",
+      "vertices": 196,
+      "triangles": 384
+    },
+    {
+      "file": "f_maj_absorcion/4003.json",
+      "sha256": "3cff53912d1986bb3e936f36cec505c81d0f26b3405c04a377c3f18c2424f6ea",
+      "vertices": 26,
+      "triangles": 48
+    },
+    {
+      "file": "f_maj_absorcion/4004.json",
+      "sha256": "0150ac9aa50d3ec2dba12f6a961a8be9349d61faa12e11910011fa6a12c9e99e",
+      "vertices": 388,
+      "triangles": 768
+    },
+    {
+      "file": "f_maj_absorcion/4005.json",
+      "sha256": "e1091628beae5ce50156540677e35cc5616557116ce371bfcacbd8d4bf2e4091",
+      "vertices": 222,
+      "triangles": 432
+    },
+    {
+      "file": "f_maj_absorcion/4006.json",
+      "sha256": "759dbdefe0a0039b84e42aeab804427b0617f9fa4e12cd0b92a57cb2b9e1e3bc",
+      "vertices": 98,
+      "triangles": 192
+    },
+    {
+      "file": "f_maj_absorcion/4007.json",
+      "sha256": "7d5bae8e0a8c1a17b63de862b311cbccd43c74311dcc1420d3706ab5167e3f12",
+      "vertices": 294,
+      "triangles": 576
+    },
+    {
+      "file": "f_maj_absorcion/4020.json",
+      "sha256": "3367e8de280f88d0de4d33401ebcfc50c872664a9696b845e074745c8f03548c",
+      "vertices": 209,
+      "triangles": 380
+    },
+    {
+      "file": "f_maj_absorcion/4021.json",
+      "sha256": "08065b4798abed96cf3ce8e4bbf60b0cfc8f686c3d3a0d07a0ed3598efce85fe",
+      "vertices": 209,
+      "triangles": 380
+    },
+    {
+      "file": "f_maj_absorcion/4022.json",
+      "sha256": "a70b21f7fef29a576b3c42f715db0be513829a4062f824875fb2f3f9f93cd691",
+      "vertices": 209,
+      "triangles": 380
+    },
+    {
+      "file": "f_maj_absorcion/4023.json",
+      "sha256": "5598466474b8ebe401ed506d4da93f4e14d01c83bfafea045c6ed1d79609237c",
+      "vertices": 209,
+      "triangles": 380
+    },
+    {
+      "file": "f_maj_absorcion/4040.json",
+      "sha256": "47bbf3229ac8b954c79cb98e26af55153c5ac8ab7e7f0726a3ba9647f9466a5e",
+      "vertices": 623,
+      "triangles": 1160
+    },
+    {
+      "file": "f_maj_absorcion/4041.json",
+      "sha256": "bb7f10070d4bdb62aa340e06b79851204dd4cd43fb829973787a6d5087b7c91a",
+      "vertices": 623,
+      "triangles": 1160
+    },
+    {
+      "file": "f_maj_absorcion/4042.json",
+      "sha256": "08d046f6165affe841b5b524132309c0237e485aff6a84116fe14a82330cc9db",
+      "vertices": 623,
+      "triangles": 1160
+    },
+    {
+      "file": "f_maj_absorcion/4060_c0.json",
+      "sha256": "e901c5d8aaf5d0978838549ec4dba86a871ed0845dd16356f7c7bb5344bf7696",
+      "vertices": 176,
+      "triangles": 320
+    },
+    {
+      "file": "f_maj_absorcion/4060_c1.json",
+      "sha256": "500777d601755c1d5b379161ff81876f6b488462205e74e22a9ad2e106be11f9",
+      "vertices": 176,
+      "triangles": 320
+    },
+    {
+      "file": "f_maj_absorcion/4060_c2.json",
+      "sha256": "599f338b612a74f6b8c4092bddd4eab0b35441a48d67366976b6edd45facb929",
+      "vertices": 176,
+      "triangles": 320
+    },
+    {
+      "file": "f_maj_absorcion/4061_c0.json",
+      "sha256": "30a3cf11d9e20f2e36c8d27533cc0838cf7106298c11cf479b5707700df465c5",
+      "vertices": 90,
+      "triangles": 132
+    },
+    {
+      "file": "f_maj_absorcion/4061_c1.json",
+      "sha256": "a690e16f075432514c89c4bb07bf93b2716e3d85a7f4f807f54c150654ad7d7b",
+      "vertices": 90,
+      "triangles": 132
+    },
+    {
+      "file": "f_maj_absorcion/4061_c2.json",
+      "sha256": "869aaf15832dacbaf1ded27985cffce2ab5184b83944466ce636ff309b936412",
+      "vertices": 90,
+      "triangles": 132
+    },
+    {
+      "file": "f_maj_absorcion/4062_c0.json",
+      "sha256": "9116b63e089a5f1bd81ad53b30030f23da4cfc17225a2d39ed217fce1ed767b3",
+      "vertices": 54,
+      "triangles": 100
+    },
+    {
+      "file": "f_maj_absorcion/4062_c1.json",
+      "sha256": "7e01aa3126cee4bf48a9bba0e247fe5813b936a636c235936ee319aace01eb34",
+      "vertices": 54,
+      "triangles": 100
+    },
+    {
+      "file": "f_maj_absorcion/4062_c2.json",
+      "sha256": "87f21a19105644699f5b1b4bd020117b87b384798ae7ab8cbfd573f270ece688",
+      "vertices": 54,
+      "triangles": 100
+    },
+    {
+      "file": "f_maj_absorcion/4063_c0.json",
+      "sha256": "1b8ca8fc9374895c1b27d397b5af3bf2ea852cf1d416a24659bb12f45a7077ef",
+      "vertices": 158,
+      "triangles": 304
+    },
+    {
+      "file": "f_maj_absorcion/4063_c1.json",
+      "sha256": "9f1fe93fb6fbe236800ccac65237f1691b43fe7df371c2b08939324f5371c599",
+      "vertices": 158,
+      "triangles": 304
+    },
+    {
+      "file": "f_maj_absorcion/4063_c2.json",
+      "sha256": "e3ee277c85932f0043f825bfcf79f04b2ec28252b066973902ff08f7912ad73c",
+      "vertices": 158,
+      "triangles": 304
+    },
+    {
+      "file": "f_maj_absorbida/4000.json",
+      "sha256": "9ba530428c53c44273e337613880dd9d62330cfbe1d1b5ba364fab8f95127d96",
+      "vertices": 98,
+      "triangles": 192
+    },
+    {
+      "file": "f_maj_absorbida/4001.json",
+      "sha256": "f8499048fec866e55b1d487d1faee38b18972a88935b6fa595b8d67dc0fb5b3c",
+      "vertices": 170,
+      "triangles": 336
+    },
+    {
+      "file": "f_maj_absorbida/4002.json",
+      "sha256": "5e9b50bc6207cb2e24eb7deee7b4f583590e7e7251b4e6b0b9f7ab90a96df1bc",
+      "vertices": 196,
+      "triangles": 384
+    },
+    {
+      "file": "f_maj_absorbida/4003.json",
+      "sha256": "543c297a972cdcb449846985b0640b792c5f83bfdf9042990cb2afbd01e851b2",
+      "vertices": 26,
+      "triangles": 48
+    },
+    {
+      "file": "f_maj_absorbida/4004.json",
+      "sha256": "5b218efcfc147f5ff5227be96a119ecc27f1ef915d7221a7f8d71936c90e2bb0",
+      "vertices": 388,
+      "triangles": 768
+    },
+    {
+      "file": "f_maj_absorbida/4005.json",
+      "sha256": "fae3c20927900eefa8a4a7404a420b8997f3aac47e18bef5ef3c5973c8d4cd71",
+      "vertices": 222,
+      "triangles": 432
+    },
+    {
+      "file": "f_maj_absorbida/4006.json",
+      "sha256": "ea35ed1bdaafc814415a9d57d848af1f9ed1f97197df0a95fa3465fd23d72960",
+      "vertices": 98,
+      "triangles": 192
+    },
+    {
+      "file": "f_maj_absorbida/4007.json",
+      "sha256": "b1b4358676aa124248c634ab0e1c3fce1155610acfad28e03b9667e09abbfb01",
+      "vertices": 294,
+      "triangles": 576
+    },
+    {
+      "file": "f_maj_absorbida/4020.json",
+      "sha256": "a139ea380c76d1d8c70f85bbac957a8c7f7e0c24ac22986435672fd3330f2880",
+      "vertices": 209,
+      "triangles": 380
+    },
+    {
+      "file": "f_maj_absorbida/4021.json",
+      "sha256": "0c2dc9ff42b3053776f3208fb534f1dee04c2a9990a45ce329a4b437ebedb992",
+      "vertices": 209,
+      "triangles": 380
+    },
+    {
+      "file": "f_maj_absorbida/4022.json",
+      "sha256": "49bab11c2c0635774ecca1c4c4a0f5880f3358887d06bfd24d993c48e19979e2",
+      "vertices": 209,
+      "triangles": 380
+    },
+    {
+      "file": "f_maj_absorbida/4023.json",
+      "sha256": "a8db4cabfddbccf31643e5227e854032c73c10c0180af321cabf1fd476f66324",
+      "vertices": 209,
+      "triangles": 380
+    },
+    {
+      "file": "f_maj_absorbida/4040.json",
+      "sha256": "07e8c63c768899feba83cb905c090b39a289b7e4a3fc6f717cdee05670ad69bb",
+      "vertices": 623,
+      "triangles": 1160
+    },
+    {
+      "file": "f_maj_absorbida/4041.json",
+      "sha256": "c0bf067adc1a6d40b31345bbacff56ee2854ea4e3dfa87f3f12d8ef34269cd4b",
+      "vertices": 623,
+      "triangles": 1160
+    },
+    {
+      "file": "f_maj_absorbida/4042.json",
+      "sha256": "011f95afcbb1279aa40d2c119c9389ac1af7b72c6a73ee1c1abba547e5518390",
+      "vertices": 623,
+      "triangles": 1160
+    },
+    {
+      "file": "f_maj_absorbida/4060_c0.json",
+      "sha256": "781c47c417d4085530960636a9b610ba390fe0ae818ca28b1f7906236a7de2fc",
+      "vertices": 176,
+      "triangles": 320
+    },
+    {
+      "file": "f_maj_absorbida/4060_c1.json",
+      "sha256": "c56d75bdf46eb82a0407144bf4f5e2660f77172549c85da399e01e6028b46898",
+      "vertices": 176,
+      "triangles": 320
+    },
+    {
+      "file": "f_maj_absorbida/4060_c2.json",
+      "sha256": "4da9646ce5a54cc665bb39e731c34415380972b8bf770b1f8502a39350aa0627",
+      "vertices": 176,
+      "triangles": 320
+    },
+    {
+      "file": "f_maj_absorbida/4061_c0.json",
+      "sha256": "2cd1dd05cfce6ad024530d0b2dc435d30f4ff9a7b5f861813c3d741a80c50c07",
+      "vertices": 90,
+      "triangles": 132
+    },
+    {
+      "file": "f_maj_absorbida/4061_c1.json",
+      "sha256": "6464880a7c035a5ce59955c2d129d301986e69b19089c44130c5152b7c59ff5d",
+      "vertices": 90,
+      "triangles": 132
+    },
+    {
+      "file": "f_maj_absorbida/4061_c2.json",
+      "sha256": "9e5e9488acd7ca42f3248b34ff0c634ad0a9fdd8a7dc051f691e3867e695909a",
+      "vertices": 90,
+      "triangles": 132
+    },
+    {
+      "file": "f_maj_absorbida/4062_c0.json",
+      "sha256": "dd057b8fcb215d9118ffa227b2346a0629828e074443f3b525c782c8aac5cf57",
+      "vertices": 54,
+      "triangles": 100
+    },
+    {
+      "file": "f_maj_absorbida/4062_c1.json",
+      "sha256": "a4693c86886cc6fcc31b68a448193db8cf678af4b4b4c6cd34ac2826bc749c70",
+      "vertices": 54,
+      "triangles": 100
+    },
+    {
+      "file": "f_maj_absorbida/4062_c2.json",
+      "sha256": "fdcf5bee74b9b13bab6252a8f17aa8b58f7ab8386020db088b5ea7bd2efd7e07",
+      "vertices": 54,
+      "triangles": 100
+    },
+    {
+      "file": "f_maj_absorbida/4063_c0.json",
+      "sha256": "341c6ff1f9e88fb806327d9770047c2871ff6ae78882959ce29627d60ed40dbe",
+      "vertices": 158,
+      "triangles": 304
+    },
+    {
+      "file": "f_maj_absorbida/4063_c1.json",
+      "sha256": "36a5d5c9af494f1c3e7a67fa865c90473fb4bb1e8fbc7109a70d712ebb8c60cb",
+      "vertices": 158,
+      "triangles": 304
+    },
+    {
+      "file": "f_maj_absorbida/4063_c2.json",
+      "sha256": "df9ed22852fb0cf0b019bbccc6714f985b22ae9405f83d83552b83b9bfa0028f",
+      "vertices": 158,
+      "triangles": 304
+    },
+    {
+      "file": "f_maj_kid/4000.json",
+      "sha256": "488bbedea88084f27f90d6ad5ae0ebef68a3827390fb21102326bdfbc14de482",
+      "vertices": 98,
+      "triangles": 192
+    },
+    {
+      "file": "f_maj_kid/4001.json",
+      "sha256": "2c5ebfdb7bfb7d87ef91596e9068a10e0a8514a0f580f04334edb0de4b977be0",
+      "vertices": 170,
+      "triangles": 336
+    },
+    {
+      "file": "f_maj_kid/4002.json",
+      "sha256": "e16833fd14200e40cce4f3e6c0d1282081cd122c9d4271a6c235ab7b88446571",
+      "vertices": 196,
+      "triangles": 384
+    },
+    {
+      "file": "f_maj_kid/4003.json",
+      "sha256": "2ead48ca74e286feb0d9944153e7a3ebc001cff94c3ba79f7a3702db08bac18a",
+      "vertices": 26,
+      "triangles": 48
+    },
+    {
+      "file": "f_maj_kid/4004.json",
+      "sha256": "7bd12bc1c6e9b7eeae8fe39e1afdeebbb8c39f4bed5c53c4c95deebd0e2fe480",
+      "vertices": 388,
+      "triangles": 768
+    },
+    {
+      "file": "f_maj_kid/4005.json",
+      "sha256": "75a27088108d2a06e8789c507c093a481c041b50014989105b0fdf79c7a340cc",
+      "vertices": 222,
+      "triangles": 432
+    },
+    {
+      "file": "f_maj_kid/4006.json",
+      "sha256": "3d3a07f89a4dc7c633ca44ce661a35b8a3cd957de85fe866e12a773c37bc04a1",
+      "vertices": 98,
+      "triangles": 192
+    },
+    {
+      "file": "f_maj_kid/4007.json",
+      "sha256": "631d291193f9caa3b44c2dd88ffe361a210e7fe449b626ea4162786f83dada50",
+      "vertices": 294,
+      "triangles": 576
+    },
+    {
+      "file": "f_maj_kid/4020.json",
+      "sha256": "b717261de3f7e4193b1b75c9785504d3f78a9d2621e7bd2c39bc86d434b9f39e",
+      "vertices": 209,
+      "triangles": 380
+    },
+    {
+      "file": "f_maj_kid/4021.json",
+      "sha256": "6209da339e1bf47d6de2100856aeeaf790d422e971e77fb74504ce60e28c217f",
+      "vertices": 209,
+      "triangles": 380
+    },
+    {
+      "file": "f_maj_kid/4022.json",
+      "sha256": "74d5bd873fd958e4ef59f197966adeb85154b9281bd155b55e66da6a5621d9ec",
+      "vertices": 209,
+      "triangles": 380
+    },
+    {
+      "file": "f_maj_kid/4023.json",
+      "sha256": "128dd79ab7284d49dd91952740348816b7a27bcc8d8dcaec3d36642dc09e5689",
+      "vertices": 209,
+      "triangles": 380
+    },
+    {
+      "file": "f_maj_kid/4040.json",
+      "sha256": "ccbdc9654054a15fd1cb5ae11d91ff2c56c90c8e150c54a544480409ef2e0f55",
+      "vertices": 623,
+      "triangles": 1160
+    },
+    {
+      "file": "f_maj_kid/4041.json",
+      "sha256": "bf87677396f48e03dacaddd5e47f44e434e950a1e2e942843aa9ea16a66f4748",
+      "vertices": 623,
+      "triangles": 1160
+    },
+    {
+      "file": "f_maj_kid/4042.json",
+      "sha256": "e5f9f9672c88f34a6e53a92ed3f70c6d9f44f6ed30190be7d472a0aa2bcd7732",
+      "vertices": 623,
+      "triangles": 1160
+    },
+    {
+      "file": "f_maj_kid/4060_c0.json",
+      "sha256": "17f454b953a682e88a98b377a89aad34fa99b3c9add9cad69a27a1d73ab671b8",
+      "vertices": 176,
+      "triangles": 320
+    },
+    {
+      "file": "f_maj_kid/4060_c1.json",
+      "sha256": "e002d8ed4adc413f2199e23071303128a4e38acacab8df6f785b1611a7e6fabd",
+      "vertices": 176,
+      "triangles": 320
+    },
+    {
+      "file": "f_maj_kid/4060_c2.json",
+      "sha256": "24d091a7661673c390daa7f50d3b10f5f4994e9b4e8b74f21fe7baa465da2952",
+      "vertices": 176,
+      "triangles": 320
+    },
+    {
+      "file": "f_maj_kid/4061_c0.json",
+      "sha256": "fa7b582b98782c2e8002b78ae09cd5afb3ad457c2baf719b1a24ea44bb27ef0d",
+      "vertices": 90,
+      "triangles": 132
+    },
+    {
+      "file": "f_maj_kid/4061_c1.json",
+      "sha256": "bd81cbb8cd7f3acbcd3eddd01f4addc1d5b709e5d2b2f9a531c75f9c0b0309d2",
+      "vertices": 90,
+      "triangles": 132
+    },
+    {
+      "file": "f_maj_kid/4061_c2.json",
+      "sha256": "6f99d5675a464ebf44e38c3726c7561a36feed9592be6cc402142b3cda5b0ec1",
+      "vertices": 90,
+      "triangles": 132
+    },
+    {
+      "file": "f_maj_kid/4062_c0.json",
+      "sha256": "38412f2641c47ac7a3bbba3bf1ac178f34a3bd5b497ec025f557a8523d5c1a89",
+      "vertices": 54,
+      "triangles": 100
+    },
+    {
+      "file": "f_maj_kid/4062_c1.json",
+      "sha256": "b30a03f843940ca1d62a4b6dd0c072a878371b4123c0f01c661e66689cbc2e22",
+      "vertices": 54,
+      "triangles": 100
+    },
+    {
+      "file": "f_maj_kid/4062_c2.json",
+      "sha256": "19a8245589a09ff99cd3e5e6a9f79082455e58553c0e8edf5dff154b2cf5983d",
+      "vertices": 54,
+      "triangles": 100
+    },
+    {
+      "file": "f_maj_kid/4063_c0.json",
+      "sha256": "83016cf68eb734ace6f8cb0333cecad9e2487edaa97ab705acf60f34f2f99504",
+      "vertices": 158,
+      "triangles": 304
+    },
+    {
+      "file": "f_maj_kid/4063_c1.json",
+      "sha256": "51eae98996a5935273105bf665e3d7d1b21553d83022f31e4e138518f99e5541",
+      "vertices": 158,
+      "triangles": 304
+    },
+    {
+      "file": "f_maj_kid/4063_c2.json",
+      "sha256": "895fd56aba9d3bcd55d16ddfafe65aa8bba63fc41cae514744a8a8b494e491ec",
+      "vertices": 158,
+      "triangles": 304
+    },
+    {
+      "file": "f_maj_kid2/4000.json",
+      "sha256": "0a4d542c982691feddd8afc6d7aa4956b227afdaf8cd4f6ef800cbaf79b8c5a7",
+      "vertices": 98,
+      "triangles": 192
+    },
+    {
+      "file": "f_maj_kid2/4001.json",
+      "sha256": "8eecc486cbc61ad2a9a3137ef0e62f74becfe4eeccbb343e4935f67abe4099e6",
+      "vertices": 170,
+      "triangles": 336
+    },
+    {
+      "file": "f_maj_kid2/4002.json",
+      "sha256": "4f4924d98b4bf407c6964e509095b056d529171e7e2f10fae4c1a18aa1e67f78",
+      "vertices": 196,
+      "triangles": 384
+    },
+    {
+      "file": "f_maj_kid2/4003.json",
+      "sha256": "4664e37cd58197a66b5cbf7903bfc48eff93ecafc685c4c0fce69309a009f6d7",
+      "vertices": 26,
+      "triangles": 48
+    },
+    {
+      "file": "f_maj_kid2/4004.json",
+      "sha256": "8fde269214fea9992bd499d9e49a9f0f229ef0cd2802065470413b6a83e2e1ff",
+      "vertices": 388,
+      "triangles": 768
+    },
+    {
+      "file": "f_maj_kid2/4005.json",
+      "sha256": "96274c20610c1e433853936f57f5ab4dc4d3f54acc2318cc2b47a0e700c3ba1f",
+      "vertices": 222,
+      "triangles": 432
+    },
+    {
+      "file": "f_maj_kid2/4006.json",
+      "sha256": "82627eef1f0a7a0690a90f06dfff5d1815114c7551a67321b6ffd4ad86f4411d",
+      "vertices": 98,
+      "triangles": 192
+    },
+    {
+      "file": "f_maj_kid2/4007.json",
+      "sha256": "5bbef69f64ad528727c657131c47f3f66e1c4570d1a966a39b2f19ede0556965",
+      "vertices": 294,
+      "triangles": 576
+    },
+    {
+      "file": "f_maj_kid2/4020.json",
+      "sha256": "9e73ab8730ca46a700991fe1ce3b36050e5493464863f4b84455b4f6122a7ddc",
+      "vertices": 209,
+      "triangles": 380
+    },
+    {
+      "file": "f_maj_kid2/4021.json",
+      "sha256": "f4d62d0f11d9713332bf762daee038fe92be678d4be934ebbe209389f2c8b1a0",
+      "vertices": 209,
+      "triangles": 380
+    },
+    {
+      "file": "f_maj_kid2/4022.json",
+      "sha256": "f8a9cbc5c31e2a14a8d43afd66508c360d69cb109e0533650aa46cc8b7439af8",
+      "vertices": 209,
+      "triangles": 380
+    },
+    {
+      "file": "f_maj_kid2/4023.json",
+      "sha256": "6071a2ef2e0a67037caae92d0109226c8a7b1190a6de71b66af3a546d7afcbc3",
+      "vertices": 209,
+      "triangles": 380
+    },
+    {
+      "file": "f_maj_kid2/4040.json",
+      "sha256": "50a778213ef84dd28a5bc4c4625ded2f6bbc374ce621f7152693c1b77c840584",
+      "vertices": 623,
+      "triangles": 1160
+    },
+    {
+      "file": "f_maj_kid2/4041.json",
+      "sha256": "f8a091b7e826589b5f679cec6d1983b46b6708366a5bfd2f889d9ef64ff3e9fb",
+      "vertices": 623,
+      "triangles": 1160
+    },
+    {
+      "file": "f_maj_kid2/4042.json",
+      "sha256": "5e81ef68e604df087e18d2bdd338701f191966450e42546bf61c32605620f1cf",
+      "vertices": 623,
+      "triangles": 1160
+    },
+    {
+      "file": "f_maj_kid2/4060_c0.json",
+      "sha256": "9fa72ec5a29e12614ff7270c8b7c3cba40ca1769d0e4e3ee40719622666ed9d9",
+      "vertices": 176,
+      "triangles": 320
+    },
+    {
+      "file": "f_maj_kid2/4060_c1.json",
+      "sha256": "88a22f799cfd26abeb40acf192f0a00743d33b16fec38893379180d6e0605455",
+      "vertices": 176,
+      "triangles": 320
+    },
+    {
+      "file": "f_maj_kid2/4060_c2.json",
+      "sha256": "47414464dcb0a28c338132aa33df6a418466c75345b2d79eac6072a368433311",
+      "vertices": 176,
+      "triangles": 320
+    },
+    {
+      "file": "f_maj_kid2/4061_c0.json",
+      "sha256": "5bee0343554db24ae6875b9d8c067770f04e5733dfaaba41120b688fac79738d",
+      "vertices": 90,
+      "triangles": 132
+    },
+    {
+      "file": "f_maj_kid2/4061_c1.json",
+      "sha256": "96c5bda68451b7e7c6e33b57794605c29c7f3d3588d59304c58368f6cefc6942",
+      "vertices": 90,
+      "triangles": 132
+    },
+    {
+      "file": "f_maj_kid2/4061_c2.json",
+      "sha256": "6e74000274364974add4a7283f41e628fe4183e252a734d2d6c1a6910edf1067",
+      "vertices": 90,
+      "triangles": 132
+    },
+    {
+      "file": "f_maj_kid2/4062_c0.json",
+      "sha256": "68e1ad9a0f8dcbe65133611395e249584b1e5a5ac74a0094e070ef48f74ef65c",
+      "vertices": 54,
+      "triangles": 100
+    },
+    {
+      "file": "f_maj_kid2/4062_c1.json",
+      "sha256": "62a9c0345274471aaccd21d5fb7460a980ab0b5603fad85d45b570a8a66da2c2",
+      "vertices": 54,
+      "triangles": 100
+    },
+    {
+      "file": "f_maj_kid2/4062_c2.json",
+      "sha256": "9669c2c2a75f47359d11cf6e0afa4d23f5b008364685f0335cb389a15f35e373",
+      "vertices": 54,
+      "triangles": 100
+    },
+    {
+      "file": "f_maj_kid2/4063_c0.json",
+      "sha256": "3867e291c600e755e6f56c8be591a946c5cec647a2ba0f69fc78b2d4605ada0d",
+      "vertices": 158,
+      "triangles": 304
+    },
+    {
+      "file": "f_maj_kid2/4063_c1.json",
+      "sha256": "a375584c468f9cc10b8272646d9bfcce2bc8bf54a9ec970678e47ebc709c2cd5",
+      "vertices": 158,
+      "triangles": 304
+    },
+    {
+      "file": "f_maj_kid2/4063_c2.json",
+      "sha256": "ff45cd1a4cbc8f84f5d086caed8ddd0866399fdca26de29868b0f6fc9d0fcbb2",
+      "vertices": 158,
+      "triangles": 304
+    }
+  ],
+  "controles": {
+    "f_maj_super": {
+      "cuello_gap": 0.0,
+      "rig_vertices_movidos": {
+        "HEAD": 193,
+        "LARM2": 111
+      }
+    },
+    "f_maj_absorcion": {
+      "cuello_gap": 0.0,
+      "rig_vertices_movidos": {
+        "HEAD": 193,
+        "LARM2": 111
+      }
+    },
+    "f_maj_absorbida": {
+      "cuello_gap": 0.0,
+      "rig_vertices_movidos": {
+        "HEAD": 193,
+        "LARM2": 111
+      }
+    },
+    "f_maj_kid": {
+      "cuello_gap": 0.0,
+      "rig_vertices_movidos": {
+        "HEAD": 193,
+        "LARM2": 111
+      }
+    },
+    "f_maj_kid2": {
+      "cuello_gap": 0.0,
+      "rig_vertices_movidos": {
+        "HEAD": 193,
+        "LARM2": 111
+      }
+    }
+  },
+  "procedencia": "original, made for this project",
+  "aceptacion_visual_en_juego": "pendiente",
+  "fuentes": "studies 5\\ENTREGAS\\R16\\MAJ_BLENDER"
+}

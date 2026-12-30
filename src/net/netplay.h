@@ -32,6 +32,10 @@
 
 namespace dbz3::net {
 
+// Compuerta comun a la negociacion y al motor. La imagen EU requiere
+// instrumentar tambien las unidades generadas (DBZ3_RBW_EU).
+bool RollbackRegionEnabled();
+
 enum class Role : uint8_t { kNone, kHost, kGuest };
 enum class Link : uint8_t {
   kIdle,        // sin sesion
@@ -49,9 +53,10 @@ enum class Link : uint8_t {
 struct CombatRules {
   uint8_t flags = 0;
   uint16_t reversion = 0;
-  // bit4 (0x10) = rollback pedido (R4): se negocia aparte, no cuenta como regla de combate
-  bool operator==(const CombatRules& o) const { return (flags & ~0x10) == (o.flags & ~0x10) && reversion == o.reversion; }
-  bool any() const { return (flags & ~0x10) || reversion; }
+  // Opciones de transporte negociadas aparte: rollback (0x10), FX y relevos sincronizados (0x40).
+  static constexpr uint8_t kSync = 0x40, kTransport = 0x10 | kSync;
+  bool operator==(const CombatRules& o) const { return (flags & ~kTransport) == (o.flags & ~kTransport) && reversion == o.reversion; }
+  bool any() const { return (flags & ~kTransport) || reversion; }
   static CombatRules Now();   // las del F1 de este PC
   void Apply() const;         // las pone en el F1 de este PC
 };
@@ -62,6 +67,9 @@ struct Pad {
   uint8_t lt = 0, rt = 0;
   int16_t lx = 0, ly = 0, rx = 0, ry = 0;
 };
+
+// Misma huella que HELLO, para filtrar antes de abrir la sala. Solo en hilo de fondo.
+std::string MatchModsDigest();
 
 class Session {
  public:
@@ -133,6 +141,7 @@ class Session {
 
   // ---- hilo del guest (hooks), solo con kPlaying
   bool active() const { return link_.load() == Link::kPlaying; }
+  bool cross_build() const { return cross_build_session_; }   // el otro PC lleva otra version del juego
   void Arm() { armed_ = true; }
   bool armed() const { return armed_; }
   // Intercambia el mando local del tick y espera el del rival (bloquea). rng = estado del
@@ -178,6 +187,10 @@ class Session {
     uint32_t depth[9] = {};   // rollbacks por profundidad 1..8
   };
   bool rb_on() const { return rb_on_.load(); }          // acordado por los dos PCs en TakeStart
+  bool tag_rollback() const {
+    return caps::TagRollback((local_caps_desc_.supported_caps & caps::kCapTagRollbackV1) != 0, agreed_caps_, sync_fx());
+  }
+  bool sync_fx() const { return sync_fx_.load(); }
   bool rb_mode() const { return rb_mode_.load(); }      // dentro de un combate con rollback
   int rb_window() const { return rb_w_eff_.load(); }    // ticks sin confirmar permitidos ahora (0 = lockstep)
   uint32_t rb_conf() const { return rb_conf_; }
@@ -185,7 +198,7 @@ class Session {
   void RbLeave();
   // Antes del tick t: lee la red y busca el primer tick resimulable. Devuelve UINT32_MAX si no hay diferencias.
   uint32_t RbScan(uint32_t t);
-  int RbWait(uint32_t t, uint64_t* start_ms, bool all = false);   // 1 seguir, 0 esperar (1 ms), -1 conexion perdida
+  int RbWait(uint32_t t, uint64_t* start_ms, bool all = false, uint32_t max_window = 6);   // 1 seguir, 0 esperar (1 ms), -1 conexion perdida
   void RbBeginResim(uint32_t k, bool wrong = false);                         // pone el mando del tick k (real o predicho) en Applied()
   void RbEndResim() { rb_resim_ = false; }
   bool resimulating() const { return rb_resim_; }
@@ -225,7 +238,7 @@ class Session {
   bool wide_team_offer_ = false, team_wire_locked_ = false;
   team_wire::Version team_wire_ = team_wire::Version::kLegacy;
   bool compat_caps_offer_ = false, caps_locked_ = false, peer_has_caps_ = false;
-  bool cross_build_session_ = false, hello_legacy_fallback_ = false;
+  bool cross_build_session_ = false, cross_region_session_ = false, hello_legacy_fallback_ = false;
   caps::Descriptor local_caps_desc_{}, peer_caps_desc_{};
   uint32_t agreed_caps_ = 0;
   std::string identity_;
@@ -253,7 +266,7 @@ class Session {
   void Send(const std::vector<uint8_t>& pkt);
   bool Recv(std::vector<uint8_t>& pkt);
   void Handle(const std::vector<uint8_t>& pkt, bool from_peer);
-  void SendHello(uint8_t type);
+  void SendHello(uint8_t type, bool peer_caps = true);
   void StartModScan();                   // huella de los mods propios en su hilo (my_build_ != "" = lista)
   void SendInputs();
   void Drain();                          // hilo del juego: lee todo lo que haya llegado (sin esperar)
@@ -300,6 +313,7 @@ class Session {
   std::atomic<bool> leave_req_{false};
   uint32_t seed_ = 0;
   uint32_t battles_ = 0;   // combates empezados en esta partida online
+  std::vector<uint8_t> save_estado_;      // bloque V1 inmutable desde START hasta el cierre
   std::vector<uint8_t> ui_snap_;          // anfitrion: la suya; invitado: la recibida
   std::map<int, std::array<uint16_t, 8>> local_all_, peer_all_;   // listas Custom propias por plaza (ID < 38), para el 1 contra 1
   std::vector<std::array<uint16_t, 8>> local_caps_, peer_caps_;   // listas Custom de cada miembro (kTeam)
@@ -332,6 +346,7 @@ class Session {
 
   // R4 rollback
   std::atomic<bool> rb_on_{false}, rb_mode_{false};
+  std::atomic<bool> sync_fx_{false};
   std::atomic<int> rb_w_eff_{0};
   int rb_w_ = 2;                         // ventana configurada
   double rb_budget_ms_ = 12.0, rb_ms_tick_ = 3.5;   // presupuesto de resimulacion por cuadro y coste medio por tick (EMA)

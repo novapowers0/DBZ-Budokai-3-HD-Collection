@@ -1,16 +1,29 @@
-// Filtro corporal y envoltura originales del modo competitivo.
+// SPDX-License-Identifier: MIT
 #pragma once
-#include <algorithm>
 #include <array>
-#include <cmath>
 #include <cstdint>
 
 namespace dbz3::comp::aura {
-struct Muestra {
-  float intensidad = 0;
-  std::array<uint8_t, 3> azul{20, 50, 200};
-  std::array<uint8_t, 3> blanco{180, 200, 255};
+// El dibujo y el combate leen el mismo estado del luchador, incluso al resimular.
+struct Estado {
+  bool burn = false;
+  bool escudo = false;
+  constexpr explicit operator bool() const { return burn || escudo; }
 };
-void Actualizar(uint8_t* base);
-void Crear();
-}  // namespace dbz3::comp::aura
+Estado Leer(uint8_t* base, uint32_t lado);
+
+// Emite luz IW temporal en x+6256..6291 durante sub_82109D90 sin duplicar el hook de gigantes.cpp.
+struct LuzScope {
+  uint8_t* base = nullptr;
+  uint32_t x = 0;
+  std::array<uint8_t, 36> luces{};
+  bool activo = false;
+#if defined(DBZ3_EU_VARIANT)
+  LuzScope(uint8_t*, uint32_t) {}
+  ~LuzScope() = default;
+#else
+  LuzScope(uint8_t* b, uint32_t fighter_x);
+  ~LuzScope();
+#endif
+};
+}

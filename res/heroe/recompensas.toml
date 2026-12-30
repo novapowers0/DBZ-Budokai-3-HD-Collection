@@ -1,0 +1,283 @@
+# Recompensas del Modo Heroe (HEROE-REC, ajuste dbz3_heroe_recompensas, encendido de serie). DISENO.md §8 (maqueta 13_coleccion).
+# Aparte de desbloqueos.toml (ese fichero lo tocan tambien Evolucion y Tecnicas): mismo lector de reglas, otro fichero.
+# Cada entrada se gana UNA vez por ficha (el id va a `desbloqueos` de cac.toml) y vale para cualquier cuerpo.
+#   tipo       tecnica (capsula #SKC de otro luchador; entra en el inventario de Tecnicas) | titulo (bajo el nombre en la Coleccion)
+#   capsula    tecnica: numero de capsula; solo valen las que estan en tecnicas_tipo.txt (tienen hueco: definitiva / E+der / E+izq)
+#   escenario  escenario: entrada AFS del mod (>= 5000), no el indice variable del selector
+#   luchador   tipo "luchador" (R23 HER-06): ID nativo (0-63) que se abre en el selector de luchadores (solo suma; nada se esconde)
+#   cara       luchador de la cabeza nativa que sale en la rejilla (opcional)
+# Condiciones (todas las que haya, a la vez; se miran tras cada victoria del Heroe):
+#   tramo      cerrar ese tramo (indice de sagas.toml: 0-7 las de siempre, 8-14 las variantes de rutas)
+#   marca      marca de ruta ya conseguida (opc_namek, opc_tierra, camino_nave...)  [solo con dbz3_heroe_rutas]
+#   vence      ganar un combate contra ese rival (ID nativo)
+#   maestro / entreno    % de entreno con ese maestro (como desbloqueos.toml)
+#   coleccion  % total de la Coleccion (25/50/75/100)
+# Tramo, vence y repeticion: ganarlo otra vez (ya lo tienes) da 500 Zenie en vez de nada.
+version = 1
+
+[[recompensa]]
+id = "r_t0_escenario_cell_b1"
+tipo = "escenario"
+escenario = 5031
+tramo = 0
+nombre_es = "Ring de Cell (B1)"
+nombre_en = "Cell Games Arena (B1)"
+cond_es = "Cierra la Saga de Ginyu"
+cond_en = "Clear the Ginyu Saga"
+
+# HER-06 v2: pista del selector (musica::Pistas(), "fuente:entrada"); solo filtra con dbz3_heroe_premios_consumo.
+[[recompensa]]
+id = "r_t0_musica_b2_lagrimas"
+tipo = "musica"
+pista = "b2:272"
+tramo = 0
+nombre_es = "Música: Full of Tears (B2)"
+nombre_en = "Music: Full of Tears (B2)"
+cond_es = "Cierra la Saga de Ginyu"
+cond_en = "Clear the Ginyu Saga"
+
+# ---- Un seguro por tramo (8.3 "Nodo de ruta cerrado") ----
+[[recompensa]]
+id = "r_t0_death_beam"
+tipo = "tecnica"
+capsula = 100
+cara = 27
+tramo = 0
+nombre_es = "Death Beam"
+nombre_en = "Death Beam"
+cond_es = "Cierra la Saga de Ginyu"
+cond_en = "Clear the Ginyu Saga"
+
+[[recompensa]]
+id = "r_t1_masenko"
+tipo = "tecnica"
+capsula = 17
+cara = 2
+tramo = 1
+nombre_es = "Masenko"
+nombre_en = "Masenko"
+cond_es = "Cierra la Saga de los Androides"
+cond_en = "Clear the Androids Saga"
+
+[[recompensa]]
+id = "r_t2_galick"
+tipo = "tecnica"
+capsula = 38
+cara = 7
+tramo = 2
+nombre_es = "Galick Gun"
+nombre_en = "Galick Gun"
+cond_es = "Cierra la Saga de Piccolo"
+cond_en = "Clear the Piccolo Saga"
+
+[[recompensa]]
+id = "r_t3_big_bang"
+tipo = "tecnica"
+capsula = 43
+cara = 7
+tramo = 3
+nombre_es = "Big Bang Attack"
+nombre_en = "Big Bang Attack"
+cond_es = "Cierra la Saga de Baby"
+cond_en = "Clear the Baby Saga"
+
+[[recompensa]]
+id = "r_t4_kikoho"
+tipo = "tecnica"
+capsula = 64
+cara = 12
+tramo = 4
+nombre_es = "Kikoho"
+nombre_en = "Ki Blast Cannon"
+cond_es = "Cierra la Saga de Omega Shenron"
+cond_en = "Clear the Omega Shenron Saga"
+
+[[recompensa]]
+id = "r_t5_titulo_esferas"
+tipo = "titulo"
+tramo = 5
+nombre_es = "Reunidor de Esferas"
+nombre_en = "Dragon Ball Gatherer"
+cond_es = "Cierra la Reunión de las Esferas"
+cond_en = "Clear the Dragon Ball Reunion"
+
+[[recompensa]]
+id = "r_t6_titulo_torneo"
+tipo = "titulo"
+tramo = 6
+nombre_es = "Campeón del Torneo"
+nombre_en = "Tournament Champion"
+cond_es = "Cierra el Torneo Mundial"
+cond_en = "Clear the World Tournament"
+
+[[recompensa]]
+id = "r_t7_spirit_saiyans"
+tipo = "tecnica"
+capsula = 139
+cara = 39
+tramo = 7
+nombre_es = "Spirit of Saiyans"
+nombre_en = "Spirit of Saiyans"
+cond_es = "Cierra la última batalla"
+cond_en = "Clear the final battle"
+
+# ---- Tramos variantes de las rutas (dbz3_heroe_rutas) ----
+[[recompensa]]
+id = "r_t8_wolf_fang"
+tipo = "tecnica"
+capsula = 67
+cara = 13
+tramo = 8
+nombre_es = "Wolf Fang Fist"
+nombre_en = "Wolf Fang Fist"
+cond_es = "Cierra Ginyu siguiendo a Vegeta"
+cond_en = "Clear Ginyu following Vegeta"
+
+[[recompensa]]
+id = "r_t9_spirit_bomb"
+tipo = "tecnica"
+capsula = 10
+cara = 0
+tramo = 9
+nombre_es = "Spirit Bomb"
+nombre_en = "Spirit Bomb"
+cond_es = "Cierra los Androides por la Ciudad"
+cond_en = "Clear the Androids through the City"
+
+[[recompensa]]
+id = "r_t10_neo_kikoho"
+tipo = "tecnica"
+capsula = 65
+cara = 12
+tramo = 10
+nombre_es = "Neo Kikoho"
+nombre_en = "Neo Ki Blast Cannon"
+cond_es = "Cierra los Androides por Cell"
+cond_en = "Clear the Androids through Cell"
+
+[[recompensa]]
+id = "r_t11_titulo_cazador"
+tipo = "titulo"
+tramo = 11
+nombre_es = "Cazador de Androides"
+nombre_en = "Android Hunter"
+cond_es = "Cierra los Androides: la Ciudad y Cell"
+cond_en = "Clear the Androids: the City and Cell"
+
+[[recompensa]]
+id = "r_t12_titulo_villanos"
+tipo = "titulo"
+tramo = 12
+nombre_es = "Azote de villanos"
+nombre_en = "Villain Scourge"
+cond_es = "Cierra los Villanos revividos"
+cond_en = "Clear the Revived Villains"
+
+[[recompensa]]
+id = "r_t13_titulo_juegos"
+tipo = "titulo"
+tramo = 13
+nombre_es = "Vencedor de los Juegos de Cell"
+nombre_en = "Cell Games Victor"
+cond_es = "Cierra los Juegos de Cell"
+cond_en = "Clear the Cell Games"
+
+[[recompensa]]
+id = "r_t14_titulo_buu"
+tipo = "titulo"
+tramo = 14
+nombre_es = "Vencedor de Buu"
+nombre_en = "Buu's Vanquisher"
+cond_es = "Cierra la Saga de Buu"
+cond_en = "Clear the Buu Saga"
+
+# ---- Puntos opcionales (rutas) ----
+[[recompensa]]
+id = "r_o_namek_kienzan"
+tipo = "tecnica"
+capsula = 55
+cara = 10
+marca = "opc_namek"
+nombre_es = "Kienzan"
+nombre_en = "Destructo Disc"
+cond_es = "Punto opcional: Gran Patriarca (Namek)"
+cond_en = "Optional point: Grand Elder (Namek)"
+
+[[recompensa]]
+id = "r_o_tierra_titulo"
+tipo = "titulo"
+marca = "opc_tierra"
+nombre_es = "Defensor de la Tierra"
+nombre_en = "Earth's Defender"
+cond_es = "Punto opcional de la Tierra"
+cond_en = "Optional point on Earth"
+
+# ---- Jefes ----
+[[recompensa]]
+id = "r_b_cell_kamehameha"
+tipo = "tecnica"
+capsula = 117
+cara = 33
+vence = 33
+nombre_es = "Kamehameha de Cell"
+nombre_en = "Cell's Kamehameha"
+cond_es = "Vence a Cell"
+cond_en = "Defeat Cell"
+
+[[recompensa]]
+id = "r_b_freezer_titulo"
+tipo = "titulo"
+vence = 27
+nombre_es = "Rey de Namek"
+nombre_en = "King of Namek"
+cond_es = "Vence a Freezer"
+cond_en = "Defeat Frieza"
+
+# ---- Luchadores ocultos (R23 HER-06): se abren en el selector de luchadores de los modos de combate ----
+[[recompensa]]
+id = "r_luchador_omega"
+tipo = "luchador"
+luchador = 41
+cara = 41
+vence = 41
+nombre_es = "Omega Shenron"
+nombre_en = "Omega Shenron"
+cond_es = "Vence a Omega Shenron"
+cond_en = "Defeat Omega Shenron"
+
+# ---- Hitos de la Coleccion (8.3 "Hitos") ----
+[[recompensa]]
+id = "r_h25"
+tipo = "titulo"
+coleccion = 25
+nombre_es = "Coleccionista"
+nombre_en = "Collector"
+cond_es = "Colección al 25 %"
+cond_en = "Collection at 25%"
+
+[[recompensa]]
+id = "r_h50"
+tipo = "titulo"
+coleccion = 50
+nombre_es = "Experto"
+nombre_en = "Expert"
+cond_es = "Colección al 50 %"
+cond_en = "Collection at 50%"
+
+[[recompensa]]
+id = "r_h75"
+tipo = "titulo"
+coleccion = 75
+nombre_es = "Maestro"
+nombre_en = "Master"
+cond_es = "Colección al 75 %"
+cond_en = "Collection at 75%"
+
+[[recompensa]]
+id = "r_h100"
+tipo = "titulo"
+coleccion = 100
+nombre_es = "Leyenda"
+nombre_en = "Legend"
+cond_es = "Colección al 100 %"
+cond_en = "Collection at 100%"

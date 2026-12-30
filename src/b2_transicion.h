@@ -12,7 +12,7 @@ namespace dbz3::escenarios::b2 {
 // Se conserva la firma Actor/Orden/Puente/Transicion y B2TZv2. F5 entrega
 // recursos y adapta ordenes a este puente: no crea otra VM ni otro reloj.
 // Extension optativa F4: Puente::validar_inicio=false conserva el recorrido
-// anterior; true comprueba contenedor/caches/SPX y reinicia el estado de escena.
+// anterior; true comprueba contenedor/caches/SPX. Cada inicio limpia la pose anterior.
 //
 // VIDA: Recurso se obtiene con b2::Leer/Cargar y permanece inmutable y vivo
 // hasta terminar la Transicion. Iniciar exige version 2, SPX de combate y
@@ -67,6 +67,7 @@ struct Puente {
   std::function<bool(const Orden&, dbz3::b2vm::Maquina&, dbz3::b2vm::Tarea&)> ejecutar;
   std::function<void(const Orden&)> observar;
   bool validar_inicio = false;
+  float desfase_muestra_camara = 0.f; // perfil opcional del consumidor; no cambia el reloj del SPX
 };
 class Transicion {
  public:
@@ -131,11 +132,11 @@ class Transicion {
     reloj.cuadro = 0;
     const Vista spx = r.Bloque(2);
     if (!vm.Cargar(std::vector<uint8_t>(spx.p, spx.p + spx.n), dbz3::b2vm::kTabla)) return false;
-    if (validar) {
-      zona = 0; camara = -1; tiempo_camara = inicio_camara = 0;
-      actores = {}; ojo = {}; objetivo = {}; giro_camara = fov = 0;
-      reloj.delta = 1;
-    }
+    // El primer tick puede no traer ni 0x35 ni C1. No muestrear entonces
+    // indices y tiempos de la transicion anterior en los nuevos bancos.
+    zona = 0; camara = -1; tiempo_camara = inicio_camara = 0;
+    actores = {}; ojo = {}; objetivo = {}; giro_camara = fov = 0;
+    reloj.delta = 1;
     reloj.Instalar(vm);
     // Solo registrar funciones presentes en la tabla de combate B2, con su
     // firma en palabras. No usar la tabla de la pasarela/dialogos.
@@ -149,6 +150,10 @@ class Transicion {
   }
   bool Paso(float delta = 1) {
     if (!error_.empty() || !vm.Viva()) return false;
+    if (!std::isfinite(delta) || delta < 0 || !std::isfinite(reloj.cuadro + delta)) {
+      error_ = "delta de transición B2 inválido";
+      return false;
+    }
     reloj.delta = delta;
     // PAL1D4630 avanza142FC antes de ejecutar el guion. Hacerlo después
     // aplazaba los cortes con espera (Nieve30/450), aunque la cámara inicial
@@ -157,13 +162,17 @@ class Transicion {
     if (camara >= 0) tiempo_camara += delta;
     for (auto& a : actores) {
       if (a.hueso < 0) continue;
-      if (!recurso_ || a.clip < 0 || size_t(a.clip) >= recurso_->trayectoria.size()) { error_ = "trayectoria B2 inválida"; return false; }
+      if (!recurso_ || a.clip < 0 || size_t(a.clip) >= recurso_->trayectoria.size() ||
+          !recurso_->trayectoria[size_t(a.clip)].cuadros) { error_ = "trayectoria B2 inválida"; return false; }
       a.tiempo = std::min(a.tiempo + delta, float(recurso_->trayectoria[size_t(a.clip)].cuadros - 1));
     }
     if (!vm.Tick()) return false;
-    if (camara >= 0 && recurso_ && size_t(camara) < recurso_->camara.size()) {
+    if (camara >= 0) {
       std::array<std::array<float, 3>, 4> v;
-      if (!Muestrear(recurso_->camara[size_t(camara)], tiempo_camara, v)) { error_ = "cámara B2 inválida"; return false; }
+      if (!recurso_ || size_t(camara) >= recurso_->camara.size() ||
+          !Muestrear(recurso_->camara[size_t(camara)], tiempo_camara, v) || !Finito(v)) {
+        error_ = "cámara B2 inválida"; return false;
+      }
       ojo = v[0]; objetivo = v[1]; giro_camara = v[2][0]; fov = v[3][0];
     }
     return true;
@@ -175,7 +184,7 @@ class Transicion {
     const Actor& a = actores[lado];
     if (a.hueso < 0 || a.clip < 0 || size_t(a.clip) >= recurso_->trayectoria.size()) return false;
     std::array<std::array<float, 3>, 4> v;
-    if (!Muestrear(recurso_->trayectoria[size_t(a.clip)], a.tiempo, v)) return false;
+    if (!Muestrear(recurso_->trayectoria[size_t(a.clip)], a.tiempo, v) || !Finito(v)) return false;
     // F5 2026-11-10: el original marca "sin destino de hueso" con la clave
     // (0,-100000,0) (Nieve, TRAY clip0 cuadro 41..419; medido en la ISO PAL).
     // No es una posicion: a partir de ahi la victima sigue por fisica nativa.
@@ -186,6 +195,11 @@ class Transicion {
     return true;
   }
  private:
+  static bool Finito(const std::array<std::array<float, 3>, 4>& muestra) {
+    for (const auto& pista : muestra)
+      for (float v : pista) if (!std::isfinite(v)) return false;
+    return true;
+  }
   const Recurso* recurso_ = nullptr;
   std::string error_;
   static size_t Argumentos(uint32_t id) {
@@ -219,7 +233,7 @@ class Transicion {
       // PAL1CDED0: el tipo6 empieza en delta; 1CDC80 lo muestrea y después
       // avanza su reloj propio. No derivarlo del reloj global ni sumar dos
       // veces al seleccionar otra cámara dentro de este mismo paso.
-      camara = int(o.argumentos[4]); tiempo_camara = reloj.delta;
+      camara = int(o.argumentos[4]); tiempo_camara = reloj.delta + puente.desfase_muestra_camara;
       inicio_camara = reloj.cuadro - tiempo_camara;
     }
     if (id == 0x40) zona ^= 1;

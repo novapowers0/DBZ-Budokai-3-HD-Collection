@@ -15,6 +15,7 @@
 namespace dbz3::iwbubbles::wcf {
 inline constexpr bool kExactitudIntegralValidada=false;
 struct V {float x=0,y=0,z=0;};
+inline bool Finito(V p){return std::isfinite(p.x)&&std::isfinite(p.y)&&std::isfinite(p.z);}
 inline V Add(V a,V b){return {a.x+b.x,a.y+b.y,a.z+b.z};}
 inline V Sub(V a,V b){return {a.x-b.x,a.y-b.y,a.z-b.z};}
 inline V Mul(V a,float k){return {a.x*k,a.y*k,a.z*k};}

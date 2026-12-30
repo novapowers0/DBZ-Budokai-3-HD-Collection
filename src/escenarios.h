@@ -48,6 +48,9 @@ std::string Origen(int registro);   // "B3" (nativos), "B1", "B2", "IW", "SB" o 
 // true si hay un alta de mod puesta en el registro anfitrion, o sea, el escenario cargado es un alta
 // (frente 05: lo usa el bloqueo del cambio de zona del motor en escenarios.cpp).
 bool AltaActiva();
+bool NieblaPropia();   // el alta puesta trae niebla (los campos de IW)
+void CamInicioReiniciar();   // CAM-INICIO: al cargar un escenario
+void CamInicioAplicar();     // CAM-INICIO: aplica cam_inicio.bin del alta sobre su #ACC (cvar dbz3_escenarios_cam_inicio)
 // Fase 3 (musica): true mientras el selector de escenarios del Duelo esta en pantalla (hilo del juego -> hilo de la interfaz).
 bool SelectorVisible();
 // Registro del alta del campo de Infinite World `campo` (DATA_CMN de IW: 881, 883, 884, 897, 900, 903, 906, 909...)

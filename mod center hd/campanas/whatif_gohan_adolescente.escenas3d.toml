@@ -1,0 +1,63 @@
+[whatif_gohan_adolescente_mini]
+escenario = 64
+partes = [0,1,2]
+gira = 270
+fov = 28
+ojo0 = [0,5.5,78]
+mira0 = [0,11.2,0]
+ojo1 = [0,5.5,78]
+mira1 = [0,11.2,0]
+fig = [
+  { fid = 237, nat = [3,0,2,245,113], pos = [-6,0,2], giro = 40, clip = 1, habla = [0,0], cuadro = 89, desde = 65, vaiven = 6 },
+  { fid = 148, nat = [33,0,2,159,138], pos = [7,0,-3], giro = -35, clip = 2, habla = [0,0], cuadro = 89, desde = 65, vaiven = 6 },
+]
+
+[whatif_gohan_adolescente_campo]
+escenario = 62
+partes = [0,1,2]
+gira = 89
+planos = [
+  { ojo0 = [6,12,72], mira0 = [0,7.2,0], ojo1 = [5,12,70], mira1 = [0,7.2,0], fov = 34, habla = -1 },
+]
+fig = [
+  { fid = 237, nat = [3,0,2,245,113], pos = [-9,0,1], giro = 45, clip = 1, habla = [0,0], cuadro = 89, desde = 65, vaiven = 6 },
+  { fid = 148, nat = [33,0,2,159,138], pos = [9,0,-3], giro = -40, clip = 2, habla = [0,0], cuadro = 89, desde = 65, vaiven = 6 },
+]
+
+[whatif_gohan_adolescente_cuenta]
+escenario = 62
+partes = [0,1,2]
+gira = 114
+planos = [
+  { ojo0 = [2,11,72], mira0 = [0,7,0], ojo1 = [1,11,70], mira1 = [0,7,0], fov = 34, habla = -1 },
+  { ojo0 = [-14,8.5,52], mira0 = [-4,5.4,1], ojo1 = [-13,8.5,50], mira1 = [-4,5.4,1], fov = 32, habla = 0 },
+]
+fig = [
+  { fid = 237, nat = [3,0,2,245,113], pos = [-7,0,2], giro = 42, clip = 1, habla = [0,0], cuadro = 89, desde = 65, vaiven = 6 },
+  { fid = 148, nat = [33,0,2,159,137], pos = [9,0,-5], giro = -48, clip = 1, habla = [0,0], cuadro = 83, desde = 59, vaiven = 6 },
+]
+
+[whatif_gohan_adolescente_alto]
+escenario = 64
+partes = [0,1,2]
+gira = 85
+planos = [
+  { ojo0 = [4,4.2,52], mira0 = [-4,6.0,1], ojo1 = [3,4.5,50], mira1 = [-4,6.0,1], fov = 34, habla = -1 },
+  { ojo0 = [-18,11,58], mira0 = [-3,6.8,0], ojo1 = [-16,11,56], mira1 = [-3,6.8,0], fov = 34, habla = -1 },
+]
+fig = [
+  { fid = 237, nat = [3,0,2,245,113], pos = [-4,0,1], giro = 20, clip = 1, habla = [0,0], cuadro = 89, desde = 65, vaiven = 6 },
+]
+
+[whatif_gohan_adolescente_casa]
+escenario = 68
+partes = [0,1,2]
+gira = 38
+planos = [
+  { ojo0 = [6,11,68], mira0 = [0,7,0], ojo1 = [5,11,66], mira1 = [0,7,0], fov = 34, habla = -1 },
+  { ojo0 = [22,9,62], mira0 = [0,7.2,0], ojo1 = [20,9,60], mira1 = [0,7.2,0], fov = 34, habla = 1 },
+]
+fig = [
+  { fid = 264, nat = [0,0,0,292,130], pos = [-8,0,-2], giro = 49, clip = 1, habla = [0,0] },
+  { fid = 235, nat = [3,0,0,245,113], pos = [7,0,1], giro = -42, clip = 1, habla = [0,0], cuadro = 89, desde = 65, vaiven = 6 },
+]

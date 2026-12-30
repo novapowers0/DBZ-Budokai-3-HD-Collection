@@ -50,6 +50,7 @@ struct Malla {
     uint32_t b1_flags = 0;   // AMO PAL: material_b1 o gs_b2_bolas (datos del rasterizador CPU)
     uint64_t b1_alpha = 0x44;
     uint32_t b1_clamp = 0;   // CLAMP_1 de la parte: WMS bits 0-1, WMT bits 2-3 (0/3 repetir, 1/2 sujetar)
+    bool gs_b2_rampa = false;  // CMN 327/0: segundo pase PAL tex1/CLAMP_2=1 o 5/ALPHA_2=0x44
     V3 b1_centro;
     float b1_radio = 0;
     int parte = 0;            // EU 0x306C30 Stage_SetUvAnim: parte del #AMO para asociar su canal #MTA
@@ -113,8 +114,15 @@ struct Esqueleto {
   Malla crudo;
   V3 centro;                                // lo que quito Centrar en x/z
   bool peso0_al_padre = false;              // lista de peso 0: el vertice sigue al padre del hueso de la lista (bigotes de Shenron), no al hueso de la parte
+  bool peso0_b1 = false;                    // B1 historia (OPUS-B1R): peso0_al_padre tambien sin `relativa` (pelo de Goku a la mandibula, no al origen)
   std::vector<std::vector<Peso>> pesos;     // listas de pesos (una por vertice pesado)
   std::vector<int32_t> pesos_de;            // por vertice de triangulo (t * 3 + c): su lista, o -1 (rigido)
+  // OPUS-B1-08B: huesos con escala de reposo 0 (efectos PEFT de B1, p. ej. PEFT08_UHA de 1943): el mundo de reposo es singular
+  // y `crudo` (mundo x local) queda en un punto. Se guardan los 3 vertices locales y el centro de la parte (solo esas piezas);
+  // PosarMatrices los usa con `eje_cero_b1` (lo pone el reproductor de B1 con su cvar): VU1 transforma local x eje animado.
+  std::vector<std::array<V3, 4>> rigido_local;   // por triangulo (ceros si su hueso no es singular)
+  std::vector<uint8_t> singular;                 // por hueso
+  bool eje_cero_b1 = false;
 };
 // Animacion de un #AMM de PS2: por hueso, claves angulares (cuadro, x, y, z en 1/65536 de vuelta; R = Rz Ry Rx) y
 // posicionales (cuadro, xyz). Sin pista: el eje de reposo.
@@ -133,6 +141,9 @@ struct Anim {
   // Locales solo la aplica con `escala` (de momento solo las Bolas de Shenron, CMN 328/9: brillos x4..x6).
   std::vector<std::vector<std::array<float, 4>>> esc;
   bool escala = false;
+  // OPUS-B1-08: B1 interpola el giro entre claves como cuaternion normalizado (b1.c FUN_0014cf30 -> FUN_00151a30, con
+  // cambio de signo si el producto es negativo), no por componentes de Euler. Solo lo pone el reproductor de escenas de B1.
+  bool cuaternion = false;
   explicit operator bool() const { return cuadros > 0 && !ang.empty(); }
 };
 using AnimIW = Anim;
@@ -184,6 +195,8 @@ void Centrar(Malla& m);
 // opaca_sin_alfa: true (por defecto) = comportamiento historico: con `colores`, fuerza el alfa de las texturas sin la
 // bandera 0x80000000 a 255. La escena de Shenron de B2 lo pone en false: sus texturas de efecto llevan el alfa real (el
 // agujero de las Bolas deja ver las estrellas rojas de dentro). F7, 10/11.
+// OPUS-B1-08B: CargarSuelto con material_b1 tambien lee texturas PSMCT32 del #AMT (lo pone el reproductor de B1 con su cvar).
+inline bool amt_ct32_b1 = false;
 Modelo CargarSuelto(const std::vector<uint8_t>& amo, const std::vector<uint8_t>& amt, bool animable = false,
                     bool colores = false, bool material = false, bool opaca_sin_alfa = true, bool material_b1 = false,
                     bool gs_b2_bolas = false);
@@ -251,11 +264,26 @@ std::vector<Tex> Texturas(const Modelo& m);
 int EstadoProfundidad();
 // UV de un vertice de textura Crear(im, true): u = las dos mitades (u, v) y v = la profundidad z (Camara::Prof).
 ImVec2 Empaquetar(ImVec2 uv, float z);
+// Sombreado del combate HD para una vista previa (creador): luz en el espacio de la vista y fuerza del brillo HD de
+// borde (c39.x del PS 5F27AACEB38B1088). Mientras este puesto, todo Poner con toon usa esa luz y suma el brillo.
+struct LuzCombate {
+  V3 luz;
+  float brillo;
+  bool por_pixel = false;
+};
+void PonerLuzCombate(const LuzCombate* l);   // nullptr = el sombreado de siempre
+
 // Triangulos de un cuadro: se ponen todos los modelos, se tapa con los luchadores y se pintan de lejos a cerca.
 class Escena {
  public:
-  void Empezar() { tris_.clear(), pintados_ = ocultos_ = 0, tandas_ = 0, tapable_ = true; }
+  void Empezar() { Empezar(false); }
+  void Empezar(bool rampa_sin_cruce) {
+    tris_.clear(), pintados_ = ocultos_ = 0, tandas_ = 0, tapable_ = true;
+    rampa_sin_cruce_ = rampa_sin_cruce;
+  }
   size_t Cuantos() const { return tris_.size(); }   // triangulos puestos en este cuadro
+  // Sólo lectura hasta Empezar o la siguiente inserción en la escena.
+  const auto& TriangulosProyectados() const { return tris_; }
   // DS179: recuento del ultimo Pintar (para saber si una figura que deberia verse se ha tirado).
   size_t Pintados() const { return pintados_; }        // llegan a la lista de dibujo
   size_t Ocultos() const { return ocultos_; }          // tapados por una esfera del luchador (Tapar)
@@ -312,6 +340,8 @@ class Escena {
   // inflada un 30 % llega a 4,16 -> se quedaba justo en el borde y desaparecia). Se vuelve a poner en true al acabar.
   void Tapable(bool si) { tapable_ = si; }
   void Pintar(ImDrawList* dl);
+  // Opciones de rendimiento por llamada; los otros modos conservan el camino de serie.
+  void Pintar(ImDrawList* dl, bool radix_un_barrido, bool reservar_tramos);
 
  private:
   void PonerT(const Camara& cam, const Malla& malla, const std::vector<Tex>& tx, const V3& pos, float giro, float esc,
@@ -337,12 +367,15 @@ class Escena {
     float r3 = 0; // ... y su radio (sin el 1,3 que se usa solo para el circulo en pantalla)
   };
   std::vector<Tri> tris_;
+  Malla recortada_;   // espacio temporal de PonerCine, sin referencias al modelo
+  std::vector<uint32_t> claves_, claves_aux_, orden_aux_;
   std::vector<uint32_t> orden_;   // indices de tris_ de lejos a cerca (orden de pintor), reusado cada cuadro
   std::vector<Tapa> tapas_;
   size_t pintados_ = 0, ocultos_ = 0;
   size_t vertices_ = 0;
   int tandas_ = 0;
   bool tapable_ = true;
+  bool rampa_sin_cruce_ = false;
 };
 
 }  // namespace dbz3::ps2

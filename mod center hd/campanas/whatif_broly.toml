@@ -1,0 +1,215 @@
+# What-If: la alianza saiyana definitiva (corta). Receta en WHATIF.md. En cada charla habla primero la cara de la izquierda.
+[campana]
+nombre = "What-If: La alianza saiyana definitiva"
+mod = "whatif_broly"
+descripcion = "What-If de Universo Dragon: Goku y Broly contra Majin Buu."
+
+[whatif]
+capsulas = [140, 141, 352]
+personajes = [40]
+jugador = 40
+retrato = "broly_serio"
+busto_catalogo = "broly_serio"
+busto_premio = "goku_premio"
+orden = 4
+dificultad = 5
+escena = "whatif_broly_mini"
+titulo_es = "La alianza saiyana definitiva"
+titulo_en = "The Ultimate Saiyan Alliance"
+titulo_fr = "L'alliance saiyenne ultime"
+titulo_de = "Die ultimative Saiyajin-Allianz"
+titulo_it = "L'alleanza Saiyan definitiva"
+titulo_pt = "A aliança saiyajin definitiva"
+titulo_ja = "究極のサイヤ人同盟"
+subtitulo_es = "Goku y Broly contra Majin Buu"
+subtitulo_en = "Goku & Broly vs. Majin Buu"
+subtitulo_fr = "Goku et Broly contre Majin Buu"
+subtitulo_de = "Goku und Broly gegen Majin Buu"
+subtitulo_it = "Goku e Broly contro Majin Buu"
+subtitulo_pt = "Goku e Broly contra Majin Buu"
+subtitulo_ja = "悟空とブロリー対魔人ブウ"
+descripcion_es = "¿Y si Goku no hubiera vencido a Broly, sino que lo hubiera convencido? Historia corta."
+descripcion_en = "What if Goku hadn't beaten Broly, but won him over instead? A short story."
+descripcion_fr = "Et si Goku n'avait pas vaincu Broly, mais l'avait convaincu ? Histoire courte."
+descripcion_de = "Was, wenn Goku Broly nicht besiegt, sondern überzeugt hätte? Eine kurze Geschichte."
+descripcion_it = "E se Goku non avesse sconfitto Broly, ma lo avesse convinto? Storia breve."
+descripcion_pt = "E se Goku não tivesse vencido Broly, mas o tivesse convencido? História curta."
+descripcion_ja = "もし悟空がブロリーを倒さず、仲間にしていたら？短い物語。"
+recompensa_es = "Traje: Goku con la armadura de Bardock"
+recompensa_en = "Costume: Goku in Bardock's armor"
+recompensa_fr = "Tenue : Goku en armure de Bardock"
+recompensa_de = "Kostüm: Goku in Bardocks Rüstung"
+recompensa_it = "Costume: Goku con l'armatura di Bardock"
+recompensa_pt = "Traje: Goku com a armadura de Bardock"
+recompensa_ja = "コスチューム：バーダックの戦闘服の悟空"
+
+# Dibujos propios, en 2D y con el estilo de los del juego. nativo = el retrato del juego mientras falte (solo con --bustos-nativos).
+[bustos]
+broly_serio = { png = "bustos/broly_serio.png", nativo = 1489 }
+broly_sereno = { png = "bustos/broly_sereno.png", nativo = 1489 }  # Broly en base al terminar el tercer combate.
+broly_furioso = { png = "bustos/broly_furioso.png", nativo = 1489 }
+goku_premio = { png = "bustos/goku_premio.png", nativo = 1417 }
+
+[[capitulo]]
+musica_dialogo = 135280
+mapa_musica = 4209
+premio = 142
+forma_jugador = 1   # legendario toda la historia, como su retrato y las escenas
+rival = 34
+fondo_mapa = 1550
+escenario = 3
+fondo_dialogo = 1539
+nivel = 4
+llegada_es = ["Kakarot dice que espere. Yo no espero."]
+llegada_en = ["Kakarot says to wait. I don't wait."]
+llegada_fr = ["Kakarot dit d'attendre. Moi, je n'attends pas."]
+llegada_de = ["Kakarott sagt, ich soll warten. Ich warte nicht."]
+llegada_it = ["Kakaroth dice di aspettare. Io non aspetto."]
+llegada_pt = ["Kakarotto diz para esperar. Eu não espero."]
+llegada_ja = ["カカロットは待てと言う。オレは待たない。"]
+dialogo_es = ["¿Tú quieres jugar con Buu?", "Jugar... Sí."]
+dialogo_en = ["You wanna play with Buu?", "Play... Yes."]
+dialogo_fr = ["Toi vouloir jouer avec Buu ?", "Jouer... Oui."]
+dialogo_de = ["Willst du mit Buu spielen?", "Spielen... Ja."]
+dialogo_it = ["Tu vuoi giocare con Bu?", "Giocare... Sì."]
+dialogo_pt = ["Você quer brincar com Buu?", "Brincar... Sim."]
+dialogo_ja = ["おまえ、ブウとあそぶか？", "遊ぶ…ああ。"]
+victoria_es = ["¡Tú malo! ¡Buu muy enfadado!", "Sale humo de él... Algo ha cambiado."]
+victoria_en = ["You mean! Buu very angry!", "There's smoke coming out... Something's changed."]
+victoria_fr = ["Toi méchant ! Buu très fâché !", "De la fumée sort de lui... Il change."]
+victoria_de = ["Du böse! Buu sehr wütend!", "Rauch kommt aus ihm... Er verändert sich."]
+victoria_it = ["Tu cattivo! Bu molto arrabbiato!", "Esce del fumo... Qualcosa è cambiato."]
+victoria_pt = ["Você mau! Buu muito zangado!", "Sai fumaça dele... Algo mudou."]
+victoria_ja = ["おまえ、きらい！ブウ、おこったぞ！", "煙が出ている…何かが変わった。"]
+imagenes = [{ imagen = "whatif_broly_mano", paginas = 2, musica = 4194 }, { imagen = "whatif_broly_llegada", musica = 4198 }]
+es = ["Goku y Broly pelearon hasta caer los dos.", "Al despertar, Goku le tendió la mano. Broly no dijo que sí. Tampoco que no.", "Años después, Babidi despierta a Majin Buu. Y ya no puede pararlo.", "La ciudad arde. Y el primero en llegar no es Goku."]
+fr = ["Goku et Broly se battirent jusqu'à tomber tous les deux.", "Au réveil, Goku lui tendit la main. Broly ne dit ni oui ni non.", "Des années plus tard, Babidi réveille Majin Buu. Et il ne peut plus l'arrêter.", "La ville brûle. Et le premier arrivé n'est pas Goku."]
+de = ["Goku und Broly kämpften, bis beide fielen.", "Beim Erwachen hielt Goku ihm die Hand hin. Broly sagte nicht Ja. Auch nicht Nein.", "Jahre später weckt Babidi Majin Buu. Und nun kann er ihn nicht mehr stoppen.", "Die Stadt brennt. Und der Erste, der kommt, ist nicht Goku."]
+it = ["Goku e Broly combatterono fino a cadere tutti e due.", "Al risveglio, Goku gli tese la mano. Broly non disse né sì né no.", "Anni dopo, Babidi risveglia Majin Buu. E ormai non può più fermarlo.", "La città brucia. E il primo ad arrivare non è Goku."]
+pt = ["Goku e Broly lutaram até os dois caírem.", "Ao acordar, Goku estendeu a mão. Broly não disse sim. Nem não.", "Anos depois, Babidi desperta Majin Boo. E já não consegue pará-lo.", "A cidade arde. E o primeiro a chegar não é Goku."]
+ja = ["悟空とブロリーは二人とも倒れるまで戦った。", "目覚めると悟空が手を差し出した。ブロリーは頷きもしなければ、拒みもしなかった。", "数年後、バビディは魔人ブウを目覚めさせた。もう止められない。", "街が燃えている。最初に駆けつけたのは悟空ではない。"]
+en = ["Goku and Broly fought until they both fell.", "When they woke, Goku held out his hand. Broly didn't say yes. Or no.", "Years later, Babidi awakens Majin Buu. And now he can't stop him.", "The city burns. And the first to arrive isn't Goku."]
+mapa_es = ["¡Ese humo es su maldad! ¡Se tragó al Buu bueno! ¡Espera a Goku!"]
+mapa_fr = ["Cette fumée, c'est sa haine ! Il a avalé le bon Buu ! Attends Goku !"]
+mapa_de = ["Der Rauch ist das Böse! Er fraß den guten Buu! Warte auf Goku!"]
+mapa_it = ["Il fumo è la sua malvagità! Ha ingoiato il Bu buono! Aspetta Goku!"]
+mapa_pt = ["Essa fumaça é a maldade dele! Engoliu o Buu bom! Espere pelo Goku!"]
+mapa_ja = ["あの煙は邪悪の気だ！善のブウを飲み込んだ！悟空を待つんだ！"]
+mapa_en = ["That smoke is his evil! It swallowed the good Buu! Wait for Goku, Broly!"]
+retrato_mapa = 1456
+
+[[capitulo]]
+musica_dialogo = 135287
+premio = 390
+forma_jugador = 1
+rival = 35
+retratos_dialogo = [1479, "broly_furioso"]
+escenario = 12
+fondo_dialogo = 1550
+nivel = 5
+companero = 0
+retratos_victoria = [1416, "broly_serio"]
+dialogo_es = ["Qué fuerza tan deliciosa. Entra en mí, saiyano.", "¡Kakarot! ¡Ahora! ¡Los dos!"]
+dialogo_en = ["Such delicious power. Become part of me, Saiyan.", "Kakarot! Now! Together!"]
+dialogo_fr = ["Quelle force délicieuse. Entre en moi, Saiyen.", "Kakarot ! Maintenant ! Ensemble !"]
+dialogo_de = ["Welch köstliche Kraft. Werde ein Teil von mir, Saiyajin.", "Kakarott! Jetzt! Zusammen!"]
+dialogo_it = ["Che forza deliziosa. Diventa parte di me, Saiyan.", "Kakaroth! Ora! Insieme!"]
+dialogo_pt = ["Que força deliciosa. Entre em mim, saiyajin.", "Kakarotto! Agora! Os dois!"]
+dialogo_ja = ["うまそうな力だ。オレの一部になれ、サイヤ人。", "カカロット！今だ！二人でやる！"]
+victoria_es = ["¡Casi te traga! ¡Menos mal que somos un equipo!", "Equipo... Qué palabra tan rara."]
+victoria_en = ["He almost swallowed you! Good thing we're a team!", "Team... What a strange word."]
+victoria_fr = ["Il t'a presque avalé ! Heureusement qu'on est une équipe !", "Équipe... Quel mot étrange."]
+victoria_de = ["Er hätte dich fast verschluckt! Gut, dass wir ein Team sind!", "Team... Ein seltsames Wort."]
+victoria_it = ["Ti ha quasi inghiottito! Meno male che siamo una squadra!", "Squadra... Che strana parola."]
+victoria_pt = ["Ele quase te engoliu! Ainda bem que somos uma equipe!", "Equipe... Que palavra estranha."]
+victoria_ja = ["吸収されるとこだったぞ！仲間がいてよかったな！", "仲間…妙な言葉だ。"]
+
+[[maestro_marca]]
+saga = 0
+forma_jugador = 1
+rival = 7
+traje_rival = 0
+escenario = 4
+fondo_dialogo = 1528
+nivel = 4
+retratos = [1433, "broly_serio"]
+dialogo_es = ["¡Demuéstrame que no perderás el control!", "Si lo pierdo, corre."]
+dialogo_en = ["Prove to me you won't lose control!", "If I do, run."]
+dialogo_fr = ["Prouve-moi que tu sais te contrôler !", "Si je n'y arrive pas, cours."]
+dialogo_de = ["Beweise mir, dass du dich beherrschst!", "Wenn nicht, dann lauf."]
+dialogo_it = ["Dimostrami che sai controllarti!", "Se non ci riesco, scappa."]
+dialogo_pt = ["Prove que não vai perder o controle!", "Se eu perder, corra."]
+dialogo_ja = ["暴走しないと証明してみせろ！", "したら、逃げろ。"]
+victoria_es = ["Te has detenido... Podías haberme rematado.", "Kakarot dijo que no."]
+victoria_en = ["You stopped... You could've finished me.", "Kakarot said not to."]
+victoria_fr = ["Tu t'es arrêté... Tu pouvais m'achever.", "Kakarot a dit non."]
+victoria_de = ["Du hast aufgehört... Du hättest mich erledigen können.", "Kakarott hat Nein gesagt."]
+victoria_it = ["Ti sei fermato... Potevi finirmi.", "Kakaroth ha detto di no."]
+victoria_pt = ["Você parou... Podia ter acabado comigo.", "Kakarotto disse que não."]
+victoria_ja = ["止まっただと…とどめを刺せたはずだ。", "カカロットが、だめだと言った。"]
+mapa_es = ["El príncipe me mira desde esa montaña. Quiere pelea."]
+mapa_en = ["The prince is watching me from that mountain. He wants a fight."]
+mapa_fr = ["Le prince me regarde depuis cette montagne. Il veut se battre."]
+mapa_de = ["Der Prinz beobachtet mich vom Berg aus. Er will kämpfen."]
+mapa_it = ["Il principe mi guarda da quella montagna. Vuole lottare."]
+mapa_pt = ["O príncipe me olha daquela montanha. Quer briga."]
+mapa_ja = ["王子が山から見ている。戦いたいらしい。"]
+
+[[capitulo]]
+musica_dialogo = 131218
+obligadas = [140, 143]
+forma_jugador = 1
+saga = true
+planeta = 0
+rival = 36
+retratos_victoria = [1416, "broly_sereno"]
+escenario = 9
+fondo_dialogo = 1540
+nivel = 6
+companero = 0
+llegada_es = ["Un sitio sin gente. Aquí puedo usarlo todo."]
+llegada_en = ["A place with no people. Here I can use it all."]
+llegada_fr = ["Un endroit sans personne. Ici, je peux tout donner."]
+llegada_de = ["Ein Ort ohne Menschen. Hier kann ich alles geben."]
+llegada_it = ["Un posto senza gente. Qui posso usare tutto."]
+llegada_pt = ["Um lugar sem gente. Aqui posso usar tudo."]
+llegada_ja = ["誰もいない場所だ。ここなら全力を出せる。"]
+dialogo_es = ["¡Buuuuu!", "Se parece a mí. Pero yo encontré a alguien."]
+dialogo_en = ["Buuuuu!", "He's like me. But I found someone."]
+dialogo_fr = ["Buuuuu !", "Il me ressemble. Mais moi, j'ai trouvé quelqu'un."]
+dialogo_de = ["Buuuuu!", "Er ist wie ich. Aber ich habe jemanden gefunden."]
+dialogo_it = ["Buuuuu!", "Mi somiglia. Ma io ho trovato qualcuno."]
+dialogo_pt = ["Buuuuu!", "Parece comigo. Mas eu encontrei alguém."]
+dialogo_ja = ["ブウゥゥゥ！", "オレに似ている。だが、オレは仲間を見つけた。"]
+victoria_es = ["¡Lo logramos, Broly! ¡Ha sido increíble!", "Kakarot. Mañana, otra pelea... compañero."]
+victoria_en = ["We did it, Broly! That was amazing!", "Kakarot. Tomorrow, we fight again... partner."]
+victoria_fr = ["On a réussi, Broly ! C'était incroyable !", "Kakarot. Demain, on se bat encore... partenaire."]
+victoria_de = ["Geschafft, Broly! Das war der Wahnsinn!", "Kakarott. Morgen kämpfen wir wieder... Partner."]
+victoria_it = ["Ce l'abbiamo fatta, Broly! Incredibile!", "Kakaroth. Domani, un'altra lotta... compagno."]
+victoria_pt = ["Conseguimos, Broly! Foi incrível!", "Kakarotto. Amanhã, outra luta... parceiro."]
+victoria_ja = ["やったな、ブロリー！すげえぞ！", "カカロット。明日、また戦え…相棒。"]
+imagenes = [{ imagen = "whatif_broly_original", paginas = 2, musica = 4200 }, { imagen = "whatif_broly_alianza", musica = 4201 }]
+es = ["Al caer, Buu soltó al Buu bueno. Lo que quedó fue su forma original.", "No piensa. Solo destruye. Broly conoce esa mirada.", "Vegeta pone a salvo a la gente. Goku se lleva a Buu al mundo de los Kaioshin.", "Broly se va con él. Nadie se lo ha pedido."]
+fr = ["En tombant, Buu libéra le bon Buu. Il ne resta que sa forme originelle.", "Il ne pense pas. Il détruit, c'est tout. Broly connaît ce regard.", "Vegeta met les gens à l'abri. Goku emmène Buu dans le monde des Kaioshin.", "Broly part avec lui. Personne ne le lui a demandé."]
+de = ["Als er fiel, ließ Buu den guten Buu los. Zurück blieb seine ursprüngliche Form.", "Er denkt nicht. Er zerstört nur. Broly kennt diesen Blick.", "Vegeta bringt die Leute in Sicherheit. Goku nimmt Buu mit in die Welt der Kaioshin.", "Broly geht mit ihm. Niemand hat ihn darum gebeten."]
+it = ["Cadendo, Bu liberò il Bu buono. Rimase la sua forma originale.", "Non pensa. Distrugge soltanto. Broly conosce quello sguardo.", "Vegeta mette la gente al sicuro. Goku porta Bu nel mondo dei Kaioshin.", "Broly va con lui. Nessuno gliel'ha chiesto."]
+pt = ["Ao cair, Buu soltou o Buu bom. O que sobrou foi a forma original dele.", "Não pensa. Só destrói. Broly conhece aquele olhar.", "Vegeta põe o povo em segurança. Goku leva Buu ao mundo dos Kaioshin.", "Broly vai com ele. Ninguém lhe pediu isso."]
+ja = ["倒れる時、ブウは善のブウを吐き出した。残ったのは本来の姿だった。", "何も考えず、ただ壊す。ブロリーはその目を知っている。", "ベジータが人々を逃がし、悟空がブウを界王神界へ連れて行く。", "ブロリーもついて行く。誰も頼んでいない。"]
+en = ["As he fell, Buu let the good Buu go. What was left was his original form.", "It doesn't think. It only destroys. Broly knows that look.", "Vegeta gets people to safety. Goku takes Buu to the Supreme Kai's world.", "Broly goes along. No one asked him to."]
+
+[[capitulo]]
+es = ["Nadie supo quién salvó el universo. A Broly le dio igual.", "Cada mañana hay una montaña menos. Y dos saiyanos que ríen."]
+en = ["No one knew who saved the universe. Broly didn't mind.", "Every morning there's one less mountain. And two Saiyans laughing."]
+fr = ["Nul ne sut qui avait sauvé l'univers. Broly s'en moquait.", "Chaque matin, une montagne de moins. Et deux Saiyens qui rient."]
+de = ["Niemand erfuhr, wer das Universum rettete. Broly war es egal.", "Jeden Morgen fehlt ein Berg. Und zwei Saiyajins lachen."]
+it = ["Nessuno seppe chi salvò l'universo. A Broly non importava.", "Ogni mattina c'è una montagna in meno. E due Saiyan che ridono."]
+pt = ["Ninguém soube quem salvou o universo. Broly nem ligou.", "Toda manhã há uma montanha a menos. E dois saiyajins rindo."]
+ja = ["宇宙を救った者の名は誰も知らない。ブロリーは気にしない。", "毎朝、山が一つ消える。そして二人のサイヤ人が笑っている。"]
+cierre_imagenes = [{ imagen = "whatif_broly_victoria", paginas = 2, musica = 4215 }, { imagen = "whatif_broly_montana", musica = 4210 }]
+cierre_es = ["Kid Buu ya no está. Broly espera a que vuelva la rabia. No vuelve.", "«¿Tienes hambre?», pregunta Goku. Broly lo piensa mucho. «Sí».", "Vegeta dijo que no pensaba ir a verlos. Fue al día siguiente. Y al otro.", "El Buu bueno también va. Quiere jugar. Y Broly, por fin, sabe a qué."]
+cierre_fr = ["Kid Buu n'est plus là. Broly attend que la rage revienne. Elle ne revient pas.", "« Tu as faim ? », demande Goku. Broly réfléchit longuement. « Oui. »", "Vegeta avait dit qu'il ne viendrait jamais. Il vint le lendemain. Et le surlendemain.", "Le bon Buu vient aussi. Il veut jouer. Et Broly, enfin, sait comment."]
+cierre_de = ["Kid Buu ist fort. Broly wartet, dass die Wut zurückkehrt. Sie kommt nicht.", "„Hast du Hunger?“, fragt Goku. Broly überlegt lange. „Ja.“", "Vegeta wollte sie nie besuchen. Am nächsten Tag kam er. Und am übernächsten.", "Der gute Buu kommt auch. Er will spielen. Und Broly weiß endlich, wie."]
+cierre_it = ["Kid Bu non c'è più. Broly aspetta che torni la rabbia. Non torna.", "«Hai fame?», chiede Goku. Broly ci pensa a lungo. «Sì».", "Vegeta disse che non sarebbe andato a trovarli. Andò l'indomani. E il giorno dopo.", "Anche il Bu buono ci va. Vuole giocare. E Broly, finalmente, sa come."]
+cierre_pt = ["Kid Buu não está mais aqui. Broly espera a raiva voltar. Ela não volta.", "“Está com fome?”, pergunta Goku. Broly pensa muito. “Sim.”", "Vegeta disse que não ia visitá-los. Foi no dia seguinte. E no outro.", "O Buu bom também vai. Quer brincar. E Broly, enfim, sabe como."]
+cierre_ja = ["純粋なブウはもういない。ブロリーは怒りが戻るのを待つ。戻らない。", "「腹減ったか？」と悟空が聞く。ブロリーは長く考え、「ああ」と答えた。", "ベジータは会いに行かぬと言った。翌日行った。その翌日も。", "善のブウも来る。遊びたいのだ。ブロリーもやっと、その意味を知る。"]
+cierre_en = ["Kid Buu is gone. Broly waits for the rage to return. It doesn't.", "\"Are you hungry?\" asks Goku. Broly thinks for a long time. \"Yes.\"", "Vegeta said he'd never visit. He came the next day. And the next.", "The good Buu comes too. He wants to play. And Broly finally knows how."]

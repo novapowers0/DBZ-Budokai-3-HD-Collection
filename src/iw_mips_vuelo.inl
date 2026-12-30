@@ -139,13 +139,13 @@ bool CampoLadrillos(const mgfly::Entrada& in, mgfly::Salida& out, uint32_t& semi
   });
   amb.Puente(D.table, [&](Ee& c) { V0(c, 0); });   // Table_Lookup480450
   if (in.inicio) {
-    if (!in.mss || in.mss_n < 0x70 || in.mss_n > 0x4000) return false;
+    if (in.mss_n > 0x4000 || !iw::BloqueLadrillos(in.mss, in.mss_n, in.dif)) return false;
     e.Cero(kCtxL, 0x800); e.Cero(kMssL, 0x4000); e.Cero(kFlagsL, 0x100); e.Cero(kTareaL, 0x100);
     for (size_t i = 0; i < in.mss_n; ++i) e.W8(kMssL + uint32_t(i), in.mss[i]);
     // el cargador del juego convierte los desplazamientos de bloque (+0x2C...) en punteros
     for (uint32_t k = 0; k < 6; ++k) {
       const uint32_t v = e.R32(kMssL + 0x2C + 4 * k);
-      if (v && v < in.mss_n) e.W32(kMssL + 0x2C + 4 * k, kMssL + v);
+      e.W32(kMssL + 0x2C + 4 * k, iw::BloqueLadrillos(in.mss, in.mss_n, int(k)) ? kMssL + v : 0);
     }
     const uint32_t blq = e.R32(kMssL + 0x2C + 4 * uint32_t(in.dif));
     if (blq < kMssL || blq + 0x64 > kMssL + in.mss_n) return false;
@@ -304,7 +304,8 @@ bool CampoVuelo(const vuelo7::Entrada& in, vuelo7::Salida& out) {
   amb.Puente(D.final_fase, [&](Ee&) { out.meta = true; e.W32(kCtxV + 0x530, 0); });   // Viewer_BeginFinalPhase
   const uint32_t G = kCtxV;
   if (in.inicio) {
-    if (!in.msf || in.msf_n < 0xC0 || in.msf_n > 0x4000) { REXLOG_WARN("dbz3 iwmips vuelo: #MSF de {} B", in.msf_n); return false; }
+    if (unsigned(in.dif) >= 6 || unsigned(in.v) > 1 || unsigned(in.pj) > 1 ||
+        !iw::VueloValido(in.msf,in.msf_n)) { REXLOG_WARN("dbz3 iwmips vuelo: #MSF de {} B", in.msf_n); return false; }
     e.Cero(G, 0x800); e.Cero(kMsfV, 0x4000); e.Cero(kObjV, 0x2000); e.Cero(kTareaV, 0x100); e.Cero(kTarea2V, 0x100);
     e.Cero(kModV, 0x400); e.Cero(kGridV, 0xC00);
     for (size_t i = 0; i < in.msf_n; ++i) e.W8(kMsfV + uint32_t(i), in.msf[i]);
@@ -313,7 +314,7 @@ bool CampoVuelo(const vuelo7::Entrada& in, vuelo7::Salida& out) {
     for (uint32_t k = 0; k < 6; ++k) {
       const uint32_t blk = e.R32(kMsfV + 0xA8 + 4 * k);
       if (blk < kMsfV || blk + 0x18 > kMsfV + in.msf_n) { REXLOG_WARN("dbz3 iwmips vuelo: bloque {} fuera ({:X})", k, blk); return false; }
-      for (uint32_t j = 0; j < 6; ++j) rel(blk + 4 * j);
+      for (uint32_t j = 0; j < 5; ++j) rel(blk + 4 * j);
     }
     e.W32(D.ctxp, G);
     e.W32(G + 0x4F0, uint32_t(in.v)); e.W32(G + 0x4F4, uint32_t(in.pj)); e.W32(G + 0x4F8, uint32_t(in.dif));
@@ -331,7 +332,7 @@ bool CampoVuelo(const vuelo7::Entrada& in, vuelo7::Salida& out) {
     // tabla de objetos (FlyingMinigameFuncs_ 0x33CE40): meta, L1 y L2; 24 B cada uno
     const uint32_t salida = e.R32(blk), meta = e.R32(blk + 4), l1 = e.R32(blk + 8), l2 = e.R32(blk + 12);
     const uint32_t n1 = e.R32(l1), n2 = e.R32(l2);
-    if (n1 > 250 || n2 > 250 || n1 + n2 + 1 > 256) { REXLOG_WARN("dbz3 iwmips vuelo: listas {} {}", n1, n2); return false; }
+    if (n1 > 255 || n2 > 255 - n1) { REXLOG_WARN("dbz3 iwmips vuelo: listas {} {}", n1, n2); return false; }
     e.W32(G + 0x510, n1 + 1 + n2); e.W32(G + 0x514, kObjV);
     const uint32_t vis = e.R32(G + 0x504);
     auto reg = [&](uint32_t i, uint32_t ent, int forzar) {

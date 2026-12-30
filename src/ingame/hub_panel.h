@@ -40,7 +40,9 @@ const char* Tr(const Texts& t);   // el del idioma del juego (sin el: el ingles)
 // llamar despues con la misma clave, igual que RegisterGate):
 //   static const bool reg = dbz3::hub::RegisterEntry("abismo", {"Abismo", "Abyss", "Abysse", "Abgrund", "Abisso"},
 //       {"Baja piso a piso...", "Go down floor by floor...", ...}, &AbismoOpen, &AbismoBusy);
-bool RegisterEntry(const char* key, const Texts& name, const Texts& help, void (*open)(), bool (*busy)() = nullptr);
+// visible: opción en caliente (no ocupa una fila cuando está apagada); también impide lanzarla.
+bool RegisterEntry(const char* key, const Texts& name, const Texts& help, void (*open)(), bool (*busy)() = nullptr,
+                   bool (*visible)() = nullptr);
 // Insignia PROPIA de la fila `key` desde un PNG de cualquier ruta (p. ej. res/survivors/04_interfaz/hub_ficha_survivors.png): sustituye a
 // modo_<clave> / modo_extra solo en esa fila; las demas siguen igual. Se carga al dibujarla la primera vez; si falta o no se lee, se avisa una
 // vez en el registro y queda la insignia de siempre. Llamar desde el hilo de dibujo (p. ej. donde se registra la fila) o antes del primer HUB.

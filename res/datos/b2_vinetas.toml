@@ -1,0 +1,20 @@
+# Recursos de la ISO del jugador, sin arte embarcado. b2.c:237648-237655.
+[afs]
+spx_m = 450
+spx_p = 612
+spx_t = 943
+chara = 1196
+fixch_ama = 790
+fixch_amt = 791
+fixst_amt = 793
+fixbx_ama = 788
+fixbx_amt = 789
+ayuda = 1145
+texto_m001 = 207
+
+# Tabla deliberadamente vacia: el motion id de P/T no identifica un retrato.
+# Solo incorporar IDs 0..54 con toma original y #SPX de la misma linea.
+[retratos_t]
+
+[presentacion]
+alfa_entrada_por_segundo = 2.0 # Valor del port, no acreditado en el original.

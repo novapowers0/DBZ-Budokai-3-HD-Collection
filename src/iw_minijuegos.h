@@ -22,6 +22,8 @@ inline float FovVerticalCampoIW(float original_radianes) {
 bool Empezar(int clave, int fila);
 // Cargando, en su combate o con el resultado sin recoger.
 bool Activo();
+// Opt-in para las variantes de actor de la ficha y sus formas/trajes B3.
+bool ModelosB3HD();
 // Escena IW del MSNMW:20E3D0 borra el trabajo al entrar (8B8C=0).
 // -1 fuera del campo: no reinterpretar estados de B3/modulos como escenas IW.
 int EscenaApCampo();
@@ -84,6 +86,10 @@ enum FilaResultadoIW : unsigned {
   kResDefence = 1u << 10,
 };
 unsigned FilasResultadoIW(int clave);
+bool InterfazHD();
+bool FinCampo();   // la carrera ha acabado: el original ya no pinta su HUD
+bool MarcoResultadoHD(ImDrawList* dl, int clave, float t, bool saltar,
+                      float& x0, float& y0, float& w, float& h);
 // true = ese minijuego ya pinta su propia pantalla (iw_mini_disparo.cpp / iw_mini_botones.cpp): el mapa no repite otra.
 bool ClaveConPanelPropioIW(int clave);
 
@@ -124,7 +130,7 @@ struct RelojRecompensaIW {
 // ZENI (monedero). Dibuja en el rectangulo de pantalla (x0,y0,w,h) que representa el lienzo 640x448 del original.
 // `t` = segundos desde que salio; `saltar` = todo a la vista (A). Devuelve true cuando el conteo ha terminado.
 bool DibujarResultadoIW(ImDrawList* dl, float x0, float y0, float w, float h, const Resultado& r, float t,
-                        bool saltar);
+                        bool saltar, float animacion = -1.f);
 
 // Ganchos del hilo del juego (modo libre: un solo luchador con camara detras):
 // clima.cpp sub_820C2058 (empieza el dibujo, tras la logica): camara, el otro luchador oculto y la salida.
@@ -186,7 +192,7 @@ void HudIW(float segundos, float barra, int cara = 0, int forma = 0);
 // DS68: el rival del vuelo es ese sprite, no un luchador 3D. Hilo de la interfaz.
 void HudVuelo(float segundos, float medidor, int variante, int aros = 0, int total = 0, int estado = 0);
 // Cara del personaje `id` (ID de B3) en `forma` en el cuadrado (x0, y0, lado px): la de IW (6/0) si es de ese personaje
-// y forma; si no, la nativa de B3 (caras/<id>) en circulo. `espejo` = volteada. Hilo de la interfaz.
+// y forma; si no, la nativa de B3 (caras_cab/<id>) en circulo. `espejo` = volteada. Hilo de la interfaz.
 void PintarCara(ImDrawList* dl, float x0, float y0, float lado, int id, int forma = 0, bool espejo = false);
 
 }  // namespace dbz3::iwmini

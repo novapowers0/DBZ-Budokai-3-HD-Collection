@@ -3,7 +3,7 @@
 """rampas.py - Rampas de sombreado de Budokai 2 -> estilo de B3 HD (frente Ports, 2026-10-15).
 
 El sombreado "toon" de B3 HD resta la rampa a la textura base: color = base - rampa[u, v]
-(memoria b3hd-toon-render; u = luz, v = banda de 4 filas elegida por el alfa DXT3 de la base).
+(u = luz; v es constante: el juego solo lee la fila 0; el alfa DXT3 no elige fila, solo 15 = sin sombrear).
 En B3 la rampa guarda el color en RGB (piel nativa = rampa azul, ropa = rampa gris) con alfa 255.
 
 Los modelos de Budokai 2 traen OTRA convencion: la base ya va coloreada y la rampa guarda la
@@ -14,6 +14,7 @@ la ultima columna, que es blanca (255). En B3 HD eso da:
 
 Arreglo: para cada material con rampa "de alfa" se escribe una rampa nueva en RGB:
   rampa[fila, col] = color medio de la base en esa banda x (D_LUZ + alfa[fila, col] / 255 x PESOS)
+  (solo se ve la fila 0: el color de la banda de alfa 0, o la media si no la hay)
 de modo que base - rampa = base x (1 - D_LUZ - alfa x PESOS) en media: la sombra que pintaba B2, con su
 tono, y el nivel de luz y la sombra calida de la piel nativa de B3 (calibrado con Tenshinhan).
 Si dos materiales con bases distintas comparten rampa, el segundo recibe una copia propia (textura
@@ -39,7 +40,7 @@ K_SOMBRA = 1.0          # 1.0 = la misma oscuridad que el alfa de B2
 # (225,195,146) frente a la base de B2 (248,205,168)) y la sombra es calida (oscurece mas el azul que el rojo:
 # sombra nativa (201,149,99)). Con la rampa de B2 tal cual la piel salia casi blanca al sol.
 D_LUZ = 0.10
-PESOS = np.array([0.5, 1.0, 1.4])
+PESOS = (0.5, 1.0, 1.4)   # tupla: importar rampas no debe cargar numpy (perezoso.py)
 MAX_TEX = 32            # texturas por modelo (nativos: hasta 26)
 
 
@@ -143,7 +144,7 @@ def rampa_nueva(ramp, bases, pesos=None):
 
 def _pesos(c):
     """La sombra calida (PESOS) es de la piel; en ropa con R ~ B (morado de Bu con Freezer) la volvia marron."""
-    return PESOS if c[0] >= c[1] and c[0] > 1.3 * c[2] else np.ones(3)      # piel: R/B 1.5-1.7; morado: 1.0-1.2
+    return np.array(PESOS) if c[0] >= c[1] and c[0] > 1.3 * c[2] else np.ones(3)      # piel: R/B 1.5-1.7; morado: 1.0-1.2
 
 
 def _dds(img, plantilla):

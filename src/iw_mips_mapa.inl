@@ -14,6 +14,7 @@
 // Apagado de serie (dbz3_iw_mapa_original); solo ELF EU (el USA usa el port).
 #ifndef IWM_DECL_HECHA
 #define IWM_DECL_HECHA
+#include "tableros_mapa.h"
 #include <cstdint>
 namespace dbz3::iwmips {
 namespace mapa {
@@ -30,6 +31,7 @@ struct Entrada {
   bool fijar_goku = false; float goku[2]{};              // con inicio: posicion de Goku
   bool goku_defecto = false;   // con fijar_goku: usa la posicion por defecto del area (0x47DB60 / 0x47DBC0), como la partida nueva
   float paso = 1.0f;         // fRam0049c7dc: 1,0 a 60 cuadros/s (el EU de 50 Hz usa 1,2)
+  bool infinito = false;
   bool libre = false;        // este cuadro corre los mandos del mapa libre
   uint16_t mant = 0, pulsa = 0;   // botones de PS2: mantenidos y recien pulsados (cruz 0x4000, L1 0x400, R1 0x800, cuadrado 0x8000)
   int lx = 0, ly = 0;        // palanca izquierda con signo (-128..127; y positivo = abajo)
@@ -136,7 +138,7 @@ bool MapaUsaIm() {
 bool ActivaMapa() { return REXCVAR_GET(dbz3_iw_mapa_original) && Listo() != nullptr; }
 
 bool PasoMapa(const mapa::Entrada& in, mapa::Salida& out) {
-  if (!REXCVAR_GET(dbz3_iw_mapa_original)) return false;
+  if (!REXCVAR_GET(dbz3_iw_mapa_original) || in.saga < 0 || in.saga >= (in.road ? 4 : 6)) return false;
   Estado* const st = Listo();
   if (!st) return false;
   const bool usa = EsUsaC();
@@ -271,7 +273,7 @@ bool PasoMapa(const mapa::Entrada& in, mapa::Salida& out) {
     if (!Llama(kImCapUnlockM, {kImEstadoBaseM})) return false;
     if (in.fijar_goku) {
       float gx = in.goku[0], gy = in.goku[1];
-      if (in.goku_defecto && in.saga >= 0 && in.saga < 6) {   // HUECOS-09: partida nueva = posicion por defecto del area
+      if (in.goku_defecto && in.saga >= 0 && in.saga < (in.road ? 4 : 6)) {   // HUECOS-09: partida nueva = posicion por defecto del area
         const uint32_t base = (in.road ? kImPosRoadM : kImPosDM) + 16u * uint32_t(in.saga);
         gx = out.pos_defecto[0] = e.Rf(base); gy = out.pos_defecto[1] = e.Rf(base + 4);
       }
@@ -323,7 +325,9 @@ bool PasoMapa(const mapa::Entrada& in, mapa::Salida& out) {
     e.W16(kImPadM, in.mant); e.W16(kImPadM + 2, in.pulsa);
     e.W8(kImPadM + 0xE, uint8_t(int8_t(in.lx))); e.W8(kImPadM + 0xF, uint8_t(int8_t(in.ly)));
     const Cronometro cr(e);
-    if (!Llama(kImMandosM, {}) || !Llama(kImCamaraM, {})) return false;
+    if (!Llama(kImMandosM, {})) return false;
+    auto camara = [&]() { return Llama(kImCamaraM, {}); };
+    if (!(in.infinito ? dbz3::tableros_iw::Vuelta(e, M, kImCtxM, camara) : camara())) return false;
     const double us = cr.Us();
     st->Cuenta(us);
     out.goku[0] = e.Rf(M + 0x1D0); out.goku[1] = e.Rf(M + 0x1D4);
@@ -372,7 +376,7 @@ bool PasoMapa(const mapa::Entrada& in, mapa::Salida& out) {
         out.conf_tipo = int(e.R32(M + 0x14)); out.conf_idx = int(e.R32(M + 0x10));
       }
     }
-    if (out.area_destino >= 0 && out.area_destino < 6) {
+    if (out.area_destino >= 0 && out.area_destino < (in.road ? 4 : 6)) {
       const uint32_t base = (in.road ? kImPosRoadM : kImPosDM) + 16u * uint32_t(out.area_destino);
       out.pos_defecto[0] = e.Rf(base); out.pos_defecto[1] = e.Rf(base + 4);
     }

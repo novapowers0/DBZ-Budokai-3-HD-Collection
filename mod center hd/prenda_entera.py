@@ -82,7 +82,7 @@ def trasladar(donor, host, verts, sigma=0.9):
 
 
 def alfa_tela(rgba):
-    """alfa mas comun de una textura del anfitrion (su banda de rampa de tela)."""
+    """alfa mas comun de una textura del anfitrion (su tela: sombreada o sin sombrear)."""
     v, c = np.unique(np.asarray(rgba)[..., 3], return_counts=True)
     return int(v[np.argmax(c)])
 
@@ -154,13 +154,13 @@ def pieza(donor, host, idx, trozos, tex_host_shape, rgba_base, alfa=None, cuerpo
         dx, dy, dw, dh = z["destino"]
         crop = src[y:y + h, x:x + w]
         if (dw, dh) != (w, h):
-            # color y alfa por separado: PIL premultiplica RGBA al redimensionar y en B3 el alfa es la banda de la rampa
+            # color y alfa por separado: PIL premultiplica RGBA al redimensionar y en B3 el alfa marca sin sombrear
             # (vale 0 en la tela), no transparencia: el color salia negro
             rgb = np.asarray(Image.fromarray(np.ascontiguousarray(crop[..., :3])).resize((dw, dh), Image.LANCZOS))
             a = np.asarray(Image.fromarray(np.ascontiguousarray(crop[..., 3])).resize((dw, dh), Image.NEAREST))
             crop = np.dstack([rgb, a])
         bloque = np.asarray(crop, np.uint8).copy()
-        if alfa is not None:   # el alfa elige la banda de la rampa: la del anfitrion, no la del donante (otra rampa)
+        if alfa is not None:   # alfa del anfitrion (sombreado o no), no el del donante
             bloque[..., 3] = alfa
         if z.get("pintar", True):
             rgba_base[dy:dy + dh, dx:dx + dw] = bloque

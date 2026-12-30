@@ -24,7 +24,7 @@
         return ElegirCarrusel(i, "reloj");
       }
     }
-    const auto nombre = [&](int unidad) { const Modelo* m = ModeloDe(eco_.unidades[size_t(unidad)].id); return std::string(T::T(m->es, m->en)); };
+    const auto nombre = [&](int unidad) { const Modelo* m = ModeloDe(eco_.unidades[size_t(unidad)].id); return std::string(dbz3::ingame::TeamFighterName(m->b3)); };
     const auto entrenador = [&](int p) { return p == 0 ? std::string(T::T("Tú", "You")) : nombre([&] { for (size_t u = 0; u < eco_.unidades.size(); ++u) if (eco_.unidades[u].id == kEntrenador[p]) return int(u); return 0; }()); };
     // V05 (maqueta 08): cabecera como la de preparacion, orden a la izquierda como la lista de Jugadores, banquillo, 8 cartas como las de la tienda
     LogoV2(dl, q);
@@ -100,19 +100,24 @@
     static const ImU32 abajo[4] = {IM_COL32(205, 225, 100, 255), IM_COL32(120, 205, 195, 255), IM_COL32(140, 165, 240, 255), IM_COL32(250, 215, 95, 255)};
     const int rango = std::clamp(ue.coste, 1, 4) - 1;
     const auto apaga = [&](ImU32 c) { return viva ? c : (c & 0xFF000000u) | ((c >> 1) & 0x007F7F7Fu); };
-    // arte de GPT (360x232, hueco de la cara O128 en (76,156)); sin el, la carta dibujada a mano de siempre
     const S::Pic arte = S::Img(("tac_carta_v2_" + std::to_string(rango + 1)).c_str());
     if (arte) S::DrawPic(dl, arte, q.At(x0, y0), q.At(x1, y1), ImVec4(0, 0, 0, 0), viva ? IM_COL32_WHITE : IM_COL32(128, 128, 128, 255));
     else {
-      dl->AddRectFilledMultiColor(q.At(x0, y0 + 28), q.At(x1, y1), apaga(arriba[rango]), apaga(arriba[rango]), apaga(abajo[rango]), apaga(abajo[rango]));
+      // Carta del Skill List del juego del jugador (native_ui tac_carta_1..4): su panel crema y su franja de color, sin el
+      // dibujo de arriba, y la cabecera oscura para el nombre. Rango 1 verde, 2 turquesa, 3 azul, 4 oro. Sin ella, dibujada.
+      if (const S::Pic carta = S::Img(("tac_carta_" + std::to_string(4 - rango)).c_str()))
+        S::DrawPic(dl, carta, q.At(x0, y0), q.At(x1, y1), ImVec4(8, 276, 536, 588), viva ? IM_COL32_WHITE : IM_COL32(128, 128, 128, 255));
+      else {
+        dl->AddRectFilledMultiColor(q.At(x0, y0 + 28), q.At(x1, y1), apaga(arriba[rango]), apaga(arriba[rango]), apaga(abajo[rango]), apaga(abajo[rango]));
+        dl->AddRect(q.At(x0, y0), q.At(x1, y1), IM_COL32(230, 235, 220, 255), 5 * q.s, 0, 2.0f * q.s);
+      }
       dl->AddRectFilled(q.At(x0, y0), q.At(x1, y0 + 30), IM_COL32(14, 40, 30, 240), 5 * q.s, ImDrawFlags_RoundCornersTop);
-      dl->AddRect(q.At(x0, y0), q.At(x1, y1), IM_COL32(230, 235, 220, 255), 5 * q.s, 0, 2.0f * q.s);
     }
     const Modelo* m = ModeloDe(ue.id);
-    Txt(dl, q, (x0 + x1) * 0.5f, y0 + 15, kV2Fila, T::T(m->es, m->en), 1, el, !viva, 168);
+    Txt(dl, q, (x0 + x1) * 0.5f, y0 + 15, kV2Fila, dbz3::ingame::TeamFighterName(m->b3), 1, el, !viva, 168);
     // R3 (medidas_v05/03, carta C-17 329-505 x 771-880): cara (x0+34, y0+68) r 28; emblemas en x0+84/+114, y0+57, r 12;
     // bola en (x0+84, y0+92); maletin de zenis en (x0+148, y0+48) de 28; coste dorado en (x0+148, y0+82) de 44
-    CaraRedondaV2(dl, S::Img(("caras/" + std::to_string(m->b3)).c_str()), q.At(x0 + (arte ? 38 : 34), y0 + (arte ? 78 : 68)), (arte ? 30 : 28) * q.s, IM_COL32(20, 24, 40, 255), viva ? IM_COL32_WHITE : IM_COL32(150, 150, 150, 255));
+    CaraRedondaV2(dl, S::Img(("caras_cab/" + std::to_string(m->b3)).c_str()), q.At(x0 + (arte ? 38 : 34), y0 + (arte ? 78 : 68)), (arte ? 30 : 28) * q.s, IM_COL32(20, 24, 40, 255), viva ? IM_COL32_WHITE : IM_COL32(150, 150, 150, 255));
     const std::vector<SinActiva> sin = partida_->Sinergias(0);
     for (int h = 0; h < 2; ++h) {
       int cuenta = 0;
@@ -141,10 +146,10 @@
                                                                 {"guardianes", "a16"}, {"artilleros", "vegeta"}, {"veloces", "trunks"}, {"regeneradores", "cell"}};
     const auto it = emblema.find(sid);
     const Modelo* m = it != emblema.end() ? ModeloDe(it->second) : nullptr;
-    CaraRedondaV2(dl, m ? S::Img(("caras/" + std::to_string(m->b3)).c_str()) : S::Pic{}, c, r, activa ? IM_COL32(255, 200, 50, 255) : IM_COL32(70, 76, 100, 255),
+    CaraRedondaV2(dl, m ? S::Img(("caras_cab/" + std::to_string(m->b3)).c_str()) : S::Pic{}, c, r, activa ? IM_COL32(255, 200, 50, 255) : IM_COL32(70, 76, 100, 255),
                   activa ? IM_COL32_WHITE : IM_COL32(200, 200, 205, 255));   // POST 12/11: maqueta 05, la cara apagada se ve (no casi negra)
   }
-  S::Pic CaraV2(const std::string& id) const { const Modelo* m = ModeloDe(id); return m ? S::Img(("caras/" + std::to_string(m->b3)).c_str()) : S::Pic{}; }
+  S::Pic CaraV2(const std::string& id) const { const Modelo* m = ModeloDe(id); return m ? S::Img(("caras_cab/" + std::to_string(m->b3)).c_str()) : S::Pic{}; }
   // Banquillo de la maqueta bajo el tablero: 8 casillas con numero, cara en circulo, estrellas y capsulas. interactivo = zonas de clic (preparacion).
   void BanquilloV2(ImDrawList* dl, const Lienzo& q, bool interactivo) {
     const Jugador& yo = partida_->J(0);
@@ -154,8 +159,9 @@
       const float x0 = 462 + 85.0f * float(i), y0 = 662, x1 = x0 + 79, y1 = 744;
       const Pieza& z = yo.pz[i];
       const bool el = interactivo && Elegido(Zona::Banco, i), mano = interactivo && mano_ == i;
-      const S::Pic arte = S::Img("tac_casilla");   // arte de GPT 158x164 con su chapa de numero; sin ella, la casilla dibujada
-      if (arte) S::DrawPic(dl, arte, q.At(x0, y0), q.At(x1, y1), ImVec4(0, 0, 0, 0), IM_COL32_WHITE);
+      const S::Pic arte = S::Img("tac_casilla");
+      if (arte) S::DrawPic(dl, arte, q.At(x0, y0), q.At(x1, y1));
+      else if (const S::Pic placa = S::Img("heroe_placa_du")) S::DrawPic(dl, placa, q.At(x0, y0), q.At(x1, y1), ImVec4(1, 7, 442, 67));
       else dl->AddRectFilled(q.At(x0, y0), q.At(x1, y1), IM_COL32(14, 30, 58, 230), 6 * q.s);
       if (z.hay()) {
         const UnidadEco& ue = eco_.unidades[size_t(z.unidad)];
@@ -186,10 +192,10 @@
     // alta (carrusel, medidas_v05/08): panel hasta 689, cara (1434,234) r 45, placas de 35 centradas en 332,5 + 42,5 k, Tecnica en 550, texto desde 572, sinergias en 646
     const float x0 = 1290, x1 = 1591, yfin = alta ? 689.0f : 644.0f;
     PanelV2(dl, q, x0, 106, x1, yfin, nullptr);
-    Txt(dl, q, x0 + 34, 146, 32, T::T(m->es, m->en), 0, true, false, x1 - x0 - 90);
+    Txt(dl, q, x0 + 34, 146, 32, dbz3::ingame::TeamFighterName(m->b3), 0, true, false, x1 - x0 - 90);
     dl->AddRectFilled(q.At(x0 + 18, 163), q.At(x1 - 18, 166), IM_COL32(255, 150, 30, 255));
     Estrellas(dl, q.At(1550, 141), 10 * q.s, 1);   // bola del rango arriba a la derecha, como la maqueta
-    CaraRedondaV2(dl, S::Img(("caras/" + std::to_string(m->b3)).c_str()), q.At(alta ? 1434.0f : 1437.0f, alta ? 234.0f : 212.0f), (alta ? 45.0f : 35.0f) * q.s, IM_COL32(200, 225, 255, 255));   // POST 12/11: aro claro como la maqueta 03b (el rango ya lo dice la carta)
+    CaraRedondaV2(dl, S::Img(("caras_cab/" + std::to_string(m->b3)).c_str()), q.At(alta ? 1434.0f : 1437.0f, alta ? 234.0f : 212.0f), (alta ? 45.0f : 35.0f) * q.s, IM_COL32(200, 225, 255, 255));   // POST 12/11: aro claro como la maqueta 03b (el rango ya lo dice la carta)
     if (est > 1) Estrellas(dl, q.At(1437, alta ? 280.0f : 248.0f), 5 * q.s, est);   // estrellas solo si sube de rango (la maqueta, de 1, no las pinta)
     float y = alta ? 315.0f : 259.0f;
     const float ph = alta ? 35.0f : 32.0f, pp = alta ? 42.5f : 37.5f;
@@ -331,7 +337,7 @@
       else Txt(dl, q, 110, yc, kV2Fila, "#" + std::to_string(j.puesto), 1, i == 0);
       const Modelo* m = ModeloDe(eco_.unidades[size_t(unidad_de(p))].id);
       CaraRedondaV2(dl, CaraV2(m->id), q.At(169, yc), 28 * q.s, IM_COL32(20, 24, 40, 255), j.vivo || i == 0 ? IM_COL32_WHITE : IM_COL32(200, 200, 200, 255));
-      Txt(dl, q, 223, yc, 36, p == 0 ? std::string(T::T("Tú", "You")) : std::string(T::T(m->es, m->en)), 0, i == 0, false, 260);
+      Txt(dl, q, 223, yc, 36, p == 0 ? std::string(T::T("Tú", "You")) : std::string(dbz3::ingame::TeamFighterName(m->b3)), 0, i == 0, false, 260);
       Txt(dl, q, 801, yc, 24, j.vivo ? std::string(T::T("Campeón", "Champion")) : std::string(T::T("Eliminado en la ronda ", "Out in round ")) + std::to_string(j.ronda_baja), 2, i == 0, false, 330);
     }
     // campeon: rotulo dorado, destello con su cara en circulo y su nombre
@@ -347,8 +353,13 @@
         dl->AddTriangleFilled(c, pt(2 * k, 150), pt(2 * k + 1, 80), IM_COL32(255, 180, 40, 230));
         dl->AddTriangleFilled(c, pt(2 * k + 1, 80), pt(2 * k + 2, 150), IM_COL32(255, 180, 40, 230));
       }
-    CaraRedondaV2(dl, CaraV2(mc->id), q.At(cx, cy), 66 * q.s, IM_COL32(20, 60, 120, 255));
-    RotuloV2(dl, q, cx, 532, 54, 400, pc == 0 ? T::T("Tú", "You") : T::T(mc->es, mc->en), IM_COL32(255, 255, 255, 255));
+    const auto forma = FormaDe(mc, 1);
+    const ImVec2 c = q.At(cx, cy);
+    const float r = 66 * q.s;
+    CaraRedondaV2(dl, {}, c, r, IM_COL32(20, 60, 120, 255));
+    if (!heroe_escena3d::RetratoB3(dl, {c.x - r, c.y - r}, {c.x + r, c.y + r}, forma[0], forma[1], forma[2], true, true))
+      CaraRedondaV2(dl, CaraV2(mc->id), c, r, IM_COL32(20, 60, 120, 255));
+    RotuloV2(dl, q, cx, 532, 54, 400, (pc == 0 ? std::string(T::T("Tú", "You")) : dbz3::ingame::TeamFighterName(mc->b3)).c_str(), IM_COL32(255, 255, 255, 255));
     // placas: tu puesto y tu equipo (el "daño total" de la maqueta no existe en Partida: no se inventa)
     const Jugador& yo = pa.J(0);
     PlacaV2(dl, q, 1050, 588, 1525, 642, T::T("Tu puesto", "Your place"), std::to_string(yo.puesto) + ".º", true);

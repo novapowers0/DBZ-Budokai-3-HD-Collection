@@ -1,0 +1,174 @@
+# Escenas 3D de whatif_goku (formato: cabecera de campanas/escenas3d.toml). Las claves empiezan por el nombre del mod.
+# La caja del narrador tapa desde el 74 % de la altura: los pies tienen que quedar por encima.
+
+# miniatura del catalogo: el conquistador, solo contra el cielo de la tarde
+[whatif_goku_mini]
+escenario = 64
+partes = [0, 1, 2]
+gira = 270
+fov = 23
+ojo0 = [0, 3, 48]
+mira0 = [0, 9.6, 0]
+ojo1 = [0, 3, 48]
+mira1 = [0, 9.6, 0]
+tinte = [1.3, 0.95, 0.75]
+tinte_fig = [1.08, 1, 0.97]
+fig = [
+  { nat = [0, 0, 0, 292, 134], fid = 264, traje = "traje_whatif_goku", pos = [0, 0, 0], giro = 5, clip = 2, cuadro = 88, desde = 64, vaiven = 6 },
+]
+
+# Cada frase del narrador lleva su encuadre (corte seco). Figuras con gestos del juego: `nat`.
+[whatif_goku_barranco]
+escenario = 64
+partes = [0, 1, 2]
+gira = 0
+planos = [
+  { ojo0 = [22.54, 7, 38.9], mira0 = [0.02, 4.69, -0.1], ojo1 = [21.41, 6.88, 36.95], mira1 = [0.02, 4.69, -0.1], fov = 32, habla = -1 },
+  { ojo0 = [-5.25, 8, 19.57], mira0 = [0.02, 7.62, -0.1], ojo1 = [-4.98, 7.98, 18.59], mira1 = [0.02, 7.62, -0.1], fov = 32, habla = -1 },
+]
+fig = [
+  { nat = [1, 0, 0, 256, 118], fid = 252, pos = [-6.181, 0, -17.58], giro = 20, desde = 0, cuadro = 3, habla = [0, 0] },
+]
+
+[whatif_goku_abuelo]
+escenario = 52
+partes = [0, 1, 2]
+gira = 250
+tinte = [0.45, 0.5, 0.85]
+tinte_fig = [0.62, 0.66, 0.9]
+planos = [
+  { ojo0 = [-10, 14, 50], mira0 = [0, 5, 0], ojo1 = [-9.5, 13.55, 47.5], mira1 = [0, 5, 0], fov = 32, habla = -1 },
+  { ojo0 = [-3, 6, 15], mira0 = [0, 7, 0], ojo1 = [-2.85, 6.05, 14.25], mira1 = [0, 7, 0], fov = 32, habla = -1 },
+]
+fig = [
+  { nat = [1, 0, 0, 256, 118], fid = 252, pos = [-6.181, 0, -17.58], giro = 20, desde = 0, cuadro = 3, habla = [0, 0] },
+]
+
+[whatif_goku_conquista]
+escenario = 68
+partes = [0, 1, 2]
+gira = 90
+tinte = [1, 0.8, 0.68]
+tinte_fig = [1, 0.97, 0.93]
+planos = [
+  { ojo0 = [-2.37, 9, 35.08], mira0 = [-2.37, 10.68, -1.44], ojo1 = [-2.37, 9.08, 33.25], mira1 = [-2.37, 10.68, -1.44], fov = 32, habla = -1 },
+  { ojo0 = [-10.65, 8, 14.67], mira0 = [0.63, 13.94, -1.44], ojo1 = [-10.08, 8.3, 13.86], mira1 = [0.63, 13.94, -1.44], fov = 32, habla = -1 },
+]
+fig = [
+  { nat = [0, 0, 0, 435, 124], fid = 264, traje = "traje_whatif_goku", pos = [0, 0, 0], giro = 5, desde = 36, cuadro = 60, habla = [0, 0] },
+]
+
+[whatif_goku_rumor]
+escenario = 62
+partes = [0, 1, 2]
+gira = 0
+planos = [
+  { ojo0 = [-0.78, 9, 42.44], mira0 = [-0.78, 9.81, 2.01], ojo1 = [-0.78, 9.04, 40.42], mira1 = [-0.78, 9.81, 2.01], fov = 32, habla = -1 },
+  { ojo0 = [14, 10, 17], mira0 = [-1.5, 10.5, 6.8], ojo1 = [13.22, 10.03, 16.49], mira1 = [-1.5, 10.5, 6.8], fov = 32, habla = -1 },
+]
+fig = [
+  { nat = [18, 0, 0, 364, 69], fid = 360, pos = [-4.55, 0, 2.654], giro = 55, desde = 16, cuadro = 40, habla = [0, 0] },
+  { nat = [0, 0, 0, 292, 130], fid = 264, traje = "traje_whatif_goku", pos = [7, 0, 0], giro = -25, desde = 16, cuadro = 40, habla = [0, 0] },
+  { nat = [10, 0, 0, 333, 92], fid = 327, pos = [-2, 0, 9], giro = 85, desde = 36, cuadro = 60, habla = [0, 0] },
+]
+
+[whatif_goku_partida]
+escenario = 56
+partes = [0, 1, 2]
+gira = 0
+planos = [
+  { ojo0 = [-6.92, 12, 68.8], mira0 = [2.86, 5.6, -0.76], ojo1 = [-6.43, 11.68, 65.32], mira1 = [2.86, 5.6, -0.76], fov = 32, habla = -1 },
+  { ojo0 = [10, 11, 12], mira0 = [20, 15.5, -3], ojo1 = [10.5, 11.23, 11.25], mira1 = [20, 15.5, -3], fov = 32, habla = -1 },
+]
+fig = [
+  { nat = [0, 0, 0, 292, 130], fid = 264, traje = "traje_whatif_goku", pos = [-13, 0, 8], giro = 122, desde = 16, cuadro = 40, habla = [0, 0] },
+  { nat = [10, 0, 0, 333, 92], fid = 327, pos = [-2, 0, -5], giro = -20, desde = 36, cuadro = 60, habla = [0, 0] },
+  { nat = [18, 0, 0, 364, 71], fid = 360, pos = [8, 0, -5], giro = -40, habla = [0, 0], cuadro = 89, desde = 65, vaiven = 6 },
+  { nat = [11, 0, 0, 358, 126], fid = 350, pos = [21, 0, -3], giro = -45, habla = [0, 0], cuadro = 19, desde = 0, vaiven = 6 },
+]
+
+[whatif_goku_namek]
+escenario = 60
+partes = [0, 1, 2]
+gira = 120
+planos = [
+  { ojo0 = [33, 3, 24], mira0 = [41, 8.5, -4], ojo1 = [33.4, 3.28, 22.6], mira1 = [41, 8.5, -4], fov = 32, habla = -1 },
+  { ojo0 = [-22.28, 9, 62.55], mira0 = [0.46, 6.36, 0.08], ojo1 = [-21.14, 8.87, 59.43], mira1 = [0.46, 6.36, 0.08], fov = 32, habla = -1 },
+]
+fig = [
+  { nat = [0, 0, 0, 292, 136], fid = 264, traje = "traje_whatif_goku", pos = [4, 0, 8], giro = -156, desde = 36, cuadro = 60, habla = [0, 0] },
+  { nat = [7, 3, 0, 435, 124], fid = 427, pos = [-3, 0, -8], giro = 24, desde = 36, cuadro = 60, habla = [0, 0] },
+  { nat = [27, 0, 0, 202, 133], fid = 181, pos = [40, 0, -5], giro = -10, habla = [0, 0], cuadro = 60, desde = 36, vaiven = 2 },
+]
+
+[whatif_goku_caida]
+escenario = 60
+partes = [0, 1, 2]
+gira = 130
+planos = [
+  { ojo0 = [-6, 2.5, 18], mira0 = [-13, 9.5, -6], ojo1 = [-6.35, 2.85, 16.8], mira1 = [-13, 9.5, -6], fov = 32, habla = -1 },
+  { ojo0 = [-9, 6, 22], mira0 = [5.5, 5.5, 1], ojo1 = [-8.27, 5.97, 20.95], mira1 = [5.5, 5.5, 1], fov = 32, habla = -1 },
+]
+fig = [
+  { nat = [27, 0, 3, 202, 129], fid = 184, pos = [-14, 0, -6], giro = 45, habla = [0, 0], cuadro = 74, desde = 50, vaiven = 4 },
+  { nat = [10, 0, 0, 333, 0], fid = 327, pos = [3, 0, 0], giro = -65, habla = [0, 0] },
+  { nat = [0, 0, 0, 292, 137], fid = 264, traje = "traje_whatif_goku", pos = [12, 0, 2], giro = -60, desde = 36, cuadro = 60, habla = [0, 0] },
+]
+
+[whatif_goku_dorado]
+escenario = 60
+partes = [0, 1, 2]
+gira = 130
+planos = [
+  { ojo0 = [-46, 6, 32], mira0 = [-42.5, 10, 0], ojo1 = [-45.83, 6.2, 30.4], mira1 = [-42.5, 10, 0], fov = 32, habla = -1 },
+  { ojo0 = [-1, 3, 30], mira0 = [4.5, 11.5, 6], ojo1 = [-0.72, 3.43, 28.8], mira1 = [4.5, 11.5, 6], fov = 32, habla = -1 },
+]
+fig = [
+  { nat = [0, 0, 0, 292, 134], fid = 264, traje = "traje_whatif_goku", pos = [-40, 0, 0], giro = -5, desde = 42, cuadro = 44, habla = [0, 0] },
+  { nat = [0, 0, 2, 292, 130], fid = 266, traje = "traje_whatif_goku", pos = [5, 0, 6], giro = -12, desde = 16, cuadro = 40, habla = [0, 0] },
+]
+
+[whatif_goku_victoria]
+escenario = 60
+partes = [0, 1, 2]
+gira = 130
+planos = [
+  { ojo0 = [-1.49, 20.35, 37.99], mira0 = [-4.47, 11.43, -8.86], ojo1 = [-1.61, 19.99, 36.12], mira1 = [-4.47, 11.43, -8.86], fov = 19.4, habla = 1 },
+]
+fig = [
+  { nat = [0, 0, 2, 292, 136], fid = 266, traje = "traje_whatif_goku", pos = [5, 0, 6], giro = -168, desde = 36, cuadro = 60, habla = [0, 0] },
+  { nat = [7, 3, 0, 435, 115], fid = 427, pos = [-4, 0, -6], giro = 37, desde = 51, cuadro = 75, habla = [0.3, 60] },
+]
+
+[whatif_goku_deseo]
+escenario = 60
+partes = [0, 1, 2]
+gira = 120
+tinte = [0.5, 0.55, 0.65]
+tinte_fig = [0.85, 0.88, 0.95]
+planos = [
+  { ojo0 = [2, 3, 36], mira0 = [11, 8.5, -2], ojo1 = [2.45, 3.28, 34.1], mira1 = [11, 8.5, -2], fov = 32, habla = -1 },
+  { ojo0 = [-4, 10, 19], mira0 = [6, 13, 0], ojo1 = [-3.5, 10.15, 18.05], mira1 = [6, 13, 0], fov = 32, habla = -1 },
+  { ojo0 = [-3, 7, 40], mira0 = [0, 7, 2], ojo1 = [-2.85, 7.0, 38.1], mira1 = [0, 7, 2], fov = 32, habla = -1 },
+]
+fig = [
+  { nat = [0, 0, 0, 292, 130], fid = 264, traje = "traje_whatif_goku", pos = [6, 0, 0], giro = -45, desde = 16, cuadro = 40, habla = [0, 0] },
+  { nat = [18, 0, 0, 364, 69], fid = 360, pos = [16, 0, -4], giro = -40, desde = 16, cuadro = 40, habla = [0, 0] },
+  { nat = [10, 0, 0, 333, 92], fid = 327, pos = [-12, 0, 4], giro = 50, desde = 36, cuadro = 60, habla = [0, 0] },
+]
+
+[whatif_goku_casa]
+escenario = 52
+partes = [0, 1, 2]
+gira = 250
+planos = [
+  { ojo0 = [3, 8, 18], mira0 = [15, 13, 0], ojo1 = [3.6, 8.25, 17.1], mira1 = [15, 13, 0], fov = 32, habla = -1 },
+  { ojo0 = [5, 11, 13], mira0 = [14, 14.5, 1], ojo1 = [5.45, 11.18, 12.4], mira1 = [14, 14.5, 1], fov = 32, habla = -1 },
+  { ojo0 = [-2, 9, 62], mira0 = [-3, 8.5, 0], ojo1 = [-2.05, 8.97, 58.9], mira1 = [-3, 8.5, 0], fov = 32, habla = -1 },
+]
+fig = [
+  { nat = [11, 0, 0, 358, 126], fid = 350, pos = [-15, 0, 4], giro = 55, habla = [0, 0], cuadro = 19, desde = 0, vaiven = 6 },
+  { nat = [18, 0, 0, 292, 141], fid = 360, pos = [-4, 0, -4], giro = -45, desde = 0, cuadro = 20, habla = [0, 0] },
+  { nat = [10, 0, 0, 333, 92], fid = 327, pos = [4, 0, -4], giro = -15, desde = 36, cuadro = 60, habla = [0, 0] },
+  { nat = [0, 0, 0, 292, 130], fid = 264, traje = "traje_whatif_goku", pos = [13, 0, 2], giro = -25, desde = 16, cuadro = 40, habla = [0, 0] },
+]

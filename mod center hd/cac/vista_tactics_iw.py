@@ -12,7 +12,10 @@ from pathlib import Path
 
 sys.path[:0] = [str(Path(__file__).resolve().parent), str(Path(__file__).resolve().parent.parent)]
 import vista_tactics as vt
-import tactics_andar_iw as iw
+try:
+    import tactics_andar_iw as iw
+except ImportError:   # va en el paquete «conversion»: sin el, clips de B3 y las figuras funcionan igual
+    iw = None
 
 
 def main():
@@ -24,6 +27,11 @@ def main():
     parser.add_argument("--correr", action="store_true")
     parser.add_argument("--juego")
     a, resto = parser.parse_known_args()
+    sys.argv[1:] = resto + (["--juego", a.juego] if a.juego else [])
+    if iw is None:
+        if a.exigir_iw:
+            raise SystemExit("Falta el paquete de conversion (tactics_andar_iw.py)")
+        return vt.main()
     fuente = None
     try:
         fuente = iw.fuente_iw(a.juego, a.iw)
@@ -41,7 +49,6 @@ def main():
         finally:
             vt.hornear_unidad = producir
 
-    sys.argv[1:] = resto + (["--juego", a.juego] if a.juego else [])
     vt.hornear_unidad = producir
     try:
         return vt.main()

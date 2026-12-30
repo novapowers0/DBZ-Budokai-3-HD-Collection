@@ -1,0 +1,504 @@
+# What-If: La mano en la nuca (Gohan del Futuro, GHF)
+# Protagonista añadido (mods/GHF, casilla 51 en mods/roster_ids.toml; nombre de elenco: "Future Gohan").
+# Trenzado: 3 sagas (C1-C2, C3-C6, C7-C8) + 3 opcionales (Trunks, Vegeta, Cell imperfecto) + final.
+# Campos que hoy pide el codigo de GOHAN49/CODIGO van comentados con `# CODIGO:` y anotados en FALTA.md.
+
+[campana]
+nombre = "What-If · La mano en la nuca"
+mod = "whatif_gohan_futuro"
+descripcion = "Universo Dragón · La mano en la nuca"
+
+[whatif]
+personajes = [0]                      # casilla desde la que se llega (el catalogo tiene lista propia de añadidos)
+jugador = "GHF"
+retrato = "ghf_base"
+busto_catalogo = "ghf_base"
+orden = 40
+dificultad = 4
+escena = "whatif_gohan_futuro_mini"
+requiere = [{ personaje = "GHF", paquete = "GHF", nombre_es = "Gohan del Futuro", nombre_en = "Future Gohan", nombre_fr = "Gohan du Futur", nombre_de = "Future Gohan", nombre_it = "Gohan del Futuro", nombre_pt = "Gohan do Futuro", nombre_ja = "未来の悟飯" }]
+titulo_es = "La mano en la nuca"
+titulo_en = "The Hand on the Nape"
+titulo_fr = "La main sur la nuque"
+titulo_de = "Die Hand im Nacken"
+titulo_it = "La mano sulla nuca"
+titulo_pt = "A mão na nuca"
+titulo_ja = "うなじの手"
+subtitulo_es = "El maestro del futuro"
+subtitulo_en = "The Master of the Future"
+subtitulo_fr = "Le maître du futur"
+subtitulo_de = "Der Meister der Zukunft"
+subtitulo_it = "Il maestro del futuro"
+subtitulo_pt = "O mestre do futuro"
+subtitulo_ja = "未来の師匠"
+descripcion_es = "¿Y si Gohan dejara que Trunks lo acompañara contra los androides?"
+descripcion_en = "What if Gohan let Trunks join him against the androids?"
+descripcion_fr = "Et si Gohan laissait Trunks l'accompagner contre les androïdes ?"
+descripcion_de = "Was, wenn Gohan Trunks gegen die Androiden mitkommen ließe?"
+descripcion_it = "E se Gohan lasciasse che Trunks lo accompagnasse contro gli androidi?"
+descripcion_pt = "E se Gohan deixasse Trunks acompanhá-lo contra os androides?"
+descripcion_ja = "悟飯がトランクスを連れて人造人間に立ち向かったら？"
+recompensa_es = "Trajes: armadura de combate, ropa de Piccolo y ropa de Kaioshin"
+recompensa_en = "Costumes: battle armor, Piccolo's clothes and Kaioshin's outfit"
+recompensa_fr = "Tenues : armure de combat, habits de Piccolo et tenue de Kaïô Shin"
+recompensa_de = "Kostüme: Kampfrüstung, Piccolos Kleidung und Kaioshins Gewand"
+recompensa_it = "Costumi: armatura da battaglia, abiti di Piccolo e tenuta di Kaioshin"
+recompensa_pt = "Trajes: armadura de combate, roupas de Piccolo e traje de Kaioshin"
+recompensa_ja = "衣装：バトルアーマー、ピッコロの服、界王神の服"
+
+[bustos]
+ghf_base = { png = "bustos/ghf_base.png", nativo = 1429 }
+ghf_base_ssj = { png = "bustos/ghf_base_ssj.png", nativo = 1430 }
+ghf_base_ssj2 = { png = "bustos/ghf_base_ssj2.png", nativo = 1430 }
+ghf_base_sorpresa = { png = "bustos/ghf_base_sorpresa.png", nativo = 1429 }
+ghf_armadura_serio = { png = "bustos/ghf_armadura_serio.png", nativo = 1429 }
+ghf_armadura_sonriente = { png = "bustos/ghf_armadura_sonriente.png", nativo = 1429 }
+ghf_kaioshin_potencial = { png = "bustos/ghf_kaioshin_potencial.png", nativo = 1429 }
+ghf_piccolo_serio = { png = "bustos/ghf_piccolo_serio.png", nativo = 1429 }
+ghf_kaioshin_serio = { png = "bustos/ghf_kaioshin_serio.png", nativo = 1429 }
+bulma_futuro = { png = "bustos/bulma_futuro_preocupada.png", nativo = 1510 }
+
+# ===================== SAGA 1 · EL FUTURO (C1-C2) =====================
+
+[[capitulo]]
+traje_jugador = 0
+rival = 29
+retratos = [1469, "ghf_base"]
+retratos_victoria = [1469, "ghf_base_sorpresa"]
+escenario = 12
+fondo_dialogo = 1539
+planeta = 0
+imagenes = [{ imagen = "whatif_gohan_futuro_mano", paginas = 2 }, { imagen = "whatif_gohan_futuro_mano2", paginas = 2 }]
+es = ["En este mundo Goku murió enfermo. Los androides llevaban trece años borrando ciudades.", "Gohan levantó la mano detrás de Trunks. Un golpe en la nuca y el chico se quedaría a salvo.", "Bajó la mano.", "«Ven conmigo. Pero no te separes de mí»."]
+en = ["In this world Goku died of illness. The androids had spent thirteen years erasing cities.", "Gohan raised his hand behind Trunks. One blow to the nape and the boy would stay safe.", "He lowered his hand.", "“Come with me. But don't leave my side.”"]
+fr = ["Dans ce monde, Goku est mort malade. Les androïdes effaçaient des villes depuis treize ans.", "Gohan leva la main derrière la nuque de Trunks. Un coup, et le garçon resterait à l'abri.", "Il baissa la main.", "« Viens avec moi. Mais ne me quitte pas d'une semelle. »"]
+de = ["In dieser Welt starb Goku krank. Die Androiden löschten seit dreizehn Jahren Städte aus.", "Gohan hob die Hand hinter Trunks. Ein Schlag in den Nacken, und der Junge bliebe in Sicherheit.", "Er nahm die Hand herunter.", "„Komm mit. Aber weich mir nicht von der Seite.“"]
+it = ["In questo mondo Goku morì di malattia. Gli androidi cancellavano città da tredici anni.", "Gohan alzò la mano dietro la nuca di Trunks. Un colpo e il ragazzo sarebbe rimasto salvo.", "Abbassò la mano.", "«Vieni con me. Ma non allontanarti da me.»"]
+pt = ["Neste mundo, Goku morreu doente. Os androides apagavam cidades havia treze anos.", "Gohan levantou a mão atrás da nuca de Trunks. Um golpe e o garoto ficaria em segurança.", "Baixou a mão.", "«Venha comigo. Mas não se afaste de mim.»"]
+ja = ["この世界で悟空は病死した。人造人間は十三年間、街を消し続けてきた。", "悟飯はトランクスのうなじの後ろに手を上げた。一撃で殴れば、少年は助かる。", "悟飯は手を下ろした。", "「来い。でも、俺から離れるな」"]
+llegada_es = ["«Traedme a los dos, Gohan». «Volveremos a cenar»."]
+llegada_en = ["“Bring them both back, Gohan.” “Back for dinner.”"]
+llegada_fr = ["« Ramenez-les tous les deux. » « Pour le dîner. »"]
+llegada_de = ["„Bringt beide zurück, Gohan.“ „Wir sind zum Essen da.“"]
+llegada_it = ["«Portatemi tutti e due». «Torneremo per cena»."]
+llegada_pt = ["«Tragam os dois de volta». «Voltamos para o jantar»."]
+llegada_ja = ["「二人とも連れて帰って」「夕飯までに戻るよ」"]
+retrato_llegada = "bulma_futuro"
+companero = 8
+traje_companero = 0
+companero_visual = true
+rival2 = 30
+traje_rival2 = 0
+tag_team = true
+forma_tope = 1
+dialogo_es = ["¿Has traído al niño? Qué divertido.", "No es un niño. Es mi alumno."]
+dialogo_en = ["You brought the kid? How fun.", "He's not a kid. He's my student."]
+dialogo_fr = ["Tu as amené le gamin ? Comme c'est amusant.", "Ce n'est pas un gamin. C'est mon élève."]
+dialogo_de = ["Du hast das Kind mitgebracht? Wie lustig.", "Er ist kein Kind. Er ist mein Schüler."]
+dialogo_it = ["Hai portato il ragazzino? Che divertimento.", "Non è un ragazzino. È il mio allievo."]
+dialogo_pt = ["Trouxe o garoto? Que divertido.", "Ele não é um garoto. É meu aluno."]
+dialogo_ja = ["子供を連れてきたのか？ 面白いな。", "子供じゃない。俺の弟子だ。"]
+victoria_es = ["Ya está bien de jugar. 18, encárgate del chico.", "¡Trunks, detrás de ti!"]
+victoria_en = ["Enough playing. 18, take care of the kid.", "Trunks, behind you!"]
+victoria_fr = ["Assez joué. 18, occupe-toi du gamin.", "Trunks, derrière toi !"]
+victoria_de = ["Genug gespielt. 18, kümmer dich um das Kind.", "Trunks, hinter dir!"]
+victoria_it = ["Basta con giocare. 18, pensa tu al ragazzino.", "Trunks, dietro di te!"]
+victoria_pt = ["Chega de brincar. 18, cuide do garoto.", "Trunks, atrás de você!"]
+victoria_ja = ["遊びは終わりだ。18号、あのガキを頼む。", "トランクス、後ろだ！"]
+musica_dialogo = 135275
+mapa_es = ["Trunks sigue vivo. Esto se acaba: ¡Super Saiyano 2!"]
+mapa_en = ["Trunks is still alive. This ends now: Super Saiyan 2!"]
+mapa_fr = ["Trunks est vivant. Ça s'arrête maintenant : Super Saiyan 2 !"]
+mapa_de = ["Trunks lebt. Jetzt ist Schluss: Super Saiyajin 2!"]
+mapa_it = ["Trunks è vivo. Adesso finisce: Super Saiyan 2!"]
+mapa_pt = ["Trunks está vivo. Isso acaba agora: Super Saiyajin 2!"]
+mapa_ja = ["トランクスは生きている。ここで終わらせる、超サイヤ人2だ！"]
+
+[[capitulo]]
+# CODIGO: interludio C1->C2 (guion): campana.py actual solo monta narracion al inicio de saga; el texto visible hoy va en mapa_ de C1.
+imagenes = [{ imagen = "whatif_gohan_futuro_trunks_cae", paginas = 2 }]
+es = ["Trunks cae al suelo. Sigue vivo, con la espada a su lado.", "Gohan aprieta los puños. Por primera vez, su aura es la de un Super Saiyano 2."]
+en = ["Trunks falls to the ground. He's alive, his sword beside him.", "Gohan clenches his fists. For the first time, his aura is that of a Super Saiyan 2."]
+fr = ["Trunks s'effondre. Il est vivant, son épée à côté de lui.", "Gohan serre les poings. Pour la première fois, son aura est celle d'un Super Saiyan 2."]
+de = ["Trunks geht zu Boden. Er lebt, sein Schwert liegt neben ihm.", "Gohan ballt die Fäuste. Zum ersten Mal ist seine Aura die eines Super Saiyajin 2."]
+it = ["Trunks cade a terra. È vivo, la spada accanto.", "Gohan stringe i pugni. Per la prima volta, la sua aura è quella di un Super Saiyan 2."]
+pt = ["Trunks cai no chão. Está vivo, com a espada ao lado.", "Gohan cerra os punhos. Pela primeira vez, sua aura é a de um Super Saiyajin 2."]
+ja = ["トランクスが倒れる。生きている。剣が傍らに転がっている。", "悟飯は拳を握る。初めて、その気は超サイヤ人2のものになった。"]
+rival = 30
+retratos = [1471, "ghf_base_ssj2"]
+escenario = 12
+fondo_dialogo = 1539
+forma_jugador = 2
+traje_jugador = 0
+forma_tope = 2
+dialogo_es = ["Tranquilo, aún respira. ¿Quieres que lo arregle?", "No vais a tocar a nadie más."]
+dialogo_en = ["Relax, he's still breathing. Want me to fix him?", "You won't touch anyone else."]
+dialogo_fr = ["Du calme, il respire encore. Tu veux que je l'arrange ?", "Vous ne toucherez plus personne."]
+dialogo_de = ["Keine Sorge, er atmet noch. Soll ich ihn richten?", "Ihr werdet niemanden mehr anfassen."]
+dialogo_it = ["Tranquillo, respira ancora. Vuoi che lo sistemi?", "Non toccherete più nessuno."]
+dialogo_pt = ["Calma, ele ainda respira. Quer que eu o conserte?", "Vocês não vão tocar em mais ninguém."]
+dialogo_ja = ["安心しな、まだ息がある。直してやろうか？", "これ以上、誰にも触れさせない。"]
+victoria_es = ["Imposible... Tú no eras así...", "He tardado trece años. Perdonadme todos."]
+victoria_en = ["Impossible... You weren't like this...", "It took me thirteen years. Forgive me, everyone."]
+victoria_fr = ["Impossible... Tu n'étais pas comme ça...", "J'ai mis treize ans. Pardonnez-moi tous."]
+victoria_de = ["Unmöglich... So warst du nicht...", "Ich habe dreizehn Jahre gebraucht. Verzeiht mir alle."]
+victoria_it = ["Impossibile... Tu non eri così...", "Ci ho messo tredici anni. Perdonatemi tutti."]
+victoria_pt = ["Impossível... Você não era assim...", "Levei treze anos. Perdoem-me todos."]
+victoria_ja = ["ありえない… お前はこんな奴じゃなかった…", "十三年かかった。みんな、許してくれ。"]
+premio = 378   # «¡Furia!», nativa y de todo el elenco
+
+[[maestro_marca]]
+saga = 0
+traje_jugador = 0
+rival = 8
+forma_rival = 1
+traje_rival = 0
+retratos = [1443, "ghf_base"]
+escenario = 5
+fondo_dialogo = 1531
+forma_tope = 1
+mapa_es = ["Trunks, antes de la ciudad. Vamos a entrenar un rato."]
+mapa_en = ["Trunks, before the city. Let's train for a while."]
+mapa_fr = ["Trunks, avant la ville. On va s'entraîner un peu."]
+mapa_de = ["Trunks, vor der Stadt. Trainieren wir ein wenig."]
+mapa_it = ["Trunks, prima della città. Alleniamoci un po'."]
+mapa_pt = ["Trunks, antes da cidade. Vamos treinar um pouco."]
+mapa_ja = ["トランクス、街の前で少し手合わせだ。"]
+dialogo_es = ["¡Hoy no me contengo, maestro!", "Mejor. Ellos tampoco lo harán."]
+dialogo_en = ["I'm not holding back today, master!", "Good. Neither will they."]
+dialogo_fr = ["Aujourd'hui, je ne me retiens pas, maître !", "Tant mieux. Eux non plus."]
+dialogo_de = ["Heute halte ich mich nicht zurück, Meister!", "Gut. Sie werden es auch nicht."]
+dialogo_it = ["Oggi non mi trattengo, maestro!", "Meglio. Loro non lo faranno di certo."]
+dialogo_pt = ["Hoje não me contenho, mestre!", "Melhor. Eles também não vão."]
+dialogo_ja = ["今日は手加減しません、師匠！", "いいだろう。奴らも手加減はしない。"]
+victoria_es = ["Casi lo consigo...", "Bajas la guardia al enfadarte. Recuérdalo hoy."]
+victoria_en = ["I almost got you...", "You drop your guard when you get angry. Remember that today."]
+victoria_fr = ["J'y ai presque réussi...", "Tu baisses ta garde quand tu te fâches. Retiens-le aujourd'hui."]
+victoria_de = ["Fast hätte ich es geschafft...", "Wirst du wütend, senkst du die Deckung. Merk dir das heute."]
+victoria_it = ["C'ero quasi...", "Abbassi la guardia quando ti arrabbi. Ricordatelo oggi."]
+victoria_pt = ["Quase consegui...", "Você baixa a guarda quando fica com raiva. Lembre-se disso hoje."]
+victoria_ja = ["あと少しでした…", "怒ると隙ができる。今日のことを覚えておけ。"]
+
+# ===================== SAGA 2 · EL PASADO (C3-C6) =====================
+
+[[capitulo]]
+rival = 27
+forma_rival = 3
+retratos = [1466, "ghf_base_ssj"]
+escenario = 4
+fondo_dialogo = 1528
+saga = true
+planeta = 0
+imagenes = [{ imagen = "whatif_gohan_futuro_pasado", paginas = 2 }]
+es = ["Trunks tardaría meses en levantarse. La máquina del tiempo solo tenía un asiento.", "Gohan llevaba una medicina para el corazón y una foto vieja de su padre."]
+en = ["Trunks would take months to get up. The time machine had only one seat.", "Gohan carried heart medicine and an old photo of his father."]
+fr = ["Trunks mettrait des mois à se relever. La machine à voyager dans le temps n'avait qu'un siège.", "Gohan emportait un remède pour le cœur et une vieille photo de son père."]
+de = ["Trunks würde Monate brauchen, um aufzustehen. Die Zeitmaschine hatte nur einen Platz.", "Gohan trug ein Herzmedikament bei sich und ein altes Foto seines Vaters."]
+it = ["Trunks avrebbe impiegato mesi a rialzarsi. La macchina del tempo aveva un solo posto.", "Gohan portava con sé una medicina per il cuore e una vecchia foto di suo padre."]
+pt = ["Trunks levaria meses para se levantar. A máquina do tempo tinha só um assento.", "Gohan levava um remédio para o coração e uma foto antiga do pai."]
+ja = ["トランクスが立ち上がるには数か月かかるだろう。タイムマシンの席は一つだけだった。", "悟飯は心臓の薬と、父の古い写真を持っていた。"]
+llegada_es = ["No puedo cambiar mi pasado. Pero sí el suyo."]
+llegada_en = ["I can't change my own past. But I can change his."]
+llegada_fr = ["Je ne peux pas changer mon passé. Mais je peux changer le sien."]
+llegada_de = ["Meine Vergangenheit kann ich nicht ändern. Seine schon."]
+llegada_it = ["Non posso cambiare il mio passato. Ma posso cambiare il suo."]
+llegada_pt = ["Não posso mudar o meu passado. Mas o dele, sim."]
+llegada_ja = ["自分の過去は変えられない。でも、あの子の未来なら変えられる。"]
+forma_jugador = 1
+traje_jugador = 0
+forma_tope = 2
+dialogo_es = ["¿Otro mono dorado? ¿Dónde está Goku?", "Llega tarde. Hoy te atiendo yo."]
+dialogo_en = ["Another golden monkey? Where is Goku?", "He's late. I'll take care of you today."]
+dialogo_fr = ["Encore un singe doré ? Où est Kakarot ?", "Il est en retard. Aujourd'hui, c'est moi qui te reçois."]
+dialogo_de = ["Schon wieder ein goldener Affe? Wo ist Kakarott?", "Er ist spät dran. Heute kümmere ich mich um dich."]
+dialogo_it = ["Un altro scimmione dorato? Dov'è Goku?", "È in ritardo. Oggi ti servo io."]
+dialogo_pt = ["Outro macaco dourado? Cadê o Kakarotto?", "Ele está atrasado. Hoje quem te recebe sou eu."]
+dialogo_ja = ["また金色の猿か？ 悟空はどこだ？", "あいつは遅い。今日は俺が相手だ。"]
+victoria_es = ["¡No...! ¡Tú no eres él!", "Soy su hijo."]
+victoria_en = ["No...! You're not him!", "I'm his son."]
+victoria_fr = ["Non... ! Tu n'es pas lui !", "Je suis son fils."]
+victoria_de = ["Nein...! Du bist nicht er!", "Ich bin sein Sohn."]
+victoria_it = ["No...! Tu non sei lui!", "Sono suo figlio."]
+victoria_pt = ["Não...! Você não é ele!", "Sou filho dele."]
+victoria_ja = ["そんな…！ お前はあいつじゃない！", "あいつの息子だ。"]
+mapa_es = ["Tómatela cuando te duela. Por favor."]
+mapa_en = ["Take it when it hurts. Please."]
+mapa_fr = ["Prends-le quand tu as mal. S'il te plaît."]
+mapa_de = ["Nimm es, wenn es wehtut. Bitte."]
+mapa_it = ["Prendila quando ti fa male. Ti prego."]
+mapa_pt = ["Tome quando doer. Por favor."]
+mapa_ja = ["痛むときに飲んで。お願いだよ。"]
+
+[[maestro_marca]]
+saga = 1
+traje_jugador = 0
+rival = 7
+forma_rival = 1
+traje_rival = 1
+retratos = [1437, "ghf_base"]
+escenario = 5
+fondo_dialogo = 1526
+forma_tope = 2
+mapa_es = ["Ese ki es Vegeta. Voy a saludarlo."]
+mapa_en = ["That ki is Vegeta. I'll go say hello."]
+mapa_fr = ["Ce ki... c'est Vegeta. Je vais le saluer."]
+mapa_de = ["Diese Ki... das ist Vegeta. Ich sage Hallo."]
+mapa_it = ["Quel ki è Vegeta. Vado a salutarlo."]
+mapa_pt = ["Esse ki é o Vegeta. Vou cumprimentá-lo."]
+mapa_ja = ["あの気はベジータだ。挨拶してくる。"]
+dialogo_es = ["¿Un saiyano que no conozco? Demuéstralo.", "Me conoces, Vegeta. Era más bajito."]
+dialogo_en = ["A Saiyan I don't know? Prove it.", "You know me, Vegeta. I was shorter."]
+dialogo_fr = ["Un Saiyan que je ne connais pas ? Prouve-le.", "Tu me connais, Vegeta. J'étais plus petit."]
+dialogo_de = ["Ein Saiyajin, den ich nicht kenne? Beweis es.", "Du kennst mich, Vegeta. Ich war kleiner."]
+dialogo_it = ["Un Saiyan che non conosco? Dimostralo.", "Mi conosci, Vegeta. Ero più basso."]
+dialogo_pt = ["Um Saiyajin que não conheço? Prove.", "Você me conhece, Vegeta. Eu era mais baixinho."]
+dialogo_ja = ["知らんサイヤ人だな？ 実力を見せろ。", "知ってるだろ、ベジータ。前はもっと小さかった。"]
+victoria_es = ["¡Dime quién eres!", "Pregúntaselo a Bulma dentro de unos años."]
+victoria_en = ["Tell me who you are!", "Ask Bulma in a few years."]
+victoria_fr = ["Dis-moi qui tu es !", "Demande à Bulma dans quelques années."]
+victoria_de = ["Sag mir, wer du bist!", "Frag Bulma in ein paar Jahren."]
+victoria_it = ["Dimmi chi sei!", "Chiedilo a Bulma tra qualche anno."]
+victoria_pt = ["Diga quem você é!", "Pergunte à Bulma daqui a alguns anos."]
+victoria_ja = ["お前は何者だ！", "数年後にブルマに聞け。"]
+
+[[capitulo]]
+# CODIGO: interludio C3->C4 (guion): narracion a mitad de saga no montada por campana.py actual; visible hoy en mapa_ de C3.
+imagenes = [{ imagen = "whatif_gohan_futuro_medicina", paginas = 2 }]
+es = ["Gohan le tiende la medicina a Goku. «Tómatela cuando te duela. Por favor».", "Goku lo mira un rato, sonríe y dice: «Has crecido mucho, Gohan»."]
+en = ["Gohan hands the medicine to Goku. “Take it when it hurts. Please.”", "Goku looks at him for a while, smiles and says: “You've grown a lot, Gohan.”"]
+fr = ["Gohan tend le remède à Goku. « Prends-le quand tu as mal. S'il te plaît. »", "Goku le regarde un moment, sourit et dit : « Tu as beaucoup grandi, Gohan. »"]
+de = ["Gohan reicht Goku das Medikament. „Nimm es, wenn es wehtut. Bitte.“", "Goku sieht ihn eine Weile an, lächelt und sagt: „Du bist groß geworden, Gohan.“"]
+it = ["Gohan porge la medicina a Goku. «Prendila quando ti fa male. Ti prego.»", "Goku lo guarda un po', sorride e dice: «Sei cresciuto tanto, Gohan.»"]
+pt = ["Gohan entrega o remédio a Goku. «Tome quando doer. Por favor.»", "Goku o olha por um instante, sorri e diz: «Você cresceu muito, Gohan.»"]
+ja = ["悟飯は悟空に薬を手渡す。「痛むときに飲んで。お願いだよ」", "悟空はしばらく悟飯を見て、微笑んで言った。「大きくなったな、悟飯」"]
+rival = 0
+retratos = [1416, "ghf_armadura_serio"]
+retratos_victoria = [1416, "ghf_armadura_sonriente"]
+escenario = 1
+fondo_dialogo = 1533
+traje_jugador = "premio:4"
+forma_tope = 2
+# CODIGO: premio_traje = armadura de combate (TRAJES: premio_de = "whatif_gohan_futuro:4")
+dialogo_es = ["¡Un año entero tú y yo! ¡Empieza cuando quieras!", "Hace mucho que quería oír eso, papá."]
+dialogo_en = ["A whole year, just you and me! Start whenever you like!", "I've wanted to hear that for a long time, Dad."]
+dialogo_fr = ["Une année entière, tous les deux ! Commence quand tu veux !", "Il y a longtemps que je voulais entendre ça, papa."]
+dialogo_de = ["Ein ganzes Jahr, nur du und ich! Fang an, wann du willst!", "Das wollte ich schon lange hören, Papa."]
+dialogo_it = ["Un anno intero, io e te! Inizia quando vuoi!", "È da tanto che volevo sentirlo, papà."]
+dialogo_pt = ["Um ano inteiro, eu e você! Comece quando quiser!", "Há muito tempo eu queria ouvir isso, pai."]
+dialogo_ja = ["一年間、俺とお前の二人きりだ！ いつでも始めていいぞ！", "ずっと聞きたかった言葉だよ、父さん。"]
+victoria_es = ["¡Ja, ja! ¡Me has ganado!", "Otra vez. Aún nos queda medio año."]
+victoria_en = ["Ha, ha! You beat me!", "Again. We still have half a year left."]
+victoria_fr = ["Ha, ha ! Tu m'as battu !", "Encore. Il nous reste encore six mois."]
+victoria_de = ["Ha, ha! Du hast mich besiegt!", "Noch mal. Wir haben noch ein halbes Jahr."]
+victoria_it = ["Ah, ah! Mi hai battuto!", "Ancora. Ci resta mezzo anno."]
+victoria_pt = ["Ha, ha! Você me venceu!", "De novo. Ainda temos meio ano."]
+victoria_ja = ["ははは！ 負けたか！", "もう一回だ。まだ半年あるぞ。"]
+musica_dialogo = 135265
+mapa_es = ["Cuando salgamos de aquí, voy a estar listo."]
+mapa_en = ["When we get out of here, I'll be ready."]
+mapa_fr = ["Quand nous sortirons d'ici, je serai prêt."]
+mapa_de = ["Wenn wir hier rauskommen, bin ich bereit."]
+mapa_it = ["Quando usciremo da qui, sarò pronto."]
+mapa_pt = ["Quando sairmos daqui, estarei pronto."]
+mapa_ja = ["ここを出る頃には、準備はできてる。"]
+
+[[capitulo]]
+rival = 11
+retratos = [1449, "ghf_armadura_serio"]
+escenario = 5
+fondo_dialogo = 1533
+traje_jugador = "premio:4"
+forma_tope = 2
+dialogo_es = ["Ese ki... Conozco a un niño que lo tiene igual.", "Y yo a un maestro. Lo perdí muy pronto."]
+dialogo_en = ["That ki... I know a child with the same one.", "And I knew a teacher. I lost him too soon."]
+dialogo_fr = ["Ce ki... Je connais un enfant qui a le même.", "Et moi un maître. Je l'ai perdu trop tôt."]
+dialogo_de = ["Diese Ki... Ich kenne ein Kind mit derselben.", "Und ich einen Lehrer. Ich habe ihn zu früh verloren."]
+dialogo_it = ["Quel ki... Conosco un bambino che ce l'ha uguale.", "E io un maestro. L'ho perso troppo presto."]
+dialogo_pt = ["Esse ki... Conheço um menino que tem igual.", "E eu um mestre. Perdi-o cedo demais."]
+dialogo_ja = ["その気… 同じ気を持つ子供を知っている。", "俺も先生を知ってる。早くに失った。"]
+victoria_es = ["Quien te enseñó puede estar orgulloso.", "Me enseñó usted, señor Piccolo."]
+victoria_en = ["Whoever taught you can be proud.", "You taught me, Mr. Piccolo."]
+victoria_fr = ["Celui qui t'a formé peut être fier.", "C'est vous qui m'avez formé, monsieur Piccolo."]
+victoria_de = ["Wer dich ausgebildet hat, kann stolz sein.", "Sie haben mich unterrichtet, Piccolo."]
+victoria_it = ["Chi ti ha addestrato può essere fiero.", "Mi ha insegnato lei, signor Piccolo."]
+victoria_pt = ["Quem o ensinou pode estar orgulhoso.", "Foi o senhor quem me ensinou, Piccolo."]
+victoria_ja = ["お前を教えた者は誇っていい。", "教えてくれたのは、ピッコロさんです。"]
+musica_dialogo = 135266
+retrato_mapa = 1449
+mapa_es = ["Un alumno mío no va vestido como Vegeta."]
+mapa_en = ["A student of mine doesn't dress like Vegeta."]
+mapa_fr = ["Un élève à moi ne s'habille pas comme Vegeta."]
+mapa_de = ["Mein Schüler kleidet sich nicht wie Vegeta."]
+mapa_it = ["Un mio allievo non si veste come Vegeta."]
+mapa_pt = ["Um aluno meu não se veste como o Vegeta."]
+mapa_ja = ["俺の弟子はベジータみたいな格好をしない。"]
+
+[[capitulo]]
+# CODIGO: interludio C5->C6 + llegada de C6 (guion): narracion a mitad de saga no montada por campana.py actual; visible hoy en mapa_ de C5.
+imagenes = [{ imagen = "whatif_gohan_futuro_armadura", paginas = 2 }, { imagen = "whatif_gohan_futuro_ring", paginas = 2 }]
+es = ["Piccolo no preguntó nada más. Le puso la mano en el hombro.", "La armadura se volvió ropa morada. «Un alumno mío no va vestido como Vegeta».", "Goku dijo: «Te toca, Gohan». En el ring respondieron dos voces.", "El mayor apoyó la mano en la cabeza del pequeño. «Hoy no. Ve a verme desde ahí»."]
+en = ["Piccolo didn't ask anything else. He put a hand on his shoulder.", "The armor became purple cloth. “A student of mine doesn't dress like Vegeta.”", "Goku said: “Your turn, Gohan.” Two voices answered in the ring.", "The elder rested a hand on the little one's head. “Not today. Go watch me from up there.”"]
+fr = ["Piccolo ne posa pas d'autre question. Il lui mit la main sur l'épaule.", "L'armure devint un vêtement violet. « Un élève à moi ne s'habille pas comme Vegeta. »", "Goku dit : « À toi, Gohan. » Deux voix répondirent sur le ring.", "L'aîné posa la main sur la tête du petit. « Pas aujourd'hui. Regarde-moi depuis là-haut. »"]
+de = ["Piccolo fragte nichts weiter. Er legte ihm die Hand auf die Schulter.", "Die Rüstung wurde zu violetter Kleidung. „Mein Schüler kleidet sich nicht wie Vegeta.“", "Goku sagte: „Du bist dran, Gohan.“ Im Ring antworteten zwei Stimmen.", "Der Ältere legte dem Kleinen die Hand auf den Kopf. „Heute nicht. Sieh mir von dort oben zu.“"]
+it = ["Piccolo non chiese altro. Gli mise una mano sulla spalla.", "L'armatura divenne stoffa viola. «Un mio allievo non si veste come Vegeta.»", "Goku disse: «Tocca a te, Gohan». Sul ring risposero due voci.", "Il maggiore posò la mano sulla testa del piccolo. «Oggi no. Guardami da lassù.»"]
+pt = ["Piccolo não perguntou mais nada. Pôs a mão no ombro dele.", "A armadura virou roupa roxa. «Um aluno meu não se veste como o Vegeta.»", "Goku disse: «Sua vez, Gohan». No ringue, duas vozes responderam.", "O mais velho pôs a mão na cabeça do pequeno. «Hoje não. Fique me vendo daí.»"]
+ja = ["ピッコロは何も聞かなかった。悟飯の肩に手を置く。", "アーマーは紫色の服に変わった。「俺の弟子はベジータみたいな格好をしない」", "悟空は言った。「悟飯、任せたぞ」。リングに二つの声が響いた。", "大きい方が小さい方の頭に手を置いた。「今日は駄目だ。上から見ていてくれ」"]
+rival = 33
+forma_rival = 2
+retratos = [1477, "ghf_piccolo_serio"]
+escenario = 8
+fondo_dialogo = 1549
+traje_jugador = "premio:5"
+forma_tope = 2
+dialogo_es = ["¿Y tú quién eres? No tengo tus células.", "Tienes las de mi padre. No es lo mismo."]
+dialogo_en = ["And who are you? I don't have your cells.", "You have my father's. It's not the same."]
+dialogo_fr = ["Et toi, qui es-tu ? Je n'ai pas tes cellules.", "Tu as celles de mon père. Ce n'est pas pareil."]
+dialogo_de = ["Und wer bist du? Ich habe nicht deine Zellen.", "Du hast die meines Vaters. Das ist nicht dasselbe."]
+dialogo_it = ["E tu chi sei? Non ho le tue cellule.", "Hai quelle di mio padre. Non è la stessa cosa."]
+dialogo_pt = ["E você, quem é? Não tenho suas células.", "Você tem as do meu pai. Não é a mesma coisa."]
+dialogo_ja = ["お前は誰だ？ お前の細胞など持っていない。", "父さんの細胞がある。同じじゃない。"]
+victoria_es = ["¡Yo soy... perfecto...!", "En mi mundo no quedó nadie para detenerte. Aquí sí."]
+victoria_en = ["I am... perfect...!", "In my world no one was left to stop you. Here there is."]
+victoria_fr = ["Je suis... parfait... !", "Dans mon monde, personne n'est resté pour t'arrêter. Ici, si."]
+victoria_de = ["Ich bin... perfekt...!", "In meiner Welt blieb niemand, um dich aufzuhalten. Hier schon."]
+victoria_it = ["Io sono... perfetto...!", "Nel mio mondo non è rimasto nessuno a fermarti. Qui sì."]
+victoria_pt = ["Eu sou... perfeito...!", "No meu mundo não sobrou ninguém para te deter. Aqui sobrou."]
+victoria_ja = ["俺は… 完全…！", "俺の世界には止める者がいなかった。ここにはいる。"]
+
+# ===================== SAGA 3 · EL REGRESO (C7-C8) =====================
+
+[[capitulo]]
+rival = 16
+retratos = [1456, "ghf_kaioshin_serio"]
+escenario = 9
+fondo_dialogo = 1540
+saga = true
+planeta = 0
+imagenes = [{ imagen = "whatif_gohan_futuro_regreso", paginas = 2 }, { imagen = "whatif_gohan_futuro_babidi", paginas = 1 }]
+es = ["Gohan volvió a casa. Trunks lo esperaba de pie.", "Pasaron unos años de paz. Una mañana, dos desconocidos bajaron del cielo a pedir ayuda.", "El mago Babidi buscaba la esfera donde dormía Majin Buu."]
+en = ["Gohan came home. Trunks was waiting for him on his feet.", "Years of peace passed. One morning, two strangers came down from the sky asking for help.", "The wizard Babidi was looking for the sphere where Majin Buu slept."]
+fr = ["Gohan rentra chez lui. Trunks l'attendait debout.", "Des années de paix passèrent. Un matin, deux inconnus descendirent du ciel pour demander de l'aide.", "Le magicien Babidi cherchait la sphère où dormait Majin Buu."]
+de = ["Gohan kam nach Hause. Trunks erwartete ihn auf den Beinen.", "Jahre des Friedens vergingen. Eines Morgens kamen zwei Fremde vom Himmel, um Hilfe zu bitten.", "Der Magier Babidi suchte die Kugel, in der Majin Buu schlief."]
+it = ["Gohan tornò a casa. Trunks lo aspettava in piedi.", "Passarono anni di pace. Una mattina, due sconosciuti scesero dal cielo a chiedere aiuto.", "Il mago Babidi cercava la sfera dove dormiva Majin Buu."]
+pt = ["Gohan voltou para casa. Trunks o esperava de pé.", "Passaram anos de paz. Numa manhã, dois desconhecidos desceram do céu pedindo ajuda.", "O mago Babidi procurava a esfera onde Majin Buu dormia."]
+ja = ["悟飯は家に戻った。トランクスが立って待っていた。", "平和な数年が過ぎた。ある朝、見知らぬ二人が助けを求めて空から降りてきた。", "魔導師バビディは、魔人ブウが眠る球を探していた。"]
+llegada_es = ["Así que este es el mundo de los Kaioshin."]
+llegada_en = ["So this is the world of the Kaioshin."]
+llegada_fr = ["C'est donc ça, le monde des Kaïô Shin."]
+llegada_de = ["Das ist also die Welt der Kaioshin."]
+llegada_it = ["Quindi questo è il mondo dei Kaioshin."]
+llegada_pt = ["Então este é o mundo dos Kaioshin."]
+llegada_ja = ["ここが界王神の世界か。"]
+traje_jugador = "premio:7"
+forma_tope = 2
+dialogo_es = ["Enséñame qué puedes hacer sin la Espada Z.", "Con permiso, señor."]
+dialogo_en = ["Show me what you can do without the Z Sword.", "With your permission, sir."]
+dialogo_fr = ["Montre-moi ce que tu vaux sans la Z Sword.", "Avec votre permission, monsieur."]
+dialogo_de = ["Zeig mir, was du ohne das Z-Schwert kannst.", "Mit Ihrer Erlaubnis."]
+dialogo_it = ["Mostrami cosa sai fare senza la Z Sword.", "Con permesso, signore."]
+dialogo_pt = ["Mostre-me o que você faz sem a Z Sword.", "Com licença, senhor."]
+dialogo_ja = ["Zソードなしで何ができるか見せてみろ。", "では、失礼します。"]
+victoria_es = ["¡Asombroso! ¡Y esto era solo el calentamiento!", "¿Probamos con ese bloque de metal?"]
+victoria_en = ["Amazing! And that was only the warm-up!", "Shall we try that metal block?"]
+victoria_fr = ["Incroyable ! Et ce n'était que l'échauffement !", "On essaie avec ce bloc de métal ?"]
+victoria_de = ["Erstaunlich! Und das war nur das Aufwärmen!", "Probieren wir es mit dem Metallblock?"]
+victoria_it = ["Incredibile! E questo era solo il riscaldamento!", "Proviamo con quel blocco di metallo?"]
+victoria_pt = ["Incrível! E isso foi só o aquecimento!", "Vamos testar com aquele bloco de metal?"]
+victoria_ja = ["見事だ！ まだ準備運動にすぎないぞ！", "あの金属の塊で試しますか？"]
+musica_dialogo = 135273
+mapa_es = ["La Espada Z se rompió... y el anciano despertó mi potencial."]
+mapa_en = ["The Z Sword broke... and the old man unlocked my potential."]
+mapa_fr = ["La Z Sword s'est brisée... et le vieil homme a libéré mon potentiel."]
+mapa_de = ["Das Z-Schwert brach... und der Alte weckte mein Potenzial."]
+mapa_it = ["La Z Sword è rotta... il vecchio ha sbloccato il mio potere."]
+mapa_pt = ["A Z Sword quebrou... e o velho despertou meu potencial."]
+mapa_ja = ["Zソードは折れた… そして老人が俺の潜在能力を引き出した。"]
+# CODIGO: premio_traje = ropa de Kaioshin (TRAJES: premio_de = "whatif_gohan_futuro:7")
+# CODIGO: desbloquea_forma = 3 (Potencial liberado)
+
+[[maestro_marca]]
+saga = 2
+traje_jugador = "premio:5"
+rival = 33
+forma_rival = 0
+retratos = [1475, "ghf_piccolo_serio"]
+escenario = 5
+fondo_dialogo = 1547
+forma_tope = 2
+mapa_es = ["Ese caparazón... Es Cell. No pienso dejar que llegue a ser perfecto."]
+mapa_en = ["That shell... It's Cell. I won't let him become perfect."]
+mapa_fr = ["Cette carapace... C'est Cell. Je ne le laisserai pas devenir parfait."]
+mapa_de = ["Dieser Panzer... Das ist Cell. Ich lasse nicht zu, dass er perfekt wird."]
+mapa_it = ["Quel guscio... È Cell. Non lo lascerò diventare perfetto."]
+mapa_pt = ["Essa carcaça... É o Cell. Não vou deixar que ele fique perfeito."]
+mapa_ja = ["あの殻は… セルだ。完全体にはさせない。"]
+dialogo_es = ["Esa máquina es mía. Dámela.", "Vienes tarde. Ya sé cómo acabas."]
+dialogo_en = ["That machine is mine. Give it to me.", "You're late. I already know how you end."]
+dialogo_fr = ["Cette machine est à moi. Donne-la-moi.", "Tu arrives trop tard. Je sais déjà comment tu finis."]
+dialogo_de = ["Diese Maschine gehört mir. Gib sie her.", "Du bist spät dran. Ich weiß schon, wie du endest."]
+dialogo_it = ["Quella macchina è mia. Dammela.", "Sei in ritardo. So già come finisci."]
+dialogo_pt = ["Essa máquina é minha. Me dê.", "Você chegou tarde. Eu já sei como você acaba."]
+dialogo_ja = ["その機械は俺のものだ。よこせ。", "遅かったな。お前の結末はもう知ってる。"]
+victoria_es = ["¡Me falta... tan poco...!", "Te faltan A-17 y A-18. Y no van a volver."]
+victoria_en = ["I'm missing... so little...!", "You're missing 17 and 18. And they're not coming back."]
+victoria_fr = ["Il me manque... si peu... !", "Il te manque 17 et 18. Et ils ne reviendront pas."]
+victoria_de = ["Mir fehlt... so wenig...!", "Dir fehlen 17 und 18. Und sie kommen nicht zurück."]
+victoria_it = ["Mi manca... così poco...!", "Ti mancano 17 e 18. E non torneranno."]
+victoria_pt = ["Falta tão pouco...!", "Faltam 17 e 18. E eles não vão voltar."]
+victoria_ja = ["あと少し… なのに…！", "17号と18号がいない。もう戻らないぞ。"]
+
+[[capitulo]]
+# CODIGO: interludio C7->C8 (guion): narracion a mitad de saga no montada por campana.py actual; visible hoy en mapa_ de C7.
+imagenes = [{ imagen = "whatif_gohan_futuro_espada", paginas = 2 }, { imagen = "whatif_gohan_futuro_potencial", paginas = 1 }]
+es = ["La Espada Z se partió contra el bloque. De dentro salió un anciano muy enfadado.", "«¡Quince generaciones ahí metido! Siéntate, chico. Esto va para largo».", "Trunks se durmió dos veces. Cuando despertó, el aire alrededor de Gohan estaba quieto."]
+en = ["The Z Sword shattered against the block. An angry old man came out of it.", "“Fifteen generations stuck in there! Sit down, boy. This will take a while.”", "Trunks fell asleep twice. When he woke, the air around Gohan was still."]
+fr = ["La Z Sword s'est brisée contre le bloc. Un vieil homme furieux en sortit.", "« Quinze générations enfermé là-dedans ! Assieds-toi, gamin. Ça va être long. »", "Trunks s'endormit deux fois. À son réveil, l'air autour de Gohan était immobile."]
+de = ["Das Z-Schwert zerbrach am Block. Ein wütender alter Mann kam heraus.", "„Fünfzehn Generationen da drin! Setz dich, Junge. Das dauert.“", "Trunks schlief zweimal ein. Als er aufwachte, war die Luft um Gohan still."]
+it = ["La Z Sword si spezzò contro il blocco. Ne uscì un vecchio arrabbiatissimo.", "«Quindici generazioni là dentro! Siediti, ragazzo. Ci vorrà un po'.»", "Trunks si addormentò due volte. Quando si svegliò, l'aria attorno a Gohan era immobile."]
+pt = ["A Z Sword partiu contra o bloco. De dentro saiu um velho muito irritado.", "«Quinze gerações aí dentro! Sente-se, garoto. Isso vai demorar.»", "Trunks dormiu duas vezes. Quando acordou, o ar ao redor de Gohan estava parado."]
+ja = ["Zソードは塊に当たって折れた。中から怒った老人が出てきた。", "「十五代も閉じ込められていたんだぞ！ 座れ、小僧。長くなるぞ」", "トランクスは二度も眠った。目覚めたとき、悟飯の周りの空気は静まり返っていた。"]
+rival = 37
+retratos = [1484, "ghf_kaioshin_potencial"]
+escenario = 4
+fondo_dialogo = 1546
+forma_jugador = 3
+companero = 8
+traje_companero = 0
+companero_visual = true
+tag_team = true
+traje_jugador = "premio:7"
+forma_tope = 3
+dialogo_es = ["Dos mortales contra el rey de los demonios. Babidi se va a reír.", "Trunks, cubre a Kaioshin. Este es mío."]
+dialogo_en = ["Two mortals against the king of demons. Babidi is going to laugh.", "Trunks, cover Kaioshin. This one's mine."]
+dialogo_fr = ["Deux mortels contre le roi des démons. Babidi va bien rire.", "Trunks, couvre Kaïô Shin. Celui-là est à moi."]
+dialogo_de = ["Zwei Sterbliche gegen den König der Dämonen. Babidi wird lachen.", "Trunks, deck Kaioshin. Der hier gehört mir."]
+dialogo_it = ["Due mortali contro il re dei demoni. Babidi riderà.", "Trunks, copri Kaioshin. Questo è mio."]
+dialogo_pt = ["Dois mortais contra o rei dos demônios. Babidi vai rir.", "Trunks, cubra o Kaioshin. Este é meu."]
+dialogo_ja = ["悪魔の王に人間が二人か。バビディも笑うだろうな。", "トランクス、界王神を守れ。こいつは俺がやる。"]
+victoria_es = ["Ni siquiera... te has transformado...", "Ya no me hace falta."]
+victoria_en = ["You haven't even... transformed...", "I don't need to anymore."]
+victoria_fr = ["Tu ne t'es même pas... transformé...", "Je n'en ai plus besoin."]
+victoria_de = ["Du hast dich nicht einmal... verwandelt...", "Ich brauche es nicht mehr."]
+victoria_it = ["Non ti sei nemmeno... trasformato...", "Non mi serve più."]
+victoria_pt = ["Você nem sequer... se transformou...", "Já não preciso."]
+victoria_ja = ["変身すら… していないのか…", "もう必要ない。"]
+musica_dialogo = 135287
+
+# ===================== FINAL =====================
+
+[[capitulo]]
+cierre_imagenes = [{ imagen = "whatif_gohan_futuro_escuela", paginas = 1 }, { imagen = "whatif_gohan_futuro_epilogo", paginas = 2 }]
+cierre_es = ["La ciudad de los androides volvió a tener una escuela.", "Trunks llegó tarde a clase. Gohan levantó la mano detrás de él.", "Solo le revolvió el pelo."]
+cierre_en = ["The city of the androids had a school again.", "Trunks was late for class. Gohan raised his hand behind him.", "He just ruffled his hair."]
+cierre_fr = ["La ville des androïdes eut de nouveau une école.", "Trunks arriva en retard en classe. Gohan leva la main derrière lui.", "Il lui ébouriffa simplement les cheveux."]
+cierre_de = ["Die Stadt der Androiden hatte wieder eine Schule.", "Trunks kam zu spät zum Unterricht. Gohan hob die Hand hinter ihm.", "Er wuschelte ihm nur durchs Haar."]
+cierre_it = ["La città degli androidi ebbe di nuovo una scuola.", "Trunks arrivò tardi in classe. Gohan alzò la mano dietro di lui.", "Gli scompigliò solo i capelli."]
+cierre_pt = ["A cidade dos androides voltou a ter uma escola.", "Trunks chegou atrasado à aula. Gohan levantou a mão atrás dele.", "Só bagunçou o cabelo dele."]
+cierre_ja = ["人造人間の街に、また学校ができた。", "トランクスは授業に遅刻した。悟飯はそのうしろで手を上げた。", "ただ髪をくしゃっと撫でただけだ。"]
+es = ["Sin Dabura, Babidi quiso huir. Trunks ya estaba delante de la nave.", "Kaioshin se llevó la esfera sellada adonde nadie pudiera abrirla."]
+en = ["With Dabura gone, Babidi tried to flee. Trunks was already at the ship's door.", "Kaioshin took the sealed sphere where no one could open it."]
+fr = ["Sans Dabra, Babidi voulut fuir. Trunks se tenait déjà devant le vaisseau.", "Kaïô Shin emporta la sphère scellée, hors de portée."]
+de = ["Ohne Dabura wollte Babidi fliehen. Trunks stand vor ihm.", "Kaioshin brachte die versiegelte Kugel außer Reichweite."]
+it = ["Senza Dabra, Babidi volle fuggire. Trunks era già davanti alla nave.", "Kaioshin portò la sfera sigillata dove nessuno può aprirla."]
+pt = ["Sem Dabura, Babidi quis fugir. Trunks já estava na frente da nave.", "Kaioshin levou a esfera selada para onde ninguém pode abri-la."]
+ja = ["ダーブラを失ったバビディは逃げようとした。トランクスはもう宇宙船の前に立っていた。", "界王神は封印した球を、誰にも開けない場所へ持ち去った。"]

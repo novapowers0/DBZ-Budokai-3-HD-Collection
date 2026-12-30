@@ -3,6 +3,7 @@
 #pragma once
 
 #include <cstdint>
+#include <string>
 
 namespace dbz3::i18n {
 
@@ -28,5 +29,11 @@ const char* LangCode();
 // Portugues / japones: la traduccion del texto ingles `en` (ingame_ui/i18n_modos.toml), o nullptr si no la hay o el
 // idioma es otro. Para las tablas propias de 5 idiomas (es, en, fr, de, it), que no tienen columna pt/ja.
 const char* Otro(const char* en);
+
+// Nombre de una tecnica (clave: el ingles) en el idioma del juego; si no esta en la tabla, el mismo texto.
+const char* Tecnica(const char* en);
+
+// Todos los textos japoneses de las tablas de i18n.cpp seguidos: LoadFonts solo hornea las letras que se usan.
+std::string TextosJa();
 
 }  // namespace dbz3::i18n

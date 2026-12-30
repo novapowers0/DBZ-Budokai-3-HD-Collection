@@ -1,0 +1,1858 @@
+# Puntos de interes del Modo Heroe (dbz3_heroe_puntos) - formato de rework/FORMATO_PUNTOS.md. GENERADO por construye_puntos.py.
+# 83 puntos, tramos 0-14 de res/heroe/sagas.toml. Posiciones FIJAS (pos, vueltas de rival, sitios de defensa, inicio de
+# persecucion): solo de posiciones_nativas.json (marcas de los guiones de Dragon Universe; comentario 'NAT origen').
+# Solo los aros de carrera y el resto de rutas de persecucion son calculados (vuelo, y=200).
+version = 1
+
+[[punto]]
+n = 1
+id = "rival_vegeta"
+tipo = "rival"
+planeta = 1
+tramos = [0]
+pos = [3527, 32, 2158]   # z6 NAT 102.11
+zona = 6
+premio = { zenie = 1000, ph = 1 }
+nombre = { es = "Rival: Vegeta", en = "Rival: Vegeta", fr = "Rival : Végéta", de = "Rival: Vegeta", it = "Rivale: Vegeta", pt = "Rival: Vegeta", ja = "ライバル：ベジータ" }
+texto = { es = "Vuelve tres veces, cada vez más fuerte.", en = "Comes back three times, stronger each time.", fr = "Revient trois fois, de plus en plus fort.", de = "Kommt dreimal zurück, jedes Mal stärker.", it = "Torna tre volte, sempre più forte.", pt = "Volta três vezes, cada vez mais forte.", ja = "三度挑んでくる。だんだん強くなる。" }
+  [[punto.combate]]
+  rival = 7
+  forma = 0
+  traje = 0
+  escenario = 7
+  nivel = 4
+  premio = { zenie = 250 }
+  [[punto.combate]]
+  rival = 7
+  forma = 0
+  traje = 0
+  escenario = 7
+  nivel = 9
+  pos = [5591, 45, 2764]   # z9 NAT 102.7
+  premio = { zenie = 300 }
+  [[punto.combate]]
+  rival = 7
+  forma = 0
+  traje = 0
+  escenario = 7
+  nivel = 15
+  pos = [-2067, 20, -3334]   # z2 NAT 106.6
+  premio = { zenie = 350 }
+
+[[punto]]
+n = 2
+id = "rival_gero"
+tipo = "rival"
+planeta = 0
+tramos = [1]
+pos = [-5400, 90, -3200]   # z29 NAT 100.0
+zona = 29
+premio = { zenie = 1040, ph = 1 }
+nombre = { es = "Rival: Dr. Gero", en = "Rival: Dr. Gero", fr = "Rival : Dr. Gero", de = "Rival: Dr. Gero", it = "Rivale: Dr. Gero", pt = "Rival: Dr. Gero", ja = "ライバル：Dr.ゲロ" }
+texto = { es = "Vuelve tres veces, cada vez más fuerte.", en = "Comes back three times, stronger each time.", fr = "Revient trois fois, de plus en plus fort.", de = "Kommt dreimal zurück, jedes Mal stärker.", it = "Torna tre volte, sempre più forte.", pt = "Volta três vezes, cada vez mais forte.", ja = "三度挑んでくる。だんだん強くなる。" }
+  [[punto.combate]]
+  rival = 32
+  forma = 0
+  traje = 0
+  escenario = 8
+  nivel = 4
+  premio = { zenie = 270 }
+  [[punto.combate]]
+  rival = 32
+  forma = 0
+  traje = 0
+  escenario = 8
+  nivel = 9
+  pos = [7260, 20, 6250]   # z29 NAT 100.12
+  premio = { zenie = 320 }
+  [[punto.combate]]
+  rival = 32
+  forma = 0
+  traje = 0
+  escenario = 8
+  nivel = 15
+  pos = [-5509, 10, -5136]   # z29 NAT 100.10
+  premio = { zenie = 370 }
+
+[[punto]]
+n = 3
+id = "rival_raditz"
+tipo = "rival"
+planeta = 0
+tramos = [2]
+pos = [978, 20, -1916]   # z29 NAT 106.16
+zona = 29
+premio = { zenie = 1080, ph = 1 }
+nombre = { es = "Rival: Raditz", en = "Rival: Raditz", fr = "Rival : Raditz", de = "Rival: Raditz", it = "Rivale: Raditz", pt = "Rival: Raditz", ja = "ライバル：ラディッツ" }
+texto = { es = "Vuelve tres veces, cada vez más fuerte.", en = "Comes back three times, stronger each time.", fr = "Revient trois fois, de plus en plus fort.", de = "Kommt dreimal zurück, jedes Mal stärker.", it = "Torna tre volte, sempre più forte.", pt = "Volta três vezes, cada vez mais forte.", ja = "三度挑んでくる。だんだん強くなる。" }
+  [[punto.combate]]
+  rival = 18
+  forma = 0
+  traje = 0
+  escenario = 8
+  nivel = 5
+  premio = { zenie = 290 }
+  [[punto.combate]]
+  rival = 18
+  forma = 0
+  traje = 0
+  escenario = 8
+  nivel = 10
+  pos = [-6856, 20, 1435]   # z29 NAT 5300.31
+  premio = { zenie = 340 }
+  [[punto.combate]]
+  rival = 18
+  forma = 0
+  traje = 0
+  escenario = 8
+  nivel = 16
+  pos = [-504, 20, -7366]   # z29 NAT 106.6
+  premio = { zenie = 390 }
+
+[[punto]]
+n = 4
+id = "rival_bardock"
+tipo = "rival"
+planeta = 0
+tramos = [3]
+pos = [-7485, 155, 5776]   # z29 NAT 100.0
+zona = 29
+premio = { zenie = 1120, ph = 1 }
+nombre = { es = "Rival: Bardock", en = "Rival: Bardock", fr = "Rival : Bardock", de = "Rival: Bardock", it = "Rivale: Bardock", pt = "Rival: Bardock", ja = "ライバル：バーダック" }
+texto = { es = "Vuelve tres veces, cada vez más fuerte.", en = "Comes back three times, stronger each time.", fr = "Revient trois fois, de plus en plus fort.", de = "Kommt dreimal zurück, jedes Mal stärker.", it = "Torna tre volte, sempre più forte.", pt = "Volta três vezes, cada vez mais forte.", ja = "三度挑んでくる。だんだん強くなる。" }
+  [[punto.combate]]
+  rival = 39
+  forma = 0
+  traje = 0
+  escenario = 8
+  nivel = 6
+  premio = { zenie = 310 }
+  [[punto.combate]]
+  rival = 39
+  forma = 0
+  traje = 0
+  escenario = 8
+  nivel = 12
+  pos = [7367, 20, 1685]   # z29 NAT 106.16
+  premio = { zenie = 360 }
+  [[punto.combate]]
+  rival = 39
+  forma = 0
+  traje = 0
+  escenario = 8
+  nivel = 18
+  pos = [3470, 105, 4500]   # z33 NAT 5400.1
+  premio = { zenie = 410 }
+
+[[punto]]
+n = 5
+id = "rival_cooler"
+tipo = "rival"
+planeta = 1
+tramos = [4]
+pos = [1940, 45, -5219]   # z9 NAT 102.10
+zona = 9
+premio = { zenie = 1160, ph = 1 }
+nombre = { es = "Rival: Cooler", en = "Rival: Cooler", fr = "Rival : Cooler", de = "Rival: Cooler", it = "Rivale: Cooler", pt = "Rival: Cooler", ja = "ライバル：クウラ" }
+texto = { es = "Vuelve tres veces, cada vez más fuerte.", en = "Comes back three times, stronger each time.", fr = "Revient trois fois, de plus en plus fort.", de = "Kommt dreimal zurück, jedes Mal stärker.", it = "Torna tre volte, sempre più forte.", pt = "Volta três vezes, cada vez mais forte.", ja = "三度挑んでくる。だんだん強くなる。" }
+  [[punto.combate]]
+  rival = 38
+  forma = 0
+  traje = 0
+  escenario = 7
+  nivel = 7
+  premio = { zenie = 330 }
+  [[punto.combate]]
+  rival = 38
+  forma = 1
+  traje = 0
+  escenario = 7
+  nivel = 13
+  pos = [-4434, 45, 304]   # z2 NAT 102.11
+  premio = { zenie = 380 }
+  [[punto.combate]]
+  rival = 38
+  forma = 1
+  traje = 0
+  escenario = 7
+  nivel = 19
+  pos = [5591, 45, 2764]   # z9 NAT 102.7
+  premio = { zenie = 430 }
+
+[[punto]]
+n = 6
+id = "rival_kaioshin"
+tipo = "rival"
+planeta = 1
+tramos = [5]
+pos = [-2136, 15, -105]   # z2 NAT 102.11
+zona = 2
+premio = { zenie = 1200, ph = 1 }
+nombre = { es = "Rival: Kaio-shin", en = "Rival: Supreme Kai", fr = "Rival : Kaio-shin", de = "Rival: Oberster Kai", it = "Rivale: Kaio-shin", pt = "Rival: Kaiô-shin", ja = "ライバル：界王神" }
+texto = { es = "Vuelve tres veces, cada vez más fuerte.", en = "Comes back three times, stronger each time.", fr = "Revient trois fois, de plus en plus fort.", de = "Kommt dreimal zurück, jedes Mal stärker.", it = "Torna tre volte, sempre più forte.", pt = "Volta três vezes, cada vez mais forte.", ja = "三度挑んでくる。だんだん強くなる。" }
+  [[punto.combate]]
+  rival = 16
+  forma = 0
+  traje = 0
+  escenario = 7
+  nivel = 6
+  premio = { zenie = 350 }
+  [[punto.combate]]
+  rival = 16
+  forma = 0
+  traje = 0
+  escenario = 7
+  nivel = 12
+  pos = [1679, 15, -3421]   # z2 NAT 102.7
+  premio = { zenie = 400 }
+  [[punto.combate]]
+  rival = 16
+  forma = 0
+  traje = 0
+  escenario = 7
+  nivel = 18
+  pos = [-7317, 40, 397]   # z9 NAT 102.2
+  premio = { zenie = 450 }
+
+[[punto]]
+n = 7
+id = "rival_yamcha"
+tipo = "rival"
+planeta = 0
+tramos = [6]
+pos = [-6396, 20, -5562]   # z29 NAT 104.11
+zona = 29
+premio = { zenie = 1240, ph = 1 }
+nombre = { es = "Rival: Yamcha", en = "Rival: Yamcha", fr = "Rival : Yamcha", de = "Rival: Yamcha", it = "Rivale: Yamcha", pt = "Rival: Yamcha", ja = "ライバル：ヤムチャ" }
+texto = { es = "Vuelve tres veces, cada vez más fuerte.", en = "Comes back three times, stronger each time.", fr = "Revient trois fois, de plus en plus fort.", de = "Kommt dreimal zurück, jedes Mal stärker.", it = "Torna tre volte, sempre più forte.", pt = "Volta três vezes, cada vez mais forte.", ja = "三度挑んでくる。だんだん強くなる。" }
+  [[punto.combate]]
+  rival = 13
+  forma = 0
+  traje = 0
+  escenario = 8
+  nivel = 4
+  premio = { zenie = 370 }
+  [[punto.combate]]
+  rival = 13
+  forma = 0
+  traje = 0
+  escenario = 8
+  nivel = 9
+  pos = [7385, 40, 6984]   # z29 NAT 5707.20
+  premio = { zenie = 420 }
+  [[punto.combate]]
+  rival = 13
+  forma = 0
+  traje = 0
+  escenario = 8
+  nivel = 14
+  pos = [2168, 20, -1830]   # z4 NAT 5704.13
+  premio = { zenie = 470 }
+
+[[punto]]
+n = 8
+id = "rival_gohan"
+tipo = "rival"
+planeta = 0
+tramos = [7]
+pos = [-2234, 65, -7759]   # z4 NAT 5012.8
+zona = 4
+premio = { zenie = 1280, ph = 1 }
+nombre = { es = "Rival: Gohan", en = "Rival: Gohan", fr = "Rival : Gohan", de = "Rival: Gohan", it = "Rivale: Gohan", pt = "Rival: Gohan", ja = "ライバル：悟飯" }
+texto = { es = "Vuelve tres veces, cada vez más fuerte.", en = "Comes back three times, stronger each time.", fr = "Revient trois fois, de plus en plus fort.", de = "Kommt dreimal zurück, jedes Mal stärker.", it = "Torna tre volte, sempre più forte.", pt = "Volta três vezes, cada vez mais forte.", ja = "三度挑んでくる。だんだん強くなる。" }
+  [[punto.combate]]
+  rival = 4
+  forma = 0
+  traje = 0
+  escenario = 8
+  nivel = 10
+  premio = { zenie = 390 }
+  [[punto.combate]]
+  rival = 4
+  forma = 1
+  traje = 0
+  escenario = 8
+  nivel = 16
+  pos = [-6060, 5, 6607]   # z29 NAT 100.7
+  premio = { zenie = 440 }
+  [[punto.combate]]
+  rival = 4
+  forma = 2
+  traje = 0
+  escenario = 8
+  nivel = 20
+  pos = [6276, 60, -7312]   # z33 NAT 5707.1
+  premio = { zenie = 490 }
+
+[[punto]]
+n = 9
+id = "rival_uub"
+tipo = "rival"
+planeta = 1
+tramos = [8]
+pos = [5010, 20, -5399]   # z2 NAT 102.0
+zona = 2
+premio = { zenie = 1320, ph = 1 }
+nombre = { es = "Rival: Oob", en = "Rival: Uub", fr = "Rival : Oob", de = "Rival: Oob", it = "Rivale: Ub", pt = "Rival: Uub", ja = "ライバル：ウーブ" }
+texto = { es = "Vuelve tres veces, cada vez más fuerte.", en = "Comes back three times, stronger each time.", fr = "Revient trois fois, de plus en plus fort.", de = "Kommt dreimal zurück, jedes Mal stärker.", it = "Torna tre volte, sempre più forte.", pt = "Volta três vezes, cada vez mais forte.", ja = "三度挑んでくる。だんだん強くなる。" }
+  [[punto.combate]]
+  rival = 17
+  forma = 0
+  traje = 0
+  escenario = 7
+  nivel = 5
+  premio = { zenie = 410 }
+  [[punto.combate]]
+  rival = 17
+  forma = 0
+  traje = 0
+  escenario = 7
+  nivel = 10
+  pos = [-2443, 45, 5820]   # z9 NAT 102.10
+  premio = { zenie = 460 }
+  [[punto.combate]]
+  rival = 17
+  forma = 0
+  traje = 0
+  escenario = 7
+  nivel = 15
+  pos = [-2067, 20, -3334]   # z2 NAT 106.6
+  premio = { zenie = 510 }
+
+[[punto]]
+n = 10
+id = "rival_a18"
+tipo = "rival"
+planeta = 0
+tramos = [9]
+pos = [4862, 20, -1353]   # z4 NAT 5716.7
+zona = 4
+premio = { zenie = 1360, ph = 1 }
+nombre = { es = "Rival: C-18", en = "Rival: Android 18", fr = "Rival : Androïde 18", de = "Rival: Android 18", it = "Rivale: Androide 18", pt = "Rival: Androide 18", ja = "ライバル：人造人間18号" }
+texto = { es = "Vuelve tres veces, cada vez más fuerte.", en = "Comes back three times, stronger each time.", fr = "Revient trois fois, de plus en plus fort.", de = "Kommt dreimal zurück, jedes Mal stärker.", it = "Torna tre volte, sempre più forte.", pt = "Volta três vezes, cada vez mais forte.", ja = "三度挑んでくる。だんだん強くなる。" }
+  [[punto.combate]]
+  rival = 30
+  forma = 0
+  traje = 0
+  escenario = 8
+  nivel = 5
+  premio = { zenie = 430 }
+  [[punto.combate]]
+  rival = 30
+  forma = 0
+  traje = 0
+  escenario = 8
+  nivel = 11
+  pos = [-6961, 122, 6639]   # z29 NAT 100.11
+  premio = { zenie = 480 }
+  [[punto.combate]]
+  rival = 30
+  forma = 0
+  traje = 0
+  escenario = 8
+  nivel = 17
+  pos = [7079, 20, 6880]   # z4 NAT 5717.1
+  premio = { zenie = 530 }
+
+[[punto]]
+n = 11
+id = "rival_a17"
+tipo = "rival"
+planeta = 0
+tramos = [10]
+pos = [-7163, 50, -3366]   # z29 NAT 106.0
+zona = 29
+premio = { zenie = 1400, ph = 1 }
+nombre = { es = "Rival: C-17", en = "Rival: Android 17", fr = "Rival : Androïde 17", de = "Rival: Android 17", it = "Rivale: Androide 17", pt = "Rival: Androide 17", ja = "ライバル：人造人間17号" }
+texto = { es = "Vuelve tres veces, cada vez más fuerte.", en = "Comes back three times, stronger each time.", fr = "Revient trois fois, de plus en plus fort.", de = "Kommt dreimal zurück, jedes Mal stärker.", it = "Torna tre volte, sempre più forte.", pt = "Volta três vezes, cada vez mais forte.", ja = "三度挑んでくる。だんだん強くなる。" }
+  [[punto.combate]]
+  rival = 29
+  forma = 0
+  traje = 0
+  escenario = 8
+  nivel = 5
+  premio = { zenie = 450 }
+  [[punto.combate]]
+  rival = 29
+  forma = 0
+  traje = 0
+  escenario = 8
+  nivel = 11
+  pos = [-4921, 21, -5868]   # z29 NAT 100.0
+  premio = { zenie = 500 }
+  [[punto.combate]]
+  rival = 29
+  forma = 0
+  traje = 0
+  escenario = 8
+  nivel = 17
+  pos = [5525, 20, 6097]   # z29 NAT 104.3
+  premio = { zenie = 550 }
+
+[[punto]]
+n = 12
+id = "rival_celljr"
+tipo = "rival"
+planeta = 0
+tramos = [11]
+pos = [-991, 20, -6499]   # z29 NAT 106.12
+zona = 29
+premio = { zenie = 1440, ph = 1 }
+nombre = { es = "Rival: Cell Jr.", en = "Rival: Cell Jr.", fr = "Rival : Cell Jr.", de = "Rival: Cell Jr.", it = "Rivale: Cell Jr.", pt = "Rival: Cell Jr.", ja = "ライバル：セルJr." }
+texto = { es = "Vuelve tres veces, cada vez más fuerte.", en = "Comes back three times, stronger each time.", fr = "Revient trois fois, de plus en plus fort.", de = "Kommt dreimal zurück, jedes Mal stärker.", it = "Torna tre volte, sempre più forte.", pt = "Volta três vezes, cada vez mais forte.", ja = "三度挑んでくる。だんだん強くなる。" }
+  [[punto.combate]]
+  rival = 43
+  forma = 0
+  traje = 0
+  escenario = 8
+  nivel = 6
+  premio = { zenie = 470 }
+  [[punto.combate]]
+  rival = 43
+  forma = 0
+  traje = 0
+  escenario = 8
+  nivel = 12
+  pos = [-5577, 10, -4316]   # z29 NAT 100.7
+  premio = { zenie = 520 }
+  [[punto.combate]]
+  rival = 43
+  forma = 0
+  traje = 0
+  escenario = 8
+  nivel = 18
+  pos = [-6184, 20, 6305]   # z29 NAT 106.6
+  premio = { zenie = 570 }
+
+[[punto]]
+n = 13
+id = "rival_nappa"
+tipo = "rival"
+planeta = 0
+tramos = [12]
+pos = [6317, 0, 6722]   # z29 NAT 100.2
+zona = 29
+premio = { zenie = 1480, ph = 1 }
+nombre = { es = "Rival: Nappa", en = "Rival: Nappa", fr = "Rival : Nappa", de = "Rival: Nappa", it = "Rivale: Nappa", pt = "Rival: Nappa", ja = "ライバル：ナッパ" }
+texto = { es = "Vuelve tres veces, cada vez más fuerte.", en = "Comes back three times, stronger each time.", fr = "Revient trois fois, de plus en plus fort.", de = "Kommt dreimal zurück, jedes Mal stärker.", it = "Torna tre volte, sempre più forte.", pt = "Volta três vezes, cada vez mais forte.", ja = "三度挑んでくる。だんだん強くなる。" }
+  [[punto.combate]]
+  rival = 19
+  forma = 0
+  traje = 0
+  escenario = 8
+  nivel = 6
+  premio = { zenie = 490 }
+  [[punto.combate]]
+  rival = 19
+  forma = 0
+  traje = 0
+  escenario = 8
+  nivel = 12
+  pos = [3726, 70, 3151]   # z33 NAT 104.0
+  premio = { zenie = 540 }
+  [[punto.combate]]
+  rival = 19
+  forma = 0
+  traje = 0
+  escenario = 8
+  nivel = 18
+  pos = [-6662, 20, 7817]   # z4 NAT 5717.7
+  premio = { zenie = 590 }
+
+[[punto]]
+n = 14
+id = "rival_tenshinhan"
+tipo = "rival"
+planeta = 0
+tramos = [13]
+pos = [1173, 20, -6105]   # z29 NAT 104.3
+zona = 29
+premio = { zenie = 1520, ph = 1 }
+nombre = { es = "Rival: Ten Shin Han", en = "Rival: Tien", fr = "Rival : Tenshinhan", de = "Rival: Tenshinhan", it = "Rivale: Tenshinhan", pt = "Rival: Tenshinhan", ja = "ライバル：天津飯" }
+texto = { es = "Vuelve tres veces, cada vez más fuerte.", en = "Comes back three times, stronger each time.", fr = "Revient trois fois, de plus en plus fort.", de = "Kommt dreimal zurück, jedes Mal stärker.", it = "Torna tre volte, sempre più forte.", pt = "Volta três vezes, cada vez mais forte.", ja = "三度挑んでくる。だんだん強くなる。" }
+  [[punto.combate]]
+  rival = 12
+  forma = 0
+  traje = 0
+  escenario = 8
+  nivel = 8
+  premio = { zenie = 510 }
+  [[punto.combate]]
+  rival = 12
+  forma = 0
+  traje = 0
+  escenario = 8
+  nivel = 14
+  pos = [1308, 0, 458]   # z29 NAT 100.10
+  premio = { zenie = 560 }
+  [[punto.combate]]
+  rival = 12
+  forma = 0
+  traje = 0
+  escenario = 8
+  nivel = 20
+  pos = [-6566, 0, 7095]   # z29 NAT 100.11
+  premio = { zenie = 610 }
+
+[[punto]]
+n = 15
+id = "rival_dabura"
+tipo = "rival"
+planeta = 1
+tramos = [14]
+pos = [3645, 15, -6451]   # z9 NAT 102.7
+zona = 9
+premio = { zenie = 1560, ph = 1 }
+nombre = { es = "Rival: Dabra", en = "Rival: Dabura", fr = "Rival : Dabra", de = "Rival: Dabura", it = "Rivale: Dabura", pt = "Rival: Dabura", ja = "ライバル：ダーブラ" }
+texto = { es = "Vuelve tres veces, cada vez más fuerte.", en = "Comes back three times, stronger each time.", fr = "Revient trois fois, de plus en plus fort.", de = "Kommt dreimal zurück, jedes Mal stärker.", it = "Torna tre volte, sempre più forte.", pt = "Volta três vezes, cada vez mais forte.", ja = "三度挑んでくる。だんだん強くなる。" }
+  [[punto.combate]]
+  rival = 37
+  forma = 0
+  traje = 0
+  escenario = 7
+  nivel = 9
+  premio = { zenie = 530 }
+  [[punto.combate]]
+  rival = 37
+  forma = 0
+  traje = 0
+  escenario = 7
+  nivel = 15
+  pos = [5591, 45, 2764]   # z9 NAT 102.7
+  premio = { zenie = 580 }
+  [[punto.combate]]
+  rival = 37
+  forma = 0
+  traje = 0
+  escenario = 7
+  nivel = 20
+  pos = [3831, 15, 3447]   # z9 NAT 5500.5
+  premio = { zenie = 630 }
+
+[[punto]]
+n = 16
+id = "jefe_freezer"
+tipo = "jefe"
+planeta = 1
+tramos = [0]
+tras = ["rival_vegeta"]
+pos = [5206, 20, -2839]   # z2 NAT 5700.5
+zona = 2
+premio = { zenie = 1400, desbloqueo = "r_t1_masenko" }
+nombre = { es = "Jefe: Freezer", en = "Boss: Frieza", fr = "Chef : Freezer", de = "Boss: Freezer", it = "Capo: Freezer", pt = "Chefe: Freeza", ja = "ボス：フリーザ" }
+texto = { es = "Media vida: gana sin que te alcancen.", en = "Half health: win without getting hit.", fr = "Moitié de vie : gagne sans te faire toucher.", de = "Halbe Gesundheit: gewinne ohne Treffer.", it = "Metà vita: vinci senza farti colpire.", pt = "Meia vida: vence sem ser atingido.", ja = "体力半分で勝て。" }
+  [[punto.combate]]
+  rival = 27
+  forma = 0
+  traje = 0
+  escenario = 7
+  nivel = 10
+  condicion = 1
+
+[[punto]]
+n = 17
+id = "jefe_a16"
+tipo = "jefe"
+planeta = 0
+tramos = [1]
+tras = ["rival_gero"]
+pos = [-185, 20, -3255]   # z29 NAT 5300.31
+zona = 29
+premio = { zenie = 1400, desbloqueo = "r_t4_kikoho" }
+nombre = { es = "Jefe: C-16", en = "Boss: Android 16", fr = "Chef : Androïde 16", de = "Boss: Android 16", it = "Capo: Androide 16", pt = "Chefe: Androide 16", ja = "ボス：人造人間16号" }
+texto = { es = "Sin ki: gana solo a golpes.", en = "No ki: win with melee only.", fr = "Sans ki : gagne au corps à corps.", de = "Kein Ki: siege nur im Nahkampf.", it = "Niente ki: vinci solo corpo a corpo.", pt = "Sem ki: vence só corpo a corpo.", ja = "気は使えない。格闘だけで勝て。" }
+  [[punto.combate]]
+  rival = 28
+  forma = 0
+  traje = 0
+  escenario = 8
+  nivel = 10
+  condicion = 4
+
+[[punto]]
+n = 18
+id = "jefe_recoome"
+tipo = "jefe"
+planeta = 0
+tramos = [2]
+tras = ["rival_raditz"]
+pos = [6888, 20, 6614]   # z29 NAT 106.17
+zona = 29
+premio = { zenie = 1500, desbloqueo = "r_t7_spirit_saiyans" }
+nombre = { es = "Jefe: Recoome", en = "Boss: Recoome", fr = "Chef : Recoome", de = "Boss: Recoome", it = "Capo: Recoome", pt = "Chefe: Recoome", ja = "ボス：リクーム" }
+texto = { es = "Media vida: gana sin que te alcancen.", en = "Half health: win without getting hit.", fr = "Moitié de vie : gagne sans te faire toucher.", de = "Halbe Gesundheit: gewinne ohne Treffer.", it = "Metà vita: vinci senza farti colpire.", pt = "Meia vida: vence sem ser atingido.", ja = "体力半分で勝て。" }
+  [[punto.combate]]
+  rival = 21
+  forma = 0
+  traje = 0
+  escenario = 8
+  nivel = 12
+  condicion = 1
+
+[[punto]]
+n = 19
+id = "jefe_goten"
+tipo = "jefe"
+planeta = 0
+tramos = [3]
+tras = ["rival_bardock"]
+pos = [4788, 20, 2103]   # z29 NAT 106.34
+zona = 29
+premio = { zenie = 1500, desbloqueo = "r_t8_wolf_fang" }
+nombre = { es = "Jefe: Goten", en = "Boss: Goten", fr = "Chef : Goten", de = "Boss: Goten", it = "Capo: Goten", pt = "Chefe: Goten", ja = "ボス：悟天" }
+texto = { es = "Gánalo en 60 s.", en = "Beat him in 60 s.", fr = "Bats-le en 60 s.", de = "Besiege ihn in 60 s.", it = "Battilo in 60 s.", pt = "Derrota-o em 60 s.", ja = "60秒以内に倒せ。" }
+  [[punto.combate]]
+  rival = 6
+  forma = 0
+  traje = 0
+  escenario = 8
+  nivel = 12
+  tiempo = 60
+
+[[punto]]
+n = 20
+id = "jefe_ginyu"
+tipo = "jefe"
+planeta = 1
+tramos = [4]
+tras = ["rival_cooler"]
+pos = [-2067, 20, -3334]   # z2 NAT 106.6
+zona = 2
+premio = { zenie = 1600, desbloqueo = "r_t9_spirit_bomb" }
+nombre = { es = "Jefe: Ginyu", en = "Boss: Ginyu", fr = "Chef : Ginyu", de = "Boss: Ginyu", it = "Capo: Ginyu", pt = "Chefe: Ginyu", ja = "ボス：ギニュー" }
+texto = { es = "Sin ki: gana solo a golpes.", en = "No ki: win with melee only.", fr = "Sans ki : gagne au corps à corps.", de = "Kein Ki: siege nur im Nahkampf.", it = "Niente ki: vinci solo corpo a corpo.", pt = "Sem ki: vence só corpo a corpo.", ja = "気は使えない。格闘だけで勝て。" }
+  [[punto.combate]]
+  rival = 20
+  forma = 0
+  traje = 0
+  escenario = 7
+  nivel = 14
+  condicion = 4
+
+[[punto]]
+n = 21
+id = "jefe_piccolo"
+tipo = "jefe"
+planeta = 1
+tramos = [5]
+tras = ["rival_kaioshin"]
+pos = [-6214, 15, 5477]   # z9 NAT 102.0
+zona = 9
+premio = { zenie = 1600, desbloqueo = "r_t10_neo_kikoho" }
+nombre = { es = "Jefe: Piccolo", en = "Boss: Piccolo", fr = "Chef : Piccolo", de = "Boss: Piccolo", it = "Capo: Piccolo", pt = "Chefe: Piccolo", ja = "ボス：ピッコロ" }
+texto = { es = "Media vida: gana sin que te alcancen.", en = "Half health: win without getting hit.", fr = "Moitié de vie : gagne sans te faire toucher.", de = "Halbe Gesundheit: gewinne ohne Treffer.", it = "Metà vita: vinci senza farti colpire.", pt = "Meia vida: vence sem ser atingido.", ja = "体力半分で勝て。" }
+  [[punto.combate]]
+  rival = 11
+  forma = 0
+  traje = 0
+  escenario = 7
+  nivel = 14
+  condicion = 1
+
+[[punto]]
+n = 22
+id = "jefe_satan"
+tipo = "jefe"
+planeta = 0
+tramos = [6]
+tras = ["rival_yamcha"]
+pos = [1346, 20, -7626]   # z29 NAT 5300.31
+zona = 29
+premio = { zenie = 1500, desbloqueo = "r_t3_big_bang" }
+nombre = { es = "Jefe: Mr. Satán", en = "Boss: Mr. Satan", fr = "Chef : Mr. Satan", de = "Boss: Mr. Satan", it = "Capo: Mr. Satan", pt = "Chefe: Mr. Satan", ja = "ボス：ミスター・サタン" }
+texto = { es = "Gánalo en 45 s.", en = "Beat him in 45 s.", fr = "Bats-le en 45 s.", de = "Besiege ihn in 45 s.", it = "Battilo in 45 s.", pt = "Derrota-o em 45 s.", ja = "45秒以内に倒せ。" }
+  [[punto.combate]]
+  rival = 14
+  forma = 0
+  traje = 0
+  escenario = 8
+  nivel = 10
+  tiempo = 45
+
+[[punto]]
+n = 23
+id = "jefe_trunks"
+tipo = "jefe"
+planeta = 0
+tramos = [7]
+tras = ["rival_gohan"]
+pos = [5898, 40, -1415]   # z29 NAT 106.7
+zona = 29
+premio = { zenie = 1800, desbloqueo = "ssj1" }
+nombre = { es = "Jefe: Trunks", en = "Boss: Trunks", fr = "Chef : Trunks", de = "Boss: Trunks", it = "Capo: Trunks", pt = "Chefe: Trunks", ja = "ボス：トランクス" }
+texto = { es = "Media vida: gana sin que te alcancen.", en = "Half health: win without getting hit.", fr = "Moitié de vie : gagne sans te faire toucher.", de = "Halbe Gesundheit: gewinne ohne Treffer.", it = "Metà vita: vinci senza farti colpire.", pt = "Meia vida: vence sem ser atingido.", ja = "体力半分で勝て。" }
+  [[punto.combate]]
+  rival = 8
+  forma = 0
+  traje = 0
+  escenario = 8
+  nivel = 18
+  condicion = 1
+
+[[punto]]
+n = 24
+id = "jefe_nappa"
+tipo = "jefe"
+planeta = 1
+tramos = [8]
+tras = ["rival_uub"]
+pos = [5206, 20, -2839]   # z2 NAT 5700.5
+zona = 2
+premio = { zenie = 1600, desbloqueo = "ssj2" }
+nombre = { es = "Jefe: Nappa", en = "Boss: Nappa", fr = "Chef : Nappa", de = "Boss: Nappa", it = "Capo: Nappa", pt = "Chefe: Nappa", ja = "ボス：ナッパ" }
+texto = { es = "Gánalo en 50 s.", en = "Beat him in 50 s.", fr = "Bats-le en 50 s.", de = "Besiege ihn in 50 s.", it = "Battilo in 50 s.", pt = "Derrota-o em 50 s.", ja = "50秒以内に倒せ。" }
+  [[punto.combate]]
+  rival = 19
+  forma = 0
+  traje = 0
+  escenario = 7
+  nivel = 12
+  tiempo = 50
+
+[[punto]]
+n = 25
+id = "jefe_saiyaman"
+tipo = "jefe"
+planeta = 0
+tramos = [9]
+tras = ["rival_a18"]
+pos = [5023, 0, 1744]   # z29 NAT 100.11
+zona = 29
+premio = { zenie = 1600, desbloqueo = "r_h25" }
+nombre = { es = "Jefe: Gran Saiyaman", en = "Boss: Great Saiyaman", fr = "Chef : Grand Saïyaman", de = "Boss: Großer Saiyaman", it = "Capo: Grande Saiyaman", pt = "Chefe: Grande Saiyaman", ja = "ボス：グレートサイヤマン" }
+texto = { es = "Sin ki: gana solo a golpes.", en = "No ki: win with melee only.", fr = "Sans ki : gagne au corps à corps.", de = "Kein Ki: siege nur im Nahkampf.", it = "Niente ki: vinci solo corpo a corpo.", pt = "Sem ki: vence só corpo a corpo.", ja = "気は使えない。格闘だけで勝て。" }
+  [[punto.combate]]
+  rival = 5
+  forma = 0
+  traje = 0
+  escenario = 8
+  nivel = 14
+  condicion = 4
+
+[[punto]]
+n = 26
+id = "jefe_cell"
+tipo = "jefe"
+planeta = 0
+tramos = [10]
+tras = ["rival_a17"]
+pos = [6802, 5, 1532]   # z29 NAT 100.13
+zona = 29
+premio = { zenie = 1800, desbloqueo = "ki_rojo_vegeta" }
+nombre = { es = "Jefe: Cell", en = "Boss: Cell", fr = "Chef : Cell", de = "Boss: Cell", it = "Capo: Cell", pt = "Chefe: Cell", ja = "ボス：セル" }
+texto = { es = "Media vida: gana sin que te alcancen.", en = "Half health: win without getting hit.", fr = "Moitié de vie : gagne sans te faire toucher.", de = "Halbe Gesundheit: gewinne ohne Treffer.", it = "Metà vita: vinci senza farti colpire.", pt = "Meia vida: vence sem ser atingido.", ja = "体力半分で勝て。" }
+  [[punto.combate]]
+  rival = 33
+  forma = 0
+  traje = 0
+  escenario = 8
+  nivel = 16
+  condicion = 1
+
+[[punto]]
+n = 27
+id = "jefe_broly"
+tipo = "jefe"
+planeta = 0
+tramos = [11]
+tras = ["rival_celljr"]
+pos = [-175, 20, -1280]   # z29 NAT 5311.0
+zona = 29
+premio = { zenie = 2000, desbloqueo = "ssj3" }
+nombre = { es = "Jefe: Broly", en = "Boss: Broly", fr = "Chef : Broly", de = "Boss: Broly", it = "Capo: Broly", pt = "Chefe: Broly", ja = "ボス：ブロリー" }
+texto = { es = "Media vida: gana sin que te alcancen.", en = "Half health: win without getting hit.", fr = "Moitié de vie : gagne sans te faire toucher.", de = "Halbe Gesundheit: gewinne ohne Treffer.", it = "Metà vita: vinci senza farti colpire.", pt = "Meia vida: vence sem ser atingido.", ja = "体力半分で勝て。" }
+  [[punto.combate]]
+  rival = 40
+  forma = 0
+  traje = 0
+  escenario = 4
+  nivel = 20
+  condicion = 1
+
+[[punto]]
+n = 28
+id = "jefe_kidbuu"
+tipo = "jefe"
+planeta = 0
+tramos = [12]
+tras = ["rival_nappa"]
+pos = [-6839, 20, -3530]   # z29 NAT 106.34
+zona = 29
+premio = { zenie = 2000, desbloqueo = "aura_verde_broly" }
+nombre = { es = "Jefe: Buu niño", en = "Boss: Kid Buu", fr = "Chef : Kid Boo", de = "Boss: Kid Boo", it = "Capo: Kid Bu", pt = "Chefe: Majin Boo Criança", ja = "ボス：魔人ブウ（純粋）" }
+texto = { es = "Sin ki: gana solo a golpes.", en = "No ki: win with melee only.", fr = "Sans ki : gagne au corps à corps.", de = "Kein Ki: siege nur im Nahkampf.", it = "Niente ki: vinci solo corpo a corpo.", pt = "Sem ki: vence só corpo a corpo.", ja = "気は使えない。格闘だけで勝て。" }
+  [[punto.combate]]
+  rival = 36
+  forma = 0
+  traje = 0
+  escenario = 8
+  nivel = 18
+  condicion = 4
+
+[[punto]]
+n = 29
+id = "jefe_cell2"
+tipo = "jefe"
+planeta = 0
+tramos = [13]
+tras = ["rival_tenshinhan"]
+pos = [2222, 20, -1438]   # z29 NAT 5300.17
+zona = 29
+premio = { zenie = 2000, desbloqueo = "r_t11_titulo_cazador" }
+nombre = { es = "Jefe: Cell", en = "Boss: Cell", fr = "Chef : Cell", de = "Boss: Cell", it = "Capo: Cell", pt = "Chefe: Cell", ja = "ボス：セル" }
+texto = { es = "Gánalo en 90 s.", en = "Beat him in 90 s.", fr = "Bats-le en 90 s.", de = "Besiege ihn in 90 s.", it = "Battilo in 90 s.", pt = "Derrota-o em 90 s.", ja = "90秒以内に倒せ。" }
+  [[punto.combate]]
+  rival = 33
+  forma = 0
+  traje = 0
+  escenario = 8
+  nivel = 20
+  tiempo = 90
+
+[[punto]]
+n = 30
+id = "jefe_superbuu"
+tipo = "jefe"
+planeta = 1
+tramos = [14]
+tras = ["rival_dabura"]
+pos = [-2067, 20, -3334]   # z2 NAT 106.6
+zona = 2
+premio = { zenie = 2100, desbloqueo = "r_t12_titulo_villanos" }
+nombre = { es = "Jefe: Super Buu", en = "Boss: Super Buu", fr = "Chef : Super Boo", de = "Boss: Super Boo", it = "Capo: Super Bu", pt = "Chefe: Super Boo", ja = "ボス：スーパーブウ" }
+texto = { es = "Media vida: gana sin que te alcancen.", en = "Half health: win without getting hit.", fr = "Moitié de vie : gagne sans te faire toucher.", de = "Halbe Gesundheit: gewinne ohne Treffer.", it = "Metà vita: vinci senza farti colpire.", pt = "Meia vida: vence sem ser atingido.", ja = "体力半分で勝て。" }
+  [[punto.combate]]
+  rival = 35
+  forma = 0
+  traje = 0
+  escenario = 7
+  nivel = 20
+  condicion = 1
+
+[[punto]]
+n = 31
+id = "def_t0_namek"
+tipo = "defensa"
+planeta = 1
+tramos = [0]
+pos = [687, 55, 428]   # z6 NAT 102.10
+zona = 6
+segundos = 150
+premio = { zenie = 1100, ph = 1 }
+ruta = [[4682, 45, 2366], [3626, 15, 1280]]
+nombre = { es = "Defensa: la aldea", en = "Defense: the village", fr = "Défense : le village", de = "Verteidigung: das Dorf", it = "Difesa: il villaggio", pt = "Defesa: a aldeia", ja = "防衛：村" }
+texto = { es = "Vence a todos antes de que acabe el tiempo.", en = "Beat them all before time runs out.", fr = "Bats-les tous avant la fin du temps.", de = "Besiege alle, bevor die Zeit abläuft.", it = "Sconfiggili tutti prima del tempo.", pt = "Derrota todos antes do tempo acabar.", ja = "時間内に全員倒せ。" }
+  [[punto.combate]]
+  rival = 42
+  forma = 0
+  traje = 0
+  escenario = 7
+  nivel = 3
+  premio = { zenie = 300 }
+  [[punto.combate]]
+  rival = 21
+  forma = 0
+  traje = 0
+  escenario = 7
+  nivel = 6
+  premio = { zenie = 300 }
+
+[[punto]]
+n = 32
+id = "def_t1_tierra"
+tipo = "defensa"
+planeta = 0
+tramos = [1]
+pos = [212, 10, -5456]   # z29 NAT 100.2
+zona = 29
+segundos = 150
+premio = { zenie = 1130, ph = 1 }
+ruta = [[1902, 40, -721], [2431, 60, 4670]]
+nombre = { es = "Defensa: la ciudad", en = "Defense: the city", fr = "Défense : la ville", de = "Verteidigung: die Stadt", it = "Difesa: la città", pt = "Defesa: a cidade", ja = "防衛：街" }
+texto = { es = "Vence a todos antes de que acabe el tiempo.", en = "Beat them all before time runs out.", fr = "Bats-les tous avant la fin du temps.", de = "Besiege alle, bevor die Zeit abläuft.", it = "Sconfiggili tutti prima del tempo.", pt = "Derrota todos antes do tempo acabar.", ja = "時間内に全員倒せ。" }
+  [[punto.combate]]
+  rival = 42
+  forma = 0
+  traje = 0
+  escenario = 8
+  nivel = 3
+  premio = { zenie = 300 }
+  [[punto.combate]]
+  rival = 32
+  forma = 0
+  traje = 0
+  escenario = 8
+  nivel = 5
+  premio = { zenie = 300 }
+
+[[punto]]
+n = 33
+id = "pers_t2_tierra"
+tipo = "persecucion"
+planeta = 0
+tramos = [2]
+pos = [-7593, 20, 7700]   # z29 NAT 106.34
+zona = 29
+segundos = 60
+premio = { zenie = 1050, ph = 1 }
+ruta = [[-7593, 20, 7700], [-4800, 200, -6000], [-2000, 200, -3600], [-4000, 200, -6800]]   # ruta: aros/puntos de vuelo calculados (y=200)
+nombre = { es = "Persecución: el saqueador", en = "Chase: the looter", fr = "Poursuite : le pilleur", de = "Jagd: der Plünderer", it = "Inseguimento: il predone", pt = "Perseguição: o saqueador", ja = "追跡：略奪者" }
+texto = { es = "Alcanza al fugitivo y véncelo.", en = "Catch the runner and beat him.", fr = "Rattrape le fuyard et bats-le.", de = "Hol den Flüchtigen ein und besiege ihn.", it = "Raggiungi il fuggitivo e battilo.", pt = "Alcança o fugitivo e derrota-o.", ja = "逃げる相手を追いかけ、倒せ。" }
+  [[punto.combate]]
+  rival = 13
+  forma = 0
+  traje = 0
+  escenario = 8
+  nivel = 5
+
+[[punto]]
+n = 34
+id = "def_t3_tierra"
+tipo = "defensa"
+planeta = 0
+tramos = [3]
+pos = [-1864, 20, -6700]   # z4 NAT 106.17
+zona = 4
+segundos = 200
+premio = { zenie = 1190, ph = 1 }
+ruta = [[3609, 20, -2756], [-6242, 20, 7494], [4854, 20, -73]]
+nombre = { es = "Defensa: el refugio", en = "Defense: the shelter", fr = "Défense : le refuge", de = "Verteidigung: das Versteck", it = "Difesa: il rifugio", pt = "Defesa: o abrigo", ja = "防衛：避難所" }
+texto = { es = "Vence a todos antes de que acabe el tiempo.", en = "Beat them all before time runs out.", fr = "Bats-les tous avant la fin du temps.", de = "Besiege alle, bevor die Zeit abläuft.", it = "Sconfiggili tutti prima del tempo.", pt = "Derrota todos antes do tempo acabar.", ja = "時間内に全員倒せ。" }
+  [[punto.combate]]
+  rival = 42
+  forma = 0
+  traje = 0
+  escenario = 8
+  nivel = 4
+  premio = { zenie = 300 }
+  [[punto.combate]]
+  rival = 43
+  forma = 0
+  traje = 0
+  escenario = 8
+  nivel = 7
+  premio = { zenie = 300 }
+  [[punto.combate]]
+  rival = 30
+  forma = 0
+  traje = 0
+  escenario = 8
+  nivel = 8
+  premio = { zenie = 300 }
+
+[[punto]]
+n = 35
+id = "pers_t4_namek"
+tipo = "persecucion"
+planeta = 1
+tramos = [4]
+pos = [5206, 20, -2839]   # z2 NAT 5700.5
+zona = 2
+segundos = 60
+premio = { zenie = 1100, ph = 1 }
+ruta = [[5206, 20, -2839], [4400, 200, 800], [4000, 200, 4000], [7200, 200, 6000]]   # ruta: aros/puntos de vuelo calculados (y=200)
+nombre = { es = "Persecución: el espía", en = "Chase: the spy", fr = "Poursuite : l'espion", de = "Jagd: der Spion", it = "Inseguimento: la spia", pt = "Perseguição: o espião", ja = "追跡：スパイ" }
+texto = { es = "Alcanza al fugitivo y véncelo.", en = "Catch the runner and beat him.", fr = "Rattrape le fuyard et bats-le.", de = "Hol den Flüchtigen ein und besiege ihn.", it = "Raggiungi il fuggitivo e battilo.", pt = "Alcança o fugitivo e derrota-o.", ja = "逃げる相手を追いかけ、倒せ。" }
+  [[punto.combate]]
+  rival = 20
+  forma = 0
+  traje = 0
+  escenario = 7
+  nivel = 7
+
+[[punto]]
+n = 36
+id = "car_t5_namek"
+tipo = "carrera"
+planeta = 1
+tramos = [5]
+pos = [-2067, 20, -3334]   # z2 NAT 106.6
+zona = 2
+segundos = 59
+premio = { zenie = 1025, ph = 1 }
+ruta = [[-3600, 200, -1200], [-4800, 200, -4800], [-4000, 200, 7200], [-4400, 200, 6000], [-400, 200, 6800], [2800, 200, -7200]]   # ruta: aros/puntos de vuelo calculados (y=200)
+nombre = { es = "Carrera: la vuelta de Namek", en = "Race: the Namek loop", fr = "Course : la boucle de Namek", de = "Rennen: die Namek-Runde", it = "Corsa: il giro di Namek", pt = "Corrida: a volta de Namek", ja = "レース：ナメック一周" }
+texto = { es = "Cruza los aros en orden antes del tiempo.", en = "Fly through the rings in order before time runs out.", fr = "Traverse les anneaux dans l'ordre avant la fin du temps.", de = "Fliege der Reihe nach durch die Ringe, bevor die Zeit läuft.", it = "Attraversa gli anelli in ordine prima del tempo.", pt = "Atravessa os anéis em ordem antes do tempo.", ja = "時間内にリングを順番に通れ。" }
+
+[[punto]]
+n = 37
+id = "def_t6_tierra"
+tipo = "defensa"
+planeta = 0
+tramos = [6]
+pos = [6710, 0, 1006]   # z29 NAT 100.0
+zona = 29
+segundos = 150
+premio = { zenie = 1280, ph = 1 }
+ruta = [[3087, 20, -3625], [-4079, 60, -3336]]
+nombre = { es = "Defensa: el estadio", en = "Defense: the stadium", fr = "Défense : le stade", de = "Verteidigung: das Stadion", it = "Difesa: lo stadio", pt = "Defesa: o estádio", ja = "防衛：スタジアム" }
+texto = { es = "Vence a todos antes de que acabe el tiempo.", en = "Beat them all before time runs out.", fr = "Bats-les tous avant la fin du temps.", de = "Besiege alle, bevor die Zeit abläuft.", it = "Sconfiggili tutti prima del tempo.", pt = "Derrota todos antes do tempo acabar.", ja = "時間内に全員倒せ。" }
+  [[punto.combate]]
+  rival = 13
+  forma = 0
+  traje = 0
+  escenario = 8
+  nivel = 5
+  premio = { zenie = 300 }
+  [[punto.combate]]
+  rival = 14
+  forma = 0
+  traje = 0
+  escenario = 8
+  nivel = 4
+  premio = { zenie = 300 }
+
+[[punto]]
+n = 38
+id = "pers_t7_tierra"
+tipo = "persecucion"
+planeta = 0
+tramos = [7]
+pos = [2459, 60, -2328]   # z33 NAT 5704.3
+zona = 33
+segundos = 50
+premio = { zenie = 1175, ph = 1 }
+ruta = [[2459, 60, -2328], [4000, 200, -2400], [2800, 200, -4800], [5200, 200, -6800]]   # ruta: aros/puntos de vuelo calculados (y=200)
+nombre = { es = "Persecución: el fugitivo", en = "Chase: the fugitive", fr = "Poursuite : le fugitif", de = "Jagd: der Flüchtige", it = "Inseguimento: il fuggitivo", pt = "Perseguição: o fugitivo", ja = "追跡：脱走者" }
+texto = { es = "Alcanza al fugitivo y véncelo.", en = "Catch the runner and beat him.", fr = "Rattrape le fuyard et bats-le.", de = "Hol den Flüchtigen ein und besiege ihn.", it = "Raggiungi il fuggitivo e battilo.", pt = "Alcança o fugitivo e derrota-o.", ja = "逃げる相手を追いかけ、倒せ。" }
+  [[punto.combate]]
+  rival = 29
+  forma = 0
+  traje = 0
+  escenario = 8
+  nivel = 9
+
+[[punto]]
+n = 39
+id = "car_t8_namek"
+tipo = "carrera"
+planeta = 1
+tramos = [8]
+pos = [687, 55, 428]   # z6 NAT 102.10
+zona = 6
+segundos = 55
+premio = { zenie = 1100, ph = 1 }
+ruta = [[4400, 200, 800], [4000, 200, 4000], [7200, 200, 6000], [7200, 200, -6800], [-6400, 200, -7200], [-4400, 200, 6000]]   # ruta: aros/puntos de vuelo calculados (y=200)
+nombre = { es = "Carrera: el gran circuito", en = "Race: the big circuit", fr = "Course : le grand circuit", de = "Rennen: der große Kurs", it = "Corsa: il grande circuito", pt = "Corrida: o grande circuito", ja = "レース：大回路" }
+texto = { es = "Cruza los aros en orden antes del tiempo.", en = "Fly through the rings in order before time runs out.", fr = "Traverse les anneaux dans l'ordre avant la fin du temps.", de = "Fliege der Reihe nach durch die Ringe, bevor die Zeit läuft.", it = "Attraversa gli anelli in ordine prima del tempo.", pt = "Atravessa os anéis em ordem antes do tempo.", ja = "時間内にリングを順番に通れ。" }
+
+[[punto]]
+n = 40
+id = "def_t9_tierra"
+tipo = "defensa"
+planeta = 0
+tramos = [9]
+pos = [-1519, 20, -7106]   # z29 NAT 106.16
+zona = 29
+segundos = 200
+premio = { zenie = 1370, ph = 1 }
+ruta = [[4908, 40, 4534], [2329, 37, 5274], [-4921, 21, -5868]]
+nombre = { es = "Defensa: las calles", en = "Defense: the streets", fr = "Défense : les rues", de = "Verteidigung: die Straßen", it = "Difesa: le strade", pt = "Defesa: as ruas", ja = "防衛：通り" }
+texto = { es = "Vence a todos antes de que acabe el tiempo.", en = "Beat them all before time runs out.", fr = "Bats-les tous avant la fin du temps.", de = "Besiege alle, bevor die Zeit abläuft.", it = "Sconfiggili tutti prima del tempo.", pt = "Derrota todos antes do tempo acabar.", ja = "時間内に全員倒せ。" }
+  [[punto.combate]]
+  rival = 30
+  forma = 0
+  traje = 0
+  escenario = 8
+  nivel = 7
+  premio = { zenie = 300 }
+  [[punto.combate]]
+  rival = 43
+  forma = 0
+  traje = 0
+  escenario = 8
+  nivel = 8
+  premio = { zenie = 300 }
+  [[punto.combate]]
+  rival = 42
+  forma = 0
+  traje = 0
+  escenario = 8
+  nivel = 6
+  premio = { zenie = 300 }
+
+[[punto]]
+n = 41
+id = "pers_t10_tierra"
+tipo = "persecucion"
+planeta = 0
+tramos = [10]
+pos = [-7259, 20, 6065]   # z29 NAT 104.11
+zona = 29
+segundos = 54
+premio = { zenie = 1250, ph = 1 }
+ruta = [[-7259, 20, 6065], [6800, 200, 4800], [2800, 200, 3600], [4800, 200, 3200]]   # ruta: aros/puntos de vuelo calculados (y=200)
+nombre = { es = "Persecución: el ladrón", en = "Chase: the thief", fr = "Poursuite : le voleur", de = "Jagd: der Dieb", it = "Inseguimento: il ladro", pt = "Perseguição: o ladrão", ja = "追跡：泥棒" }
+texto = { es = "Alcanza al fugitivo y véncelo.", en = "Catch the runner and beat him.", fr = "Rattrape le fuyard et bats-le.", de = "Hol den Flüchtigen ein und besiege ihn.", it = "Raggiungi il fuggitivo e battilo.", pt = "Alcança o fugitivo e derrota-o.", ja = "逃げる相手を追いかけ、倒せ。" }
+  [[punto.combate]]
+  rival = 43
+  forma = 0
+  traje = 0
+  escenario = 8
+  nivel = 10
+
+[[punto]]
+n = 42
+id = "def_t11_tierra"
+tipo = "defensa"
+planeta = 0
+tramos = [11]
+pos = [-2622, 40, -7664]   # z29 NAT 100.12
+zona = 29
+segundos = 160
+premio = { zenie = 1430, ph = 1 }
+ruta = [[2089, 20, -331], [7267, 0, -7217]]
+nombre = { es = "Defensa: el centro", en = "Defense: the center", fr = "Défense : le centre", de = "Verteidigung: das Zentrum", it = "Difesa: il centro", pt = "Defesa: o centro", ja = "防衛：中心地" }
+texto = { es = "Vence a todos antes de que acabe el tiempo.", en = "Beat them all before time runs out.", fr = "Bats-les tous avant la fin du temps.", de = "Besiege alle, bevor die Zeit abläuft.", it = "Sconfiggili tutti prima del tempo.", pt = "Derrota todos antes do tempo acabar.", ja = "時間内に全員倒せ。" }
+  [[punto.combate]]
+  rival = 43
+  forma = 0
+  traje = 0
+  escenario = 8
+  nivel = 9
+  premio = { zenie = 300 }
+  [[punto.combate]]
+  rival = 43
+  forma = 0
+  traje = 0
+  escenario = 8
+  nivel = 11
+  premio = { zenie = 300 }
+
+[[punto]]
+n = 43
+id = "pers_t12_tierra"
+tipo = "persecucion"
+planeta = 0
+tramos = [12]
+pos = [6982, 20, 1278]   # z29 NAT 5313.0
+zona = 29
+segundos = 51
+premio = { zenie = 1300, ph = 1 }
+ruta = [[6982, 20, 1278], [6800, 200, 4800], [2800, 200, 3600], [4800, 200, 3200]]   # ruta: aros/puntos de vuelo calculados (y=200)
+nombre = { es = "Persecución: el asesino", en = "Chase: the killer", fr = "Poursuite : le tueur", de = "Jagd: der Killer", it = "Inseguimento: l'assassino", pt = "Perseguição: o assassino", ja = "追跡：殺し屋" }
+texto = { es = "Alcanza al fugitivo y véncelo.", en = "Catch the runner and beat him.", fr = "Rattrape le fuyard et bats-le.", de = "Hol den Flüchtigen ein und besiege ihn.", it = "Raggiungi il fuggitivo e battilo.", pt = "Alcança o fugitivo e derrota-o.", ja = "逃げる相手を追いかけ、倒せ。" }
+  [[punto.combate]]
+  rival = 37
+  forma = 0
+  traje = 0
+  escenario = 8
+  nivel = 10
+
+[[punto]]
+n = 44
+id = "def_t13_tierra"
+tipo = "defensa"
+planeta = 0
+tramos = [13]
+pos = [4140, 45, -3084]   # z33 NAT 5300.31
+zona = 33
+segundos = 220
+premio = { zenie = 1490, ph = 1 }
+ruta = [[6322, 20, 1595], [4825, 60, -7677], [3099, 26, 7786]]
+nombre = { es = "Defensa: el ring", en = "Defense: the ring", fr = "Défense : le ring", de = "Verteidigung: der Ring", it = "Difesa: il ring", pt = "Defesa: o ringue", ja = "防衛：リング" }
+texto = { es = "Vence a todos antes de que acabe el tiempo.", en = "Beat them all before time runs out.", fr = "Bats-les tous avant la fin du temps.", de = "Besiege alle, bevor die Zeit abläuft.", it = "Sconfiggili tutti prima del tempo.", pt = "Derrota todos antes do tempo acabar.", ja = "時間内に全員倒せ。" }
+  [[punto.combate]]
+  rival = 43
+  forma = 0
+  traje = 0
+  escenario = 8
+  nivel = 12
+  premio = { zenie = 300 }
+  [[punto.combate]]
+  rival = 33
+  forma = 0
+  traje = 0
+  escenario = 8
+  nivel = 14
+  premio = { zenie = 300 }
+  [[punto.combate]]
+  rival = 43
+  forma = 0
+  traje = 0
+  escenario = 8
+  nivel = 15
+  premio = { zenie = 300 }
+
+[[punto]]
+n = 45
+id = "car_t14_namek"
+tipo = "carrera"
+planeta = 1
+tramos = [14]
+pos = [5206, 20, -2839]   # z2 NAT 5700.5
+zona = 2
+segundos = 55
+premio = { zenie = 1250, ph = 1 }
+ruta = [[4400, 200, 800], [4000, 200, 4000], [7200, 200, 6000], [7200, 200, -6800], [-6400, 200, -7200], [-4400, 200, 6000]]   # ruta: aros/puntos de vuelo calculados (y=200)
+nombre = { es = "Carrera: último sprint", en = "Race: final sprint", fr = "Course : dernier sprint", de = "Rennen: Endspurt", it = "Corsa: ultimo sprint", pt = "Corrida: último sprint", ja = "レース：最終スプリント" }
+texto = { es = "Cruza los aros en orden antes del tiempo.", en = "Fly through the rings in order before time runs out.", fr = "Traverse les anneaux dans l'ordre avant la fin du temps.", de = "Fliege der Reihe nach durch die Ringe, bevor die Zeit läuft.", it = "Attraversa gli anelli in ordine prima del tempo.", pt = "Atravessa os anéis em ordem antes do tempo.", ja = "時間内にリングを順番に通れ。" }
+
+[[punto]]
+n = 46
+id = "sec_t0_namek"
+tipo = "busqueda"
+planeta = 1
+tramos = [0]
+pos = [-89, 20, -1591]   # z2 NAT 106.30
+zona = 2
+premio = { zenie = 1200, ph = 1 }
+nombre = { es = "Secreto: la cápsula perdida", en = "Secret: the lost capsule", fr = "Secret : la capsule perdue", de = "Geheimnis: die Kapsel", it = "Segreto: la capsula perduta", pt = "Segredo: a cápsula perdida", ja = "秘密：失われたカプセル" }
+texto = { es = "Siente el ki raro y encuéntralo.", en = "Feel the strange ki and find it.", fr = "Sens le ki étrange et trouve-le.", de = "Spüre das seltsame Ki und finde es.", it = "Senti il ki strano e trovalo.", pt = "Sente o ki estranho e encontra-o.", ja = "不思議な気を感じて見つけ出せ。" }
+
+[[punto]]
+n = 47
+id = "rec_t1_tierra"
+tipo = "recuerdo"
+planeta = 0
+tramos = [1]
+pos = [3087, 20, -3625]   # z29 NAT 106.4
+zona = 29
+premio = { zenie = 700, ph = 1 }
+nombre = { es = "Recuerdo: la primera batalla", en = "Memory: the first battle", fr = "Souvenir : le premier combat", de = "Erinnerung: der erste Kampf", it = "Ricordo: la prima battaglia", pt = "Memória: a primeira batalha", ja = "記憶：最初の戦い" }
+texto = { es = "Un recuerdo de este lugar.", en = "A memory of this place.", fr = "Un souvenir de ce lieu.", de = "Eine Erinnerung an diesen Ort.", it = "Un ricordo di questo luogo.", pt = "Uma memória deste lugar.", ja = "この場所の記憶が眠る。" }
+
+[[punto]]
+n = 48
+id = "sec_t2_tierra"
+tipo = "busqueda"
+planeta = 0
+tramos = [2]
+pos = [4719, 20, -2192]   # z29 NAT 5300.31
+zona = 29
+premio = { zenie = 1200, ph = 1 }
+nombre = { es = "Secreto: la reliquia", en = "Secret: the relic", fr = "Secret : la relique", de = "Geheimnis: das Relikt", it = "Segreto: la reliquia", pt = "Segredo: a relíquia", ja = "秘密：遺物" }
+texto = { es = "Siente el ki raro y encuéntralo.", en = "Feel the strange ki and find it.", fr = "Sens le ki étrange et trouve-le.", de = "Spüre das seltsame Ki und finde es.", it = "Senti il ki strano e trovalo.", pt = "Sente o ki estranho e encontra-o.", ja = "不思議な気を感じて見つけ出せ。" }
+
+[[punto]]
+n = 49
+id = "rec_t3_tierra"
+tipo = "recuerdo"
+planeta = 0
+tramos = [3]
+pos = [-121, 20, -5199]   # z29 NAT 104.8
+zona = 29
+premio = { zenie = 700, ph = 1 }
+nombre = { es = "Recuerdo: la torre", en = "Memory: the tower", fr = "Souvenir : la tour", de = "Erinnerung: der Turm", it = "Ricordo: la torre", pt = "Memória: a torre", ja = "記憶：塔" }
+texto = { es = "Un recuerdo de este lugar.", en = "A memory of this place.", fr = "Un souvenir de ce lieu.", de = "Eine Erinnerung an diesen Ort.", it = "Un ricordo di questo luogo.", pt = "Uma memória deste lugar.", ja = "この場所の記憶が眠る。" }
+
+[[punto]]
+n = 50
+id = "sec_t4_namek"
+tipo = "busqueda"
+planeta = 1
+tramos = [4]
+pos = [687, 55, 428]   # z6 NAT 102.10
+zona = 6
+premio = { zenie = 1300, ph = 1 }
+nombre = { es = "Secreto: el tesoro enterrado", en = "Secret: the buried treasure", fr = "Secret : le trésor enterré", de = "Geheimnis: der Schatz", it = "Segreto: il tesoro sepolto", pt = "Segredo: o tesouro enterrado", ja = "秘密：埋もれた宝物" }
+texto = { es = "Siente el ki raro y encuéntralo.", en = "Feel the strange ki and find it.", fr = "Sens le ki étrange et trouve-le.", de = "Spüre das seltsame Ki und finde es.", it = "Senti il ki strano e trovalo.", pt = "Sente o ki estranho e encontra-o.", ja = "不思議な気を感じて見つけ出せ。" }
+
+[[punto]]
+n = 51
+id = "rec_t5_namek"
+tipo = "recuerdo"
+planeta = 1
+tramos = [5]
+pos = [5206, 20, -2839]   # z2 NAT 5700.5
+zona = 2
+premio = { zenie = 700, ph = 1 }
+nombre = { es = "Recuerdo: la promesa", en = "Memory: the promise", fr = "Souvenir : la promesse", de = "Erinnerung: das Versprechen", it = "Ricordo: la promessa", pt = "Memória: a promessa", ja = "記憶：約束" }
+texto = { es = "Un recuerdo de este lugar.", en = "A memory of this place.", fr = "Un souvenir de ce lieu.", de = "Eine Erinnerung an diesen Ort.", it = "Un ricordo di questo luogo.", pt = "Uma memória deste lugar.", ja = "この場所の記憶が眠る。" }
+
+[[punto]]
+n = 52
+id = "sec_t6_tierra"
+tipo = "busqueda"
+planeta = 0
+tramos = [6]
+pos = [4520, 20, -7638]   # z29 NAT 106.0
+zona = 29
+premio = { zenie = 1300, ph = 1 }
+nombre = { es = "Secreto: la medalla de oro", en = "Secret: the gold medal", fr = "Secret : la médaille d'or", de = "Geheimnis: die Goldmedaille", it = "Segreto: la medaglia d'oro", pt = "Segredo: a medalha de ouro", ja = "秘密：金メダル" }
+texto = { es = "Siente el ki raro y encuéntralo.", en = "Feel the strange ki and find it.", fr = "Sens le ki étrange et trouve-le.", de = "Spüre das seltsame Ki und finde es.", it = "Senti il ki strano e trovalo.", pt = "Sente o ki estranho e encontra-o.", ja = "不思議な気を感じて見つけ出せ。" }
+
+[[punto]]
+n = 53
+id = "rec_t7_tierra"
+tipo = "recuerdo"
+planeta = 0
+tramos = [7]
+pos = [-395, 20, -7849]   # z29 NAT 5709.4
+zona = 29
+premio = { zenie = 700, ph = 1 }
+nombre = { es = "Recuerdo: la despedida", en = "Memory: the farewell", fr = "Souvenir : les adieux", de = "Erinnerung: der Abschied", it = "Ricordo: l'addio", pt = "Memória: a despedida", ja = "記憶：別れ" }
+texto = { es = "Un recuerdo de este lugar.", en = "A memory of this place.", fr = "Un souvenir de ce lieu.", de = "Eine Erinnerung an diesen Ort.", it = "Un ricordo di questo luogo.", pt = "Uma memória deste lugar.", ja = "この場所の記憶が眠る。" }
+
+[[punto]]
+n = 54
+id = "sec_t8_namek"
+tipo = "busqueda"
+planeta = 1
+tramos = [8]
+pos = [6907, 15, 3096]   # z9 NAT 102.0
+zona = 9
+premio = { zenie = 1300, ph = 1 }
+nombre = { es = "Secreto: el rastro de ki", en = "Secret: the ki trace", fr = "Secret : la trace de ki", de = "Geheimnis: die Ki-Spur", it = "Segreto: la traccia di ki", pt = "Segredo: o rastro de ki", ja = "秘密：気の痕跡" }
+texto = { es = "Siente el ki raro y encuéntralo.", en = "Feel the strange ki and find it.", fr = "Sens le ki étrange et trouve-le.", de = "Spüre das seltsame Ki und finde es.", it = "Senti il ki strano e trovalo.", pt = "Sente o ki estranho e encontra-o.", ja = "不思議な気を感じて見つけ出せ。" }
+
+[[punto]]
+n = 55
+id = "rec_t9_tierra"
+tipo = "recuerdo"
+planeta = 0
+tramos = [9]
+pos = [-5400, 90, -3200]   # z29 NAT 100.0
+zona = 29
+premio = { zenie = 800, ph = 1 }
+nombre = { es = "Recuerdo: la lluvia", en = "Memory: the rain", fr = "Souvenir : la pluie", de = "Erinnerung: der Regen", it = "Ricordo: la pioggia", pt = "Memória: a chuva", ja = "記憶：雨" }
+texto = { es = "Un recuerdo de este lugar.", en = "A memory of this place.", fr = "Un souvenir de ce lieu.", de = "Eine Erinnerung an diesen Ort.", it = "Un ricordo di questo luogo.", pt = "Uma memória deste lugar.", ja = "この場所の記憶が眠る。" }
+
+[[punto]]
+n = 56
+id = "sec_t10_tierra"
+tipo = "busqueda"
+planeta = 0
+tramos = [10]
+pos = [1371, 20, -1037]   # z4 NAT 5300.5
+zona = 4
+premio = { zenie = 1400, ph = 1 }
+nombre = { es = "Secreto: el plano secreto", en = "Secret: the secret plan", fr = "Secret : le plan secret", de = "Geheimnis: der Geheimplan", it = "Segreto: il piano segreto", pt = "Segredo: o plano secreto", ja = "秘密：秘密の設計図" }
+texto = { es = "Siente el ki raro y encuéntralo.", en = "Feel the strange ki and find it.", fr = "Sens le ki étrange et trouve-le.", de = "Spüre das seltsame Ki und finde es.", it = "Senti il ki strano e trovalo.", pt = "Sente o ki estranho e encontra-o.", ja = "不思議な気を感じて見つけ出せ。" }
+
+[[punto]]
+n = 57
+id = "rec_t11_tierra"
+tipo = "recuerdo"
+planeta = 0
+tramos = [11]
+pos = [5349, 20, -132]   # z29 NAT 5706.3
+zona = 29
+premio = { zenie = 800, ph = 1 }
+nombre = { es = "Recuerdo: el torneo", en = "Memory: the tournament", fr = "Souvenir : le tournoi", de = "Erinnerung: das Turnier", it = "Ricordo: il torneo", pt = "Memória: o torneio", ja = "記憶：天下一武道会" }
+texto = { es = "Un recuerdo de este lugar.", en = "A memory of this place.", fr = "Un souvenir de ce lieu.", de = "Eine Erinnerung an diesen Ort.", it = "Un ricordo di questo luogo.", pt = "Uma memória deste lugar.", ja = "この場所の記憶が眠る。" }
+
+[[punto]]
+n = 58
+id = "sec_t12_tierra"
+tipo = "busqueda"
+planeta = 0
+tramos = [12]
+pos = [4700, 80, -500]   # z33 NAT 100.0
+zona = 33
+premio = { zenie = 1400, ph = 1 }
+nombre = { es = "Secreto: la cápsula rara", en = "Secret: the rare capsule", fr = "Secret : la capsule rare", de = "Geheimnis: die Kapsel", it = "Segreto: la capsula rara", pt = "Segredo: a cápsula rara", ja = "秘密：レアカプセル" }
+texto = { es = "Siente el ki raro y encuéntralo.", en = "Feel the strange ki and find it.", fr = "Sens le ki étrange et trouve-le.", de = "Spüre das seltsame Ki und finde es.", it = "Senti il ki strano e trovalo.", pt = "Sente o ki estranho e encontra-o.", ja = "不思議な気を感じて見つけ出せ。" }
+
+[[punto]]
+n = 59
+id = "rec_t13_tierra"
+tipo = "recuerdo"
+planeta = 0
+tramos = [13]
+pos = [4426, 20, 3646]   # z29 NAT 106.31
+zona = 29
+premio = { zenie = 800, ph = 1 }
+nombre = { es = "Recuerdo: los juegos", en = "Memory: the games", fr = "Souvenir : les jeux", de = "Erinnerung: die Spiele", it = "Ricordo: i giochi", pt = "Memória: os jogos", ja = "記憶：大会" }
+texto = { es = "Un recuerdo de este lugar.", en = "A memory of this place.", fr = "Un souvenir de ce lieu.", de = "Eine Erinnerung an diesen Ort.", it = "Un ricordo di questo luogo.", pt = "Uma memória deste lugar.", ja = "この場所の記憶が眠る。" }
+
+[[punto]]
+n = 60
+id = "sec_t14_namek"
+tipo = "busqueda"
+planeta = 1
+tramos = [14]
+pos = [-4107, 30, 245]   # z2 NAT 5107.4
+zona = 2
+premio = { zenie = 1500, ph = 1 }
+nombre = { es = "Secreto: el eco de Namek", en = "Secret: the echo of Namek", fr = "Secret : l'écho de Namek", de = "Geheimnis: das Echo", it = "Segreto: l'eco di Namek", pt = "Segredo: o eco de Namek", ja = "秘密：ナメックの残響" }
+texto = { es = "Siente el ki raro y encuéntralo.", en = "Feel the strange ki and find it.", fr = "Sens le ki étrange et trouve-le.", de = "Spüre das seltsame Ki und finde es.", it = "Senti il ki strano e trovalo.", pt = "Sente o ki estranho e encontra-o.", ja = "不思議な気を感じて見つけ出せ。" }
+
+[[punto]]
+n = 61
+id = "pruebas_goku_namek"
+tipo = "maestro"
+planeta = 1
+tramos = [0, 8]
+pos = [-6214, 15, 5477]   # z9 NAT 102.0
+zona = 9
+nombre = { es = "Pruebas de Goku", en = "Goku's trials", fr = "Épreuves de Goku", de = "Prüfungen von Goku", it = "Prove di Goku", pt = "Provas de Goku", ja = "悟空の試練" }
+texto = { es = "Tres pruebas; si no las cumples, no cuentan.", en = "Three trials; no credit unless you meet the goal.", fr = "Trois épreuves ; sans les réussir, rien ne compte.", de = "Drei Prüfungen; nur erfüllt zählt.", it = "Tre prove; se non riesci, non contano.", pt = "Três provas; sem cumprir, não contam.", ja = "三つの試練。条件を満たさなければ無効。" }
+  [[punto.combate]]
+  rival = 0
+  forma = 0
+  traje = 0
+  escenario = 7
+  nivel = 5
+  objetivo = { tipo = "combo", valor = 8 }
+  premio = { zenie = 500, maestro = 0, entreno = 10 }
+  [[punto.combate]]
+  rival = 0
+  forma = 0
+  traje = 0
+  escenario = 7
+  nivel = 9
+  objetivo = { tipo = "tiempo", valor = 50 }
+  premio = { zenie = 700, ph = 1, maestro = 0, entreno = 10 }
+  [[punto.combate]]
+  rival = 0
+  forma = 0
+  traje = 0
+  escenario = 7
+  nivel = 13
+  objetivo = { tipo = "tecnicas", valor = 2 }
+  premio = { zenie = 900, ph = 1, maestro = 0, entreno = 10, desbloqueo = "esquiva_caparazon_goku" }
+
+[[punto]]
+n = 62
+id = "pruebas_freezer"
+tipo = "maestro"
+planeta = 1
+tramos = [4, 14]
+pos = [3626, 15, 1280]   # z2 NAT 5107.5
+zona = 2
+nombre = { es = "Pruebas de Freezer", en = "Frieza's trials", fr = "Épreuves de Freezer", de = "Prüfungen von Freezer", it = "Prove di Freezer", pt = "Provas de Freeza", ja = "フリーザの試練" }
+texto = { es = "Tres pruebas; si no las cumples, no cuentan.", en = "Three trials; no credit unless you meet the goal.", fr = "Trois épreuves ; sans les réussir, rien ne compte.", de = "Drei Prüfungen; nur erfüllt zählt.", it = "Tre prove; se non riesci, non contano.", pt = "Três provas; sem cumprir, não contam.", ja = "三つの試練。条件を満たさなければ無効。" }
+  [[punto.combate]]
+  rival = 27
+  forma = 0
+  traje = 0
+  escenario = 7
+  nivel = 5
+  objetivo = { tipo = "sin_tecnicas", valor = 0 }
+  premio = { zenie = 500, maestro = 4, entreno = 10 }
+  [[punto.combate]]
+  rival = 27
+  forma = 0
+  traje = 0
+  escenario = 7
+  nivel = 9
+  objetivo = { tipo = "agarres", valor = 2 }
+  premio = { zenie = 700, ph = 1, maestro = 4, entreno = 10 }
+  [[punto.combate]]
+  rival = 27
+  forma = 0
+  traje = 0
+  escenario = 7
+  nivel = 13
+  objetivo = { tipo = "tiempo", valor = 45 }
+  premio = { zenie = 900, ph = 1, maestro = 4, entreno = 10, desbloqueo = "r_t0_death_beam" }
+
+[[punto]]
+n = 63
+id = "pruebas_krilin"
+tipo = "maestro"
+planeta = 1
+tramos = [5]
+pos = [1940, 45, -5219]   # z9 NAT 102.10
+zona = 9
+nombre = { es = "Pruebas de Krilin", en = "Krillin's trials", fr = "Épreuves de Krillin", de = "Prüfungen von Krillin", it = "Prove di Crilin", pt = "Provas de Kuririn", ja = "クリリンの試練" }
+texto = { es = "Tres pruebas; si no las cumples, no cuentan.", en = "Three trials; no credit unless you meet the goal.", fr = "Trois épreuves ; sans les réussir, rien ne compte.", de = "Drei Prüfungen; nur erfüllt zählt.", it = "Tre prove; se non riesci, non contano.", pt = "Três provas; sem cumprir, não contam.", ja = "三つの試練。条件を満たさなければ無効。" }
+  [[punto.combate]]
+  rival = 10
+  forma = 0
+  traje = 0
+  escenario = 7
+  nivel = 5
+  objetivo = { tipo = "remontada", valor = 40 }
+  premio = { zenie = 500, maestro = 3, entreno = 10 }
+  [[punto.combate]]
+  rival = 10
+  forma = 0
+  traje = 0
+  escenario = 7
+  nivel = 9
+  objetivo = { tipo = "contras", valor = 1 }
+  premio = { zenie = 700, ph = 1, maestro = 3, entreno = 10 }
+  [[punto.combate]]
+  rival = 10
+  forma = 0
+  traje = 0
+  escenario = 7
+  nivel = 13
+  objetivo = { tipo = "vida", valor = 45 }
+  premio = { zenie = 900, ph = 1, maestro = 3, entreno = 10, desbloqueo = "r_o_namek_kienzan" }
+
+[[punto]]
+n = 64
+id = "pruebas_cell"
+tipo = "maestro"
+planeta = 0
+tramos = [1, 9, 10, 11, 13]
+pos = [-7323, 20, -5393]   # z29 NAT 106.34
+zona = 29
+nombre = { es = "Pruebas de Cell", en = "Cell's trials", fr = "Épreuves de Cell", de = "Prüfungen von Cell", it = "Prove di Cell", pt = "Provas de Cell", ja = "セルの試練" }
+texto = { es = "Tres pruebas; si no las cumples, no cuentan.", en = "Three trials; no credit unless you meet the goal.", fr = "Trois épreuves ; sans les réussir, rien ne compte.", de = "Drei Prüfungen; nur erfüllt zählt.", it = "Tre prove; se non riesci, non contano.", pt = "Três provas; sem cumprir, não contam.", ja = "三つの試練。条件を満たさなければ無効。" }
+  [[punto.combate]]
+  rival = 33
+  forma = 0
+  traje = 0
+  escenario = 8
+  nivel = 5
+  objetivo = { tipo = "combo", valor = 10 }
+  premio = { zenie = 500, maestro = 5, entreno = 10 }
+  [[punto.combate]]
+  rival = 33
+  forma = 0
+  traje = 0
+  escenario = 8
+  nivel = 9
+  objetivo = { tipo = "tiempo", valor = 40 }
+  premio = { zenie = 700, ph = 1, maestro = 5, entreno = 10 }
+  [[punto.combate]]
+  rival = 33
+  forma = 0
+  traje = 0
+  escenario = 8
+  nivel = 13
+  objetivo = { tipo = "tecnicas", valor = 3 }
+  premio = { zenie = 900, ph = 1, maestro = 5, entreno = 10, desbloqueo = "r_b_cell_kamehameha" }
+
+[[punto]]
+n = 65
+id = "pruebas_piccolo"
+tipo = "maestro"
+planeta = 0
+tramos = [2]
+pos = [-6671, 20, 5713]   # z29 NAT 104.3
+zona = 29
+nombre = { es = "Pruebas de Piccolo", en = "Piccolo's trials", fr = "Épreuves de Piccolo", de = "Prüfungen von Piccolo", it = "Prove di Piccolo", pt = "Provas de Piccolo", ja = "ピッコロの試練" }
+texto = { es = "Tres pruebas; si no las cumples, no cuentan.", en = "Three trials; no credit unless you meet the goal.", fr = "Trois épreuves ; sans les réussir, rien ne compte.", de = "Drei Prüfungen; nur erfüllt zählt.", it = "Tre prove; se non riesci, non contano.", pt = "Três provas; sem cumprir, não contam.", ja = "三つの試練。条件を満たさなければ無効。" }
+  [[punto.combate]]
+  rival = 11
+  forma = 0
+  traje = 0
+  escenario = 8
+  nivel = 5
+  objetivo = { tipo = "contras", valor = 1 }
+  premio = { zenie = 500, maestro = 2, entreno = 10 }
+  [[punto.combate]]
+  rival = 11
+  forma = 0
+  traje = 0
+  escenario = 8
+  nivel = 9
+  objetivo = { tipo = "vida", valor = 50 }
+  premio = { zenie = 700, ph = 1, maestro = 2, entreno = 10 }
+  [[punto.combate]]
+  rival = 11
+  forma = 0
+  traje = 0
+  escenario = 8
+  nivel = 13
+  objetivo = { tipo = "sin_tecnicas", valor = 0 }
+  premio = { zenie = 900, ph = 1, maestro = 2, entreno = 10, desbloqueo = "esquiva_desvio_piccolo" }
+
+[[punto]]
+n = 66
+id = "pruebas_vegeta"
+tipo = "maestro"
+planeta = 0
+tramos = [3, 7]
+pos = [-6262, 20, -4511]   # z29 NAT 106.17
+zona = 29
+nombre = { es = "Pruebas de Vegeta", en = "Vegeta's trials", fr = "Épreuves de Végéta", de = "Prüfungen von Vegeta", it = "Prove di Vegeta", pt = "Provas de Vegeta", ja = "ベジータの試練" }
+texto = { es = "Tres pruebas; si no las cumples, no cuentan.", en = "Three trials; no credit unless you meet the goal.", fr = "Trois épreuves ; sans les réussir, rien ne compte.", de = "Drei Prüfungen; nur erfüllt zählt.", it = "Tre prove; se non riesci, non contano.", pt = "Três provas; sem cumprir, não contam.", ja = "三つの試練。条件を満たさなければ無効。" }
+  [[punto.combate]]
+  rival = 7
+  forma = 0
+  traje = 0
+  escenario = 8
+  nivel = 5
+  objetivo = { tipo = "tiempo", valor = 50 }
+  premio = { zenie = 500, maestro = 1, entreno = 10 }
+  [[punto.combate]]
+  rival = 7
+  forma = 0
+  traje = 0
+  escenario = 8
+  nivel = 9
+  objetivo = { tipo = "combo", valor = 10 }
+  premio = { zenie = 700, ph = 1, maestro = 1, entreno = 10 }
+  [[punto.combate]]
+  rival = 7
+  forma = 0
+  traje = 0
+  escenario = 8
+  nivel = 13
+  objetivo = { tipo = "vida", valor = 55 }
+  premio = { zenie = 900, ph = 1, maestro = 1, entreno = 10, desbloqueo = "r_t2_galick" }
+
+[[punto]]
+n = 67
+id = "pruebas_goku_tierra"
+tipo = "maestro"
+planeta = 0
+tramos = [6, 12]
+pos = [-175, 20, -1280]   # z29 NAT 5311.0
+zona = 29
+nombre = { es = "Pruebas de Goku", en = "Goku's trials", fr = "Épreuves de Goku", de = "Prüfungen von Goku", it = "Prove di Goku", pt = "Provas de Goku", ja = "悟空の試練" }
+texto = { es = "Tres pruebas; si no las cumples, no cuentan.", en = "Three trials; no credit unless you meet the goal.", fr = "Trois épreuves ; sans les réussir, rien ne compte.", de = "Drei Prüfungen; nur erfüllt zählt.", it = "Tre prove; se non riesci, non contano.", pt = "Três provas; sem cumprir, não contam.", ja = "三つの試練。条件を満たさなければ無効。" }
+  [[punto.combate]]
+  rival = 0
+  forma = 0
+  traje = 0
+  escenario = 8
+  nivel = 5
+  objetivo = { tipo = "tecnicas", valor = 2 }
+  premio = { zenie = 500, maestro = 0, entreno = 10 }
+  [[punto.combate]]
+  rival = 0
+  forma = 0
+  traje = 0
+  escenario = 8
+  nivel = 9
+  objetivo = { tipo = "combo", valor = 8 }
+  premio = { zenie = 700, ph = 1, maestro = 0, entreno = 10 }
+  [[punto.combate]]
+  rival = 0
+  forma = 0
+  traje = 0
+  escenario = 8
+  nivel = 13
+  objetivo = { tipo = "remontada", valor = 35 }
+  premio = { zenie = 900, ph = 1, maestro = 0, entreno = 10, desbloqueo = "ki_dorado_goku" }
+
+[[punto]]
+n = 68
+id = "tienda_namek_a"
+tipo = "tienda"
+planeta = 1
+tramos = [0, 4, 8]
+pos = [1679, 15, -3421]   # z2 NAT 102.7
+zona = 2
+venta = [ { ph = 1, precio = 1200 }, { desbloqueo = "r_t0_musica_b2_lagrimas", precio = 3000 }, { ph = 2, precio = 2500 } ]
+nombre = { es = "Tienda de Namek", en = "Namek shop", fr = "Boutique de Namek", de = "Laden auf Namek", it = "Negozio di Namek", pt = "Loja de Namek", ja = "ナメックの店" }
+texto = { es = "Una oferta por visita; paga en Zenie.", en = "One offer per visit; pay in Zenie.", fr = "Une offre par visite ; paie en Zenie.", de = "Ein Angebot pro Besuch; zahl mit Zenie.", it = "Un'offerta per visita; paga in Zenie.", pt = "Uma oferta por visita; paga em Zenie.", ja = "一度に一つ。ゼニーで買え。" }
+
+[[punto]]
+n = 69
+id = "tienda_namek_b"
+tipo = "tienda"
+planeta = 1
+tramos = [5, 14]
+pos = [-3010, 15, -4781]   # z9 NAT 102.0
+zona = 9
+venta = [ { ph = 1, precio = 1500 }, { desbloqueo = "f_nam_nail", precio = 3500 }, { desbloqueo = "r_b_freezer_titulo", precio = 5000 } ]
+nombre = { es = "Mercado de Namek", en = "Namek market", fr = "Marché de Namek", de = "Markt auf Namek", it = "Mercato di Namek", pt = "Mercado de Namek", ja = "ナメックの市場" }
+texto = { es = "Una oferta por visita; paga en Zenie.", en = "One offer per visit; pay in Zenie.", fr = "Une offre par visite ; paie en Zenie.", de = "Ein Angebot pro Besuch; zahl mit Zenie.", it = "Un'offerta per visita; paga in Zenie.", pt = "Uma oferta por visita; paga em Zenie.", ja = "一度に一つ。ゼニーで買え。" }
+
+[[punto]]
+n = 70
+id = "tienda_tierra_a"
+tipo = "tienda"
+planeta = 0
+tramos = [1, 2, 3, 6, 7, 9, 10, 11, 12, 13]
+pos = [-2416, 20, -4582]   # z29 NAT 106.17
+zona = 29
+venta = [ { ph = 1, precio = 1200 }, { desbloqueo = "f_hum_potencial", precio = 3500 }, { ph = 2, precio = 2500 } ]
+nombre = { es = "Tienda de la Tierra", en = "Earth shop", fr = "Boutique de la Terre", de = "Laden der Erde", it = "Negozio della Terra", pt = "Loja da Terra", ja = "地球の店" }
+texto = { es = "Una oferta por visita; paga en Zenie.", en = "One offer per visit; pay in Zenie.", fr = "Une offre par visite ; paie en Zenie.", de = "Ein Angebot pro Besuch; zahl mit Zenie.", it = "Un'offerta per visita; paga in Zenie.", pt = "Uma oferta por visita; paga em Zenie.", ja = "一度に一つ。ゼニーで買え。" }
+
+[[punto]]
+n = 71
+id = "carrera_namek_a"
+tipo = "carrera"
+planeta = 1
+tramos = [0, 4, 5, 8, 14]
+pos = [-537, 15, 2474]   # z9 NAT 102.0
+zona = 9
+segundos = 52
+premio = { zenie = 900, ph = 1 }
+ruta = [[-3200, 200, 800], [-6000, 200, -400], [-7200, 200, -3200], [7200, 200, -2400], [4000, 200, -4000], [400, 200, -3200]]   # ruta: aros/puntos de vuelo calculados (y=200)
+nombre = { es = "Carrera: aros de Namek", en = "Race: Namek rings", fr = "Course : anneaux de Namek", de = "Rennen: Namek-Ringe", it = "Corsa: anelli di Namek", pt = "Corrida: anéis de Namek", ja = "レース：ナメックのリング" }
+texto = { es = "Cruza los aros en orden antes del tiempo.", en = "Fly through the rings in order before time runs out.", fr = "Traverse les anneaux dans l'ordre avant la fin du temps.", de = "Fliege der Reihe nach durch die Ringe, bevor die Zeit läuft.", it = "Attraversa gli anelli in ordine prima del tempo.", pt = "Atravessa os anéis em ordem antes do tempo.", ja = "時間内にリングを順番に通れ。" }
+
+[[punto]]
+n = 72
+id = "persecucion_namek_a"
+tipo = "persecucion"
+planeta = 1
+tramos = [0, 4, 8, 14]
+pos = [-2136, 15, -105]   # z2 NAT 102.11
+zona = 2
+segundos = 60
+premio = { zenie = 1000, ph = 1 }
+ruta = [[-2136, 15, -105], [-3600, 200, -1200], [-4800, 200, -4800], [-4000, 200, 7200]]   # ruta: aros/puntos de vuelo calculados (y=200)
+nombre = { es = "Persecución: el fugitivo", en = "Chase: the runner", fr = "Poursuite : le fuyard", de = "Jagd: der Flüchtige", it = "Inseguimento: il fuggitivo", pt = "Perseguição: o fugitivo", ja = "追跡：逃亡者" }
+texto = { es = "Alcanza al fugitivo y véncelo.", en = "Catch the runner and beat him.", fr = "Rattrape le fuyard et bats-le.", de = "Hol den Flüchtigen ein und besiege ihn.", it = "Raggiungi il fuggitivo e battilo.", pt = "Alcança o fugitivo e derrota-o.", ja = "逃げる相手を追いかけ、倒せ。" }
+  [[punto.combate]]
+  rival = 10
+  forma = 0
+  traje = 0
+  escenario = 7
+  nivel = 8
+
+[[punto]]
+n = 73
+id = "defensa_namek_a"
+tipo = "defensa"
+planeta = 1
+tramos = [0, 4, 8, 14]
+pos = [0, 40, -728]   # z2 NAT 5007.2
+zona = 2
+segundos = 160
+premio = { zenie = 1100, ph = 1 }
+ruta = [[-7317, 40, 397], [-1119, 45, 233]]
+nombre = { es = "Defensa: el puesto avanzado", en = "Defense: the outpost", fr = "Défense : l'avant-poste", de = "Verteidigung: der Posten", it = "Difesa: l'avamposto", pt = "Defesa: o posto avançado", ja = "防衛：前哨地" }
+texto = { es = "Vence a todos antes de que acabe el tiempo.", en = "Beat them all before time runs out.", fr = "Bats-les tous avant la fin du temps.", de = "Besiege alle, bevor die Zeit abläuft.", it = "Sconfiggili tutti prima del tempo.", pt = "Derrota todos antes do tempo acabar.", ja = "時間内に全員倒せ。" }
+  [[punto.combate]]
+  rival = 42
+  forma = 0
+  traje = 0
+  escenario = 7
+  nivel = 5
+  premio = { zenie = 300 }
+  [[punto.combate]]
+  rival = 18
+  forma = 0
+  traje = 0
+  escenario = 7
+  nivel = 8
+  premio = { zenie = 300 }
+
+[[punto]]
+n = 74
+id = "carrera_tierra_a"
+tipo = "carrera"
+planeta = 0
+tramos = [1, 2, 3, 6, 7, 9, 10, 11, 12, 13]
+pos = [-1440, 20, 6380]   # z29 NAT 106.34
+zona = 29
+segundos = 50
+premio = { zenie = 900, ph = 1 }
+ruta = [[-1200, 200, 3200], [-2000, 200, 1600], [-4400, 200, 0], [-6800, 200, -1200], [-3200, 200, -1200], [-3200, 200, -4800]]   # ruta: aros/puntos de vuelo calculados (y=200)
+nombre = { es = "Carrera: aros de la Tierra", en = "Race: Earth rings", fr = "Course : anneaux de la Terre", de = "Rennen: Erdringe", it = "Corsa: anelli della Terra", pt = "Corrida: anéis da Terra", ja = "レース：地球のリング" }
+texto = { es = "Cruza los aros en orden antes del tiempo.", en = "Fly through the rings in order before time runs out.", fr = "Traverse les anneaux dans l'ordre avant la fin du temps.", de = "Fliege der Reihe nach durch die Ringe, bevor die Zeit läuft.", it = "Attraversa gli anelli in ordine prima del tempo.", pt = "Atravessa os anéis em ordem antes do tempo.", ja = "時間内にリングを順番に通れ。" }
+
+[[punto]]
+n = 75
+id = "persecucion_tierra_a"
+tipo = "persecucion"
+planeta = 0
+tramos = [1, 2, 3, 6, 7, 9, 10, 11, 12, 13]
+pos = [6883, 20, -2975]   # z29 NAT 104.8
+zona = 29
+segundos = 60
+premio = { zenie = 1000, ph = 1 }
+ruta = [[6883, 20, -2975], [5200, 200, -5200], [1600, 200, -3600], [-1600, 200, -5600]]   # ruta: aros/puntos de vuelo calculados (y=200)
+nombre = { es = "Persecución: la sombra", en = "Chase: the shadow", fr = "Poursuite : l'ombre", de = "Jagd: der Schatten", it = "Inseguimento: l'ombra", pt = "Perseguição: a sombra", ja = "追跡：影" }
+texto = { es = "Alcanza al fugitivo y véncelo.", en = "Catch the runner and beat him.", fr = "Rattrape le fuyard et bats-le.", de = "Hol den Flüchtigen ein und besiege ihn.", it = "Raggiungi il fuggitivo e battilo.", pt = "Alcança o fugitivo e derrota-o.", ja = "逃げる相手を追いかけ、倒せ。" }
+  [[punto.combate]]
+  rival = 30
+  forma = 0
+  traje = 0
+  escenario = 8
+  nivel = 9
+
+[[punto]]
+n = 76
+id = "defensa_tierra_a"
+tipo = "defensa"
+planeta = 0
+tramos = [1, 9, 11]
+pos = [4900, 20, -3449]   # z29 NAT 106.31
+zona = 29
+segundos = 160
+premio = { zenie = 1100, ph = 1 }
+ruta = [[7664, 20, 469], [593, 40, 704]]
+nombre = { es = "Defensa: la plaza", en = "Defense: the square", fr = "Défense : la place", de = "Verteidigung: der Platz", it = "Difesa: la piazza", pt = "Defesa: a praça", ja = "防衛：広場" }
+texto = { es = "Vence a todos antes de que acabe el tiempo.", en = "Beat them all before time runs out.", fr = "Bats-les tous avant la fin du temps.", de = "Besiege alle, bevor die Zeit abläuft.", it = "Sconfiggili tutti prima del tempo.", pt = "Derrota todos antes do tempo acabar.", ja = "時間内に全員倒せ。" }
+  [[punto.combate]]
+  rival = 42
+  forma = 0
+  traje = 0
+  escenario = 8
+  nivel = 5
+  premio = { zenie = 300 }
+  [[punto.combate]]
+  rival = 28
+  forma = 0
+  traje = 0
+  escenario = 8
+  nivel = 8
+  premio = { zenie = 300 }
+
+[[punto]]
+n = 77
+id = "tienda_tierra_b"
+tipo = "tienda"
+planeta = 0
+tramos = [6, 7, 10, 13]
+pos = [2940, 100, 5317]   # z4 NAT 5007.3
+zona = 4
+venta = [ { ph = 1, precio = 1500 }, { desbloqueo = "r_luchador_omega", precio = 6000 }, { desbloqueo = "r_t13_titulo_juegos", precio = 4500 } ]
+nombre = { es = "Mercado de la Tierra", en = "Earth market", fr = "Marché de la Terre", de = "Markt der Erde", it = "Mercato della Terra", pt = "Mercado da Terra", ja = "地球の市場" }
+texto = { es = "Una oferta por visita; paga en Zenie.", en = "One offer per visit; pay in Zenie.", fr = "Une offre par visite ; paie en Zenie.", de = "Ein Angebot pro Besuch; zahl mit Zenie.", it = "Un'offerta per visita; paga in Zenie.", pt = "Uma oferta por visita; paga em Zenie.", ja = "一度に一つ。ゼニーで買え。" }
+
+[[punto]]
+n = 78
+id = "busqueda_namek_a"
+tipo = "busqueda"
+planeta = 1
+tramos = [0, 4, 5, 8, 14]
+pos = [5170, 15, -1452]   # z9 NAT 102.10
+zona = 9
+premio = { zenie = 2000, ph = 1 }
+nombre = { es = "Secreto: la fuente de ki", en = "Secret: the ki spring", fr = "Secret : la source de ki", de = "Geheimnis: die Ki-Quelle", it = "Segreto: la fonte di ki", pt = "Segredo: a fonte de ki", ja = "秘密：気の泉" }
+texto = { es = "Siente el ki raro y encuéntralo.", en = "Feel the strange ki and find it.", fr = "Sens le ki étrange et trouve-le.", de = "Spüre das seltsame Ki und finde es.", it = "Senti il ki strano e trovalo.", pt = "Sente o ki estranho e encontra-o.", ja = "不思議な気を感じて見つけ出せ。" }
+
+[[punto]]
+n = 79
+id = "recuerdo_namek_b"
+tipo = "recuerdo"
+planeta = 1
+tramos = [0, 4, 5, 8, 14]
+pos = [-2829, 15, 2847]   # z9 NAT 102.7
+zona = 9
+premio = { desbloqueo = "r_t5_titulo_esferas" }
+nombre = { es = "Recuerdo: las siete Esferas", en = "Memory: the seven spheres", fr = "Souvenir : les sept boules", de = "Erinnerung: sieben Kugeln", it = "Ricordo: le sette sfere", pt = "Memória: as sete esferas", ja = "記憶：七つの球" }
+texto = { es = "Un recuerdo de este lugar.", en = "A memory of this place.", fr = "Un souvenir de ce lieu.", de = "Eine Erinnerung an diesen Ort.", it = "Un ricordo di questo luogo.", pt = "Uma memória deste lugar.", ja = "この場所の記憶が眠る。" }
+
+[[punto]]
+n = 80
+id = "busqueda_namek_b"
+tipo = "busqueda"
+planeta = 1
+tramos = [0, 5, 8, 14]
+pos = [4577, 15, -2237]   # z9 NAT 102.0
+zona = 9
+premio = { zenie = 2500, ph = 1 }
+nombre = { es = "Secreto: la esfera escondida", en = "Secret: the hidden sphere", fr = "Secret : la boule cachée", de = "Geheimnis: die Kugel", it = "Segreto: la sfera nascosta", pt = "Segredo: a esfera escondida", ja = "秘密：隠された球" }
+texto = { es = "Siente el ki raro y encuéntralo.", en = "Feel the strange ki and find it.", fr = "Sens le ki étrange et trouve-le.", de = "Spüre das seltsame Ki und finde es.", it = "Senti il ki strano e trovalo.", pt = "Sente o ki estranho e encontra-o.", ja = "不思議な気を感じて見つけ出せ。" }
+
+[[punto]]
+n = 81
+id = "busqueda_tierra_a"
+tipo = "busqueda"
+planeta = 0
+tramos = [1, 2, 3, 6, 7, 9, 10, 11, 12, 13]
+pos = [5878, 20, -5014]   # z33 NAT 106.9
+zona = 33
+premio = { zenie = 2000, ph = 1 }
+nombre = { es = "Secreto: la cápsula", en = "Secret: the buried capsule", fr = "Secret : la capsule enterrée", de = "Geheimnis: die Kapsel", it = "Segreto: la capsula sepolta", pt = "Segredo: a cápsula enterrada", ja = "秘密：埋もれたカプセル" }
+texto = { es = "Siente el ki raro y encuéntralo.", en = "Feel the strange ki and find it.", fr = "Sens le ki étrange et trouve-le.", de = "Spüre das seltsame Ki und finde es.", it = "Senti il ki strano e trovalo.", pt = "Sente o ki estranho e encontra-o.", ja = "不思議な気を感じて見つけ出せ。" }
+
+[[punto]]
+n = 82
+id = "recuerdo_tierra_a"
+tipo = "recuerdo"
+planeta = 0
+tramos = [1, 2, 3, 6, 7, 9, 10, 11, 12, 13]
+pos = [-6688, 20, 3827]   # z4 NAT 104.8
+zona = 4
+premio = { desbloqueo = "r_t6_titulo_torneo" }
+nombre = { es = "Recuerdo: el campeón", en = "Memory: the champion", fr = "Souvenir : le champion", de = "Erinnerung: der Champion", it = "Ricordo: il campione", pt = "Memória: o campeão", ja = "記憶：王者" }
+texto = { es = "Un recuerdo de este lugar.", en = "A memory of this place.", fr = "Un souvenir de ce lieu.", de = "Eine Erinnerung an diesen Ort.", it = "Un ricordo di questo luogo.", pt = "Uma memória deste lugar.", ja = "この場所の記憶が眠る。" }
+
+[[punto]]
+n = 83
+id = "busqueda_tierra_b"
+tipo = "busqueda"
+planeta = 0
+tramos = [1, 2, 3, 6, 7, 9, 10, 11, 12, 13]
+pos = [-2261, 20, -1846]   # z29 NAT 5706.3
+zona = 29
+premio = { desbloqueo = "f_sai_kaioken" }
+nombre = { es = "Secreto: el diario", en = "Secret: the master's diary", fr = "Secret : le journal", de = "Geheimnis: das Tagebuch", it = "Segreto: il diario", pt = "Segredo: o diário do mestre", ja = "秘密：師匠の日記" }
+texto = { es = "Siente el ki raro y encuéntralo.", en = "Feel the strange ki and find it.", fr = "Sens le ki étrange et trouve-le.", de = "Spüre das seltsame Ki und finde es.", it = "Senti il ki strano e trovalo.", pt = "Sente o ki estranho e encontra-o.", ja = "不思議な気を感じて見つけ出せ。" }

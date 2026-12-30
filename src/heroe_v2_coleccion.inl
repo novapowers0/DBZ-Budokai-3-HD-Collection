@@ -7,6 +7,7 @@
 // Se incluye en heroe_ui.cpp tras CabeceraCarta (usa FiguraV2, FondoSinAnfitrion, CaraRedonda, CabeceraCarta).
 // Medidas en px del lienzo 1600x900 (= maqueta 1920x1080 x 0,8333).
 namespace {
+REXCVAR_DEFINE_BOOL(dbz3_heroe_coleccion_musica, true, "DBZ3/Mods", "Hero Collection: list music rewards in the Stages, music tab");
 
 constexpr int kColPest = 7, kColCols = 2, kColFilas = 6, kColPorPagina = kColCols * kColFilas;
 const char* const kColPestEs[kColPest] = {"Trajes y partes", "Técnicas", "Formas", "Cápsulas", "Títulos y logos", "Escenarios y música", "Luchadores"};
@@ -24,29 +25,48 @@ int SiguientePestanaCol(int pest, int paso) {
     if (v[i] == pest) k = int(i);
   return v[size_t((k + paso + int(v.size())) % int(v.size()))];
 }
-std::string g_col_visto_pend;   // la celda de la que se acaba de salir: pierde su NUEVO
+int PestanaPremio(const std::string& tipo) {
+  if (tipo == "tecnica") return 1;
+  if (tipo == "titulo") return 4;
+  if (tipo == "escenario" || (tipo == "musica" && REXCVAR_GET(dbz3_heroe_coleccion_musica))) return 5;
+  return tipo == "luchador" ? 6 : -1;
+}
 
-// Laurel de los titulos (arte de GPT, res/heroe/premio_titulo.png); sin el fichero, la estrella nativa.
+// Los premios conservan el orden del catálogo dentro de cada pestaña. Las celdas ocultas no cuentan.
+void IrAPremioNuevo(const std::vector<H::InfoPremio>& premios) {
+  int indices[kColPest]{};
+  for (const auto& p : premios) {
+    const int pest = PestanaPremio(p.tipo);
+    if (pest < 0) continue;
+    if (p.nuevo) {
+      g_col_pest = pest;
+      g_col_cur = indices[pest];
+      REXLOG_INFO("dbz3 heroe: Coleccion: premio pendiente {} (pestana {}, celda {})", p.id, pest, g_col_cur);
+      return;
+    }
+    if (p.conseguido) ++indices[pest];   // CeldasCol pone delante lo conseguido: solo eso precede al premio nuevo
+  }
+}
+
+// Los titulos llevan la bola de estrella del juego.
 S::Pic PiezaTitulo() {
-  const S::Pic p = PicPng(Juego() / "res" / "heroe" / "premio_titulo.png", dbz3::RelojT(ImGui::GetTime()));
-  return p ? p : S::Img(v2::kPiezaEstrella);
+  return S::Img(v2::kPiezaEstrella);
 }
 
 struct CeldaCol {
   std::string id, nombre, cond;
   int tipo = 0;   // 0 tecnica, 1 titulo, 2 forma, 3 escenario, 4 luchador, 5 capsula, 6 traje/cosmetico
   int cap = 0, cara = -1, ki = 0;
-  bool ok = false, nuevo = false, en_ficha = true;
+  bool ok = false, nuevo = false, en_ficha = true, repetible = false;
 };
 std::vector<CeldaCol> CeldasCol(int pest) {
   std::vector<CeldaCol> v;
   if (pest == 1 || pest == 4 || pest == 5 || pest == 6) {
-    const std::string tipo = pest == 1 ? "tecnica" : pest == 4 ? "titulo" : pest == 5 ? "escenario" : "luchador";
     for (const H::InfoPremio& p : H::Premios()) {
-      if (p.tipo != tipo) continue;
+      if (PestanaPremio(p.tipo) != pest) continue;
       CeldaCol c;
       c.id = p.id, c.nombre = p.nombre, c.cond = p.condicion, c.tipo = pest == 1 ? 0 : pest == 4 ? 1 : pest == 5 ? 3 : 4, c.cap = p.capsula, c.cara = p.cara;
-      c.ok = p.conseguido, c.nuevo = p.nuevo, c.en_ficha = p.en_ficha;
+      c.ok = p.conseguido, c.nuevo = p.nuevo, c.en_ficha = p.en_ficha, c.repetible = p.repetible;
       for (const H::Tecnica& t : H::CatalogoTecnicas())
         if (t.cap == p.capsula) c.ki = t.ki;
       v.push_back(std::move(c));
@@ -95,21 +115,27 @@ void ChipNuevoCol(ImDrawList* dl, const S::Area& q, float x1, float y) {   // de
 // condicion debajo si falta.
 void CeldaColDibujar(ImDrawList* dl, const S::Area& q, double ahora, const CeldaCol& c, float x0, float y0, float w, bool sel) {
   const float h = 64;
-  if (c.tipo == 0 && PicPng(CartaPng(c.cap), ahora)) {   // R23 HER-05: tambien la bloqueada, apagada (35 %) con el "?" encima (maqueta 13)
+  const bool carta = c.tipo == 0 && PicPng(CartaPng(c.cap), ahora);
+  if (carta) {   // R23 HER-05: tambien la bloqueada, apagada (35 %) con el "?" encima (maqueta 13)
     if (!c.ok) dl->AddRectFilled(q.At(x0, y0), q.At(x0 + w, y0 + h), IM_COL32(4, 7, 12, 250), 4 * q.s);   // fondo oscuro (juez r1)
     if (!c.ok) dl->AddRect(q.At(x0 - 1, y0 - 1), q.At(x0 + w + 1, y0 + h + 1), IM_COL32(105, 32, 24, 220), 4 * q.s, 0, 1.5f * q.s);   // borde rojizo (maqueta 13)
-    CabeceraCarta(dl, q, c.cap, x0, y0, w, ahora, c.ok ? 255 : 50);
+    CabeceraCarta(dl, q, c.cap, x0, y0, w, ahora, c.ok ? 255 : REXCVAR_GET(dbz3_heroe_pulido_hc) ? 125 : 50);
+  } else if (!c.ok) {
+    // Si aún no hay carta, usa el espacio del nombre para la pista. La moneda ya indica el bloqueo.
+    PlacaDuV2(dl, q, x0, y0, x0 + w, y0 + h);
+    v2::Texto(dl, q, x0 + 72, y0 + h * 0.5f, v2::kLetraPeque, c.cond.empty() ? "???" : c.cond,
+              0, sel ? 2 : 0, false, false, w - 90);
   } else {
-    v2::Caja(dl, q, x0, y0, x0 + w, y0 + h, c.ok ? 200 : 110);
+    v2::Caja(dl, q, x0, y0, x0 + w, y0 + h, 200);
     if (c.tipo == 5) CapsulaV2(dl, q, x0 + 38, y0 + h * 0.5f, 48, c.ok);
     else if (c.cara >= 0) CaraRedonda(dl, q, c.cara, x0 + 38, y0 + h * 0.5f, 24, c.ok ? 255 : 90, false);
     else if (const S::Pic e = PiezaTitulo()) S::DrawPic(dl, e, q.At(x0 + 14, y0 + 12), q.At(x0 + 62, y0 + 60), ImVec4(0, 0, 0, 0), c.ok ? IM_COL32_WHITE : IM_COL32(120, 120, 120, 160));
     v2::Texto(dl, q, x0 + 80, y0 + h * 0.5f, v2::kLetraFila, c.ok ? c.nombre : std::string("???"), 0, 0, false, !c.ok, w - 100 - (c.ok && c.nuevo ? 84 : 0));
   }
   if (!c.ok) MonedaInterrogacion(dl, q.At(x0 + 36, y0 + h * 0.5f), 25 * q.s, 255);   // moneda "?" como Evolucion (maqueta 13)
-  if (sel) dl->AddRect(q.At(x0 - 3, y0 - 3), q.At(x0 + w + 3, y0 + h + 3), IM_COL32(150, 245, 240, 255), 8 * q.s, 0, 3 * q.s);
+  if (sel) dl->AddRect(q.At(x0 - 3, y0 - 3), q.At(x0 + w + 3, y0 + h + 3), IM_COL32(255, 215, 72, 255), 8 * q.s, 0, 3 * q.s);
   if (c.ok && c.nuevo) ChipNuevoCol(dl, q, x0 + w - 8, y0 + 20);
-  {
+  if (carta || c.ok) {
     const float px = 20 * q.s, cw = std::min(w - 4, v2::Ancho(px, c.cond) / q.s + 18);
     v2::Caja(dl, q, x0, y0 + h + 2, x0 + cw, y0 + h + 24, 215);
     v2::Texto(dl, q, x0 + 9, y0 + h + 13, 19, c.cond, 0, c.ok ? 0 : 2, false, false, cw - 14);
@@ -136,7 +162,7 @@ void HitosCol(ImDrawList* dl, const S::Area& q, int pct, float x0, float y0, flo
     std::string premio = T::T("Título", "Title");
     for (const H::InfoPremio& p : prem)   // R23 HER-05: el TIPO de premio del hito, como la maqueta 13 (Título / Escenario / Luchador)
       if (p.id == "r_h" + Num(kHito[i]))
-        premio = p.tipo == "luchador" ? T::T("Luchador", "Fighter") : p.tipo == "escenario" ? T::T("Escenario", "Stage") : p.tipo == "tecnica" ? T::T("Técnica", "Technique") : T::T("Título", "Title");
+        premio = p.tipo == "luchador" ? T::T("Luchador", "Fighter") : p.tipo == "musica" ? T::T("Música", "Music") : p.tipo == "escenario" ? T::T("Escenario", "Stage") : p.tipo == "tecnica" ? T::T("Técnica", "Technique") : T::T("Título", "Title");
     v2::Texto(dl, q, cx + 34, y0 + 42, v2::kLetraMin, premio, 0, 0, false, !ok, ancho - 44);
   }
   v2::Progreso(dl, q, bx0, by, bx1, float(pct) / 100.0f, -1, pct >= 100, 8);
@@ -201,8 +227,9 @@ void MedidorCapsulaCol(ImDrawList* dl, const S::Area& q, int pct) {
 }
 
 void DibujarColeccionV2(ImDrawList* dl, const S::Area& a, float t, double ahora) {
-  if (!v2::Fondo(dl, a, v2::kFondoFicha)) FondoSinAnfitrion(dl, a);
-  {
+  const MotorAqui aqui;
+  if (!MotorListo() && !v2::Fondo(dl, a, v2::kFondoFicha)) FondoSinAnfitrion(dl, a);
+  if (!MotorListo()) {
     const S::Imagen g = S::GuestImage(ImGui::GetIO());
     dl->AddRectFilled(g.p0, g.p1, IM_COL32(0, 0, 0, 77));   // oscurecido 30 %
   }
@@ -210,8 +237,9 @@ void DibujarColeccionV2(ImDrawList* dl, const S::Area& a, float t, double ahora)
   // el heroe, de cuerpo entero sobre su peana, sin tapar. R23 v3: lo PRIMERO tras el fondo; la vista 3D se salta si la lista
   // ya pasa de su presupuesto de vertices (heroe_ui.cpp Pintar3D), y con 7 pestañas y la rejilla llena pasaba
   {
-    constexpr float k = 0.76f, fx = 1345, pies = 640;   // R23 HER-05: la ficha ya no tapa los pies
-    v2::Peana(dl, q, fx, pies, 340);
+    constexpr float k = 0.76f, fx = 1345;
+    const float pies = REXCVAR_GET(dbz3_heroe_pulido_hc) ? 618 : 640;   // despejar la peana del marco
+    if (!MotorListo()) v2::Peana(dl, q, fx, pies, 340);
     S::Area qf = q;
     qf.s = q.s * k;
     qf.p0 = q.At(fx - v2::kFigCx * k, pies - v2::kFigPies * k);
@@ -236,6 +264,8 @@ void DibujarColeccionV2(ImDrawList* dl, const S::Area& a, float t, double ahora)
     const int cara = kColCaraPest[i];
     if (cara >= 0) {
       CaraNodoEvo(dl, q, cara, 88, cy, 32, 255);   // cabeza del selector o cara recortada dentro del circulo (Luchadores se salia)
+    } else if (i == 1 && REXCVAR_GET(dbz3_heroe_pulido_hc) && S::Img("edit_capsula")) {
+      S::DrawPic(dl, S::Img("edit_capsula"), q.At(55, cy - 14), q.At(121, cy + 14), ImVec4(10, 7, 185, 52));
     } else if (i == 1 || i == 3) {
       CapsulaV2(dl, q, 88, cy, 64, true);
     } else if (i == 5) {
@@ -243,7 +273,7 @@ void DibujarColeccionV2(ImDrawList* dl, const S::Area& a, float t, double ahora)
         const ImVec2 c = q.At(88, cy);
         dl->AddImageRounded(f.tex, ImVec2(c.x - 32 * q.s, c.y - 26 * q.s), ImVec2(c.x + 32 * q.s, c.y + 26 * q.s), ImVec2(0, 0), ImVec2(1, 1), IM_COL32_WHITE, 26 * q.s);
       }
-    } else if (const S::Pic e = (i == 4 ? PiezaTitulo() : S::Img(v2::kPiezaEstrella))) {
+    } else if (const S::Pic e = PiezaTitulo()) {
       S::DrawPic(dl, e, q.At(58, cy - 30), q.At(118, cy + 30), ImVec4(0, 0, 0, 0), IM_COL32_WHITE);
     }
     {   // blanco como la maqueta, sin contadores. R23 HER-05: el que no cabe ("Escenarios y música") va en dos lineas, no cortado
@@ -262,12 +292,18 @@ void DibujarColeccionV2(ImDrawList* dl, const S::Area& a, float t, double ahora)
   const std::vector<CeldaCol> cs = CeldasCol(g_col_pest);
   const int n = int(cs.size()), paginas = std::max(1, (n + kColPorPagina - 1) / kColPorPagina), pag = n ? std::clamp(g_col_cur, 0, n - 1) / kColPorPagina : 0;
   v2::Caja(dl, q, 350, 142, 1083, 182, 200);
-  TextoCianCol(dl, q, 372, 162, v2::kLetraFila, T::T(kColPestEs[g_col_pest], kColPestEn[g_col_pest]));
+  // El título largo comparte línea con la cuenta. Las flechas sólo tienen sentido si hay otra página.
+  v2::Texto(dl, q, 372, 162, v2::kLetraFila, T::T(kColPestEs[g_col_pest], kColPestEn[g_col_pest]),
+            0, 2, false, false, paginas > 1 ? 300 : 410);
   int ok = 0;
   for (const CeldaCol& c : cs) ok += c.ok;
-  v2::Texto(dl, q, 690, 162, v2::kLetraPeque, std::string(T::T("Conseguidas ", "Earned ")) + Num(ok) + T::T(" de ", " of ") + Num(n), 1, 0, false, false, 260);
-  v2::Texto(dl, q, 1040, 162, v2::kLetraPeque, std::string(T::T("Página ", "Page ")) + Num(pag + 1) + T::T(" de ", " of ") + Num(paginas), 2, 0, false, false, 170);
-  if (const S::Pic fl = S::Img("flechas")) {   // 2062_04: izquierda (4,8-36,43), derecha (53,8-85,43)
+  if (n) {
+    const std::string cuenta = Num(ok) + " / " + Num(n);
+    v2::Texto(dl, q, paginas > 1 ? 825 : 1060, 162, v2::kLetraPeque, cuenta, 2, 0, false, false, 140);
+  }
+  if (paginas > 1)
+    v2::Texto(dl, q, 1040, 162, v2::kLetraPeque, std::string(T::T("Página ", "Page ")) + Num(pag + 1) + T::T(" de ", " of ") + Num(paginas), 2, 0, false, false, 170);
+  if (const S::Pic fl = S::Img("flechas"); paginas > 1 && fl) {   // 2062_04: izquierda (4,8-36,43), derecha (53,8-85,43)
     S::DrawPic(dl, fl, q.At(848, 150), q.At(870, 174), ImVec4(4, 8, 36, 43));
     S::DrawPic(dl, fl, q.At(1050, 150), q.At(1072, 174), ImVec4(53, 8, 85, 43));
   }
@@ -286,8 +322,8 @@ void DibujarColeccionV2(ImDrawList* dl, const S::Area& a, float t, double ahora)
   // hitos y pie
   HitosCol(dl, q, pct, 350, 760, 1083, 836);
   // ficha de la elegida
-  S::Frame(dl, q.At(1125, 677), q.At(1558, 807), q.s * 0.45f);   // marco fino (juez r1)
   if (n > 0) {
+    S::Frame(dl, q.At(1125, 677), q.At(1558, 807), q.s * 0.45f);
     const CeldaCol& c = cs[size_t(std::clamp(g_col_cur, 0, n - 1))];
     v2::Texto(dl, q, 1148, 702, 38, c.ok ? c.nombre : std::string("???"), 0, 2, false, false, c.nuevo ? 270 : 400);
     if (c.ok && c.nuevo) ChipNuevoCol(dl, q, 1536, 700);
@@ -297,16 +333,16 @@ void DibujarColeccionV2(ImDrawList* dl, const S::Area& a, float t, double ahora)
         if (tc.cap == c.cap) sub = std::string(T::T("Técnica de ", "Technique of ")) + M::Nombre(tc.donante);
     if (c.tipo == 1) sub = T::T("Título del Héroe", "Hero title");
     if (c.tipo == 2) sub = T::T("Forma de tu raza", "Form of your race");
-    if (c.tipo == 3) sub = T::T("Escenario", "Stage");
+    if (c.tipo == 3) sub = c.id.find("_musica_") != std::string::npos ? T::T("Música", "Music") : T::T("Escenario", "Stage");
     if (c.tipo == 4) sub = T::T("Luchador", "Fighter");
     if (c.tipo == 5) sub = T::T("Cápsula pasiva / esquiva", "Passive / dodge capsule");
-    if (c.tipo == 6) sub = T::T("Estilo / cosmético nativo", "Native style / cosmetic");
+    if (c.tipo == 6) sub = T::T("Estilo o aspecto", "Style or look");
     if (H::ColeccionVueltasOn() && c.ok && !c.en_ficha && c.tipo <= 4 && c.tipo != 2)
       sub += T::T(" · Cuenta", " · Account");
     const bool ki = c.tipo == 0 && c.ki > 0;
     const float ancho = ki ? 280 : 390;
     v2::Texto(dl, q, 1148, 731, v2::kLetraMin, sub, 0, 0, false, false, ancho);
-    v2::Texto(dl, q, 1148, 754, v2::kLetraMin, c.ok ? T::T("Se ganó:", "Earned:") : T::T("Cómo se gana:", "How to earn:"), 0, 0, false, false, ancho);
+    v2::Texto(dl, q, 1148, 754, v2::kLetraMin, c.ok && c.repetible ? (T::T("Repetirlo: +", "Repeat it: +") + Num(H::kZenieRepetido) + " Zenie").c_str() : c.ok ? T::T("Se ganó:", "Earned:") : T::T("Cómo se gana:", "How to earn:"), 0, 0, false, false, ancho);
     v2::Texto(dl, q, 1148, 777, v2::kLetraMin, c.cond, 0, 2, false, false, ancho);
     if (ki) {
       const int nb = std::min(c.ki / 10, 5);
@@ -314,7 +350,10 @@ void DibujarColeccionV2(ImDrawList* dl, const S::Area& a, float t, double ahora)
       v2::Texto(dl, q, 1490, 766, v2::kLetraMin, Num(nb) + (nb == 1 ? T::T(" barra de ki", " ki bar") : T::T(" barras de ki", " ki bars")), 1, 0, false, false, 130);
     }
   }
-  v2::BarraAyuda(dl, q, {{"A", T::T("Ver", "View")}, {"LB", ""}, {"RB", T::T("Pestaña", "Tab")}, {"B", T::T("Volver a la Habitación", "Back to the Room")}}, 771, 870, 46);   // abajo a la izquierda, como la maqueta
+  if (REXCVAR_GET(dbz3_heroe_premios_visibles)) {
+    const bool nuevo = n && cs[size_t(std::clamp(g_col_cur, 0, n - 1))].nuevo;
+    v2::BarraAyuda(dl, q, {{"A", nuevo ? T::T("Visto", "Seen") : T::T("Ver nuevos", "View new")}, {"LB", ""}, {"RB", T::T("Pestaña", "Tab")}, {"B", T::T("Volver", "Back")}}, 771, 870, 46);
+  } else v2::BarraAyuda(dl, q, {{"A", T::T("Ver", "View")}, {"LB", ""}, {"RB", T::T("Pestaña", "Tab")}, {"B", T::T("Volver a la Habitación", "Back to the Room")}}, 771, 870, 46);
 }
 
 }  // namespace
@@ -322,12 +361,13 @@ void DibujarColeccionV2(ImDrawList* dl, const S::Area& a, float t, double ahora)
 void AbrirColeccion() {
   g_col_pest = 1;
   g_col_cur = 0;
-  g_col_visto_pend.clear();
+  const std::vector<H::InfoPremio> ps = H::Premios();
+  if (REXCVAR_GET(dbz3_heroe_premios_visibles) && !std::getenv("DBZ3_TEST_COL_PEST") && !std::getenv("DBZ3_TEST_COL_CUR"))
+    IrAPremioNuevo(ps);
   if (const char* e = std::getenv("DBZ3_TEST_COL_PEST")) g_col_pest = std::clamp(std::atoi(e), 0, kColPest - 1);   // PRUEBA: pestana inicial
   if (const char* e = std::getenv("DBZ3_TEST_COL_CUR")) g_col_cur = std::max(0, std::atoi(e));                  // PRUEBA: celda inicial
   PedirVista(H::Cuerpo(), H::Traje());
   AsegurarCartas();   // las cabeceras de las cartas (cap_N.png), en segundo plano si faltan
-  const std::vector<H::InfoPremio> ps = H::Premios();
   int ok = 0, nuevos = 0;
   for (const H::InfoPremio& p : ps) ok += p.conseguido, nuevos += p.nuevo;
   REXLOG_INFO("dbz3 heroe: Coleccion abierta: {} % ({} de {} conseguidos, {} nuevos)", H::ColeccionPorcentaje(), ok, ps.size(), nuevos);
@@ -339,19 +379,20 @@ Accion Coleccion(ImDrawList* dl, const S::Area& a, float t, uint16_t p) {
   const float dt = float(std::clamp(ahora - antes, 0.0, 0.1));
   antes = ahora;
   ControlesVistaV2(a, p, dt, ahora);
-  auto marcar_visto = [&](int pest, int cur) {   // salir de una celda (o A en ella) quita su NUEVO
+  const bool revisar = REXCVAR_GET(dbz3_heroe_premios_visibles);
+  auto marcar_visto = [&](int pest, int cur) {
     const std::vector<CeldaCol> cs = CeldasCol(pest);
     if (cur < 0 || cur >= int(cs.size()) || !cs[size_t(cur)].nuevo) return;
     H::ColeccionVisto(cs[size_t(cur)].id);
     REXLOG_INFO("dbz3 heroe: Coleccion: visto {}", cs[size_t(cur)].id);
   };
   if (p & kB) {
-    marcar_visto(g_col_pest, g_col_cur);
+    if (!revisar) marcar_visto(g_col_pest, g_col_cur);
     REXLOG_INFO("dbz3 heroe: Coleccion: atras");
     return Accion::kVolver;
   }
   if (p & (kLb | kRb)) {
-    marcar_visto(g_col_pest, g_col_cur);
+    if (!revisar) marcar_visto(g_col_pest, g_col_cur);
     g_col_pest = SiguientePestanaCol(g_col_pest, (p & kRb) ? 1 : -1);
     g_col_cur = 0;
     REXLOG_INFO("dbz3 heroe: Coleccion: pestana {} ({} celdas)", g_col_pest, CeldasCol(g_col_pest).size());
@@ -364,12 +405,13 @@ Accion Coleccion(ImDrawList* dl, const S::Area& a, float t, uint16_t p) {
     if (p & kDown) g_col_cur = std::min(n - 1, g_col_cur + kColCols);
     if (p & kUp) g_col_cur = std::max(0, g_col_cur - kColCols);
     if (g_col_cur != antes_cur) {
-      marcar_visto(g_col_pest, antes_cur);
+      if (!revisar) marcar_visto(g_col_pest, antes_cur);
       const std::vector<CeldaCol> cs = CeldasCol(g_col_pest);
       REXLOG_INFO("dbz3 heroe: Coleccion: celda {} ({}, {})", g_col_cur, cs[size_t(g_col_cur)].id, cs[size_t(g_col_cur)].ok ? "conseguida" : "bloqueada");
     }
-    if (p & kA) marcar_visto(g_col_pest, g_col_cur);
+    if ((p & kA) && (!revisar || !(p & (kLb | kRb | kUp | kDown | kLeft | kRight)))) marcar_visto(g_col_pest, g_col_cur);
   }
+  if (revisar && (p & kA) && !(p & (kLb | kRb | kUp | kDown | kLeft | kRight))) IrAPremioNuevo(H::Premios());
   DibujarColeccionV2(dl, a, t, ahora);
   return Accion::kNada;
 }

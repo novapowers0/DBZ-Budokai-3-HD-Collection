@@ -1,0 +1,2302 @@
+{
+  "version": 1,
+  "original": true,
+  "procedencia": "original, made for this project",
+  "blender": "5.2.1 LTS",
+  "source": "tools/r16_fri_modelos.py",
+  "bind": {
+    "WAIST": [
+      0,
+      2.85,
+      0
+    ],
+    "STMC": [
+      0,
+      3.5,
+      0
+    ],
+    "CHEST": [
+      0,
+      4.25,
+      0
+    ],
+    "NECK": [
+      0,
+      4.9,
+      0
+    ],
+    "HEAD": [
+      0,
+      5.35,
+      0
+    ],
+    "LCHN": [
+      0.82,
+      4.52,
+      0
+    ],
+    "LARM1": [
+      1.02,
+      4.43,
+      0
+    ],
+    "LARM2": [
+      1.65,
+      3.98,
+      0
+    ],
+    "LHAND": [
+      2.24,
+      3.55,
+      0
+    ],
+    "LLEG1": [
+      0.38,
+      2.65,
+      0
+    ],
+    "LLEG2": [
+      0.43,
+      1.43,
+      0.04
+    ],
+    "LFOOT1": [
+      0.43,
+      0.23,
+      0
+    ],
+    "LFOOT2": [
+      0.43,
+      0.15,
+      0.4
+    ],
+    "RCHN": [
+      -0.82,
+      4.52,
+      0
+    ],
+    "RARM1": [
+      -1.02,
+      4.43,
+      0
+    ],
+    "RARM2": [
+      -1.65,
+      3.98,
+      0
+    ],
+    "RHAND": [
+      -2.24,
+      3.55,
+      0
+    ],
+    "RLEG1": [
+      -0.38,
+      2.65,
+      0
+    ],
+    "RLEG2": [
+      -0.43,
+      1.43,
+      0.04
+    ],
+    "RFOOT1": [
+      -0.43,
+      0.23,
+      0
+    ],
+    "RFOOT2": [
+      -0.43,
+      0.15,
+      0.4
+    ],
+    "T_TAIL1": [
+      0,
+      2.52,
+      -0.7
+    ],
+    "T_TAIL2": [
+      0,
+      2.3400000000000003,
+      -1.12
+    ],
+    "T_TAIL3": [
+      0,
+      2.16,
+      -1.54
+    ],
+    "T_TAIL4": [
+      0,
+      1.9800000000000002,
+      -1.96
+    ],
+    "T_TAIL5": [
+      0,
+      1.8000000000000003,
+      -2.38
+    ]
+  },
+  "palette": [
+    "dedcc5",
+    "315e6a",
+    "d99b48",
+    "38414b",
+    "9aa9a0",
+    "172028",
+    "fff4d8",
+    "da644b"
+  ],
+  "forms": [
+    "base",
+    "f_fre_2",
+    "f_fre_3",
+    "f_fre_final",
+    "f_fre_100",
+    "f_fre_cooler"
+  ],
+  "slots": {
+    "cabeza": [
+      "Orbe",
+      "Estela",
+      "Velamen",
+      "Bifurca",
+      "Estrato",
+      "Visera",
+      "Martillo",
+      "Aguja"
+    ],
+    "cuernos": [
+      "Horizonte",
+      "Ascua",
+      "Ráfaga",
+      "Averno",
+      "Brotes",
+      "Despejado"
+    ],
+    "cara": [
+      "Cuña",
+      "Respirador",
+      "Bastión",
+      "Lúnula"
+    ],
+    "placas": [
+      "Arco",
+      "Vértice",
+      "Escama",
+      "Baluarte"
+    ],
+    "gema": [
+      "Lente",
+      "Rombo",
+      "Tríada"
+    ],
+    "cola": [
+      "Látigo",
+      "Quilla",
+      "Maza"
+    ]
+  },
+  "files": [
+    {
+      "file": "cabeza_00_base.json",
+      "slot": "cabeza",
+      "variant": 0,
+      "form": "base",
+      "expression": 0,
+      "sha256": "00002217d46e158c57f0b3f647a8690ba1a1316020c439327881efa62169f2d6",
+      "vertices": 221,
+      "triangles": 400
+    },
+    {
+      "file": "cabeza_00_f_fre_2.json",
+      "slot": "cabeza",
+      "variant": 0,
+      "form": "f_fre_2",
+      "expression": 0,
+      "sha256": "5b3760d1412815363f3698f90f06c22c17c6d41667047f205a7fb84c81397013",
+      "vertices": 221,
+      "triangles": 400
+    },
+    {
+      "file": "cabeza_00_f_fre_3.json",
+      "slot": "cabeza",
+      "variant": 0,
+      "form": "f_fre_3",
+      "expression": 0,
+      "sha256": "5238b584df10c45609818c34eb9d84a1678c8ed5bd3c889203c42a2f83148e25",
+      "vertices": 221,
+      "triangles": 400
+    },
+    {
+      "file": "cabeza_00_f_fre_final.json",
+      "slot": "cabeza",
+      "variant": 0,
+      "form": "f_fre_final",
+      "expression": 0,
+      "sha256": "bd7462034690d61e5ab03228e12eb7343b3a5d3278006e7755c4ab7e3966d969",
+      "vertices": 221,
+      "triangles": 400
+    },
+    {
+      "file": "cabeza_00_f_fre_100.json",
+      "slot": "cabeza",
+      "variant": 0,
+      "form": "f_fre_100",
+      "expression": 0,
+      "sha256": "217ac46ff311c2d1a7e62b269948e9698cba7b4a482eb615d3544f31aa00516c",
+      "vertices": 221,
+      "triangles": 400
+    },
+    {
+      "file": "cabeza_00_f_fre_cooler.json",
+      "slot": "cabeza",
+      "variant": 0,
+      "form": "f_fre_cooler",
+      "expression": 0,
+      "sha256": "e85fb685f75ec2a286b040a148f8b44214955ee0bb65371cdb64040163fbab0e",
+      "vertices": 221,
+      "triangles": 400
+    },
+    {
+      "file": "cabeza_01_base.json",
+      "slot": "cabeza",
+      "variant": 1,
+      "form": "base",
+      "expression": 0,
+      "sha256": "56b65c1ce1d0303c1fcb78a822fcb21d78a1817f3f95565ab952c585bae5f472",
+      "vertices": 221,
+      "triangles": 400
+    },
+    {
+      "file": "cabeza_01_f_fre_2.json",
+      "slot": "cabeza",
+      "variant": 1,
+      "form": "f_fre_2",
+      "expression": 0,
+      "sha256": "28473f98e5171c69be33d7eb5906a751b1fc122c54eab9448d4b0cf144efc167",
+      "vertices": 221,
+      "triangles": 400
+    },
+    {
+      "file": "cabeza_01_f_fre_3.json",
+      "slot": "cabeza",
+      "variant": 1,
+      "form": "f_fre_3",
+      "expression": 0,
+      "sha256": "d40a96a96cadfa19e826deb68d96da81c8cc60d31c17912883fa3cd8b30128b9",
+      "vertices": 221,
+      "triangles": 400
+    },
+    {
+      "file": "cabeza_01_f_fre_final.json",
+      "slot": "cabeza",
+      "variant": 1,
+      "form": "f_fre_final",
+      "expression": 0,
+      "sha256": "23f1756cfd0c1288029fd350861e31561bc362c9466b6ef1a523e2ad6c5d27ee",
+      "vertices": 221,
+      "triangles": 400
+    },
+    {
+      "file": "cabeza_01_f_fre_100.json",
+      "slot": "cabeza",
+      "variant": 1,
+      "form": "f_fre_100",
+      "expression": 0,
+      "sha256": "b85efe7ca70d6a58a5c554dcde31630753c0c95f840638338da7a6c2107d728c",
+      "vertices": 221,
+      "triangles": 400
+    },
+    {
+      "file": "cabeza_01_f_fre_cooler.json",
+      "slot": "cabeza",
+      "variant": 1,
+      "form": "f_fre_cooler",
+      "expression": 0,
+      "sha256": "8eda4a5ebe10942ea027b03df199a00d0ebfcfe21644fa90aaff054f976a448f",
+      "vertices": 221,
+      "triangles": 400
+    },
+    {
+      "file": "cabeza_02_base.json",
+      "slot": "cabeza",
+      "variant": 2,
+      "form": "base",
+      "expression": 0,
+      "sha256": "35c344c85f8ccbc62748c58ca42db8ba34a34e83e47a0e2fa43e21f5fa4ee222",
+      "vertices": 247,
+      "triangles": 448
+    },
+    {
+      "file": "cabeza_02_f_fre_2.json",
+      "slot": "cabeza",
+      "variant": 2,
+      "form": "f_fre_2",
+      "expression": 0,
+      "sha256": "b0a0ac9f8f24a549a17ef527c602217f1ac448ea7620254d2acbba39b562b194",
+      "vertices": 247,
+      "triangles": 448
+    },
+    {
+      "file": "cabeza_02_f_fre_3.json",
+      "slot": "cabeza",
+      "variant": 2,
+      "form": "f_fre_3",
+      "expression": 0,
+      "sha256": "dbb406a9197a239b022693a1ba18b904a6019f8c2bcbac6a1d60d6e2168bd2dd",
+      "vertices": 247,
+      "triangles": 448
+    },
+    {
+      "file": "cabeza_02_f_fre_final.json",
+      "slot": "cabeza",
+      "variant": 2,
+      "form": "f_fre_final",
+      "expression": 0,
+      "sha256": "d47e0277fdb42af99820d5fd349cd89d72a7bbc91f13bde3c0566d9b5cb96151",
+      "vertices": 247,
+      "triangles": 448
+    },
+    {
+      "file": "cabeza_02_f_fre_100.json",
+      "slot": "cabeza",
+      "variant": 2,
+      "form": "f_fre_100",
+      "expression": 0,
+      "sha256": "1be459e75ed2b077918fe52c112230b5091d7a7b114fdbdf7a417523dc7ccd52",
+      "vertices": 247,
+      "triangles": 448
+    },
+    {
+      "file": "cabeza_02_f_fre_cooler.json",
+      "slot": "cabeza",
+      "variant": 2,
+      "form": "f_fre_cooler",
+      "expression": 0,
+      "sha256": "38fef83ed57da3755e55350b0f5344f206d95f918067f9e285db6072dae9f5ba",
+      "vertices": 247,
+      "triangles": 448
+    },
+    {
+      "file": "cabeza_03_base.json",
+      "slot": "cabeza",
+      "variant": 3,
+      "form": "base",
+      "expression": 0,
+      "sha256": "256b936ef1d8102b51ffff6caaf4e78568722eb8d6fc77b9b98bb23831631da3",
+      "vertices": 273,
+      "triangles": 496
+    },
+    {
+      "file": "cabeza_03_f_fre_2.json",
+      "slot": "cabeza",
+      "variant": 3,
+      "form": "f_fre_2",
+      "expression": 0,
+      "sha256": "8d6fca8c9a9ee628a0b07c07fc58805979c3965ad175762a01d5a130acfa018b",
+      "vertices": 273,
+      "triangles": 496
+    },
+    {
+      "file": "cabeza_03_f_fre_3.json",
+      "slot": "cabeza",
+      "variant": 3,
+      "form": "f_fre_3",
+      "expression": 0,
+      "sha256": "d999042dd3db6537b0f8848acb7024890d10e14737f79a65633d93f918849214",
+      "vertices": 273,
+      "triangles": 496
+    },
+    {
+      "file": "cabeza_03_f_fre_final.json",
+      "slot": "cabeza",
+      "variant": 3,
+      "form": "f_fre_final",
+      "expression": 0,
+      "sha256": "f04fc61d248f0b8e0296564bcfa9920c994dca5d0ec3151f3871f46bdd6fb63e",
+      "vertices": 273,
+      "triangles": 496
+    },
+    {
+      "file": "cabeza_03_f_fre_100.json",
+      "slot": "cabeza",
+      "variant": 3,
+      "form": "f_fre_100",
+      "expression": 0,
+      "sha256": "45d53b9a6bf5974827a766907cdde25124bb27ae5be5f99d3965acd73a308d0d",
+      "vertices": 273,
+      "triangles": 496
+    },
+    {
+      "file": "cabeza_03_f_fre_cooler.json",
+      "slot": "cabeza",
+      "variant": 3,
+      "form": "f_fre_cooler",
+      "expression": 0,
+      "sha256": "14ce3ba0f3497b57e68b95651f8748ac9a6f56a263303a450b948757bce89fd7",
+      "vertices": 273,
+      "triangles": 496
+    },
+    {
+      "file": "cabeza_04_base.json",
+      "slot": "cabeza",
+      "variant": 4,
+      "form": "base",
+      "expression": 0,
+      "sha256": "f06d3778d016407e75965b583d1f895f39b32de2332e179f35bef563789d2254",
+      "vertices": 281,
+      "triangles": 508
+    },
+    {
+      "file": "cabeza_04_f_fre_2.json",
+      "slot": "cabeza",
+      "variant": 4,
+      "form": "f_fre_2",
+      "expression": 0,
+      "sha256": "758defc417ed0b7fff9405511a6a59dc74df0b727f56ea1ea86aaa41cd7fd97d",
+      "vertices": 281,
+      "triangles": 508
+    },
+    {
+      "file": "cabeza_04_f_fre_3.json",
+      "slot": "cabeza",
+      "variant": 4,
+      "form": "f_fre_3",
+      "expression": 0,
+      "sha256": "e1c079c26318c7a4eca0bf0d5fcb74121bbd0c7e7f016a5c1a1259a90420c32c",
+      "vertices": 281,
+      "triangles": 508
+    },
+    {
+      "file": "cabeza_04_f_fre_final.json",
+      "slot": "cabeza",
+      "variant": 4,
+      "form": "f_fre_final",
+      "expression": 0,
+      "sha256": "5cb4a35f4575dd524771f9e9d0d72949b452b6592d8a017fa769fb7c370c1946",
+      "vertices": 281,
+      "triangles": 508
+    },
+    {
+      "file": "cabeza_04_f_fre_100.json",
+      "slot": "cabeza",
+      "variant": 4,
+      "form": "f_fre_100",
+      "expression": 0,
+      "sha256": "4fdb1e8b1ed0dc440295de18bc91094ace1cfebf1c37953e25f8f4c757834a9a",
+      "vertices": 281,
+      "triangles": 508
+    },
+    {
+      "file": "cabeza_04_f_fre_cooler.json",
+      "slot": "cabeza",
+      "variant": 4,
+      "form": "f_fre_cooler",
+      "expression": 0,
+      "sha256": "6363f0d0855ca2b52d22c18027a4652fedfacbf450070e229df2db3a7bfb335e",
+      "vertices": 281,
+      "triangles": 508
+    },
+    {
+      "file": "cabeza_05_base.json",
+      "slot": "cabeza",
+      "variant": 5,
+      "form": "base",
+      "expression": 0,
+      "sha256": "7278581f49b657d514d277173e8ef6ddc637324f9650a077ba5c167c6fe1ed58",
+      "vertices": 234,
+      "triangles": 422
+    },
+    {
+      "file": "cabeza_05_f_fre_2.json",
+      "slot": "cabeza",
+      "variant": 5,
+      "form": "f_fre_2",
+      "expression": 0,
+      "sha256": "c08d01f232b6688f8dbc2721a88d50d6690a970fb57010660620751e680f776a",
+      "vertices": 234,
+      "triangles": 422
+    },
+    {
+      "file": "cabeza_05_f_fre_3.json",
+      "slot": "cabeza",
+      "variant": 5,
+      "form": "f_fre_3",
+      "expression": 0,
+      "sha256": "d5e72a9fa5d487b87d05ffd604ac4190e664520661173a2f5bc8eece336510c9",
+      "vertices": 234,
+      "triangles": 422
+    },
+    {
+      "file": "cabeza_05_f_fre_final.json",
+      "slot": "cabeza",
+      "variant": 5,
+      "form": "f_fre_final",
+      "expression": 0,
+      "sha256": "6e9d90977671b5c06e2035b0f2f2e67b63aae63b8a383f1af9a4e709ce8e3c28",
+      "vertices": 234,
+      "triangles": 422
+    },
+    {
+      "file": "cabeza_05_f_fre_100.json",
+      "slot": "cabeza",
+      "variant": 5,
+      "form": "f_fre_100",
+      "expression": 0,
+      "sha256": "18d1e52e1abd621a916359a8bc3688c8c5a5781465e7f1e0a9c842be4285cfa6",
+      "vertices": 234,
+      "triangles": 422
+    },
+    {
+      "file": "cabeza_05_f_fre_cooler.json",
+      "slot": "cabeza",
+      "variant": 5,
+      "form": "f_fre_cooler",
+      "expression": 0,
+      "sha256": "dabed574f1ddcc514e05036d7b01655a838eb920221899531840e48eb01eabcf",
+      "vertices": 234,
+      "triangles": 422
+    },
+    {
+      "file": "cabeza_06_base.json",
+      "slot": "cabeza",
+      "variant": 6,
+      "form": "base",
+      "expression": 0,
+      "sha256": "ba316bff5afb2d1a810dd9be1fe647280fbb8723257e478260e2751a91684906",
+      "vertices": 221,
+      "triangles": 400
+    },
+    {
+      "file": "cabeza_06_f_fre_2.json",
+      "slot": "cabeza",
+      "variant": 6,
+      "form": "f_fre_2",
+      "expression": 0,
+      "sha256": "281d7f4cfb4a801e5c7d50ef335ade6b486244e8f92b3df4c02e20576f9db361",
+      "vertices": 221,
+      "triangles": 400
+    },
+    {
+      "file": "cabeza_06_f_fre_3.json",
+      "slot": "cabeza",
+      "variant": 6,
+      "form": "f_fre_3",
+      "expression": 0,
+      "sha256": "96a2b0b852836bc54599568f9205b8da240f50de67a9c508a37bc8b0937ee8df",
+      "vertices": 221,
+      "triangles": 400
+    },
+    {
+      "file": "cabeza_06_f_fre_final.json",
+      "slot": "cabeza",
+      "variant": 6,
+      "form": "f_fre_final",
+      "expression": 0,
+      "sha256": "0591c0080ab813dfc41c2c25f231b69500a449d08dac9b4fb80d2cfd7cf50a02",
+      "vertices": 221,
+      "triangles": 400
+    },
+    {
+      "file": "cabeza_06_f_fre_100.json",
+      "slot": "cabeza",
+      "variant": 6,
+      "form": "f_fre_100",
+      "expression": 0,
+      "sha256": "33c92add1328dec2d338c6960938b41e5009ca85d6a2b7a53605550602a3bb9d",
+      "vertices": 221,
+      "triangles": 400
+    },
+    {
+      "file": "cabeza_06_f_fre_cooler.json",
+      "slot": "cabeza",
+      "variant": 6,
+      "form": "f_fre_cooler",
+      "expression": 0,
+      "sha256": "d4b328f9e2fc3fabd1f2ebc699d722287c51c31be1631cdbf0d9ee5188eb0570",
+      "vertices": 221,
+      "triangles": 400
+    },
+    {
+      "file": "cabeza_07_base.json",
+      "slot": "cabeza",
+      "variant": 7,
+      "form": "base",
+      "expression": 0,
+      "sha256": "821593219f40a3e8dd609e8f6cc7afa4f65df91ff667f665733c69f319a2df95",
+      "vertices": 221,
+      "triangles": 400
+    },
+    {
+      "file": "cabeza_07_f_fre_2.json",
+      "slot": "cabeza",
+      "variant": 7,
+      "form": "f_fre_2",
+      "expression": 0,
+      "sha256": "629c9b101d19caadce6b940f411bdf6bdf346858c7ab71d4711b28310e8d8aa7",
+      "vertices": 221,
+      "triangles": 400
+    },
+    {
+      "file": "cabeza_07_f_fre_3.json",
+      "slot": "cabeza",
+      "variant": 7,
+      "form": "f_fre_3",
+      "expression": 0,
+      "sha256": "8107daf7e9b2c1f828e7e2897829a81acd4b50e49adaf5d69589201215f44351",
+      "vertices": 221,
+      "triangles": 400
+    },
+    {
+      "file": "cabeza_07_f_fre_final.json",
+      "slot": "cabeza",
+      "variant": 7,
+      "form": "f_fre_final",
+      "expression": 0,
+      "sha256": "bea7c1b59002abbef8bc05771a72f7a761f72a0980ef49e70a4bc862dbb78c0a",
+      "vertices": 221,
+      "triangles": 400
+    },
+    {
+      "file": "cabeza_07_f_fre_100.json",
+      "slot": "cabeza",
+      "variant": 7,
+      "form": "f_fre_100",
+      "expression": 0,
+      "sha256": "f4f32a91958a7af02b76efa8aaaec9c791e7efb4c495825cc11eaffc884c8ca3",
+      "vertices": 221,
+      "triangles": 400
+    },
+    {
+      "file": "cabeza_07_f_fre_cooler.json",
+      "slot": "cabeza",
+      "variant": 7,
+      "form": "f_fre_cooler",
+      "expression": 0,
+      "sha256": "1aa32326167aa138c820ac89b418a242f388c0488e75e4bbdc21a95999660eb7",
+      "vertices": 221,
+      "triangles": 400
+    },
+    {
+      "file": "cuernos_00_base.json",
+      "slot": "cuernos",
+      "variant": 0,
+      "form": "base",
+      "expression": 0,
+      "sha256": "173344c548d72918247caaa18dc0f6946e623c0acff71e1ca7daf5722d58f085",
+      "vertices": 148,
+      "triangles": 288
+    },
+    {
+      "file": "cuernos_00_f_fre_2.json",
+      "slot": "cuernos",
+      "variant": 0,
+      "form": "f_fre_2",
+      "expression": 0,
+      "sha256": "d3936a234226d0733edb1b60acf82524d03d03b5ed44707d84384cb04777e647",
+      "vertices": 148,
+      "triangles": 288
+    },
+    {
+      "file": "cuernos_00_f_fre_3.json",
+      "slot": "cuernos",
+      "variant": 0,
+      "form": "f_fre_3",
+      "expression": 0,
+      "sha256": "e60c61abccd40ead69e1b97f8a8441a3d6444214cf7e4ff596aaa9ab0eef14ce",
+      "vertices": 148,
+      "triangles": 288
+    },
+    {
+      "file": "cuernos_00_f_fre_final.json",
+      "slot": "cuernos",
+      "variant": 0,
+      "form": "f_fre_final",
+      "expression": 0,
+      "sha256": "624f4ff3c41742354d43119191db27db0e137b2159caca1e976a975969f85032",
+      "vertices": 148,
+      "triangles": 288
+    },
+    {
+      "file": "cuernos_00_f_fre_100.json",
+      "slot": "cuernos",
+      "variant": 0,
+      "form": "f_fre_100",
+      "expression": 0,
+      "sha256": "43e465a6488e3618f92b84f796171b2b6cbdda4020f77146159283a731e3c211",
+      "vertices": 148,
+      "triangles": 288
+    },
+    {
+      "file": "cuernos_00_f_fre_cooler.json",
+      "slot": "cuernos",
+      "variant": 0,
+      "form": "f_fre_cooler",
+      "expression": 0,
+      "sha256": "758e557659a70c42bab8b64df2f2883017dabb2dad6490aac16b2dfacdcbbd2b",
+      "vertices": 148,
+      "triangles": 288
+    },
+    {
+      "file": "cuernos_01_base.json",
+      "slot": "cuernos",
+      "variant": 1,
+      "form": "base",
+      "expression": 0,
+      "sha256": "8bdc82c2284d3fda259d8d3fe12930658fc765bafcbd4c62fd85cea5516c2239",
+      "vertices": 148,
+      "triangles": 288
+    },
+    {
+      "file": "cuernos_01_f_fre_2.json",
+      "slot": "cuernos",
+      "variant": 1,
+      "form": "f_fre_2",
+      "expression": 0,
+      "sha256": "e40dacc835a7a98e670102e916cdbc6b7045236a141c9dd3875c0d6a88953085",
+      "vertices": 148,
+      "triangles": 288
+    },
+    {
+      "file": "cuernos_01_f_fre_3.json",
+      "slot": "cuernos",
+      "variant": 1,
+      "form": "f_fre_3",
+      "expression": 0,
+      "sha256": "77e4b98deb2c9b4dc5ddb3cd45071c87b218b7fe5bbcf1fd5ec7c6399efbc29b",
+      "vertices": 148,
+      "triangles": 288
+    },
+    {
+      "file": "cuernos_01_f_fre_final.json",
+      "slot": "cuernos",
+      "variant": 1,
+      "form": "f_fre_final",
+      "expression": 0,
+      "sha256": "ae893492068f07edc37e90f0d9eca07ee2f529ea6c3b344cdf10771812a63682",
+      "vertices": 148,
+      "triangles": 288
+    },
+    {
+      "file": "cuernos_01_f_fre_100.json",
+      "slot": "cuernos",
+      "variant": 1,
+      "form": "f_fre_100",
+      "expression": 0,
+      "sha256": "35b98b0650a1d88bde57a880912296e54aacac0962373c70dd474094448b1761",
+      "vertices": 148,
+      "triangles": 288
+    },
+    {
+      "file": "cuernos_01_f_fre_cooler.json",
+      "slot": "cuernos",
+      "variant": 1,
+      "form": "f_fre_cooler",
+      "expression": 0,
+      "sha256": "150106189526645e31c652f2acc3351b090e0e3eb783231bdf8a4ea402b0e8f3",
+      "vertices": 148,
+      "triangles": 288
+    },
+    {
+      "file": "cuernos_02_base.json",
+      "slot": "cuernos",
+      "variant": 2,
+      "form": "base",
+      "expression": 0,
+      "sha256": "c8120af8d4ed01f239841e07558d13b1accde5ab5f46ee627de089ede57f7e1c",
+      "vertices": 148,
+      "triangles": 288
+    },
+    {
+      "file": "cuernos_02_f_fre_2.json",
+      "slot": "cuernos",
+      "variant": 2,
+      "form": "f_fre_2",
+      "expression": 0,
+      "sha256": "563b50f7fa5a85ead45201892b10d0642e6839c593873e8cd046e19de66930f1",
+      "vertices": 148,
+      "triangles": 288
+    },
+    {
+      "file": "cuernos_02_f_fre_3.json",
+      "slot": "cuernos",
+      "variant": 2,
+      "form": "f_fre_3",
+      "expression": 0,
+      "sha256": "4acd5023db8299ea962419bafced6af57756be376605b0ec427887a1754bd117",
+      "vertices": 148,
+      "triangles": 288
+    },
+    {
+      "file": "cuernos_02_f_fre_final.json",
+      "slot": "cuernos",
+      "variant": 2,
+      "form": "f_fre_final",
+      "expression": 0,
+      "sha256": "e808f9bdf5add197b099658e3d3315daf68d158af7b5b7cba89a93b1b83f2551",
+      "vertices": 148,
+      "triangles": 288
+    },
+    {
+      "file": "cuernos_02_f_fre_100.json",
+      "slot": "cuernos",
+      "variant": 2,
+      "form": "f_fre_100",
+      "expression": 0,
+      "sha256": "63fd5862c3fe96532d30f516fda0b93048dd09a45f96e8b8a0564d5a10b261fe",
+      "vertices": 148,
+      "triangles": 288
+    },
+    {
+      "file": "cuernos_02_f_fre_cooler.json",
+      "slot": "cuernos",
+      "variant": 2,
+      "form": "f_fre_cooler",
+      "expression": 0,
+      "sha256": "37a59a83cf4bbc47b8e5736cc1eba455a802cd123a22eab1a559a387982cfeb9",
+      "vertices": 148,
+      "triangles": 288
+    },
+    {
+      "file": "cuernos_03_base.json",
+      "slot": "cuernos",
+      "variant": 3,
+      "form": "base",
+      "expression": 0,
+      "sha256": "e3aee29fb1a365406ad4e91b5e4cd151985354ce4ed6ce466f0470c4d1f4d0be",
+      "vertices": 248,
+      "triangles": 480
+    },
+    {
+      "file": "cuernos_03_f_fre_2.json",
+      "slot": "cuernos",
+      "variant": 3,
+      "form": "f_fre_2",
+      "expression": 0,
+      "sha256": "c732ed1947e1ddf859fd3aba90ca79ff7ad4aac15e94b8cdcd3bd634c42c540e",
+      "vertices": 248,
+      "triangles": 480
+    },
+    {
+      "file": "cuernos_03_f_fre_3.json",
+      "slot": "cuernos",
+      "variant": 3,
+      "form": "f_fre_3",
+      "expression": 0,
+      "sha256": "289ebe25a9a2892e716831dae9f6337fcd1be782279a420e931f356ec1f4b5cc",
+      "vertices": 248,
+      "triangles": 480
+    },
+    {
+      "file": "cuernos_03_f_fre_final.json",
+      "slot": "cuernos",
+      "variant": 3,
+      "form": "f_fre_final",
+      "expression": 0,
+      "sha256": "7e3f4dcf2df2d5df9b920b7087b91cd7b96507534b56545fe37a9b4fbb8f8f8a",
+      "vertices": 248,
+      "triangles": 480
+    },
+    {
+      "file": "cuernos_03_f_fre_100.json",
+      "slot": "cuernos",
+      "variant": 3,
+      "form": "f_fre_100",
+      "expression": 0,
+      "sha256": "ed8ded6301d223573e89b7fe0496837a29af4ae2bb64abc621acc5d22e6e4c32",
+      "vertices": 248,
+      "triangles": 480
+    },
+    {
+      "file": "cuernos_03_f_fre_cooler.json",
+      "slot": "cuernos",
+      "variant": 3,
+      "form": "f_fre_cooler",
+      "expression": 0,
+      "sha256": "9b9a4653fd9c3fdccfc640c42803e92287e17e9cb8003e09a81e20d8b015a5f4",
+      "vertices": 248,
+      "triangles": 480
+    },
+    {
+      "file": "cuernos_04_base.json",
+      "slot": "cuernos",
+      "variant": 4,
+      "form": "base",
+      "expression": 0,
+      "sha256": "39b92425cb4ee552ff1584f6c39b649b0ce7fd72c9291a8e67343b3a0f926bff",
+      "vertices": 84,
+      "triangles": 160
+    },
+    {
+      "file": "cuernos_04_f_fre_2.json",
+      "slot": "cuernos",
+      "variant": 4,
+      "form": "f_fre_2",
+      "expression": 0,
+      "sha256": "70076f9499267144a6326446619c70eae532369c5ddf976be08450e54ed98244",
+      "vertices": 84,
+      "triangles": 160
+    },
+    {
+      "file": "cuernos_04_f_fre_3.json",
+      "slot": "cuernos",
+      "variant": 4,
+      "form": "f_fre_3",
+      "expression": 0,
+      "sha256": "8f37629f19b466c03c7c7f51b8652ce3b1190428838cd7ee628c798cdadeea0b",
+      "vertices": 84,
+      "triangles": 160
+    },
+    {
+      "file": "cuernos_04_f_fre_final.json",
+      "slot": "cuernos",
+      "variant": 4,
+      "form": "f_fre_final",
+      "expression": 0,
+      "sha256": "817c72d8588234c81569e6fa5b932cd1c492f8f86c74858117365994ae97fcb9",
+      "vertices": 84,
+      "triangles": 160
+    },
+    {
+      "file": "cuernos_04_f_fre_100.json",
+      "slot": "cuernos",
+      "variant": 4,
+      "form": "f_fre_100",
+      "expression": 0,
+      "sha256": "970afdc56e96b407eff7e5dcb01fa86d83676d652798fedcb76dc8f0d071c59e",
+      "vertices": 84,
+      "triangles": 160
+    },
+    {
+      "file": "cuernos_04_f_fre_cooler.json",
+      "slot": "cuernos",
+      "variant": 4,
+      "form": "f_fre_cooler",
+      "expression": 0,
+      "sha256": "d06341fa0dfcf95e646d716958e2a86f88aa5613664619fc792cf2408ab1540b",
+      "vertices": 84,
+      "triangles": 160
+    },
+    {
+      "file": "cuernos_05_base.json",
+      "slot": "cuernos",
+      "variant": 5,
+      "form": "base",
+      "expression": 0,
+      "sha256": "3a82158be15a4a46593c439514ec3850bd26981e2e7c8ec16f7afb3b777c5fd1",
+      "vertices": 0,
+      "triangles": 0
+    },
+    {
+      "file": "cuernos_05_f_fre_2.json",
+      "slot": "cuernos",
+      "variant": 5,
+      "form": "f_fre_2",
+      "expression": 0,
+      "sha256": "4b555885768f092e6a57230310a1f5bc68f9c8cf2d7a68b6dd90a11c940a77b8",
+      "vertices": 0,
+      "triangles": 0
+    },
+    {
+      "file": "cuernos_05_f_fre_3.json",
+      "slot": "cuernos",
+      "variant": 5,
+      "form": "f_fre_3",
+      "expression": 0,
+      "sha256": "41f18f3cf972c3cdc41c9fb3ebfe8aeb21087b23588574000c98c43842b52e96",
+      "vertices": 0,
+      "triangles": 0
+    },
+    {
+      "file": "cuernos_05_f_fre_final.json",
+      "slot": "cuernos",
+      "variant": 5,
+      "form": "f_fre_final",
+      "expression": 0,
+      "sha256": "18d3f3f249de96d4fc688a490de12e4ca3234d17d82e62e9dfcda59ae1889bd1",
+      "vertices": 0,
+      "triangles": 0
+    },
+    {
+      "file": "cuernos_05_f_fre_100.json",
+      "slot": "cuernos",
+      "variant": 5,
+      "form": "f_fre_100",
+      "expression": 0,
+      "sha256": "fb3fb79d755f04b3d82a50ae8835da0a13fc10e338381fb6f4c89d32048a21d4",
+      "vertices": 0,
+      "triangles": 0
+    },
+    {
+      "file": "cuernos_05_f_fre_cooler.json",
+      "slot": "cuernos",
+      "variant": 5,
+      "form": "f_fre_cooler",
+      "expression": 0,
+      "sha256": "15d098c811e49f62e43f0e2eb51b5c5d6306abec9b2bf9edd3aeb9f74570d9b2",
+      "vertices": 0,
+      "triangles": 0
+    },
+    {
+      "file": "cara_00_base.json",
+      "slot": "cara",
+      "variant": 0,
+      "form": "base",
+      "expression": 0,
+      "sha256": "a994700c49ec697d59bd6d93083bc731c6229e3ba78ca1a61e3fe3f951f67d61",
+      "vertices": 54,
+      "triangles": 96
+    },
+    {
+      "file": "cara_00_f_fre_2.json",
+      "slot": "cara",
+      "variant": 0,
+      "form": "f_fre_2",
+      "expression": 0,
+      "sha256": "c93364f66953b737df001226cdb056af60b37da7dad779bae03a55cba538dae2",
+      "vertices": 54,
+      "triangles": 96
+    },
+    {
+      "file": "cara_00_f_fre_3.json",
+      "slot": "cara",
+      "variant": 0,
+      "form": "f_fre_3",
+      "expression": 0,
+      "sha256": "49362104246842cc092d4fa45b18f46dc77eb7608c3dd68788c751078985ccab",
+      "vertices": 54,
+      "triangles": 96
+    },
+    {
+      "file": "cara_00_f_fre_final.json",
+      "slot": "cara",
+      "variant": 0,
+      "form": "f_fre_final",
+      "expression": 0,
+      "sha256": "93ceab3f57098e1b1902ecd74ccb879d77e182cb435e06f7aff0edf230217ef9",
+      "vertices": 54,
+      "triangles": 96
+    },
+    {
+      "file": "cara_00_f_fre_100.json",
+      "slot": "cara",
+      "variant": 0,
+      "form": "f_fre_100",
+      "expression": 0,
+      "sha256": "2fd1f47c5c044e3334d1a9a485ff7b10d42f28c3223543c5f3dd4e5d50841108",
+      "vertices": 54,
+      "triangles": 96
+    },
+    {
+      "file": "cara_00_f_fre_cooler.json",
+      "slot": "cara",
+      "variant": 0,
+      "form": "f_fre_cooler",
+      "expression": 0,
+      "sha256": "a562904117bf2da8afbecb7395f49719f2ee9cccc813b862406e1cf4fdc09218",
+      "vertices": 54,
+      "triangles": 96
+    },
+    {
+      "file": "cara_01_base.json",
+      "slot": "cara",
+      "variant": 1,
+      "form": "base",
+      "expression": 0,
+      "sha256": "bfe4403b888181b2b26e69f05412dfe15b3c8eb4ac3710dc4f137b9df3aafc53",
+      "vertices": 60,
+      "triangles": 104
+    },
+    {
+      "file": "cara_01_f_fre_2.json",
+      "slot": "cara",
+      "variant": 1,
+      "form": "f_fre_2",
+      "expression": 0,
+      "sha256": "f9e65b0c04a4dc51190c0f41800b79f1e5850b48c21cc4f9bca4c9cb4546a3e5",
+      "vertices": 60,
+      "triangles": 104
+    },
+    {
+      "file": "cara_01_f_fre_3.json",
+      "slot": "cara",
+      "variant": 1,
+      "form": "f_fre_3",
+      "expression": 0,
+      "sha256": "c9d6c0cacfb61e0cd8e95d69804e2d9a63d58f719952dbe31b18fbe96565b9af",
+      "vertices": 60,
+      "triangles": 104
+    },
+    {
+      "file": "cara_01_f_fre_final.json",
+      "slot": "cara",
+      "variant": 1,
+      "form": "f_fre_final",
+      "expression": 0,
+      "sha256": "60fa4280639d64ef75c3dc8857e625ae8284cea4e6f4223bb066a5e0c7d41964",
+      "vertices": 60,
+      "triangles": 104
+    },
+    {
+      "file": "cara_01_f_fre_100.json",
+      "slot": "cara",
+      "variant": 1,
+      "form": "f_fre_100",
+      "expression": 0,
+      "sha256": "a27b8fa70b2d4cba57a5314fbb879217d433d0bf6d0d4930c5456592cf68f8cd",
+      "vertices": 60,
+      "triangles": 104
+    },
+    {
+      "file": "cara_01_f_fre_cooler.json",
+      "slot": "cara",
+      "variant": 1,
+      "form": "f_fre_cooler",
+      "expression": 0,
+      "sha256": "6740faa0df86f1b15af1011734c25030ec7bd6e099400878aa786d39b18e6074",
+      "vertices": 60,
+      "triangles": 104
+    },
+    {
+      "file": "cara_02_base.json",
+      "slot": "cara",
+      "variant": 2,
+      "form": "base",
+      "expression": 0,
+      "sha256": "3ff804d8abee91206e358a4c0af76e5ecf085f5d9a17c1ff39183bc8421f790d",
+      "vertices": 70,
+      "triangles": 120
+    },
+    {
+      "file": "cara_02_f_fre_2.json",
+      "slot": "cara",
+      "variant": 2,
+      "form": "f_fre_2",
+      "expression": 0,
+      "sha256": "a15160601319da800592a0f173c13ade29a036cd00b5ed039586f70628d66b5f",
+      "vertices": 70,
+      "triangles": 120
+    },
+    {
+      "file": "cara_02_f_fre_3.json",
+      "slot": "cara",
+      "variant": 2,
+      "form": "f_fre_3",
+      "expression": 0,
+      "sha256": "e1a0802d7eb1cdc45ddee42737448ced0a86668a67395ff9d4299fe5cb29c985",
+      "vertices": 70,
+      "triangles": 120
+    },
+    {
+      "file": "cara_02_f_fre_final.json",
+      "slot": "cara",
+      "variant": 2,
+      "form": "f_fre_final",
+      "expression": 0,
+      "sha256": "f13e9a1bf1a96d368450ecefd65af8dcdeafc3a0e4149f425a35252be0be8df2",
+      "vertices": 70,
+      "triangles": 120
+    },
+    {
+      "file": "cara_02_f_fre_100.json",
+      "slot": "cara",
+      "variant": 2,
+      "form": "f_fre_100",
+      "expression": 0,
+      "sha256": "899d1909e5dc1b8e66c4db4df5e0aab81d70f82d8bca9aa11dcb688484713740",
+      "vertices": 70,
+      "triangles": 120
+    },
+    {
+      "file": "cara_02_f_fre_cooler.json",
+      "slot": "cara",
+      "variant": 2,
+      "form": "f_fre_cooler",
+      "expression": 0,
+      "sha256": "0506dd90ee1f5c96ce4b440b5365dad68efde2fca410aa1b035b9cbd3c45e674",
+      "vertices": 70,
+      "triangles": 120
+    },
+    {
+      "file": "cara_03_base.json",
+      "slot": "cara",
+      "variant": 3,
+      "form": "base",
+      "expression": 0,
+      "sha256": "af564e0a79d753b5dfc715ea8718bde2288d7a17c4a11922ba17f8a531c4a1a5",
+      "vertices": 169,
+      "triangles": 318
+    },
+    {
+      "file": "cara_03_f_fre_2.json",
+      "slot": "cara",
+      "variant": 3,
+      "form": "f_fre_2",
+      "expression": 0,
+      "sha256": "b722ea407df0ecfff942048a47ecdf326da2b285c5ac3b8c8b1c42a1101b01e7",
+      "vertices": 169,
+      "triangles": 318
+    },
+    {
+      "file": "cara_03_f_fre_3.json",
+      "slot": "cara",
+      "variant": 3,
+      "form": "f_fre_3",
+      "expression": 0,
+      "sha256": "c84072612ebcee6b3c436608fbdb1bd53880dbc5430465034fa9b6c618711e50",
+      "vertices": 169,
+      "triangles": 318
+    },
+    {
+      "file": "cara_03_f_fre_final.json",
+      "slot": "cara",
+      "variant": 3,
+      "form": "f_fre_final",
+      "expression": 0,
+      "sha256": "cf39866dd270f11db47c6bd898362542992e2d3d6e4dc500f938fb1b0534fd9d",
+      "vertices": 169,
+      "triangles": 318
+    },
+    {
+      "file": "cara_03_f_fre_100.json",
+      "slot": "cara",
+      "variant": 3,
+      "form": "f_fre_100",
+      "expression": 0,
+      "sha256": "ef842c250875d72cd33169fba59d06b476d042d6fadc59f0bf61b0833f618337",
+      "vertices": 169,
+      "triangles": 318
+    },
+    {
+      "file": "cara_03_f_fre_cooler.json",
+      "slot": "cara",
+      "variant": 3,
+      "form": "f_fre_cooler",
+      "expression": 0,
+      "sha256": "25fcfe8ae398ca2723456f4ea1faf60478301aa97ab1ca929702b8ad4738a761",
+      "vertices": 169,
+      "triangles": 318
+    },
+    {
+      "file": "placas_00_base.json",
+      "slot": "placas",
+      "variant": 0,
+      "form": "base",
+      "expression": 0,
+      "sha256": "cd9b3a06019ab9646877a59261d64c75f1e17a95d61be97416b6fc7457a9c71c",
+      "vertices": 200,
+      "triangles": 384
+    },
+    {
+      "file": "placas_00_f_fre_2.json",
+      "slot": "placas",
+      "variant": 0,
+      "form": "f_fre_2",
+      "expression": 0,
+      "sha256": "23e5977dc4686cdf6c21441dc70adcedb841ddad1b8e21f84f3c60b535791f8e",
+      "vertices": 200,
+      "triangles": 384
+    },
+    {
+      "file": "placas_00_f_fre_3.json",
+      "slot": "placas",
+      "variant": 0,
+      "form": "f_fre_3",
+      "expression": 0,
+      "sha256": "2d02ee96fbb4580686394980433564f5f83da36e2ca237c7648e5330ea95fcc8",
+      "vertices": 200,
+      "triangles": 384
+    },
+    {
+      "file": "placas_00_f_fre_final.json",
+      "slot": "placas",
+      "variant": 0,
+      "form": "f_fre_final",
+      "expression": 0,
+      "sha256": "0ac770776d65e4864948c4ada884c5127cfdd1462f19e87d0f220e847c83a4a2",
+      "vertices": 200,
+      "triangles": 384
+    },
+    {
+      "file": "placas_00_f_fre_100.json",
+      "slot": "placas",
+      "variant": 0,
+      "form": "f_fre_100",
+      "expression": 0,
+      "sha256": "c736e794ee1b6331d7838ea4430b17cdb991e77101df3087e5a808efe0b0811c",
+      "vertices": 200,
+      "triangles": 384
+    },
+    {
+      "file": "placas_00_f_fre_cooler.json",
+      "slot": "placas",
+      "variant": 0,
+      "form": "f_fre_cooler",
+      "expression": 0,
+      "sha256": "cbc17a6cf79bfbca48a2797fad89a3a808c0a0b80375325a86a42a917ac72a6b",
+      "vertices": 200,
+      "triangles": 384
+    },
+    {
+      "file": "placas_01_base.json",
+      "slot": "placas",
+      "variant": 1,
+      "form": "base",
+      "expression": 0,
+      "sha256": "1c430f7c1a164ed39fc5fa64cc9f2ede9ddd3a39df200bf41838dd554526a398",
+      "vertices": 36,
+      "triangles": 56
+    },
+    {
+      "file": "placas_01_f_fre_2.json",
+      "slot": "placas",
+      "variant": 1,
+      "form": "f_fre_2",
+      "expression": 0,
+      "sha256": "5aca2a324fbad66efdbe0b49cbe4f9c3502c436a135c44180a355de0d71cc591",
+      "vertices": 36,
+      "triangles": 56
+    },
+    {
+      "file": "placas_01_f_fre_3.json",
+      "slot": "placas",
+      "variant": 1,
+      "form": "f_fre_3",
+      "expression": 0,
+      "sha256": "dedfc1714c64fdcebb74fe62b3657ffb38342595aff4e550f44beb32c20e3b4f",
+      "vertices": 36,
+      "triangles": 56
+    },
+    {
+      "file": "placas_01_f_fre_final.json",
+      "slot": "placas",
+      "variant": 1,
+      "form": "f_fre_final",
+      "expression": 0,
+      "sha256": "9aed7feb8b8a2e1b064c5540238850ef1fa1906932d443b749aac163e1870fa8",
+      "vertices": 36,
+      "triangles": 56
+    },
+    {
+      "file": "placas_01_f_fre_100.json",
+      "slot": "placas",
+      "variant": 1,
+      "form": "f_fre_100",
+      "expression": 0,
+      "sha256": "f34a0868ee39d03b0c70d69bc8b374ceb49afffa661d059a6a44a0456a97a1f8",
+      "vertices": 36,
+      "triangles": 56
+    },
+    {
+      "file": "placas_01_f_fre_cooler.json",
+      "slot": "placas",
+      "variant": 1,
+      "form": "f_fre_cooler",
+      "expression": 0,
+      "sha256": "cb665c489b5dbe5a50f878003fccb6def9be22dcee9097cae4f0c7f892bb1d5f",
+      "vertices": 36,
+      "triangles": 56
+    },
+    {
+      "file": "placas_02_base.json",
+      "slot": "placas",
+      "variant": 2,
+      "form": "base",
+      "expression": 0,
+      "sha256": "49c655c9b897caca2d92c039b154256978695b95ebee370ee3a17ef60b2c3171",
+      "vertices": 210,
+      "triangles": 372
+    },
+    {
+      "file": "placas_02_f_fre_2.json",
+      "slot": "placas",
+      "variant": 2,
+      "form": "f_fre_2",
+      "expression": 0,
+      "sha256": "b7c0ff6067ba4d55dc793aab9851359ec8ead891baab14ed926a8bd37678ff9d",
+      "vertices": 210,
+      "triangles": 372
+    },
+    {
+      "file": "placas_02_f_fre_3.json",
+      "slot": "placas",
+      "variant": 2,
+      "form": "f_fre_3",
+      "expression": 0,
+      "sha256": "d4027345a566048f801d8a018df92cec1a5d524963055494eaff2689e0363111",
+      "vertices": 210,
+      "triangles": 372
+    },
+    {
+      "file": "placas_02_f_fre_final.json",
+      "slot": "placas",
+      "variant": 2,
+      "form": "f_fre_final",
+      "expression": 0,
+      "sha256": "a58aa5b6d91aa6312f2c48c95f25e58f2eacadc0ad998028d3fd455bd59fcd17",
+      "vertices": 210,
+      "triangles": 372
+    },
+    {
+      "file": "placas_02_f_fre_100.json",
+      "slot": "placas",
+      "variant": 2,
+      "form": "f_fre_100",
+      "expression": 0,
+      "sha256": "a15966de0e0739f2665f940134cb53c6ba0ec518e77f4a65d30491411f21ff39",
+      "vertices": 210,
+      "triangles": 372
+    },
+    {
+      "file": "placas_02_f_fre_cooler.json",
+      "slot": "placas",
+      "variant": 2,
+      "form": "f_fre_cooler",
+      "expression": 0,
+      "sha256": "5fcd7409afdd958c96bade5c2d8b84371ea31ae56abd01674e9348b4eccee87c",
+      "vertices": 210,
+      "triangles": 372
+    },
+    {
+      "file": "placas_03_base.json",
+      "slot": "placas",
+      "variant": 3,
+      "form": "base",
+      "expression": 0,
+      "sha256": "8e59f5a63726ed8aca5d297bd7e43254c74be366fa99225f1a4882e758ab25cb",
+      "vertices": 27,
+      "triangles": 42
+    },
+    {
+      "file": "placas_03_f_fre_2.json",
+      "slot": "placas",
+      "variant": 3,
+      "form": "f_fre_2",
+      "expression": 0,
+      "sha256": "3930c5c6d800c12195c8d42e46b51c1fecb502c8231d0e0a76064eb61b97d1ba",
+      "vertices": 27,
+      "triangles": 42
+    },
+    {
+      "file": "placas_03_f_fre_3.json",
+      "slot": "placas",
+      "variant": 3,
+      "form": "f_fre_3",
+      "expression": 0,
+      "sha256": "4456c3d5ae8d830cc48f605e68eccb72138f557a974201fab85e8d98ef3ee638",
+      "vertices": 27,
+      "triangles": 42
+    },
+    {
+      "file": "placas_03_f_fre_final.json",
+      "slot": "placas",
+      "variant": 3,
+      "form": "f_fre_final",
+      "expression": 0,
+      "sha256": "08b0f07e3187fc0fedec2fdf6d3bddfd8e86d4cf5ade944b228f079c6a484c8d",
+      "vertices": 27,
+      "triangles": 42
+    },
+    {
+      "file": "placas_03_f_fre_100.json",
+      "slot": "placas",
+      "variant": 3,
+      "form": "f_fre_100",
+      "expression": 0,
+      "sha256": "6cca38ed91ecc5c0bfba1052d250dc4bcb2e2202f7b4d768426797963b4667b8",
+      "vertices": 27,
+      "triangles": 42
+    },
+    {
+      "file": "placas_03_f_fre_cooler.json",
+      "slot": "placas",
+      "variant": 3,
+      "form": "f_fre_cooler",
+      "expression": 0,
+      "sha256": "48296ff0ed36543f2020c068548ebc2366fa939444142fe8019dac72217dc2d9",
+      "vertices": 27,
+      "triangles": 42
+    },
+    {
+      "file": "gema_00_base.json",
+      "slot": "gema",
+      "variant": 0,
+      "form": "base",
+      "expression": 0,
+      "sha256": "5ae6c9879ad8b5c16901c42e80900bc93670337a745cc749b216deffe17761ec",
+      "vertices": 42,
+      "triangles": 80
+    },
+    {
+      "file": "gema_00_f_fre_2.json",
+      "slot": "gema",
+      "variant": 0,
+      "form": "f_fre_2",
+      "expression": 0,
+      "sha256": "e349765aaef494e57296aac9ce21f8345df502a514a8558a9aad9d7c5d5c7b66",
+      "vertices": 42,
+      "triangles": 80
+    },
+    {
+      "file": "gema_00_f_fre_3.json",
+      "slot": "gema",
+      "variant": 0,
+      "form": "f_fre_3",
+      "expression": 0,
+      "sha256": "2caef4152029ae8bd735b4e6fbaf95f45f1b6fb5c0a78f1c181710a7150425f9",
+      "vertices": 42,
+      "triangles": 80
+    },
+    {
+      "file": "gema_00_f_fre_final.json",
+      "slot": "gema",
+      "variant": 0,
+      "form": "f_fre_final",
+      "expression": 0,
+      "sha256": "5053bb3448e078e578523cffc593160ec519480fe1f4cb45e06b49c681c751fe",
+      "vertices": 42,
+      "triangles": 80
+    },
+    {
+      "file": "gema_00_f_fre_100.json",
+      "slot": "gema",
+      "variant": 0,
+      "form": "f_fre_100",
+      "expression": 0,
+      "sha256": "bf4038db6f61a660da787b1250dc6b7bec348c1d16d7ddaf31f8940732f9bcff",
+      "vertices": 42,
+      "triangles": 80
+    },
+    {
+      "file": "gema_00_f_fre_cooler.json",
+      "slot": "gema",
+      "variant": 0,
+      "form": "f_fre_cooler",
+      "expression": 0,
+      "sha256": "e79bd29cac302ff1199e9f3a30a74277ec6559b34d59161887ccf1bfe37c3de5",
+      "vertices": 42,
+      "triangles": 80
+    },
+    {
+      "file": "gema_01_base.json",
+      "slot": "gema",
+      "variant": 1,
+      "form": "base",
+      "expression": 0,
+      "sha256": "43398401d10fb0bb5c66dc916c2667a8b6616672058d780a872ae0f613ce74a7",
+      "vertices": 9,
+      "triangles": 14
+    },
+    {
+      "file": "gema_01_f_fre_2.json",
+      "slot": "gema",
+      "variant": 1,
+      "form": "f_fre_2",
+      "expression": 0,
+      "sha256": "2b1e5377d559acebb302c5f394ce59bdf5497da0dd862071192147e278abdec6",
+      "vertices": 9,
+      "triangles": 14
+    },
+    {
+      "file": "gema_01_f_fre_3.json",
+      "slot": "gema",
+      "variant": 1,
+      "form": "f_fre_3",
+      "expression": 0,
+      "sha256": "cd8d02901e30c2226061b07ffaefe614c75bddb2af2b3ee58e0e2a5fe4bd9f11",
+      "vertices": 9,
+      "triangles": 14
+    },
+    {
+      "file": "gema_01_f_fre_final.json",
+      "slot": "gema",
+      "variant": 1,
+      "form": "f_fre_final",
+      "expression": 0,
+      "sha256": "0d7a5d3b37746317fa12a2dccf849bb6aecefa0f3a2cbed20b1686572119c2f8",
+      "vertices": 9,
+      "triangles": 14
+    },
+    {
+      "file": "gema_01_f_fre_100.json",
+      "slot": "gema",
+      "variant": 1,
+      "form": "f_fre_100",
+      "expression": 0,
+      "sha256": "f107168da349f9949f9445148698fe2cacf994d4895a6e2e69346dbcb9e1c122",
+      "vertices": 9,
+      "triangles": 14
+    },
+    {
+      "file": "gema_01_f_fre_cooler.json",
+      "slot": "gema",
+      "variant": 1,
+      "form": "f_fre_cooler",
+      "expression": 0,
+      "sha256": "684bdf8cbe1e78ec88281190bebd198c158f49a13cd9d587385326409a1c06ec",
+      "vertices": 9,
+      "triangles": 14
+    },
+    {
+      "file": "gema_02_base.json",
+      "slot": "gema",
+      "variant": 2,
+      "form": "base",
+      "expression": 0,
+      "sha256": "94fe37b3b74db3821a45a2259c942c5f5343995169a5def182eca1edd7e3dbd9",
+      "vertices": 78,
+      "triangles": 144
+    },
+    {
+      "file": "gema_02_f_fre_2.json",
+      "slot": "gema",
+      "variant": 2,
+      "form": "f_fre_2",
+      "expression": 0,
+      "sha256": "27b0197e80c73fa8055a40d242394c2f0f3b4c050ea9eb0151800841073c8c0b",
+      "vertices": 78,
+      "triangles": 144
+    },
+    {
+      "file": "gema_02_f_fre_3.json",
+      "slot": "gema",
+      "variant": 2,
+      "form": "f_fre_3",
+      "expression": 0,
+      "sha256": "63165b27775072d0bcb0814b043daf3542797c215d22318e5dc1f51d1f61ff9b",
+      "vertices": 78,
+      "triangles": 144
+    },
+    {
+      "file": "gema_02_f_fre_final.json",
+      "slot": "gema",
+      "variant": 2,
+      "form": "f_fre_final",
+      "expression": 0,
+      "sha256": "20a0bf5b4a27881de4d23bec7fc86896ae09784500b361c84ca259ed44499f0e",
+      "vertices": 78,
+      "triangles": 144
+    },
+    {
+      "file": "gema_02_f_fre_100.json",
+      "slot": "gema",
+      "variant": 2,
+      "form": "f_fre_100",
+      "expression": 0,
+      "sha256": "11462e20006e64f4d583327999c5dd638048abcf0fd47c6b896a0b2c77058e75",
+      "vertices": 78,
+      "triangles": 144
+    },
+    {
+      "file": "gema_02_f_fre_cooler.json",
+      "slot": "gema",
+      "variant": 2,
+      "form": "f_fre_cooler",
+      "expression": 0,
+      "sha256": "c15d7840be1c9825edcb9db76f1cfaa8577af3c79ff339541dab34137870c9e1",
+      "vertices": 78,
+      "triangles": 144
+    },
+    {
+      "file": "cola_00_base.json",
+      "slot": "cola",
+      "variant": 0,
+      "form": "base",
+      "expression": 0,
+      "sha256": "b81de001c2eac6a1aa857734ef7b33b7148522c3539002d994839095c9923478",
+      "vertices": 62,
+      "triangles": 120
+    },
+    {
+      "file": "cola_00_f_fre_2.json",
+      "slot": "cola",
+      "variant": 0,
+      "form": "f_fre_2",
+      "expression": 0,
+      "sha256": "bd1a5d1ffed67c205fd1d937b473b322e007e589426716d69d739d08a7a2f078",
+      "vertices": 62,
+      "triangles": 120
+    },
+    {
+      "file": "cola_00_f_fre_3.json",
+      "slot": "cola",
+      "variant": 0,
+      "form": "f_fre_3",
+      "expression": 0,
+      "sha256": "af7df95482062f5b63631d046257c3cdc745d8eae7f99737adbeed8194e121ee",
+      "vertices": 62,
+      "triangles": 120
+    },
+    {
+      "file": "cola_00_f_fre_final.json",
+      "slot": "cola",
+      "variant": 0,
+      "form": "f_fre_final",
+      "expression": 0,
+      "sha256": "ff7154176dfb3ec6fed9c4a4870b3914644bdd5fcfd4e6e4a005f5858ae2dcb9",
+      "vertices": 62,
+      "triangles": 120
+    },
+    {
+      "file": "cola_00_f_fre_100.json",
+      "slot": "cola",
+      "variant": 0,
+      "form": "f_fre_100",
+      "expression": 0,
+      "sha256": "e265b7638f8a9eee13c02bb797d3dc4187b77f4756f8abe0e998326b156ebcce",
+      "vertices": 62,
+      "triangles": 120
+    },
+    {
+      "file": "cola_00_f_fre_cooler.json",
+      "slot": "cola",
+      "variant": 0,
+      "form": "f_fre_cooler",
+      "expression": 0,
+      "sha256": "1e01d5ab9378817806b4da6d758ed3e2ae64d288a3579b0ddd6ea07ad8c43ee7",
+      "vertices": 62,
+      "triangles": 120
+    },
+    {
+      "file": "cola_01_base.json",
+      "slot": "cola",
+      "variant": 1,
+      "form": "base",
+      "expression": 0,
+      "sha256": "9a748d2fdc1077d39f10d0d72d67dd8af1fc8abe4a52231e73737ae5983ee8d4",
+      "vertices": 122,
+      "triangles": 228
+    },
+    {
+      "file": "cola_01_f_fre_2.json",
+      "slot": "cola",
+      "variant": 1,
+      "form": "f_fre_2",
+      "expression": 0,
+      "sha256": "c4e965fdf690254c0ba15acd7d5dbcbadbe4d7e36180db9603734539a571053e",
+      "vertices": 122,
+      "triangles": 228
+    },
+    {
+      "file": "cola_01_f_fre_3.json",
+      "slot": "cola",
+      "variant": 1,
+      "form": "f_fre_3",
+      "expression": 0,
+      "sha256": "bd8a3b54eb364f85a5d1fd755b67e29363f21276e138d58719e49cd85127dad3",
+      "vertices": 122,
+      "triangles": 228
+    },
+    {
+      "file": "cola_01_f_fre_final.json",
+      "slot": "cola",
+      "variant": 1,
+      "form": "f_fre_final",
+      "expression": 0,
+      "sha256": "39f99f5966e711b353107585367512ad138671e8b67cb490713f488fc99a9108",
+      "vertices": 122,
+      "triangles": 228
+    },
+    {
+      "file": "cola_01_f_fre_100.json",
+      "slot": "cola",
+      "variant": 1,
+      "form": "f_fre_100",
+      "expression": 0,
+      "sha256": "f9a1154695888df23f5760dcccd53cc1a8c33906faac190863503aee1a919e38",
+      "vertices": 122,
+      "triangles": 228
+    },
+    {
+      "file": "cola_01_f_fre_cooler.json",
+      "slot": "cola",
+      "variant": 1,
+      "form": "f_fre_cooler",
+      "expression": 0,
+      "sha256": "83f6cbaa7222f66c6bb3c8ed03c0f0b6664431bfa66353e4250592a9c8d81746",
+      "vertices": 122,
+      "triangles": 228
+    },
+    {
+      "file": "cola_02_base.json",
+      "slot": "cola",
+      "variant": 2,
+      "form": "base",
+      "expression": 0,
+      "sha256": "d461fbf755946e73ee8f6de57034091f861eb5c363ad6c4a46179be90ffeaf65",
+      "vertices": 156,
+      "triangles": 296
+    },
+    {
+      "file": "cola_02_f_fre_2.json",
+      "slot": "cola",
+      "variant": 2,
+      "form": "f_fre_2",
+      "expression": 0,
+      "sha256": "cc14653c3b45526299dd0fe62be2cb714d952ebfb5065822aa4a769d3444264d",
+      "vertices": 156,
+      "triangles": 296
+    },
+    {
+      "file": "cola_02_f_fre_3.json",
+      "slot": "cola",
+      "variant": 2,
+      "form": "f_fre_3",
+      "expression": 0,
+      "sha256": "6470ea7ac74ae964051b1c8b8991fc0dbedc5f8a35445f8f5e3fbb593a8b8029",
+      "vertices": 156,
+      "triangles": 296
+    },
+    {
+      "file": "cola_02_f_fre_final.json",
+      "slot": "cola",
+      "variant": 2,
+      "form": "f_fre_final",
+      "expression": 0,
+      "sha256": "4c311cffdafa4bdf421a1be9edfb67e46aff109c39b86374495e2436e6af8518",
+      "vertices": 156,
+      "triangles": 296
+    },
+    {
+      "file": "cola_02_f_fre_100.json",
+      "slot": "cola",
+      "variant": 2,
+      "form": "f_fre_100",
+      "expression": 0,
+      "sha256": "c1c6b60c16f4d9f030cbc0b05532c20f9e4b8109f347f68ae039735215ccbebc",
+      "vertices": 156,
+      "triangles": 296
+    },
+    {
+      "file": "cola_02_f_fre_cooler.json",
+      "slot": "cola",
+      "variant": 2,
+      "form": "f_fre_cooler",
+      "expression": 0,
+      "sha256": "b967ac7c82ca6d04b2a111e83b7e417ef40d3485a38639993aa8b9279dbd8340",
+      "vertices": 156,
+      "triangles": 296
+    },
+    {
+      "file": "base_00_base.json",
+      "slot": "base",
+      "variant": 0,
+      "form": "base",
+      "expression": 0,
+      "sha256": "bc3ef69f5fb637e98b9d4f4efc27ef2a9538c519baedb5984daf900f67009fa3",
+      "vertices": 864,
+      "triangles": 1656
+    },
+    {
+      "file": "base_00_f_fre_2.json",
+      "slot": "base",
+      "variant": 0,
+      "form": "f_fre_2",
+      "expression": 0,
+      "sha256": "897cc14aa6258917a4ebe7b7c1cdc8b5f4567fca59503110371907ede1b6202c",
+      "vertices": 864,
+      "triangles": 1656
+    },
+    {
+      "file": "base_00_f_fre_3.json",
+      "slot": "base",
+      "variant": 0,
+      "form": "f_fre_3",
+      "expression": 0,
+      "sha256": "c670df1600d3995b4ce54960bb27c1e19fd4d5b4909ba487b465ac6a6eba5bd0",
+      "vertices": 864,
+      "triangles": 1656
+    },
+    {
+      "file": "base_00_f_fre_final.json",
+      "slot": "base",
+      "variant": 0,
+      "form": "f_fre_final",
+      "expression": 0,
+      "sha256": "d5e4c680c20bac3b48091ae6d9035ae64b2e927f113a7d891da63432a57c96a1",
+      "vertices": 864,
+      "triangles": 1656
+    },
+    {
+      "file": "base_00_f_fre_100.json",
+      "slot": "base",
+      "variant": 0,
+      "form": "f_fre_100",
+      "expression": 0,
+      "sha256": "1d2563ba6754c5c16ab297c48addc15b7e252ace8ae040eff9ef7d8130ec9ce3",
+      "vertices": 864,
+      "triangles": 1656
+    },
+    {
+      "file": "base_00_f_fre_cooler.json",
+      "slot": "base",
+      "variant": 0,
+      "form": "f_fre_cooler",
+      "expression": 0,
+      "sha256": "8e21936f45fcf6118ec8e8d31465baa3ae6090bea6e4e0cebde6044fdfa329ef",
+      "vertices": 864,
+      "triangles": 1656
+    },
+    {
+      "file": "mano_L_00_base.json",
+      "slot": "mano_L",
+      "variant": 0,
+      "form": "base",
+      "expression": 0,
+      "sha256": "d8852d3faf0516a6a8ff11a78dfc04fff4e828bfe31f2b876ad106fe329e22a3",
+      "vertices": 140,
+      "triangles": 260
+    },
+    {
+      "file": "mano_L_00_f_fre_2.json",
+      "slot": "mano_L",
+      "variant": 0,
+      "form": "f_fre_2",
+      "expression": 0,
+      "sha256": "a7b4c995204c841682d98bd4971ea5ad1d5a410b8b9d0bad81181b8234c8ce0f",
+      "vertices": 140,
+      "triangles": 260
+    },
+    {
+      "file": "mano_L_00_f_fre_3.json",
+      "slot": "mano_L",
+      "variant": 0,
+      "form": "f_fre_3",
+      "expression": 0,
+      "sha256": "b6cd640620b9452e26ef5588fd7ea8b4bb2e3897d0b6735eeb137c5b7c38c806",
+      "vertices": 140,
+      "triangles": 260
+    },
+    {
+      "file": "mano_L_00_f_fre_final.json",
+      "slot": "mano_L",
+      "variant": 0,
+      "form": "f_fre_final",
+      "expression": 0,
+      "sha256": "422a1a9e18a3374f7054482deb84588ed27002691cce4cb48bbaea48d786d65a",
+      "vertices": 140,
+      "triangles": 260
+    },
+    {
+      "file": "mano_L_00_f_fre_100.json",
+      "slot": "mano_L",
+      "variant": 0,
+      "form": "f_fre_100",
+      "expression": 0,
+      "sha256": "6e596378eb82e12d84ac4b58c15da6565eb97f53b168a756b035a070b9180df5",
+      "vertices": 140,
+      "triangles": 260
+    },
+    {
+      "file": "mano_L_00_f_fre_cooler.json",
+      "slot": "mano_L",
+      "variant": 0,
+      "form": "f_fre_cooler",
+      "expression": 0,
+      "sha256": "e3631e5991007b018b7b82bf420d9a55aa17cbc597db3651c9e72ac3e2abda7a",
+      "vertices": 140,
+      "triangles": 260
+    },
+    {
+      "file": "mano_R_00_base.json",
+      "slot": "mano_R",
+      "variant": 0,
+      "form": "base",
+      "expression": 0,
+      "sha256": "312da1c5a09a04eaa7362eb5a06e3e55234d2ab2e9e480487dd4ccb930df3c1b",
+      "vertices": 140,
+      "triangles": 260
+    },
+    {
+      "file": "mano_R_00_f_fre_2.json",
+      "slot": "mano_R",
+      "variant": 0,
+      "form": "f_fre_2",
+      "expression": 0,
+      "sha256": "2dd02f8673f781e66f619fbab05e9b467526d2983db22893f9573547bdc1383f",
+      "vertices": 140,
+      "triangles": 260
+    },
+    {
+      "file": "mano_R_00_f_fre_3.json",
+      "slot": "mano_R",
+      "variant": 0,
+      "form": "f_fre_3",
+      "expression": 0,
+      "sha256": "adf15bc2e91cd6e8b9da46f1d5a467f6bc03e4a7ffb66136e53f47aa5fee8970",
+      "vertices": 140,
+      "triangles": 260
+    },
+    {
+      "file": "mano_R_00_f_fre_final.json",
+      "slot": "mano_R",
+      "variant": 0,
+      "form": "f_fre_final",
+      "expression": 0,
+      "sha256": "00449fcce565d01ea3fdfbbe1057be2d1a955880f09ef7087e1fa0f784271efd",
+      "vertices": 140,
+      "triangles": 260
+    },
+    {
+      "file": "mano_R_00_f_fre_100.json",
+      "slot": "mano_R",
+      "variant": 0,
+      "form": "f_fre_100",
+      "expression": 0,
+      "sha256": "f011cd252b2e40bd72fec1caa6931ce593492ad9bb912042002eeb03084ac381",
+      "vertices": 140,
+      "triangles": 260
+    },
+    {
+      "file": "mano_R_00_f_fre_cooler.json",
+      "slot": "mano_R",
+      "variant": 0,
+      "form": "f_fre_cooler",
+      "expression": 0,
+      "sha256": "2291a85b10197b16f53a71d78f668599866074620b6d3337b68f54ee95c57001",
+      "vertices": 140,
+      "triangles": 260
+    },
+    {
+      "file": "cara_00_base_exp1.json",
+      "slot": "cara",
+      "variant": 0,
+      "form": "base",
+      "expression": 1,
+      "sha256": "3e21572f2b079e9535abe47b6263d1f22517cde340c846e152a448bcee420e9e",
+      "vertices": 80,
+      "triangles": 144
+    },
+    {
+      "file": "cara_00_f_fre_2_exp1.json",
+      "slot": "cara",
+      "variant": 0,
+      "form": "f_fre_2",
+      "expression": 1,
+      "sha256": "0c92b7e8c9317478c4c494fc39d93a9399b11ebb26010624511738d4ac3df812",
+      "vertices": 80,
+      "triangles": 144
+    },
+    {
+      "file": "cara_00_f_fre_3_exp1.json",
+      "slot": "cara",
+      "variant": 0,
+      "form": "f_fre_3",
+      "expression": 1,
+      "sha256": "867bb3392a21a62fa432323b1f834697510c080e34ac44c2cee3f1488c9fa42b",
+      "vertices": 80,
+      "triangles": 144
+    },
+    {
+      "file": "cara_00_f_fre_final_exp1.json",
+      "slot": "cara",
+      "variant": 0,
+      "form": "f_fre_final",
+      "expression": 1,
+      "sha256": "3e5b0c9487dccfe1813d699f1b7bb79cc5dec1e53b860fc16943f42ccf6d7e4b",
+      "vertices": 80,
+      "triangles": 144
+    },
+    {
+      "file": "cara_00_f_fre_100_exp1.json",
+      "slot": "cara",
+      "variant": 0,
+      "form": "f_fre_100",
+      "expression": 1,
+      "sha256": "b056e0476a1c8a27737e5ce400c8d91abe099c448481045398157f2d1afe519f",
+      "vertices": 80,
+      "triangles": 144
+    },
+    {
+      "file": "cara_00_f_fre_cooler_exp1.json",
+      "slot": "cara",
+      "variant": 0,
+      "form": "f_fre_cooler",
+      "expression": 1,
+      "sha256": "52c9e35fe76a704d36a091a913bb284d55cfedc59be3017b06a2f90f0a5a75a3",
+      "vertices": 80,
+      "triangles": 144
+    },
+    {
+      "file": "cara_01_base_exp1.json",
+      "slot": "cara",
+      "variant": 1,
+      "form": "base",
+      "expression": 1,
+      "sha256": "3a8a59038e1d01fc8d074a9e030393822977d5c4c74262e1dfec0f6398be4f81",
+      "vertices": 60,
+      "triangles": 104
+    },
+    {
+      "file": "cara_01_f_fre_2_exp1.json",
+      "slot": "cara",
+      "variant": 1,
+      "form": "f_fre_2",
+      "expression": 1,
+      "sha256": "52c1d62856e11860b2a19c42f25bf5b4eb9865a868c831bf699463ee3a4b66e9",
+      "vertices": 60,
+      "triangles": 104
+    },
+    {
+      "file": "cara_01_f_fre_3_exp1.json",
+      "slot": "cara",
+      "variant": 1,
+      "form": "f_fre_3",
+      "expression": 1,
+      "sha256": "c8b472fa12462636c7be83dbc6523cf3d4a0a31a51bd1f7477f7e961be37ade7",
+      "vertices": 60,
+      "triangles": 104
+    },
+    {
+      "file": "cara_01_f_fre_final_exp1.json",
+      "slot": "cara",
+      "variant": 1,
+      "form": "f_fre_final",
+      "expression": 1,
+      "sha256": "fa3bb6b3c98d3feedb4d41db164ce78a836e8997492ec802df3f1950be771a4b",
+      "vertices": 60,
+      "triangles": 104
+    },
+    {
+      "file": "cara_01_f_fre_100_exp1.json",
+      "slot": "cara",
+      "variant": 1,
+      "form": "f_fre_100",
+      "expression": 1,
+      "sha256": "2f6df3a85d239b59a9002c47eff7ed7487f09dc162e0acafdd562b9521a2d343",
+      "vertices": 60,
+      "triangles": 104
+    },
+    {
+      "file": "cara_01_f_fre_cooler_exp1.json",
+      "slot": "cara",
+      "variant": 1,
+      "form": "f_fre_cooler",
+      "expression": 1,
+      "sha256": "ea9a56c5702006d7ac0367ddb343edd092c89d8c1c3d56ac8b49c013c50da7f3",
+      "vertices": 60,
+      "triangles": 104
+    },
+    {
+      "file": "cara_02_base_exp1.json",
+      "slot": "cara",
+      "variant": 2,
+      "form": "base",
+      "expression": 1,
+      "sha256": "426302734df1e112d9fec241d7f65cdd725ae350abc7fdd04104513916215233",
+      "vertices": 96,
+      "triangles": 168
+    },
+    {
+      "file": "cara_02_f_fre_2_exp1.json",
+      "slot": "cara",
+      "variant": 2,
+      "form": "f_fre_2",
+      "expression": 1,
+      "sha256": "69edefe447cf154926d2051a55f8db7340bcbafe5b7450119142e6f402d73d6e",
+      "vertices": 96,
+      "triangles": 168
+    },
+    {
+      "file": "cara_02_f_fre_3_exp1.json",
+      "slot": "cara",
+      "variant": 2,
+      "form": "f_fre_3",
+      "expression": 1,
+      "sha256": "2f9592be552df2e29c2cc6371f6003d4b7fca5ec103d682b6535292ee5631879",
+      "vertices": 96,
+      "triangles": 168
+    },
+    {
+      "file": "cara_02_f_fre_final_exp1.json",
+      "slot": "cara",
+      "variant": 2,
+      "form": "f_fre_final",
+      "expression": 1,
+      "sha256": "8549aa63eb41aeaaa8df5ee68352eef4b830637714857494ae1573043a3abf6c",
+      "vertices": 96,
+      "triangles": 168
+    },
+    {
+      "file": "cara_02_f_fre_100_exp1.json",
+      "slot": "cara",
+      "variant": 2,
+      "form": "f_fre_100",
+      "expression": 1,
+      "sha256": "4423587b1e4951e497c0391e1ae1b7960fd96bc61286800b13aaec5b762482b7",
+      "vertices": 96,
+      "triangles": 168
+    },
+    {
+      "file": "cara_02_f_fre_cooler_exp1.json",
+      "slot": "cara",
+      "variant": 2,
+      "form": "f_fre_cooler",
+      "expression": 1,
+      "sha256": "286fa8cdbc0e475aaeaf12458774aae427c7b464ade5b882b7923e12d019d539",
+      "vertices": 96,
+      "triangles": 168
+    },
+    {
+      "file": "cara_03_base_exp1.json",
+      "slot": "cara",
+      "variant": 3,
+      "form": "base",
+      "expression": 1,
+      "sha256": "f38f1553370197e145e75ca8f651657ef1b3f16dbc93a3a33ea8a67eba206501",
+      "vertices": 195,
+      "triangles": 366
+    },
+    {
+      "file": "cara_03_f_fre_2_exp1.json",
+      "slot": "cara",
+      "variant": 3,
+      "form": "f_fre_2",
+      "expression": 1,
+      "sha256": "f2989a703b714938b7e22b02905b78085e457891002343214652ba4959c56004",
+      "vertices": 195,
+      "triangles": 366
+    },
+    {
+      "file": "cara_03_f_fre_3_exp1.json",
+      "slot": "cara",
+      "variant": 3,
+      "form": "f_fre_3",
+      "expression": 1,
+      "sha256": "2d0e49d70260c7a70043e4b790cf213f0e02eedf0f35da927560212f587adc58",
+      "vertices": 195,
+      "triangles": 366
+    },
+    {
+      "file": "cara_03_f_fre_final_exp1.json",
+      "slot": "cara",
+      "variant": 3,
+      "form": "f_fre_final",
+      "expression": 1,
+      "sha256": "3f7f0389577d7fbb237d3f10708c89ea6bfa1420a92c0dfe879fdc2f40925047",
+      "vertices": 195,
+      "triangles": 366
+    },
+    {
+      "file": "cara_03_f_fre_100_exp1.json",
+      "slot": "cara",
+      "variant": 3,
+      "form": "f_fre_100",
+      "expression": 1,
+      "sha256": "0ca41fa9e0618238117c6cbf19c4864188538875a23db1bdebb4b73ab81edf2e",
+      "vertices": 195,
+      "triangles": 366
+    },
+    {
+      "file": "cara_03_f_fre_cooler_exp1.json",
+      "slot": "cara",
+      "variant": 3,
+      "form": "f_fre_cooler",
+      "expression": 1,
+      "sha256": "6a7d36363f6895091b0b73d23c78ce2bc883a36ad5dcabed1ef5dd9cf43a9f7f",
+      "vertices": 195,
+      "triangles": 366
+    }
+  ],
+  "acceptance": "pendiente de revisión en combate"
+}

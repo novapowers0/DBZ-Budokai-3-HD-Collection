@@ -246,7 +246,7 @@ void Guardar(double ahora) {
     regs += b;
   }
   if (regs.empty()) {
-    Aviso(T::T("Cambia algun color antes de guardar.", "Change a colour before saving."), ahora);
+    Aviso(T::T("Cambia algún color antes de guardar.", "Change a colour before saving."), ahora);
     return;
   }
   char hora[16];

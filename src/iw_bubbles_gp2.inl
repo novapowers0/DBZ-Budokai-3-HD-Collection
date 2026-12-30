@@ -25,9 +25,11 @@ BB_REGLA(0x100,Evento8,Emitir8)
 BB_REGLA(0x200,Evento9,Emitir9)
 };
 #undef BB_REGLA
+// E0 es el freno dentro de 4. Hay once clips y solo diez estados.
+inline constexpr unsigned kEntradaEstado[]={0xD2,0xD3,0xD4,0xDD,0xDF,0xE1,0xD8,0xD5,0xD6,0xE2};
 inline void Maquina::Entrar(int nuevo) {
-  static constexpr unsigned clips[10]={0xD2,0xD3,0xD4,0xDD,0xDF,0xE1,0xD8,0xD5,0xD6,0xE2};
-  anterior=estado;estado=nuevo;codigo=clips[nuevo];cuadro=0;reloj=0;fin=false;
+  if(unsigned(nuevo)>=std::size(kEntradaEstado))return;
+  anterior=estado;estado=nuevo;codigo=kEntradaEstado[nuevo];cuadro=0;reloj=0;fin=false;
   mezcla=noche::Mezcla349(unsigned(nuevo),cc4);
   latch224=nuevo==7||nuevo==8||nuevo==9;
   if(nuevo==2)flag218=false;
@@ -360,6 +362,13 @@ template<class Rng,class Pose> inline void Maquina::Tick(const Entrada& e,Rng& r
   RootAndBones(pose); //flush exterior con18E8 ya limpio, sin duplicar la raiz.
 }
 template<class Rng,class Pose> inline void Maquina::Paso(const Entrada& e,Rng& rng,Pose& pose,wcf::Backend& colision) {
+  // Sin campo no se mueve el actor ni se consume Memory(). Tampoco repetir
+  // las ordenes, voces o contactos publicados por el campo anterior.
+  if(!(e.paso>0) || !std::isfinite(e.paso) || unsigned(estado)>=std::size(kEntradaEstado) ||
+     codigo>=std::size(largos) || !std::isfinite(cuadro)){
+    n_eventos=n_cambios=0;flags_consumidos=0;nueva_tarea5=false;voz=-1;
+    return;
+  }
   ++tick;n_eventos=0;n_cambios=0;flags_consumidos=0;nueva_tarea5=false;voz=-1;
   ultima_raiz=raiz.local50;p_inicio=p; //actor+0x50 del original (copia de +0x40, GroundMinigame...0x239A00)
   flag200=false;flag210=false;flag214=false;

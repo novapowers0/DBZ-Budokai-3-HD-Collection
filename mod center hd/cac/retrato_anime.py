@@ -41,14 +41,14 @@ def _suave(P, N):
 
 
 def _normal_con_ndl(v):
-    """Vector unitario cuyo n.L = v (para pedir a _shade una fila fija de la rampa toon)."""
+    """Vector unitario cuyo n.L = v (para pedir a _shade una luz fija (columna) de la rampa toon)."""
     perp = np.cross(LUZ, [0.0, 1.0, 0.0])
     perp /= np.linalg.norm(perp)
     return v * LUZ + np.sqrt(max(0.0, 1 - v * v)) * perp
 
 
 def render_celda(model, view, center, scale, size, pose, tono=0.22, sombra=-0.45, cabeza=None):
-    """Celda de 2 tonos: color iluminado y color en sombra de la rampa toon del juego (base*(1-rampa)), elegido por un umbral
+    """Celda de 2 tonos: color iluminado y color en sombra de la rampa toon del juego (base - rampa), elegido por un umbral
     NITIDO de n.L con normales suavizadas; ojos y boca salen de la textura nativa (alfa 15 = sin sombrear). Devuelve
     (rgb float, cobertura bool, profundidad, normal suavizada por pixel, id de material)."""
     W, H = size

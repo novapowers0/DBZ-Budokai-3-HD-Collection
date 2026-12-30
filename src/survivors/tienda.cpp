@@ -65,9 +65,12 @@ bool Leer(const fs::path& p, Progreso* out, std::string* aviso) {
   g.mejor_pts = int(t["mejor_pts"].value_or<int64_t>(0));
   g.opc_volumen = std::clamp(int(t["opc_volumen"].value_or<int64_t>(100)), 0, 100), g.opc_zoom10 = std::clamp(int(t["opc_zoom10"].value_or<int64_t>(15)), 10, 22);
   g.opc_sacudida = int(t["opc_sacudida"].value_or<int64_t>(1)) != 0;
-  g.opc_autoapunte = int(t["opc_autoapunte"].value_or<int64_t>(1)) != 0;   // SUR-8
+  g.opc_autoapunte = int(t["autoapunte"].value_or<int64_t>(0)) != 0;   // SUR-8
   if (const toml::array* a = t["records"].as_array())
     for (size_t k = 0; k < a->size() && k < size_t(kMaxEscenarios) * 2; ++k) g.record[k / 2][k % 2] = std::max(0, int(a->get(k)->value_or<int64_t>(0)));
+  // S1: records de extremo (dificultad 2). Clave opcional: un guardado de antes no la trae y queda a 0.
+  if (const toml::array* a = t["records_extremo"].as_array())
+    for (size_t k = 0; k < a->size() && k < size_t(kMaxEscenarios); ++k) g.record[k][2] = std::max(0, int(a->get(k)->value_or<int64_t>(0)));
   *out = g;
   return true;
 }
@@ -80,6 +83,15 @@ bool LeerProgreso(const fs::path& p, Progreso* out, std::string* aviso) {
   if (Leer(fs::path(p.string() + ".bak"), out, aviso)) {
     *aviso += "se usa la copia " + p.string() + ".bak\n";
     return true;
+  }
+  // S3-05: ni el principal ni la copia se leen: se apartan como .roto en vez de que el siguiente guardado los pise.
+  for (const fs::path& malo : {p, fs::path(p.string() + ".bak")}) {
+    std::error_code ec;
+    if (!fs::exists(malo, ec)) continue;
+    std::string roto = malo.string() + ".roto";
+    for (int i = 1; fs::exists(roto, ec); ++i) roto = malo.string() + ".roto." + std::to_string(i);
+    fs::rename(malo, roto, ec);
+    *aviso += ec ? "no se pudo apartar " + malo.string() + "\n" : "apartado en " + roto + "\n";
   }
   *out = Progreso{};
   return false;
@@ -97,10 +109,12 @@ bool GuardarProgreso(const fs::path& p, const Progreso& g) {
   std::snprintf(hx[0], sizeof hx[0], "0x%llx", (unsigned long long)g.vistos_tec), std::snprintf(hx[1], sizeof hx[1], "0x%llx", (unsigned long long)g.vistos_pas);
   std::snprintf(hx[2], sizeof hx[2], "0x%llx", (unsigned long long)g.logros);
   o << "]\nvistos_tec = \"" << hx[0] << "\"\nvistos_pas = \"" << hx[1] << "\"\nvistos_enem = " << g.vistos_enem << "\nvistos_jefe = " << g.vistos_jefe
-    << "\nlogros = \"" << hx[2] << "\"\nopc_volumen = " << g.opc_volumen << "\nopc_zoom10 = " << g.opc_zoom10 << "\nopc_sacudida = " << (g.opc_sacudida ? 1 : 0) << "\nopc_autoapunte = " << (g.opc_autoapunte ? 1 : 0)
+    << "\nlogros = \"" << hx[2] << "\"\nopc_volumen = " << g.opc_volumen << "\nopc_zoom10 = " << g.opc_zoom10 << "\nopc_sacudida = " << (g.opc_sacudida ? 1 : 0) << "\nautoapunte = " << (g.opc_autoapunte ? 1 : 0)
     << "\nluchadores = " << g.luchadores << "\ncofres = " << g.cofres << "\ntotal_derrotados = " << g.total_derrotados
     << "\ntotal_zeni = " << g.total_zeni << "\nevoluciones = " << g.evoluciones << "\nmejor_pts = " << g.mejor_pts << "\nrecords = [";
   for (int k = 0; k < kMaxEscenarios * 2; ++k) o << (k ? ", " : "") << g.record[k / 2][k % 2];
+  o << "]\nrecords_extremo = [";
+  for (int k = 0; k < kMaxEscenarios; ++k) o << (k ? ", " : "") << g.record[k][2];
   o << "]\n";
   std::error_code ec;
   if (p.has_parent_path()) fs::create_directories(p.parent_path(), ec);
@@ -145,18 +159,18 @@ Medalla MedallaDe(bool victoria, float minuto, int dificultad) {
   return minuto >= 7.5f ? kPlata : kBronce;
 }
 
-int Anotar(const Juego& j, int n, Progreso* g) {
+int Anotar(const Juego& j, int n, Progreso* g, bool abandono) {
   const bool gana = j.estado == Estado::Victoria;
   const int e = j.config.escenario;
-  g->zeni += std::max(0, j.zeni), g->jefes += j.jefes_derrotados, ++g->partidas, g->victorias += gana;
-  if (e >= 0 && e < kMaxEscenarios) g->medalla[e] = std::max(g->medalla[e], uint8_t(MedallaDe(gana, j.Minuto(), j.config.dificultad)));
-  // P2: totales y record (puntuacion de la formula del ranking; abandonar cuenta igual que perder)
+  g->zeni += std::max(0, j.zeni), g->jefes += j.jefes_derrotados, g->partidas += !abandono, g->victorias += gana;
+  if (!abandono && e >= 0 && e < kMaxEscenarios) g->medalla[e] = std::max(g->medalla[e], uint8_t(MedallaDe(gana, j.Minuto(), j.config.dificultad)));
+  // P2: totales y record (puntuacion de la formula del ranking; abandonar no cuenta)
   g->total_derrotados += j.derrotados, g->total_zeni += std::max(0, j.zeni), g->ultimo_record = false;
   for (int i = 0; i < j.nTecnicas; ++i) {
     const Poseida& t = j.tecnicas[i];
     if (t.def >= 0 && j.datos && size_t(t.def) < j.datos->tecnicas.size() && j.datos->tecnicas[size_t(t.def)].evoluciona_de >= 0) ++g->evoluciones;
   }
-  if (e >= 0 && e < kMaxEscenarios && j.config.dificultad >= 0 && j.config.dificultad < 2) {
+  if (!abandono && e >= 0 && e < kMaxEscenarios && j.config.dificultad >= 0 && j.config.dificultad < 3) {
     const int pts = PuntosPartida(int(j.tiempo), j.derrotados, gana);
     int& r = g->record[e][j.config.dificultad];
     if (pts > r) g->ultimo_record = r > 0, r = pts;   // la primera partida de un escenario no es "record": no habia con que compararla
@@ -263,7 +277,11 @@ bool Cumple(const Datos& d, const Logro& l, const Juego& j, int cofres, bool fin
     }
     return c != "evolucion" && n >= l.valor;
   }
-  if (c == "derrotar_jefe") return j.jefes_derrotados > 0 && j.DJ().id == l.arg;
+  if (c == "derrotar_jefe") {
+    for (size_t i = 0; i < d.jefes.size(); ++i)
+      if (d.jefes[i].id == l.arg) return (j.rw.vencidos >> i) & 1u;
+    return false;
+  }
   if (c == "victoria") return gana;
   if (c == "victoria_dificil" || c == "medalla_platino") return gana && j.config.dificultad > 0;
   if (c == "victoria_personaje") return gana && IdxPersonaje(d, l.arg) == j.personaje;

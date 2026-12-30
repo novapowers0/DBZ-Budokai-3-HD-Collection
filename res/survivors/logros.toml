@@ -1,0 +1,770 @@
+# Dragon Survivors: logros (C07 / C08). Hecho por <trabajo>/tmp/p2_gen_logros.py; ahora este archivo es la fuente.
+# cond: ver tienda.h (derrotados, tiempo, nivel, jefes, racha, rotos, zeni, cofres, evoluciones, tecnicas_max, victoria[_dificil],
+# victoria_personaje:<id>, victoria_escenario:<id>, derrotar_jefe:<id>, evolucion:<id>, total_*). desbloquea = "luchador:<id>".
+# Textos en es, en, fr, de, it, pt (el japones usa el ingles). Los luchadores gohan, krilin, trunks, tenshinhan y gotenks los
+# anade P3 (C01) en survivors.toml con esos ids; mientras no existan, su desbloqueo no hace nada.
+
+[[logro]]
+id = "primera_sangre"
+cond = "derrotados"
+valor = 100
+zeni = 40
+icono = "fisica_01"
+txt_es = "Primeros pasos"
+txt_en = "First steps"
+txt_fr = "Premiers pas"
+txt_de = "Erste Schritte"
+txt_it = "Primi passi"
+txt_pt = "Primeiros passos"
+desc_es = "Derrota a 100 enemigos en una partida."
+desc_en = "Defeat 100 enemies in one run."
+desc_fr = "Bats 100 ennemis en une partie."
+desc_de = "Besiege 100 Gegner in einem Durchlauf."
+desc_it = "Sconfiggi 100 nemici in una partita."
+desc_pt = "Derrote 100 inimigos numa partida."
+
+[[logro]]
+id = "horda_300"
+cond = "derrotados"
+valor = 300
+zeni = 80
+icono = "fisica_02"
+txt_es = "Aplastahordas"
+txt_en = "Horde crusher"
+txt_fr = "Écraseur de hordes"
+txt_de = "Hordenbrecher"
+txt_it = "Spacca-orde"
+txt_pt = "Esmaga-hordas"
+desc_es = "Derrota a 300 enemigos en una partida."
+desc_en = "Defeat 300 enemies in one run."
+desc_fr = "Bats 300 ennemis en une partie."
+desc_de = "Besiege 300 Gegner in einem Durchlauf."
+desc_it = "Sconfiggi 300 nemici in una partita."
+desc_pt = "Derrote 300 inimigos numa partida."
+
+[[logro]]
+id = "horda_1000"
+cond = "derrotados"
+valor = 1000
+zeni = 250
+icono = "fisica_03"
+txt_es = "Mil bajas"
+txt_en = "A thousand down"
+txt_fr = "Mille éliminés"
+txt_de = "Tausend erledigt"
+txt_it = "Mille abbattuti"
+txt_pt = "Mil derrotados"
+desc_es = "Derrota a 1000 enemigos en una partida."
+desc_en = "Defeat 1000 enemies in one run."
+desc_fr = "Bats 1000 ennemis en une partie."
+desc_de = "Besiege 1000 Gegner in einem Durchlauf."
+desc_it = "Sconfiggi 1000 nemici in una partita."
+desc_pt = "Derrote 1000 inimigos numa partida."
+
+[[logro]]
+id = "horda_2500"
+cond = "derrotados"
+valor = 2500
+zeni = 600
+icono = "fisica_04"
+txt_es = "Plaga de la galaxia"
+txt_en = "Galaxy scourge"
+txt_fr = "Fléau de la galaxie"
+txt_de = "Plage der Galaxie"
+txt_it = "Flagello della galassia"
+txt_pt = "Praga da galáxia"
+desc_es = "Derrota a 2500 enemigos en una partida."
+desc_en = "Defeat 2500 enemies in one run."
+desc_fr = "Bats 2500 ennemis en une partie."
+desc_de = "Besiege 2500 Gegner in einem Durchlauf."
+desc_it = "Sconfiggi 2500 nemici in una partita."
+desc_pt = "Derrote 2500 inimigos numa partida."
+
+[[logro]]
+id = "aguanta_5"
+cond = "tiempo"
+valor = 300
+zeni = 40
+icono = "utilidad_01"
+txt_es = "Calentamiento"
+txt_en = "Warm-up"
+txt_fr = "Échauffement"
+txt_de = "Aufwärmen"
+txt_it = "Riscaldamento"
+txt_pt = "Aquecimento"
+desc_es = "Aguanta 5 minutos en una partida."
+desc_en = "Survive 5 minutes in one run."
+desc_fr = "Tiens 5 minutes en une partie."
+desc_de = "Überlebe 5 Minuten in einem Durchlauf."
+desc_it = "Resisti 5 minuti in una partita."
+desc_pt = "Aguente 5 minutos numa partida."
+
+[[logro]]
+id = "aguanta_10"
+cond = "tiempo"
+valor = 600
+zeni = 120
+icono = "utilidad_02"
+txt_es = "Aguante"
+txt_en = "Stamina"
+txt_fr = "Endurance"
+txt_de = "Ausdauer"
+txt_it = "Resistenza"
+txt_pt = "Resistência"
+desc_es = "Aguanta 10 minutos en una partida."
+desc_en = "Survive 10 minutes in one run."
+desc_fr = "Tiens 10 minutes en une partie."
+desc_de = "Überlebe 10 Minuten in einem Durchlauf."
+desc_it = "Resisti 10 minuti in una partita."
+desc_pt = "Aguente 10 minutos numa partida."
+
+[[logro]]
+id = "aguanta_15"
+cond = "tiempo"
+valor = 900
+zeni = 300
+icono = "utilidad_03"
+txt_es = "Hasta el final"
+txt_en = "To the end"
+txt_fr = "Jusqu'au bout"
+txt_de = "Bis zum Ende"
+txt_it = "Fino alla fine"
+txt_pt = "Até ao fim"
+desc_es = "Aguanta 15 minutos en una partida."
+desc_en = "Survive 15 minutes in one run."
+desc_fr = "Tiens 15 minutes en une partie."
+desc_de = "Überlebe 15 Minuten in einem Durchlauf."
+desc_it = "Resisti 15 minuti in una partita."
+desc_pt = "Aguente 15 minutos numa partida."
+
+[[logro]]
+id = "nivel_10"
+cond = "nivel"
+valor = 10
+zeni = 50
+icono = "ki_01"
+txt_es = "Poder en alza"
+txt_en = "Power rising"
+txt_fr = "Puissance croissante"
+txt_de = "Wachsende Kraft"
+txt_it = "Potere in crescita"
+txt_pt = "Poder em alta"
+desc_es = "Llega al nivel 10."
+desc_en = "Reach level 10."
+desc_fr = "Atteins le niveau 10."
+desc_de = "Erreiche Stufe 10."
+desc_it = "Raggiungi il livello 10."
+desc_pt = "Chegue ao nível 10."
+
+[[logro]]
+id = "nivel_20"
+cond = "nivel"
+valor = 20
+zeni = 150
+icono = "ki_02"
+txt_es = "Más allá del límite"
+txt_en = "Beyond the limit"
+txt_fr = "Au-delà des limites"
+txt_de = "Jenseits der Grenze"
+txt_it = "Oltre il limite"
+txt_pt = "Além do limite"
+desc_es = "Llega al nivel 20."
+desc_en = "Reach level 20."
+desc_fr = "Atteins le niveau 20."
+desc_de = "Erreiche Stufe 20."
+desc_it = "Raggiungi il livello 20."
+desc_pt = "Chegue ao nível 20."
+
+[[logro]]
+id = "nivel_30"
+cond = "nivel"
+valor = 30
+zeni = 400
+icono = "ki_03"
+txt_es = "Poder sobrehumano"
+txt_en = "Superhuman power"
+txt_fr = "Puissance surhumaine"
+txt_de = "Übermenschliche Kraft"
+txt_it = "Potere sovrumano"
+txt_pt = "Poder sobre-humano"
+desc_es = "Llega al nivel 30."
+desc_en = "Reach level 30."
+desc_fr = "Atteins le niveau 30."
+desc_de = "Erreiche Stufe 30."
+desc_it = "Raggiungi il livello 30."
+desc_pt = "Chegue ao nível 30."
+
+[[logro]]
+id = "racha_25"
+cond = "racha"
+valor = 25
+zeni = 60
+icono = "fisica_05"
+txt_es = "En racha"
+txt_en = "On a roll"
+txt_fr = "En série"
+txt_de = "In Fahrt"
+txt_it = "In serie"
+txt_pt = "Em sequência"
+desc_es = "Consigue una racha de 25 derrotados seguidos."
+desc_en = "Reach a streak of 25 defeats in a row."
+desc_fr = "Atteins une série de 25 victoires d'affilée."
+desc_de = "Erreiche eine Serie von 25 Siegen in Folge."
+desc_it = "Ottieni una serie di 25 sconfitti di fila."
+desc_pt = "Consiga uma sequência de 25 derrotados seguidos."
+
+[[logro]]
+id = "racha_100"
+cond = "racha"
+valor = 100
+zeni = 250
+icono = "fisica_06"
+txt_es = "Imparable"
+txt_en = "Unstoppable"
+txt_fr = "Inarrêtable"
+txt_de = "Unaufhaltsam"
+txt_it = "Inarrestabile"
+txt_pt = "Imparável"
+desc_es = "Consigue una racha de 100 derrotados seguidos."
+desc_en = "Reach a streak of 100 defeats in a row."
+desc_fr = "Atteins une série de 100 victoires d'affilée."
+desc_de = "Erreiche eine Serie von 100 Siegen in Folge."
+desc_it = "Ottieni una serie di 100 sconfitti di fila."
+desc_pt = "Consiga uma sequência de 100 derrotados seguidos."
+
+[[logro]]
+id = "rompe_30"
+cond = "rotos"
+valor = 30
+zeni = 60
+icono = "utilidad_04"
+txt_es = "Destructor"
+txt_en = "Wrecker"
+txt_fr = "Destructeur"
+txt_de = "Zerstörer"
+txt_it = "Distruttore"
+txt_pt = "Destruidor"
+desc_es = "Rompe 30 cajas, barriles y vasijas en una partida."
+desc_en = "Break 30 crates, barrels and jars in one run."
+desc_fr = "Casse 30 caisses, tonneaux et vases en une partie."
+desc_de = "Zerstöre 30 Kisten, Fässer und Krüge in einem Durchlauf."
+desc_it = "Rompi 30 casse, barili e vasi in una partita."
+desc_pt = "Quebre 30 caixas, barris e vasos numa partida."
+
+[[logro]]
+id = "zeni_200"
+cond = "zeni"
+valor = 200
+zeni = 50
+icono = "utilidad_05"
+txt_es = "Buen botín"
+txt_en = "Nice loot"
+txt_fr = "Beau butin"
+txt_de = "Gute Beute"
+txt_it = "Bel bottino"
+txt_pt = "Bom saque"
+desc_es = "Recoge 200 zenie en una partida."
+desc_en = "Collect 200 zenie in one run."
+desc_fr = "Ramasse 200 zenie en une partie."
+desc_de = "Sammle 200 Zenie in einem Durchlauf."
+desc_it = "Raccogli 200 zenie in una partita."
+desc_pt = "Colete 200 zenie numa partida."
+
+[[logro]]
+id = "zeni_800"
+cond = "zeni"
+valor = 800
+zeni = 200
+icono = "utilidad_06"
+txt_es = "Caza de tesoros"
+txt_en = "Treasure hunter"
+txt_fr = "Chasseur de trésors"
+txt_de = "Schatzjäger"
+txt_it = "Cacciatore di tesori"
+txt_pt = "Caçador de tesouros"
+desc_es = "Recoge 800 zenie en una partida."
+desc_en = "Collect 800 zenie in one run."
+desc_fr = "Ramasse 800 zenie en une partie."
+desc_de = "Sammle 800 Zenie in einem Durchlauf."
+desc_it = "Raccogli 800 zenie in una partita."
+desc_pt = "Colete 800 zenie numa partida."
+
+[[logro]]
+id = "cofre_1"
+cond = "cofres"
+valor = 1
+zeni = 30
+icono = "utilidad_07"
+txt_es = "¡Un cofre!"
+txt_en = "A chest!"
+txt_fr = "Un coffre !"
+txt_de = "Eine Truhe!"
+txt_it = "Un forziere!"
+txt_pt = "Um baú!"
+desc_es = "Abre 1 cofres en una partida."
+desc_en = "Open 1 chests in one run."
+desc_fr = "Ouvre 1 coffres en une partie."
+desc_de = "Öffne 1 Truhen in einem Durchlauf."
+desc_it = "Apri 1 forzieri in una partita."
+desc_pt = "Abra 1 baús numa partida."
+
+[[logro]]
+id = "cofre_3"
+cond = "cofres"
+valor = 3
+zeni = 120
+icono = "utilidad_08"
+txt_es = "Saqueador"
+txt_en = "Looter"
+txt_fr = "Pilleur"
+txt_de = "Plünderer"
+txt_it = "Saccheggiatore"
+txt_pt = "Saqueador"
+desc_es = "Abre 3 cofres en una partida."
+desc_en = "Open 3 chests in one run."
+desc_fr = "Ouvre 3 coffres en une partie."
+desc_de = "Öffne 3 Truhen in einem Durchlauf."
+desc_it = "Apri 3 forzieri in una partita."
+desc_pt = "Abra 3 baús numa partida."
+
+[[logro]]
+id = "evolucion_1"
+cond = "evoluciones"
+valor = 1
+zeni = 100
+icono = "evolucion_01"
+txt_es = "La primera evolución"
+txt_en = "First evolution"
+txt_fr = "Première évolution"
+txt_de = "Erste Entwicklung"
+txt_it = "Prima evoluzione"
+txt_pt = "Primeira evolução"
+desc_es = "Evoluciona 1 técnicas en una partida."
+desc_en = "Evolve 1 techniques in one run."
+desc_fr = "Fais évoluer 1 techniques en une partie."
+desc_de = "Entwickle 1 Techniken in einem Durchlauf."
+desc_it = "Evolvi 1 tecniche in una partita."
+desc_pt = "Evolua 1 técnicas numa partida."
+
+[[logro]]
+id = "evolucion_3"
+cond = "evoluciones"
+valor = 3
+zeni = 400
+icono = "evolucion_02"
+txt_es = "Maestro de evoluciones"
+txt_en = "Evolution master"
+txt_fr = "Maître des évolutions"
+txt_de = "Entwicklungsmeister"
+txt_it = "Maestro delle evoluzioni"
+txt_pt = "Mestre das evoluções"
+desc_es = "Evoluciona 3 técnicas en una partida."
+desc_en = "Evolve 3 techniques in one run."
+desc_fr = "Fais évoluer 3 techniques en une partie."
+desc_de = "Entwickle 3 Techniken in einem Durchlauf."
+desc_it = "Evolvi 3 tecniche in una partita."
+desc_pt = "Evolua 3 técnicas numa partida."
+
+[[logro]]
+id = "max_3"
+cond = "tecnicas_max"
+valor = 3
+zeni = 150
+icono = "ki_04"
+txt_es = "Triple poder"
+txt_en = "Triple power"
+txt_fr = "Triple puissance"
+txt_de = "Dreifache Kraft"
+txt_it = "Triplo potere"
+txt_pt = "Poder triplo"
+desc_es = "Lleva 3 técnicas al nivel 5 a la vez."
+desc_en = "Get 3 techniques to level 5 at once."
+desc_fr = "Monte 3 techniques au niveau 5 en même temps."
+desc_de = "Bringe 3 Techniken gleichzeitig auf Stufe 5."
+desc_it = "Porta 3 tecniche al livello 5 insieme."
+desc_pt = "Leve 3 técnicas ao nível 5 ao mesmo tempo."
+
+[[logro]]
+id = "ev_kamehameha"
+cond = "evolucion:super_kamehameha"
+valor = 1
+zeni = 100
+icono = "evolucion_03"
+txt_es = "Onda definitiva"
+txt_en = "Ultimate wave"
+txt_fr = "Onde ultime"
+txt_de = "Ultimative Welle"
+txt_it = "Onda definitiva"
+txt_pt = "Onda definitiva"
+desc_es = "Evoluciona el Super Kamehameha."
+desc_en = "Evolve Super Kamehameha."
+desc_fr = "Fais évoluer le Super Kamehameha."
+desc_de = "Entwickle Super Kamehameha."
+desc_it = "Evolvi il Super Kamehameha."
+desc_pt = "Evolua o Super Kamehameha."
+
+[[logro]]
+id = "ev_kienzan"
+cond = "evolucion:kienzan_eterno"
+valor = 1
+zeni = 100
+icono = "evolucion_04"
+txt_es = "Discos eternos"
+txt_en = "Eternal discs"
+txt_fr = "Disques éternels"
+txt_de = "Ewige Scheiben"
+txt_it = "Dischi eterni"
+txt_pt = "Discos eternos"
+desc_es = "Evoluciona el Kienzan eterno."
+desc_en = "Evolve Eternal Kienzan."
+desc_fr = "Fais évoluer le Kienzan éternel."
+desc_de = "Entwickle Ewiges Kienzan."
+desc_it = "Evolvi il Kienzan eterno."
+desc_pt = "Evolua o Kienzan eterno."
+
+[[logro]]
+id = "ev_aura"
+cond = "evolucion:aura_dorada"
+valor = 1
+zeni = 100
+icono = "evolucion_05"
+txt_es = "Brillo dorado"
+txt_en = "Golden glow"
+txt_fr = "Éclat doré"
+txt_de = "Goldener Glanz"
+txt_it = "Splendore dorato"
+txt_pt = "Brilho dourado"
+desc_es = "Evoluciona el Aura dorada."
+desc_en = "Evolve Golden Aura."
+desc_fr = "Fais évoluer l'Aura dorée."
+desc_de = "Entwickle Goldene Aura."
+desc_it = "Evolvi l'Aura dorata."
+desc_pt = "Evolua a Aura dourada."
+
+[[logro]]
+id = "ev_rafaga"
+cond = "evolucion:rafaga_infinita"
+valor = 1
+zeni = 100
+icono = "evolucion_06"
+txt_es = "Sin pausa"
+txt_en = "Non-stop"
+txt_fr = "Sans répit"
+txt_de = "Ohne Pause"
+txt_it = "Senza tregua"
+txt_pt = "Sem pausa"
+desc_es = "Evoluciona la Ráfaga infinita."
+desc_en = "Evolve Infinite Barrage."
+desc_fr = "Fais évoluer la Rafale infinie."
+desc_de = "Entwickle Unendliches Sperrfeuer."
+desc_it = "Evolvi la Raffica infinita."
+desc_pt = "Evolua a Rajada infinita."
+
+[[logro]]
+id = "gana_1"
+cond = "victoria"
+valor = 1
+zeni = 200
+icono = "fisica_07"
+txt_es = "¡Victoria!"
+txt_en = "Victory!"
+txt_fr = "Victoire !"
+txt_de = "Sieg!"
+txt_it = "Vittoria!"
+txt_pt = "Vitória!"
+desc_es = "Gana una partida."
+desc_en = "Win a run."
+desc_fr = "Remporte une partie."
+desc_de = "Gewinne einen Durchlauf."
+desc_it = "Vinci una partita."
+desc_pt = "Vença uma partida."
+
+[[logro]]
+id = "gana_dificil"
+cond = "victoria_dificil"
+valor = 1
+zeni = 500
+icono = "fisica_08"
+txt_es = "Sin miedo a lo difícil"
+txt_en = "Hard as nails"
+txt_fr = "Rien ne m'arrête"
+txt_de = "Keine Angst vor Schwer"
+txt_it = "Nessuna paura"
+txt_pt = "Sem medo do difícil"
+desc_es = "Gana una partida en Difícil."
+desc_en = "Win a run on Hard."
+desc_fr = "Remporte une partie en Difficile."
+desc_de = "Gewinne einen Durchlauf auf Schwer."
+desc_it = "Vinci una partita in Difficile."
+desc_pt = "Vença uma partida no Difícil."
+
+[[logro]]
+id = "gana_goku"
+cond = "victoria_personaje:goku"
+valor = 1
+zeni = 150
+icono = "ki_05"
+txt_es = "El héroe de la Tierra"
+txt_en = "Earth's hero"
+txt_fr = "Le héros de la Terre"
+txt_de = "Held der Erde"
+txt_it = "L'eroe della Terra"
+txt_pt = "O herói da Terra"
+desc_es = "Gana una partida con Goku."
+desc_en = "Win a run with Goku."
+desc_fr = "Remporte une partie avec Goku."
+desc_de = "Gewinne einen Durchlauf mit Goku."
+desc_it = "Vinci una partita con Goku."
+desc_pt = "Vença uma partida com Goku."
+
+[[logro]]
+id = "gana_vegeta"
+cond = "victoria_personaje:vegeta"
+valor = 1
+zeni = 150
+icono = "ki_06"
+txt_es = "Orgullo saiyajin"
+txt_en = "Saiyan pride"
+txt_fr = "Fierté saiyenne"
+txt_de = "Saiyajin-Stolz"
+txt_it = "Orgoglio saiyan"
+txt_pt = "Orgulho sayajin"
+desc_es = "Gana una partida con Vegeta."
+desc_en = "Win a run with Vegeta."
+desc_fr = "Remporte une partie avec Vegeta."
+desc_de = "Gewinne einen Durchlauf mit Vegeta."
+desc_it = "Vinci una partita con Vegeta."
+desc_pt = "Vença uma partida com Vegeta."
+
+[[logro]]
+id = "gana_piccolo"
+cond = "victoria_personaje:piccolo"
+valor = 1
+zeni = 150
+icono = "ki_07"
+txt_es = "Guerrero de Namek"
+txt_en = "Namekian warrior"
+txt_fr = "Guerrier de Namek"
+txt_de = "Krieger von Namek"
+txt_it = "Guerriero di Namek"
+txt_pt = "Guerreiro de Namekusei"
+desc_es = "Gana una partida con Piccolo."
+desc_en = "Win a run with Piccolo."
+desc_fr = "Remporte une partie avec Piccolo."
+desc_de = "Gewinne einen Durchlauf mit Piccolo."
+desc_it = "Vinci una partita con Piccolo."
+desc_pt = "Vença uma partida com Piccolo."
+
+[[logro]]
+id = "gana_desierto"
+cond = "victoria_escenario:desierto"
+valor = 1
+zeni = 200
+icono = "fisica_09"
+txt_es = "Rey de las dunas"
+txt_en = "King of the dunes"
+txt_fr = "Roi des dunes"
+txt_de = "König der Dünen"
+txt_it = "Re delle dune"
+txt_pt = "Rei das dunas"
+desc_es = "Gana una partida en el Desierto."
+desc_en = "Win a run in the Desert."
+desc_fr = "Remporte une partie : le Désert."
+desc_de = "Gewinne einen Durchlauf: der Wüste."
+desc_it = "Vinci una partita: il Deserto."
+desc_pt = "Vença uma partida: o Deserto."
+
+[[logro]]
+id = "gana_ruinas"
+cond = "victoria_escenario:ruinas"
+valor = 1
+zeni = 200
+icono = "fisica_10"
+txt_es = "Entre las ruinas"
+txt_en = "Among the ruins"
+txt_fr = "Parmi les ruines"
+txt_de = "Zwischen den Ruinen"
+txt_it = "Tra le rovine"
+txt_pt = "Entre as ruínas"
+desc_es = "Gana una partida en las Ruinas."
+desc_en = "Win a run in the Ruins."
+desc_fr = "Remporte une partie : les Ruines."
+desc_de = "Gewinne einen Durchlauf: den Ruinen."
+desc_it = "Vinci una partita: le Rovine."
+desc_pt = "Vença uma partida: as Ruínas."
+
+[[logro]]
+id = "gana_glaciar"
+cond = "victoria_escenario:glaciar"
+valor = 1
+zeni = 200
+icono = "fisica_11"
+txt_es = "Corazón de hielo"
+txt_en = "Heart of ice"
+txt_fr = "Cœur de glace"
+txt_de = "Herz aus Eis"
+txt_it = "Cuore di ghiaccio"
+txt_pt = "Coração de gelo"
+desc_es = "Gana una partida en el Glaciar."
+desc_en = "Win a run in the Glacier."
+desc_fr = "Remporte une partie : le Glacier."
+desc_de = "Gewinne einen Durchlauf: dem Gletscher."
+desc_it = "Vinci una partita: il Ghiacciaio."
+desc_pt = "Vença uma partida: a Geleira."
+
+[[logro]]
+id = "jefe_cell"
+cond = "derrotar_jefe:cell"
+valor = 1
+zeni = 200
+icono = "ki_08"
+desbloquea = "luchador:gohan"
+txt_es = "Fin del androide perfecto"
+txt_en = "End of the perfect android"
+txt_fr = "Fin de l'androïde parfait"
+txt_de = "Das Ende des perfekten Androiden"
+txt_it = "Fine dell'androide perfetto"
+txt_pt = "Fim do andróide perfeito"
+desc_es = "Derrota a Cell."
+desc_en = "Defeat Cell."
+desc_fr = "Bats Cell."
+desc_de = "Besiege Cell."
+desc_it = "Sconfiggi Cell."
+desc_pt = "Derrote Cell."
+
+[[logro]]
+id = "jefe_freezer"
+cond = "derrotar_jefe:freezer"
+valor = 1
+zeni = 200
+icono = "ki_09"
+desbloquea = "luchador:trunks"
+txt_es = "El emperador cae"
+txt_en = "The emperor falls"
+txt_fr = "L'empereur tombe"
+txt_de = "Der Imperator fällt"
+txt_it = "L'imperatore cade"
+txt_pt = "O imperador cai"
+desc_es = "Derrota a Freezer."
+desc_en = "Defeat Frieza."
+desc_fr = "Bats Freezer."
+desc_de = "Besiege Freezer."
+desc_it = "Sconfiggi Freezer."
+desc_pt = "Derrote Freeza."
+
+[[logro]]
+id = "jefe_buu"
+cond = "derrotar_jefe:superbuu"
+valor = 1
+zeni = 200
+icono = "ki_10"
+desbloquea = "luchador:gotenks"
+txt_es = "Dulce victoria"
+txt_en = "Sweet victory"
+txt_fr = "Douce victoire"
+txt_de = "Süßer Sieg"
+txt_it = "Dolce vittoria"
+txt_pt = "Doce vitória"
+desc_es = "Derrota a Super Buu."
+desc_en = "Defeat Super Buu."
+desc_fr = "Bats Super Buu."
+desc_de = "Besiege Super Buu."
+desc_it = "Sconfiggi Super Bu."
+desc_pt = "Derrote Super Buu."
+
+[[logro]]
+id = "jefe_cooler"
+cond = "derrotar_jefe:cooler"
+valor = 1
+zeni = 200
+icono = "ki_11"
+txt_es = "Hermano mayor, derrotado"
+txt_en = "Big brother, beaten"
+txt_fr = "Grand frère battu"
+txt_de = "Großer Bruder besiegt"
+txt_it = "Fratello maggiore battuto"
+txt_pt = "Irmão mais velho derrotado"
+desc_es = "Derrota a Cooler."
+desc_en = "Defeat Cooler."
+desc_fr = "Bats Cooler."
+desc_de = "Besiege Cooler."
+desc_it = "Sconfiggi Cooler."
+desc_pt = "Derrote Cooler."
+
+[[logro]]
+id = "total_partidas_10"
+cond = "total_partidas"
+valor = 10
+zeni = 150
+icono = "utilidad_09"
+desbloquea = "luchador:krilin"
+txt_es = "Veterano"
+txt_en = "Veteran"
+txt_fr = "Vétéran"
+txt_de = "Veteran"
+txt_it = "Veterano"
+txt_pt = "Veterano"
+desc_es = "Juega 10 partidas."
+desc_en = "Play 10 runs."
+desc_fr = "Joue 10 parties."
+desc_de = "Spiele 10 Durchläufe."
+desc_it = "Gioca 10 partite."
+desc_pt = "Jogue 10 partidas."
+
+[[logro]]
+id = "total_victorias_5"
+cond = "total_victorias"
+valor = 5
+zeni = 400
+icono = "utilidad_10"
+desbloquea = "luchador:tenshinhan"
+txt_es = "Campeón del torneo"
+txt_en = "Tournament champion"
+txt_fr = "Champion du tournoi"
+txt_de = "Turniersieger"
+txt_it = "Campione del torneo"
+txt_pt = "Campeão do torneio"
+desc_es = "Gana 5 partidas."
+desc_en = "Win 5 runs."
+desc_fr = "Remporte 5 parties."
+desc_de = "Gewinne 5 Durchläufe."
+desc_it = "Vinci 5 partite."
+desc_pt = "Vença 5 partidas."
+
+[[logro]]
+id = "total_jefes_10"
+cond = "total_jefes"
+valor = 10
+zeni = 300
+icono = "utilidad_11"
+txt_es = "Cazador de jefes"
+txt_en = "Boss hunter"
+txt_fr = "Chasseur de boss"
+txt_de = "Bossjäger"
+txt_it = "Cacciatore di boss"
+txt_pt = "Caçador de chefes"
+desc_es = "Derrota a 10 jefes en total."
+desc_en = "Defeat 10 bosses in total."
+desc_fr = "Bats 10 boss au total."
+desc_de = "Besiege insgesamt 10 Bosse."
+desc_it = "Sconfiggi 10 boss in tutto."
+desc_pt = "Derrote 10 chefes no total."
+
+[[logro]]
+id = "total_logros_20"
+cond = "total_logros"
+valor = 20
+zeni = 1000
+icono = "evolucion_07"
+txt_es = "Leyenda de Dragon Survivors"
+txt_en = "Dragon Survivors legend"
+txt_fr = "Légende de Dragon Survivors"
+txt_de = "Legende von Dragon Survivors"
+txt_it = "Leggenda di Dragon Survivors"
+txt_pt = "Lenda de Dragon Survivors"
+desc_es = "Consigue 20 logros."
+desc_en = "Earn 20 achievements."
+desc_fr = "Obtiens 20 succès."
+desc_de = "Erreiche 20 Erfolge."
+desc_it = "Ottieni 20 traguardi."
+desc_pt = "Conquiste 20 conquistas."

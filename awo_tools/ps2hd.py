@@ -284,13 +284,13 @@ def conv_bcm(b):
     return bytes(out)
 
 
-def conv_amt(b):
+def conv_amt(b, sin_perdida=False):
     """#AMT (PS2, paletizadas 4/8 bpp con cabecera GIF) -> #AZT (HD, DDS + DXT3)."""
     import amt_ps2
     for t in amt_ps2.entries(b):
         if t["psm"] not in (0x13, 0x14):
             raise Unsupported(b"#AMT psm=%#x" % t["psm"])
-    return amt_ps2.to_azt(b)
+    return amt_ps2.to_azt(b, sin_perdida=sin_perdida)
 
 
 # #AST (ataques de energia del BSP: bloques "wk" de 0xF0) y #ASE (bloques de 0xD0):
@@ -435,6 +435,16 @@ def convert_with_wigs(body, wigs):
     finally:
         HANDLERS.clear()
         HANDLERS.update(saved)
+
+
+def convert_block_sin_perdida(b):
+    """convert_block con las texturas en BGRA8 (bancos de efectos de los escenarios de B2)."""
+    antes = HANDLERS[b"#AMT"]
+    HANDLERS[b"#AMT"] = lambda x: conv_amt(x, sin_perdida=True)
+    try:
+        return convert_block(b)
+    finally:
+        HANDLERS[b"#AMT"] = antes
 
 
 def convert_block(b):

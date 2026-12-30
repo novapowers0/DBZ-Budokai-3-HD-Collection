@@ -94,7 +94,8 @@ inline void Texto(ImDrawList* dl, const S::Area& q, float x, float y, float tam,
   float px = tam * q.s, w = Ancho(px, s);
   if (maxw > 0 && w > maxw * q.s) {
     px = std::max(kLetraMin * q.s, px * maxw * q.s / w);
-    while (s.size() > 2 && Ancho(px, s + "..") > maxw * q.s) {
+    const bool cabe = Ancho(px, s) <= maxw * q.s * 1.03f;   // si ya cabe encogido no se recorta (antes siempre perdia letras)
+    while (!cabe && s.size() > 2 && Ancho(px, s + "..") > maxw * q.s) {
       size_t n = s.size() - 1;
       while (n > 0 && (static_cast<unsigned char>(s[n]) & 0xC0) == 0x80) --n;   // no partir un caracter UTF-8
       s.resize(n);
@@ -127,7 +128,12 @@ inline void Titulo(ImDrawList* dl, const S::Area& q, const char* texto) { S::Ban
 
 // Caja oscura redondeada (pastillas, placa del nombre, explicacion, barra de ayuda): primitiva, sin arte.
 inline void Caja(ImDrawList* dl, const S::Area& q, float x0, float y0, float x1, float y1, int alfa = 190) {
-  dl->AddRectFilled(q.At(x0, y0), q.At(x1, y1), IM_COL32(8, 18, 34, alfa), 14 * q.s);
+  const ImVec2 p0 = q.At(x0, y0), p1 = q.At(x1, y1);
+  if (const S::Pic pn = S::Img("panel"))
+    S::DrawPic(dl, pn, p0, p1, ImVec4(4, 7, 309, 350), IM_COL32(255, 255, 255, alfa > 230 ? 255 : alfa + 25));
+  else
+    dl->AddRectFilled(p0, p1, IM_COL32(20, 75, 100, alfa));
+  dl->AddRect(p0, p1, IM_COL32(211, 138, 26, alfa > 230 ? 230 : alfa), 0, 0, 1.5f * q.s);
 }
 
 // Panel de Edit Skills: interior oscuro (pieza "panel") y marco naranja de esquinas (pieza "marco"), via S::Frame.
@@ -162,58 +168,48 @@ inline void Orbe(ImDrawList* dl, const S::Area& q, float cx, float cy, float r, 
   dl->AddCircleFilled(ImVec2(c.x - r * 0.35f * q.s, c.y - r * 0.4f * q.s), r * 0.32f * q.s, IM_COL32(255, 255, 255, 120), 20);
 }
 
-// Peana cian de la pantalla de seleccion bajo los pies (cx, pies), `ancho` px. Sin la pieza: elipse cian con aro.
+// Sombra bajo los pies (cx, pies), como la del luchador en el juego.
 inline void Peana(ImDrawList* dl, const S::Area& q, float cx, float pies, float ancho = 375) {
-  if (const S::Pic p = S::Img(kPiezaPeana)) {
-    const float h = ancho * 66.0f / 298.0f;   // recorte 6,3-304,69
-    S::DrawPic(dl, p, q.At(cx - ancho * 0.5f, pies - h * 0.5f), q.At(cx + ancho * 0.5f, pies + h * 0.5f), ImVec4(6, 3, 304, 69));
-    return;
-  }
-  const ImVec2 c = q.At(cx, pies), r(ancho * 0.5f * q.s, ancho * 0.11f * q.s);
-  dl->AddEllipseFilled(c, r, IM_COL32(150, 245, 240, 170));
-  dl->AddEllipseFilled(c, ImVec2(r.x * 0.8f, r.y * 0.7f), IM_COL32(200, 255, 250, 120));
-  dl->AddEllipse(c, r, IM_COL32(60, 190, 200, 220), 0, 0, 2.5f * q.s);
+  dl->AddEllipseFilled(q.At(cx, pies), ImVec2(ancho * 0.36f * q.s, ancho * 0.07f * q.s), IM_COL32(0, 0, 0, 110));
 }
 
 // Placa del nombre bajo el personaje (acaba en y1): nombre en dorado a la izquierda, `derecha` en gris a la derecha y
 // una linea pequena opcional debajo (`nota`, p. ej. "En combate: al confirmar").
 inline void Placa(ImDrawList* dl, const S::Area& q, float x0, float x1, float y1, const std::string& nombre,
                   const std::string& derecha, const std::string& nota = {}) {
-  const float y0 = y1 - (nota.empty() ? 72 : 92), w = x1 - x0, yl = nota.empty() ? y0 + 36 : y0 + 30;
+  // si la derecha no cabe entera junto al nombre, baja a su propia linea y la caja crece hacia arriba
+  const float w = x1 - x0, libre = w - 68 - std::min(Ancho(kLetraFila * q.s, nombre) / q.s, w * 0.38f);
+  const float baja = Ancho(kLetraMin * q.s, derecha) / q.s > libre ? 32.0f : 0.0f;
+  const float y0 = y1 - (nota.empty() ? 72 : 92) - baja, yl = nota.empty() && !baja ? y0 + 36 : y0 + 30;
   Caja(dl, q, x0, y0, x1, y1);
   Texto(dl, q, x0 + 22, yl, kLetraFila, nombre, 0, 2, false, false, w * 0.38f);
-  Texto(dl, q, x1 - 22, yl, kLetraPeque, derecha, 2, 0, false, true, w * 0.62f - 44);
-  if (!nota.empty()) Texto(dl, q, x0 + 22, y0 + 66, kLetraMin, nota, 0, 0, false, true, w - 44);
+  if (baja) Texto(dl, q, x0 + 22, yl + 36, kLetraPeque, derecha, 0, 0, false, true, w - 44);
+  else Texto(dl, q, x1 - 22, yl, kLetraPeque, derecha, 2, 0, false, true, libre);
+  if (!nota.empty()) Texto(dl, q, x0 + 22, y0 + 66 + baja, kLetraMin, nota, 0, 0, false, true, w - 44);
 }
 
 // Fila etiqueta | valor como Edit Skills, dentro del panel x0..x1 con centro vertical y y alto `alto`:
 // franja de agua si `sel`, etiqueta turquesa a la izquierda, orbe opcional (orbe != 0) en la columna xv y valor blanco
 // en una columna fija detras; con `flechas` y `sel`, las flechas del juego a los lados del valor.
-// HEROE-V05: etiqueta fina de las maquetas 01/02 (creador y editor de color): turquesa apagado con un perfil oscuro fino,
-// sin el aro claro de S::MenuText; `sel` la aviva (cian claro). Alineada a la izquierda en x; maxw > 0 la encoge.
+// Etiqueta del creador y del editor de color: la letra de los menús del juego, blanca, y dorada al elegirla.
+// Alineada a la izquierda en x; maxw > 0 la encoge.
 inline void Etiqueta(ImDrawList* dl, const S::Area& q, float x, float y, float tam, const std::string& s, bool sel, float maxw = 0) {
   float px = tam * q.s;
-  const float w = Ancho(px, s);
-  if (maxw > 0 && w > maxw * q.s) px = std::max(kLetraMin * q.s, px * maxw * q.s / w);
-  const ImVec2 sz = Letra()->CalcTextSizeA(px, FLT_MAX, 0, s.c_str());
+  float w = Ancho(px, s);
+  if (maxw > 0 && w > maxw * q.s) px = std::max(kLetraMin * q.s, px * maxw * q.s / w), w = Ancho(px, s);
   const ImVec2 p = q.At(x, y);
-  const ImVec2 o(p.x, p.y - sz.y * 0.5f);
-  const float d = std::max(1.0f, 1.6f * q.s);
-  const ImU32 perfil = sel ? IM_COL32(4, 30, 40, 235) : IM_COL32(4, 16, 22, 200);
-  static const float dx[8] = {-1, 1, 0, 0, -0.7f, 0.7f, -0.7f, 0.7f}, dy[8] = {0, 0, -1, 1, -0.7f, -0.7f, 0.7f, 0.7f};
-  for (int k = 0; k < 8; ++k) dl->AddText(Letra(), px, ImVec2(o.x + dx[k] * d, o.y + dy[k] * d), perfil, s.c_str());
-  dl->AddText(Letra(), px, o, sel ? IM_COL32(120, 228, 242, 255) : IM_COL32(46, 112, 120, 255), s.c_str());
+  S::MenuTextB3(dl, ImVec2(p.x + w * 0.5f, p.y), px, s.c_str(), sel, false);
 }
 
 inline void Fila(ImDrawList* dl, const S::Area& q, float t, float x0, float x1, float y, float alto, const std::string& etiqueta,
                  const std::string& valor, bool sel, float xv, ImU32 orbe = 0, bool flechas = false, bool fina = false,
-                 float xval = 0) {
+                 float xval = 0, float reserva = 0) {
   // fina (HEROE-V05): etiqueta con Etiqueta (maqueta 01) en vez del turquesa de S::MenuText; xval > 0: x fija del valor
   if (sel) Franja(dl, q, x0, y - alto * 0.5f + 2, x1, y + alto * 0.5f - 2, t);
   if (fina) Etiqueta(dl, q, x0 + 22, y, kLetraFila, etiqueta, sel, xv - x0 - 40);
   else Texto(dl, q, x0 + 22, y, kLetraFila, etiqueta, 0, 1, sel, false, xv - x0 - 40);
   if (orbe) Orbe(dl, q, xv + alto * 0.36f, y, alto * 0.36f, orbe);
-  const float vx = xval > 0 ? xval : xv + alto * 0.72f + 30, vmax = x1 - vx - 60;
+  const float vx = xval > 0 ? xval : xv + alto * 0.72f + 30, vmax = x1 - vx - 60 - reserva;   // reserva: hueco a la derecha del valor
   Texto(dl, q, vx, y, kLetraFila - 2, valor, 0, 0, false, false, vmax);
   if (sel && flechas) {
     const float vw = std::min(vmax * q.s, Ancho((kLetraFila - 2) * q.s, valor)) / q.s;
@@ -224,33 +220,44 @@ inline void Fila(ImDrawList* dl, const S::Area& q, float t, float x0, float x1, 
 // Explicacion de la fila elegida bajo el panel (pauta 6): una linea. Solo si el texto no cabe (resultado de Exportar,
 // avisos de error) la caja crece, hasta `max_lineas`; lo que sobre se acorta con "..". Devuelve el y de abajo.
 inline float Explicacion(ImDrawList* dl, const S::Area& q, float x0, float y0, float x1, const std::string& s, int max_lineas = 3) {
-  const float ancho = (x1 - x0 - 56) * q.s, px = kLetraPeque * q.s;
-  std::vector<std::string> lineas(1);
-  size_t i = 0;
-  while (i < s.size()) {   // corte por palabras con la medida real de la letra
-    if (s[i] == '\n') {
-      lineas.emplace_back();
-      ++i;
-      continue;
+  const float ancho = (x1 - x0 - 56) * q.s;
+  float tam = kLetraPeque, paso = 34;
+  const auto partir = [&] {
+    std::vector<std::string> lineas(1);
+    size_t i = 0;
+    while (i < s.size()) {   // corte por palabras con la medida real de la letra
+      if (s[i] == '\n') {
+        lineas.emplace_back();
+        ++i;
+        continue;
+      }
+      const size_t fin = std::min(s.find_first_of(" \n", i + 1), s.size());
+      const std::string palabra = s.substr(i, fin - i);
+      if (!lineas.back().empty() && Ancho(tam * q.s, lineas.back() + palabra) > ancho) {
+        lineas.emplace_back();
+        lineas.back() = palabra.substr(palabra[0] == ' ' ? 1 : 0);
+      } else {
+        lineas.back() += palabra;
+      }
+      i = fin;
     }
-    const size_t fin = std::min(s.find_first_of(" \n", i + 1), s.size());
-    const std::string palabra = s.substr(i, fin - i);
-    if (!lineas.back().empty() && Ancho(px, lineas.back() + palabra) > ancho) {
-      lineas.emplace_back();
-      lineas.back() = palabra.substr(palabra[0] == ' ' ? 1 : 0);
-    } else {
-      lineas.back() += palabra;
-    }
-    i = fin;
+    return lineas;
+  };
+  std::vector<std::string> lineas = partir();
+  if (int(lineas.size()) > max_lineas) {   // no cabe: letra menor y renglones más juntos, antes que cortar la frase
+    tam = kLetraMin;
+    lineas = partir();
+    paso = std::clamp((34.0f * float(max_lineas) + 12) / float(lineas.size()), 23.0f, 34.0f);
+    max_lineas = std::max(max_lineas, int((34.0f * float(max_lineas) + 12) / 23));
   }
   if (int(lineas.size()) > max_lineas) {
     lineas.resize(size_t(max_lineas));
     lineas.back() += "...";
   }
-  const float paso = 34, y1 = y0 + 26 + paso * float(lineas.size());
+  const float y1 = y0 + 26 + paso * float(lineas.size());
   Caja(dl, q, x0, y0, x1, y1);
   for (size_t k = 0; k < lineas.size(); ++k)
-    Texto(dl, q, x0 + 28, y0 + 13 + paso * (float(k) + 0.5f), kLetraPeque, lineas[k], 0, 0, false, false, x1 - x0 - 56);
+    Texto(dl, q, x0 + 28, y0 + 13 + paso * (float(k) + 0.5f), tam, lineas[k], 0, 0, false, false, x1 - x0 - 56);
   return y1;
 }
 
@@ -264,7 +271,8 @@ inline void BarraAyuda(ImDrawList* dl, const S::Area& q, const std::vector<std::
     total += S::Glyph(nullptr, b, ImVec2(), h) + (*txt ? h * 0.2f + Letra()->CalcTextSizeA(fs, FLT_MAX, 0, txt).x + gap : h * 0.15f);   // = S::HelpLine
   total -= gap;
   const float w = total / q.s + 48;
-  Caja(dl, q, x1 - w, y - 28, x1, y + 28);
+  if (w > 1571) return BarraAyuda(dl, q, items, x1, y, alto * 1565 / w);   // más ancha que la pantalla: todo algo menor
+  x1 = std::max(x1, 15 + w);
   S::HelpLine(dl, q.At(x1 - w * 0.5f, y), h, items);
 }
 
@@ -321,3 +329,5 @@ inline void BarraFina(ImDrawList* dl, const S::Area& q, float x0, float y, float
 }
 
 }  // namespace dbz3::heroe_ui::v2
+
+REXCVAR_DECLARE(bool, dbz3_heroe_pulido_hc);

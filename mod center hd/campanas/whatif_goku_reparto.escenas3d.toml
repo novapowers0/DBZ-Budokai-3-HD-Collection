@@ -1,0 +1,54 @@
+# Escenas 3D de whatif_goku_reparto (CIERRE50-H3: encuadres corregidos y verificados en vista previa 3D).
+[whatif_goku_reparto_mini]
+escenario = 64
+partes = [0, 1, 2]
+gira = 270
+fov = 22
+ojo0 = [0, 4, 72]
+mira0 = [0, 10.6, 0]
+ojo1 = [0, 4, 72]
+mira1 = [0, 10.6, 0]
+fig = [
+  { nat = [0,0,0,292,136], fid = 264, pos = [-7,0,-1], giro = 35, habla = [0, 0], cuadro = 93, desde = 69, vaiven = 6 },
+  { nat = [10,1,0,333,92], fid = 328, pos = [6,0,3], giro = -42, habla = [0, 0], cuadro = 47, desde = 23, vaiven = 6 },
+]
+
+[whatif_goku_reparto_isla]
+escenario = 56
+partes = [0, 1, 2]
+gira = 65
+planos = [{ ojo0 = [-7,11,69], mira0 = [0,7,0], ojo1 = [-6,11,67], mira1 = [0,7,0], fov = 34, habla = -1 }, { ojo0 = [-18,9,62], mira0 = [0,6.5,0], ojo1 = [-17,9,59], mira1 = [0,6.5,0], fov = 34, habla = 0 }]
+fig = [
+  { nat = [10,1,0,333,92], fid = 328, pos = [-6,0,1], giro = 39, habla = [0, 0], cuadro = 47, desde = 23, vaiven = 6 },
+  { nat = [0,0,0,292,130], fid = 264, pos = [6,0,0], giro = -45, desde = 0, cuadro = 35, habla = [0, 0] },
+]
+
+[whatif_goku_reparto_trato]
+escenario = 56
+partes = [0, 1, 2]
+gira = 90
+planos = [{ ojo0 = [18,9,62], mira0 = [0,6.5,0], ojo1 = [17,9,59], mira1 = [0,6.5,0], fov = 34, habla = 0 }, { ojo0 = [15,7,63], mira0 = [7,6.8,1], ojo1 = [14,7,61], mira1 = [7,6.8,1], fov = 33, habla = 1 }]
+fig = [
+  { nat = [0,0,0,292,141], fid = 264, pos = [-6,0,0], giro = 45, desde = 0, cuadro = 20, habla = [0, 0] },
+  { nat = [10,1,0,333,92], fid = 328, pos = [7,0,1], giro = -45, habla = [0, 0], cuadro = 47, desde = 23, vaiven = 6 },
+]
+
+[whatif_goku_reparto_duelo]
+escenario = 56
+partes = [0, 1, 2]
+gira = 80
+planos = [{ ojo0 = [9,6,66], mira0 = [0,7,0], ojo1 = [8,6,64], mira1 = [0,7,0], fov = 34, habla = -1 }, { ojo0 = [-14,7,62], mira0 = [-6,6.8,0], ojo1 = [-13,7,60], mira1 = [-6,6.8,0], fov = 33, habla = -1 }]
+fig = [
+  { nat = [0,0,0,292,0], fid = 264, pos = [-6,0,0], giro = 45, desde = 0, cuadro = 35, habla = [0, 0] },
+  { nat = [10,1,0,333,92], fid = 328, pos = [6,0,2], giro = -44, habla = [0, 0], cuadro = 47, desde = 23, vaiven = 6 },
+]
+
+[whatif_goku_reparto_manana]
+escenario = 56
+partes = [0, 1, 2]
+gira = 100
+planos = [{ ojo0 = [-18,9,62], mira0 = [0,6.5,0], ojo1 = [-17,9,59], mira1 = [0,6.5,0], fov = 34, habla = 0 }, { ojo0 = [18,9,62], mira0 = [0,6.5,0], ojo1 = [17,9,59], mira1 = [0,6.5,0], fov = 34, habla = 1 }, { ojo0 = [-7,11,69], mira0 = [0,7,0], ojo1 = [-6,11,67], mira1 = [0,7,0], fov = 34, habla = -1 }]
+fig = [
+  { nat = [10,1,0,333,92], fid = 328, pos = [-6,0,1], giro = 46, habla = [0, 0], cuadro = 47, desde = 23, vaiven = 6 },
+  { nat = [0,0,0,292,136], fid = 264, pos = [7,0,0], giro = -41, habla = [0, 0], cuadro = 93, desde = 69, vaiven = 6 },
+]

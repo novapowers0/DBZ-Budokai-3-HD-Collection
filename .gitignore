@@ -142,3 +142,7 @@ mod center hd/campanas/historia_heroe_[0-9]*.toml
 
 # resultados de pruebas locales (se regeneran)
 tools/dorados/resultados/
+
+# Insumos locales del dual y del SDK.
+/generated_eu/
+/rexglue-sdk-0.10/

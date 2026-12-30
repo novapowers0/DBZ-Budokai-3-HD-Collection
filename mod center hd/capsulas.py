@@ -913,7 +913,22 @@ def _dds_dxt3(w_, h_):
             struct.pack("<I", 0x1000) + bytes(16))
 
 
+_BLOB_CACHE = {}
+
+
 def _tex_blob(rgba, tall=False):
+    """_tex_blob_nuevo recordado por CONTENIDO: el mismo rotulo nativo entra en el banco de cada
+    personaje y de cada idioma."""
+    key = (hashlib.sha1(np.ascontiguousarray(rgba)).digest(), rgba.shape, rgba.dtype.str, tall)
+    hit = _BLOB_CACHE.get(key)
+    if hit is None:
+        hit = _tex_blob_nuevo(rgba, tall)
+        if not tall and len(_BLOB_CACHE) < 8192:   # tall = panel, casi nunca se repite
+            _BLOB_CACHE[key] = hit
+    return hit
+
+
+def _tex_blob_nuevo(rgba, tall=False):
     """DXT3 de un rotulo: alto 32 (nombres) o, con tall, el de las descripciones nativas
     (potencia de 2, minimo 64; las lineas de texto miden hasta ~84 px)."""
     from texture_b3 import encode_dxt3  # noqa: PLC0415
@@ -935,7 +950,11 @@ _AZT_CACHE = {}
 def azt_read(b, k):
     """Textura k del #AZT (con recorte logico); recordada por CONTENIDO (las mismas
     texturas nativas se leen una vez por personaje e idioma)."""
-    o = azt_entries(b)[k]
+    n, idx = struct.unpack(">II", b[0x10:0x18])   # solo la entrada k (leer la tabla entera por rotulo costaba ~1 min por montaje)
+    if not -n <= k < n:
+        raise IndexError("list index out of range")
+    k += n if k < 0 else 0
+    o = struct.unpack(">I", b[idx + 4 * k:idx + 4 * k + 4])[0]
     if not o:
         return None
     do, ds = struct.unpack(">II", b[o + 0x14:o + 0x1C])

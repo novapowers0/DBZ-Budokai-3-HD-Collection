@@ -74,7 +74,7 @@ bool Start(int tipo, int jugador, int traje);   // 0 torre, 1 supervivencia, 2 k
 // pausado: no pide el combate; se queda entre combates (reanudar una partida: su tienda/cartas/cuadro primero).
 bool StartPropio(int tipo, const std::string& nombre, const std::string& palabra, int jugador, int traje, int vida,
                  int vida_max, const std::vector<Pelea>& peleas, int ganados, bool reintentar, int premio,
-                 bool pausado = false);
+                 bool pausado = false, const Reglas& reglas = {});
 bool Continue();
 void Abort();
 Estado Get();
@@ -83,11 +83,17 @@ void SetVida(int vida, int vida_max);
 // encadenado con el anterior, se cancela y se pide con el nuevo al seguir.
 void SetJugador(int id);
 void SetReglas(const Reglas& r);
+void AjustarTotal(int total);                   // Dragon Rogue: combates del reto (el mapa decide cuantos al elegir camino)
 void SetSiguiente(const Pelea& p);              // rival del combate siguiente (Torneo de 4: el finalista)
 bool ArmaduraActiva();                          // armadura del jefe ahora mismo (marcador)
+void SalirRogueSinGuardar();
 void CerrarFin();                               // la pantalla final de un reto propio ya se vio
 void UltimoDuelo(int* id, int* traje);          // ultimo luchador del Duelo
 bool EsJugable(int id);
+int SiguienteJugable(int id, int dir);          // el de al lado en los selectores, anadidos incluidos
+bool Anadidos();                                // MODOS-08: los anadidos entran en sorteos y rivales
+int TorneoIdElegido(int plaza);                 // el ID tal cual (logico si es un anadido), -1 = el de su casilla
+int TorneoPlaza(int plaza);                     // TorneoIdReal cargando antes al anadido (hilo del juego)
 std::string Nombre(int id);                     // nombre del luchador en el idioma del juego
 const char* NombreModo(int tipo);
 bool Record(int tipo, int* id, int* mejor, int* total, int* completados);
@@ -139,8 +145,10 @@ void Premio(int zeni);       // Zenie al monedero del HUB (reto completado)
 bool Activa();               // tiene una pantalla que ensenar (menu principal)
 bool Busy();                 // selector o reto propio abierto (el HUB espera)
 bool Heroe();                // pantallas del Modo Heroe (su fondo propio)
+bool FiguraEnFin();          // el resultado/cierre del Heroe pinta al heroe creado (modos.cpp no pone el anfitrion)
 bool EnHabitacionMapa();     // la Habitacion abierta desde el mapa de Dragon Universe (dbz3_heroe_habitacion): se dibuja encima del juego
-void AbrirHabitacionMapa();  // SELECT en el mapa de DU del Heroe (campaigns.cpp)
+bool HabitacionSobreMapa();   // lo mismo sin candado: para las propias pantallas del Heroe
+void AbrirHabitacionMapa(bool tecnicas = false);  // SELECT en el mapa de DU del Heroe (campaigns.cpp)
 bool Mision100();            // pantalla de Mision 100 (su fondo y anfitrion propios)
 void AbrirSelector(int entrada);   // 0 torre, 1 supervivencia, 2 kumite, 3 Mision 100 (entradas del HUB)
 void AbrirHeroe();   // Modo Heroe como entrada propia del HUB (no depende del Kumite)

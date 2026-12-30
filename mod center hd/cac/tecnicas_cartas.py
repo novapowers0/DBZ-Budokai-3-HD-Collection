@@ -17,7 +17,7 @@ No hay datos por personaje a mano: cualquier donante (nativo, port o importado) 
 capsula. Las capsulas de IDs >= 596 (mods) se leen de la carpeta mods/ si traen sus entradas (--mods); si no, se
 omiten (E1 trae el catalogo completo).
 
-Uso:  python tecnicas_cartas.py --juego D:\\DBZ3HD\\copia [--solo cap_6] [--caras 0:476,1:474] [--lista]
+Uso:  python tecnicas_cartas.py --juego <juegos>\\copia [--solo cap_6] [--caras 0:476,1:474] [--lista]
 Salida: <juego>/ingame_ui/heroe_tecnicas/cap_<id>.png  y  catalogo.json (id, donante, ki, rareza, clase)
 """
 import argparse
@@ -180,7 +180,7 @@ def main():
     ap.add_argument("--lista", action="store_true")
     ap.add_argument("--mods", default="", help="carpeta mods/ (por defecto <juego>/mods)")
     a = ap.parse_args()
-    work = tempfile.mkdtemp(prefix="tec_cartas_", dir="D:/tmp" if os.path.isdir("D:/tmp") else None)   # no llenar el C:
+    work = tempfile.mkdtemp(prefix="tec_cartas_", dir="_trabajo" if os.path.isdir("_trabajo") else None)   # no llenar el C:
     us = rb.us_dir(a.us)
     usi = rb.Afs(os.path.join(us, "data_usi.afs"), work)
     skc = usi.entry(4)

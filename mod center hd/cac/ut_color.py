@@ -340,7 +340,7 @@ class ModeloUT:
                     arr = textura_plana(self.colores.get(zona, (0.5, 0.5, 0.5))).copy()
             else:
                 arr = textura_plana(self.colores.get(zona, (0.5, 0.5, 0.5))).copy()
-            # alfa 0.55: model_render usa el alfa como banda de la rampa toon
+            # alfa 0.55: cualquier valor <= 0,99 se sombrea (el alfa no elige fila de la rampa)
             arr[..., 3] = 0.55
             self.tex.append(arr)
             idx_tex[clave] = len(self.tex) - 1

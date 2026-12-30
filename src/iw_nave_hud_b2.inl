@@ -4,6 +4,8 @@
 // Reutiliza Tex/Anim2/LeerAma2/PoseAma2/LienzoDe/ElfB2/AfsPs2 de esta TU.
 // b2.c: 1BA8C0 carga; 1B9F10/1B9E20/1B9CE0/1B9B90 dibujan por modo;
 // 1BE260/1BD130/1BD4A0 cifras; 1C44A0/1C4040 barras; 1C4800 caras.
+REXCVAR_DEFINE_BOOL(dbz3_b2_nave_retrato_ko, true, "DBZ3/Dev",
+                   "Nave I de B2: retrato y vida del rival caido como en PAL");
 namespace hud_b2_detalle {
 struct Banco {
   std::vector<Tex> tx;
@@ -260,10 +262,21 @@ bool Retrato(int lado, Paquete& cara, int frame, const noche::EstadoVida* estado
   }
   return true;
 }
+struct KiVisual {
+  int unidades, maximo;
+  bool Lleno() const { return unidades >= maximo; }
+  int Nivel() const { return unidades / 100; }
+  float Fraccion() const { return Lleno() ? 1.f : float(unidades % 100) / 100.f; }
+};
+KiVisual LeerKiVisual(const MuestraMarcadorB2& m, int lado) {
+  // 1E54B0 -> 1C6E10 -> 1C4040: truncar una vez en unidades PAL.
+  // La fuente HD es el ki vivo en décimas; ni el retrato ni el contador lo sustituyen.
+  return {int(std::clamp(m.ki[lado] * .1f, 0.f, 700.f)), int(m.ki_max[lado] * .1f)};
+}
 bool Barras(int lado, const MuestraMarcadorB2& m, const noche::EstadoVida* estado = nullptr) {
   auto& p = R().cuerpo;
   const float vida = estado ? float(estado->frente) : std::clamp(m.vida[lado] * 0.1f, 0.0f, 700.0f);
-  const float ki = std::clamp(m.ki[lado] * 0.1f, 0.0f, 700.0f);
+  const auto ki = LeerKiVisual(m, lado);
   const size_t marco = R().cola.size()+2;
   if (!Poner(p.a, p.b, Nodo(lado, 8), vida) ||
       !Poner(p.a, p.b, Nodo(lado, 16), vida, -1, 0, -1, true) ||
@@ -281,13 +294,20 @@ bool Barras(int lado, const MuestraMarcadorB2& m, const noche::EstadoVida* estad
     if ((estado->flags & 0x20) && !ColorEstado(R().cola[marco],46,estado->tiempo_critico)) return false;
   }
   const int fill = Nodo(lado, 0x64);
-  if (!Poner(p.a, p.b, fill)) return false;
-  auto& o = R().cola.back();
-  const float frac = int(ki) < int(m.ki_max[lado] * 0.1f) ? float(int(ki) % 100) / 100.0f : 1.0f;
-  o.a.x0 *= frac; o.a.x1 *= frac;
+  const float frac = ki.Fraccion();
+  const bool recorte_pal = m.planta == 0 && REXCVAR_GET(dbz3_b2_nave_retrato_ko);
+  // No dejar un texel amarillo con fracción cero (Descargar añade un píxel
+  // al extremo inclusive de la pieza). Para fracciones positivas conservar
+  // la fracción de la anchura completa, también en el lado espejado.
+  if (!recorte_pal || frac > 0) {
+    if (!Poner(p.a, p.b, fill)) return false;
+    auto& o = R().cola.back();
+    o.a.x0 *= frac;
+    o.a.x1 = recorte_pal ? (o.a.x1 + 1.f) * frac - 1.f : o.a.x1 * frac;
+  }
   // Los marcos y las cifras de ki tambien son originales (FUN_001C4040).
-  return int(ki) < int(m.ki_max[lado] * 0.1f) ?
-      Poner(p.a, R().reloj.b, Nodo(lado, 0x68), 0, -1, 0, int(ki) / 100) :
+  return !ki.Lleno() ?
+      Poner(p.a, R().reloj.b, Nodo(lado, 0x68), 0, -1, 0, ki.Nivel()) :
       Poner(p.a, R().reloj.b, Nodo(lado, 0x6C));
 }
 ImTextureID ConFog(Orden& o) {
@@ -376,9 +396,16 @@ bool PintarMarcadorB2(ImDrawList* dl, const MuestraMarcadorB2& entrada) {
   auto* jugador = Cara(m.personaje_b2[0]);
   auto* rival = m.planta == 0 ? Cara(m.personaje_b2[1]) : nullptr;
   if (!jugador || (m.planta == 0 && !rival) || !Retrato(0, *jugador, m.cara_b2[0],estado[0])) return false;
-  if (m.planta == 0 && !Retrato(1, *rival, m.cara_b2[1],estado[1])) return false;
+  const bool caido = m.planta == 0 && m.caida_rival >= 0;
+  noche::EstadoVida vida_ko;
+  if (caido) {
+    vida_ko.flags = 0x200;
+    if (r.cuerpo.meta.size() <= 47) return false;
+    noche::TickClipOriginal(vida_ko.tiempo_ko,float(m.caida_rival),false,r.cuerpo.meta[47]);
+  }
+  if (m.planta == 0 && !Retrato(1, *rival, m.cara_b2[1],caido ? &vida_ko : estado[1])) return false;
   if (m.planta <= 1 && !Barras(0, m,estado[0])) return false;
-  if (m.planta == 0 && !Barras(1, m,estado[1])) return false;
+  if (m.planta == 0 && !Barras(1, m,caido ? &vida_ko : estado[1])) return false;
   if (m.planta == 0) {
     const auto* cara = Pieza(rival->a[0], float(m.cara_b2[1]));
     if (!Poner(p.a,r.cuerpo.b,1) || !Poner(p.a,p.b,6) || !cara ||
@@ -444,6 +471,8 @@ void MarcadorCombateB2(ImGuiIO& io, bool activo, int golpes) {
   m.cuadros = Fl(base,mgr+35144); m.limite_cuadros = int(REX_LOAD_U32(mgr+2028));
   m.personaje_b2[0] = B2DeB3(g_j3); m.personaje_b2[1] = B2DeB3(g_r3);
   m.encuentro = mgr;
+  if (m.planta == 0 && REXCVAR_GET(dbz3_b2_nave_retrato_ko))
+    m.caida_rival = dbz3::tag::CaidaNave(mgr+2096+8240);
   for (int i=0; i<2; ++i) {
     const uint32_t x = mgr+2096+8240*uint32_t(i);
     m.vida[i]=Fl(base,x+6080); m.ki[i]=Fl(base,x+6100); m.ki_max[i]=Fl(base,x+6104);
@@ -465,6 +494,16 @@ void MarcadorCombateB2(ImGuiIO& io, bool activo, int golpes) {
   (void)io;
   if (PintarMarcadorB2(ImGui::GetForegroundDrawList(),m)) {
     if (!r.propietario) { dbz3::combate::OcultarHud(true); r.propietario=true; }
+    if (m.planta == 0 && OpcionPrueba("DBZ3_TEST_NAVE_KI_TRAZA")) {
+      static float anterior = -1.f;
+      if (m.cuadros != anterior) {
+        anterior = m.cuadros;
+        const auto a = LeerKiVisual(m, 0), b = LeerKiVisual(m, 1);
+        REXLOG_INFO("dbz3 nave ki: cuadro={:.3f} caida={} x{} P1={:.3f}/{:.3f} {} {:.2f} P2={:.3f}/{:.3f} {} {:.2f}",
+                    m.cuadros, m.caida_rival, m.vencidos, m.ki[0], m.ki_max[0], a.Nivel(), a.Fraccion(),
+                    m.ki[1], m.ki_max[1], b.Nivel(), b.Fraccion());
+      }
+    }
     if (prueba) {
       static std::array<int, 4> ultimo_log{{-60, -60, -60, -60}};
       const int frame = ImGui::GetFrameCount();

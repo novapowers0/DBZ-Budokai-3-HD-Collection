@@ -6,8 +6,8 @@ escenarios_convertir). Esos scripts mantienen sus nombres de siempre como alias 
   RAIZ, HD                       raiz del proyecto (o de la release) y mod center hd/
   find_game(prefer)              carpeta con dbz3.exe
   find_us(prefer, roots, root)   us/ (o eu/) con el data_cmn.afs del Budokai 3 HD de Xbox 360
-  lzx_compress / lzx_decompress  xbcompress /N:2048 (nunca /N:32) y xbdecompress, de fichero a fichero
-  lzx_bytes(datos, comprimir)    lo mismo en memoria
+  lzx_compress / lzx_decompress  LZX libre (lzx_libre.dll, libmspack) con reserva al XDK si falta
+  lzx_bytes(datos, comprimir)    lo mismo en memoria (escribir = #AMB crudo rellenado)
   read_afs_index / extract_afs_entry / build_afs   leer y reescribir el indice AFS (tabla en offset 8)
 
 Prueba: python "mod center hd/kit/prueba_base.py"
@@ -38,7 +38,13 @@ def first_existing(*paths):
     return paths[0]
 
 
-# ------------------------------------------------ xbcompress / xbdecompress (XDK)
+# ------------------------------------------------ LZX libre (libmspack), reserva al XDK
+# El runtime del juego ya descomprime con libmspack (LGPL, rexglue-sdk-0.10). El Kit hace lo
+# mismo con kit/lzx_libre.py + lzx_libre.dll: sin XDK en Windows ni en Linux.
+# Escribir NO necesita compresor: el cargador del juego copia tal cual lo que no lleva la
+# cabecera LZX (src/transformaciones.cpp), asi que se escribe el #AMB crudo rellenado al
+# to_read del guest. Con DBZ3_LZX_COMPRIMIR=1 y el .exe del XDK presente se comprime de
+# verdad (/N:2048) para certificar tamanos; por defecto, crudo.
 # junto al Kit/release (mod center hd/tools) o el XDK del proyecto
 TOOLS_DIR = first_existing(
     os.path.join(HD, 'tools'),
@@ -48,8 +54,32 @@ TOOLS_DIR = first_existing(
     os.path.join(HD, '..', 'tools'),
 )
 XBCOMPRESS = os.path.join(TOOLS_DIR, 'xbcompress.exe')
+# Una copia portátil puede reutilizar la herramienta del usuario sin distribuirla.
+if os.environ.get('DBZ3_LZX_COMPRIMIR') and not os.path.isfile(XBCOMPRESS):
+    _compresor = os.environ.get('DBZ3_XBCOMPRESS', '')
+    if (os.path.isabs(_compresor) and os.path.basename(_compresor).lower() == 'xbcompress.exe'
+            and os.path.isfile(_compresor)):
+        XBCOMPRESS = _compresor
 XBDECOMPRESS = os.path.join(TOOLS_DIR, 'xbdecompress.exe')
 LZX_MAGIC = b'\x0f\xf5\x12\xee'
+
+try:   # el modulo vive al lado; los scripts que cargan base.py por ruta no tienen paquete
+    from . import lzx_libre
+except (ImportError, ValueError):
+    try:
+        import lzx_libre
+    except ImportError:
+        lzx_libre = None
+
+
+def lzx_disponible():
+    """True si el LZX libre carga: ya no hace falta el XDK."""
+    return lzx_libre is not None and lzx_libre.disponible()
+
+
+# Identidad del empaquetador para las claves de cache (antes: tamano/fecha de xbcompress.exe).
+LZX_EMPAQUETADOR = 'lzx_libre-%s-%s' % (lzx_libre.VERSION if lzx_libre else '?',
+                                       'lzx' if os.environ.get('DBZ3_LZX_COMPRIMIR') else 'crudo')
 
 
 def clean_env(workdir):
@@ -71,17 +101,38 @@ def _xb(args, dst, workdir, timeout, que):
     return os.path.getsize(dst)
 
 
-def lzx_compress(src, dst, workdir=None, timeout=None):
-    """Bins de 360: /N:2048 (con /N:32 el juego no los lee bien). Devuelve el tamano comprimido."""
-    return _xb([XBCOMPRESS, '/N:2048', src, dst], dst, workdir, timeout, 'xbcompress')
+def lzx_compress(src, dst, workdir=None, timeout=None, slot=None):
+    """Bin del B3 HD listo para override. Sin XDK: #AMB crudo rellenado (el juego lo copia tal
+    cual; el mid-insert virtual autoriza si crece). Con DBZ3_LZX_COMPRIMIR=1 y el XDK:
+    xbcompress /N:2048 (nunca /N:32). Devuelve el tamano escrito."""
+    if os.environ.get('DBZ3_LZX_COMPRIMIR') and os.path.exists(XBCOMPRESS):
+        return _xb([XBCOMPRESS, '/N:2048', src, dst], dst, workdir, timeout, 'xbcompress')
+    if lzx_libre is None or not lzx_libre.disponible():
+        raise RuntimeError('sin lzx_libre ni xbcompress (%s)' % TOOLS_DIR)
+    with open(src, 'rb') as fh:
+        datos = fh.read()
+    with open(dst, 'wb') as fh:
+        fh.write(lzx_libre.empaquetar(datos, slot))
+    return os.path.getsize(dst)
 
 
 def lzx_decompress(src, dst, workdir=None, timeout=None):
+    """XMem/LZX -> bin plano con el LZX libre; si la DLL no carga, xbdecompress del XDK."""
+    if lzx_libre is not None and lzx_libre.disponible():
+        with open(src, 'rb') as fh:
+            datos = fh.read()
+        with open(dst, 'wb') as fh:
+            fh.write(lzx_libre.descomprimir(datos))
+        return os.path.getsize(dst)
     return _xb([XBDECOMPRESS, src, dst], dst, workdir, timeout, 'xbdecompress')
 
 
 def lzx_bytes(datos, comprimir=True, work=None, timeout=None):
-    """LZX en memoria (carpeta temporal propia, dentro de `work` si se da)."""
+    """LZX en memoria. comprimir=False descomprime; True empaqueta (crudo si no se pide LZX real)."""
+    if comprimir and not (os.environ.get('DBZ3_LZX_COMPRIMIR') and os.path.exists(XBCOMPRESS)):
+        if lzx_libre is None or not lzx_libre.disponible():
+            raise RuntimeError('sin lzx_libre ni xbcompress (%s)' % TOOLS_DIR)
+        return lzx_libre.empaquetar(datos)
     with tempfile.TemporaryDirectory(dir=work) as d:
         src, dst = os.path.join(d, 'a'), os.path.join(d, 'b')
         with open(src, 'wb') as fh:

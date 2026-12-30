@@ -1,0 +1,57 @@
+# Lo genera catalogo.py. De qué fuente propia (vestuario/<fuente>.npz) sale cada pieza. La pantalla lee res/heroe/vestuario.toml, no esto.
+
+[[receta]]
+id = "ronda"
+zona = "torso"
+fuente = "ronda"
+rgb = ["#1A6268", "#54304E", "#CEC4A6", "#962C22"]
+cuerpos = [0, 10, 11, 27, 29, 34, 35, 38]
+
+[[receta]]
+id = "ronda"
+zona = "piernas"
+fuente = "ronda"
+rgb = ["#BAA480"]
+cuerpos = [0, 10, 11, 27, 29, 34, 35, 38]
+
+[[receta]]
+id = "ronda"
+zona = "pies"
+fuente = "ronda"
+rgb = ["#5C3C2C", "#962C22"]
+cuerpos = [0, 10, 11, 27, 29, 34, 35, 38]
+
+[[receta]]
+id = "ronda"
+zona = "manos"
+fuente = "ronda"
+rgb = ["#CEC4A6"]
+cuerpos = [0, 10, 11, 27, 29, 34, 35, 38]
+
+[[receta]]
+id = "viento"
+zona = "torso"
+fuente = "viento"
+rgb = ["#C48028", "#4A342E", "#D8D0BE", "#C4C8CE"]
+cuerpos = [0, 10, 11, 27, 29, 34, 35, 38]
+
+[[receta]]
+id = "viento"
+zona = "piernas"
+fuente = "viento"
+rgb = ["#424E6C"]
+cuerpos = [0, 10, 11, 27, 29, 34, 35, 38]
+
+[[receta]]
+id = "viento"
+zona = "pies"
+fuente = "viento"
+rgb = ["#3A3840", "#BEB4A0", "#4A342E"]
+cuerpos = [0, 10, 11, 27, 29, 34, 35, 38]
+
+[[receta]]
+id = "viento"
+zona = "manos"
+fuente = "viento"
+rgb = ["#704228", "#4A342E"]
+cuerpos = [0, 10, 11, 27, 29, 34, 35, 38]

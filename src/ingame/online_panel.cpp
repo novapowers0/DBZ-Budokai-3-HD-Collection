@@ -38,6 +38,7 @@
 #include "../launcher/settings.h"
 #include "../mods.h"
 #include "../net/netplay.h"
+#include "../net/presencia.h"
 #include "../launcher/ui_kit.h"
 #include "game_style.h"
 #include "native_ui.h"
@@ -51,6 +52,8 @@
 
 // La ultima IP a la que se unio el jugador: la pantalla ONLINE la trae escrita la proxima vez.
 REXCVAR_DEFINE_STRING(dbz3_net_last_ip, "", "DBZ3/Online", "Last host IP joined from the ONLINE screen");
+// Issue 89: el puerto UDP del anfitrion (fijo, 7777 de serie) se recuerda: se cambia en AVANZADO > PUERTO y es el que hay que abrir en el router
+REXCVAR_DEFINE_INT32(dbz3_net_port, 7777, "DBZ3/Online", "UDP port used when hosting (forward this one on your router)");
 // Matchmaking sin servidor propio (ntfy.sh por defecto): aceptacion de privacidad, URL del servicio e interruptor.
 REXCVAR_DEFINE_BOOL(dbz3_mm_consent, false, "DBZ3/Online", "Player accepted publishing the room code on the public matchmaking service");
 REXCVAR_DEFINE_STRING(dbz3_mm_url, "https://ntfy.sh", "DBZ3/Online", "Matchmaking service URL (ntfy-compatible)");
@@ -270,6 +273,7 @@ void RoomRows(ImDrawList* dl, const dbz3::ingame::style::Area& a, float y0, int 
 }
 
 #include "matchmaking.inl"
+#include "partida_rapida.inl"
 
 // Pasos de la pantalla ONLINE (caja a la izquierda) y estado de la conexion con color y ping:
 // 1 crear/unirse, 2 compartir el codigo, 3 esperando/conectando, 4 combate. El paso actual va iluminado.
@@ -293,9 +297,9 @@ void StepsBox(ImDrawList* dl, const dbz3::ingame::style::Area& a, const Session&
   const bool bad = link == Link::kError || link == Link::kLost;
   const ImU32 col = bad ? IM_COL32(230, 60, 60, 255)
                     : (link == Link::kConnected || link == Link::kStarting || link == Link::kPlaying) ? IM_COL32(70, 210, 90, 255)
-                    : (link == Link::kWaiting || g_mm.Active()) ? IM_COL32(240, 190, 50, 255) : IM_COL32(150, 150, 150, 255);
+                    : (link == Link::kWaiting || g_mm.Active() || g_quick.search) ? IM_COL32(240, 190, 50, 255) : IM_COL32(150, 150, 150, 255);
   const char* txt = bad ? T::T("SIN CONEXION", "NO CONNECTION")
-                    : (link == Link::kWaiting || g_mm.Active()) ? T::T("ESPERANDO", "WAITING")
+                    : (link == Link::kWaiting || g_mm.Active() || g_quick.search) ? T::T("ESPERANDO", "WAITING")
                     : link == Link::kIdle ? T::T("DESCONECTADO", "OFFLINE") : T::T("CONECTADO", "CONNECTED");
   const float y = 215 + 46.0f * 3 + 36;
   dl->AddCircleFilled(a.At(44, y), 11 * a.s, col);
@@ -329,7 +333,7 @@ void OnlineRow(ImGuiIO& io, bool focus) {
     S::Speech(dl, a.At(195, 650), a.At(950, 860), a.s,
               T::T("Juega contra otra persona por internet.", "Play against another person over the internet."));
   }
-  S::MenuText(dl, ImVec2((r0.x + r1.x) * 0.5f, (r0.y + r1.y) * 0.5f), 50 * a.s, "ONLINE (BETA)", focus, false);
+  S::MenuText(dl, ImVec2((r0.x + r1.x) * 0.5f, (r0.y + r1.y) * 0.5f), 50 * a.s, "ONLINE (beta)", focus, false);
   FadeFrom(dl, v0, fade);
 }
 
@@ -355,7 +359,7 @@ void TagTeamRow(ImGuiIO& io, bool focus) {
   }
   S::Frame(dl, r0, r1, a.s);
   if (focus) S::Highlight(dl, r0, r1, float(ImGui::GetTime()));
-  S::MenuText(dl, ImVec2((r0.x + r1.x) * 0.5f, (r0.y + r1.y) * 0.5f), 40 * a.s, "Tag Team (BETA)", focus, false);
+  S::MenuText(dl, ImVec2((r0.x + r1.x) * 0.5f, (r0.y + r1.y) * 0.5f), 40 * a.s, "Tag Team (beta)", focus, false);
   FadeFrom(dl, v0, fade);
 }
 
@@ -413,6 +417,10 @@ bool MenuRowsTracked() {
 }
 void NotePad2(bool connected) { g_pad2 = connected; }
 bool BattleNow() { return g_battle.load(); }
+void NoteSessionScreen(int screen) {
+  g_screen = screen;
+  g_battle = dbz3::tag::InBattle();
+}
 bool Pad2Connected() { return g_pad2.load(); }
 int MainMenuRow() {
   if (NowMs() - g_real_main_at.load() < 500 && g_real_main_row.load() >= 0) return g_real_main_row.load();
@@ -593,6 +601,7 @@ void OnlineTick(uint8_t* base, uint16_t p1_buttons) {
 OnlinePanel::OnlinePanel(rex::ui::ImGuiDrawer* drawer) : ImGuiDialog(drawer) {}
 
 OnlinePanel::~OnlinePanel() {
+  g_quick.Cancel();
   if (blocked_) {
     if (auto* in = Input()) in->RemoveUIInputBlocker();
   }
@@ -624,6 +633,11 @@ uint16_t OnlinePanel::Pad() {
 }
 
 void OnlinePanel::OnDraw(ImGuiIO& io) {
+  if (Lobby::Enabled()) {
+    const auto activity = Session::Get().link() == Link::kPlaying ? Lobby::Activity::Playing
+                        : (g_quick.search || g_mm.Active()) ? Lobby::Activity::Searching : Lobby::Activity::Menu;
+    g_online_count = Lobby::Update(dbz3::g_guest_eu, activity);
+  }
   if (dbz3::GameDimmed()) return;   // fuera de la ventana: solo la pantalla oscura del juego
   native_ui::Prefetch();   // piezas del juego para las pantallas propias (una vez, en su hilo)
   if (static bool icon = false; !icon && native_ui::Ready()) {   // icono de la ventana: la bola del juego
@@ -701,6 +715,7 @@ void OnlinePanel::OnDraw(ImGuiIO& io) {
   // salir pedido desde la pantalla: lo ejecuta este hilo (dueno del socket salvo en partida); en
   // partida lo cierra el hilo del juego (RunTick), que es el que usa el socket
   if (g_close_req.exchange(false)) {
+    g_quick.Cancel();
     if (s.link() == Link::kPlaying) {
       s.RequestLeave();
     } else {
@@ -744,7 +759,7 @@ void OnlinePanel::OnDraw(ImGuiIO& io) {
       // encima de la linea de reglas de y 868), centrado y con la letra mas pequena: por debajo de los
       // luchadores, como el resto de HUD propio (kHud*). Al perderse el enlace el NetBadge ya no se dibuja.
       const dbz3::ingame::style::Area ar = dbz3::ingame::style::GameArea(io);
-      const char* msg = T::T("ONLINE: se corto la partida con el otro PC. Al acabar el combate veras el motivo.",
+      const char* msg = T::T("ONLINE: se cortó la partida con el otro PC. Al acabar el combate verás el motivo.",
                              "ONLINE: the match with the other PC was cut. You will see why when the fight ends.");
       ImFont* font = ImGui::GetFont();
       const float fs = 18.0f * ar.s, wrap = 900.0f * ar.s;
@@ -817,14 +832,19 @@ void OnlinePanel::DrawScreen(ImGuiIO& io, uint16_t pressed) {
       files.push_back(exe);
 #ifdef _WIN32
       files.push_back(exe.parent_path() / "rexruntime.dll");
-      files.push_back(exe.parent_path() / "rexgpu-xenos.dll");
+      // BudokaiAccess (mod de accesibilidad) envuelve la DLL de GPU y deja la nuestra como -original:
+      // la identidad es la nuestra, para que quien juega con el mod empareje con los demas.
+      {
+        const auto orig = exe.parent_path() / "rexgpu-xenos-original.dll";
+        files.push_back(std::filesystem::exists(orig, ec) ? orig : exe.parent_path() / "rexgpu-xenos.dll");
+      }
 #else
       for (const char* lib : {"librexruntime.so", "librexgpu-xenos.so"})
         if (std::filesystem::exists(exe.parent_path() / lib, ec)) files.push_back(exe.parent_path() / lib);
 #endif
     }
     if (files.empty()) {
-      admission_reason = T::T("Online: DBZ3_ONLINE_ID_DIR no tiene bibliotecas .so.", "Online: DBZ3_ONLINE_ID_DIR has no .so libraries.");
+      admission_reason = T::T("Online: faltan archivos del juego. Vuelve a instalarlo.", "Online: some game files are missing. Reinstall the game.");
       return false;
     }
     std::string acc;
@@ -905,6 +925,7 @@ void OnlinePanel::DrawScreen(ImGuiIO& io, uint16_t pressed) {
   const std::function<bool()> admit = [&]() { return admission_ready(); };
   const bool test_mm = std::getenv("DBZ3_TEST_MM") != nullptr;   // PRUEBAS (solo pruebas.py): busca sin pulsar nada
   auto cancel_all = [&]() {
+    g_quick.Cancel();
     g_mm.Cancel();
     mode_ = 0;
     auto_start_at_ = 0;
@@ -915,7 +936,8 @@ void OnlinePanel::DrawScreen(ImGuiIO& io, uint16_t pressed) {
     if (!REXCVAR_GET(dbz3_mm_enabled)) { last_err_ = T::T("La busqueda de partida no esta disponible.", "Matchmaking is not available."); return; }
     if (!admission_ready()) { last_err_ = admission_reason; return; }
     mode_ = 1;
-    g_mm.Start();
+    if (Lobby::QuickEnabled()) g_quick.Start(tag_, dbz3::net::MatchModsDigest);
+    else g_mm.Start();
   };
   auto do_join = [&]() {
     if (!ip_[0]) return;
@@ -947,7 +969,10 @@ void OnlinePanel::DrawScreen(ImGuiIO& io, uint16_t pressed) {
     step_ = 2;
     start_search();
   }
-  if (mode_ == 1) {
+  if (mode_ == 1 && g_quick.search) {
+    g_quick.Tick(s, ImGui::GetTime(), port_, delay_, last_err_);
+    if (!last_err_.empty()) mode_ = 0;
+  } else if (mode_ == 1) {
     g_mm.Tick(s, ImGui::GetTime(), port_, delay_, admit);
     if (g_mm.st == Mm::kFail) {
       last_err_ = g_mm.fail_msg;
@@ -955,7 +980,7 @@ void OnlinePanel::DrawScreen(ImGuiIO& io, uint16_t pressed) {
       mode_ = 0;
     }
   }
-  const bool searching = mode_ == 1 && g_mm.Active();
+  const bool searching = mode_ == 1 && (g_mm.Active() || g_quick.search);
   if (mode_ != 0 && link == Link::kIdle && !searching) mode_ = 0;
   if (idle && !searching && link != Link::kError && link != Link::kLost) auto_start_at_ = 0;
 
@@ -1014,6 +1039,7 @@ void OnlinePanel::DrawScreen(ImGuiIO& io, uint16_t pressed) {
   }
   if (!ip_[0] && !ip_loaded_) {   // la de la ultima vez
     std::snprintf(ip_, sizeof(ip_), "%s", REXCVAR_GET(dbz3_net_last_ip).c_str());
+    port_ = std::clamp(int(REXCVAR_GET(dbz3_net_port)), 1024, 65535);
     ip_loaded_ = true;
   }
   const int n = int(rows.size());
@@ -1077,12 +1103,14 @@ void OnlinePanel::DrawScreen(ImGuiIO& io, uint16_t pressed) {
     last_err_.clear();   // una accion nueva borra el error anterior
     switch (cur) {
       case kSearchRow:
-        if (!REXCVAR_GET(dbz3_mm_consent)) { consent_ask_ = true; row_ = 0; }
+        if (Lobby::QuickEnabled() || !REXCVAR_GET(dbz3_mm_consent)) { consent_ask_ = true; row_ = 0; }
         else start_search();
         break;
       case kConsentYes:
-        rex::cvar::SetFlagByName("dbz3_mm_consent", "true");
-        dbz3::settings::SaveUserSettings();
+        if (!Lobby::QuickEnabled()) {
+          rex::cvar::SetFlagByName("dbz3_mm_consent", "true");
+          dbz3::settings::SaveUserSettings();
+        }
         consent_ask_ = false;
         start_search();
         break;
@@ -1102,7 +1130,7 @@ void OnlinePanel::DrawScreen(ImGuiIO& io, uint16_t pressed) {
       case kPickRow: {
         const int id = fighters[size_t(pick_cur_)];
         if (pick_n_ == 1 && team_[0] == id) {
-          last_err_ = T::T("Ese luchador ya esta en tu equipo. Elige otro.", "That fighter is already on your team. Pick another one.");
+          last_err_ = T::T("Ese luchador ya está en tu equipo. Elige otro.", "That fighter is already on your team. Pick another one.");
           break;
         }
         team_[pick_n_++] = id;
@@ -1120,6 +1148,10 @@ void OnlinePanel::DrawScreen(ImGuiIO& io, uint16_t pressed) {
         if (s.Host(uint16_t(port_), uint8_t(delay_), &last_err_)) {
           mode_ = 2;
           REXLOG_INFO("dbz3 online: partida creada en el puerto {}", port_);
+          if (int(REXCVAR_GET(dbz3_net_port)) != port_ && !std::getenv("DBZ3_TEST_MM_PORT")) {
+            rex::cvar::SetFlagByName("dbz3_net_port", std::to_string(port_));
+            dbz3::settings::SaveUserSettings();
+          }
         } else {
           REXLOG_WARN("dbz3 online: no se pudo crear la partida: {}", last_err_);
           err_detail_ = last_err_;
@@ -1143,7 +1175,7 @@ void OnlinePanel::DrawScreen(ImGuiIO& io, uint16_t pressed) {
       default: break;
     }
   }
-  if (pressed & 0x4000) {   // X: pegar el codigo del portapapeles (sin teclado) o, si eres el anfitrion, copiarlo otra vez
+  if ((pressed & 0x4000) && !g_quick.search && !(mode_ == 1 && Lobby::QuickEnabled())) {   // X: pegar o copiar codigo manual
     if (idle && !editing_ && step_ == 2) {
       const char* clip = ImGui::GetClipboardText();
       std::string c;
@@ -1154,7 +1186,7 @@ void OnlinePanel::DrawScreen(ImGuiIO& io, uint16_t pressed) {
         last_err_.clear();
         do_join();   // pegar el codigo y entrar, en un solo paso
       } else {
-        last_err_ = T::T("No hay ningun codigo copiado. Copia el codigo que te paso el otro jugador y pulsa X.",
+        last_err_ = T::T("No hay ningún código copiado. Copia el código que te pasó el otro jugador y pulsa X.",
                          "No code copied. Copy the code the other player gave you, then press X.");
       }
     } else if (!idle && host && !std::getenv("DBZ3_NO_DIALOGS")) {
@@ -1191,6 +1223,12 @@ void OnlinePanel::DrawScreen(ImGuiIO& io, uint16_t pressed) {
   S::Host(dl, a, S::Img("hub/anfitrion_paikuhan") ? "hub/anfitrion_paikuhan" : "anfitrion_online", 781, 336, false);
   S::Sides(dl, a);
   S::Banner(dl, a, "Online", "titulo_online");
+  if (Lobby::Enabled()) {
+    S::Frame(dl, a.At(465, 35), a.At(1005, 125), a.s * 0.7f);
+    S::MenuText(dl, a.At(735, g_online_count.total < 0 ? 80 : 62), 31 * a.s, g_online_count.Label().c_str(), false, false, 510 * a.s);
+    if (g_online_count.total >= 0)
+      S::MenuText(dl, a.At(735, 98), 25 * a.s, g_online_count.Detail().c_str(), false, false, 510 * a.s);
+  }
   if (mode_ != 0 || link != Link::kIdle) StepsBox(dl, a, s, host, mode_);   // en el menu inicial aun no hay pasos que ensenar
   {   // etiqueta beta (el online siempre se presenta como beta)
     const ImVec2 b0 = a.At(1030, 128), b1 = a.At(1180, 176);
@@ -1208,7 +1246,7 @@ void OnlinePanel::DrawScreen(ImGuiIO& io, uint16_t pressed) {
       const bool mine = (pick_n_ > 0 && team_[0] == id);
       if (i == pick_cur_) S::Highlight(dl, ImVec2(c0.x - 1, c0.y - 1), ImVec2(c1.x + 1, c1.y + 1), t);
       if (const ImTextureID face = dbz3::ingame::TeamFighterFace(id)) {
-        dl->AddImage(face, c0, c1, ImVec2(0.05f, 0.0f), ImVec2(0.80f, 0.75f), mine ? IM_COL32(110, 110, 120, 255) : IM_COL32_WHITE);
+        S::DibujarCara(dl, face, c0, c1, false, mine ? IM_COL32(110, 110, 120, 255) : IM_COL32_WHITE);
       } else {
         dl->AddRectFilled(c0, c1, IM_COL32(10, 15, 30, 230));
         S::MenuText(dl, ImVec2((c0.x + c1.x) * 0.5f, (c0.y + c1.y) * 0.5f), 17 * a.s, dbz3::ingame::TeamFighterName(id).c_str(), i == pick_cur_, false, 68 * a.s);
@@ -1236,7 +1274,7 @@ void OnlinePanel::DrawScreen(ImGuiIO& io, uint16_t pressed) {
     const char* label = "";
     bool disabled = false;
     switch (rows[size_t(i)]) {
-      case kSearchRow: label = T::T("BUSCAR PARTIDA", "FIND A MATCH"); break;
+      case kSearchRow: label = Lobby::QuickEnabled() ? T::T("PARTIDA RAPIDA", "QUICK MATCH") : T::T("BUSCAR PARTIDA", "FIND A MATCH"); break;
       case kHostRow: label = T::T("CREAR SALA", "CREATE A ROOM"); break;
       case kJoinRow: label = T::T("UNIRME CON CODIGO", "JOIN WITH A CODE"); break;
       case kModeSolo: label = T::T("1 CONTRA 1", "1 VS 1"); break;
@@ -1315,8 +1353,14 @@ void OnlinePanel::DrawScreen(ImGuiIO& io, uint16_t pressed) {
   std::string say;
   if (!last_err_.empty()) say = last_err_ + "\n";
   if (consent_ask_ && idle && !searching) {
-    say = T::T("Para encontrar rival, tu codigo de sala se publica en un servicio gratuito (ntfy.sh). Ese codigo incluye tu direccion de internet (IP), y cualquiera que lo lea puede verla. Solo se envia eso, la version del juego y un resumen de tus mods. Si prefieres que no, juega con un amigo usando un codigo.",
+    if (Lobby::QuickEnabled())
+      say = T::T("Partida rapida publica una clave temporal en ntfy. El codigo de sala viaja cifrado. Tu rival verá tu IP al conectar y el servicio la recibe al buscar. Si prefieres jugar con un amigo, elige «usar código».",
+                 "Quick match posts a temporary key on ntfy. The room code is encrypted. Your opponent sees your IP when you connect and the service receives it when you search. To play with a friend, choose use a code.");
+    else say = T::T("Para encontrar rival, tu codigo de sala se publica en un servicio gratuito (ntfy.sh). Ese codigo incluye tu direccion de internet (IP), y cualquiera que lo lea puede verla. Solo se envía eso, la version del juego y un resumen de tus mods. Si prefieres que no, juega con un amigo usando un codigo.",
                "To find an opponent, your room code is posted on a free service (ntfy.sh). That code includes your internet address (IP), and anyone reading it can see it. Only that, the game version and a summary of your mods are sent. If you would rather not, play with a friend using a code.");
+  } else if (searching && g_quick.search) {
+    say = g_quick.Message();
+    say += T::T("\nPuedes cancelar con B.", "\nPress B to cancel.");
   } else if (searching) {
     if (!last_err_.empty()) say = last_err_ + "\n";
     say += (g_mm.st == Mm::kJoin ? T::T("Rival encontrado. Conectando...", "Opponent found. Connecting...")
@@ -1325,13 +1369,16 @@ void OnlinePanel::DrawScreen(ImGuiIO& io, uint16_t pressed) {
     static double host_desde = 0;   // sin rival tras un rato: decir que hacer
     if (g_mm.st != Mm::kHost) host_desde = 0;
     else if (host_desde == 0) host_desde = ImGui::GetTime();
-    if (host_desde != 0 && ImGui::GetTime() - host_desde > 45.0)
+    if (host_desde != 0 && g_mm.announced.empty() && ImGui::GetTime() - host_desde > 20.0)   // sin codigo publico no se anuncia
+      say += T::T("\nTu conexión no permite anunciar tu sala: solo tendrás rival si otro jugador abre la suya. Puedes cancelar con B y usar UNIRME CON CÓDIGO.",
+                  "\nYour connection does not allow your room to be listed: you will only get an opponent if another player opens theirs. You can cancel with B and use JOIN WITH A CODE.");
+    else if (host_desde != 0 && ImGui::GetTime() - host_desde > 45.0)
       say += T::T("\nNo hay nadie buscando ahora mismo. Puedes seguir esperando o cancelar y jugar con un amigo usando CREAR SALA.",
                   "\nNobody else is searching right now. You can keep waiting, or cancel and play with a friend using CREATE A ROOM.");
     if (g_mm.st == Mm::kHost && g_mm.poll_fails >= 2)
       say += T::T("\nSin respuesta del servicio: tu sala sigue abierta, pasa el codigo a mano.", "\nNo answer from the service: your room is still open, give the code by hand.");
   } else if (link == Link::kIdle && step_ == 0) {
-    say += T::T("Primero, como quereis jugar? Elige una opcion: despues os explico cada paso.",
+    say += T::T("Primero, ¿cómo queréis jugar? Elige una opción: después os explico cada paso.",
                 "First, how do you want to play? Pick one and I will explain each step.");
     say += "\n";
     say += cur == kModeTag ? T::T("Cada uno lleva un equipo de dos luchadores y se relevan en pleno combate.",
@@ -1349,21 +1396,22 @@ void OnlinePanel::DrawScreen(ImGuiIO& io, uint16_t pressed) {
                   : T::T("Modo: 1 contra 1. ", "Mode: 1 vs 1. ");
     }
     if (link == Link::kError && s.desynced())
-      say += std::string(T::T("Los dos juegos dejaron de ver lo mismo. Que hacer: volved a crear la sala; si se repite, enviadnos el informe.",
+      say += std::string(T::T("Los dos juegos dejaron de ver lo mismo. Qué hacer: volved a crear la sala; si se repite, enviadnos el informe.",
                               "The two games stopped seeing the same thing. What to do: create the room again; if it repeats, send us the report.")) + "\n";
     else if (link == Link::kLost)
-      say += std::string(T::T("Se perdio la conexion. Que hacer: mira que tu internet funciona y volved a crear la sala y unirte.",
+      say += std::string(T::T("Se perdió la conexión. Qué hacer: mira que tu internet funciona y volved a crear la sala y unirte.",
                               "The connection was lost. What to do: check your internet, then create the room and join again.")) + "\n";
     if (link != Link::kError && link != Link::kLost) switch (cur) {   // con un error, solo el error y que hacer (cuadro corto)
       case kSearchRow:
-        say += T::T("Te empareja con otro jugador que este buscando ahora. Solo pulsa A.", "Matches you with another player searching right now. Just press A.");
+        say += Lobby::QuickEnabled() ? T::T("Busca un rival compatible sin publicar tu codigo. Tu rival podrá ver tu IP.", "Find a compatible opponent without publishing your code. Your opponent can see your IP.")
+                                    : T::T("Te empareja con otro jugador que este buscando ahora. Solo pulsa A.", "Matches you with another player searching right now. Just press A.");
         break;
       case kHostRow:
-        say += T::T("Crea una sala: te damos un codigo para pasarselo a tu amigo.",
+        say += T::T("Crea una sala: te damos un codigo para pasárselo a tu amigo.",
                     "Create a room: we give you a code to send to your friend.");
         break;
       case kJoinRow:
-        say += T::T("Escribe el codigo que te paso tu amigo (o copialo y pulsa X para pegarlo). La sala te dira su modo.",
+        say += T::T("Escribe el código que te pasó tu amigo (o cópialo y pulsa X para pegarlo). La sala te dirá su modo.",
                     "Type the code your friend gave you (or copy it and press X to paste it). The room will show its mode.");
         break;
       case kTeamRow:
@@ -1397,7 +1445,7 @@ void OnlinePanel::DrawScreen(ImGuiIO& io, uint16_t pressed) {
         if (!std::getenv("DBZ3_NO_DIALOGS")) ImGui::SetClipboardText(code.c_str());
         copied_code_ = code;
       }
-      if (mode_ != 1) say += std::string(T::T("\nPasa este codigo a tu amigo: ", "\nGive this code to your friend: ")) + code + T::T("\nYa esta copiado: pegalo en un mensaje.", "\nIt is already copied: paste it in a message.");
+      if (mode_ != 1) say += std::string(T::T("\nPasa este codigo a tu amigo: ", "\nGive this code to your friend: ")) + code + T::T("\nYa está copiado: pégalo en un mensaje.", "\nIt is already copied: paste it in a message.");
       if (link == Link::kWaiting && how != "local" && adv_) {
         // el codigo lleva la IP publica: desde la misma casa muchos routers no dejan entrar por ella
         if (lan_.empty() || ImGui::GetTime() - lan_at_ > 5.0) {   // gethostname + DNS: no en cada fotograma
@@ -1411,12 +1459,12 @@ void OnlinePanel::DrawScreen(ImGuiIO& io, uint16_t pressed) {
       if (link == Link::kConnected && !s.mods_match()) {
         // sin la nota de red: el bocadillo no da para ella y la lista de mods
       } else if (how == "router") {
-        if (adv_) say += "\n" + std::string(T::T("El router acepto abrir el puerto. Falta comprobar la llegada del rival.", "The router accepted the port mapping. The other player's connection still needs to be verified."));
+        if (adv_) say += "\n" + std::string(T::T("El router aceptó abrir el puerto. Falta comprobar la llegada del rival.", "The router accepted the port mapping. The other player's connection still needs to be verified."));
       } else if (link == Link::kWaiting) {
         say += "\n" + std::string(how == "stun" ?
-            T::T("Codigo publico, puerto sin verificar: abre el puerto UDP en el router y permite el juego en el cortafuegos. Si no puedes, que cree tu amigo.",
+            T::T("Código público, puerto sin verificar: abre el puerto UDP en el router y permite el juego en el cortafuegos. Si no puedes, que cree tu amigo.",
                  "Public code, unverified port: forward the UDP port on the router and allow the game through the firewall. If you cannot, let your friend host.") :
-            T::T("Este codigo solo sirve en la misma red. Para internet hace falta un codigo publico y abrir el puerto UDP; obtener la IP publica no abre el puerto.",
+            T::T("Este código solo sirve en la misma red. Para internet hace falta un código público y abrir el puerto UDP; obtener la IP pública no abre el puerto.",
                  "This code only works on the same network. Internet play needs a public code and UDP port forwarding; obtaining the public IP does not open the port."));
       }
     }
@@ -1437,7 +1485,7 @@ void OnlinePanel::DrawScreen(ImGuiIO& io, uint16_t pressed) {
             else if (!tm && !tp)
               say += T::T("\nSala de 1 contra 1. Usan tu lista Custom (preparala en Editar Habilidades antes de entrar); si un luchador no tiene, la Normal.", "\n1 vs 1 room. They use your Custom list (set it up in Edit Skills before joining); if a fighter has none, the Normal one.");
             else
-              say += T::T("\nOjo: uno de vosotros eligio Tag Team y el otro 1 contra 1, asi que se jugara 2 contra 1. Para igualarlo, cancelad y volved a entrar con el mismo modo.",
+              say += T::T("\nOjo: uno de vosotros eligió Tag Team y el otro 1 contra 1, asi que se jugara 2 contra 1. Para igualarlo, cancelad y volved a entrar con el mismo modo.",
                           "\nHeads up: one of you picked Tag Team and the other 1 vs 1, so it will be 2 vs 1. To match, cancel and join again with the same mode.");
           }
         }

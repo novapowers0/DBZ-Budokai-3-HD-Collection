@@ -72,6 +72,7 @@ inline bool Preparar5(uint32_t valor,std::span<const V3> propio,std::span<const 
   }
   if(r.invertir)r.direccion={-r.direccion.x,-r.direccion.y,-r.direccion.z};
   const float longitud=std::sqrt(r.direccion.x*r.direccion.x+r.direccion.y*r.direccion.y+r.direccion.z*r.direccion.z);
+  if(!std::isfinite(longitud)||!std::isfinite(r.posicion.x)||!std::isfinite(r.posicion.y)||!std::isfinite(r.posicion.z))return false;
   if(longitud>0) {const float k=1.0f/longitud;r.direccion={r.direccion.x*k,r.direccion.y*k,r.direccion.z*k};}
   salida=r;return true;
 }
@@ -96,7 +97,8 @@ struct EstadoExterno {
   float FactorMovimiento(float defecto)const{return valor244==0.0f?defecto:valor244;}
   // EU299F40..299F88: primero escala*cac, despues velocidad y finalmenteB54.
   float VelocidadCampo(float velocidad,float escala,float cac)const {
-    const float a=escala*cac;const float b=velocidad*a;return b*FactorMovimiento(.4f);
+    const float a=escala*cac;const float b=velocidad*a;const float v=b*FactorMovimiento(.4f);
+    return std::isfinite(v) ? v : 0.f;
   }
 };
 } // namespace dbz3::anim::apev

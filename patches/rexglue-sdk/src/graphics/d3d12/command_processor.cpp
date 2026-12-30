@@ -2350,9 +2350,11 @@ void Dbz3CheckSustainedLowFps(double fps, double gpu_wait_ms_per_frame) {
   REXGPU_WARN(
       "dbz3: aviso - fps {:.1f} sostenido con limite {} (config: escala {}x{} msaa={} "
       "mejora_texturas={}) - el frame no llega al intervalo de presentacion (vsync a media "
-      "tasa); prueba: {}",
+      "tasa; ventana en primer plano={}, espera a la GPU {:.1f} ms/frame; con fg=0 es Windows "
+      "limitando una ventana sin foco, no el juego); prueba: {}",
       fps, uint32_t(cap), rex::cvar::GetFlagByName("draw_resolution_scale_x"),
-      rex::cvar::GetFlagByName("draw_resolution_scale_y"), msaa ? 1 : 0, hd_tex ? 1 : 0, hints);
+      rex::cvar::GetFlagByName("draw_resolution_scale_y"), msaa ? 1 : 0, hd_tex ? 1 : 0,
+      Dbz3IsOurWindowForeground() ? 1 : 0, gpu_wait_ms_per_frame, hints);
 }
 
 // Relight passes done in the current perf window (0 while it is off).
@@ -3772,6 +3774,161 @@ void D3D12CommandProcessor::OnPrimaryBufferEnd() {
   }
 }
 
+// DBZ3 B2-26 Base: multiplicative toon variant for the marked robot draws
+// (CommandProcessor::Dbz3ToonMulUcode, src/graphics/command_processor.cpp).
+D3D12Shader* D3D12CommandProcessor::Dbz3ToonMul(D3D12Shader* pixel_shader) {
+  if (dbz3_toon_mul_failed_ || !Dbz3ToonMulMarked(pixel_shader)) {
+    return pixel_shader;
+  }
+  if (!dbz3_toon_mul_) {
+    std::vector<uint32_t> guest;
+    if (!Dbz3ToonMulUcode(*pixel_shader, guest) ||
+        !(dbz3_toon_mul_ = pipeline_cache_->LoadShader(xenos::ShaderType::kPixel, guest.data(),
+                                                       uint32_t(guest.size())))) {
+      dbz3_toon_mul_failed_ = true;
+      REXGPU_WARN("dbz3 toon mul: ucode inesperado, variante desactivada");
+      return pixel_shader;
+    }
+    REXGPU_INFO("dbz3 toon mul: variante {:016X}", dbz3_toon_mul_->ucode_data_hash());
+  }
+  return dbz3_toon_mul_;
+}
+
+// DBZ3 B2-26 Ciudad: the scene depth (sample 0) right before the first draw
+// marked with PS c240.w == 4343, as raw R32_FLOAT in DBZ3_SONDA_Z_DIR, plus the
+// state needed to project the marked geometry offline (VS c0-c15, viewport).
+void D3D12CommandProcessor::Dbz3SondaZ() {
+  static const char* dir = std::getenv("DBZ3_SONDA_Z_DIR");
+  const RegisterFile& regs = *register_file_;
+  if (!dir || dbz3_sonda_z_count_ >= 4 || !dbz3_depth_copy_pipeline_ ||
+      regs.Get<float>(XE_GPU_REG_SHADER_CONSTANT_256_X + 240 * 4 + 3) != 4343.0f) {
+    return;
+  }
+  const uint32_t marca = uint32_t(regs.Get<float>(XE_GPU_REG_SHADER_CONSTANT_256_X + 240 * 4));
+  static uint32_t ultima = 0;
+  if (marca == ultima) {
+    return;  // One dump per marked instant (the game puts its frame in c240.x).
+  }
+  ID3D12Resource* depth_rt;
+  D3D12_CPU_DESCRIPTOR_HANDLE depth_rt_srv;
+  uint32_t w, h;
+  if (!render_target_cache_->Dbz3BeginReadLastDepth(depth_rt, depth_rt_srv, w, h, true)) {
+    return;
+  }
+  ultima = marca;
+  const bool msaa = depth_rt->GetDesc().SampleDesc.Count > 1;
+  if (msaa && !dbz3_depth_copy_ms_pipeline_) {
+    return;
+  }
+  const ui::d3d12::D3D12Provider& provider = GetD3D12Provider();
+  ID3D12Device* device = provider.GetDevice();
+  if (dbz3_sonda_z_) {
+    D3D12_RESOURCE_DESC desc = dbz3_sonda_z_->GetDesc();
+    if (desc.Width != w || desc.Height != h) {
+      resources_for_deletion_.emplace_back(GetCurrentSubmission(), dbz3_sonda_z_.Detach());
+    }
+  }
+  if (!dbz3_sonda_z_) {
+    D3D12_RESOURCE_DESC desc = {};
+    desc.Dimension = D3D12_RESOURCE_DIMENSION_TEXTURE2D;
+    desc.Width = w;
+    desc.Height = h;
+    desc.DepthOrArraySize = 1;
+    desc.MipLevels = 1;
+    desc.Format = DXGI_FORMAT_R32_FLOAT;
+    desc.SampleDesc.Count = 1;
+    desc.Flags = D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS;
+    if (FAILED(device->CreateCommittedResource(&ui::d3d12::util::kHeapPropertiesDefault,
+                                               D3D12_HEAP_FLAG_NONE, &desc,
+                                               D3D12_RESOURCE_STATE_UNORDERED_ACCESS, nullptr,
+                                               IID_PPV_ARGS(&dbz3_sonda_z_)))) {
+      return;
+    }
+  } else {
+    PushTransitionBarrier(dbz3_sonda_z_.Get(), D3D12_RESOURCE_STATE_COPY_SOURCE,
+                          D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
+  }
+  ui::d3d12::util::DescriptorCpuGpuHandlePair descriptors[2];
+  if (!RequestOneUseSingleViewDescriptors(2, descriptors)) {
+    return;
+  }
+  device->CopyDescriptorsSimple(1, descriptors[0].first, depth_rt_srv,
+                                D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV);
+  D3D12_UNORDERED_ACCESS_VIEW_DESC uav_desc = {};
+  uav_desc.Format = DXGI_FORMAT_R32_FLOAT;
+  uav_desc.ViewDimension = D3D12_UAV_DIMENSION_TEXTURE2D;
+  device->CreateUnorderedAccessView(dbz3_sonda_z_.Get(), nullptr, &uav_desc, descriptors[1].first);
+  SubmitBarriers();
+  SetExternalPipeline(msaa ? dbz3_depth_copy_ms_pipeline_.Get() : dbz3_depth_copy_pipeline_.Get());
+  deferred_command_list_.D3DSetComputeRootSignature(resolve_downscale_root_signature_.Get());
+  uint32_t constants[5] = {w, h, 0, 0, 0};
+  deferred_command_list_.D3DSetComputeRoot32BitConstants(
+      UINT(ResolveDownscaleRootParameter::kConstants), 5, constants, 0);
+  deferred_command_list_.D3DSetComputeRootDescriptorTable(
+      UINT(ResolveDownscaleRootParameter::kSource), descriptors[0].second);
+  deferred_command_list_.D3DSetComputeRootDescriptorTable(
+      UINT(ResolveDownscaleRootParameter::kDestination), descriptors[1].second);
+  deferred_command_list_.D3DDispatch((w + 7) / 8, (h + 7) / 8, 1);
+  PushTransitionBarrier(dbz3_sonda_z_.Get(), D3D12_RESOURCE_STATE_UNORDERED_ACCESS,
+                        D3D12_RESOURCE_STATE_COPY_SOURCE);
+  D3D12_PLACED_SUBRESOURCE_FOOTPRINT footprint;
+  UINT64 total = 0;
+  D3D12_RESOURCE_DESC zdesc = dbz3_sonda_z_->GetDesc();
+  device->GetCopyableFootprints(&zdesc, 0, 1, 0, &footprint, nullptr, nullptr, &total);
+  ID3D12Resource* readback = RequestReadbackBuffer(uint32_t(total));
+  if (!readback) {
+    return;
+  }
+  SubmitBarriers();
+  D3D12_TEXTURE_COPY_LOCATION dst = {}, src = {};
+  dst.pResource = readback;
+  dst.Type = D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT;
+  dst.PlacedFootprint = footprint;
+  src.pResource = dbz3_sonda_z_.Get();
+  src.Type = D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX;
+  src.SubresourceIndex = 0;
+  deferred_command_list_.CopyTexture(dst, src);
+  if (!AwaitAllQueueOperationsCompletion()) {
+    return;
+  }
+  D3D12_RANGE range = {0, SIZE_T(total)};
+  void* mapping = nullptr;
+  if (FAILED(readback->Map(0, &range, &mapping))) {
+    return;
+  }
+  const uint32_t n = dbz3_sonda_z_count_++;
+  char path[1024];
+  std::snprintf(path, sizeof(path), "%s/sonda_z_%u_%ux%u.f32", dir, marca, w, h);
+  if (FILE* f = std::fopen(path, "wb")) {
+    for (uint32_t y = 0; y < h; ++y) {
+      std::fwrite(static_cast<const uint8_t*>(mapping) + footprint.Offset +
+                      size_t(y) * footprint.Footprint.RowPitch,
+                  4, w, f);
+    }
+    std::fclose(f);
+  }
+  D3D12_RANGE none = {};
+  readback->Unmap(0, &none);
+  auto C = [&](uint32_t r, uint32_t k) {
+    return regs.Get<float>(XE_GPU_REG_SHADER_CONSTANT_000_X + 4 * r + k);
+  };
+  REXGPU_INFO(
+      "dbz3 sonda Z: n={} marca={} {}x{} msaa={} escala={}x{} zfunc={} zfmt={} "
+      "vport x={}/{} y={}/{} z={}/{} vte={:08X} win_off={:08X} archivo={}",
+      n, marca, w, h, msaa, texture_cache_->draw_resolution_scale_x(),
+      texture_cache_->draw_resolution_scale_y(),
+      uint32_t(regs.Get<reg::RB_DEPTHCONTROL>().zfunc),
+      uint32_t(regs.Get<reg::RB_DEPTH_INFO>().depth_format),
+      regs.Get<float>(XE_GPU_REG_PA_CL_VPORT_XSCALE), regs.Get<float>(XE_GPU_REG_PA_CL_VPORT_XOFFSET),
+      regs.Get<float>(XE_GPU_REG_PA_CL_VPORT_YSCALE), regs.Get<float>(XE_GPU_REG_PA_CL_VPORT_YOFFSET),
+      regs.Get<float>(XE_GPU_REG_PA_CL_VPORT_ZSCALE), regs.Get<float>(XE_GPU_REG_PA_CL_VPORT_ZOFFSET),
+      regs[XE_GPU_REG_PA_CL_VTE_CNTL], regs[XE_GPU_REG_PA_SC_WINDOW_OFFSET], path);
+  for (uint32_t r = 0; r < 16; ++r) {
+    REXGPU_INFO("dbz3 sonda Z: n={} vs c{} = {:.9g} {:.9g} {:.9g} {:.9g}", n, r, C(r, 0), C(r, 1),
+                C(r, 2), C(r, 3));
+  }
+}
+
 Shader* D3D12CommandProcessor::LoadShader(xenos::ShaderType shader_type, uint32_t guest_address,
                                           const uint32_t* host_address, uint32_t dword_count) {
   return pipeline_cache_->LoadShader(shader_type, host_address, dword_count);
@@ -3795,6 +3952,7 @@ bool D3D12CommandProcessor::IssueDraw(xenos::PrimitiveType primitive_type, uint3
   }
 
   bool surface_pitch_is_zero = regs.Get<reg::RB_SURFACE_INFO>().surface_pitch == 0;
+  Dbz3SondaZ();
 
   // Vertex shader analysis.
   auto vertex_shader = static_cast<D3D12Shader*>(active_vertex_shader());
@@ -3818,7 +3976,7 @@ bool D3D12CommandProcessor::IssueDraw(xenos::PrimitiveType primitive_type, uint3
     // See xenos::EdramMode for explanation why the pixel shader is only used
     // when it's kColorDepth here.
     if (edram_mode == xenos::EdramMode::kColorDepth) {
-      pixel_shader = static_cast<D3D12Shader*>(active_pixel_shader());
+      pixel_shader = Dbz3ToonMul(static_cast<D3D12Shader*>(active_pixel_shader()));
       if (pixel_shader) {
         pipeline_cache_->AnalyzeShaderUcode(*pixel_shader);
         if (!draw_util::IsPixelShaderNeededWithRasterization(*pixel_shader, regs)) {

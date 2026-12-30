@@ -1,0 +1,1357 @@
+{
+  "schema_version": "1.0",
+  "titulo": "Dragon Survivors · Llanura · Tanda 3",
+  "cantidad": 23,
+  "coordenadas": "Origen superior izquierdo, x hacia derecha, y hacia abajo. Pivotes normalizados respecto a ancho y alto del PNG.",
+  "procedencia": "Arte original generado con ImageGen integrado, usando el suelo y la ficha Rogue aprobados como referencia de estilo.",
+  "postproceso": "Exportacion proporcional, recorte de alfa y limpieza de motas transparentes; sin sustitucion del arte por dibujo o texturas procedurales.",
+  "assets": [
+    {
+      "id": "fondo_llanura_suelo_02",
+      "archivo": "05_llanura/suelos/fondo_llanura_suelo_02.png",
+      "nombre": "Suelo de llanura con hierba",
+      "tipo": "suelo",
+      "dimensiones_px": [
+        1024,
+        1024
+      ],
+      "ancla_px": [
+        512,
+        512
+      ],
+      "pivote_normalizado": [
+        0.5,
+        0.5
+      ],
+      "caja_alfa_px": [
+        0,
+        0,
+        1024,
+        1024
+      ],
+      "alfa": false,
+      "opaco": true,
+      "repeticion_x": true,
+      "repeticion_y": true,
+      "decal": false,
+      "camara_grados_sobre_horizontal": 55,
+      "uso_ancla": "centro del suelo",
+      "margen_transparente_minimo_px": 0,
+      "sombra": "sin sombra proyectada adicional; volumen y contacto integrados en la ilustracion",
+      "qa": {
+        "id": "fondo_llanura_suelo_02",
+        "size": [
+          1024,
+          1024
+        ],
+        "RGBA": true,
+        "correct_size": true,
+        "alpha_min": 255,
+        "alpha_max": 255,
+        "bbox": [
+          0,
+          0,
+          1024,
+          1024
+        ],
+        "anchor_px": [
+          512,
+          512
+        ],
+        "edge_lr_mae": 1.66,
+        "edge_tb_mae": 1.526,
+        "edge_lr_p95": 5.0,
+        "edge_tb_p95": 4.0,
+        "interior_adjacent_mae": 1.294,
+        "opaque": true
+      },
+      "repeticion_revision_visual": "Mosaico 2x2 inspeccionado: sin corte abrupto de color o linea en la union. Patron de distribucion reconocible al repetir.",
+      "igualdad_exacta_bordes": false,
+      "procesamiento_bordes": "Sin igualado, reflejo ni mezcla artificial de bordes.",
+      "excepcion_margen": "Suelo opaco a sangre: margen exterior de 0 px requerido para repeticion.",
+      "mezcla_variantes": "Las variantes comparten paleta y escala. Para mezclar variantes distintas, usar transiciones con alfa; no se garantiza identidad entre bordes de archivos distintos."
+    },
+    {
+      "id": "fondo_llanura_suelo_03",
+      "archivo": "05_llanura/suelos/fondo_llanura_suelo_03.png",
+      "nombre": "Suelo de llanura seco",
+      "tipo": "suelo",
+      "dimensiones_px": [
+        1024,
+        1024
+      ],
+      "ancla_px": [
+        512,
+        512
+      ],
+      "pivote_normalizado": [
+        0.5,
+        0.5
+      ],
+      "caja_alfa_px": [
+        0,
+        0,
+        1024,
+        1024
+      ],
+      "alfa": false,
+      "opaco": true,
+      "repeticion_x": true,
+      "repeticion_y": true,
+      "decal": false,
+      "camara_grados_sobre_horizontal": 55,
+      "uso_ancla": "centro del suelo",
+      "margen_transparente_minimo_px": 0,
+      "sombra": "sin sombra proyectada adicional; volumen y contacto integrados en la ilustracion",
+      "qa": {
+        "id": "fondo_llanura_suelo_03",
+        "size": [
+          1024,
+          1024
+        ],
+        "RGBA": true,
+        "correct_size": true,
+        "alpha_min": 255,
+        "alpha_max": 255,
+        "bbox": [
+          0,
+          0,
+          1024,
+          1024
+        ],
+        "anchor_px": [
+          512,
+          512
+        ],
+        "edge_lr_mae": 1.359,
+        "edge_tb_mae": 1.224,
+        "edge_lr_p95": 3.0,
+        "edge_tb_p95": 3.0,
+        "interior_adjacent_mae": 1.095,
+        "opaque": true
+      },
+      "repeticion_revision_visual": "Mosaico 2x2 inspeccionado: sin corte abrupto de color o linea en la union. Patron de distribucion reconocible al repetir.",
+      "igualdad_exacta_bordes": false,
+      "procesamiento_bordes": "Sin igualado, reflejo ni mezcla artificial de bordes.",
+      "excepcion_margen": "Suelo opaco a sangre: margen exterior de 0 px requerido para repeticion.",
+      "mezcla_variantes": "Las variantes comparten paleta y escala. Para mezclar variantes distintas, usar transiciones con alfa; no se garantiza identidad entre bordes de archivos distintos."
+    },
+    {
+      "id": "fondo_llanura_suelo_04",
+      "archivo": "05_llanura/suelos/fondo_llanura_suelo_04.png",
+      "nombre": "Suelo de llanura pedregoso",
+      "tipo": "suelo",
+      "dimensiones_px": [
+        1024,
+        1024
+      ],
+      "ancla_px": [
+        512,
+        512
+      ],
+      "pivote_normalizado": [
+        0.5,
+        0.5
+      ],
+      "caja_alfa_px": [
+        0,
+        0,
+        1024,
+        1024
+      ],
+      "alfa": false,
+      "opaco": true,
+      "repeticion_x": true,
+      "repeticion_y": true,
+      "decal": false,
+      "camara_grados_sobre_horizontal": 55,
+      "uso_ancla": "centro del suelo",
+      "margen_transparente_minimo_px": 0,
+      "sombra": "sin sombra proyectada adicional; volumen y contacto integrados en la ilustracion",
+      "qa": {
+        "id": "fondo_llanura_suelo_04",
+        "size": [
+          1024,
+          1024
+        ],
+        "RGBA": true,
+        "correct_size": true,
+        "alpha_min": 255,
+        "alpha_max": 255,
+        "bbox": [
+          0,
+          0,
+          1024,
+          1024
+        ],
+        "anchor_px": [
+          512,
+          512
+        ],
+        "edge_lr_mae": 1.482,
+        "edge_tb_mae": 1.185,
+        "edge_lr_p95": 4.0,
+        "edge_tb_p95": 3.0,
+        "interior_adjacent_mae": 1.3,
+        "opaque": true
+      },
+      "repeticion_revision_visual": "Mosaico 2x2 inspeccionado: sin corte abrupto de color o linea en la union. Patron de distribucion reconocible al repetir.",
+      "igualdad_exacta_bordes": false,
+      "procesamiento_bordes": "Sin igualado, reflejo ni mezcla artificial de bordes.",
+      "excepcion_margen": "Suelo opaco a sangre: margen exterior de 0 px requerido para repeticion.",
+      "mezcla_variantes": "Las variantes comparten paleta y escala. Para mezclar variantes distintas, usar transiciones con alfa; no se garantiza identidad entre bordes de archivos distintos."
+    },
+    {
+      "id": "llanura_arbusto_01",
+      "archivo": "05_llanura/adornos/llanura_arbusto_01.png",
+      "nombre": "Arbusto redondo verde",
+      "tipo": "adorno",
+      "dimensiones_px": [
+        256,
+        256
+      ],
+      "ancla_px": [
+        128,
+        221
+      ],
+      "pivote_normalizado": [
+        0.5,
+        0.863281
+      ],
+      "caja_alfa_px": [
+        4,
+        33,
+        252,
+        222
+      ],
+      "alfa": true,
+      "opaco": false,
+      "repeticion_x": false,
+      "repeticion_y": false,
+      "decal": false,
+      "camara_grados_sobre_horizontal": 55,
+      "uso_ancla": "centro horizontal de la base visual",
+      "margen_transparente_minimo_px": 4,
+      "sombra": "sin sombra proyectada adicional; volumen y contacto integrados en la ilustracion",
+      "qa": {
+        "id": "llanura_arbusto_01",
+        "size": [
+          256,
+          256
+        ],
+        "RGBA": true,
+        "correct_size": true,
+        "alpha_min": 0,
+        "alpha_max": 255,
+        "bbox": [
+          4,
+          33,
+          252,
+          222
+        ],
+        "anchor_px": [
+          128,
+          221
+        ],
+        "margin_min": 4,
+        "margin_ok": true,
+        "exterior_alpha_zero": true
+      }
+    },
+    {
+      "id": "llanura_arbusto_02",
+      "archivo": "05_llanura/adornos/llanura_arbusto_02.png",
+      "nombre": "Arbusto de tres grupos",
+      "tipo": "adorno",
+      "dimensiones_px": [
+        256,
+        256
+      ],
+      "ancla_px": [
+        128,
+        238
+      ],
+      "pivote_normalizado": [
+        0.5,
+        0.929688
+      ],
+      "caja_alfa_px": [
+        4,
+        17,
+        252,
+        239
+      ],
+      "alfa": true,
+      "opaco": false,
+      "repeticion_x": false,
+      "repeticion_y": false,
+      "decal": false,
+      "camara_grados_sobre_horizontal": 55,
+      "uso_ancla": "centro horizontal de la base visual",
+      "margen_transparente_minimo_px": 4,
+      "sombra": "sin sombra proyectada adicional; volumen y contacto integrados en la ilustracion",
+      "qa": {
+        "id": "llanura_arbusto_02",
+        "size": [
+          256,
+          256
+        ],
+        "RGBA": true,
+        "correct_size": true,
+        "alpha_min": 0,
+        "alpha_max": 255,
+        "bbox": [
+          4,
+          17,
+          252,
+          239
+        ],
+        "anchor_px": [
+          128,
+          238
+        ],
+        "margin_min": 4,
+        "margin_ok": true,
+        "exterior_alpha_zero": true
+      }
+    },
+    {
+      "id": "llanura_arbusto_03",
+      "archivo": "05_llanura/adornos/llanura_arbusto_03.png",
+      "nombre": "Arbusto seco",
+      "tipo": "adorno",
+      "dimensiones_px": [
+        256,
+        256
+      ],
+      "ancla_px": [
+        128,
+        221
+      ],
+      "pivote_normalizado": [
+        0.5,
+        0.863281
+      ],
+      "caja_alfa_px": [
+        4,
+        34,
+        252,
+        222
+      ],
+      "alfa": true,
+      "opaco": false,
+      "repeticion_x": false,
+      "repeticion_y": false,
+      "decal": false,
+      "camara_grados_sobre_horizontal": 55,
+      "uso_ancla": "centro horizontal de la base visual",
+      "margen_transparente_minimo_px": 4,
+      "sombra": "sin sombra proyectada adicional; volumen y contacto integrados en la ilustracion",
+      "qa": {
+        "id": "llanura_arbusto_03",
+        "size": [
+          256,
+          256
+        ],
+        "RGBA": true,
+        "correct_size": true,
+        "alpha_min": 0,
+        "alpha_max": 255,
+        "bbox": [
+          4,
+          34,
+          252,
+          222
+        ],
+        "anchor_px": [
+          128,
+          221
+        ],
+        "margin_min": 4,
+        "margin_ok": true,
+        "exterior_alpha_zero": true
+      }
+    },
+    {
+      "id": "llanura_crater_01",
+      "archivo": "05_llanura/adornos/llanura_crater_01.png",
+      "nombre": "Cráter poco profundo",
+      "tipo": "adorno",
+      "dimensiones_px": [
+        256,
+        256
+      ],
+      "ancla_px": [
+        128,
+        221
+      ],
+      "pivote_normalizado": [
+        0.5,
+        0.863281
+      ],
+      "caja_alfa_px": [
+        4,
+        33,
+        252,
+        222
+      ],
+      "alfa": true,
+      "opaco": false,
+      "repeticion_x": false,
+      "repeticion_y": false,
+      "decal": false,
+      "camara_grados_sobre_horizontal": 55,
+      "uso_ancla": "centro horizontal de la base visual",
+      "margen_transparente_minimo_px": 4,
+      "sombra": "sin sombra proyectada adicional; volumen y contacto integrados en la ilustracion",
+      "qa": {
+        "id": "llanura_crater_01",
+        "size": [
+          256,
+          256
+        ],
+        "RGBA": true,
+        "correct_size": true,
+        "alpha_min": 0,
+        "alpha_max": 255,
+        "bbox": [
+          4,
+          33,
+          252,
+          222
+        ],
+        "anchor_px": [
+          128,
+          221
+        ],
+        "margin_min": 4,
+        "margin_ok": true,
+        "exterior_alpha_zero": true
+      }
+    },
+    {
+      "id": "llanura_crater_02",
+      "archivo": "05_llanura/adornos/llanura_crater_02.png",
+      "nombre": "Cráter ancho",
+      "tipo": "adorno",
+      "dimensiones_px": [
+        256,
+        256
+      ],
+      "ancla_px": [
+        128,
+        212
+      ],
+      "pivote_normalizado": [
+        0.5,
+        0.828125
+      ],
+      "caja_alfa_px": [
+        4,
+        43,
+        252,
+        213
+      ],
+      "alfa": true,
+      "opaco": false,
+      "repeticion_x": false,
+      "repeticion_y": false,
+      "decal": false,
+      "camara_grados_sobre_horizontal": 55,
+      "uso_ancla": "centro horizontal de la base visual",
+      "margen_transparente_minimo_px": 4,
+      "sombra": "sin sombra proyectada adicional; volumen y contacto integrados en la ilustracion",
+      "qa": {
+        "id": "llanura_crater_02",
+        "size": [
+          256,
+          256
+        ],
+        "RGBA": true,
+        "correct_size": true,
+        "alpha_min": 0,
+        "alpha_max": 255,
+        "bbox": [
+          4,
+          43,
+          252,
+          213
+        ],
+        "anchor_px": [
+          128,
+          212
+        ],
+        "margin_min": 4,
+        "margin_ok": true,
+        "exterior_alpha_zero": true
+      }
+    },
+    {
+      "id": "llanura_crater_03",
+      "archivo": "05_llanura/adornos/llanura_crater_03.png",
+      "nombre": "Cráter agrietado",
+      "tipo": "adorno",
+      "dimensiones_px": [
+        256,
+        256
+      ],
+      "ancla_px": [
+        128,
+        229
+      ],
+      "pivote_normalizado": [
+        0.5,
+        0.894531
+      ],
+      "caja_alfa_px": [
+        4,
+        26,
+        252,
+        230
+      ],
+      "alfa": true,
+      "opaco": false,
+      "repeticion_x": false,
+      "repeticion_y": false,
+      "decal": false,
+      "camara_grados_sobre_horizontal": 55,
+      "uso_ancla": "centro horizontal de la base visual",
+      "margen_transparente_minimo_px": 4,
+      "sombra": "sin sombra proyectada adicional; volumen y contacto integrados en la ilustracion",
+      "qa": {
+        "id": "llanura_crater_03",
+        "size": [
+          256,
+          256
+        ],
+        "RGBA": true,
+        "correct_size": true,
+        "alpha_min": 0,
+        "alpha_max": 255,
+        "bbox": [
+          4,
+          26,
+          252,
+          230
+        ],
+        "anchor_px": [
+          128,
+          229
+        ],
+        "margin_min": 4,
+        "margin_ok": true,
+        "exterior_alpha_zero": true
+      }
+    },
+    {
+      "id": "llanura_restos_01",
+      "archivo": "05_llanura/adornos/llanura_restos_01.png",
+      "nombre": "Restos de costillas",
+      "tipo": "adorno",
+      "dimensiones_px": [
+        256,
+        256
+      ],
+      "ancla_px": [
+        128,
+        239
+      ],
+      "pivote_normalizado": [
+        0.5,
+        0.933594
+      ],
+      "caja_alfa_px": [
+        4,
+        16,
+        252,
+        240
+      ],
+      "alfa": true,
+      "opaco": false,
+      "repeticion_x": false,
+      "repeticion_y": false,
+      "decal": false,
+      "camara_grados_sobre_horizontal": 55,
+      "uso_ancla": "centro horizontal de la base visual",
+      "margen_transparente_minimo_px": 4,
+      "sombra": "sin sombra proyectada adicional; volumen y contacto integrados en la ilustracion",
+      "qa": {
+        "id": "llanura_restos_01",
+        "size": [
+          256,
+          256
+        ],
+        "RGBA": true,
+        "correct_size": true,
+        "alpha_min": 0,
+        "alpha_max": 255,
+        "bbox": [
+          4,
+          16,
+          252,
+          240
+        ],
+        "anchor_px": [
+          128,
+          239
+        ],
+        "margin_min": 4,
+        "margin_ok": true,
+        "exterior_alpha_zero": true
+      }
+    },
+    {
+      "id": "llanura_restos_02",
+      "archivo": "05_llanura/adornos/llanura_restos_02.png",
+      "nombre": "Huesos dispersos",
+      "tipo": "adorno",
+      "dimensiones_px": [
+        256,
+        256
+      ],
+      "ancla_px": [
+        128,
+        219
+      ],
+      "pivote_normalizado": [
+        0.5,
+        0.855469
+      ],
+      "caja_alfa_px": [
+        4,
+        35,
+        252,
+        220
+      ],
+      "alfa": true,
+      "opaco": false,
+      "repeticion_x": false,
+      "repeticion_y": false,
+      "decal": false,
+      "camara_grados_sobre_horizontal": 55,
+      "uso_ancla": "centro horizontal de la base visual",
+      "margen_transparente_minimo_px": 4,
+      "sombra": "sin sombra proyectada adicional; volumen y contacto integrados en la ilustracion",
+      "qa": {
+        "id": "llanura_restos_02",
+        "size": [
+          256,
+          256
+        ],
+        "RGBA": true,
+        "correct_size": true,
+        "alpha_min": 0,
+        "alpha_max": 255,
+        "bbox": [
+          4,
+          35,
+          252,
+          220
+        ],
+        "anchor_px": [
+          128,
+          219
+        ],
+        "margin_min": 4,
+        "margin_ok": true,
+        "exterior_alpha_zero": true
+      }
+    },
+    {
+      "id": "llanura_restos_03",
+      "archivo": "05_llanura/adornos/llanura_restos_03.png",
+      "nombre": "Restos de piedra",
+      "tipo": "adorno",
+      "dimensiones_px": [
+        256,
+        256
+      ],
+      "ancla_px": [
+        128,
+        239
+      ],
+      "pivote_normalizado": [
+        0.5,
+        0.933594
+      ],
+      "caja_alfa_px": [
+        4,
+        15,
+        252,
+        240
+      ],
+      "alfa": true,
+      "opaco": false,
+      "repeticion_x": false,
+      "repeticion_y": false,
+      "decal": false,
+      "camara_grados_sobre_horizontal": 55,
+      "uso_ancla": "centro horizontal de la base visual",
+      "margen_transparente_minimo_px": 4,
+      "sombra": "sin sombra proyectada adicional; volumen y contacto integrados en la ilustracion",
+      "qa": {
+        "id": "llanura_restos_03",
+        "size": [
+          256,
+          256
+        ],
+        "RGBA": true,
+        "correct_size": true,
+        "alpha_min": 0,
+        "alpha_max": 255,
+        "bbox": [
+          4,
+          15,
+          252,
+          240
+        ],
+        "anchor_px": [
+          128,
+          239
+        ],
+        "margin_min": 4,
+        "margin_ok": true,
+        "exterior_alpha_zero": true
+      }
+    },
+    {
+      "id": "llanura_roca_01",
+      "archivo": "05_llanura/adornos/llanura_roca_01.png",
+      "nombre": "Roca ancha",
+      "tipo": "adorno",
+      "dimensiones_px": [
+        256,
+        256
+      ],
+      "ancla_px": [
+        128,
+        206
+      ],
+      "pivote_normalizado": [
+        0.5,
+        0.804688
+      ],
+      "caja_alfa_px": [
+        4,
+        48,
+        252,
+        207
+      ],
+      "alfa": true,
+      "opaco": false,
+      "repeticion_x": false,
+      "repeticion_y": false,
+      "decal": false,
+      "camara_grados_sobre_horizontal": 55,
+      "uso_ancla": "centro horizontal de la base visual",
+      "margen_transparente_minimo_px": 4,
+      "sombra": "sin sombra proyectada adicional; volumen y contacto integrados en la ilustracion",
+      "qa": {
+        "id": "llanura_roca_01",
+        "size": [
+          256,
+          256
+        ],
+        "RGBA": true,
+        "correct_size": true,
+        "alpha_min": 0,
+        "alpha_max": 255,
+        "bbox": [
+          4,
+          48,
+          252,
+          207
+        ],
+        "anchor_px": [
+          128,
+          206
+        ],
+        "margin_min": 4,
+        "margin_ok": true,
+        "exterior_alpha_zero": true
+      }
+    },
+    {
+      "id": "llanura_roca_02",
+      "archivo": "05_llanura/adornos/llanura_roca_02.png",
+      "nombre": "Roca alta",
+      "tipo": "adorno",
+      "dimensiones_px": [
+        256,
+        256
+      ],
+      "ancla_px": [
+        128,
+        251
+      ],
+      "pivote_normalizado": [
+        0.5,
+        0.980469
+      ],
+      "caja_alfa_px": [
+        56,
+        4,
+        199,
+        252
+      ],
+      "alfa": true,
+      "opaco": false,
+      "repeticion_x": false,
+      "repeticion_y": false,
+      "decal": false,
+      "camara_grados_sobre_horizontal": 55,
+      "uso_ancla": "centro horizontal de la base visual",
+      "margen_transparente_minimo_px": 4,
+      "sombra": "sin sombra proyectada adicional; volumen y contacto integrados en la ilustracion",
+      "qa": {
+        "id": "llanura_roca_02",
+        "size": [
+          256,
+          256
+        ],
+        "RGBA": true,
+        "correct_size": true,
+        "alpha_min": 0,
+        "alpha_max": 255,
+        "bbox": [
+          56,
+          4,
+          199,
+          252
+        ],
+        "anchor_px": [
+          128,
+          251
+        ],
+        "margin_min": 4,
+        "margin_ok": true,
+        "exterior_alpha_zero": true
+      }
+    },
+    {
+      "id": "llanura_roca_03",
+      "archivo": "05_llanura/adornos/llanura_roca_03.png",
+      "nombre": "Grupo de rocas",
+      "tipo": "adorno",
+      "dimensiones_px": [
+        256,
+        256
+      ],
+      "ancla_px": [
+        128,
+        242
+      ],
+      "pivote_normalizado": [
+        0.5,
+        0.945312
+      ],
+      "caja_alfa_px": [
+        4,
+        12,
+        252,
+        243
+      ],
+      "alfa": true,
+      "opaco": false,
+      "repeticion_x": false,
+      "repeticion_y": false,
+      "decal": false,
+      "camara_grados_sobre_horizontal": 55,
+      "uso_ancla": "centro horizontal de la base visual",
+      "margen_transparente_minimo_px": 4,
+      "sombra": "sin sombra proyectada adicional; volumen y contacto integrados en la ilustracion",
+      "qa": {
+        "id": "llanura_roca_03",
+        "size": [
+          256,
+          256
+        ],
+        "RGBA": true,
+        "correct_size": true,
+        "alpha_min": 0,
+        "alpha_max": 255,
+        "bbox": [
+          4,
+          12,
+          252,
+          243
+        ],
+        "anchor_px": [
+          128,
+          242
+        ],
+        "margin_min": 4,
+        "margin_ok": true,
+        "exterior_alpha_zero": true
+      }
+    },
+    {
+      "id": "llanura_roca_04",
+      "archivo": "05_llanura/adornos/llanura_roca_04.png",
+      "nombre": "Losa natural",
+      "tipo": "adorno",
+      "dimensiones_px": [
+        256,
+        256
+      ],
+      "ancla_px": [
+        128,
+        201
+      ],
+      "pivote_normalizado": [
+        0.5,
+        0.785156
+      ],
+      "caja_alfa_px": [
+        4,
+        54,
+        252,
+        202
+      ],
+      "alfa": true,
+      "opaco": false,
+      "repeticion_x": false,
+      "repeticion_y": false,
+      "decal": false,
+      "camara_grados_sobre_horizontal": 55,
+      "uso_ancla": "centro horizontal de la base visual",
+      "margen_transparente_minimo_px": 4,
+      "sombra": "sin sombra proyectada adicional; volumen y contacto integrados en la ilustracion",
+      "qa": {
+        "id": "llanura_roca_04",
+        "size": [
+          256,
+          256
+        ],
+        "RGBA": true,
+        "correct_size": true,
+        "alpha_min": 0,
+        "alpha_max": 255,
+        "bbox": [
+          4,
+          54,
+          252,
+          202
+        ],
+        "anchor_px": [
+          128,
+          201
+        ],
+        "margin_min": 4,
+        "margin_ok": true,
+        "exterior_alpha_zero": true
+      }
+    },
+    {
+      "id": "llanura_transicion_ceniza",
+      "archivo": "05_llanura/transiciones/llanura_transicion_ceniza.png",
+      "nombre": "Mancha de ceniza",
+      "tipo": "transicion",
+      "dimensiones_px": [
+        512,
+        512
+      ],
+      "ancla_px": [
+        256,
+        256
+      ],
+      "pivote_normalizado": [
+        0.5,
+        0.5
+      ],
+      "caja_alfa_px": [
+        4,
+        74,
+        508,
+        437
+      ],
+      "alfa": true,
+      "opaco": false,
+      "repeticion_x": false,
+      "repeticion_y": false,
+      "decal": true,
+      "camara_grados_sobre_horizontal": 55,
+      "uso_ancla": "centro del suelo",
+      "margen_transparente_minimo_px": 4,
+      "sombra": "sin sombra proyectada adicional; volumen y contacto integrados en la ilustracion",
+      "qa": {
+        "id": "llanura_transicion_ceniza",
+        "size": [
+          512,
+          512
+        ],
+        "RGBA": true,
+        "correct_size": true,
+        "alpha_min": 0,
+        "alpha_max": 254,
+        "bbox": [
+          4,
+          74,
+          508,
+          437
+        ],
+        "anchor_px": [
+          256,
+          256
+        ],
+        "margin_min": 4,
+        "margin_ok": true,
+        "exterior_alpha_zero": true,
+        "partial_alpha_pixels": 32878
+      },
+      "modo_mezcla": "Alpha blend normal, sobre la capa de suelo y bajo personajes/props.",
+      "borde": "Silueta irregular con caida gradual del alfa. Exterior de 4 px transparente."
+    },
+    {
+      "id": "llanura_transicion_charco",
+      "archivo": "05_llanura/transiciones/llanura_transicion_charco.png",
+      "nombre": "Charco",
+      "tipo": "transicion",
+      "dimensiones_px": [
+        512,
+        512
+      ],
+      "ancla_px": [
+        256,
+        256
+      ],
+      "pivote_normalizado": [
+        0.5,
+        0.5
+      ],
+      "caja_alfa_px": [
+        4,
+        145,
+        508,
+        366
+      ],
+      "alfa": true,
+      "opaco": false,
+      "repeticion_x": false,
+      "repeticion_y": false,
+      "decal": true,
+      "camara_grados_sobre_horizontal": 55,
+      "uso_ancla": "centro del suelo",
+      "margen_transparente_minimo_px": 4,
+      "sombra": "sin sombra proyectada adicional; volumen y contacto integrados en la ilustracion",
+      "qa": {
+        "id": "llanura_transicion_charco",
+        "size": [
+          512,
+          512
+        ],
+        "RGBA": true,
+        "correct_size": true,
+        "alpha_min": 0,
+        "alpha_max": 253,
+        "bbox": [
+          4,
+          145,
+          508,
+          366
+        ],
+        "anchor_px": [
+          256,
+          256
+        ],
+        "margin_min": 4,
+        "margin_ok": true,
+        "exterior_alpha_zero": true,
+        "partial_alpha_pixels": 29347
+      },
+      "modo_mezcla": "Alpha blend normal, sobre la capa de suelo y bajo personajes/props.",
+      "borde": "Silueta irregular con caida gradual del alfa. Exterior de 4 px transparente."
+    },
+    {
+      "id": "llanura_transicion_hierba_seca",
+      "archivo": "05_llanura/transiciones/llanura_transicion_hierba_seca.png",
+      "nombre": "Mancha de hierba seca",
+      "tipo": "transicion",
+      "dimensiones_px": [
+        512,
+        512
+      ],
+      "ancla_px": [
+        256,
+        256
+      ],
+      "pivote_normalizado": [
+        0.5,
+        0.5
+      ],
+      "caja_alfa_px": [
+        4,
+        65,
+        508,
+        447
+      ],
+      "alfa": true,
+      "opaco": false,
+      "repeticion_x": false,
+      "repeticion_y": false,
+      "decal": true,
+      "camara_grados_sobre_horizontal": 55,
+      "uso_ancla": "centro del suelo",
+      "margen_transparente_minimo_px": 4,
+      "sombra": "sin sombra proyectada adicional; volumen y contacto integrados en la ilustracion",
+      "qa": {
+        "id": "llanura_transicion_hierba_seca",
+        "size": [
+          512,
+          512
+        ],
+        "RGBA": true,
+        "correct_size": true,
+        "alpha_min": 0,
+        "alpha_max": 254,
+        "bbox": [
+          4,
+          65,
+          508,
+          447
+        ],
+        "anchor_px": [
+          256,
+          256
+        ],
+        "margin_min": 4,
+        "margin_ok": true,
+        "exterior_alpha_zero": true,
+        "partial_alpha_pixels": 41095
+      },
+      "modo_mezcla": "Alpha blend normal, sobre la capa de suelo y bajo personajes/props.",
+      "borde": "Silueta irregular con caida gradual del alfa. Exterior de 4 px transparente."
+    },
+    {
+      "id": "llanura_transicion_tierra",
+      "archivo": "05_llanura/transiciones/llanura_transicion_tierra.png",
+      "nombre": "Mancha de tierra",
+      "tipo": "transicion",
+      "dimensiones_px": [
+        512,
+        512
+      ],
+      "ancla_px": [
+        256,
+        256
+      ],
+      "pivote_normalizado": [
+        0.5,
+        0.5
+      ],
+      "caja_alfa_px": [
+        4,
+        44,
+        508,
+        468
+      ],
+      "alfa": true,
+      "opaco": false,
+      "repeticion_x": false,
+      "repeticion_y": false,
+      "decal": true,
+      "camara_grados_sobre_horizontal": 55,
+      "uso_ancla": "centro del suelo",
+      "margen_transparente_minimo_px": 4,
+      "sombra": "sin sombra proyectada adicional; volumen y contacto integrados en la ilustracion",
+      "qa": {
+        "id": "llanura_transicion_tierra",
+        "size": [
+          512,
+          512
+        ],
+        "RGBA": true,
+        "correct_size": true,
+        "alpha_min": 0,
+        "alpha_max": 253,
+        "bbox": [
+          4,
+          44,
+          508,
+          468
+        ],
+        "anchor_px": [
+          256,
+          256
+        ],
+        "margin_min": 4,
+        "margin_ok": true,
+        "exterior_alpha_zero": true,
+        "partial_alpha_pixels": 45876
+      },
+      "modo_mezcla": "Alpha blend normal, sobre la capa de suelo y bajo personajes/props.",
+      "borde": "Silueta irregular con caida gradual del alfa. Exterior de 4 px transparente."
+    },
+    {
+      "id": "llanura_tronco_01",
+      "archivo": "05_llanura/adornos/llanura_tronco_01.png",
+      "nombre": "Tronco caído",
+      "tipo": "adorno",
+      "dimensiones_px": [
+        256,
+        256
+      ],
+      "ancla_px": [
+        128,
+        216
+      ],
+      "pivote_normalizado": [
+        0.5,
+        0.84375
+      ],
+      "caja_alfa_px": [
+        4,
+        39,
+        252,
+        217
+      ],
+      "alfa": true,
+      "opaco": false,
+      "repeticion_x": false,
+      "repeticion_y": false,
+      "decal": false,
+      "camara_grados_sobre_horizontal": 55,
+      "uso_ancla": "centro horizontal de la base visual",
+      "margen_transparente_minimo_px": 4,
+      "sombra": "sin sombra proyectada adicional; volumen y contacto integrados en la ilustracion",
+      "qa": {
+        "id": "llanura_tronco_01",
+        "size": [
+          256,
+          256
+        ],
+        "RGBA": true,
+        "correct_size": true,
+        "alpha_min": 0,
+        "alpha_max": 255,
+        "bbox": [
+          4,
+          39,
+          252,
+          217
+        ],
+        "anchor_px": [
+          128,
+          216
+        ],
+        "margin_min": 4,
+        "margin_ok": true,
+        "exterior_alpha_zero": true
+      }
+    },
+    {
+      "id": "llanura_tronco_02",
+      "archivo": "05_llanura/adornos/llanura_tronco_02.png",
+      "nombre": "Tocón roto",
+      "tipo": "adorno",
+      "dimensiones_px": [
+        256,
+        256
+      ],
+      "ancla_px": [
+        128,
+        243
+      ],
+      "pivote_normalizado": [
+        0.5,
+        0.949219
+      ],
+      "caja_alfa_px": [
+        4,
+        11,
+        252,
+        244
+      ],
+      "alfa": true,
+      "opaco": false,
+      "repeticion_x": false,
+      "repeticion_y": false,
+      "decal": false,
+      "camara_grados_sobre_horizontal": 55,
+      "uso_ancla": "centro horizontal de la base visual",
+      "margen_transparente_minimo_px": 4,
+      "sombra": "sin sombra proyectada adicional; volumen y contacto integrados en la ilustracion",
+      "qa": {
+        "id": "llanura_tronco_02",
+        "size": [
+          256,
+          256
+        ],
+        "RGBA": true,
+        "correct_size": true,
+        "alpha_min": 0,
+        "alpha_max": 255,
+        "bbox": [
+          4,
+          11,
+          252,
+          244
+        ],
+        "anchor_px": [
+          128,
+          243
+        ],
+        "margin_min": 4,
+        "margin_ok": true,
+        "exterior_alpha_zero": true
+      }
+    },
+    {
+      "id": "llanura_tronco_03",
+      "archivo": "05_llanura/adornos/llanura_tronco_03.png",
+      "nombre": "Árbol roto",
+      "tipo": "adorno",
+      "dimensiones_px": [
+        256,
+        256
+      ],
+      "ancla_px": [
+        128,
+        251
+      ],
+      "pivote_normalizado": [
+        0.5,
+        0.980469
+      ],
+      "caja_alfa_px": [
+        35,
+        4,
+        221,
+        252
+      ],
+      "alfa": true,
+      "opaco": false,
+      "repeticion_x": false,
+      "repeticion_y": false,
+      "decal": false,
+      "camara_grados_sobre_horizontal": 55,
+      "uso_ancla": "centro horizontal de la base visual",
+      "margen_transparente_minimo_px": 4,
+      "sombra": "sin sombra proyectada adicional; volumen y contacto integrados en la ilustracion",
+      "qa": {
+        "id": "llanura_tronco_03",
+        "size": [
+          256,
+          256
+        ],
+        "RGBA": true,
+        "correct_size": true,
+        "alpha_min": 0,
+        "alpha_max": 255,
+        "bbox": [
+          35,
+          4,
+          221,
+          252
+        ],
+        "anchor_px": [
+          128,
+          251
+        ],
+        "margin_min": 4,
+        "margin_ok": true,
+        "exterior_alpha_zero": true
+      }
+    }
+  ]
+}

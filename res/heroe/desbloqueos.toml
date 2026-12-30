@@ -1,11 +1,12 @@
 # Desbloqueos del Heroe con los maestros (C3): maestro -> condicion -> desbloqueo. Por datos: se evalua en cada victoria del
 # mapa de Dragon Universe y vale para cualquier combinacion de heroe/maestro. Los consigue la ficha (cac.toml `desbloqueos`).
-#   maestro  ID del luchador-maestro (0 Goku, 7 Vegeta, 11 Piccolo, 10 Krillin, 27 Freezer, 33 Cell, 40 Broly*)
+#   maestro  ID del luchador-maestro (0 Goku, 7 Vegeta, 11 Piccolo, 10 Krillin, 27 Freezer, 33 Cell)
 #   entreno  % minimo con ese maestro (o maestro ya entrenado del todo)
 #   vence / forma   (opcional) ganar un combate contra ese rival (y esa forma: 0 normal 1 Kaioken 2 SSJ 3 SSJ2 4 SSJ3 5 SSJ4)
 #   tipo     aura | ki | tecnica (cartas del inventario con el estilo nativo; la variante usa colores.py: aura_color / ki_color)
 #   color    "#RRGGBB"      capsula  (tecnica con variante de color) numero de capsula del juego (#SKC)
-# * Broly aun no es maestro (kEstilos de heroe.cpp: 6): su entrada espera a que lo sea.
+# Broly no es maestro (kEstilos de heroe.cpp): es el rival opcional del cruce de Omega y Buu.
+# tools/cac_heroe/grafo_progreso.py falla si algun desbloqueo o forma no se puede conseguir.
 version = 1
 
 [[desbloqueo]]
@@ -24,19 +25,17 @@ capsula = 6
 color = "#E02020"
 maestro = 0
 entreno = 60
-vence = 0
-forma = 5
-nombre_es = "Kamehameha rojo (Goku al 60 % y vencer a su SSJ4)"
-nombre_en = "Red Kamehameha (Goku 60% and beat his SSJ4)"
+vence = 41
+nombre_es = "Kamehameha rojo (Goku al 60 % y vencer a Omega Shenron)"
+nombre_en = "Red Kamehameha (Goku 60% and beat Omega Shenron)"
 
 [[desbloqueo]]
 id = "aura_verde_broly"
 tipo = "aura"
 color = "#30D040"
-maestro = 40
-entreno = 100
-nombre_es = "Aura verde (entrenar con Broly)"
-nombre_en = "Green aura (train with Broly)"
+vence = 40
+nombre_es = "Aura verde (vencer a Broly)"
+nombre_en = "Green aura (beat Broly)"
 
 [[desbloqueo]]
 id = "aura_violeta_piccolo"
@@ -57,7 +56,7 @@ nombre_es = "Ki rojo (maestro Vegeta al 60 %)"
 nombre_en = "Red ki (master Vegeta 60%)"
 
 # Super Saiyan (25/10, raza Saiyan, en orden): tipo "ssj" + nivel. Se despierta al vencer en Dragon Universe a quien lo
-# provoco en la historia: Freezer (SSJ), Cell (SSJ2) y Kid Bu (SSJ3). Da la capsula de transformacion del estilo en cada
+# provoco en la historia: Freezer (SSJ), Cell (SSJ2) y Kid Buu (SSJ3). Da la capsula de transformacion del estilo en cada
 # combate (heroe.cpp Reglas); el modelo de cada forma (cara SSJ y el pelo SSJ de su peinado) lo monta vista_heroe.py.
 [[desbloqueo]]
 id = "ssj1"
@@ -80,16 +79,16 @@ id = "ssj3"
 tipo = "ssj"
 nivel = 3
 vence = 36
-nombre_es = "Super Saiyan 3 (vencer a Kid Bu)"
+nombre_es = "Super Saiyan 3 (vencer a Kid Buu)"
 nombre_en = "Super Saiyan 3 (beat Kid Buu)"
 
 # ---------------------------------------------------------------------------------------------------------------------
-# Evolucion por raza (DISENO 7.1, maqueta 12; solo con el ajuste dbz3_heroe_evolucion, apagado de serie). tipo "forma":
+# Evolucion por raza (DISENO 7.1, maqueta 12; solo con el ajuste dbz3_heroe_evolucion, encendido de serie). tipo "forma":
 #   raza    0 Saiyan, 1 Humano, 2 Namekiano, 3 Raza de Freezer, 4 Majin, 5 Androide (orden de las pestanas de Evolucion)
 #   rama    "" tronco comun, "A" / "B": el camino que la abre (camino_es/en = su nombre en la pantalla)
 #   previa  id de la forma anterior de la cadena ("" = sale de la forma base)
-#   marca   marca de ruta que abre el camino ("" = ninguna). HOY SON MARCAS DE PRUEBA (DBZ3_TEST_HEROE_MARCAS="a,b"):
-#           heroe-rutas las pondra de verdad en `marcas` de la ficha (enganche: heroe.cpp Marcas()).
+#   marca   marca de ruta que abre el camino ("" = ninguna): las ponen los tramos de sagas.toml (`marca`, `opcional_marca`)
+#           y el maestro de la rama (maestro_x). En pruebas, DBZ3_TEST_HEROE_MARCAS="a,b".
 #   vence / abre_con   condicion: ganar a ese rival, o tener ya ese desbloqueo (ssj1..3); sin ninguna, se abre sola.
 #   cara    luchador cuya cabeza nativa se ve en el nodo;  capsula  capsula de transformacion que da (op 51);  cond_es/en  texto.
 # Los textos de condicion y los rivales son propuestas [H] de DISENO 7.1. La regla esta en src/heroe_formas.h (con test).
@@ -156,7 +155,7 @@ cara = 0
 capsula = 4
 nombre_es = "Super Saiyan 3"
 nombre_en = "Super Saiyan 3"
-cond_es = "Vence a Kid Bu con Goku de maestro"
+cond_es = "Vence a Kid Buu con Goku de maestro"
 cond_en = "Beat Kid Buu with Goku as master"
 camino_es = "Camino de Goku"
 camino_en = "Goku's path"
@@ -173,7 +172,7 @@ cara = 7
 capsula = 407
 nombre_es = "Vegeta Majin"
 nombre_en = "Majin Vegeta"
-cond_es = "Vence a Super Bu en la ruta de los villanos"
+cond_es = "Vence a Super Buu en la ruta de los villanos"
 cond_en = "Beat Super Buu on the villains route"
 camino_es = "Camino de Vegeta"
 camino_en = "Vegeta's path"
@@ -304,7 +303,7 @@ cara = 27
 capsula = 99
 nombre_es = "Freezer 100 %"
 nombre_en = "Frieza 100%"
-cond_es = "Vence a Kid Bu"
+cond_es = "Vence a Kid Buu"
 cond_en = "Beat Kid Buu"
 camino_es = "Camino de la Nave"
 camino_en = "Ship route"
@@ -334,10 +333,10 @@ previa = ""
 marca = "camino_maldad"
 cara = 35
 capsula = 0
-nombre_es = "Super Bu"
+nombre_es = "Super Buu"
 nombre_en = "Super Buu"
-cond_es = "Villanos revividos: vence a Gohan en la Saga de Bu"
-cond_en = "Revived villains: beat Gohan in the Buu saga"
+cond_es = "Elige frenar a Buu y gana en su saga"
+cond_en = "Choose to stop Buu and win in his saga"
 camino_es = "Camino de la maldad"
 camino_en = "Path of evil"
 
@@ -348,13 +347,13 @@ raza = 4
 rama = "A"
 previa = "f_maj_super"
 marca = "camino_maldad"
-vence = 33
+vence = 34
 cara = -1
 capsula = 123
 nombre_es = "Absorción"
 nombre_en = "Absorption"
-cond_es = "Vence a un rival tras ser Super Bu"
-cond_en = "Beat a rival as Super Buu"
+cond_es = "Vence a Majin Buu en la Saga de Buu"
+cond_en = "Beat Majin Buu in the Buu Saga"
 camino_es = "Camino de la maldad"
 camino_en = "Path of evil"
 
@@ -367,10 +366,10 @@ previa = ""
 marca = "camino_puro"
 cara = 36
 capsula = 0
-nombre_es = "Kid Bu"
+nombre_es = "Kid Buu"
 nombre_en = "Kid Buu"
-cond_es = "Pide el deseo «más poder» a Shenron"
-cond_en = "Wish for \"more power\" from Shenron"
+cond_es = "Elige plantar cara a Omega y gana"
+cond_en = "Choose to face Omega and win"
 camino_es = "Camino puro"
 camino_en = "Pure path"
 
@@ -419,7 +418,7 @@ cara = 33
 capsula = 116
 nombre_es = "Cell superperfecto"
 nombre_en = "Super Perfect Cell"
-cond_es = "Vence a Kid Bu"
+cond_es = "Vence a Kid Buu"
 cond_en = "Beat Kid Buu"
 camino_es = "Laboratorio de Gero"
 camino_en = "Gero's Lab"
@@ -485,13 +484,13 @@ raza = 4
 rama = "A"
 previa = "f_maj_absorcion"
 marca = "camino_maldad"
-vence = 37
+vence = 35
 cara = 35
 capsula = 0
 nombre_es = "Forma absorbida"
 nombre_en = "Absorbed form"
-cond_es = "Vence a Gohan en la Saga de Bu"
-cond_en = "Beat Gohan in the Buu saga"
+cond_es = "Vence a Super Buu en la Saga de Buu"
+cond_en = "Beat Super Buu in the Buu Saga"
 camino_es = "Camino de la maldad"
 camino_en = "Path of evil"
 
@@ -502,12 +501,12 @@ raza = 4
 rama = "B"
 previa = "f_maj_kid"
 marca = "camino_puro"
-vence = 36
+vence = 72
 cara = 36
 capsula = 0
-nombre_es = "Kid Bu desatado"
+nombre_es = "Kid Buu desatado"
 nombre_en = "Unleashed Kid Buu"
-cond_es = "Vence a Kid Bu con el Camino puro"
-cond_en = "Beat Kid Buu on the pure path"
+cond_es = "Vence a Vegito tras plantar cara a Omega"
+cond_en = "Beat Vegito after facing Omega"
 camino_es = "Camino puro"
 camino_en = "Pure path"

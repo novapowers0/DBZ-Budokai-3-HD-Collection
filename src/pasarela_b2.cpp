@@ -34,9 +34,11 @@
 // (la cebolla da +1), buscar gasta el movimiento (una vez por casilla), tocar a un rival = combate 1 contra 1 (el que se
 // movio contra el rival), ganar le quita una barra, la vida se conserva entre combates, Saibaman y Dr. Gero no se mueven.
 #include "reloj_prueba.h"
+#include "diag_lista_dibujo.h"
 #include "b2_caja.h"
 #include "escenarios.h"
 #include "pasarela.h"
+#include "tableros_hd.h"
 #include "ps2_modelo.h"
 #include "ps2_amp.h"
 #include "iw_ap_boca.h"   // R23 BOCA-03: BancoAMK / Estado (motor de boca de Dimps)
@@ -72,6 +74,7 @@
 #include <atomic>
 #include <cctype>
 #include <functional>
+#include <future>
 #include <fstream>
 
 #include "generated/dbz3_init.h"
@@ -88,7 +91,34 @@
 #include "iw_gs.h"             // R16 solB2: comic despues del tablero traducido (z=64)
 #include "iw_midi.h"   // PUL-B2: sonido de la escena de Shenron (secuencia SCEI CMN 323 con el banco 321/322)
 
-REXCVAR_DEFINE_BOOL(dbz3_b2_panel_prefijo, false, "DBZ3/Dev",
+REXCVAR_DECLARE(bool, dbz3_b2_traducido);   // contraste T5; nunca habilita el pintor del ELF
+REXCVAR_DEFINE_BOOL(dbz3_tablero_hd, false, "DBZ3/Mods",
+                    "Tableros B2 e IW: fondos, paneles y dialogos panoramicos con las texturas del disco");
+REXCVAR_DEFINE_BOOL(dbz3_b2_ayuda_paginada, true, "DBZ3/Mods",
+                    "Dragon World: mostrar frases enteras en la ayuda panoramica sin cambiar el tablero clasico");
+REXCVAR_DEFINE_BOOL(dbz3_b2_shenron_texto_pal, true, "DBZ3/Dev",
+                    "B2: texto tras el campo 1251 de SLES-51839 (50 Hz).");
+REXCVAR_DEFINE_BOOL(dbz3_b2_t7_iv_pal, true, "DBZ3/Dev",
+                    "Dragon World IV: desplazamiento de la lista A de CMN 359, tipo 2");
+REXCVAR_DEFINE_BOOL(dbz3_b2_adornos_pal, true, "DBZ3/Dev",
+                    "Dragon World: reloj por adorno T7, listas A/B y profundidad de las piezas.");
+REXCVAR_DEFINE_BOOL(dbz3_b2_paso_pal_50, true, "DBZ3/Dev",
+                    "Dragon World: contador de 275EB0 a 50 Hz y ventanas del salto CMN 334/4.");
+REXCVAR_DEFINE_BOOL(dbz3_b2_fichas_continuas, false, "DBZ3/Dev",
+                    "Dragon World: paso entre huecos, volteo, elevacion y reloj local de las fichas.");
+REXCVAR_DEFINE_BOOL(dbz3_b2_panel_continuo, true, "DBZ3/Dev",
+                    "Dragon World: conservar el reloj de cada actor hasta la siguiente orden de cuerpo.");
+REXCVAR_DEFINE_BOOL(dbz3_b2_panel_amo, false, "DBZ3/Dev",
+                    "Dragon World: panel experimental con modelos AMO de B2 y mezcla esferica de pistas AMM.");
+REXCVAR_DEFINE_BOOL(dbz3_b2_panel_indice, true, "DBZ3/Mods",
+                    "Dragon World: indexar los bancos de historia una vez por copia de B2.");
+REXCVAR_DEFINE_BOOL(dbz3_b2_texto_x2, false, "DBZ3/Mods",
+                    "Dragon World: alisar los bordes de las letras de dialogo a doble resolucion.");
+REXCVAR_DEFINE_BOOL(dbz3_b2_dialogo_clic, false, "DBZ3/Mods",
+                    "Dragon World: clic izquierdo sobre la escena para pasar una frase.");
+REXCVAR_DEFINE_BOOL(dbz3_b2_dialogo_voz, false, "DBZ3/Mods",
+                    "Dragon World: avanzar las frases con voz al terminar el ADX; las mudas esperan al jugador.");
+REXCVAR_DEFINE_BOOL(dbz3_b2_panel_prefijo, true, "DBZ3/Dev",
                     "B2-P09: buscar el banco del panel sin el marcador X del hueso raiz (experimental).");
 
 // B2IW 27/11: ON de serie (banco ELF PAL 0 dif. + juego PASS, fabrica/B2IW_EQUIPO/cvars_b2.md)
@@ -102,7 +132,7 @@ REXCVAR_DEFINE_BOOL(dbz3_b2_popo_origen_pal, true, "DBZ3/Dev",
 REXCVAR_DEFINE_BOOL(dbz3_b2_popo_hueco_pal, true, "DBZ3/Dev",
                     "B2: en un aterrizaje valido de Mr. Popo, reservar solo el hueco de la ficha que viaja (PAL).");
 REXCVAR_DEFINE_BOOL(dbz3_b2_requisitos_inventario, true, "DBZ3/Dev",
-                    "B2-P16: requisitos de deseos 461-489/253/220 desde el inventario de capsulas (experimental).");
+                    "B2-P16: requisitos de deseos 461-489/253/220 desde el inventario de capsulas.");
 REXCVAR_DEFINE_BOOL(dbz3_b2_capas_tablero_pal, true, "DBZ3/Dev",
                     "B2: capas PAL de las casillas del tablero y de las Bolas en el suelo.");
 REXCVAR_DEFINE_BOOL(dbz3_b2_fx_nativo, true, "DBZ3/Dev",
@@ -125,6 +155,10 @@ REXCVAR_DEFINE_BOOL(dbz3_b2_pm23_slot_inicial_pal, true, "DBZ3/Dev",
                     "PM-23: conserva el hueco de carga PAL hasta que el guion o el movimiento lo recalculen.");
 REXCVAR_DEFINE_BOOL(dbz3_b2_saibaman_reinicio, true, "DBZ3/Dev",
                     "T10: empieza la animacion de reposo del Saibaman en cero al acabar el brote.");
+REXCVAR_DEFINE_BOOL(dbz3_b2_majin_hd, false, "DBZ3/Mods",
+                    "Dragon World: usar los trajes extra con la marca de Majin Vegeta HD en las fichas Majin de V y VI.");
+REXCVAR_DEFINE_BOOL(dbz3_b2_saibaman_b3_recolor, true, "DBZ3/Dev",
+                    "B2: los Saibaman de colores del tablero son el Saibaman nativo de B3 con recolor (trajes extra).");
 REXCVAR_DEFINE_BOOL(dbz3_b2_saibaman_ama, true, "DBZ3/Dev",
                     "R22: recorte y fundido originales del Saibaman del tablero.");
 REXCVAR_DEFINE_BOOL(dbz3_b2_aliados_pal, true,  // 12/11 encendido de serie (HOJA_DECISIONES_0800 A)
@@ -145,15 +179,17 @@ REXCVAR_DEFINE_BOOL(dbz3_b2_tablero_logica_original, true,  // 12/11 de serie: 2
 REXCVAR_DEFINE_BOOL(dbz3_b2_vineta_texto_pal, true, "DBZ3/Dev",
                     "#4: frase de las vinetas M como el original (ancla 0x45, fundido 0x47 y banderas 0x46 del guion; "
                     "M207 juzgada igual a PCSX2 29/11)");
-REXCVAR_DEFINE_BOOL(dbz3_b2_tarjeta_camara_pal, false, "DBZ3/Dev",
+REXCVAR_DEFINE_BOOL(dbz3_b2_tarjeta_camara_pal, true, "DBZ3/Dev",   // B2-20 ON 04/12: punos, encuadre y ayuda = PCSX2 10785 (OPUSB2T)
                     "G1572 #20: camara del luchador de la tarjeta Battle! desde la tabla del ELF 0x37ABD0 (FUN_002AE570: fov 5 grados, "
                     "centro (320+x1, 224+y), distancia camZ*512/448, giro de la tarea 1).");
 REXCVAR_DEFINE_BOOL(dbz3_b2_anim_datos, false, "DBZ3/Dev",
                     "B2: leer res/datos/b2_animaciones.toml para cuadros de camara e iris (solo instrumentacion; OFF por defecto).");
 REXCVAR_DEFINE_BOOL(dbz3_b2_vineta_next_nativo, true, "DBZ3/Dev",
                     "B2: tira localizada y franja original para el avance del dialogo M.");
-REXCVAR_DEFINE_BOOL(dbz3_b2_vineta_retrato_t, false, "DBZ3/Dev",
+REXCVAR_DEFINE_BOOL(dbz3_b2_vineta_retrato_t, true, "DBZ3/Dev",
                     "B2: retratos T desde b2_vinetas.toml, solo con datos medidos.");
+REXCVAR_DEFINE_BOOL(dbz3_b2_vineta_selector_t_pal, true, "DBZ3/Dev",   // 12/12 ON: T084 y T098, 3 PASS seguidos
+                    "B2: retrato T_CHARA y voz por imagen de texto en las charlas de contacto T (al cargar el guion).");
 REXCVAR_DEFINE_INT32(dbz3_b2_vineta_demora_cuadros, 0, "DBZ3/Dev",
                      "B2: cuadros adicionales antes de la vineta (0 = sin cambio; demora original no confirmada).");
 // Audio separado de los efectos visuales; sigue pendiente el cotejo audible con el original.
@@ -182,6 +218,7 @@ void Premio(int zeni);   // Zenie al monedero del HUB (modos.h)
 }
 namespace dbz3::pasarela::nave {
 int CapsulaDeB2(int id_b2);   // pasarela_nave.cpp
+bool PersonajeAbierto(int id_b2);   // pasarela_nave.cpp: luchador de tu partida (FUN_00245e70 sobre 0x699050)
 // Orden 70 (studies 8, E): la misma ventana "Get skill!" que la nave (FUN_002a44c0 + FUN_002a4410)
 int CapsulaAlAzar(int grupo, int personaje_b2);   // FUN_002835F0: 0 = ninguna
 bool CapsulaNueva(int id_b2);
@@ -191,6 +228,13 @@ void GanarCapsula(int id_b2);
 bool DibujarFiguraB2(ImDrawList* dl, int id_b2, ImVec2 pie, float alto_px, float giro, float t, int traje = 0, int pbank = 0, int panim = 0, const float* cb = nullptr);   // A2c: el luchador de B2 con su pose (FigDe)
 bool DibujarFiguraB2En(dbz3::ps2::Escena* comp, ImDrawList* dl, int id_b2, ImVec2 pie, float alto_px, float giro, float t,
                       int traje, int pbank, int panim, const float* cb);
+bool ModeloPendientePanelB2(int b3, int traje, int forma, const std::array<int, 2>& manos);
+bool ActorPanelB2(ImDrawList*, const dbz3::ps2::Camara&, int pj, int traje, int cuerpo,
+                  int b3, int traje_hd, int forma_hd, int izq, int der, int banco, int clip,
+                  float tiempo, const float* ajuste, const std::array<float, 4>& luz,
+                  const std::map<int, std::vector<uint8_t>>& bancos);
+void PonerManosFiguraB2(int manos);   // B2-20 (pasarela_nave_rueda.inl): variante de mano de la figura B3 que se pinta
+void PonerFormaFiguraB2(int forma);   // OPUS-B2T4 B2-27: forma de B3 de la figura que se pinta (-1 = la de serie)
 void BocaB2(int id_b2, int pose);   // R23 BOCA-03 (pasarela_nave_rueda.inl): pose LIPS de la vineta
 void DesbloquearEvento(int ev);   // pasarela_nave.cpp: sucesos de desbloqueo de b2.c (0x1CD..0x1E9 luchador, 0x1FE..0x206 escenario)
 bool VentanaPremio(ImDrawList* dl, const dbz3::ingame::style::Area& a, int id_b2, float cuadros, uint16_t pressed, bool auto_on);
@@ -202,6 +246,29 @@ namespace dbz3::fusion { int IdBuAbsorbido(int c); }   // fusion.cpp: Bu absorbi
 namespace dbz3::pasarela::misiones { void PruebaShenronManual(); }
 
 namespace dbz3::pasarela::b2 {
+// B2-03: partida desechable de fase IV. El guion NO usa reset ni desde=
+// (misiones los persiste antes de entrar aqui). Solo se aislan las llamadas
+// locales de esta unidad, incluida la incorporacion de aliados al ranking.
+static bool PruebaSeleccionIV() {
+  static const bool activa = [] {
+    const char* prueba = std::getenv("DBZ3_TEST_B2_SELECCION_IV");
+    const char* modo = std::getenv("DBZ3_TEST_MISIONES");
+    return prueba && !std::strcmp(prueba, "1") && modo && !std::strcmp(modo, "1,auto") &&
+           std::getenv("DBZ3_TEST_B2_SIN_MOVIMIENTO") && std::getenv("DBZ3_TEST_B2_HUD_FICHA");
+  }();
+  return activa;
+}
+static int LeerProgreso(const std::string& clave, int defecto) {
+  if (!PruebaSeleccionIV()) return dbz3::pasarela::LeerProgreso(clave, defecto);
+  return clave == "tablero_b2_fase" ? 3 : defecto;
+}
+static void GuardarProgreso(const std::string& clave, int valor) {
+  if (!PruebaSeleccionIV()) dbz3::pasarela::GuardarProgreso(clave, valor);
+}
+static void GuardarProgresoBatch(const std::vector<std::pair<std::string, int>>& pares) {
+  if (!PruebaSeleccionIV()) dbz3::pasarela::GuardarProgresoBatch(pares);
+}
+
 // ---- Azar del tablero: el LFSR de 32 bits del original (b2.c:29165-29176 FUN_0012E4E0) ----
 // Un solo estado compartido por todos los consumidores, como el global uGpffff8018 (ELF 0x3A3D08) del original; semilla
 // inicial 0x87654321 (B2_GUIA_INTEGRACION.md:123, B2_REGLAS_COMUNES_2201.md:919-925). Orden de consumo del tablero:
@@ -299,15 +366,6 @@ struct Texto {
   const char *es, *en;
   const char* operator()() const { return T::T(es, en); }
 };
-const Texto kSagas[kFases] = {{"Fase I: saga Saiyan", "Stage I: Saiyan saga"},
-                              {"Fase II: Freezer en la Tierra", "Stage II: Frieza on Earth"},
-                              {"Fase III: Namek", "Stage III: Namek"},
-                              {"Fase IV: los androides y Cell", "Stage IV: the androids and Cell"},
-                              {"Fase V: la resurrección de Bu", "Stage V: Buu's revival"},
-                              {"Fase VI: Babidi y Majin Bu", "Stage VI: Babidi and Majin Buu"},
-                              {"Fase VII: la sala del tiempo", "Stage VII: the time chamber"},
-                              {"Fase VIII: la ciudad", "Stage VIII: the city"},
-                              {"Fase IX: Kid Bu", "Stage IX: Kid Buu"}};
 // Escenario de B3 (entrada de data_cmn de su mapa) para los combates de cada fase.
 const int kMapaB3[kFases] = {64, 62, 60, 50, 64, 68, 58, 68, 54};
 
@@ -400,10 +458,17 @@ int TrajeAbsorcionB2(int c) {
   if (!carpeta) return -1;
   return dbz3::pasarela::TrajeExtra(35, carpeta);
 }
-// Freezer y Cell con la M de Majin: en B2 son el traje 2 de su fila (+0xF4 del ELF: modelos 144 y 126) y las piezas del tablero
-// lo piden con T2 +7 = 2 (fases 5 y 6). En B3 es el mod nova_*_majin; sin el, -1 (traje de siempre). 1000 + traje = traje de B3.
-int TrajeMajinB2(int c, int modo) {
+// Traje 2 (tabla PAL, +0x84 Freezer 144 y +0x7C Cell 126). 2791A0 copia T2+7 a ficha+1E.
+// VI tambien tiene dos fichas normales. Sin la receta HD respetar el mod anterior o el traje nativo.
+int TrajeMajinB2(int fase, int c, int modo) {
   if (modo != 2 || (c != 15 && c != 20)) return -1;
+  if ((fase == 5 || fase == 6) && REXCVAR_GET(dbz3_b2_majin_hd)) {
+    const int hd = dbz3::pasarela::TrajeExtra(c == 15 ? 27 : 33, c == 15 ? "b2_freezer_majin_hd" : "b2_cell_majin_hd");
+    if (hd > 0) {
+      REXLOG_INFO("dbz3 B2 Majin HD: fase {} ficha {} traje {}", fase, c, hd);
+      return 1000 + hd;
+    }
+  }
   const int t = dbz3::pasarela::TrajeExtra(c == 15 ? 27 : 33, c == 15 ? "nova_freezer_majin" : "nova_cell_majin");
   return t < 0 ? -1 : 1000 + t;
 }
@@ -415,7 +480,7 @@ int TrajeMajinB2(int c, int modo) {
 int TrajeSaibamanB2(int modo) {
   static const char* const kCarpeta[5] = {nullptr, "saibaman_rojo", "saibaman_azul",
                                           "saibaman_morado", "saibaman_dorado"};
-  if (modo <= 0) return 0;
+  if (modo <= 0 || !REXCVAR_GET(dbz3_b2_saibaman_b3_recolor)) return 0;
   if (modo >= 5) return -1;
   // OJO: el ID del roster de B3 es 42 (kSaibaman es el ID de B2, 22).
   return dbz3::pasarela::TrajeExtra(42, kCarpeta[modo]);
@@ -485,7 +550,7 @@ struct Objeto {
 // 0xE + anim 9), EU 0x277670 (0xF). Todos pasan por `anim_estado`/`anim_b2` y la tabla 0x379010 de DibFicha3D/DibGoku3D
 // (fichas CMN 334, Goku CMN 336). 0x232E40 / 0x232E50 (uRam006937a8 = 0 / 1) activan el reinicio por pad (FUN_002323D0: Select+Start ->
 // FUN_0022ED40(3)); el port lo hace en DibujarTablero con Back+Start (misma pareja en XInput). 0x278E40 (funde el +0x64 de
-// las piezas: 0 normal, 0,5 atenuada, 0,1 por cuadro) ya se dibuja (FundirPiezas/PasoFundido y el color de DibPieza); el
+// las piezas: 0 normal, 0,5 atenuada, 0,1 por cuadro) ya se dibuja (PasoFundido y el color de DibPieza); el
 // +0x8A del registro visual (0 / 1 jugador / 2 bandera / 6 estado) sigue [H] sin lector identificado (la tabla 0x378FE0 no
 // lo lee: B2-P07b, 11/11).
 struct Ficha {
@@ -524,7 +589,7 @@ struct Ficha {
   float t_mov = -10;              // animacion del ultimo paso
   // R7 (ELF 0x275EB0, 0x274720, 0x273630): la pieza gira hacia la casilla 0x800/0x10000 por cuadro (11,25 grados), anda
   // en linea recta a 4 px del mapa por cuadro y, al llegar, vuelve a mirar al frente (angulo 0) al mismo ritmo. La del
-  // jugador se pone mirando sin girar (0x277DD0). giro0 -> giro1 = el angulo al empezar y el del paso (radianes).
+  // contacto (0x277DD0) empieza orientado. Paso normal (0x275eb0): se gira primero, incluso el jugador.
   float giro0 = 0, giro1 = 0, t_giro = 0, t_dur = 0.35f;
   // H02 (ordenes 61/62, FUN_00277630/FUN_002775f0): angulo +0x24 del registro visual, en 1/65536 de vuelta. Se gira a
   // 0x800 por cuadro (FUN_00274670) y se mantiene; 62 espera a llegar (tabla 0x37A020) y 61 no.
@@ -534,17 +599,25 @@ struct Ficha {
   // L01: el clip se carga bajo demanda y lo pinta DibFicha3D (antes se guardaba pero no se dibujaba).
   int anim_b2 = -1, anim_estado = 0;
   float anim_t0 = -10;
+  int pose_sig = -1, estado_sig = 0;   // pose que sigue al acabar la actual (busqueda: 7 -> 8 o 10)
+  float pose_fin = -1;                 // fin de la tarea del objeto: 0x277FA0 devuelve la pieza a reposo
+  bool seleccionada = false;
+  bool inicio_caida = false;
+  int pasos_contacto = 0;             // solo el acercamiento entre dos fichas, no las ordenes de guion
+  float reposo_t = 0;                  // origen del reloj de reposo: 0 al volver de cualquier accion
+  float nube_t = -10;                  // las estrellas salen al acabar el estado 9, no con el golpe
   int acc_turno = 1;  // rival: +3 del registro (acciones por turno; 0x278EE0 las recarga)
   int acciones = 0;   // rival: acciones que le quedan en la fase enemiga (+2 del registro; 0x278EE0 las recarga a 1)
   int estado0 = 0;                // +5 del registro T2: COM inicial (FUN_002791A0 lo copia a +0x18; se cambio con la orden 51)
   float brote_t = -10;            // cuando aparecio (brota del suelo o se materializa)
+  float salida_t = -10;           // orden 33, no prolonga la actividad de la pieza
   // columna de vida (FUN_00274210, b2.c:220302): +0x78 barras que se ven (van hacia `barras` de una en una, al acabar la
   // anim 0x36 ganar / 0x37 perder del #AMA 397) y +0x7C su temporizador (aqui, cuando empezo; < 0 = sin empezar)
   mutable int barras_vis = -1;
   mutable float vida_t0 = -1;
   // EU 0x278E40 FUN_00278e40: +0x64 del registro visual (0 = normal, 0,5 = atenuada). Se mueve 0,1 por cuadro hacia
-  // `opac_obj`; FUN_00278E40(0,5, pieza) atenua las demas al elegir/contactar y FUN_00278E40(0, ...) las devuelve (T5).
-  float opac = 0.0f, opac_obj = 0.0f;
+  // PasoFundido marca el objetivo cada cuadro.
+  float opac = 0.0f;
 };
 struct Datos {
   int fase = -1;
@@ -583,6 +656,7 @@ struct Datos {
     std::vector<Recorte> recortes;   // lista B; usada solo por las piezas nativas del encargo 01
     float dur_b = 0;                 // +0x24, independiente de A
     uint32_t flags_b = 0;            // +0x28, bit 4 = repetir lista B
+    float dur_a = 0;                // +0x20, independiente de B
   };
   std::vector<Sprite> sprites;             // #AMA 344+5k: primer cuadro de cada objeto
   std::vector<Sprite> textos;              // #AMA 343+5k: ventanas de mensaje de la fase (texturas de 146+k)
@@ -615,6 +689,9 @@ struct Datos {
     int obj = 0, tipo = 0;
     float x = 0, y = 0;
     std::vector<int> conds;   // +0x10 cuantas, +0x14 banderas: n > 0 pide la bandera n puesta, -n pide la n apagada (0x238AF0)
+    double reloj = 0;
+    float ultimo = -1;
+    bool visible = false;
   };
   std::vector<Adorno> colocados;           // T7 (todos los tipos; 4 = capa de fondo)
   int stage = -1, objetivo = -1;           // en loc: "Stage N" (240x72) y el objetivo (primer 560x128)
@@ -922,8 +999,8 @@ bool RestaurarEstadoFase() {
     for (Ficha& f : g_f) {   // los campos de animacion/posicion en curso no cruzan la reanudacion
       f.punto = 0; f.punto_orden = 0; f.punto_t0 = -10; f.punto_dur = 0; f.corta = 0;
       f.t_mov = -10; f.t_giro = 0; f.t_dur = 0.35f; f.giro_obj_activo = false; f.giro_obj_t0 = -10;
-      f.anim_b2 = -1; f.anim_estado = 0; f.anim_t0 = -10; f.brote_t = -10;
-      f.opac = f.opac_obj = 0; f.barras_vis = -1; f.vida_t0 = -1;
+      f.anim_b2 = -1; f.anim_estado = 0; f.anim_t0 = -10; f.brote_t = f.salida_t = -10;
+      f.opac = 0; f.barras_vis = -1; f.vida_t0 = -1;
     }
   }
   std::vector<bool> ocupada(g_d.casillas.size(), false);
@@ -1008,6 +1085,12 @@ int g_com_rival_b2 = -1;   // orden 51: +0x18 del rival (0x699365); -1 = sin ord
 int g_ataque_rival_b2 = 0; // +0x10 del rival de la pieza (base 100 = normal; Kid Bu +10 de la IX): bonus sumado (ver AtaqueRivalB2)
 int g_combate_fallos = 0;  // R1: pedidos de combate rechazados seguidos por el conector (ver CombateRechazado)
 bool g_combate_forzado = false;   // prueba DBZ3_TEST_B2_COMBATE: el contacto no viene de una ficha que anduvo (sin tarjeta)
+// 0x235930 espera al final del paso antes de ejecutar el T4 entre aliados.
+struct LlegadaAliadaB2 {
+  int pieza = -1, aliado = -1;
+  float apartar = 0.f, fin = 0.f;
+};
+LlegadaAliadaB2 g_llegada_aliada;
 int g_ult_mov = -1;    // la ultima pieza que anduvo por casillas (uGpffff88d4 en el original)
 int g_pend_mov = -1;   // la ficha que se movio al contacto (uGpffff88d4: la camara la sigue, FUN_00235780/0x236420)
 float g_pend_t = 0;
@@ -1032,7 +1115,6 @@ int g_2contacto = -1;   // segundo rival en la casilla del ganador (EU 0x278320)
 // 0x2700E0) y menu del tablero (triangulo/Start, ELF 0x2A35F0: "Salir" y "Reiniciar Mundo Dragon", cada uno con su Si/No
 // de 0x2A2C90; 0 cerrado, 1 menu, 2 Si/No).
 bool g_radar = false, g_hud_oculto = false;
-bool g_shen_no = false;   // el deseo pedido no se puede cumplir en B3 (Shenron dice su frase 537 #3)
 // Cuando entro o salio cada parte del marcador (entradas y salidas animadas de DibHud) y cuando se dibujo por ultima vez
 float g_hud_t = -10, g_radar_t = -10, g_rombo_t = -10, g_hud_visto = -10;
 // B2-P07b parte 2 (dbz3_b2_tablero_2d_original): fase recien empezada; el marcador espera a que acaben los guiones del turno 1.
@@ -1053,7 +1135,12 @@ float g_marca_t = -10;
 // FUN_00272DA0, que crea la tarea de la tabla 0x378F40 = animaciones 12, 13, 14 y 15 del CMN 397 (uRam00698DCC) y el
 // sonido canal 3 id 0x0E; al acabar (caso 4) FUN_0027A370 recoloca la pieza (hueco libre con FUN_00278A30) y el caso 5
 // espera hasta superar 0x18: 25 cuadros. El port hacia el salto instantaneo al pisar la casilla.
-struct Alfombra { int i = -1, dest = 0; float t_mueve = 0, t_fin = 0; bool dende = false; };
+struct Alfombra {
+  int i = -1, dest = 0;
+  float t_mueve = 0, t_fin = 0;
+  bool dende = false;
+  float x = 0, y = 0;
+};
 Alfombra g_alf;
 float DuracionAlfombra() {   // max de las duraciones de 12..15 (FUN_00245C00 = max(+0x20,+0x24))
   float d = 0;
@@ -1166,6 +1253,45 @@ void SonidoRecargaCombateB2(float t) {
 }
 // FUN_00275EB0 (b2.c:221250-221299) emite por canal 3: Goku id 5 en los cuadros 5 y 23 (flag +0x46 evita repeticiones),
 // el resto id 6 al superar 13. El mismo recurso de paso se conserva para cualquier longitud del recorrido.
+// 275EB0: al terminar el giro +0x0E arranca en 1. Goku avanza
+// en cada llamada, las cartas solo con 14 < reloj de pose < 38.
+// CMN 334/1 dura 48 unidades: a 1,2 por campo son 40 llamadas.
+bool PasoPal50(const Ficha& f) {
+  return f.c != kSaibaman && REXCVAR_GET(dbz3_b2_paso_pal_50) && REXCVAR_GET(dbz3_b2_paso_4px);
+}
+// FUN_002762B0: sumar 1,2 con truncamiento EE y reiniciar a cero
+// al alcanzar la duracion. El sobrante no pasa al bucle siguiente.
+int CamposPal(float duracion) {
+  float t = 0;
+  int n = 0;
+  do {
+    t = dbz3::b2caja::Chop(double(t) + double(1.2f));
+    ++n;
+  } while (t < duracion && n < 4096);
+  return n;
+}
+float TiempoClipB2(float s, int duracion) {
+  const float d = float(std::max(1, duracion));
+  if (!g_b2_pal) return std::fmod(std::max(0.f, s), d / 60.f);
+  const float campo = std::fmod(std::max(0.f, s) * 50.f, float(CamposPal(d)));
+  return std::min(campo * 1.2f, d - 1.f) / 60.f;
+}
+float ContadorPasoPal(bool goku, float campos, float delta = 1.2f, float duracion = 48.f) {
+  if (campos < 0) return 0;
+  if (goku) return 2 + campos;
+  // 0x275EB0 comprueba el reloj *anterior* a 0x2762B0. En PAL son
+  // las llamadas 12..31 de cada 40. En modo de 60 Hz son 15..37 de 48.
+  const float largo = float(CamposPal(duracion));
+  const float inicio = std::floor(14.f / delta);
+  const float pasos = std::ceil(38.f / delta) - 1.f - inicio;
+  const float ciclos = std::floor(campos / largo);
+  return 1.f + ciclos * pasos + std::clamp(campos - ciclos * largo - inicio, 0.f, pasos);
+}
+float DuracionPasoPal(bool goku, int pasos) {
+  // 273630 finaliza al rebasar la distancia. La carta acaba su clip.
+  return (goku ? float(std::max(1, pasos - 1)) : float(CamposPal(48)) * std::max(1.f, std::ceil((pasos - 1) / 20.f))) / 50.f;
+}
+
 void SonidosPasosB2(float anterior, float ahora) {
   static bool informado = false;
   if (REXCVAR_GET(dbz3_b2_pasos_estrictos) && !informado) {
@@ -1174,16 +1300,30 @@ void SonidosPasosB2(float anterior, float ahora) {
   }
   if (anterior < 0 || ahora < anterior) return;
   for (const Ficha& f : g_f) {
-    if (f.fuera || f.oculta || f.desde == f.casilla) continue;
+    if (f.fuera || f.oculta || (f.desde == f.casilla && !(f.punto == 1 && f.pasos_contacto))) continue;
     const float inicio = f.t_mov + f.t_giro;
     auto cruce = [&](float cuadro, int id, bool estricto = false) {
       const float cuando = inicio + cuadro / 60.0f;
       const bool cruzado = estricto ? anterior <= cuando && cuando < ahora : anterior < cuando && cuando <= ahora;
       if (cuadro / 60.0f < f.t_dur && cruzado) SonidoCanal3(id);
     };
-    if (f.c == kGoku) {
-      cruce(5, 5);
-      cruce(23, 5);
+    if (PasoPal50(f) && f.c != kGoku) {
+      const float largo = float(CamposPal(48));
+      const int ciclo = std::max(0, int((anterior - inicio) * 50.f / largo));
+      for (int j = ciclo; j * largo < f.t_dur * 50.f && j * largo <= (ahora - inicio) * 50.f; ++j)
+        cruce((j * largo + 11.f) * 1.2f, 6);
+    } else if (f.c == kGoku) {
+      if (PasoPal50(f)) {
+        const float largo = float(CamposPal(36));
+        for (int j = std::max(0, int((anterior - inicio)*50.f / largo)); j*largo < f.t_dur*50.f &&
+             j*largo <= (ahora - inicio)*50.f; ++j) {
+          cruce((j*largo + 5.f)*1.2f, 5);
+          cruce((j*largo + 20.f)*1.2f, 5);
+        }
+      } else {
+        cruce(5.f, 5);
+        cruce(23.f, 5);
+      }
     } else {
       // FUN_00275EB0: 13 < cuadro, no 13 <= cuadro. Mantener el comportamiento anterior con el ajuste apagado.
       cruce(13, 6, REXCVAR_GET(dbz3_b2_pasos_estrictos));
@@ -1304,7 +1444,7 @@ void CerrarCampanaB2() {
   REXLOG_INFO("dbz3 tablero b2: campaña cerrada antes del epílogo (fase guardada 0xFF)");
 }
 
-void DarCapsulaB3(int c);   // abajo (inventario de capsulas de la partida)
+void DarCapsulaB3(int c, bool solo_si_falta = false);   // abajo (inventario de capsulas de la partida)
 void VarianteGoku();        // orden 82 (abajo): Goku del tablero con CMN 339/340
 bool g_msg_aviso = false;   // B2-07: el texto vino de Aviso() (invencion del port, oculta sin dbz3_b2_avisos)
 void Aviso(const std::string& m, int icono = -1) {
@@ -1567,7 +1707,8 @@ bool Cargar(int fase) {
         const float f = af(q);
         return f >= 0.5f && f < 100000.0f ? f : float(a32(q) < 100000 ? a32(q) : 0);
       };
-      sp.dur = std::max(num(o + 0x20), num(o + 0x24));
+      sp.dur_a = num(o + 0x20);
+      sp.dur = std::max(sp.dur_a, num(o + 0x24));
       sp.dur_b = num(o + 0x24);
       sp.flags_b = a32(o + 0x28);
       out.push_back(sp);
@@ -1762,8 +1903,16 @@ float Dif(float a, float b) { return std::remainder(b - a, 6.2831853f); }
 float GiroDe(const Ficha& f, float t) {
   const float e = t - f.t_mov;
   if (e < 0) return f.giro0;
-  if (e < f.t_giro) return f.giro0 + Dif(f.giro0, f.giro1) * (e / f.t_giro);
-  const float vuelta = std::fabs(Dif(f.giro1, 0.0f)) / kVelGiro, b = e - f.t_giro - f.t_dur;
+  if (e < f.t_giro) {
+    if (PasoPal50(f) && !f.punto) {
+      const float d = Dif(f.giro0, f.giro1);
+      const float a = std::min(std::fabs(d), (e * 50.f + 1.f) * (6.28318531f / 32.f));
+      return f.giro0 + std::copysign(a, d);
+    }
+    return f.giro0 + Dif(f.giro0, f.giro1) * (e / f.t_giro);
+  }
+  const float vel = PasoPal50(f) && !f.punto ? 50.f * (6.28318531f / 32.f) : kVelGiro;
+  const float vuelta = std::fabs(Dif(f.giro1, 0.0f)) / vel, b = e - f.t_giro - f.t_dur;
   if (b <= 0) return f.giro1;
   return b >= vuelta ? 0.0f : f.giro1 + Dif(f.giro1, 0.0f) * (b / vuelta);
 }
@@ -1781,6 +1930,12 @@ bool Andando(const Ficha& f, float t) {
   if (f.punto == 1) return true;   // ordenes 65/66: anda al punto aunque su casilla no cambie
   const float e = t - f.t_mov - f.t_giro;
   return f.desde != f.casilla && e >= 0 && e < f.t_dur;
+}
+// La flecha roja y la banda de ayuda solo existen mientras el jugador elige ficha (0x237990) o destino (0x236EA0): ni
+// andando (0x2365D0) ni en el contacto (0x236420).
+bool Eligiendo(float t) {
+  if (g_llegada_aliada.pieza >= 0 || g_vuelta || g_vuelta_pend >= 0 || g_res.activo) return false;
+  return g_pend_j < 0 && !(g_sel >= 0 && g_sel < int(g_f.size()) && Andando(g_f[size_t(g_sel)], t));
 }
 // EU 0x278970 FUN_00278970
 // La pieza empieza a andar de su casilla a `dest`: gira (si no es del jugador) y anda L / 4 cuadros.
@@ -1829,7 +1984,7 @@ int PasosHasta(float dist) { return int(dist / 4.0f) + 1; }
 // EU 0x2738A0 FUN_002738a0: igual cuando hay un rival en la casilla de destino (contacto): la pieza se queda a 60 px de el,
 // (int)((distancia - 60) / 4) + 1 pasos (los llaman FUN_00235930 / FUN_00235C30 al pulsar X o decidir el rival)
 int PasosContacto(float dist) { return int((dist - 60.0f) / 4.0f) + 1; }
-void EmpezarPaso(Ficha& f, int dest, float ahora) {
+void EmpezarPaso(Ficha& f, int dest, float ahora, bool contacto = false, int aliado = -1) {
   f.punto = 0;   // un paso por casillas anula el punto de las ordenes 65/66
   f.corta = 0;
   if (&f >= g_f.data() && &f < g_f.data() + g_f.size()) g_ult_mov = int(&f - g_f.data());
@@ -1838,26 +1993,53 @@ void EmpezarPaso(Ficha& f, int dest, float ahora) {
   const auto &a = g_d.casillas[size_t(f.casilla)], &b = g_d.casillas[size_t(dest)];
   const float dx = b.x - a.x, dy = b.y - a.y;
   f.giro0 = g;
-  // EU 0x2732E0 FUN_002732e0
-  f.giro1 = dx != 0 || dy != 0 ? std::atan2(dx, dy) : 0.0f;   // 0x2732E0 FUN_002732E0: angulo = 0x4000 - atan2(-dy, dx) / 2pi * 65536
-  f.t_giro = f.jugador ? 0.0f : std::fabs(Dif(g, f.giro1)) / kVelGiro;
-  if (f.jugador) f.giro0 = f.giro1;
+  // 0x274720 / 0x275eb0: girar desde el hueco de origen hacia el
+  // centro del destino. Cada campo resta 0x800 y solo avanza si falta
+  // menos de 0x800. 0x277dd0 omite el giro solo al ir a combatir.
+  const float ox = f.slot == 1 ? 60.f : 0.f, oy = f.slot == 1 ? -20.f : 0.f;
+  const bool pal = PasoPal50(f);
+  const float vx = dx - (pal ? ox : 0.f), vy = dy - (pal ? oy : 0.f);
+  f.giro1 = vx != 0 || vy != 0 ? std::atan2(vx, vy) : 0.0f;
+  if (pal) {
+    constexpr float unidad = 6.28318531f / 65536.f;
+    const int fijo = 0x4000 - int(std::atan2(vy, vx) / unidad);
+    f.giro1 = float(fijo) * unidad;
+    const int pasos = std::abs(int(std::lround(Dif(g, f.giro1) / unidad))) / 0x800;
+    f.t_giro = contacto ? 0.f : float(pasos) / 50.f;
+  } else {
+    f.t_giro = f.jugador ? 0.0f : std::fabs(Dif(g, f.giro1)) / kVelGiro;
+  }
+  if (f.t_giro == 0.f) f.giro0 = f.giro1;
   // EU 0x273630 FUN_00273630
   f.t_dur = std::max(0.1f, float(PasosHasta(std::hypot(dx, dy))) / 60.0f);   // 0x273630 FUN_00273630: 4 px por cuadro, sin dt; 0x273800: pasos de la duracion
   f.anim_b2 = -1;   // andar vuelve al estado de reposo: la pose puntual (0x277B50/0x277A30/0x277A90...) no se arrastra
   f.anim_estado = 0;
   f.t_mov = ahora;
-  if (std::getenv("DBZ3_TEST_B2T_AUDIO"))
-    REXLOG_INFO("dbz3 b2t: paso cuadro {:.3f} personaje {} origen {} destino {} giro {:.3f} duracion {:.3f}",
-                ahora * 60.0f, f.c, f.casilla, dest, f.t_giro * 60.0f, f.t_dur * 60.0f);
-  // EU 0x278E20 FUN_00278e20 (casilla actual: +8 del registro de pieza)
   f.desde = f.casilla;
   // EU 0x278D60 FUN_00278d60 (casilla destino: +0xA del registro de pieza)
   f.casilla = dest;
   // EU 0x2784B0 FUN_002784b0 (las dos casillas han cambiado: +8 != +0xA)
   const int ant = f.slot;   // el hueco sale del orden de la tabla (medido: Goku, p1, queda en el 0 y Gohan, p5, pasa al 1)
   RecalcularSlots();
+  if (aliado >= 0) {
+    // 0x278750 elige a quien ocupa el centro y 0x2779D0 lo aparta.
+    // El orden de los personajes en la tabla no decide quien llega.
+    f.slot = 0;
+    Ficha& residente = g_f[size_t(aliado)];
+    residente.slot = 1;
+    residente.slot_ant = 0;
+    residente.desde = residente.casilla;
+    residente.punto = 0;
+  }
   f.slot_ant = ant;
+  if ((PasoPal50(f) || REXCVAR_GET(dbz3_b2_fichas_continuas)) && ant <= 1 && f.slot <= 1) {
+    const float hueco = float(f.slot - ant);
+    const int pasos = PasosHasta(std::hypot(dx + 60.f * hueco, dy - 20.f * hueco));
+    f.t_dur = PasoPal50(f) ? DuracionPasoPal(f.c == kGoku, pasos) : float(pasos) / 60.f;
+  }
+  if (std::getenv("DBZ3_TEST_B2T_AUDIO"))
+    REXLOG_INFO("dbz3 b2t: paso cuadro {:.3f} personaje {} origen {} destino {} giro {:.3f} duracion {:.3f}",
+                ahora * 60.0f, f.c, f.desde, dest, f.t_giro * 60.0f, f.t_dur * 60.0f);
 }
 float TiempoPaso(const Ficha& f) { return f.t_giro + f.t_dur; }
 
@@ -1906,7 +2088,10 @@ void SiguienteSel() {
 }
 
 void Coger(Ficha& f, Objeto& o, bool buscando);
+void ReiniciarPasoFaseB2();
 void Preparar() {
+  for (auto& ad : g_d.colocados) { ad.reloj = 0; ad.ultimo = -1; ad.visible = false; }
+  ReiniciarPasoFaseB2();
   g_fusion_tablero = false;
   g_rank_epilogo.clear();
   g_lider_epilogo = -1;
@@ -1914,7 +2099,12 @@ void Preparar() {
   g_recarga_combate = {};
   g_cand.clear();
   for (size_t i = 0; i < g_d.piezas.size(); ++i) {
-    if (g_d.piezas[i].bando == 0 && g_d.piezas[i].c != kSaibaman && B2aB3(g_d.piezas[i].c) >= 0) g_cand.push_back(int(i));
+    // OC1 B2-03: FUN_002a1230 (b2.c:245342) solo lista al aliado cuyo flag del inventario 0x699050 (tabla 0x377E40) es != 0,
+    // es decir, el luchador que ya tienes (partida nueva: Gohan, Goten, Trunks, Piccolo, Krilin, Ten Shin Han); el resto no sale
+    // en la eleccion (los .p2s de A2 de las 9 fases tienen justo ese conjunto: 0x1C0002D1).
+    if (g_d.piezas[i].bando == 0 && g_d.piezas[i].c != kSaibaman && B2aB3(g_d.piezas[i].c) >= 0 &&
+        dbz3::pasarela::nave::PersonajeAbierto(g_d.piezas[i].c))
+      g_cand.push_back(int(i));
   }
   // s9: el panel del original recorre la tabla 0x37A830 (FUN_002a1230), no el orden del #YDW: Gohan, Goten, Kid Trunks,
   // Piccolo, Krillin... (medido en B2: la lista de la fase I empieza por Gohan)
@@ -1948,7 +2138,7 @@ void Empezar() {
   g_2contacto = -1;
   // EU 0x2769E0 FUN_002769e0 (copia los 32 registros del T2 al registro de pieza 0x69B7A0)
   g_f = g_d.piezas;
-  for (Ficha& f : g_f) f.opac = f.opac_obj = 0.0f;   // +0x64 arranca a 0 (normal)
+  for (Ficha& f : g_f) f.opac = 0.0f;   // +0x64 arranca a 0 (normal)
   // EU 0x27CF00 FUN_0027cf00
   // El estado inicial de las entradas T8 (0x69BC20) y su ocupación (0x69BC60) se reconstruye al cambiar de fase.
   g_obj = g_d.objetos;
@@ -1965,11 +2155,12 @@ void Empezar() {
     if (f.rival && (g_jefe < 0 || f.barras_max >= g_f[size_t(g_jefe)].barras_max)) g_jefe = int(i);
   }
   // FUN_002791A0 deja +0xC/+0xD a cero al cargar. Aparicion, movimiento y reanudacion
-  // conservan su propio recalculo. El reparto inicial anterior sigue de serie.
+  // conservan su propio recalculo.
   if (!REXCVAR_GET(dbz3_b2_pm23_slot_inicial_pal)) RecalcularSlots();
   g_sel = 0;
   for (size_t i = 0; i < g_f.size(); ++i) {
     Ficha& f = g_f[i];
+    f.reposo_t = g_ahora;
     if (f.jugador) f.movs = f.movs_turno = 1;
     if (f.jugador && f.c == kGoku && f.bando == 4) g_sel = int(i);
   }
@@ -2111,9 +2302,7 @@ int PersonajeDe(int n) {   // personaje (+0 del registro de T2) de la pieza n
   return -1;
 }
 // EU 0x27F510 FUN_0027f510 (T4: contactos por personaje/casilla/banderas tras un paso; no mira el bando)
-void SucesosDeContacto(const Ficha& a, const Ficha& b) {
-  g_suceso = -1;
-  g_suceso_sel = -1;
+int IndiceContacto(const Ficha& a, const Ficha& b) {
   for (size_t i = 1; i < g_d.t4.size(); ++i) {   // como el ELF, desde la fila 1
     const auto& r = g_d.t4[i];
     const int ca = r[0] ? PersonajeDe(r[0]) : -1, cb = r[1] ? PersonajeDe(r[1]) : -1;
@@ -2124,17 +2313,17 @@ void SucesosDeContacto(const Ficha& a, const Ficha& b) {
     else vale = (ca == a.c && cb == b.c) || (ca == b.c && cb == a.c);
     // r[2]: casilla del contacto (+0x0A de la pieza que se mueve, su destino); 0 = cualquiera
     if (!vale || (r[2] != 0 && r[2] != a.casilla && r[2] != b.casilla) || !Condiciones(r, 7)) continue;
-    g_suceso = int(i);
-    g_suceso_sel = g_sel;
-    REXLOG_INFO("dbz3 tablero b2: contacto {} y {}: suceso {} (script {})", Nombre(a), Nombre(b), i, r[3]);
-    Guion(r[3], 0);
-    break;
+    return int(i);
   }
+  return -1;
 }
-// EU 0x278E40 FUN_00278e40 (funde el +0x64 de todas las piezas: objetivo 0 normal / 0,5 atenuada; `excepto` se queda en 0)
-void FundirPiezas(float objetivo, int excepto) {
-  for (size_t i = 0; i < g_f.size(); ++i) g_f[i].opac_obj = int(i) == excepto ? 0.0f : objetivo;
-  g_fundido_campo = std::floor(g_ahora * 50.0f + 0.001f);
+void SucesosDeContacto(const Ficha& a, const Ficha& b) {
+  g_suceso = IndiceContacto(a, b);
+  g_suceso_sel = g_suceso >= 0 ? g_sel : -1;
+  if (g_suceso < 0) return;
+  const int guion = g_d.t4[size_t(g_suceso)][3];
+  REXLOG_INFO("dbz3 tablero b2: contacto {} y {}: suceso {} (script {})", Nombre(a), Nombre(b), g_suceso, guion);
+  Guion(guion, 0);
 }
 // Pose puntual de una pieza: estado visual (+0) y animacion (+0x1C) del registro de 0x69B7A0, con su tiempo de inicio.
 // La usan 0x277890 (combate), 0x277A90 (golpeado), 0x277AF0 (KO), 0x277B50 (recoger), 0x277860 (buscar) y 0x277A30
@@ -2142,19 +2331,31 @@ void FundirPiezas(float objetivo, int excepto) {
 void PonerPose(Ficha& f, int anim, int estado) {
   f.anim_b2 = anim;
   f.anim_estado = estado;
+  f.inicio_caida = f.c == kSaibaman && anim == 4 && estado == 8;
   f.anim_t0 = g_ahora;
+  f.pose_sig = -1;
+  f.pose_fin = -1;
+  if (estado == 0x07 && !f.nube) f.nube_t = 1e9f;   // hasta que ActualizarPoses cierre la caida
+}
+float DurPose(const Ficha& f, int anim);   // segundos del clip nativo de esa pieza
+// Donde empieza la tarea del objeto: al llegar, o al acabar la animacion 7 de la busqueda (0x277860).
+float InicioObjeto(const Ficha& f) {
+  return std::max({g_ahora, f.t_mov + TiempoPaso(f),
+                   f.anim_b2 == 7 && f.anim_estado == 0x0B ? f.anim_t0 + DurPose(f, 7) : g_ahora});
 }
 // El original llama a FUN_00278E40 en su estado de cada cuadro: avanza 0,1 por cuadro hacia el objetivo.
-void PasoFundido() {
+// `actual` = la ficha elegida o que anda (uGpffff88d4): las demas van a 0,5; -1 = todas normales (contacto, guiones, R2).
+void PasoFundido(int actual) {
   // FUN_00278E40 suma 0,1 POR CAMPO, sin multiplicar por dt PAL. El número
   // de llamadas del host (60/120/144 Hz) no puede acelerar esta transición.
   const float campo = std::floor(g_ahora * 50.0f + 0.001f);
   const float pasos = g_fundido_campo < 0 || campo < g_fundido_campo ? 0 : campo - g_fundido_campo;
   g_fundido_campo = campo;
   const float delta = std::min(5.0f, pasos) * 0.1f;
-  for (Ficha& f : g_f) {
-    if (f.opac < f.opac_obj) f.opac = std::min(f.opac + delta, f.opac_obj);
-    else if (f.opac > f.opac_obj) f.opac = std::max(f.opac - delta, f.opac_obj);
+  for (size_t i = 0; i < g_f.size(); ++i) {
+    Ficha& f = g_f[i];
+    const float objetivo = actual < 0 || int(i) == actual ? 0.0f : 0.5f;
+    f.opac = f.opac < objetivo ? std::min(f.opac + delta, objetivo) : std::max(f.opac - delta, objetivo);
   }
 }
 // EU 0x235410 FUN_00235410
@@ -2162,11 +2363,42 @@ void PasoFundido() {
 // jugador, 4 gana y el rival queda fuera (FUN_0027A0D0), 2 gana el rival, 3 gana el rival y la ficha del jugador queda
 // fuera; 5 = cualquiera. Comprobado con los datos: fase IV, T4 #27 Goku contra Cell, suceso 4 -> guion 413 -> 306 (orden
 // 41, fase superada).
-// EU 0x27F3A0 FUN_0027f3a0 (T5: suceso tras el combate de esa fila de T4)
+// EU 27F3A0: contraste de la seleccion T5 tras el combate. R18: no arrancar
+// el bucle traducido ni compartir su RAM con la partida o las barras de vida.
+// La rutina es hoja: solo lee T5, las banderas y el suceso (lo borra al fallar).
+bool ContrasteT5(int cod, int& guion) {
+  static dbz3::iwmips::Ee e;
+  static const bool compatible = [] {
+    constexpr uint32_t ini = 0x27F3A0, fin = 0x27F510;
+    if (!e.Cargar(dbz3::pasarela::nave::ElfB2(), ini, fin)) return false;
+    uint32_t firma = 2166136261u;
+    for (uint32_t p = ini; p < fin; p += 4) firma = (firma ^ e.R32(p)) * 16777619u;
+    e.gp = 0x3ABCF0;
+    return firma == 0x1A6E1BD8u;  // PAL, banco_t5.py, palabras de 32 bits
+  }();
+  if (!compatible || g_d.t5.empty() || g_d.t5.size() > 4096 || g_banderas.size() != 64) return false;
+  constexpr uint32_t cab = 0x1700000, tabla = cab + 0x100;
+  e.W32(e.gp - 0x7748, cab);
+  e.W32(cab + 0x40, uint32_t(g_d.t5.size()));
+  e.W32(cab + 0x44, tabla);
+  for (uint32_t i = 0; i < g_d.t5.size(); ++i) {
+    const auto& r = g_d.t5[i];
+    if (r.size() < 4 || r.size() > 20 || r[3] != int(r.size() - 4)) return false;
+    const uint32_t fila = 0x1710000 + 80*i;
+    e.W32(tabla + 4*i, fila);
+    for (uint32_t k = 0; k < r.size(); ++k) {
+      if (k >= 4 && (r[k] <= -2048 || r[k] >= 2048)) return false;
+      e.W32(fila + 4*k, uint32_t(r[k]));
+    }
+  }
+  for (uint32_t i = 0; i < 64; ++i) e.W32(0x699260 + 4*i, g_banderas[i]);
+  e.W32(e.gp - 0x7274, uint32_t(g_suceso));
+  if (!e.Llamar(0x27F3A0, {uint32_t(cod)}, 200000)) return false;
+  guion = int32_t(e.r[2]);
+  return e.R32(e.gp - 0x7274) == uint32_t(guion == -1 ? -1 : g_suceso);
+}
+
 void SucesosDeCombate(bool gana, bool fuera) {
-  // EU 0x238250 FUN_00238250: al arrancar el guion de T5 vuelve a poner el +0x64 de TODAS las piezas a 0 (funde la
-  // atenuacion del contacto, 0,1 por cuadro). Antes el port no dibujaba ese fundido.
-  FundirPiezas(0.0f, -1);
   if (g_suceso < 0) return;
   const int cod = gana ? (fuera ? 4 : 1) : (fuera ? 3 : 2);
   g_ult_codigo = cod;
@@ -2174,11 +2406,19 @@ void SucesosDeCombate(bool gana, bool fuera) {
               Bandera(301), Bandera(302), Bandera(305));
   MaquinaObservar("resultado");
   VolcarEstado("resultado");   // J0: codigo T5 y estado tras el combate
-  for (const auto& r : g_d.t5) {
-    if (r[0] != g_suceso || (r[1] != 5 && r[1] != cod) || !Condiciones(r, 4)) continue;
-    REXLOG_INFO("dbz3 tablero b2: tras el suceso {}: script {}", g_suceso, r[2]);
-    Guion(r[2], 0);
-    break;
+  const auto fila = std::find_if(g_d.t5.begin(), g_d.t5.end(), [cod](const auto& r) {
+    return r[0] == g_suceso && (r[1] == 5 || r[1] == cod) && Condiciones(r, 4);
+  });
+  if (REXCVAR_GET(dbz3_b2_traducido)) {
+    const int hd = fila == g_d.t5.end() ? -1 : (*fila)[2];
+    int pal = -1;
+    const bool ok = ContrasteT5(cod, pal);
+    REXLOG_INFO("dbz3 B2 T5 contraste: suceso={} codigo={} HD={} PAL={} {}", g_suceso,cod,hd,pal,
+                !ok ? "SIN_PAR" : hd == pal ? "IGUAL" : "DISTINTO");
+  }
+  if (fila != g_d.t5.end()) {
+    REXLOG_INFO("dbz3 tablero b2: tras el suceso {}: script {}", g_suceso, (*fila)[2]);
+    Guion((*fila)[2], 0);
   }
   g_suceso = -1;
   g_suceso_sel = -1;
@@ -2193,8 +2433,6 @@ void Contacto(int j, int r) {
   g_suceso = -1;
   g_suceso_sel = -1;
   g_t4_pend = true;
-  // EU 0x235C30 FUN_00235c30: al cerrar el paso contra el rival, FUN_00278E40(0,5, pieza que se movio) atenua las demas.
-  FundirPiezas(0.5f, j);
   g_pend_j = j;
   g_pend_r = r;
   g_pend_t = g_ahora;
@@ -2252,7 +2490,7 @@ void SubidaDeObjeto(const Ficha& f, int valor, bool defensa, int an0 = -1, int n
   s.signo = 1;
   s.valor = valor & 0xFF;
   s.defensa = defensa;
-  s.t0 = std::max(g_ahora, f.t_mov + TiempoPaso(f));   // Coger se prepara al ordenar el paso; el objeto empieza al llegar
+  s.t0 = InicioObjeto(f);   // Coger se prepara al ordenar el paso; el objeto empieza al llegar
   s.an0 = an0;
   s.nan = nan;
   s.snd110 = snd110;
@@ -2272,7 +2510,7 @@ void SubidaDeObjeto(const Ficha& f, int valor, bool defensa, int an0 = -1, int n
 // 0x6992DC + FUN_0026FFF0 + sonido 3).
 void ProgramarSonidosObjeto(const Ficha& f, int tipo, bool buscando = false) {
   const auto& la = g_d.life_ama;
-  const float inicio = std::max(g_ahora, f.t_mov + TiempoPaso(f));
+  const float inicio = InicioObjeto(f);
   // FUN_0027C3E0 usa 0x3C al andar; FUN_0027C830 usa 0x3A al desenterrar.
   const int clip = buscando ? 0x3A : 0x3C;
   const float pose = la.size() > size_t(clip) ? la[size_t(clip)].dur / 60.0f : 1.8f;
@@ -2294,9 +2532,12 @@ void Coger(Ficha& f, Objeto& o, bool buscando = false) {
   o.colocado = false;   // 0x27C3E0: marca FF y libera el único hueco de suelo de la casilla
   if (o.tipo == 0 && BolaEn(o.casilla) < 0) return;   // candidato T8 sin Bola asignada
   // EU 0x277B50 FUN_00277b50 (al recoger andando: estado 0xE y animacion 9; tabla 0x379010 -> clip 0x10)
-  // EU 0x277A30 FUN_00277a30 (objeto sacado al buscar: estado 4 y animacion 10; tabla 0x379010 -> clip 0xC)
-  if (buscando) PonerPose(f, 10, 4);
-  else PonerPose(f, 9, 0x0E);
+  // EU 0x277A90 FUN_00277a90 (algo sale al buscar: animacion 8 cuando acaba la 7). 0x277FA0 vuelve a reposo con la tarea.
+  const float inicio = InicioObjeto(f);
+  const size_t tarea = buscando ? 0x3A : 0x3C;
+  if (buscando) f.pose_sig = 8, f.estado_sig = 0x0B;
+  else PonerPose(f, 9, 0x0E), f.anim_t0 = inicio;   // se ordena al salir; la pose, al llegar
+  f.pose_fin = inicio + (g_d.life_ama.size() > tarea ? g_d.life_ama[tarea].dur / 60.0f : 1.8f);
   char t[160];
   ProgramarSonidosObjeto(f, o.tipo, buscando);
   switch (o.tipo) {
@@ -2310,7 +2551,7 @@ void Coger(Ficha& f, Objeto& o, bool buscando = false) {
       g_bola_n = g_bolas_fase[size_t(b)][1];
       // EU 0x26F340 FUN_0026f340: estado 0 saca la banda; el bit se pone al TERMINAR la pose (b2.c:217107-217111).
       g_bola_pend = g_bola_n;
-      g_bola_pend_t = g_ahora + 110.0f / 60.0f;
+      g_bola_pend_t = inicio + 110.0f / 60.0f;
       g_bolas_fase.erase(g_bolas_fase.begin() + b);
       g_bola_t = g_ahora;   // D_DBGET: sin letrero; la Bola entra en la barra del marcador
       if (g_hud_oculto) {   // la banda entra con la Bola (0x26F340 -> 0x26FFF0)
@@ -2788,6 +3029,8 @@ float OrdenInterno(int k, const std::array<int, 6>& o) {
       for (Ficha& f : g_f) {
         if (f.n != o[2]) continue;
         if (o[1] == 33) {
+          if (!f.oculta && !f.fuera && f.c != kSaibaman && REXCVAR_GET(dbz3_b2_fichas_continuas))
+            f.salida_t = g_ahora;
           f.oculta = true;
           REXLOG_INFO("dbz3 tablero b2: script {}: orden 33: {} sale del tablero", k, Nombre(f));
         } else if (o[1] == 35 || o[1] == 36) {
@@ -2949,6 +3192,7 @@ struct Hilo {
   size_t i_vigilada = 0;
   float t_vigilada = 0;
   bool vigilado = false;
+  int foco_aliado = -1;
 };
 std::vector<Hilo> g_hilos;
 // EU 0x2960C0 FUN_002960c0 (arranque del interprete de guiones: fija la tabla y el hilo de entrada)
@@ -2962,7 +3206,7 @@ bool HilosOcupados() { return !g_hilos.empty(); }
 // ---- Escenas, efectos y camara de los guiones (escenas: tras Tex) ----
 void AbrirEscena(int letra, int n);
 void AbrirMensajeSpx(int orden, int a0);
-bool SpxAvanzar(int id, int orden);   // R20 dsFLUIDEZ_3: avanza la VM del #SPX por cuadros (definida abajo)
+bool SpxAvanzar(int id, int orden, bool prevision = false);   // R20 dsFLUIDEZ_3: avanza la VM del #SPX por cuadros (definida abajo)
 // Efectos de los guiones (18/27 en una casilla, 19/28 en una pieza: los 29-43 y 59-73 son el Saibaman que brota) y la
 // camara (9, 11: a una pieza). El banco SI es el del original: FUN_0023B900/FUN_0026ED50 dibujan sobre uRam00698DC4, que es
 // el #AMA 343+5k de la fase (las texturas, uRam00698DA4, son DATA_<idioma> 146+k); d.textos es justo ese #AMA y PonerEfecto
@@ -2995,11 +3239,36 @@ struct Efecto {
   bool ama397 = false;   // R23 B2-07: anim del CMN 397 (uRam00698DCC), sin modulo: se pinta hasta su duracion (FUN_002729f0)
 };
 std::vector<Efecto> g_efectos;
+bool EsSiembraB2(int patron) {
+  // CMN 343/358/383, grupos del guion T6. Las cinco ternas de
+  // cada color terminan con los patrones de la ficha en reposo.
+  return (g_d.fase == 0 && ((patron >= 29 && patron <= 43) || (patron >= 59 && patron <= 73))) ||
+         (g_d.fase == 3 && patron >= 6 && patron <= 80) ||
+         (g_d.fase == 8 && patron >= 4 && patron <= 78);
+}
 float PonerEfecto(int k, float x, float y, float retraso, int extra = 0, bool bucle = false, bool pantalla = false) {
   if (k < 0 || k >= int(g_d.textos.size())) return 0;
   const float cuadros = std::max(1.0f, g_d.textos[size_t(k)].dur);
-  const float dur = (bucle ? 1e9f : cuadros + float(extra)) / 60.0f;
-  if (g_efectos.size() < 500) g_efectos.push_back({k, x, y, g_ahora + retraso, dur, bucle, pantalla});
+  const bool siembra = !pantalla && EsSiembraB2(k);
+  const float dur = siembra && g_b2_pal && !bucle ? (CamposPal(cuadros) + extra) / 50.f :
+                    (bucle ? 1e9f : cuadros + float(extra)) / 60.f;
+  if (g_efectos.size() < 500) {
+    Efecto ef{k, x, y, g_ahora + retraso, dur, bucle, pantalla};
+    auto it = g_efectos.end();
+    if (siembra) {
+      // 0x23B900. En las ternas la Z es constante en todas sus claves.
+      auto z = [](int id) {
+        const auto& cl = g_d.textos[size_t(id)].claves;
+        return cl.empty() ? 0.f : cl.front()[7];
+      };
+      while (it != g_efectos.begin()) {
+        const auto& p = *std::prev(it);
+        if (p.t0 != ef.t0 || p.x != x || p.y != y || p.ama397 || p.pantalla || !EsSiembraB2(p.k) || z(p.k) > z(k)) break;
+        --it;
+      }
+    }
+    g_efectos.insert(it, ef);
+  }
   return bucle ? 0.0f : retraso + dur;
 }
 // R23 B2-07: EU 0x272DA0 FUN_00272da0 -> tarea EU 0x2729F0 FUN_002729f0: las anims de la tabla (0x378F20 Dende = 6-9,
@@ -3021,9 +3290,10 @@ void FinBucleEfectos() {
 }
 void Aparecer(Ficha& f, const char* por) {
   if (!f.oculta) return;
+  f.salida_t = -10;
   f.oculta = false;
   RecalcularSlots();
-  f.brote_t = g_ahora;
+  f.brote_t = f.reposo_t = g_ahora;
   if (std::getenv("DBZ3_TEST_B2_ANIM")) REXLOG_INFO("dbz3 tablero b2: aparece {} mov={} modo={} brote_t={}", Nombre(f), f.mov, f.modo, f.brote_t);
   REXLOG_INFO("dbz3 tablero b2: aparece {} en la casilla {} ({})", Nombre(f), f.casilla, por);
 }
@@ -3125,7 +3395,8 @@ float OrdenEscena(int k, const std::array<int, 6>& o) {
         for (Ficha& f : g_f)
           if (f.n == o[3]) {
             hay = true;
-            if (op == 19 || op == 28) Aparecer(f, "brota");
+            // 0x2956A0 situa el efecto en la pieza. La alta la hace 32.
+            if (f.c != kSaibaman && (op == 19 || op == 28)) Aparecer(f, "brota");
             x = PosFicha(f).x, y = PosFicha(f).y;
           }
       }
@@ -3148,8 +3419,12 @@ float OrdenEscena(int k, const std::array<int, 6>& o) {
       for (Ficha& f : g_f)
         if (f.n == o[2]) {
           Aparecer(f, "orden 32");   // la charla de Raditz y Nappa es la orden 4 siguiente del guion 301 (M001 = loc 207)
-          // FUN_0027A6E0 (b2.c:224200-224221) SOLO pone estado 2 y posicion: no reinicia relojes ni cancela el brote.
-          // Aparecer() ya dejo brote_t = g_ahora (:2510); uno el reposo al final del brote en DibPieza.
+          // 0x27A6E0 llama a 0x278030. La semilla y el brote ya los
+          // dibujo el guion. La ficha entra con animacion 0 y tiempo 0.
+          if (f.c == kSaibaman && REXCVAR_GET(dbz3_b2_saibaman_reinicio)) {
+            PonerPose(f, -1, 0);
+            f.reposo_t = g_ahora;
+          }
           // A2b: FUN_0027A6E0 pone el estado 2 (en el tablero) tambien a las piezas de reserva del jugador (T2 +2 = 0): en la
           // fase III Goku y Vegeta salen asi en el guion 301 (medido en PCSX2: estado 0x12 con la lista abierta).
           if (!f.rival && f.fuera) {
@@ -3385,7 +3660,7 @@ void RecuperarAturdidas(bool jugador) {
   for (Ficha& f : g_f) {
     if ((jugador ? !f.jugador : !f.rival) || !f.nube) continue;
     f.nube = false;
-    if (!f.fuera && f.anim_estado == 0x07) PonerPose(f, -1, 0);
+    if (!f.fuera) PonerPose(f, -1, 0);
     REXLOG_INFO("dbz3 tablero b2: aturdido: {} se recupera al empezar la fase de su bando (FUN_00279eb0)", Nombre(f));
   }
 }
@@ -3533,10 +3808,12 @@ void FaseRival() {
       // puesto en la 7 por el guion 303, arranca su patrulla (guion 333) y deja libre el unico paso hacia la 22.
       if (p <= 0) return;
       g_rival_lucha = FichaEnHueco0(p, false);   // entra en la casilla y, al llegar, combate (0x278260: hueco 0)
-      EmpezarPaso(r, p, g_ahora);
+      EmpezarPaso(r, p, g_ahora, g_rival_lucha >= 0);
       if (g_rival_lucha >= 0) {   // contacto: FUN_00235C30 usa 0x2738A0 (se queda a 60 px del jugador) en vez de 0x273800
         const Casilla &ca = g_d.casillas[size_t(r.desde)], &cb = g_d.casillas[size_t(p)];
         r.t_dur = std::max(0.1f, float(PasosContacto(std::hypot(cb.x - ca.x, cb.y - ca.y))) / 60.0f);
+        if (PasoPal50(r))
+          r.t_dur = DuracionPasoPal(r.c == kGoku, PasosContacto(std::hypot(cb.x - ca.x, cb.y - ca.y)));
         r.corta = 60.0f;   // se para a 60 px del jugador (PosFicha); el combate la recoloca al resolverse
       }
       g_rival_espera = TiempoPaso(r);
@@ -3649,6 +3926,14 @@ void ActualizarAlfombra() {
     // Si el destino dejo de ser valido durante el efecto, conservar el camino de respaldo del port.
     const int hueco = REXCVAR_GET(dbz3_b2_popo_hueco_pal) ? HuecoLibre(f, g_alf.dest) : -1;
     f.casilla = g_alf.dest;
+    // 27A370 copia el destino y el hueco a ambas posiciones. Un punto
+    // pendiente de 65/66 o la distancia de contacto no deben tapar la llegada.
+    if (f.desde == f.casilla) {
+      f.punto = 0;
+      f.corta = 0;
+      f.t_mov = -10;
+      f.giro0 = f.giro1 = 0;
+    }
     f.anim_b2 = -1;   // al bajar de la alfombra vuelve al reposo
     f.anim_estado = 0;
     if (hueco >= 0) f.slot = f.slot_ant = hueco;
@@ -3690,12 +3975,31 @@ void VolcarEstado(const char* hito) {
   bool ent_ok = ent && *ent;
   for (const char* p = ent; ent_ok && *p; ++p)
     ent_ok = std::isalnum(static_cast<unsigned char>(*p)) || *p == '_' || *p == '-' || *p == '/';
-  j += ent_ok ? ",\"entrada_id\":\"" + std::string(ent) + "\"" : ",\"entrada_id\":null";
+  // Con "fase" la misma sesión puede generar S1..S9. Conservar los identificadores
+  // explícitos de las otras baterías y distinguir las reanudaciones del arranque limpio.
+  if (ent_ok && std::strcmp(ent, "fase") == 0)
+    j += ",\"entrada_id\":\"S" + N(g_d.fase + 1) + "\"";
+  else
+    j += ent_ok ? ",\"entrada_id\":\"" + std::string(ent) + "\"" : ",\"entrada_id\":null";
+  j += std::string(",\"reanudada\":") + B(g_trad_reanudada);
   j += ",\"evento\":" + std::to_string(++evento) + ",\"hito\":\"" + hito + "\"";
   j += ",\"orden_idx\":" + N(g_orden_idx) + ",\"vblank\":" + N(int(std::floor(g_ahora * 50.0f)));
   // Estado del port, no el stock ni el identificador de la tarea PAL; 0 = sin premio pendiente.
   j += ",\"premio_pendiente\":" + N(g_premio_id);
   j += ",\"turno\":" + N(g_turno) + std::string(",\"fase_rival\":") + B(g_fase_rival) + ",\"fase_actual\":" + N(g_d.fase);
+  if (std::strcmp(hito, "carga") == 0) {
+    j += ",\"suelo\":[";
+    for (size_t i = 0; i < g_obj.size(); ++i) {
+      if (i) j += ',';
+      j += B(EnSuelo(g_obj[i]));
+    }
+    j += "],\"colocadas\":[";
+    for (size_t i = 0; i < g_bolas_fase.size(); ++i) {
+      if (i) j += ',';
+      j += "[" + N(g_bolas_fase[i][0]) + "," + N(g_bolas_fase[i][1]) + "]";
+    }
+    j += "]";
+  }
   j += ",\"piezas\":[";
   for (size_t i = 0; i < g_f.size(); ++i) {
     const Ficha& f = g_f[i];
@@ -3754,7 +4058,28 @@ void VolcarEstado(const char* hito) {
 
 int g_cont_j = -1, g_cont_r = -1;   // contacto pendiente: la pieza anda hasta pegarse al rival y entonces sale el guion
 float g_cont_t = 0;
+// Una orden 41/43 puede llegar durante el movimiento de la CPU o tras
+// el combate. Sus índices son del YDW saliente. No llamar a TurnoJugador:
+// adelantaría el turno y dispararía T3 antes de la carga de la fase nueva.
+void ReiniciarPasoFaseB2() {
+  g_llegada_aliada = {};
+  g_fase_rival = false;
+  g_cam_rival = g_rival_lucha = g_cont_j = g_cont_r = -1;
+  g_rival_i = 0;
+  g_rival_paso = 0;
+  g_rival_t = g_rival_espera = g_cont_t = 0;
+  g_turno_t = -10;
+  g_ult_orden = g_ult_guion = g_suceso = -1;
+}
 // EU 0x235930 FUN_00235930 (tarea del paso del jugador: anda a la casilla, mira contacto con FUN_00278260 y lanza T4/T5)
+void ResolverPasoJugadorB2(int i, float demora) {
+  Ficha& f = g_f[size_t(i)];
+  // 0x236830 caso 0 recoge los objetos antes de Dende y la alfombra.
+  if (Objeto* o = ObjetoSuelo(f.casilla)) Coger(f, *o);
+  if (ResolverTerrenoLlegada(i, demora)) return;
+  SucesosDeCasilla(f);
+  FinDeAccion();
+}
 void Mover(int i, int dest) {
   Ficha& f = g_f[size_t(i)];
   --f.movs;
@@ -3774,7 +4099,11 @@ void Mover(int i, int dest) {
       const float k = std::min(1.0f, 4.0f * float(pasos) / d), dur = IrAPunto(f, 65, O.x + dx * k, O.y + dy * k, g_ahora);
       g_cont_j = i;
       g_cont_r = r;
-      g_cont_t = g_ahora + dur + 0.15f;
+      if (PasoPal50(f)) {
+        f.pasos_contacto = pasos;
+        f.t_dur = f.punto_dur = DuracionPasoPal(f.c == kGoku, pasos);
+        g_cont_t = g_ahora + f.punto_dur;
+      } else g_cont_t = g_ahora + dur + 0.15f;
       return;
     }
     return Contacto(i, r);
@@ -3785,18 +4114,30 @@ void Mover(int i, int dest) {
   // piezas del jugador: FUN_0027F7E0 (b2.c:226915), el comprobador de T4 tras el paso (FUN_00236830 caso 6), filtra por
   // pieza/personaje y banderas, pero NO por bando. La comprobacion de contacto de combate (FUN_00278260) si exige bando
   // distinto, y por eso el aliado no inicia combate. La pieza sigue andando como antes.
-  if (const int al = FichaEn(dest, false); al >= 0 && al != i) {
+  const int al = FichaEn(dest, false);
+  const bool con_aliado = al >= 0 && al != i;
+  const bool espera = con_aliado && g_b2_pal && PasoPal50(f);
+  if (con_aliado && !espera) {
     SucesosDeContacto(f, g_f[size_t(al)]);
-    g_suceso = -1;   // sin combate: que no lo herede el siguiente
+    g_suceso = -1;
   }
-  EmpezarPaso(f, dest, g_ahora);
+  EmpezarPaso(f, dest, g_ahora, false, espera ? al : -1);
   g_dest = -1;
   REXLOG_INFO("dbz3 tablero b2: turno {}: {} a la casilla {}", g_turno, Nombre(f), dest);
-  // EU 0x236830 FUN_00236830 caso 0: FUN_0027C3E0 recoge los objetos de la casilla de llegada ANTES de Dende / la alfombra (caso 3)
-  if (Objeto* o = ObjetoSuelo(f.casilla)) Coger(f, *o);
-  if (ResolverTerrenoLlegada(i, TiempoPaso(f))) return;
-  SucesosDeCasilla(f);
-  FinDeAccion();
+  if (espera) {
+    // 0x273630 devuelve 1 al quedar menos de 60 px. En el campo
+    // siguiente empieza el paso lateral de 0x2779D0 (estado 5).
+    const auto& a = g_d.casillas[size_t(f.desde)];
+    const auto& b = g_d.casillas[size_t(dest)];
+    const float dx = b.x - a.x - (f.slot_ant == 1 ? 60.f : 0.f);
+    const float dy = b.y - a.y + (f.slot_ant == 1 ? 20.f : 0.f);
+    const int umbral = PasosContacto(std::hypot(dx, dy));
+    int campo = 0;
+    while (campo < int(std::ceil(f.t_dur * 50.f)) && ContadorPasoPal(f.c == kGoku, float(campo)) < umbral) ++campo;
+    g_llegada_aliada = {i, al, g_ahora + f.t_giro + campo / 50.f, g_ahora + TiempoPaso(f)};
+    return;
+  }
+  ResolverPasoJugadorB2(i, TiempoPaso(f));
 }
 
 bool ResolverTerrenoLlegada(int i, float demora) {
@@ -3862,6 +4203,8 @@ bool ResolverTerrenoLlegada(int i, float demora) {
     ProgramarSonido(g_ahora + anda, 0x0E);
     g_alf.i = i;
     g_alf.dest = destino;
+    g_alf.x = c.x + dx[hueco];
+    g_alf.y = c.y + dy[hueco];
     g_alf.t_mueve = g_ahora + anda + d;
     g_alf.t_fin = g_alf.t_mueve + 25.0f / 60.0f;   // caso 5: +0x38 sube 1 por cuadro hasta pasar de 0x18 = 25 cuadros de 60 Hz
     if (f.jugador) Aviso(T::T("Mr. Popo te lleva en su alfombra.", "Mr. Popo carries you on his carpet."), 16);
@@ -3882,9 +4225,8 @@ void Buscar(int i) {
   g_marca_icono = 7;   // "?!"
   g_marca_t = g_ahora;
   g_marca_tipo = 4, g_marca_pieza = i;   // PUL-B2: 4 si algo sale (rival enterrado u objeto); abajo 5 si no
-  // EU 0x277AF0 FUN_00277af0 (primer estado de la busqueda: animacion 4)
-  // EU 0x277860 FUN_00277860 (estado visual 0xC de la busqueda)
-  PonerPose(f, 4, 0x0C);
+  // EU 0x277AF0 FUN_00277af0 (busqueda: animacion 7 entera; al acabar, 8 si sale algo o 10 si no hay nada)
+  PonerPose(f, 7, 0x0B);
   SonidoBuscarB2(f);
   REXLOG_INFO("dbz3 tablero b2: turno {}: {} busca en la casilla {} (movimientos {} -> {})", g_turno, Nombre(f),
               f.casilla, f.movs + 1, f.movs);
@@ -3912,8 +4254,7 @@ void Buscar(int i) {
     g_marca_tipo = 5;
     // PUL-B2 (dbz3_b2_fx_nativo): FUN_00274880 tipo 5 pide el sonido 5 por el canal 3 (el 0x13 del tipo 4 ya sale con el objeto)
     if (REXCVAR_GET(dbz3_b2_audio_fiel)) SonidoCanal3(5);
-    f.anim_b2 = -1;   // busqueda sin nada: vuelve al reposo (si no, la pose 4/0xC se quedaba congelada)
-    f.anim_estado = 0;
+    f.pose_sig = 10, f.estado_sig = 4;   // 0x277A30: gesto de "nada" y vuelta al reposo
   }
   FinDeAccion();
 }
@@ -4131,6 +4472,36 @@ struct Tex {
   explicit operator bool() const { return t != nullptr; }
 };
 std::vector<Tex> g_tmapa, g_tfichas, g_ticonos, g_tadornos, g_tloc, g_thud, g_tmpt, g_tayuda, g_tzenie;
+std::vector<Tex> g_terreno_hd;
+// Columna donde empieza la frase de cada tira de ayuda (1145), tras "boton :". Los dos puntos son el primer bloque estrecho
+// de columnas con dos manchas de igual alto; en tres tiras van pegados a la letra y vale la posicion comun (49).
+std::vector<float> g_corte_ayuda;
+float AyudaConBoton(ImDrawList* dl, int tira, float x, float cy, float s);   // definida abajo
+float CorteAyuda(const Imagen& im) {
+  if (im.w <= 0 || im.h <= 0 || im.rgba.size() < size_t(im.w) * im.h * 4) return 0;
+  auto tinta = [&](int x, int y) { return im.rgba[(size_t(y) * im.w + x) * 4 + 3] > 40; };
+  auto llena = [&](int x) { for (int y = 0; y < im.h; ++y) if (tinta(x, y)) return true; return false; };
+  for (int x = 0; x < im.w;) {
+    if (!llena(x)) { ++x; continue; }
+    int e = x;
+    while (e < im.w && llena(e)) ++e;
+    int alto[2] = {}, n = 0;
+    for (int y = 0; e - x <= 9 && y < im.h; ++y) {
+      auto fila = [&](int f) { for (int c = x; c < e; ++c) if (tinta(c, f)) return true; return false; };
+      if (!fila(y)) continue;
+      const int y0 = y;
+      while (y < im.h && fila(y)) ++y;
+      if (n < 2) alto[n] = y - y0;
+      ++n;
+    }
+    if (n == 2 && std::abs(alto[0] - alto[1]) <= 1) {
+      while (e < im.w && !llena(e)) ++e;
+      return float(e);
+    }
+    x = e;
+  }
+  return std::min(49.f, float(im.w));
+}
 Tex g_tgo, g_tgoku, g_thoyo, g_tcabezas;
 std::vector<Tex> g_tresumen, g_tgameover;
 // S1-F07.2: cierre intermitente al empezar el tablero (0xC0000005 en D3D12Core+0x8A119, RSI = texto "t\mods\o..."):
@@ -4159,11 +4530,154 @@ void VaciarPapelera() {   // al principio de cada cuadro del tablero
 // constante ni mapear a DATA 289. Nota estatica: localizar IDs requeriria seguir la VM y cada guion, no copiar una tabla.
 // DS43: estado de una celda de la tabla 0x691CB0 que el guion #SPX deja montada (patron del #AMA, capa, posicion y
 // banderas). Lo llena `spx::Maquina` al llegar al texto (ver `spx::Salida`) y lo pinta `DibEscena` en vez de la maqueta fija.
+// Tiempos de la VM, en unidades de 1/60 s. La simulacion recorre todas las
+// frases, pero la reproduccion solo avanza al recibir el mando del jugador.
+struct LineaSpx {
+  int voz = -1, quien = -1, imagen = -1;
+  int t_voz = -1, t_texto = -1, t_boca = -1;
+  float x = -1, y = -1;
+};
+struct CambioSpx { int t, bloque, entrada, patron; };
+struct CierreSpx {
+  int tecla = -1, cambio = -1, fin = -1, fundido = 0;
+  bool negro = false;
+  bool Valido() const { return tecla >= 0 && cambio >= tecla && fin > cambio && fundido > 0; }
+};
+struct ActorSpx {
+  int pj = -1, traje = 0, forma = 0, camara = -1, t_camara = -1;
+  float x = 0, y = 0;
+};
+struct LuzSpx {
+  int t, lado, modo;
+  float duracion, nivel;
+  std::array<float,3> rgb;
+};
+struct RepartoSpx {
+  std::array<ActorSpx,2> actor;
+  std::vector<LuzSpx> luces;
+  std::vector<std::array<int,4>> partes;   // t, actor, pieza, variante
+};
 struct MptCelda {
   int bloque = 0, entrada = 0, patron = 0, flags = 0;
   float ancho = 0, x = 0, y = 0, capa = 0;
   uint32_t prioridad_tarea = 0, orden_tarea = 0;
+  int t_patron = 0;
 };
+// El #AMM contiene Euler ZYX en vueltas de 16 bits. Interpolar en S3
+// entre claves, al cerrar el ciclo y al cambiar de orden, siempre en el
+// hemisferio mas cercano. Las traslaciones se mezclan aparte.
+using GiroPanel = std::array<float, 4>;   // w, x, y, z
+GiroPanel UnitarioPanel(GiroPanel q) {
+  float n = 0;
+  for (float v : q) n += v*v;
+  if (!std::isfinite(n) || n < 1.e-12f) return {1, 0, 0, 0};
+  const float inv = 1.f / std::sqrt(n);
+  for (float& v : q) v *= inv;
+  return q;
+}
+GiroPanel GiroClavePanel(const std::array<uint16_t, 4>& a) {
+  constexpr float k = 3.14159265359f / 65536.f;
+  const float cx = std::cos(a[1]*k), sx = std::sin(a[1]*k);
+  const float cy = std::cos(a[2]*k), sy = std::sin(a[2]*k);
+  const float cz = std::cos(a[3]*k), sz = std::sin(a[3]*k);
+  return UnitarioPanel({cz*cy*cx + sz*sy*sx, cz*cy*sx - sz*sy*cx,
+                        cz*sy*cx + sz*cy*sx, sz*cy*cx - cz*sy*sx});
+}
+GiroPanel SlerpPanel(GiroPanel a, GiroPanel b, float u) {
+  float d = 0;
+  for (size_t j = 0; j < 4; ++j) d += a[j]*b[j];
+  if (d < 0) { d = -d; for (float& v : b) v = -v; }
+  u = std::clamp(u, 0.f, 1.f);
+  float ca = 1-u, cb = u;
+  if (d < .9995f) {
+    const float ang = std::acos(d), inv = 1.f / std::sin(ang);
+    ca = std::sin(ca*ang)*inv;
+    cb = std::sin(cb*ang)*inv;
+  }
+  for (size_t j = 0; j < 4; ++j) a[j] = a[j]*ca + b[j]*cb;
+  return UnitarioPanel(a);
+}
+struct EjePanel {
+  GiroPanel q{1,0,0,0};
+  std::array<float, 3> pos{};
+};
+EjePanel MezclarPanel(const EjePanel& a, const EjePanel& b, float f) {
+  EjePanel p;
+  p.q = SlerpPanel(a.q, b.q, f);
+  for (size_t j = 0; j < 3; ++j) p.pos[j] = std::lerp(a.pos[j], b.pos[j], f);
+  return p;
+}
+ps2::M34 MatrizPanel(const EjePanel& p) {
+  const auto [w,x,y,z] = p.q;
+  return {{1-2*(y*y+z*z), 2*(x*y-z*w), 2*(x*z+y*w), p.pos[0],
+           2*(x*y+z*w), 1-2*(x*x+z*z), 2*(y*z-x*w), p.pos[1],
+           2*(x*z-y*w), 2*(y*z+x*w), 1-2*(x*x+y*y), p.pos[2]}};
+}
+template<class Pista, class F>
+void ClavesPanel(const Pista& pista, float c, F usar) {
+  if (pista.empty()) return;
+  auto it = std::upper_bound(pista.begin(), pista.end(), c, [](float t, const auto& a){return t < float(a[0]);});
+  const auto& a = it == pista.begin() ? *it : *std::prev(it);
+  const auto& b = it == pista.end() ? a : *it;
+  const float u = b[0] > a[0] ? (c - float(a[0])) / (float(b[0]) - float(a[0])) : 0.f;
+  usar(a, b, u);
+}
+EjePanel MuestrearPanel(const ps2::Anim& an, size_t i, EjePanel reposo, float c) {
+  auto en = [&](float t) {
+    EjePanel p = reposo;
+    ClavesPanel(an.ang[i], t, [&](const auto& a, const auto& b, float u) {
+      p.q = SlerpPanel(GiroClavePanel(a), GiroClavePanel(b), u);
+    });
+    ClavesPanel(an.pos[i], t, [&](const auto& a, const auto& b, float u) {
+      for (size_t j = 0; j < 3; ++j) p.pos[j] += std::lerp(a[j+1], b[j+1], u);
+    });
+    return p;
+  };
+  if (an.cuadros <= 1) return en(0);
+  const float n = float(an.cuadros);
+  c = std::fmod(std::max(0.f, c), n);
+  EjePanel p = en(c);
+  // Conservar las claves en bucles ya cerrados. En clips abiertos
+  // reservar hasta seis cuadros para volver a la pose de partida.
+  const float margen = std::min(6.f, n * .25f);
+  if (c > n - margen) {
+    const EjePanel ini = en(0), fin = en(n-1);
+    if (ini.q != fin.q || ini.pos != fin.pos) {
+      const float u = (c - n + margen) / margen;
+      // Fijar ambos extremos evita cambiar de hemisferio a mitad del cierre.
+      p = MezclarPanel(en(n - margen), ini, u*u*(3.f-2.f*u));
+    }
+  }
+  return p;
+}
+struct TiempoPanel {
+  int boca = -1, variante = 0;
+  float ultima_boca = -1;
+  std::vector<GiroPanel> labios;
+  int orden = -2;
+  float inicio = 0;
+  std::vector<EjePanel> anterior, actual;
+  float Segundos(int nueva, float t, float linea, bool quieto) {
+    if (nueva != orden || t < inicio) {
+      anterior = actual;
+      orden = nueva;
+      inicio = std::min(t, linea);
+    }
+    return quieto ? 0.f : std::max(0.f, t - inicio);
+  }
+  EjePanel Aplicar(size_t j, EjePanel pose, float t) {
+    if (anterior.size() == actual.size()) {
+      const float u = std::clamp((t - inicio)*10.f, 0.f, 1.f);
+      pose = MezclarPanel(anterior[j], pose, u*u*(3-2*u));
+    }
+    // Tambien el signo almacenado debe ser continuo entre muestras.
+    float d = 0;
+    for (size_t k = 0; k < 4; ++k) d += actual[j].q[k]*pose.q[k];
+    if (d < 0) for (float& v : pose.q) v = -v;
+    return actual[j] = pose;
+  }
+};
+
 struct Escena {
   bool abierta = false, teatro = false, comic = false, bustos = false;   // comic: panel de las ventanas P/T (CMN 793 + 791)
   std::vector<Tex> img;
@@ -4171,9 +4685,19 @@ struct Escena {
   size_t paso = 0;
   float t0 = 0;
   int numero = 0;                 // entrada de DATA_<idioma>
+  std::vector<LineaSpx> frases;
+  std::vector<CambioSpx> cambios;
+  RepartoSpx reparto;
+  std::vector<int> t_cuerpo;
+  CierreSpx cierre;
+  float salida = -1;
+  int t_inicio = 0;
+  bool frases_pal = false;
   std::vector<int> hablan;        // charla: ID de B2 de quien dice cada linea (-1 = sin cara)
   std::vector<int> voces;         // entrada de ADX_US.AFS de la voz de cada linea (builtin 0x159 del #SPX; -1 = sin voz)
   int voz_paso = -1;              // linea cuya voz ya se mando
+  float voz_inicio = 0;
+  std::array<TiempoPanel, 2> panel;
   // DS43: celdas de sprite del guion (0x691CB0) y los recursos que pidio (ruta del .ama / .amt por bloque).
   std::vector<MptCelda> celdas;
   std::array<std::string, 8> recursos_ama, recursos_amt;
@@ -4183,7 +4707,10 @@ struct Escena {
   std::vector<std::array<int, 5>> bocas;
   dbz3::anim::apev::boca::BancoAMK amk;
   bool amk_ok = false;
+  std::map<int, std::vector<uint8_t>> bancos_panel;
+  bool preparar_panel = false, iniciar_panel = false;
   std::vector<int> actores;   // banco #AMM (CMN) de cada actor de la escena (0x151)
+  std::vector<std::array<int, 5>> cuerpos;   // B2-27: 0x144 {bocas antes, modo, clip, banco, actor}
   // PEND #4: ranura del texto en 0x68ED90 tal como la dejo el guion: ancla (0x42), banderas (0x46) y RGBA GS (0x43).
   bool txt_ok = false;
   float txt_x = 0, txt_y = 0;
@@ -4191,14 +4718,61 @@ struct Escena {
   float txt_rgba[4] = {128, 128, 128, 128};
   int txt_fundido = 1;   // cuadros del fundido de entrada (0x47)
 } g_esc;
+// Tiempos medidos desde la primera orden del marco. Al avanzar cambia
+// la base de tiempo, sin volver a lanzar la entrada de la escena.
+struct RelojFrase {
+  const LineaSpx* linea;
+  float inicio, ahora;
+  const CierreSpx* cierre;
+  RelojFrase(const Escena& e, float desde)
+      : linea(e.frases_pal && e.paso < e.frases.size() ? &e.frases[e.paso] : nullptr),
+        inicio(linea ? float(e.paso ? linea->t_voz : e.t_inicio) : 0.f),
+        ahora(inicio + desde * 60.f),
+        cierre(linea && e.salida >= 0 ? &e.cierre : nullptr) {
+    if (cierre) ahora = cierre->tecla + std::max(0.f, desde - e.salida) * 60.f;
+  }
+  float Salida() const {
+    return cierre ? std::clamp((ahora - cierre->cambio) / cierre->fundido, 0.f, 1.f) : 0.f;
+  }
+  bool Voz() const { return !linea || ahora >= linea->t_voz; }
+  bool Texto() const { return !linea || ahora >= linea->t_texto; }
+  float Tinta() const { return linea ? ahora - linea->t_texto : ahora; }
+  // La simulacion pulsa X para extraer las frases siguientes. En el
+  // juego el estado de espera dura hasta que lo decide el jugador.
+  float Ordenes() const { return linea && !cierre ? std::min(ahora, float(std::max(linea->t_texto, linea->t_boca))) : ahora; }
+};
 bool EscenaAbierta() { return g_esc.abierta; }
 
 
-void AbrirEscena(int letra, int n) {
+// Scale2x en la hoja de texto. Copiar RGBA juntos evita colorear las
+// diagonales con el RGB del fondo transparente. No cambia la caja del AMT.
+Imagen LetrasB2x2(const Imagen& im) {
+  Imagen out{2 * im.w, 2 * im.h};
+  out.rgba.resize(size_t(out.w) * out.h * 4);
+  auto leer = [&](int x, int y) {
+    uint32_t v;
+    std::memcpy(&v, im.rgba.data() + 4 * (y * im.w + x), 4);
+    return v;
+  };
+  for (int y = 0; y < im.h; ++y) for (int x = 0; x < im.w; ++x) {
+    const uint32_t e = leer(x, y), b = leer(x, std::max(y - 1, 0)), h = leer(x, std::min(y + 1, im.h - 1));
+    const uint32_t d = leer(std::max(x - 1, 0), y), f = leer(std::min(x + 1, im.w - 1), y);
+    const bool borde = b != h && d != f;
+    const uint32_t fila0[] = {borde && b == d ? b : e, borde && b == f ? b : e};
+    const uint32_t fila1[] = {borde && h == d ? h : e, borde && h == f ? h : e};
+    auto* p = out.rgba.data() + 8 * (y * out.w + x);
+    std::memcpy(p, fila0, sizeof(fila0));
+    std::memcpy(p + 4 * out.w, fila1, sizeof(fila1));
+  }
+  return out;
+}
+
+void AbrirEscenaLeida(int letra, int n, const std::vector<uint8_t>* precarga) {
   auto* dr = dbz3::launcher::PreviewDrawer();
   AfsPs2 loc;
-  if (!dr || n <= 0 || g_iso_b2.empty() || !loc.Abrir(g_iso_b2, g_loc_afs)) return;
-  const std::vector<uint8_t> e = loc.Entrada(size_t(n));
+  if (!dr || n <= 0 || g_iso_b2.empty() || (!precarga && !loc.Abrir(g_iso_b2, g_loc_afs))) return;
+  const auto local = precarga ? std::vector<uint8_t>{} : loc.Entrada(size_t(n));
+  const auto& e = precarga ? *precarga : local;
   const int cuantas = CuantasAmt(e);
   if (cuantas <= 0) {
     REXLOG_INFO("dbz3 tablero b2: escena {}{}: no es un #AMT (sin poner)", char(letra), n);
@@ -4214,12 +4788,17 @@ void AbrirEscena(int letra, int n) {
     Tex x;
     if (hoja_m) esc.textos.push_back(j);
     if (im) {
-      x.t = dr->CreateTexture(uint32_t(im.w), uint32_t(im.h), rex::ui::ImmediateTextureFilter::kLinear, false, im.rgba.data());
       x.w = float(im.w);
       x.h = float(im.h);
       size_t opacos = 0;
       for (size_t q = 3; q < im.rgba.size(); q += 4) opacos += im.rgba[q] > 100;
       const float cubre = float(opacos) / float(std::max(1, im.w * im.h));
+      if (REXCVAR_GET(dbz3_b2_texto_x2) && (letra == 'M' || letra == 'P' || letra == 'T') && n != 155 &&
+          im.w <= 520 && im.h <= 130 && cubre < 0.45f && im.rgba.size() == size_t(im.w) * im.h * 4) {
+        const Imagen doble = LetrasB2x2(im);
+        x.t = dr->CreateTexture(uint32_t(doble.w), uint32_t(doble.h), rex::ui::ImmediateTextureFilter::kLinear, false, doble.rgba.data());
+      }
+      if (!x.t) x.t = dr->CreateTexture(uint32_t(im.w), uint32_t(im.h), rex::ui::ImmediateTextureFilter::kLinear, false, im.rgba.data());
       // textos: anchos y casi transparentes (letras); fondos: grandes y llenos (Shenron, el mapa, Goku). Las cintas,
       // el logo y las Bolas (anchos pero bajos, o pequenos) se quedan fuera.
       if (!hoja_m) {
@@ -4259,6 +4838,7 @@ void AbrirEscena(int letra, int n) {
   g_esc = std::move(esc);
   dbz3::pasarela::nave::BocaB2(-1, -1);
 }
+void AbrirEscena(int letra, int n) { AbrirEscenaLeida(letra, n, nullptr); }
 
 // ======================================================================================================
 // MAQUINA VIRTUAL #SPX (el interprete de guiones de las ventanas de mensaje M/P/T de B2)
@@ -4302,6 +4882,15 @@ struct Dst {   // destino de un operando: registro entero (0), registro float (1
 struct Salida {
   int texto = -1;                                  // builtin 0x157: entrada del AFS de idioma
   int texto_slot = -1;                             // ranura de 0x68ED90 donde 0x157 registra ese texto (a0)
+  struct LineaT { int retrato = -1, voz = -1; };
+  std::vector<LineaSpx> frases;
+  std::vector<CambioSpx> cambios;
+  RepartoSpx reparto;
+  std::vector<int> t_cuerpo;
+  CierreSpx cierre;
+  int t_inicio = -1;
+  std::vector<LineaT> lineas_t;                     // por indice de imagen de texto, no por turno de voz
+  bool usa_chara_t = false;
   // PEND #4 (traza del #SPX 451, 29/11): las ranuras de texto reciben 0x46 (banderas E7), 0x45 (ancla x = a2, y = a1, floats)
   // y 0x47 (fundido a RGBA = a3,a2,a1,a0 en floats 0..1 en a4 cuadros). Primer valor de cada uno en el guion.
   int txt_flags = -1;
@@ -4318,6 +4907,9 @@ struct Salida {
   // R23 BOCA-03: builtin 0x152 (EU 0x1E7AE0 FUN_001e7ae0): carga la entrada a0 del AFS a1 (1 = idioma) en el banco a2 del
   // actor a3 (en las P, el #AMK de la boca: P140 = DATA 468). {entrada, afs, banco, actor}
   std::vector<std::array<int, 4>> cargas;
+  std::map<int, std::vector<uint8_t>> bancos_panel, localizados;
+  std::string idioma_panel;
+  std::vector<std::array<int, 5>> cuerpos;         // B2-27: builtin 0x144 (animacion del cuerpo), ver el case
   int cuadros = 0;
   // DS43: lo que el guion monta para pintar la ventana (no lo que el port dibujaba a mano).
   std::vector<MptCelda> celdas;                    // tabla 0x691CB0: celdas activas en el momento del texto
@@ -4340,11 +4932,41 @@ class Maquina {
  public:
   explicit Maquina(const std::vector<uint8_t>& guion) : d_(guion) {}
   Salida sal;
+  bool PuedeAvanzar() const {
+    // Solo para extraer datos. Una pulsacion mientras 0x11D aun espera la
+    // ventana dejaba pendientes tareas de otras lineas y agotaba las 16 ranuras.
+    if (sal.frases.empty()) return true;
+    const auto& l = sal.frases.back();
+    if (l.t_texto < 0) return sal.cuadros - l.t_voz > 600;
+    return sal.cuadros >= l.t_texto + std::max(1, sal.txt_fundido) &&
+           (!duracion_voz || sal.cuadros >= l.t_voz + duracion_voz(l.voz));
+  }
+  bool contacto_t = false;
   int id_guion = -1;   // R20 dsFLUIDEZ_3: CMN del #SPX (solo para los avisos del log)
   uint16_t pad = 0;   // botones pulsados en este cuadro (0x3B43AE+0xB8*jugador): lo lee el builtin 0x90
   // DS43: duracion en cuadros de una entrada de ADX_US.AFS (la pone SpxAvanzar, que si tiene la ISO). La usa el builtin
   // 0x84 (FUN_00227310, espera al fin de la voz) para esperar lo que dura el ADX de verdad, no un numero fijo.
   std::function<int(int)> duracion_voz;
+  // El sondeo 0x11D consulta los finales de AMBAS pistas del patron.
+  // Los bancos proceden del mismo disco que el guion de la ventana.
+  std::function<std::vector<uint8_t>(int)> lee_ama;
+  std::map<int, std::vector<uint8_t>> ama_vm;
+  int EstadoAma(int banco, int patron, float cuadro) {
+    if (!lee_ama || banco < 0 || patron < 0) return 0;
+    auto [it, nuevo] = ama_vm.try_emplace(banco);
+    if (nuevo) it->second = lee_ama(banco);
+    const auto& d = it->second;
+    if (d.size() < 16 || std::memcmp(d.data(), "#AMA", 4)) return 0;
+    auto u = [&](size_t p) { uint32_t v; std::memcpy(&v, d.data()+p, 4); return v; };
+    const size_t base = u(12);
+    if (base > d.size() || uint32_t(patron) >= u(8) || size_t(patron) >= (d.size() - base) / 64) return 0;
+    const size_t q = base + 64 * size_t(patron);
+    // FUN_001A7DE0: negativo, en curso o al final con las banderas 2 y 4.
+    if (cuadro < 0) return 1 | 8;
+    const unsigned flags = u(q + 40);
+    return (cuadro < float(int32_t(u(q+32))) - 1 ? 2 : (flags & 2) ? 4 : 0) |
+           (cuadro < float(int32_t(u(q+36))) - 1 ? 16 : (flags & 4) ? 32 : 0);
+  }
 
   // EU 0x14C3F0 FUN_0014c3f0
   // Reservar una instancia: aqui la instancia es la propia Maquina (estado 1 = en uso; el juego tiene un pool de 0x5C bytes).
@@ -4427,9 +5049,12 @@ class Maquina {
           case 4:   // FUN_001485f0: el hilo termina
             h.fin = true;
             return;
-          case 5:   // reinicio: este hilo muere y nace otro en r0 con dato r1
-            h.fin = true;
+          case 5:   // 0x14C740: reinicia la instancia entera, no solo el hilo que pidio el cambio
+            Parar();
             Crear(uint32_t(h.r[0]), h.r[1]);
+            return;
+          case 6:   // op 0x97: FUN_00148650 detiene todas las tareas de la instancia
+            Parar();
             return;
           case 7:   // builtin (op 0x80): grupo = val>>4, indice = val&15
             cod = Nativo(h, int(val));
@@ -4442,15 +5067,19 @@ class Maquina {
   }
   // EU 0x14FA50 FUN_0014fa50
   void Crear(uint32_t pc, int32_t /*dato*/) {
-    int vivos = 0;
-    for (const auto& x : hilos_) vivos += !x.fin;
-    if (vivos >= 16 || hilos_.size() > 4000) {   // 16 ranuras de 0x80 bytes en manager+0x34
+    // 0x14FA50 / 0x14CA20: el indice se recupera al morir la tarea. Usar el
+    // numero de tareas vivas pisaba la pila de otra al quedar un hueco.
+    std::array<bool, 16> usadas{};
+    for (const auto& x : hilos_) if (!x.fin) usadas[size_t((x.r[15] - 0x40000) / kPila)] = true;
+    const auto libre = std::find(usadas.begin(), usadas.end(), false);
+    if (libre == usadas.end() || hilos_.size() > 4000) {   // 16 ranuras de 0x80 bytes en manager+0x34
       REXLOG_WARN("dbz3 spx: sin ranuras para otro hilo (#SPX CMN {})", id_guion);
       return;
     }
     hilos_.emplace_back();
     Hilo& h = hilos_.back();
-    const int ranura = vivos;
+    const int ranura = int(libre - usadas.begin());
+    for (uint32_t off = 0; off < 0x400; off += 4) mem_.erase(0x30000 + ranura * 0x400 + off);
     h.r[8] = int32_t(base_);
     h.r[12] = int32_t(kVars + 0x10000);
     h.r[13] = int32_t(kVars);
@@ -4470,8 +5099,20 @@ class Maquina {
     auto it = mem_.find(a);
     return it == mem_.end() ? 0 : it->second;
   }
+  // T084 +0x2B9 guarda el indice de imagen en [r13+4] y el switch escribe [r13+8].
+  // 0x41 (+0x76A) usa ese indice en otro hilo. 0x11C puede omitir la actualizacion
+  // si se repite el hablante. [r13] no cuenta lineas en T.
+  Salida::LineaT* LineaContactoT() {
+    const int i = Rd(kVars + 4);
+    if (i < 0 || i >= 64 || !mem_.count(kVars + 4)) return nullptr;
+    if (sal.lineas_t.size() <= size_t(i)) sal.lineas_t.resize(size_t(i) + 1);
+    return &sal.lineas_t[size_t(i)];
+  }
   void Wr(uint32_t a, int32_t v) {
     mem_[a] = v;
+    if (contacto_t && a == kVars + 8 && v >= 0 && v < 55) {
+      if (auto* l = LineaContactoT()) l->retrato = v;
+    }
     // las lineas: [r13] = numero de linea, [r13+4] = cara (ID de B2 de la hoja T_CHARA en las M; "motion id" en las P)
     if (a == kVars + 4 && v != -1) {
       const int linea = std::max(0, Rd(kVars));
@@ -4752,7 +5393,7 @@ class Maquina {
     auto a = [&](int k) { return Rd(sp + 4u * uint32_t(k)); };
     static const bool traza = std::getenv("DBZ3_TEST_B2_TRAZA_SPX") != nullptr;   // PRUEBA BOCA-03: cada builtin y sus argumentos
     if (traza && cod != 0x5 && cod != 0x4)   // 0x4/0x5 son `return 1` en bucles de espera: llenaban el log
-      REXLOG_INFO("dbz3 spx traza: pc {:#x} builtin {:#x} a0-a6 {} {} {} {} {} {} {} r0 {} r1 {} r2 {} r3 {}", h.pc - uint32_t(h.r[8]), cod,
+      REXLOG_INFO("dbz3 spx traza: cuadro {} pc {:#x} builtin {:#x} a0-a6 {} {} {} {} {} {} {} r0 {} r1 {} r2 {} r3 {}", sal.cuadros, h.pc - uint32_t(h.r[8]), cod,
                   a(0), a(1), a(2), a(3), a(4), a(5), a(6), h.r[0], h.r[1], h.r[2], h.r[3]);
     switch (cod) {
       // EU 0x2249A0 FUN_002249a0
@@ -4779,6 +5420,16 @@ class Maquina {
       // EU 0x2248A0 FUN_002248a0
       case 0x159:   // voz: FUN_0012BA00(canal a2, a1<<16 | a0); r0 = manejador (aqui 1)
         sal.voces.push_back({a(0), a(1), a(2)});
+        if (a(1) == 2 && sal.frases.size() < 64) {
+          auto& l = sal.frases.emplace_back();
+          l.voz = a(0);
+          l.t_voz = sal.cuadros;
+          // M: cara, T: cara tras el indice de frase, P: actor que habla.
+          l.quien = Rd(kVars + (contacto_t ? 8 : 4));
+        }
+        if (contacto_t && a(1) == 2 && a(0) > 0) {
+          if (auto* l = LineaContactoT(); l && l->voz < 0) l->voz = a(0);
+        }
         if (const int l = Rd(kVars); l >= 0 && l < 64) {
           if (size_t(l) >= sal.voz_linea.size()) sal.voz_linea.resize(size_t(l) + 1, -1);
           if (sal.voz_linea[size_t(l)] < 0) sal.voz_linea[size_t(l)] = a(0);   // la primera de cada linea
@@ -4803,14 +5454,62 @@ class Maquina {
       // EU 0x1E84E0 FUN_001e84e0 (R23 BOCA-03): se anota; el cuerpo y la boca los pinta la vineta del port.
       // Es el 0x141, no el 0x145: grupo 0x14 -> tabla 0x379570 (puntero en 0x379690), entrada 1 = 0x1E84E0 (la 5 es
       // FUN_001e7950). En el #SPX 752: push [r13+4], 0, [r13+28], 1; 01 321 r2; 80 r2; pop 16 (cuatro argumentos).
+      case 0x132:   // 0x1E9050: actor a3. #SPX conserva forma, traje y registro B2.
+        if (unsigned(a(3)) < 2 && unsigned(a(2)) < 53 && unsigned(a(1)) < 16 && unsigned(a(0)) < 9) {
+          auto& actor = sal.reparto.actor[size_t(a(3))];
+          actor.pj = a(2); actor.traje = a(1); actor.forma = a(0);
+        }
+        h.r[0] = 1;
+        return 1;
+      case 0x154:
+        if (unsigned(a(2)) < 2 && !a(1)) sal.reparto.actor[size_t(a(2))].camara = a(0);
+        h.r[0] = 1;
+        return 1;
+      case 0x171:   // centro relativo a (320,224) de la pantalla del panel
+        if (unsigned(a(2)) < 2) {
+          auto& actor = sal.reparto.actor[size_t(a(2))];
+          actor.t_camara = sal.cuadros;
+          actor.x = std::bit_cast<float>(a(1));
+          actor.y = std::bit_cast<float>(a(0));
+        }
+        h.r[0] = 1;
+        return 1;
+      case 0x13C:   // 0x1E8700: variante de cara, mano derecha o izquierda
+        if (unsigned(a(2)) < 2 && sal.reparto.partes.size() < 512)
+          sal.reparto.partes.push_back({sal.cuadros, a(2), a(1), a(0)});
+        h.r[0] = 1;
+        return 1;
+      case 0x146:   // 0x1E7900 -> 0x1E7760: de/desde el color del guion
+      case 0x147: { // 0x1E76E0: fija ese color en el actor
+        const int base = cod == 0x146 ? 1 : 0;
+        const int lado = base ? a(7) : a(5);
+        const float dur = base ? std::bit_cast<float>(a(0)) : 0.f;
+        const float nivel = std::bit_cast<float>(a(base));
+        const auto canal = [&](int k) { return std::clamp(a(k+base),0,255)/255.f; };
+        if (unsigned(lado) < 2 && std::isfinite(nivel) && std::isfinite(dur) && sal.reparto.luces.size() < 512)
+          sal.reparto.luces.push_back({sal.cuadros,lado,base ? a(6) : -1,dur,nivel,
+                                       {canal(4),canal(3),canal(2)}});
+        h.r[0] = 1;
+        return 1;
+      }
       case 0x151:   // EU 0x1E8DC0 FUN_001e8dc0 (tabla 0x3795A0 entrada 1): banco #AMM a0 del AFS a1 para el actor a3 (P140: 827 Goku, 846 Vegeta)
       case 0x152:   // EU 0x1E7AE0 FUN_001e7ae0 (tabla 0x3795A0 entrada 2): r0 = a3, r1 = a2, espera la carga (aqui inmediata)
         sal.cargas.push_back({a(0), a(1), a(2), a(3)});
         h.r[0] = a(3);
         h.r[1] = a(2);
         return 1;
+      // B2-27: EU 0x1E7BC0 FUN_001e7bc0 (tabla 0x379570 entrada 4): animacion del CUERPO del actor a3 = clip a1 del banco a2+1
+      // (+0xBB4, valor (a2+1)<<16|a1), modo a0 (2 = desde el ultimo cuadro). {bocas ya dichas, modo, clip, banco, actor}
+      case 0x144:
+        sal.cuerpos.push_back({int(sal.bocas.size()), a(0), a(1), a(2), a(3)});
+        sal.t_cuerpo.push_back(sal.cuadros);
+        if (std::getenv("DBZ3_TEST_B2_ORDENES"))
+          REXLOG_INFO("dbz3 spx: cuerpo tras {} bocas modo {} clip {} banco {} actor {}", sal.bocas.size(), a(0), a(1), a(2), a(3));
+        h.r[0] = 1;
+        return 1;
       case 0x141:
         sal.bocas.push_back({Rd(kVars), a(0), a(1), a(2), a(3)});
+        if (!sal.frases.empty()) sal.frases.back().t_boca = sal.cuadros;
         if (std::getenv("DBZ3_TEST_B2_ORDENES"))
           REXLOG_INFO("dbz3 spx: boca linea {} vueltas {} clip {} banco {} pieza {}", Rd(kVars), a(0), a(1), a(2), a(3));
         h.r[0] = 1;
@@ -4845,8 +5544,15 @@ class Maquina {
         h.r[0] = voz_canal_ ? 1 : 0;
         return 1;
       // EU 0x225990 FUN_00225990
+      case 0x105:   // (solo #SPX 329, Shenron) como 0x104: FUN_002258B0, plazo = reloj + a0
+        if (id_guion != 329) { h.r[0] = 1; return 1; }
+        h.r[0] = 1;
+        return 3u | uint32_t(std::max(a(0) - 1, 0)) << 8;
       case 0x104:   // espera a0 unidades del reloj del guion (suma dt por cuadro: unidades de 1/60 s); sondeo 0x225930: (reloj - inicio + 0.5) < a0
         h.r[0] = 1;
+        // El ultimo 0x104 que precede al cierre empieza al aceptar
+        // la ultima frase. El resto de esperas viene del mismo guion.
+        if (a(0) == 10 && !sal.frases.empty()) sal.cierre.tecla = sal.cuadros;
         if (sal.texto < 0 && sal.esperas.size() < 200) sal.esperas += fmt::format("{}:{} ", sal.cuadros, a(0));
         return 3u | uint32_t(std::max(a(0) - 1, 0)) << 8;
       // ---------------- DS43: celdas de sprite del guion (tabla 0x691CB0) ----------------
@@ -4923,6 +5629,8 @@ class Maquina {
         return 1;
       // EU 0x224F80 FUN_00224f80: activa la entrada a0+1 del bloque a2 con el patron a1 (registro del #AMA) y cuadro 0.
       case 0x118: {
+        if (sal.t_inicio < 0) sal.t_inicio = sal.cuadros;
+        sal.cambios.push_back({sal.cuadros, a(2), a(0)+1, a(1)});
         CeldaEst& e = Entrada(a(2), a(0) + 1);
         e = CeldaEst{};
         e.activa = true;
@@ -4932,6 +5640,7 @@ class Maquina {
       }
       // EU 0x224F10 FUN_00224f10: desactiva la entrada a0+1 del bloque a1.
       case 0x119:
+        sal.cambios.push_back({sal.cuadros, a(1), a(0)+1, -1});
         Entrada(a(1), a(0) + 1).activa = false;
         return 1;
       // EU 0x224E90 FUN_00224e90: desplazamiento (x = a1, y = a0) de la entrada a2+1 del bloque a3.
@@ -4946,22 +5655,26 @@ class Maquina {
         Entrada(a(2), a(1) + 1).flags = a(0);
         return 1;
       // EU 0x224DA0 FUN_00224da0: +0x34 |= 4 y +0x38 = a0 (fila/variante del registro, no un ancho: FUN_001a7f40
-      // lo usa como param+0x18) de la entrada a2+1 del bloque a1.
+      // lo usa como param+0x18). PAL: 0x691CB0 + instancia*0x1980 + a2*0x330 + a1*0x30 + 0x38.
       case 0x11C: {
-        CeldaEst& e = Entrada(a(1), a(2) + 1);
+        if (a(2) == 4 && a(1) == 0 && Bloque(4).id_amt == 1196) {
+          if (contacto_t) sal.usa_chara_t = true;
+          sal.cambios.push_back({sal.cuadros, -1, 0, a(0)});
+        }
+        CeldaEst& e = Entrada(a(2), a(1) + 1);
         e.flags |= 4;
         e.ancho = float(a(0));
         return 1;
       }
-      // EU 0x224CE0 FUN_00224ce0: consulta de la entrada a0+1 del bloque a1: r0 = FUN_001a7de0(fotograma, tabla);
-      // 0 si la celda esta vacia. Aqui devuelve el fotograma actual (+1 para que 0 = vacia, como el original).
+      // 0x224CE0: si nunca vuelve a cero, los hilos de caja y texto no terminan.
       case 0x11D: {
         const CeldaEst& e = Entrada(a(1), a(0) + 1);
-        h.r[0] = e.activa ? int32_t(e.cuadro) + 1 : 0;
+        h.r[0] = e.activa ? EstadoAma(Bloque(a(1)).id_ama, e.patron, e.cuadro) : 0;
         return 1;
       }
       // EU 0x224470 FUN_00224470: libera la celda del bloque a0 (los dos recursos y la tarea).
       case 0x11E: {
+        if (sal.cierre.cambio >= 0 && sal.cierre.fin < 0) sal.cierre.fin = sal.cuadros;
         BloqueCelda& b = Bloque(a(0));
         b.creado = false;
         b.ama.clear();
@@ -4980,6 +5693,11 @@ class Maquina {
       // +0x30/+0x34 = 0, ancho/alto de la imagen (+0x50/+0x54), anclas (+0x40/+0x44) y escalas 1. [H]: la tabla de
       // imagenes (+0x14 del recurso) es la del #AMT; aqui se guardan los argumentos sin resolver la imagen.
       case 0x41: {
+        if ((a(3) == 0 || a(3) == 1) && !sal.frases.empty()) {
+          auto& l = sal.frases.back();
+          l.imagen = a(2);
+          l.t_texto = sal.cuadros;
+        }
         SpriteEst& s = Sprite(a(3));
         s.activo = true;
         s.cuadro0 = 0;
@@ -5015,6 +5733,10 @@ class Maquina {
         SpriteEst& s = Sprite(a(3));
         s.activo = true;
         s.recorte[0] = float(a(0));
+        if ((a(3) == 0 || a(3) == 1) && !sal.frases.empty()) {
+          sal.frases.back().x = std::bit_cast<float>(a(2));
+          sal.frases.back().y = std::bit_cast<float>(a(1));
+        }
         if (sal.txt_ax < 0) sal.txt_ax = std::bit_cast<float>(a(2)), sal.txt_ay = std::bit_cast<float>(a(1));   // +0x80 / +0x84
         return 1;
       }
@@ -5031,6 +5753,13 @@ class Maquina {
       // (mientras el bucle de 0x40 este activo). Solo se anota la llamada; DibEscena pinta la ranura con su estado.
       case 0x47:
         interpolando_ = true;
+        // M retira la frase y dispara los siete patrones de salida.
+        // P/T funden el sprite negro 41 antes de soltar las tareas.
+        if (sal.cierre.tecla >= 0 && (a(5) == 41 || (!a(0) && unsigned(a(5)) < 2))) {
+          sal.cierre.cambio = sal.cuadros;
+          sal.cierre.fundido = a(4);
+          sal.cierre.negro = a(5) == 41;
+        }
         // EU 0x22BDE0 (desensamblada 29/11): +0x1C = a4 cuadros, +0xA0..+0xAC = a3, a2, a1, a0 (RGBA destino), ranura a5.
         if (sal.txt_fundido == 0 && std::bit_cast<float>(a(0)) > 0.0f) {
           sal.txt_rgba[0] = std::bit_cast<float>(a(3));
@@ -5183,13 +5912,15 @@ class Maquina {
 // de extensiones 0x379640, ganchos y arranque de la entrada 0. Devuelve el texto, las caras por linea y las voces.
 // DS43: duracion en cuadros de una entrada de ADX_US.AFS (el canal de voz de las M/P/T). Sale del ADX de verdad:
 // cabecera CRI, +8 frecuencia (BE u32) y +0xc numero de muestras; cuadros = muestras * 60 / frecuencia.
-int FramesVozAdx(int entrada) {
-  static std::map<int, int> cache;
+// La llaman el hilo del #SPX y el de dibujo: la cache va con cerrojo y por copia del juego.
+int FramesVozAdx(int entrada, const std::filesystem::path& iso) {
+  static std::mutex mu;
+  static std::map<std::pair<std::filesystem::path, int>, int> cache;
   if (entrada < 0) return 0;
-  if (const auto it = cache.find(entrada); it != cache.end()) return it->second;
+  std::lock_guard<std::mutex> lk(mu);
+  if (const auto it = cache.find({iso, entrada}); it != cache.end()) return it->second;
   int cuadros = 0;
   AfsPs2 adx;
-  const std::filesystem::path iso = g_iso_b2.empty() ? BuscarJuego("budokai 2") : std::filesystem::path(g_iso_b2);
   if (!iso.empty() && adx.Abrir(iso, "ADX_US.AFS")) {
     const std::vector<uint8_t> d = adx.Entrada(size_t(entrada), 32);   // solo la cabecera: no hace falta el PCM
     if (d.size() >= 32 && d[0] == 0x80) {
@@ -5201,7 +5932,7 @@ int FramesVozAdx(int entrada) {
       if (hz > 0 && muestras > 0) cuadros = int((int64_t(muestras) * 60 + hz / 2) / hz);   // redondeo a medio cuadro
     }
   }
-  cache[entrada] = cuadros;
+  cache[{iso, entrada}] = cuadros;
   REXLOG_INFO("dbz3 spx: voz ADX_US {} = {} cuadros ({:.2f} s)", entrada, cuadros, cuadros / 60.0);
   return cuadros;
 }
@@ -5209,18 +5940,61 @@ int FramesVozAdx(int entrada) {
 void PatronSpx(const std::vector<uint8_t>& d, int orden, std::pair<int, std::vector<int>>& r);   // definida abajo
 std::map<int, std::vector<int>> g_voz_spx;   // CMN del #SPX -> voz por linea
 
-// R20 dsFLUIDEZ_3 (RENDIMIENTO §4-5): la VM del #SPX corre POR CUADROS. Antes, la primera vez que aparecia un mensaje
-// se corrian hasta 60000 cuadros seguidos dentro del cuadro de dibujo (con g_escena_mu tomado): el tablero se quedaba
-// congelado 1-3 s en el primer dialogo. Ahora cada llamada avanza un presupuesto (como mucho 4000 cuadros y 3 ms de
-// CPU) y el hilo del guion espera SIN consumir la orden 4/5/6 hasta que el #SPX esta corrido. El resultado que se
-// memoiza es el mismo de antes (texto, caras, voces, celdas, sprites): la VM se simula entera, solo repartida.
+// R20 dsFLUIDEZ_3 (RENDIMIENTO §4-5): la VM del #SPX no corre en el cuadro de dibujo (congelaba el tablero 1-3 s).
+// TABLERO26: va entera en un hilo aparte. Repartirla en trozos de 3 ms no bastaba: el builtin 0x84 lee del disco la
+// duracion de cada voz y esa lectura paraba el dibujo 50-1300 ms. El hilo del guion espera SIN consumir la orden 4/5/6
+// hasta que el #SPX esta corrido; lo que se memoiza (texto, caras, voces, celdas, sprites) es lo mismo.
+bool FormaRegistroB2(int id_b2, int forma, int& cuerpo, int& personaje);
+uint32_t UPanel(const std::vector<uint8_t>& b, size_t i);
+// Solo lectura en el hilo del guion. El banco se entrega al dibujo
+// despues de que el futuro este listo. Nunca tocar FigDe ni la GPU aqui.
+int EntradaDeRutaMpt(const std::string& ruta);
+void LeerBancosPanel(AfsPs2& cmn, spx::Salida& sal) {
+  const auto& elf = dbz3::pasarela::nave::ElfB2();
+  auto leer = [&](int id) {
+    if (id <= 0 || size_t(id) >= cmn.Cuantas() || sal.bancos_panel.count(id)) return;
+    auto d = cmn.Entrada(size_t(id));
+    if (!d.empty()) sal.bancos_panel.emplace(id, std::move(d));
+  };
+  for (int lado = 0; lado < 2; ++lado) {
+    const auto& a = sal.reparto.actor[size_t(lado)];
+    int banco = -1;
+    for (const auto& c : sal.cargas) if (!c[1] && c[3] == lado) banco = c[0];
+    if (a.pj < 0 || banco <= 0 || a.camara != banco - 1) continue;
+    leer(a.camara);
+    leer(banco);
+    // Mismo descriptor que FigDe. Las absorciones se enlazan a Super Bu.
+    const bool bu = a.pj >= 47 && a.pj <= 52;
+    const int pj = bu ? 30 : a.pj, traje = bu ? 0 : a.traje;
+    int cuerpo = 0, personaje = pj;
+    if (!bu) FormaRegistroB2(pj, a.forma, cuerpo, personaje);
+    const size_t r = 0x2895C0 + size_t(pj) * 0x2C8;
+    if (pj > 40 || r + 0x2C8 > elf.size() || traje < 0 || traje >= elf[r + 0x2E]) continue;
+    const int nc = int(elf[r + 0x30]) | (int(elf[r + 0x31]) << 8);
+    if (cuerpo < 0 || cuerpo >= nc) continue;
+    const size_t o = r + 0x74 + 4 * size_t(traje * nc + cuerpo);
+    if (o + 4 <= r + 0x114) leer(int(UPanel(elf, o)));
+  }
+  for (size_t i = 0; i < sal.ama.size(); ++i) {
+    if (sal.id_ama[i] >= 0 || !sal.ama[i].empty())
+      leer(sal.id_ama[i] >= 0 ? sal.id_ama[i] : EntradaDeRutaMpt(sal.ama[i]));
+    if (sal.id_amt[i] >= 0 || !sal.amt[i].empty())
+      leer(sal.id_amt[i] >= 0 ? sal.id_amt[i] : EntradaDeRutaMpt(sal.amt[i]));
+  }
+}
 struct SpxTrabajo {
   std::vector<uint8_t> d;          // el #SPX (la Maquina guarda una referencia: el nodo del mapa no se mueve)
   std::unique_ptr<spx::Maquina> m;
   int orden = 4;
   int marco = 0;                   // cuadros simulados (la "X" de extraccion sigue el patron c%8==4)
-  int llamadas = 0;                // avances hechos (para medir)
-  double ms_total = 0, ms_max = 0; // coste de CPU por llamada (prueba de que ya no hay un cuadro de 1-3 s)
+  int llamadas = 0;                // cuadros de dibujo que ha esperado (para medir)
+  double ms_total = 0;             // lo que tarda la VM en su hilo
+  double ms_max = 0;               // lo mas que ha parado al hilo de dibujo
+  RepartoSpx reparto;
+  bool reservada = false;
+  int t_inicio = 0;
+  std::atomic<bool> reparto_listo{false};
+  std::future<void> hilo;          // el ultimo: al destruirse espera al hilo antes de soltar d y m
 };
 std::map<int, SpxTrabajo> g_spx_trabajos;   // #SPX en curso
 std::map<int, spx::Salida> g_spx_memo;      // #SPX ya corridos (lo que deja la VM)
@@ -5246,60 +6020,96 @@ void VolcarInventarioB2(const Datos& d, const std::filesystem::path& iso, const 
               d.loc.size(), g_spx_memo.size());
 }
 
-// Avanza el #SPX `id` (orden 4/5/6) con presupuesto. true = ya esta en g_spx_memo (o no hay nada que correr).
-bool SpxAvanzar(int id, int orden) {
+// Lanza el #SPX `id` (orden 4/5/6) en su hilo y mira si ha acabado, sin esperar. true = ya esta en g_spx_memo (o no hay nada que correr).
+bool PendientePanel(const RepartoSpx& reparto, int inicio);
+bool SpxAvanzar(int id, int orden, bool prevision) {
+  // La ventana pertenece al primer guion que pidio la vineta. Una
+  // lectura rapida de otra frase no puede adelantarla en frio.
+  for (const auto& [clave, otro] : g_spx_trabajos) {
+    if (clave == id || !otro.reservada) continue;
+    for (const auto& h : g_hilos) {
+      if (static_cast<size_t>(h.guion) >= g_d.guiones.size()) continue;
+      const auto& g = g_d.guiones[h.guion];
+      if (h.i < g.size() && g[h.i][1] == 5 && 612 + g[h.i][2] == clave) return false;
+    }
+  }
   if (g_spx_memo.count(id)) return true;
+  const auto t0 = std::chrono::steady_clock::now();
+  const auto Ms = [](std::chrono::steady_clock::time_point t) {
+    return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t).count();
+  };
   auto it = g_spx_trabajos.find(id);
   if (it == g_spx_trabajos.end()) {
-    it = g_spx_trabajos.emplace(id, SpxTrabajo{}).first;
+    it = g_spx_trabajos.try_emplace(id).first;
     SpxTrabajo& j = it->second;
     j.orden = orden;
-    AfsPs2 cmn;
-    if (cmn.Abrir(IsoB2(), "DATA_CMN.AFS")) j.d = cmn.Entrada(size_t(id));
-    if (j.d.size() <= 0x24 || std::memcmp(j.d.data(), "#SPX", 4) != 0) {   // no es un guion: nada que correr
-      g_spx_memo.emplace(id, spx::Salida{});
-      g_spx_trabajos.erase(it);
-      return true;
-    }
-    j.m = std::make_unique<spx::Maquina>(j.d);
-    if (!j.m->Reservar()) {
-      g_spx_memo.emplace(id, spx::Salida{});
-      g_spx_trabajos.erase(it);
-      return true;
-    }
-    const char tipo = "MPT"[orden - 4];
-    j.m->id_guion = id;
-    j.m->duracion_voz = FramesVozAdx;   // DS43: 0x84 espera lo que dura el ADX (no un numero fijo)
-    j.m->PonerGuion();
-    j.m->PonerTablaExt(0x379640);
-    j.m->PonerGancho48(tipo == 'M' ? 0x281060 : 0x280f90);
-    j.m->PonerGancho4C(tipo == 'M' ? 0x292920 : 0x292960);
-    j.m->PonerGancho50(0x280d70);
-    j.m->PonerGancho54(0x280d20);
-    j.m->Lanzar(0);
+    const bool contacto_t = orden == 6 && REXCVAR_GET(dbz3_b2_vineta_selector_t_pal);
+    j.hilo = std::async(std::launch::async, [&j, id, contacto_t, Ms, iso = IsoB2(), idioma = g_loc_afs] {
+      const auto t1 = std::chrono::steady_clock::now();
+      AfsPs2 cmn;
+      if (cmn.Abrir(iso, "DATA_CMN.AFS")) j.d = cmn.Entrada(size_t(id));
+      if (j.d.size() <= 0x24 || std::memcmp(j.d.data(), "#SPX", 4) != 0) return;   // no es un guion: nada que correr
+      auto m = std::make_unique<spx::Maquina>(j.d);
+      if (!m->Reservar()) return;
+      const bool es_m = j.orden == 4;
+      m->contacto_t = contacto_t;
+      m->id_guion = id;
+      m->duracion_voz = [iso](int e) { return FramesVozAdx(e, iso); };   // DS43: 0x84 espera lo que dura el ADX (no un numero fijo)
+      m->lee_ama = [&cmn](int banco) { return cmn.Entrada(size_t(banco)); };
+      m->PonerGuion();
+      m->PonerTablaExt(0x379640);
+      m->PonerGancho48(es_m ? 0x281060 : 0x280f90);
+      m->PonerGancho4C(es_m ? 0x292920 : 0x292960);
+      m->PonerGancho50(0x280d70);
+      m->PonerGancho54(0x280d20);
+      m->Lanzar(0);
+      // SOLO EXTRACCION (modo automatico/prueba, no es juego): el "jugador" pulsa X (0x4000) un cuadro de cada 8 para que
+      // el guion recorra todas sus lineas y den sus datos (texto, caras, voces, celdas). En el juego la X la lee el port
+      // (kA = X de PS2) en DibEscena y avanza la linea al pulsarla (el builtin 0x90 leeria `Maquina::pad`). 0x228E30 NO
+      // espera la X: es el sondeo de carga de la imagen de texto (estado +4 == 3) y su registro en 0x68ED90; el builtin
+      // 0x157 devuelve 3 (un cuadro de espera) y 0x159 igual al arrancar la voz, como el original.
+      while (m->Vivo() && j.marco < 60000) {   // holgado: 0x84 espera la duracion real del ADX de cada linea
+        m->pad = j.marco % 8 == 4 && m->PuedeAvanzar() ? 0x4000 : 0;
+        m->Cuadro();
+        ++j.marco;
+      }
+      m->lee_ama = {};
+      m->ama_vm.clear();
+      if (j.orden == 5 && m->sal.texto > 0) {
+        auto& sal = m->sal;
+        // Publicar solo los dos actores elegidos. El hilo de dibujo
+        // inicia los modelos mientras este hilo lee los bancos y la caja.
+        j.reparto = sal.reparto;
+        j.t_inicio = sal.t_inicio;
+        j.reparto_listo.store(true);
+        LeerBancosPanel(cmn, sal);
+        AfsPs2 loc;
+        if (loc.Abrir(iso, idioma)) {
+          sal.idioma_panel = idioma;
+          sal.localizados[sal.texto] = loc.Entrada(size_t(sal.texto));
+          for (const auto& c : sal.cargas)
+            if (c[1] == 1 && c[2] == 0 && unsigned(c[0]) < loc.Cuantas())
+              sal.localizados[c[0]] = loc.Entrada(size_t(c[0]));
+        }
+      }
+      j.m = std::move(m);
+      j.ms_total = Ms(t1);
+    });
   }
   SpxTrabajo& j = it->second;
-  // SOLO EXTRACCION (modo automatico/prueba, no es juego): el "jugador" pulsa X (0x4000) un cuadro de cada 8 para que el
-  // guion recorra todas sus lineas y den sus datos (texto, caras, voces, celdas). En el juego la X la lee el port (kA = X
-  // de PS2) en DibEscena y avanza la linea al pulsarla (el builtin 0x90 leeria `Maquina::pad`). 0x228E30 NO espera la X:
-  // es el sondeo de carga de la imagen de texto (estado +4 == 3) y su registro en 0x68ED90; el builtin 0x157 devuelve 3
-  // (un cuadro de espera) y 0x159 igual al arrancar la voz, como el original.
-  const auto t0 = std::chrono::steady_clock::now();
-  int hechos = 0;
-  while (j.m->Vivo() && hechos < 4000 && j.marco < 60000) {   // holgado: 0x84 espera la duracion real del ADX de cada linea
-    j.m->pad = j.marco % 8 == 4 ? 0x4000 : 0;
-    j.m->Cuadro();
-    ++j.marco;
-    ++hechos;
-    if ((hechos & 15) == 0 &&
-        std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count() > 3.0)
-      break;
-  }
-  const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+  if (!prevision && orden == 5) j.reservada = true;
   ++j.llamadas;
-  j.ms_total += ms;
-  j.ms_max = std::max(j.ms_max, ms);
-  if (j.m->Vivo() && j.marco < 60000) return false;   // 60000 = el mismo tope que tenia la corrida de una vez
+  const bool listo = j.hilo.wait_for(std::chrono::seconds(0)) == std::future_status::ready;
+  // No consumir la orden ni abrir el marco hasta tener modelos y bancos.
+  // CorrerHilos vuelve en el cuadro siguiente, con el tablero aun animado.
+  const bool pendiente = j.reparto_listo.load() && PendientePanel(j.reparto, j.t_inicio);
+  j.ms_max = std::max(j.ms_max, Ms(t0));
+  if (!listo || pendiente) return false;
+  if (!j.m) {   // no era un guion
+    g_spx_memo.emplace(id, spx::Salida{});
+    g_spx_trabajos.erase(it);
+    return true;
+  }
   // Terminado: se memoiza y se dejan los MISMOS registros que ponia AbrirMensajeSpx al acabar la VM de una vez.
   const int marco = j.marco, llamadas = j.llamadas;
   const double ms_total = j.ms_total, ms_max = j.ms_max;
@@ -5311,11 +6121,11 @@ bool SpxAvanzar(int id, int orden) {
   r.first = fin.texto;
   if (orden == 4) g_voz_spx[id] = fin.voz_linea;   // la voz por linea (solo M: en las P/T el contador [r13] no es la linea)
   if (orden == 4) r.second = fin.caras;   // solo las M llevan cara (ID de B2); en las P el valor es un "motion id"
-  REXLOG_INFO("dbz3 tablero b2: #SPX CMN {}: VM {} cuadros en {} llamadas ({:.1f} ms en total, max {:.2f} ms por cuadro), texto {}, "
+  REXLOG_INFO("dbz3 tablero b2: #SPX CMN {}: VM {} cuadros en su hilo, {} cuadros de espera ({:.1f} ms en total, dibujo parado max {:.2f} ms), texto {}, "
               "{} lineas con cara, {} voces, {} celdas, {} sprites, voz {} cuadros",
               id, marco, llamadas, ms_total, ms_max, fin.texto, fin.caras.size(), fin.voces.size(), fin.celdas.size(),
               fin.sprites.size(), fin.voz_espera);
-  if (ms_max > 50.0) REXLOG_WARN("dbz3 tablero b2: #SPX CMN {}: un avance costo {:.0f} ms (deberia repartirse por cuadros)", id, ms_max);
+  if (ms_max > 50.0) REXLOG_WARN("dbz3 tablero b2: #SPX CMN {}: un avance costo {:.0f} ms de dibujo", id, ms_max);
   REXLOG_INFO("dbz3 tablero b2: #SPX CMN {}: texto pedido en el cuadro {} de la VM; esperas 0x104 antes: {}", id, fin.cuadro_texto, fin.esperas);
   for (const auto& rr : fin.rutas) REXLOG_INFO("dbz3 tablero b2: #SPX CMN {} pide recurso '{}'", id, rr);
   for (const auto& q : fin.sprites)
@@ -5401,10 +6211,31 @@ void AbrirMensajeSpx(int orden, int a0) {
   REXLOG_INFO("dbz3 tablero b2: orden {} ({}): #SPX CMN {} -> mensaje loc {}, {} caras", orden, a0, id, it->second.texto,
               it->second.caras.size());
   if (it->second.texto <= 0) return;
-  AbrirEscena("MPT"[orden - 4], it->second.texto);
+  auto localizado = [&](int indice) -> const std::vector<uint8_t>* {
+    const auto& sal = it->second;
+    const auto p = sal.localizados.find(indice);
+    return sal.idioma_panel == g_loc_afs && p != sal.localizados.end() && !p->second.empty() ? &p->second : nullptr;
+  };
+  AbrirEscenaLeida("MPT"[orden - 4], it->second.texto, localizado(it->second.texto));
   if (g_esc.abierta && g_esc.numero == it->second.texto) {
-    g_esc.hablan = it->second.caras;   // (solo las M traen caras; en las P/T va vacio)
+    g_esc.hablan = it->second.caras;
     if (auto v = g_voz_spx.find(id); v != g_voz_spx.end()) g_esc.voces = v->second;
+    if (orden == 6 && g_esc.comic && it->second.usa_chara_t && REXCVAR_GET(dbz3_b2_vineta_selector_t_pal)) {
+      // La hoja puede contener huecos. Usar el indice de la imagen, no la posicion entre las validas.
+      const auto& lineas = it->second.lineas_t;
+      for (size_t i = 0; i < g_esc.textos.size(); ++i) {
+        const size_t img = size_t(g_esc.textos[i]);
+        if (img >= lineas.size() || lineas[img].retrato < 0) continue;
+        if (i >= g_esc.hablan.size()) g_esc.hablan.resize(i + 1, -1);
+        g_esc.hablan[i] = lineas[img].retrato;
+        if (lineas[img].voz > 0) {
+          if (i >= g_esc.voces.size()) g_esc.voces.resize(i + 1, -1);
+          g_esc.voces[i] = lineas[img].voz;
+        }
+        if (std::getenv("DBZ3_TEST_B2_ORDENES"))
+          REXLOG_INFO("dbz3 tablero b2: T{} imagen {}: selector {} ADX {}", a0, img, lineas[img].retrato, lineas[img].voz);
+      }
+    }
     g_esc.celdas = it->second.celdas;   // DS43: celdas que el guion dejo montadas
     {
       const spx::Salida& o = it->second;
@@ -5425,6 +6256,35 @@ void AbrirMensajeSpx(int orden, int a0) {
     g_esc.celda_ama = it->second.id_ama;
     g_esc.celda_amt = it->second.id_amt;
     g_esc.bocas = it->second.bocas;
+    g_esc.cuerpos = it->second.cuerpos;
+    const auto& guion = it->second;
+    if (g_b2_pal && !g_esc.teatro && guion.t_inicio >= 0 && !guion.frases.empty() &&
+        !guion.celdas.empty() && guion.cuerpos.size() == guion.t_cuerpo.size() &&
+        std::all_of(guion.frases.begin(), guion.frases.end(), [](const LineaSpx& l) {
+          return l.imagen >= 0 && l.imagen < int(g_esc.img.size()) && g_esc.img[size_t(l.imagen)] &&
+                 l.t_texto >= l.t_voz && l.t_voz >= 0;
+        })) {
+      g_esc.frases_pal = true;
+      g_esc.frases = guion.frases;
+      g_esc.cambios = guion.cambios;
+      g_esc.t_inicio = guion.t_inicio;
+      g_esc.cierre = guion.cierre;
+      g_esc.reparto = guion.reparto;
+      if (orden == 5) {
+        g_esc.bancos_panel = std::move(it->second.bancos_panel);
+        g_esc.preparar_panel = true;
+      }
+      g_esc.t_cuerpo = guion.t_cuerpo;
+      // 0x41 da la imagen exacta incluso para frases estrechas.
+      g_esc.textos.clear();
+      g_esc.voces.clear();
+      if (orden != 6 || REXCVAR_GET(dbz3_b2_vineta_selector_t_pal)) g_esc.hablan.clear();
+      for (const auto& l : guion.frases) {
+        g_esc.textos.push_back(l.imagen);
+        g_esc.voces.push_back(l.voz);
+        if (orden != 6 || REXCVAR_GET(dbz3_b2_vineta_selector_t_pal)) g_esc.hablan.push_back(l.quien);
+      }
+    }
     g_esc.actores.clear();   // 0x151: banco #AMM del CMN de cada actor (827 = Goku, el mismo que pinta la vineta)
     for (const auto& c : it->second.cargas)
       if (c[1] == 0 && c[3] >= 0 && c[3] < 8) {
@@ -5437,8 +6297,11 @@ void AbrirMensajeSpx(int orden, int a0) {
       for (const auto& v : it->second.voces) g_esc.voces.push_back(v[0]);
     for (const auto& c : it->second.cargas) {   // la primera carga del AFS de idioma que sea un #AMK (banco 0 de la boca)
       AfsPs2 loc;
-      if (c[1] != 1 || c[2] != 0 || !loc.Abrir(g_iso_b2, g_loc_afs)) continue;
-      const std::vector<uint8_t> b = loc.Entrada(size_t(c[0]));
+      if (c[1] != 1 || c[2] != 0) continue;
+      const auto* amk = localizado(c[0]);
+      if (!amk && !loc.Abrir(g_iso_b2, g_loc_afs)) continue;
+      const auto local = amk ? std::vector<uint8_t>{} : loc.Entrada(size_t(c[0]));
+      const auto& b = amk ? *amk : local;
       if (b.size() < 4 || std::memcmp(b.data(), "#AMK", 4) != 0) continue;
       g_esc.amk_ok = g_esc.amk.Cargar(b);
       REXLOG_INFO("dbz3 tablero b2: boca: escena {} pista #AMK = DATA {} ({} clips, {}), {} ordenes 0x141", g_esc.numero, c[0],
@@ -5528,16 +6391,28 @@ ImTextureID CmnTex(int entrada, int j, ImVec2* tam = nullptr) {
 // 844); la camara es el #AMC banco - 1. Se extraen ojo/objetivo/FOV del clip del propio #AMC, nunca se estiman. Goku
 // usa clip 2 de 826 y Saibaman clip 0 de 843 (A1c); los demas rivales usan clip 0 de su propio #AMC. La pista viene de
 // la tabla +0x14 del #AMC y los tracks 0/1/3, aunque falta verificacion visual individual.
-std::string PrefijoCuerpoB2(int id_b2, int traje) {
-  static std::map<std::pair<int, int>, std::string> cache;
-  const auto clave = std::make_pair(id_b2, traje);
+// OPUS-B2T4 B2-27: registro de forma de B2 (EU FUN_001ea290, b2.c:147707): fila + 0x258 + 12 * forma; +2 = cuerpo dentro
+// del traje (luchador +0x998, el modelo de +0xFB8) y +5 = personaje de esa forma. Vegeta forma 3 -> cuerpo 1 (XMVG), c34.
+bool FormaRegistroB2(int id_b2, int forma, int& cuerpo, int& personaje) {
+  const auto& elf = dbz3::pasarela::nave::ElfB2();
+  const size_t r = 0x2895C0 + size_t(std::max(0, id_b2)) * 0x2C8 + 0x258 + 12 * size_t(std::max(0, forma));
+  if (forma < 0 || forma > 8 || r + 12 > elf.size() || elf[r + 7] == 6) return false;
+  cuerpo = int(int8_t(elf[r + 2]));
+  personaje = int(int8_t(elf[r + 5]));
+  return cuerpo >= 0;
+}
+std::string PrefijoCuerpoB2(int id_b2, int traje, int cuerpo = 0) {
+  static std::map<std::tuple<int, int, int>, std::string> cache;
+  static uint64_t gen = 0;
+  if (gen != g_cache_iso_gen) { cache.clear(); gen = g_cache_iso_gen; }
+  const auto clave = std::make_tuple(id_b2, traje, cuerpo);
   if (auto it = cache.find(clave); it != cache.end()) return it->second;
   std::string r;
   const auto& elf = dbz3::pasarela::nave::ElfB2();
   const size_t rec = 0x2895C0 + size_t(std::max(0, id_b2)) * 0x2C8;
   if (rec + 0x2C8 <= elf.size()) {
     const int nc = int(elf[rec + 0x30]) | int(elf[rec + 0x31]) << 8;
-    const size_t o = rec + 0x74 + 4 * size_t(std::max(0, traje) * std::max(nc, 1));
+    const size_t o = rec + 0x74 + 4 * size_t(std::max(0, traje) * std::max(nc, 1) + std::clamp(cuerpo, 0, std::max(nc, 1) - 1));
     uint32_t cuerpo = 0;
     if (o + 4 <= elf.size()) std::memcpy(&cuerpo, &elf[o], 4);
     AfsPs2 cmn;
@@ -5563,31 +6438,60 @@ std::string PrefijoCuerpoB2(int id_b2, int traje) {
   cache[clave] = r;
   return r;
 }
-int BancoHistoriaB2(const std::string& prefijo) {
+int BancoHistoriaB2(std::string prefijo) {
   if (prefijo.empty()) return 0;
+  if (REXCVAR_GET(dbz3_b2_panel_prefijo) && prefijo.front() != 'X') prefijo.insert(0, 1, 'X');
   // SPRINT/P09: el cuerpo usa XGOK_BODY, el banco GOK_WAIST. Solo se retira el marcador X;
   // no se inventa banco para los personajes sin candidato ni se acepta una coincidencia ambigua.
   // Cache separada: cambiar el ajuste en caliente no contamina el camino antiguo.
   if (REXCVAR_GET(dbz3_b2_panel_prefijo) && prefijo.size() > 1 && prefijo.front() == 'X') {
+    // Guardar las coincidencias, no los bloques #AMM. Dos bancos con el
+    // mismo prefijo siguen significando «sin banco inequívoco».
     static std::map<std::string, int> panel_cache;
+    static uint64_t gen = 0;
+    static bool indexado = false;
+    const bool indice = REXCVAR_GET(dbz3_b2_panel_indice);
+    if (gen != g_cache_iso_gen || indexado != indice) {
+      panel_cache.clear(); gen = g_cache_iso_gen; indexado = indice;
+    }
     if (auto it = panel_cache.find(prefijo); it != panel_cache.end()) return it->second;
+    if (indice && !panel_cache.empty()) return 0;
     AfsPs2 panel_cmn;
     int candidato = 0, coincidencias = 0;
-    if (panel_cmn.Abrir(g_iso_b2.empty() ? BuscarJuego("budokai 2") : std::filesystem::path(g_iso_b2), "DATA_CMN.AFS"))
-      for (uint32_t e = 801; e <= 848; ++e) {
-        const std::vector<uint8_t> a = panel_cmn.Entrada(e);
-        if (a.size() < 0x80 || a[1] != 'A' || a[2] != 'M' || a[3] != 'M') continue;
-        uint32_t nb = 0, off = 0;
-        std::memcpy(&nb, &a[0x18], 4);
-        std::memcpy(&off, &a[0x1C], 4);
-        if (nb < 2 || size_t(off) + 64 > a.size()) continue;
-        const char* p = reinterpret_cast<const char*>(&a[size_t(off) + 32]);
-        const std::string nombre(p, strnlen(p, 32));
-        const size_t u = nombre.find('_');
-        if (u != std::string::npos && nombre.substr(0, u) == prefijo.substr(1)) candidato = int(e), ++coincidencias;
+    if (!panel_cmn.Abrir(g_iso_b2.empty() ? BuscarJuego("budokai 2") : std::filesystem::path(g_iso_b2), "DATA_CMN.AFS")) return 0;
+    bool completo = true;
+    for (uint32_t e = 801; e <= 848; ++e) {
+      const auto a = panel_cmn.Entrada(e);
+      // PAL: 24 AMM, 23 AMC y un AML. Una lectura corta de un AMM no
+      // demuestra que el prefijo del otro banco sea unico. Reintentar luego.
+      if (a.size() < 0x80 || a[1] != 'A' || a[2] != 'M') { completo = false; continue; }
+      if (a[3] != 'M') {
+        if (a[3] != 'C' && a[3] != 'L') completo = false;
+        continue;
       }
+      uint32_t nb = 0, off = 0;
+      std::memcpy(&nb, &a[0x18], 4);
+      std::memcpy(&off, &a[0x1C], 4);
+      if (nb < 2 || size_t(off) + 64 > a.size()) { completo = false; continue; }
+      const char* p = reinterpret_cast<const char*>(&a[size_t(off) + 32]);
+      const std::string nombre(p, strnlen(p, 32));
+      const size_t u = nombre.find('_');
+      if (u == std::string::npos || (indice && !u)) { completo = false; continue; }
+      const auto clave = "X" + nombre.substr(0, u);
+      if (indice) {
+        auto [it, nuevo] = panel_cache.emplace(clave, int(e));
+        if (!nuevo) it->second = 0;
+      }
+      if (clave == prefijo) candidato = int(e), ++coincidencias;
+    }
+    if (!completo) {
+      panel_cache.clear();
+      REXLOG_WARN("dbz3 B2 indice de historia: lectura incompleta, descartado");
+      return 0;
+    }
     const int resultado = coincidencias == 1 ? candidato : 0;
     panel_cache[prefijo] = resultado;
+    if (indice) REXLOG_INFO("dbz3 B2 indice de historia: {} prefijos, generacion {}", panel_cache.size(), gen);
     REXLOG_INFO("dbz3 tablero b2: B2-P09: prefijo {} banco {} coincidencias {} (seleccion original sin validar)",
                 prefijo, resultado, coincidencias);
     return resultado;
@@ -5615,15 +6519,35 @@ int BancoHistoriaB2(const std::string& prefijo) {
 struct CamB2 {
   float ojo[3] = {}, obj[3] = {}, fov = 0.6109f;
   bool ok = false;
+  int duracion = 0;
+  using Clave = std::array<float,4>;
+  std::array<std::vector<Clave>,2> curvas;
+  void Muestrear(float t, float* cam) const {
+    for (size_t j = 0; j < curvas.size(); ++j) {
+      const auto& v = curvas[j];
+      if (v.empty()) continue;
+      size_t i = 0;
+      while (i+1 < v.size() && v[i+1][0] <= t) ++i;
+      const auto& a = v[i];
+      const auto& b = v[std::min(i+1, v.size()-1)];
+      const float u = b[0] > a[0] ? std::clamp((t-a[0])/(b[0]-a[0]), 0.f, 1.f) : 0.f;
+      for (int k = 0; k < 3; ++k) cam[3*j+k] = a[k+1] + (b[k+1]-a[k+1])*u;
+    }
+  }
 };
-const CamB2& CamaraDeBancoB2(int banco, int clip) {
+const CamB2& CamaraDeBancoB2(int banco, int clip,
+                            const std::map<int, std::vector<uint8_t>>* bancos = nullptr) {
   static std::map<std::pair<int, int>, CamB2> cache;
+  static uint64_t gen = 0;
+  if (gen != g_cache_iso_gen) { cache.clear(); gen = g_cache_iso_gen; }
   const auto clave = std::make_pair(banco, clip);
   if (auto it = cache.find(clave); it != cache.end()) return it->second;
   CamB2& c = cache[clave];
   AfsPs2 cmn;
-  if (banco > 0 && cmn.Abrir(g_iso_b2.empty() ? BuscarJuego("budokai 2") : std::filesystem::path(g_iso_b2), "DATA_CMN.AFS")) {
-    const std::vector<uint8_t> a = cmn.Entrada(uint32_t(banco - 1));
+  const auto* previa = bancos && bancos->count(banco - 1) ? &bancos->at(banco - 1) : nullptr;
+  if (banco > 0 && (previa || cmn.Abrir(g_iso_b2.empty() ? BuscarJuego("budokai 2") : std::filesystem::path(g_iso_b2), "DATA_CMN.AFS"))) {
+    const auto local = previa ? std::vector<uint8_t>{} : cmn.Entrada(uint32_t(banco - 1));
+    const auto& a = previa ? *previa : local;
     auto u32 = [&](size_t o) {
       uint32_t v = 0;
       if (o + 4 <= a.size()) std::memcpy(&v, &a[o], 4);
@@ -5636,19 +6560,35 @@ const CamB2& CamaraDeBancoB2(int banco, int clip) {
     };
     if (a.size() >= 0x20 && std::memcmp(a.data(), "#AMC", 4) == 0) {
       const uint32_t ncl = u32(0x10), tbl = u32(0x14);
-      if (!ncl || !tbl) return c;
-      if (clip >= int(ncl)) clip = 0;
+      if (!ncl || !tbl || tbl > a.size() || ncl > (a.size() - tbl) / 16) return c;
+      if (clip < 0 || clip >= int(ncl)) clip = 0;
       const uint32_t off = u32(tbl + 16 * size_t(clip) + 12);
+      if (!off || size_t(off) + 16 > a.size()) return c;
       auto clave3 = [&](int track, float* dst) {
         const uint32_t p = u32(off + 4 * size_t(track));
-        if (!p || p + 28 > a.size()) return false;
+        if (!p || size_t(p) + 28 > a.size()) return false;
         for (int k = 0; k < 3; ++k) dst[k] = f32(p + 16 + 4 * size_t(k));   // clave 0: cuadro en +12, xyz en +16
         return true;
       };
       const bool e1 = clave3(0, c.ojo), t1 = clave3(1, c.obj);
+      if (clip == 1) {
+        c.duracion = int(u32(tbl + 16 * size_t(clip) + 8));
+        for (size_t j = 0; j < c.curvas.size(); ++j) {
+          const size_t p = u32(off + 4*j);
+          if (!p || p+12 > a.size()) return c;
+          const size_t n = u32(p+8);
+          if (!n || n > (a.size()-p-12)/16) return c;
+          for (size_t i = 0; i < n; ++i) {
+            const size_t q = p+12+16*i;
+            c.curvas[j].push_back({float(u32(q)), f32(q+4), f32(q+8), f32(q+12)});
+          }
+        }
+      }
       const uint32_t pf = u32(off + 4 * 3);
-      if (pf && pf + 20 <= a.size()) c.fov = f32(pf + 16);
-      c.ok = e1 && t1;
+      if (pf && size_t(pf) + 20 <= a.size()) c.fov = f32(size_t(pf) + 16);
+      const float dx = c.obj[0]-c.ojo[0], dy = c.obj[1]-c.ojo[1], dz = c.obj[2]-c.ojo[2];
+      c.ok = e1 && t1 && c.fov > 0 && c.fov < 3.14159265f &&
+             std::isfinite(dx*dx+dy*dy+dz*dz) && dx*dx+dz*dz > 1.e-10f;
       REXLOG_INFO("dbz3 tablero b2: camara del rival: #AMC {} clip {} -> ojo ({:.2f}, {:.2f}, {:.2f}) objetivo ({:.2f}, {:.2f}, {:.2f}) fov {:.4f}",
                   banco - 1, clip, c.ojo[0], c.ojo[1], c.ojo[2], c.obj[0], c.obj[1], c.obj[2], c.fov);
     }
@@ -5733,7 +6673,7 @@ struct BancoMpt {
 };
 void RegistrarCajaB2(ImTextureID id, const Imagen& im);
 // Banco (patrones + texturas) de una celda. Cache por rutas: las texturas viven hasta cerrar el juego.
-const BancoMpt* BancoMptDe(int id_ama, const std::string& ruta_ama, int id_amt, const std::string& ruta_amt, int bloque) {
+const BancoMpt* BancoMptDe(const Escena& e, int id_ama, const std::string& ruta_ama, int id_amt, const std::string& ruta_amt, int bloque) {
   const int ea = id_ama >= 0 ? id_ama : EntradaDeRutaMpt(ruta_ama);
   const int et = id_amt >= 0 ? id_amt : EntradaDeRutaMpt(ruta_amt);
   static std::map<std::pair<int, int>, BancoMpt> cache;
@@ -5743,12 +6683,13 @@ const BancoMpt* BancoMptDe(int id_ama, const std::string& ruta_ama, int id_amt, 
   auto* dr = dbz3::launcher::PreviewDrawer();
   AfsPs2 cmn;
   const std::filesystem::path iso = g_iso_b2.empty() ? BuscarJuego("budokai 2") : std::filesystem::path(g_iso_b2);
-  if (dr && !iso.empty() && cmn.Abrir(iso, "DATA_CMN.AFS")) {
+  const bool leido = e.bancos_panel.count(ea) && e.bancos_panel.count(et);
+  if (dr && (leido || (!iso.empty() && cmn.Abrir(iso, "DATA_CMN.AFS")))) {
     if (ea < 0 || et < 0)
       REXLOG_INFO("dbz3 spx: celda {}: ruta sin mapear (ama {} '{}' amt {} '{}'), no se pinta", bloque, ea, ruta_ama, et, ruta_amt);
     else {
-      LeerAmaMpt(cmn.Entrada(size_t(ea)), b.ama);
-      const std::vector<uint8_t> amt = cmn.Entrada(size_t(et));
+      LeerAmaMpt(leido ? e.bancos_panel.at(ea) : cmn.Entrada(size_t(ea)), b.ama);
+      const auto amt = leido ? e.bancos_panel.at(et) : cmn.Entrada(size_t(et));
       for (int j = 0; j < std::min(CuantasAmt(amt), 64); ++j) {
         const Imagen im = TexturaAmt(amt, j);
         Tex x;
@@ -5777,28 +6718,453 @@ struct Lienzo {
   float k = 1.0f;
   ImVec2 P(float x, float y) const { return ImVec2(o.x + x * s, o.y + y * s * k); }
 };
+uint32_t UPanel(const std::vector<uint8_t>& b, size_t i) {
+  uint32_t v = 0;
+  if (i <= b.size() && b.size() - i >= 4) std::memcpy(&v, &b[i], 4);
+  return v;
+}
+std::string HuesoPanel(const std::string& n) {
+  // Se elimina el identificador de personaje, no el prefijo de la
+  // variante de malla ni el de la boca (M_JAW, L00_RHAND, BODY_1).
+  const size_t u = n.find('_');
+  if (u == std::string::npos || u < 3 || u > 4 || (u == 4 && n[0] != 'X') ||
+      n.starts_with("L00_") || n.starts_with("S00_")) return n;
+  return n.substr(u+1);
+}
+struct MapaPanel {
+  int cabeza = -1;
+  std::vector<int> pista;
+  bool Vincular(const std::vector<uint8_t>& amo, const std::vector<uint8_t>& amm, size_t nb, bool boca = false) {
+    if (amo.size() < 48 || amm.size() < 32 || !nb || nb > 255 ||
+        std::memcmp(amo.data(), "#AMO", 4) || std::memcmp(amm.data(), "#AMM", 4)) return false;
+    const size_t nt = UPanel(amm,24), tabla = UPanel(amm,28);
+    if (!nt || nt > 255 || !tabla || tabla + nt*32 > amm.size()) return false;
+    auto nombre = [boca](const auto& b, size_t i) {
+      const auto* p = reinterpret_cast<const char*>(b.data()+i);
+      std::string n(p, strnlen(p, 32));
+      // La marca X puede variar incluso entre los huesos de una misma boca.
+      // Conservar el código de actor para distinguir sus formas en +1B8.
+      if (boca && n.size() > 5 && n[0] == 'X' && n[4] == '_') n.erase(0, 1);
+      if (boca && n == "GTXVGT_M_LMOUTH2") n = "GTX_M_LMOUTH2";  // CMN 202/1
+      return n;
+    };
+    size_t ini = 0;
+    for (size_t j = 0; j + nb*32 <= amo.size(); j += 16) {
+      const char* p = reinterpret_cast<const char*>(amo.data()+j);
+      if (p[0] && (std::memcmp(p+3,"_BODY",5)==0 || std::memcmp(p+4,"_BODY",5)==0)) { ini = j; break; }
+    }
+    if (!ini) return false;
+    std::map<std::string,int> por_nombre, por_sufijo;
+    for (size_t i = 0; i < nt; ++i) {
+      const auto n = nombre(amm, tabla + 32*i);
+      if (n.empty()) continue;
+      if (!por_nombre.emplace(n, int(i)).second) por_nombre[n] = -1;
+      const auto suf = HuesoPanel(n);
+      if (!por_sufijo.emplace(suf, int(i)).second) por_sufijo[suf] = -1;
+    }
+    cabeza = -1;
+    pista.assign(nb, -1);
+    bool pelvis = false, mandibula = false;
+    for (size_t i = 0; i < nb; ++i) {
+      const auto n = nombre(amo, ini + 32*i), suf = HuesoPanel(n);
+      if (boca && !suf.starts_with("M_")) continue;
+      if (auto it = por_nombre.find(n); it != por_nombre.end()) pista[i] = it->second;
+      else if (boca) continue;  // el mismo registro puede contener bocas de varias formas
+      else if (auto s = por_sufijo.find(suf); s != por_sufijo.end()) pista[i] = s->second;
+      if (pista[i] < 0) continue;
+      if (suf == "M_JAW") mandibula = true;
+      if (suf == "HEAD") cabeza = int(i);
+      if (suf == "WAIST") pelvis = true;
+    }
+    return boca ? mandibula : pelvis && cabeza >= 0;
+  }
+};
+// Cada AMM de boca lleva su propio orden de huesos. El índice del visema
+// procede del AMK de la voz, nunca del reloj de la animación corporal.
+struct BocaPanel {
+  std::vector<size_t> huesos;
+  std::array<std::vector<GiroPanel>, 12> poses;
+  bool Cargar(const std::vector<uint8_t>& amo, const std::vector<uint8_t>& amm, size_t nb) {
+    MapaPanel m;
+    if (amm.size() < 32 || UPanel(amm,16) != poses.size() || !m.Vincular(amo, amm, nb, true)) return false;
+    BocaPanel b;
+    for (size_t j = 0; j < nb; ++j) if (m.pista[j] >= 0) b.huesos.push_back(j);
+    for (uint32_t k = 0; k < poses.size(); ++k) {
+      auto a = ps2::LeerAnim(amm, k, UPanel(amm,24));
+      if (!a) return false;
+      for (size_t j : b.huesos) {
+        const auto& g = a.ang[size_t(m.pista[j])];
+        if (g.empty()) return false;
+        b.poses[k].push_back(GiroClavePanel(g.front()));
+      }
+    }
+    *this = std::move(b);
+    return true;
+  }
+  void Aplicar(TiempoPanel& e, std::vector<ps2::M34>& local, float t) const {
+    if (huesos.empty() || (e.boca < 0 && e.labios.empty())) return;
+    const int pose = std::clamp(e.boca,0,11);
+    if (e.labios.size() != huesos.size() || t < e.ultima_boca) {
+      e.labios = poses[0];
+      e.ultima_boca = t - 1.f/60.f;
+      e.variante = 0;
+    }
+    // Equivalente a una mezcla 0.6/0.75 por cuadro nominal. Un repintado
+    // con el mismo tiempo no vuelve a aplicar el avance de los labios.
+    const float dt = std::max(0.f, t - e.ultima_boca);
+    const float k = 1.f - std::pow(e.variante == pose/6 ? .4f : .25f, dt*60.f);
+    if (dt > 0) e.variante = pose/6;
+    e.ultima_boca = t;
+    for (size_t i = 0; i < huesos.size(); ++i) {
+      if (dt > 0) e.labios[i] = SlerpPanel(e.labios[i], poses[size_t(pose)][i], k);
+      auto& l = local[huesos[i]];
+      l = MatrizPanel({e.labios[i], {l.m[3], l.m[7], l.m[11]}});
+    }
+  }
+};
+bool PrepararClipPanel(ps2::Anim& a, const MapaPanel& mapa) {
+  if (!a || a.cuadros > 65535 || a.pos.size() != a.ang.size() || mapa.cabeza < 0) return false;
+  size_t giros = 0;
+  for (int p : mapa.pista) {
+    if (p < 0) continue;
+    if (size_t(p) >= a.ang.size()) return false;
+    const auto& g = a.ang[size_t(p)];
+    if (!g.empty()) ++giros;
+    auto antes = [](const auto& x, const auto& y) { return x[0] < y[0]; };
+    const auto& v = a.pos[size_t(p)];
+    if (!std::is_sorted(g.begin(), g.end(), antes) || !std::is_sorted(v.begin(), v.end(), antes)) return false;
+    for (const auto& k : v) for (float x : k) if (!std::isfinite(x)) return false;
+  }
+  if (!giros) return false;
+  // FRZ, 821/10: ambos huesos del pie se invierten durante UNA clave y
+  // vuelven inmediatamente. Eliminar solo esos impulsos en la copia local.
+  auto afinidad = [](auto a, auto b) {
+    float d = 0;
+    for (size_t j = 0; j < 4; ++j) d += a[j] * b[j];
+    return std::abs(d);
+  };
+  for (auto& g : a.ang) {
+    for (size_t j = 1; j + 1 < g.size(); ++j) {
+      if (g[j-1][0]+1 != g[j][0] || g[j][0]+1 != g[j+1][0]) continue;
+      const auto q = GiroClavePanel(g[j]), antes = GiroClavePanel(g[j-1]);
+      if (afinidad(antes,q) > .05f) continue;
+      const auto despues = GiroClavePanel(g[j+1]);
+      if (afinidad(q,despues) < .05f && afinidad(antes,despues) > .999f)
+        g.erase(g.begin() + j);
+    }
+  }
+  return true;
+}
+std::vector<ps2::M34> PosePanel(const ps2::Esqueleto& esq, const MapaPanel& mapa, const ps2::Anim& a,
+                                  TiempoPanel& estado, float segundos, float t) {
+  auto local = esq.local;
+  estado.actual.resize(local.size());
+  // Dos extremos fijos durante el cruce. Una meta que rota mientras se
+  // mezcla puede cruzar los 180 grados y cambiar de arco en pleno gesto.
+  const bool cruce = estado.anterior.size() == local.size() && t - estado.inicio < .1f;
+  const float cuadro = cruce && segundos > 0.f ? 6.f : segundos * 60.f;
+  for (size_t i = 0; i < local.size(); ++i) {
+    if (mapa.pista[i] < 0) continue;
+    const size_t j = size_t(mapa.pista[i]);
+    if (a.ang[j].empty() && a.pos[j].empty()) continue;
+    const auto& m = esq.local[i].m;
+    const EjePanel base{{1,0,0,0}, {m[3],m[7],m[11]}};
+    const auto p = estado.Aplicar(i, MuestrearPanel(a, j, base, cuadro), t);
+    if (!a.ang[j].empty()) local[i] = MatrizPanel(p);
+    else for (int k = 0; k < 3; ++k) local[i].m[4*k+3] = p.pos[size_t(k)];
+  }
+  return local;
+}
+// El camino HD de nave acepta un numero de clip y segundos, sin acceso
+// a sus ejes. Este camino optativo usa los modelos y texturas de la ISO.
+// Si falta la pareja AMO/AMM o la camara se conserva el dibujante HD.
+// Los cuatro bancos de Super Bu absorbido usan un AMB de transformación.
+// En ellos el primer hijo es AMM y el par AMO/AMT ocupa los índices 1 y 2.
+int BancoAbsorbidoPanel(int id) {
+  switch (id) {
+    case 50: return 803;  // BCL
+    case 51: return 805;  // BFR
+    case 48: return 807;  // BGH
+    case 47: return 809;  // BGX
+    default: return 0;
+  }
+}
+struct ModeloPanel {
+  uint64_t gen = 0;
+  int id = -1, traje = 0, forma = 0, banco = 0, clip = -1;
+  ps2::Modelo modelo, pelo;
+  std::vector<ps2::Tex> tx, tx_pelo;
+  std::vector<uint8_t> amm;
+  MapaPanel mapa;
+  BocaPanel boca;
+  ps2::Anim anim;
+  bool listo = false;
+  void Retirar() {
+    std::vector<Tex> viejas;
+    for (auto* lista : {&tx, &tx_pelo})
+      for (auto& x : *lista) viejas.push_back({std::move(x.t), x.w, x.h});
+    Diferir(std::move(viejas));
+    *this = ModeloPanel{};
+  }
+  bool Cargar() {
+    const auto& elf = dbz3::pasarela::nave::ElfB2();
+    if (id < 0 || traje < 0 || traje > 8 || banco < 801 || banco > 848) return false;
+    const bool absorbido = banco == BancoAbsorbidoPanel(id) && traje == 0;
+    if (id > 40 && !absorbido) return false;
+    const size_t r = 0x2895C0 + size_t(id) * 0x2C8;
+    if (r + 0x2C8 > elf.size()) return false;
+    const int nc = int(UPanel(elf,r+0x30) & 65535), nh = int(UPanel(elf,r+0x32) & 65535);
+    if (!absorbido && (!nc || forma < 0 || forma >= nc || traje*nc + forma >= 40 || traje*nh >= 40)) return false;
+    const auto cuerpo = absorbido ? uint32_t(97 + banco - 803) : UPanel(elf,r+0x74+4*size_t(traje*nc+forma));
+    const auto cabeza = UPanel(elf,r+0x114+4*size_t(traje*nh));
+    AfsPs2 cmn;
+    if (!cuerpo || !cmn.Abrir(g_iso_b2.empty() ? BuscarJuego("budokai 2") : std::filesystem::path(g_iso_b2), "DATA_CMN.AFS")) return false;
+    const auto amb = cmn.Entrada(cuerpo), amo = HijoAmb(amb, absorbido ? 1 : 0);
+    amm = cmn.Entrada(uint32_t(banco));
+    modelo = ps2::CargarSuelto(amo, HijoAmb(amb, absorbido ? 2 : 1), true, true, true);
+    if (!modelo.malla || !modelo.esq || !mapa.Vincular(amo, amm, modelo.esq->padre.size())) return false;
+    if (absorbido) {
+      boca.Cargar(amo, HijoAmb(amb, 6), modelo.esq->padre.size());
+    } else {
+      for (size_t k = 0; k < 9; ++k) {
+        const uint32_t entrada = UPanel(elf, r + 0x1B8 + 4*k);
+        if (!entrada || entrada == 0xFFFFFFFFu) break;
+        if (boca.Cargar(amo, HijoAmb(cmn.Entrada(entrada), 1), modelo.esq->padre.size())) break;
+      }
+    }
+    tx = ps2::Texturas(modelo);
+    if (!absorbido && int8_t(elf[r+0x25B]) >= 0 && nh && cabeza) {
+      const auto ac = cmn.Entrada(cabeza);
+      pelo = ps2::CargarSuelto(HijoAmb(ac, 0), HijoAmb(ac, 1), true, true, true);
+      if (!pelo.esq || !pelo.esq->crudo) return false;
+      tx_pelo = ps2::Texturas(pelo);
+      if (tx_pelo.empty()) return false;
+    }
+    return !tx.empty();
+  }
+};
+bool CamaraPanel(const float* cb, ps2::Camara& cam) {
+  if (!cb || !(cb[6] > 0 && cb[6] < 3.14159265f) || !(cb[9] > 0)) return false;
+  for (int i = 0; i < 14; ++i) if (!std::isfinite(cb[i])) return false;
+  const float x = cb[3]-cb[0], y = cb[4]-cb[1], z = cb[5]-cb[2];
+  const float n = std::hypot(x,y,z), h = std::hypot(x,z);
+  if (!(h > 1.e-5f) || !std::isfinite(n)) return false;
+  const float ejes[3][3] = {{-z/h,0,x/h},{-(x/h)*(y/n),h/n,-(z/h)*(y/n)},{-x/n,-y/n,-z/n}};
+  for (int i = 0; i < 3; ++i) {
+    for (int j = 0; j < 3; ++j) cam.m[4*j+i] = ejes[i][j];
+    cam.m[12+i] = -(cb[0]*ejes[i][0]+cb[1]*ejes[i][1]+cb[2]*ejes[i][2]);
+  }
+  cam.m[15] = 1;
+  cam.c = {cb[7],cb[8]};
+  cam.h = {cb[9],cb[9]};
+  cam.fov = cb[6];
+  cam.ok = true;
+  return true;
+}
+bool DibPanelAmo(ImDrawList* dl, int lado, int id, int traje, int forma, int banco, int clip,
+                 float segundos, float t, const float* cb, TiempoPanel& estado) {
+  if (!REXCVAR_GET(dbz3_b2_panel_amo)) return false;
+  ps2::Camara cam;
+  if (!CamaraPanel(cb, cam)) return false;
+  static ModeloPanel actores[2];
+  auto& m = actores[lado];
+  if (m.gen != g_cache_iso_gen || id != m.id || traje != m.traje || forma != m.forma || banco != m.banco) {
+    m.Retirar();
+    m.gen = g_cache_iso_gen;
+    m.id = id; m.traje = traje; m.forma = forma; m.banco = banco;
+    estado.anterior.clear();
+    estado.actual.clear();
+    estado.labios.clear();
+    m.listo = m.Cargar();
+  }
+  if (!m.listo) return false;
+  if (m.clip != clip) {
+    const uint32_t n = UPanel(m.amm, 16);
+    if (clip < 0 || uint32_t(clip) >= n) return false;
+    auto anim = ps2::LeerAnim(m.amm, uint32_t(clip), UPanel(m.amm,24));
+    if (!PrepararClipPanel(anim, m.mapa)) return false;
+    m.anim = std::move(anim);
+    m.clip = clip;
+  }
+  const auto& esq = *m.modelo.esq;
+  auto local = PosePanel(esq, m.mapa, m.anim, estado, segundos, t);
+  m.boca.Aplicar(estado, local, t);
+  ps2::Malla pose;
+  ps2::PosarMatrices(esq, local, true, pose);
+  if (!pose) return false;
+  ps2::Escena escena;
+  escena.Empezar();
+  ps2::Escena::Toon toon;
+  toon.borde = .045f;
+  const ps2::V3 pos{cb[13],cb[11],0};
+  escena.Poner(cam, pose, m.tx, pos, cb[12], cb[10], toon);
+  if (m.pelo.esq) {
+    for (size_t i = 0; i < local.size(); ++i)
+      if (esq.padre[i] >= 0) local[i] = local[size_t(esq.padre[i])] * local[i];
+    const auto& w = local[size_t(m.mapa.cabeza)];
+    ps2::Malla pelo = m.pelo.esq->crudo;
+    for (auto& tr : pelo.tris) {
+      for (int j = 0; j < 3; ++j) {
+        tr.p[j] = w.por(tr.p[j]);
+        tr.p[j].x -= esq.centro.x;
+        tr.p[j].z -= esq.centro.z;
+        tr.n[j] = w.gira(tr.n[j]);
+      }
+      if (id == 0 && tr.tex == 2) { tr.con_color = false; for (auto& col : tr.col) col = IM_COL32_WHITE; }
+    }
+    escena.Poner(cam, pelo, m.tx_pelo, pos, cb[12], cb[10], toon);
+  }
+  escena.Pintar(dl);
+  return true;
+}
+
 struct Pose {
   float px, py, ex, ey, al;
 };
 Pose PoseDe(const Datos::Sprite& sp, float c);
 void AyudaEscena(ImDrawList* dl, const S::Area& a, bool comic);
 void AyudaMensajeM(ImDrawList* dl, const S::Area& a);
-void DibEscena(ImDrawList* dl, const S::Area& a, float t, uint16_t& pressed, bool solo_dibujo = false) {
+void DibDende(ImDrawList* dl, const Lienzo& L, float t, int condicion = 0);
+// FUN_001E7760 usa un color inicial que desaparece (1), otro que
+// permanece (0 + 0x147), o un pulso al tomar la palabra (2).
+std::array<float,4> TinteActorB2(const RepartoSpx& reparto, int lado, const RelojFrase& reloj, float luz_desde) {
+  const LuzSpx* cambio = nullptr;
+  for (const auto& k : reparto.luces) {
+    if (k.t > reloj.Ordenes()) break;
+    if (k.lado == lado && (!cambio || k.t != cambio->t || cambio->modo != 0)) cambio = &k;
+  }
+  if (!cambio) return {};
+  const auto& c = *cambio;
+  if (reloj.ahora < luz_desde) return {};
+  const float inicio = std::max(luz_desde, float(c.t));
+  float u = c.duracion > 0 ? std::max(0.f, (reloj.ahora - inicio) / c.duracion) : 1.f;
+  if (c.modo == 1) u = 1.f - u;
+  if (c.modo == 2) u = std::min(u, 2.f - u);
+  // El fundido termina en el nivel pedido. La escucha se queda en 0.6
+  // (RAM de P323, campo 120), aunque se deje el texto en pantalla.
+  return {c.rgb[0],c.rgb[1],c.rgb[2],std::clamp(u, 0.f, 1.f) * std::clamp(c.nivel, 0.f, 1.f)};
+}
+std::array<int, 4> ModeloHDPanel(const ActorSpx& a) {
+  int cuerpo = 0, pj = a.pj;
+  FormaRegistroB2(a.pj, a.forma, cuerpo, pj);
+  const int b3 = B2aB3(a.pj);
+  int forma = pj == 34 ? 4 : FormaTableroB3Impl(b3, a.forma > 0 ? a.forma : -1);
+  int traje = a.traje;
+  if (BancoAbsorbidoPanel(a.pj)) {
+    const int extra = TrajeAbsorcionB2(a.pj);
+    if (extra >= 0) traje = extra;
+    else if (a.pj == 47 || a.pj == 48) forma = a.pj == 47 ? 2 : 3;
+  }
+  return {b3, traje, forma, cuerpo};
+}
+std::array<int, 2> ManosPanel(const RepartoSpx& reparto, int lado, float cuadro) {
+  std::array<int, 2> manos{};
+  for (const auto& v : reparto.partes) {
+    if (v[0] > cuadro) break;
+    if (v[1] == lado && (v[2] == 10 || v[2] == 11)) manos[v[2] - 10] = v[3];
+  }
+  return manos;
+}
+bool PendientePanel(const RepartoSpx& reparto, int inicio) {
+  const auto& actores = reparto.actor;
+  if (!g_b2_pal || !REXCVAR_GET(dbz3_b2_panel_prefijo) || REXCVAR_GET(dbz3_b2_panel_amo) ||
+      actores[0].pj < 0 || actores[1].pj < 0) return false;
+  bool pendiente = false;
+  for (int lado = 0; lado < 2; ++lado) {
+    const auto [b3, traje, forma, cuerpo] = ModeloHDPanel(actores[lado]);
+    pendiente |= dbz3::pasarela::nave::ModeloPendientePanelB2(b3, traje, forma, ManosPanel(reparto, lado, float(inicio)));
+  }
+  return pendiente;
+}
+void ActoresPanelB2(ImDrawList* dl, Escena& e, const RelojFrase& reloj, float t, ImVec2 lo, float ls) {
+  // 0x691490 y 0x691540 en SLES. El primer banco recorre #AMC 1
+  // y fija 2. Solo entonces arranca el otro en 0. No adelantar el
+  // fundido mientras el segundo actor aun no tiene camara activa.
+  const auto& entrada = CamaraDeBancoB2(e.actores[0], 1, &e.bancos_panel);
+  const int listo = e.reparto.actor[0].t_camara;
+  const bool anima = entrada.ok && entrada.duracion > 0 && listo >= e.t_inicio;
+  const float paso = 1.2f;
+  const float inicio_cam = e.t_inicio + paso * std::floor((listo-e.t_inicio)/paso);
+  const float fin_cam = anima ? inicio_cam + paso * std::ceil(entrada.duracion/paso) : 0.f;
+  const float luz_desde = anima ? fin_cam + paso : 0.f;
+  for (int lado = 0; lado < 2; ++lado) {
+    const auto& a = e.reparto.actor[size_t(lado)];
+    if (a.pj < 0 || size_t(lado) >= e.actores.size()) continue;
+    const int banco = e.actores[size_t(lado)];
+    int orden = -1;
+    for (size_t j = 0; j < e.cuerpos.size(); ++j) {
+      const auto& c = e.cuerpos[j];
+      if (c[4] != lado || c[3] != 0) continue;
+      if (e.t_cuerpo[j] > reloj.Ordenes() && orden >= 0) break;
+      orden = int(j);
+      if (e.t_cuerpo[j] > reloj.Ordenes()) break;
+    }
+    if (orden < 0 || banco <= 0 || a.camara != banco - 1) continue;
+    const auto& c = e.cuerpos[size_t(orden)];
+    const int inicio = e.t_cuerpo[size_t(orden)];
+    // El segundo actor debuta con la luz 0x146. En el campo anterior
+    // aun no hay tinte y se veria un destello del traje a todo color.
+    const bool visible = reloj.ahora >= inicio && (!lado || reloj.ahora >= luz_desde);
+    const float t0 = e.t0 + std::max(0.f, inicio - reloj.inicio) / 60.f;
+    const float tiempo = visible ? e.panel[lado].Segundos(orden, t, t0, c[1] == 1) : 0.f;
+    const auto [b3, traje, forma, cuerpo] = ModeloHDPanel(a);
+    const auto [izq, der] = ManosPanel(e.reparto, lado, reloj.Ordenes());
+    const auto& cam = CamaraDeBancoB2(banco, lado ? 0 : 2, &e.bancos_panel);
+    if (!cam.ok) continue;
+    // Se conservan las correcciones de anclaje B2 -> B3 HD de la
+    // adaptacion existente solo en sus modelos. El centro viene de 0x171.
+    const bool g = a.pj == 0, sai = a.pj == kSaibaman;
+    float cb[14] = {cam.ojo[0],cam.ojo[1],cam.ojo[2],cam.obj[0],cam.obj[1],cam.obj[2],
+        cam.fov,lo.x + (320.f+a.x)*ls,lo.y + (224.f+a.y)*ls,224.f*ls,1.f,
+        g ? -1.20f : sai ? -.12f : 0.f, g ? -.25f : 0.f, g ? .25f : sai ? -.05f : 0.f};
+    if (anima && !lado && reloj.ahora < fin_cam) {
+      entrada.Muestrear(reloj.ahora-inicio_cam,cb);
+      cb[6] = entrada.fov;
+    }
+    ps2::Camara vista;
+    if (!CamaraPanel(cb,vista)) continue;
+    const int v0 = dl->VtxBuffer.Size;
+    const bool ok = dbz3::pasarela::nave::ActorPanelB2(visible ? dl : nullptr,vista,a.pj,a.traje,cuerpo,
+        b3,traje,forma,izq,der,banco,c[2],tiempo,cb,TinteActorB2(e.reparto,lado,reloj,luz_desde),e.bancos_panel);
+    if (std::getenv("DBZ3_TEST_B2_ORDENES")) {
+      static int ultimo[2] = {-1,-1};
+      const int marca = 100000 * e.numero + 100 * orden + (dl->VtxBuffer.Size > v0 ? 2 : ok ? 1 : 0);
+      if (ultimo[lado] != marca) {
+        ultimo[lado] = marca;
+        REXLOG_INFO("dbz3 B2 panel P{} lado {} B2 {} traje {} forma {} B3 {} traje {} forma {} AMM {} clip {} AMC {} vertices {}",
+                    e.numero,lado,a.pj,a.traje,a.forma,b3,traje,forma,banco,c[2],a.camara,dl->VtxBuffer.Size-v0);
+      }
+    }
+  }
+}
+
+void DibEscena(ImDrawList* dl, const S::Area& a, float t, uint16_t& pressed, bool solo_dibujo = false,
+               const Lienzo* dende = nullptr) {
   if (!g_esc.abierta) return;
   Escena& e = g_esc;
   const ImVec2 W = ImGui::GetIO().DisplaySize;
   // Voz de la linea (builtin 0x159 del #SPX, ADX_US.AFS): una vez por linea, cortando la anterior.
   // DS43: se apunta cuanto dura de verdad (cabecera del ADX) para que la espera de la linea acabe con la voz, como 0x84.
-  if (!solo_dibujo && e.paso < e.voces.size() && e.voz_paso != int(e.paso) && e.voces[e.paso] > 0 && !g_iso_b2.empty()) {
+  // El pase diferido usa el mismo tiempo. Reanudar una sola vez, en
+  // la siguiente actualizacion, sin consumir el marco durante la carga.
+  if (!solo_dibujo && e.iniciar_panel) {
+    e.iniciar_panel = false;
+    if (e.paso == 0 && e.salida < 0) e.t0 = t;
+  }
+  const float desde = std::max(0.f, t - e.t0);
+  const RelojFrase reloj(e, desde);
+  if (!solo_dibujo && reloj.Voz() && e.paso < e.voces.size() && e.voz_paso != int(e.paso) && e.voces[e.paso] > 0 && !g_iso_b2.empty()) {
     e.voz_paso = int(e.paso);
+    e.voz_inicio = t;
     const float vol = VolumenB2(false, 0.9f);
     dbz3::pasarela::CallarAdxPs2();
     dbz3::pasarela::OirAdxPs2(g_iso_b2, "ADX_US.AFS", e.voces[e.paso], std::getenv("DBZ3_TEST_MUSICA") ? 0.001f : vol);
-    e.voz_fin = float(FramesVozAdx(e.voces[e.paso])) / 60.0f;
+    e.voz_fin = float(FramesVozAdx(e.voces[e.paso], IsoB2())) / 60.0f;
     if (std::getenv("DBZ3_TEST_B2_ORDENES"))
       REXLOG_INFO("dbz3 tablero b2: voz escena {} linea {}: ADX_US {} ({:.2f} s)", e.numero, int(e.paso), e.voces[e.paso], e.voz_fin);
   }
-  const float desde = t - e.t0;
+  const bool continuo = REXCVAR_GET(dbz3_b2_panel_continuo) || REXCVAR_GET(dbz3_b2_panel_amo);
+
   // El tablero traducido tiene su pase z=64. Aqui se actualiza la escena una
   // sola vez; su dibujo se difiere al pase 65 para que aquel no la tape.
   if (solo_dibujo || !e.comic || !dbz3::iwtrad::ActivoB2()) {
@@ -5909,7 +7275,19 @@ void DibEscena(ImDrawList* dl, const S::Area& a, float t, uint16_t& pressed, boo
       // hueco. El centro lo tapa despues el panel completo, en su sitio.
       ImVec2 tam;
       const ImTextureID madera = CmnTex(793, 3, &tam);
-      if (madera && tam.x > 0 && tam.y > 0) {
+      if (madera && tam.x == 640 && tam.y == 448 && ls > 0 && REXCVAR_GET(dbz3_tablero_hd)) {
+        // Madera opaca, sin marco ni hueco. Repetir la veta a escala del lienzo.
+        auto lateral = [&](float x0, float x1) {
+          for (float x = x0; x < x1; x += 144 * ls) {
+            const float dx = std::min(144.f, (x1 - x) / ls);
+            for (int y = 0; y < 448; y += 112)
+              dl->AddImage(madera, ImVec2(x, P(0, y).y), ImVec2(x + dx * ls, P(0, y + 112).y),
+                           ImVec2(16 / tam.x, 40 / tam.y), ImVec2((16 + dx) / tam.x, 152 / tam.y));
+          }
+        };
+        lateral(0, c0.x);
+        lateral(c1.x, W.x);
+      } else if (madera && tam.x > 0 && tam.y > 0) {
         const ImVec2 u0(32.0f / tam.x, 56.0f / tam.y), u1(96.0f / tam.x, 120.0f / tam.y);
         if (c0.x > 0) dl->AddImage(madera, ImVec2(0, 0), ImVec2(c0.x, W.y), u0, u1);
         if (c1.x < W.x) dl->AddImage(madera, ImVec2(c1.x, 0), W, u0, u1);
@@ -5925,7 +7303,7 @@ void DibEscena(ImDrawList* dl, const S::Area& a, float t, uint16_t& pressed, boo
     }
     // P: el guion ya trae PP_FIXST (bloque 0: marco/logo) y PP_FIXBX (1: caja) con SU #AMA.
     // DS43 extraia las celdas pero este camino las ignoraba. Se separan para dejar los actores ENTRE ambas capas.
-    const bool marco_nativo = (panel_nativo || (kCeldas & 1)) && (e.bustos || (kCeldas & 4)) && DibCeldasMpt(dl, e, lo, ls, desde, -1, 0);
+    const bool marco_nativo = (e.frases_pal || ((panel_nativo || (kCeldas & 1)) && (e.bustos || (kCeldas & 4)))) && DibCeldasMpt(dl, e, lo, ls, desde, -1, 0);
     if (!marco_nativo) {
       tx(793, 3, 0, 0, 640, 448);
     }
@@ -5933,25 +7311,34 @@ void DibEscena(ImDrawList* dl, const S::Area& a, float t, uint16_t& pressed, boo
     // sonnetB2: logo medido con ORB original<->port en IV y IX (1087 puntos, transformacion identidad): 9,9 px mas a la izquierda y 9,2 px arriba, 5,8 % mas alto
     float lx0 = -31.9f, ly0 = -10.2f, lx1 = 352.1f, ly1 = 133.5f;
     if (lg_env) { float v[4] = {lx0, ly0, lx1, ly1}; std::sscanf(std::getenv("DBZ3_TEST_B2_LOGO"), "%f,%f,%f,%f", &v[0], &v[1], &v[2], &v[3]); lx0 = v[0]; ly0 = v[1]; lx1 = v[2]; ly1 = v[3]; }
-    if (!(marco_nativo && (kCeldas & 8))) tx(793, 1, lx0, ly0, lx1, ly1);   // logo aparte del marco PP_FIXST (con celdas 8: el nativo)
+    if (!(marco_nativo && (e.frases_pal || (kCeldas & 8)))) tx(793, 1, lx0, ly0, lx1, ly1);   // logo aparte del marco PP_FIXST (con celdas 8: el nativo)
+    const bool reparto_pal = reloj.linea && e.bustos && e.actores.size() >= 2 &&
+        e.reparto.actor[0].pj >= 0 && e.reparto.actor[1].pj >= 0 &&
+        REXCVAR_GET(dbz3_b2_panel_prefijo) && !REXCVAR_GET(dbz3_b2_panel_amo);
+    e.panel[0].boca = e.panel[1].boca = -1;
     if (e.bustos && e.amk_ok) {   // R23 BOCA-03: boca de quien habla (0x141 de la linea: clip = linea, actor = a3)
       static int ultimo = -2;
-      dbz3::pasarela::nave::BocaB2(0, -1);
-      if (g_pend_r >= 0 && g_pend_r < int(g_f.size())) dbz3::pasarela::nave::BocaB2(g_f[size_t(g_pend_r)].c, -1);
-      if (e.paso < e.bocas.size()) {
+      dbz3::pasarela::nave::BocaB2(-1, -1);
+      if (e.paso < e.bocas.size() && (!reloj.linea || reloj.ahora >= reloj.linea->t_boca)) {
         const auto& b = e.bocas[e.paso];
         const int actor = b[4];
         const int banco = actor >= 0 && actor < int(e.actores.size()) ? e.actores[size_t(actor)] : -1;
-        const bool goku = banco == 827;
-        const int id = goku ? 0 : (g_pend_r >= 0 && g_pend_r < int(g_f.size()) ? g_f[size_t(g_pend_r)].c : -1);
+        const bool goku = banco == 827 || (continuo && actor == 0 && banco < 0);
+        const int id = reparto_pal && unsigned(actor) < 2 ? e.reparto.actor[size_t(actor)].pj :
+            goku ? 0 : (g_pend_r >= 0 && g_pend_r < int(g_f.size()) ? g_f[size_t(g_pend_r)].c : -1);
         dbz3::anim::apev::boca::Estado st;
         st.id = uint32_t(b[2]) | 0x10000u;
-        st.cuadro = (t - e.t0) * 60.0f;
+        const bool con_voz = continuo && e.voz_paso == int(e.paso);
+        st.cuadro = reloj.linea ? reloj.ahora - reloj.linea->t_boca :
+                    std::max(0.f, t - (con_voz ? e.voz_inicio : e.t0)) * 60.f;
         const auto* clip = e.amk.Obtener(uint32_t(b[2]));
         dbz3::anim::apev::boca::Seleccion sel;
         int pose = 0;   // fuera del clip: FUN_001f5d50 con +0x9E4 = -1 -> pose 0
-        if (clip && st.cuadro < float(clip->duracion - 1) && st.Seleccionar(e.amk, 12, sel)) pose = int(sel.pose);
-        if (id >= 0) dbz3::pasarela::nave::BocaB2(id, pose);
+        const bool activa = !reloj.cierre && (!con_voz || e.voz_fin <= 0 || t - e.voz_inicio < e.voz_fin);
+        if (activa && clip && !clip->claves.empty() && st.cuadro < float(clip->duracion - 1) &&
+            st.Seleccionar(e.amk, 12, sel)) pose = int(sel.pose);
+        if (id >= 0 && actor >= 0 && (!continuo || actor < 2)) dbz3::pasarela::nave::BocaB2(id, pose);
+        if (continuo && id >= 0 && actor >= 0 && actor < 2) e.panel[goku ? 0 : 1].boca = pose;
         static const bool reg = std::getenv("DBZ3_TEST_B2_BOCA") != nullptr;
         if (reg && pose != ultimo) {
           ultimo = pose;
@@ -5960,7 +7347,20 @@ void DibEscena(ImDrawList* dl, const S::Area& a, float t, uint16_t& pressed, boo
         }
       }
     }
-    if (e.bustos) {   // P: Goku grande a la izquierda (el modelo de la tarjeta), de cara al rival
+    if (reparto_pal) {
+      dl->PushClipRect(P(0, 0), P(640, 448), true);
+      ActoresPanelB2(dl, e, reloj, t, lo, ls);
+      if (e.preparar_panel) {
+        e.preparar_panel = false;
+        e.iniciar_panel = e.paso == 0 && reloj.ahora < reloj.linea->t_voz &&
+                          !e.t_cuerpo.empty() && reloj.ahora < e.t_cuerpo.front();
+        if (std::getenv("DBZ3_TEST_B2_ORDENES"))
+          REXLOG_INFO("dbz3 B2 panel P{} bancos anticipados {} inicio pendiente {}",
+                      e.numero, e.bancos_panel.size(), int(e.iniciar_panel));
+      }
+      dl->PopClipRect();
+      if (solo_dibujo) dl = ImGui::GetForegroundDrawList();
+    } else if (e.bustos && (!reloj.linea || e.t_cuerpo.empty() || reloj.ahora >= e.t_cuerpo.front())) {
       dl->PushClipRect(P(0, 0), P(640, 448), true);
       const int ij = g_pend_j >= 0 && g_pend_j < int(g_f.size()) ? g_f[size_t(g_pend_j)].c : 0;
       const int ir = g_pend_r >= 0 && g_pend_r < int(g_f.size()) ? g_f[size_t(g_pend_r)].c : -1;
@@ -5983,12 +7383,60 @@ void DibEscena(ImDrawList* dl, const S::Area& a, float t, uint16_t& pressed, boo
         if (!REXCVAR_GET(dbz3_b2_fx_nativo) || !pul_caidas.insert(id).second) return;
         REXLOG_INFO("dbz3 tablero b2: PUL-B2: figura {} cae al modelo de B2 ({})", id, por);
       };
-      if (std::getenv("DBZ3_TEST_GOKU_VIEJO") || !dbz3::pasarela::nave::DibujarFiguraB2(dl, 0, P(80, 610), 420.0f * ls, 0.0f, e.paso == 0 ? 0.0f : desde, 0, 827, 4, cg)) {
+      // B2-27 (con dbz3_b2_panel_prefijo): clip del cuerpo que el guion pone a cada actor con 0x144 (el ultimo antes de esta
+      // linea, banco 0 = el #AMM que cargo 0x151). Sin orden: el clip medido de siempre (Goku 4). Modo 1 = quieto en el
+      // cuadro 0 (P323 linea 0: Goku cuadro 0, medido), modo 0 = corre (P366: Goku clip 5 en el cuadro 49 de PAL).
+      int modo_g = 0, modo_r = 0;
+      int orden[2] = {-1,-1};
+      auto clip_cuerpo = [&](int actor, int& modo) {
+        int clip = -1;
+        if (REXCVAR_GET(dbz3_b2_panel_prefijo))
+          for (size_t j = 0; j < e.cuerpos.size(); ++j) {
+            const auto& c = e.cuerpos[j];
+            const bool vigente = reloj.linea ? e.t_cuerpo[j] <= reloj.Ordenes() : c[0] <= int(e.paso);
+            if (c[4] == actor && c[3] == 0 && vigente) {
+              orden[actor] = int(j);
+              clip = c[2]; modo = c[1];
+            }
+          }
+        return clip;
+      };
+      auto inicio_actor = [&](int actor) {
+        return e.t0 + (reloj.linea && orden[actor] >= 0 ?
+            std::max(0.f, e.t_cuerpo[size_t(orden[actor])] - reloj.inicio) / 60.f : 0.f);
+      };
+      const int clip_g = clip_cuerpo(0, modo_g);
+      static int cuadro_diag_panel=0;
+      const bool diag_panel=e.numero==366 && dbz3::dibdiag::Elegido("p366",cuadro_diag_panel);
+      const int v_goku=diag_panel ? dl->VtxBuffer.Size : 0;
+      const bool quieto = clip_g < 0 ? e.paso == 0 : modo_g == 1;
+      const float t_g = continuo ? e.panel[0].Segundos(quieto && clip_g < 0 ? -3 : orden[0], t, inicio_actor(0), quieto)
+                                 : (quieto ? 0.f : desde);
+      if (std::getenv("DBZ3_TEST_GOKU_VIEJO") ||
+          (!DibPanelAmo(dl, 0, 0, 0, 0, 827, clip_g >= 0 ? clip_g : 4, t_g, t, cg, e.panel[0]) &&
+           !dbz3::pasarela::nave::DibujarFiguraB2(dl, 0, P(80, 610), 420.0f * ls, 0.0f,
+              t_g, 0, 827, clip_g >= 0 ? clip_g : 4, cg))) {
         pul_cae(0, "sin el banco 827: tarjeta de antes");
         DibGoku3DTarjeta(dl, P(84, 566), 350.0f * ls, desde, 0.62f);   // sin el banco 827 (otra ISO): la tarjeta de antes
       }
       (void)ij; (void)gp;
-      int banco_r = ir == kSaibaman ? 844 : (ir >= 0 ? BancoHistoriaB2(PrefijoCuerpoB2(ir, 0)) : 0);
+      // OPUS-B2T4 B2-27 (con dbz3_b2_panel_prefijo): el cuerpo sale del registro de forma de la pieza (Vegeta forma 3 -> XMVG,
+      // personaje 34 = Vegeta de B3 con el control de Babidi, forma 4) y el banco/camara, del actor 1 que carga el guion (0x151).
+      int cuerpo_r = 0, pj_r = ir, forma_fig = -1;
+      const bool panel_pal = REXCVAR_GET(dbz3_b2_panel_prefijo) && ir >= 0 && ir != kSaibaman;
+      if (panel_pal && FormaRegistroB2(ir, g_f[size_t(g_pend_r)].forma_b2, cuerpo_r, pj_r) && pj_r == 34) forma_fig = 4;
+      int banco_r = ir == kSaibaman ? 844 : (ir >= 0 ? BancoHistoriaB2(PrefijoCuerpoB2(ir, 0, panel_pal ? cuerpo_r : 0)) : 0);
+      if (panel_pal && REXCVAR_GET(dbz3_b2_panel_amo) && BancoAbsorbidoPanel(ir))
+        banco_r = BancoAbsorbidoPanel(ir);
+      if (panel_pal && e.actores.size() > 1 && e.actores[1] > 0) banco_r = e.actores[1];
+      if (panel_pal) {
+        static int u_ir = -2, u_f = -2;
+        if (u_ir != ir || u_f != g_f[size_t(g_pend_r)].forma_b2) {
+          u_ir = ir, u_f = g_f[size_t(g_pend_r)].forma_b2;
+          REXLOG_INFO("dbz3 tablero b2: B2-27 panel: rival {} forma {} -> cuerpo {} ({}) personaje {} forma B3 {} banco {}", ir, u_f,
+                      cuerpo_r, PrefijoCuerpoB2(ir, 0, cuerpo_r), pj_r, forma_fig, banco_r);
+        }
+      }
       float cbr[14] = {};
       const float* cam_r = nullptr;
       if (ir >= 0 && ir != kSaibaman && banco_r > 0) {
@@ -6003,9 +7451,26 @@ void DibEscena(ImDrawList* dl, const S::Area& a, float t, uint16_t& pressed, boo
       }
       if (ir >= 0 && ir != kSaibaman && !cam_r) pul_cae(ir, banco_r > 0 ? "banco sin camara" : "sin banco de historia 801-848");
       const int v_rival = dl->VtxBuffer.Size;
-      if (ir >= 0 && !std::getenv("DBZ3_TEST_SIN_FIG_RIVAL")) dbz3::pasarela::nave::DibujarFiguraB2(
-          dl, ir, P(424, 378), 313.0f * ls, 0.0f, 34.0f / 60.0f + desde, ir == kSaibaman ? g_f[size_t(g_pend_r)].modo : 0,
-          ir == kSaibaman ? 844 : (cam_r ? banco_r : 0), 0, ir == kSaibaman ? cs : cam_r);
+      dbz3::pasarela::nave::PonerFormaFiguraB2(forma_fig);
+      const int clip_r = ((panel_pal && cam_r) || (reloj.linea && ir == kSaibaman)) ? clip_cuerpo(1, modo_r) : -1;
+      {
+        static int u_g = -9, u_r = -9;
+        if (panel_pal && (u_g != clip_g || u_r != clip_r)) {
+          u_g = clip_g, u_r = clip_r;
+          REXLOG_INFO("dbz3 tablero b2: B2-27 cuerpo linea {}: Goku clip {} rival clip {} ({} ordenes 0x144)", e.paso, clip_g, clip_r, e.cuerpos.size());
+        }
+      }
+      if (ir >= 0 && !std::getenv("DBZ3_TEST_SIN_FIG_RIVAL")) {
+        const int traje = ir == kSaibaman ? g_f[size_t(g_pend_r)].modo : 0;
+        const int banco = ir == kSaibaman ? 844 : (cam_r ? banco_r : 0);
+        const float* camara = ir == kSaibaman ? cs : cam_r;
+        const float tr = continuo ? e.panel[1].Segundos(orden[1], t, inicio_actor(1), modo_r == 1)
+                                  : (modo_r == 1 ? 0.f : desde);
+        const float tiempo = tr + (clip_r < 0 ? 34.f / 60.f : 0.f);
+        if (!DibPanelAmo(dl, 1, ir, traje, cuerpo_r, banco, std::max(0,clip_r), tiempo, t, camara, e.panel[1]))
+          dbz3::pasarela::nave::DibujarFiguraB2(dl, ir, P(424,378), 313.f*ls, 0.f, tiempo, traje, banco, std::max(0,clip_r), camara);
+      }
+      dbz3::pasarela::nave::PonerFormaFiguraB2(-1);
       // sonnetB2: el cuerpo del Saibaman de B2 es ~10 % mas ancho que el de B3 (ORB port->original: x 1,105 en el cuerpo, 1,08 en la cabeza,
       // y 0,99): se ensancha en x alrededor del eje de la figura. Solo el Saibaman (medido); los demas rivales no se tocan.
       {
@@ -6016,12 +7481,25 @@ void DibEscena(ImDrawList* dl, const S::Area& a, float t, uint16_t& pressed, boo
         }
       }
       dl->PopClipRect();
+      if (diag_panel) {
+        dbz3::dibdiag::Inicio("p366",cuadro_diag_panel,640,448);
+        int n=0;
+        auto figura=[&](int actor,int clip,int ini,int fin) {
+          dbz3::dibdiag::Caja b;
+          for(int i=ini;i<fin;++i) b.punto((dl->VtxBuffer[i].pos.x-lo.x)/ls,(dl->VtxBuffer[i].pos.y-lo.y)/ls);
+          const auto caja=fin>ini ? fmt::format("[{},{},{},{}]",b.x0,b.y0,b.x1,b.y1) : "null";
+          REXLOG_INFO("DIB1 {{\"id\":{},\"nombre\":\"actor/{}\",\"clip_pedido\":{},\"linea\":{},\"bbox\":{},\"desde_s\":{}}}",n++,actor,clip,e.paso,caja,desde);
+        };
+        figura(0,clip_g>=0?clip_g:4,v_goku,v_rival);
+        if(ir>=0 && !std::getenv("DBZ3_TEST_SIN_FIG_RIVAL")) figura(1,clip_r>=0?clip_r:0,v_rival,dl->VtxBuffer.Size);
+        dbz3::dibdiag::Fin(n);
+      }
       if (solo_dibujo) dl = ImGui::GetForegroundDrawList();   // caja/texto sobre las tandas 3D
-    } else {
+    } else if (!e.bustos && !reloj.linea) {
       tx(791, 4, -4, 361, 60, 401);
       tx(791, 4, 116, 387, 180, 427);
       tx(791, 0, 24, 295, 144, 407);
-      int quien = e.paso < e.hablan.size() && e.hablan[e.paso] >= 0 ? e.hablan[e.paso] : 0;   // sin dato: Goku
+      int quien = e.paso < e.hablan.size() ? e.hablan[e.paso] : -1;
       if (REXCVAR_GET(dbz3_b2_vineta_retrato_t)) {
         const std::string clave = "retratos_t.T" + std::to_string(e.numero) + ".linea" + std::to_string(e.paso);
         const int medido = int(dbz3::datos::Num("b2_vinetas", clave.c_str(), -1.0));
@@ -6038,7 +7516,11 @@ void DibEscena(ImDrawList* dl, const S::Area& a, float t, uint16_t& pressed, boo
     // solP4: solo la caja PP_FIXBX, con la pose del guion y su alfa 0,9.
     // No activar el marco experimental completo. No multiplicar de nuevo por
     // 225/255: eso dejaba el papel demasiado transparente (0,79 en vez de 0,9).
-    const bool caja_nativa = !std::getenv("DBZ3_TEST_B2_CAJA_VIEJA") && DibCeldasMpt(dl, e, lo, ls, desde, -1, 1, IM_COL32_WHITE);
+    const bool retrato_t = reloj.linea && !e.bustos;
+    const int cara = retrato_t && e.paso < e.hablan.size() ? e.hablan[e.paso] : -1;
+    const bool caja_nativa = !std::getenv("DBZ3_TEST_B2_CAJA_VIEJA") &&
+        DibCeldasMpt(dl, e, lo, ls, desde, cara, retrato_t ? -2 : 1, IM_COL32_WHITE);
+    if (reloj.Texto() && (!reloj.linea || caja_nativa)) {
     // sonnetB2: la caja del original esta en y 289-297 (4:3) segun la fase (III 293, IV 289,5, IX 296,5): se usa la media, 4,7 px mas arriba
     if (!caja_nativa) tx(791, 3, 148, 273.3f, 620, 385.3f, IM_COL32(255, 255, 255, 225));
     const Tex& x = e.img[size_t(e.textos[e.paso])];
@@ -6047,23 +7529,21 @@ void DibEscena(ImDrawList* dl, const S::Area& a, float t, uint16_t& pressed, boo
       static const float kTxY = std::getenv("DBZ3_TEST_B2_TXY") ? float(std::atof(std::getenv("DBZ3_TEST_B2_TXY"))) : 327.4f;   // original: texto a caja + 58 px (4:3): IV 56,5, IX 59,5
       { static int u_n = -1; static size_t u_p = 99; if (u_n != e.numero || u_p != e.paso) { u_n = e.numero; u_p = e.paso; REXLOG_INFO("dbz3 tablero b2: texto P/T {} paso {}: textura {}x{}", e.numero, e.paso, x.w, x.h); } }
       const float esc = std::min(kTxEsc, std::min(440.0f / x.w, 90.0f / x.h));
-      dl->AddImage(x.id(), P(382.5f - x.w * esc * 0.5f, kTxY - x.h * esc * 0.5f), P(382.5f + x.w * esc * 0.5f, kTxY + x.h * esc * 0.5f),
-                   ImVec2(0, 0), ImVec2(1, 1), IM_COL32(40, 40, 50, 255));
+      const float tx = reloj.linea && reloj.linea->x >= 0 ? reloj.linea->x : 382.5f;
+      const float ty = reloj.linea && reloj.linea->y >= 0 ? reloj.linea->y : kTxY;
+      const float opacidad = reloj.linea ? std::clamp(reloj.Tinta() / float(std::max(1,e.txt_fundido)), 0.f, 1.f) : 1.f;
+      dl->AddImage(x.id(), P(tx - x.w * esc * .5f, ty - x.h * esc * .5f), P(tx + x.w * esc * .5f, ty + x.h * esc * .5f),
+                   ImVec2(0, 0), ImVec2(1, 1), IM_COL32(40, 40, 50, int(255 * opacidad)));
     }
     // ":Next" = la tira nativa DATA_<idioma> 1145 (26, la misma de la tarjeta), 112x32 a su tamano; origen (464;393,5) del
     // lienzo medido por correlacion (0,95) en original_fase4/9_p2. Sin el banco, el dibujo propio de antes.
     if (g_tayuda.size() > 26 && g_tayuda[26]) {
-      const Tex& nx = g_tayuda[26];
-      dl->AddImage(nx.id(), P(464, 393.5f), P(464 + nx.w, 393.5f + nx.h));
+      AyudaConBoton(dl, 26, P(464, 0).x, P(0, 409.5f).y, ls);
     } else {
-      dl->AddCircleFilled(P(484, 410), 10 * ls, IM_COL32(96, 104, 128, 255), 24);
-      dl->AddLine(P(479, 405), P(489, 415), IM_COL32(40, 46, 70, 255), 2.4f * ls);
-      dl->AddLine(P(489, 405), P(479, 415), IM_COL32(40, 46, 70, 255), 2.4f * ls);
-      const float fs = 21.0f * ls;
-      dl->AddText(ImGui::GetFont(), fs, ImVec2(P(500, 399).x + 1.5f, P(500, 399).y + 1.5f), IM_COL32(40, 30, 10, 255), ":Next");
-      dl->AddText(ImGui::GetFont(), fs, P(500, 399), IM_COL32(255, 255, 255, 255), ":Next");
+      S::HelpLine(dl, P(520, 410), 24 * ls, {{"A", T::T("Siguiente", "Next")}});
     }
-  } else if (e.teatro) {   // otras escenas de teatro: el fondo de cada texto y el texto encima
+    }
+  } else if (e.teatro) {
     dl->AddRectFilled(ImVec2(0, 0), W, IM_COL32(0, 0, 0, 255));
     const size_t nf = e.fondos.size(), nt = e.textos.size();
     const Tex& f = e.img[size_t(e.fondos[std::min(nf - 1, e.paso * nf / std::max<size_t>(1, nt))])];
@@ -6097,7 +7577,8 @@ void DibEscena(ImDrawList* dl, const S::Area& a, float t, uint16_t& pressed, boo
     } else if (ama790) {
       DibMptAma(dl, 5, lo, ls, desde * 60.0f, IM_COL32_WHITE);   // franja sombreada del lienzo (AMT791 #5, 640x196)
     } else {
-      dl->AddRectFilled(P(0, 350), P(640, 448), IM_COL32(64, 40, 120, 235));
+      const float extra = REXCVAR_GET(dbz3_tablero_hd) ? std::max(0.f, lo.x) : 0.f;
+      dl->AddRectFilled({lo.x - extra, P(0, 350).y}, {P(640, 448).x + extra, P(640, 448).y}, IM_COL32(64, 40, 120, 235));
       dl->AddRectFilled(P(150, 300), P(625, 398), IM_COL32(244, 244, 244, 250), 14 * ls);
       dl->AddRect(P(150, 300), P(625, 398), IM_COL32(200, 200, 210, 255), 14 * ls, 0, 1.5f * ls);
     }
@@ -6125,12 +7606,15 @@ void DibEscena(ImDrawList* dl, const S::Area& a, float t, uint16_t& pressed, boo
       if (!std::getenv("DBZ3_TEST_B2_SIN_VELO")) DibMptAma(dl, 0, lo, ls, cuadro, IM_COL32(210, 210, 210, 255));   // velo/modulacion de la nube: RGB 230 -> 190 medido en PCSX2
       DibMptAma(dl, 2, lo, ls, cuadro, IM_COL32_WHITE);   // logo Dragon Ball Z del banco 791, bajo la cara
     }
+    // M255: en el margen solo se superpone el degradado. La casilla va
+    // delante de el, fuera del retrato y antes de escribir la frase.
+    if (dende) DibDende(dl, *dende, t);
     const Tex& x = e.img[size_t(e.textos[e.paso])];
     {   // G1572: una linea por cambio de frase de las M (quien habla y tamano del texto), para capturar la misma frase que el original
       static int u_n = -1; static size_t u_p = 99;
       if (u_n != e.numero || u_p != e.paso) { u_n = e.numero; u_p = e.paso; REXLOG_INFO("dbz3 tablero b2: texto M {} paso {} quien {} textura {}x{}", e.numero, e.paso, quien, int(x.w), int(x.h)); }
     }
-    if (REXCVAR_GET(dbz3_b2_vineta_texto_pal) && g_b2_pal && e.txt_ok && x) {
+    if (reloj.Texto() && (!reloj.linea || celdas) && REXCVAR_GET(dbz3_b2_vineta_texto_pal) && g_b2_pal && e.txt_ok && x) {
       // PEND #4: FUN_0022c5f0 pinta la ranura del texto a 1:1 en su ancla (0x42; bits 0/1 de 0x46 = centrado en x/y)
       // con el RGBA GS de la ranura (0x43, 128 = 1) y, con la bandera 0x80, dos pasadas mas a -1/+1 en Y con alfa x0,25
       // (truncado por 0x138A80). Datos del guion de cada ventana, no medidas de una frase.
@@ -6141,13 +7625,13 @@ void DibEscena(ImDrawList* dl, const S::Area& a, float t, uint16_t& pressed, boo
         dl->AddImage(x.id(), P(x0, y0 + dy), P(x0 + x.w, y0 + x.h + dy), ImVec2(0, 0), ImVec2((x.w - 0.5f) / x.w, 1),
                      IM_COL32(canal(e.txt_rgba[0]), canal(e.txt_rgba[1]), canal(e.txt_rgba[2]), canal(alfa_gs)));
       };
-      const float alfa = std::floor(e.txt_rgba[3] * std::clamp(desde * 60.0f / float(e.txt_fundido), 0.0f, 1.0f));
+      const float alfa = std::floor(e.txt_rgba[3] * (1.f - reloj.Salida()) * std::clamp(reloj.Tinta() / float(e.txt_fundido), 0.0f, 1.0f));
       frase(0, alfa);
       if (e.txt_flags & 0x80) {
         frase(-1, std::floor(alfa * 0.25f));
         frase(1, std::floor(alfa * 0.25f));
       }
-    } else if (x) {
+    } else if (reloj.Texto() && (!reloj.linea || celdas) && x && !reloj.cierre) {
       // G1572 #4: medido en la M207 de Nappa contra el video (mismo personaje y vineta): el original pinta la frase a 1:1
       // (bloque de 2 renglones de 258x36 px en el lienzo; el port la ampliaba a 1,3 -> 382 px) y en gris oscuro (nucleo
       // 42,40,45; antes 30,30,40). La tabla de sprites 0x68ED90 del texto sigue [H]: el tamano/color son medidos.
@@ -6158,7 +7642,10 @@ void DibEscena(ImDrawList* dl, const S::Area& a, float t, uint16_t& pressed, boo
                    ImVec2(0, 0), ImVec2(1, 1), tinta);
     }
   }
-  if (!(e.teatro && e.numero == 155 && g_d.intro_ama.size() >= 32)) {
+  if (reloj.cierre && reloj.cierre->negro) {
+    dl->AddRectFilled({0,0}, W, IM_COL32(0,0,0,int(reloj.Salida() * 255.f)));
+  }
+  if (reloj.Texto() && !reloj.cierre && !(e.teatro && e.numero == 155 && g_d.intro_ama.size() >= 32)) {
     if (e.comic) AyudaEscena(dl, a, true);
     else AyudaMensajeM(dl, a);
   }
@@ -6169,20 +7656,31 @@ void DibEscena(ImDrawList* dl, const S::Area& a, float t, uint16_t& pressed, boo
   // contacto); solo la intro del Mundo Dragon (155) pasa sola y el modo automatico da su tiempo a cada linea.
   // DS43: la espera va sincronizada con el ADX de la linea (0x227310 / 0x227230): el avance automatico no entra hasta que
   // la voz ha terminado (duracion de su cabecera) y, si el jugador pasa de linea antes, se corta la voz como 0x227230.
-  const float fin_voz = std::max(0.0f, e.voz_fin);
-  const bool sigue = (pressed & kA) || (g_esc_auto && desde > std::max(0.35f, fin_voz));
+  const float fin_voz = std::max(0.0f, e.voz_fin) +
+      (reloj.linea && e.voz_paso == int(e.paso) ? std::max(0.f, e.voz_inicio - e.t0) : 0.f);
+  const bool clic = !intro && REXCVAR_GET(dbz3_b2_dialogo_clic) && ImGui::IsMouseClicked(ImGuiMouseButton_Left) &&
+                    ImGui::IsMouseHoveringRect(a.p0, ImVec2(a.p0.x + 1200 * a.s, a.p0.y + 900 * a.s), false);
+  const bool leida = !intro && REXCVAR_GET(dbz3_b2_dialogo_voz) && e.voz_paso == int(e.paso) &&
+                     fin_voz > 0 && desde > std::max(1.5f, fin_voz + 0.35f);
+  const bool sigue = (pressed & kA) || clic || leida || (g_esc_auto && desde > std::max(0.35f, fin_voz));
   if (intro) {   // FUN_002a5330: START (mascara 8 de 0x3B43AE) a partir del cuadro 100 la salta; si no, acaba a los 3200
     // P3 7/11: en la prueba automatica (g_esc_auto) las teclas no llegan (pasarela_misiones.cpp:1881 las anula): sin esto la intro dura 53 s y
     // las fases 1 y 2 de comparar_modo.py no llegaban a M207 en 30 s. Se salta como START al cuadro 100; el jugador no pasa por aqui.
     if (desde * 60.0f >= 3200.0f || ((pressed & kStart) && desde * 60.0f >= 100.0f) || (g_esc_auto && desde * 60.0f >= 100.0f)) e.paso = e.textos.size();
   } else if (pressed & kB) e.paso = e.textos.size();
-  else if (sigue && desde > 0.25f) {
+  else if (reloj.cierre) {
+    if (reloj.ahora >= reloj.cierre->fin) e.paso = e.textos.size();
+  } else if (sigue && desde > 0.25f && (!reloj.linea || reloj.Tinta() >= e.txt_fundido)) {
     if (e.voz_paso >= 0 && desde < fin_voz) dbz3::pasarela::CallarAdxPs2();   // 0x227230: cortar la voz al pasar de linea
     if (std::getenv("DBZ3_TEST_B2_ORDENES"))
       REXLOG_INFO("dbz3 tablero b2: avance escena {} a la linea {} (voz_fin {:.2f} s, auto {})",
                   e.numero, int(e.paso) + 1, fin_voz, g_esc_auto ? 1 : 0);
-    ++e.paso;
-    e.t0 = t;
+    if (reloj.linea && e.paso + 1 == e.textos.size() && e.cierre.Valido()) {
+      e.salida = desde;
+    } else {
+      ++e.paso;
+      e.t0 = t;
+    }
     e.voz_fin = 0;
   }
   pressed = 0;
@@ -6295,6 +7793,7 @@ ps2::Anim LeerClipFicha(const std::vector<uint8_t>& banco, uint32_t clip) {
   const auto& esq = *g_ficha3d.esq;
   ps2::Anim an = ps2::LeerAnim(banco, clip, esq.padre.size());
   an.relativa = an.absoluta = true;
+  an.cuaternion = true;
   // FUN_00145080 convierte los angulos enteros a cuaterniones usando
   // medio angulo (>> 1): el bit bajo no llega al seno/coseno original.
   // En CMN 334, 49153 debe producir -90 grados, no -89.9945 grados.
@@ -6328,7 +7827,9 @@ void CargarGoku3D() {
   g_goku_herido = ps2::LeerAnim(amm, 8, g_goku3d.esq->padre.size());
   g_goku_ko = ps2::LeerAnim(amm, 7, g_goku3d.esq->padre.size());
   g_goku_lucha.relativa = g_goku_alerta.relativa = g_goku_herido.relativa = g_goku_ko.relativa = false;
-  g_goku_espera.relativa = g_goku_andar.relativa = false;   // en relativo salia roto (un brazo arriba, de lado)
+  g_goku_espera.relativa = g_goku_andar.relativa = false;
+  for (auto* an : {&g_goku_espera, &g_goku_andar, &g_goku_lucha, &g_goku_alerta, &g_goku_herido, &g_goku_ko})
+    an->cuaternion = true;   // en relativo salia roto (un brazo arriba, de lado)
   for (const auto& tr : g_goku3d.malla.tris)
     for (const auto& v : tr.p) g_goku_alto = std::max(g_goku_alto, v.y);
   g_goku3d_tx = ps2::Texturas(g_goku3d);
@@ -6353,6 +7854,11 @@ void CargarFicha3D() {
     if (cmn.Abrir(IsoB2(), "DATA_CMN.AFS")) {
       g_ficha3d = ps2::CargarSuelto(cmn.Entrada(335), {}, true, true);   // B2: la carta opaca con el alfa del retrato
       if (g_ficha3d.esq) {
+        // CMN 335: toda la geometria cuelga de la raiz 0. En las listas de
+        // pesos de 2/9/11/13 hay 8 centros de base y 7 puntos del retrato
+        // con peso 0. El resto (1-w) sigue al padre, tambien cuando w=0.
+        // Si se quedan en la raiz, el salto estira el disco hasta el suelo.
+        g_ficha3d.esq->peso0_al_padre = true;
         const int ie = std::getenv("DBZ3_TEST_FICHA_ANIM") ? std::atoi(std::getenv("DBZ3_TEST_FICHA_ANIM")) : 0;
         const std::vector<uint8_t> amm334 = cmn.Entrada(334);
         g_ficha_amm = amm334;   // L01: copia para cargar cualquier clip del banco bajo demanda
@@ -6361,10 +7867,10 @@ void CargarFicha3D() {
         // R7 (b2.c:221432-221454): fuera de Goku el slot del registro (+0x1C) ES el clip del banco CMN 334; los estados
         // de la pieza piden 1 al andar (FUN_00275eb0 b2.c:221269), 2 al contacto (FUN_00277890 b2.c:222321) y 3 al
         // buscar (FUN_00277d40 b2.c:222532). Antes solo se cargaba el de reposo (las fichas no se movian al andar).
-        // L01: anim-id 1/2/3 -> tabla 0x379010 -> clip 4/5/6 (el +0x1C NO es indice de clip).
-        g_ficha_andar = LeerClipFicha(amm334, 4);
-        g_ficha_lucha = LeerClipFicha(amm334, 5);
-        g_ficha_alerta = LeerClipFicha(amm334, 6);
+        // La tabla 0x379010 solo traduce los clips de Goku (CMN 336): en las fichas +0x1C es el indice directo.
+        g_ficha_andar = LeerClipFicha(amm334, 1);
+        g_ficha_lucha = LeerClipFicha(amm334, 2);
+        g_ficha_alerta = LeerClipFicha(amm334, 3);
         if (const char* v = std::getenv("DBZ3_TEST_B2_FICHA_MATRICES")) {
           // Cuadros solicitados por el oraculo, sin alterar el reloj del juego.
           while (*v) {
@@ -6444,10 +7950,10 @@ void AplanarFigura(ImDrawList* dl, int v0, ImVec2 pie) {
 // estado (0 reposo, 1 andar, 2 combate y 3 buscar; el original usa el slot del registro como indice del banco).
 // L01: clip del banco #AMM 334 pedido por la orden 58-60 (+0x1C). Se carga una vez y se cachea; si el indice no
 // existe, nullptr y la ficha sigue con sus clips de estado (reposo/andar/combate/alerta).
-static const int kAnimClip[19] = {0, 4, 5, 6, 7, 8, 9, 0xB, 0xA, 0x10, 0xC, 0xD, 0xE, 0x10, 1, 2, 3, 0x11, 0x12};
-int ClipDeAnim(int id) { return (id >= 0 && id < 19) ? kAnimClip[id] : -1; }   // tabla 0x379010 del ELF
-const ps2::Anim* ClipFicha(int anim, bool directo = false) {
-  const int i = directo ? anim : ClipDeAnim(anim);   // el ELF ya resuelve el clip en sus ordenes de dibujo
+static const int kAnimClip[28] = {0, 4, 5, 6, 7, 8, 9, 0xB, 0xA, 0x10, 0xC, 0xD, 0xE, 0x10, 1, 2, 3, 0x11, 0x12,
+                                 0, 0, 0, 0, 0, 0, 1, 0, 0};
+int ClipDeAnim(int id) { return (id >= 0 && id < int(std::size(kAnimClip))) ? kAnimClip[id] : -1; }   // tabla 0x379010 del ELF
+const ps2::Anim* ClipFicha(int i) {   // indice directo de CMN 334, sin la tabla de Goku
   if (i < 0 || g_ficha_amm.empty() || !g_ficha3d.esq) return nullptr;
   auto it = g_ficha_clips.find(i);
   if (it != g_ficha_clips.end()) return it->second ? &it->second : nullptr;
@@ -6466,12 +7972,51 @@ const ps2::Anim* ClipGoku(int anim, bool directo = false) {
   if (it != g_goku_clips.end()) return it->second ? &it->second : nullptr;
   ps2::Anim a = ps2::LeerAnim(g_goku_amm, uint32_t(i), g_goku3d.esq->padre.size());
   a.relativa = false;
+  a.cuaternion = true;
   ps2::Anim& e = g_goku_clips[i];
   e = a;
   return e ? &e : nullptr;
 }
+float DurPose(const Ficha& f, int anim) {
+  const ps2::Anim* a = f.c == kGoku && f.bando == 4 ? ClipGoku(anim) : ClipFicha(anim);
+  return a ? float(std::max(1, a->cuadros)) / 60.0f : 1.0f;
+}
+// Tabla 0x378F80: estados que repiten su clip; los demas acaban y se quedan o encadenan (ActualizarPoses).
+bool PoseEnBucle(int estado) { return estado == 0 || estado == 3 || estado == 7 || estado == 0x10; }
+// CMN 335: los triangulos de textura 0 son una lamina flexible. La
+// textura 1 tambien cubre la peana. Elegir una sola cara por triangulo
+// ya posado, sin descartar la peana ni superponer dos laminas con alfa.
+void CarasFicha(ps2::Malla& m, int retrato, float giro, float distancia, bool doble, bool choque) {
+  const float th = 4915.f * 6.28318531f / 65536.f;
+  const float plano = distancia * std::cos(th);
+  const ps2::V3 ojo{-std::sin(giro) * plano, distancia * std::sin(th), std::cos(giro) * plano};
+  for (auto& tr : m.tris) {
+    if (tr.tex != 0) { tr.tex = retrato + 1; continue; }
+    tr.tex = retrato;
+    // En el contacto, el giro de la pose no debe sustituir la cara por la Z.
+    if (!doble || choque) continue;
+    const auto &a = tr.p[0], &b = tr.p[1], &c = tr.p[2];
+    const float ux = b.x-a.x, uy = b.y-a.y, uz = b.z-a.z, vx = c.x-a.x, vy = c.y-a.y, vz = c.z-a.z;
+    const float lado = (uy*vz-uz*vy)*(ojo.x-a.x) + (uz*vx-ux*vz)*(ojo.y-a.y) + (ux*vy-uy*vx)*(ojo.z-a.z);
+    if (lado >= 0) continue;
+    tr.tex = retrato + 1;
+    // La Z ocupa los 104 primeros texeles de la pagina de 128.
+    for (auto& uv : tr.uv) { uv.x = (1.f - uv.x) * (104.f/128.f); uv.y *= 104.f/128.f; }
+    for (auto& n : tr.n) n = {-n.x, -n.y, -n.z};
+  }
+}
+
+// 0x23BAD0 / 0x23BBE0 (arg 2): luz de la pieza atenuada, sobre el color y sin tocar el alfa.
+void Oscurecer(ImDrawList* dl, int v0, float luz) {
+  if (luz >= 1.0f) return;
+  const uint32_t l = uint32_t(luz * 256.0f);
+  for (int i = v0; i < dl->VtxBuffer.Size; ++i) {
+    ImU32& c = dl->VtxBuffer[i].col;
+    c = (c & 0xFF000000u) | ((((c & 0xFF00FFu) * l) >> 8) & 0xFF00FFu) | ((((c & 0xFF00u) * l) >> 8) & 0xFF00u);
+  }
+}
 bool DibFicha3D(ImDrawList* dl, int idx, ImVec2 pie, float e, float t, float giro = 0, bool anda = false,
-                bool lucha = false, float busca = -1, int clip = -1, float clip_t = 0, int estado = 0, float alfa = 1.0f) {
+                bool lucha = false, float busca = -1, int clip = -1, float clip_t = 0, int estado = 0, float alfa = 1.0f, float luz = 1.0f) {
   CargarFicha3D();
   const size_t r = size_t(idx) * 2, dorso = r + 1;
   if (!g_ficha3d.malla || g_ficha_alto <= 0 || dorso >= g_ps2_fichas.size() || !g_ps2_fichas[r] || !g_ps2_fichas[dorso])
@@ -6482,7 +8027,7 @@ bool DibFicha3D(ImDrawList* dl, int idx, ImVec2 pie, float e, float t, float gir
   float ta = t;
   if (const ps2::Anim* fc = ClipFicha(clip)) {   // L01: 0x10 = bucle, 0x0F/0x11 = se queda
     fan = fc;
-    if (estado == 0x10) ta = std::fmod(std::max(0.0f, clip_t), float(fc->cuadros) / 60.0f);
+    if (PoseEnBucle(estado)) ta = TiempoClipB2(clip_t, fc->cuadros);
     else ta = std::min(std::max(0.0f, clip_t), float(fc->cuadros - 1) / 60.0f);
   } else if (lucha && g_ficha_lucha) {
     fan = &g_ficha_lucha;
@@ -6494,12 +8039,11 @@ bool DibFicha3D(ImDrawList* dl, int idx, ImVec2 pie, float e, float t, float gir
     fan = &g_ficha_andar;
   }
   static ps2::Malla pose;
+  if (fan == &g_ficha_espera || fan == &g_ficha_andar) ta = TiempoClipB2(t, fan->cuadros);
   const bool anima = g_ficha3d.esq && bool(*fan);
   if (anima) ps2::Posar(*g_ficha3d.esq, *fan, ta, pose);
   ps2::Malla m = anima ? pose : g_ficha3d.malla;
-  for (auto& tr : m.tris) {
-    tr.tex = tr.tex == 0 ? int(r) : int(dorso);
-  }
+  CarasFicha(m, int(r), g_ficha_base + giro, 50.f, REXCVAR_GET(dbz3_b2_fichas_continuas), lucha || clip == 2);
   const ps2::Camara cam = CamaraFigura(pie, 50.0f, e);
   ps2::Escena esc;
   esc.Empezar();
@@ -6515,12 +8059,40 @@ bool DibFicha3D(ImDrawList* dl, int idx, ImVec2 pie, float e, float t, float gir
       ImU32& c = dl->VtxBuffer[i].col;
       c = (c & 0x00FFFFFFu) | (ImU32(float(c >> 24) * std::clamp(alfa, 0.0f, 1.0f)) << 24);
     }
+  Oscurecer(dl, v0, luz);
   AplanarFigura(dl, v0, pie);
   return true;
 }
 // Goku 3D de pie en `pie` (pantalla), de `alto_px` de alto, mirando hacia (dx, dy) del mapa si anda.
+// FUN_0013EA70 / 00145B70. En CMN 336 cada eje local es rigido. En
+// particular, mezclar sus tres columnas por separado aplasta el modelo
+// al cruzar media vuelta. Recuperar la rotacion por el componente mayor.
+GiroPanel RotacionFicha(const ps2::M34& a) {
+  const auto& m = a.m;
+  const float tr = m[0] + m[5] + m[10];
+  if (tr > 0) return UnitarioPanel({1+tr, m[9]-m[6], m[2]-m[8], m[4]-m[1]});
+  if (m[0] >= m[5] && m[0] >= m[10])
+    return UnitarioPanel({m[9]-m[6], 1+2*m[0]-tr, m[1]+m[4], m[2]+m[8]});
+  if (m[5] >= m[10])
+    return UnitarioPanel({m[2]-m[8], m[1]+m[4], 1+2*m[5]-tr, m[6]+m[9]});
+  return UnitarioPanel({m[4]-m[1], m[2]+m[8], m[6]+m[9], 1+2*m[10]-tr});
+}
+void UnirPosesFicha(const std::vector<ps2::M34>& previa, std::vector<ps2::M34>& objetivo, float u) {
+  if (previa.size() != objetivo.size() || u >= 1.f) return;
+  for (size_t i = 0; i < objetivo.size(); ++i) {
+    auto a = RotacionFicha(previa[i]), b = RotacionFicha(objetivo[i]);
+    float dot = 0.f;
+    for (int j = 0; j < 4; ++j) dot += a[j]*b[j];
+    for (int j = 0; j < 4; ++j) a[j] = std::lerp(a[j], dot < 0.f ? -b[j] : b[j], u);
+    EjePanel p;
+    p.q = UnitarioPanel(a);
+    for (int j = 0; j < 3; ++j)
+      p.pos[j] = std::lerp(previa[i].m[4*j+3], objetivo[i].m[4*j+3], u);
+    objetivo[i] = MatrizPanel(p);
+  }
+}
 bool DibGoku3D(ImDrawList* dl, ImVec2 pie, float e, float t, bool anda, float dx, float dy, float alfa = 1.0f,
-               int clip = -1, float clip_t = 0, int estado = 0, ImU32 tinte = IM_COL32_WHITE) {
+               int clip = -1, float clip_t = 0, int estado = 0, float luz = 1.0f) {
   CargarGoku3D();
   if (!g_goku3d.malla || g_goku_alto <= 0) return false;
   // dx > 0: pose de combate (dx s desde el contacto); dy > 0: alerta de la busqueda (dy s); si no, andar o reposo.
@@ -6533,24 +8105,57 @@ bool DibGoku3D(ImDrawList* dl, ImVec2 pie, float e, float t, bool anda, float dx
   const bool reacciona = !con_pose && !lucha && !alerta && !anda && reac && tr >= 0 && tr < float(reac.cuadros) / 60.0f + 0.5f;
   const ps2::Anim& an = con_pose ? *pose_an : lucha ? g_goku_lucha : alerta ? g_goku_alerta : reacciona ? reac : anda ? g_goku_andar : g_goku_espera;
   if (con_pose)
-    t = estado == 0x10 ? std::fmod(std::max(0.0f, clip_t), std::max(1.0f, float(pose_an->cuadros)) / 60.0f)
+    t = PoseEnBucle(estado) ? TiempoClipB2(clip_t, pose_an->cuadros)
                        : std::min(std::max(0.0f, clip_t), float(pose_an->cuadros - 1) / 60.0f);
   else if (lucha || alerta) t = std::min(lucha ? dx : dy, float(an.cuadros - 1) / 60.0f);   // una vez y se queda en el ultimo
   if (reacciona) t = std::min(tr, float(an.cuadros - 1) / 60.0f);
+  else if (!con_pose && !lucha && !alerta) t = TiempoClipB2(t, an.cuadros);
   static ps2::Malla pose;
   const bool anima = bool(an);
-  if (anima) ps2::Posar(*g_goku3d.esq, an, t, pose);
-  // Posar deja la y del modelo: el pie mas bajo al suelo en cada cuadro (con la del primero, al pasar de esperar a
-  // andar flotaba o se hundia; auditoria7/G)
-  float ymin = 1e9f;
-  for (const auto& tr : (anima ? pose : g_goku3d.malla).tris)
-    for (const auto& v : tr.p) ymin = std::min(ymin, v.y);
+  if (anima) {
+    // El EE actualiza desde el resultado anterior, con peso 0, .1, ... 1.
+    // Conservar solo campos completos, sin sumar una mezcla por refresco
+    // del monitor. Anular el historial al cambiar de fase, modelo o reloj.
+    static std::vector<ps2::M34> ultima;
+    static uint64_t entrada = 0;
+    static int anterior = -1, campo = 10;
+    static float cambio = -10, previo = -10;
+    static bool variante = false;
+    const int orden = con_pose ? clip : lucha ? 2 : alerta ? 3 :
+                      reacciona ? (g_goku_reac_ko ? 4 : 5) : anda ? 1 : 0;
+    if (entrada != g_trad_entrada || variante != g_goku_variante || g_ahora < previo ||
+        g_ahora - previo > .25f || ultima.empty()) {
+      entrada = g_trad_entrada;
+      variante = g_goku_variante;
+      cambio = g_ahora - 1.f;
+      campo = 10;
+    } else if (orden != anterior) {
+      cambio = g_ahora;
+      campo = 0;
+    }
+    anterior = orden;
+    previo = g_ahora;
+    const float transcurrido = (g_ahora - cambio) * (g_b2_pal ? 50.f : 60.f);
+    auto loc = ps2::Locales(*g_goku3d.esq, an, t);
+    if (transcurrido < 10.f) {
+      while (campo < int(transcurrido)) {
+        ++campo;
+        const float antes = (transcurrido - campo) / (g_b2_pal ? 50.f : 60.f);
+        auto muestra = ps2::Locales(*g_goku3d.esq, an, std::max(0.f, t - antes));
+        UnirPosesFicha(ultima, muestra, .1f*campo);
+        ultima = std::move(muestra);
+      }
+      UnirPosesFicha(ultima, loc, std::clamp(transcurrido - campo, 0.f, 1.f) * (.1f*(campo+1)));
+    }
+    ps2::PosarMatrices(*g_goku3d.esq, loc, an.relativa, pose);
+    if (transcurrido >= 10.f) ultima = std::move(loc);
+  }
   const ps2::Camara cam = CamaraFigura(pie, 63.0f, e);   // datos del original, ver CamaraFigura
   ps2::Escena esc;
   esc.Empezar();
   ps2::Escena::Toon toon;   // cel shading y borde negro de P4 (las partes de Goku traen normales, vtype & 1)
   toon.borde = g_goku_alto * 0.009f;
-  esc.Poner(cam, anima ? pose : g_goku3d.malla, g_goku3d_tx, {0, -ymin, 0}, g_goku_giro, 1.0f, toon);
+  esc.Poner(cam, anima ? pose : g_goku3d.malla, g_goku3d_tx, {0, 0, 0}, g_goku_giro, 1.0f, toon);
   const int v0 = dl->VtxBuffer.Size;
   esc.Pintar(dl);
   if (alfa < 1.0f)
@@ -6558,12 +8163,7 @@ bool DibGoku3D(ImDrawList* dl, ImVec2 pie, float e, float t, bool anda, float dx
       ImU32& c = dl->VtxBuffer[i].col;
       c = (c & 0x00FFFFFFu) | (ImU32(float(c >> 24) * std::clamp(alfa, 0.0f, 1.0f)) << 24);
     }
-  if ((tinte & 0x00FFFFFFu) != 0x00FFFFFFu)   // eB2e: sin movimientos el original oscurece a Goku igual que a las demas piezas (170,170,180); medido en fase III p2/p3/final
-    for (int i = v0; i < dl->VtxBuffer.Size; ++i) {
-      ImU32& c = dl->VtxBuffer[i].col;
-      auto m = [&](int sh) { return ((c >> sh) & 0xFF) * ((tinte >> sh) & 0xFF) / 255u; };
-      c = (c & 0xFF000000u) | (m(16) << 16) | (m(8) << 8) | m(0);
-    }
+  Oscurecer(dl, v0, luz);
   AplanarFigura(dl, v0, pie);
   return true;
 }
@@ -6584,7 +8184,7 @@ bool DibFiguraTableroNativa(ImDrawList* dl, const dbz3::iwtrad::FiguraTableroB2&
   const ps2::Modelo& modelo = goku ? g_goku3d : g_ficha3d;
   if (!modelo.malla || !modelo.esq) return false;
   const int clip = int(f.anim & 0xFFFF);
-  const ps2::Anim* an = goku ? ClipGoku(clip, true) : ClipFicha(clip, true);
+  const ps2::Anim* an = goku ? ClipGoku(clip, true) : ClipFicha(clip);
   ps2::Malla m;
   if (an) ps2::Posar(*modelo.esq, *an, std::clamp(f.cuadro, 0.0f, float(an->cuadros - 1)) / 60.0f, m);
   else m = modelo.malla;
@@ -6592,7 +8192,9 @@ bool DibFiguraTableroNativa(ImDrawList* dl, const dbz3::iwtrad::FiguraTableroB2&
   if (!goku) {
     const size_t retrato = size_t(f.idx) * 2;
     if (f.idx < 0 || retrato + 1 >= tx.size()) return false;
-    for (auto& tr : m.tris) tr.tex = int(retrato) + (tr.tex == 0 ? 0 : 1);
+    // El ELF entrega el clip ya resuelto (animación 2 de contacto).
+    CarasFicha(m, int(retrato), g_ficha_base + f.giro, f.distancia, REXCVAR_GET(dbz3_b2_fichas_continuas),
+               clip == 2);
   }
   ps2::Escena esc;
   esc.Empezar();
@@ -6795,7 +8397,9 @@ bool DibGoku3DTarjeta(ImDrawList* dl, ImVec2 pie, float alto_px, float t, float 
 int g_tfase = -1;
 
 void Texturas() {
-  if (g_tfase == g_d.fase) return;
+  static bool ultimo_hd = false;
+  const bool hd = REXCVAR_GET(dbz3_tablero_hd);
+  if (g_tfase == g_d.fase && hd == ultimo_hd) return;
   auto* dr = dbz3::launcher::PreviewDrawer();
   if (!dr) return;
   auto crear = [&](const Imagen& im) {
@@ -6815,7 +8419,18 @@ void Texturas() {
     out.clear();
     for (const Imagen& im : v) out.push_back(crear(im));
   };
-  lista(g_d.mapa, g_tmapa);
+  Diferir(std::move(g_terreno_hd));
+  g_terreno_hd.clear();
+  if (hd) {
+    auto atlas = crear(tableros::TerrenoB2(g_d.mapa, g_d.fase, g_d.cols, g_d.ancho, g_d.alto));
+    if (atlas) g_terreno_hd.push_back(std::move(atlas));
+  }
+  if (g_terreno_hd.empty()) lista(g_d.mapa, g_tmapa);
+  else {
+    Diferir(std::move(g_tmapa));
+    g_tmapa.clear();
+  }
+  ultimo_hd = hd;
   lista(g_d.fichas, g_tfichas);
   lista(g_d.adornos, g_tadornos);
   lista(g_d.resumen_tex, g_tresumen);
@@ -6832,6 +8447,8 @@ void Texturas() {
     lista(g_d.deseos, g_tdeseos);
     lista(g_d.shen_frases, g_tshen_frases);
     lista(g_d.shen_marco, g_tshen_marco);
+    g_corte_ayuda.clear();
+    for (const Imagen& im : g_d.ayuda) g_corte_ayuda.push_back(CorteAyuda(im));
     lista(g_d.ayuda, g_tayuda);
     lista(g_d.zenie, g_tzenie);
   }
@@ -6844,6 +8461,15 @@ void DibIcono(ImDrawList* dl, int k, ImVec2 p0, ImVec2 p1, ImVec4 src = ImVec4(0
   if (!x) return;
   if (src.z <= 0) src = ImVec4(0, 0, x->w, x->h);
   dl->AddImage(x->id(), p0, p1, ImVec2(src.x / x->w, src.y / x->h), ImVec2(src.z / x->w, src.w / x->h), col);
+}
+
+// El tablero ocupa la ventana, incluso si el presentador encaja la imagen
+// del combate en 16:9. Mantener el centro PAL y ampliar solo los lados.
+S::Area AreaTableroHD(const S::Area& base, ImVec2 ventana) {
+  if (ventana.x <= 0 || ventana.y <= 0) return base;
+  const float s = std::min(ventana.x / 1200.f, ventana.y / 900.f);
+  const ImVec2 p((ventana.x - 1200.f * s) * .5f, (ventana.y - 900.f * s) * .5f);
+  return {p, {ventana.x - p.x, ventana.y - p.y}, s};
 }
 
 Lienzo LienzoDe(const S::Area& a) {
@@ -6859,17 +8485,42 @@ Lienzo LienzoDe(const S::Area& a) {
 }
 // Tiras de la barra de ayuda del original: DATA_<idioma> 1145, cargadas en Cargar (FUN_002a81a0, b2.c:248596, pide
 // FUN_0012d100(0x10479)). Cada tira ya lleva el texto y el boton pintados, asi que no se redibuja nada con fuente.
-// El objeto de ayuda (FUN_002a72e0) dibuja las tiras a su tamano en el rectangulo 0x37A870[0] = (40,392)-(607,424) y
+// El objeto de ayuda (FUN_002a72e0) dibuja las tiras a su tamano en el rectangulo 0x37A870[0] = (32,392)-(607,424) y
 // FUN_002A72E0 espera 60 unidades (50 campos PAL); FUN_002A7180 avanza
 // 1,5 px/campo PAL = 75 px/s. FUN_002A6970 deja 32 px antes de la primera tira.
 // `t` es tiempo local de esta ayuda, nunca el reloj global del panel.
+// El boton de PS2 va pintado en la tira, delante de la frase: se recorta y en su sitio va el del mando o teclado real.
+const char* BotonDeTira(int tira) {
+  switch (tira) {
+    case 0: case 9: case 10: return "PAD";
+    case 13: return "LB";
+    case 15: return "RB";
+    case 16: return "RT";
+    case 23: return "X";
+    case 24: case 31: return "START";
+    case 26: case 27: case 29: case 30: return "A";
+    case 32: case 39: return "B";
+  }
+  return nullptr;
+}
+float AyudaConBoton(ImDrawList* dl, int tira, float x, float cy, float s) {
+  const Tex& tx = g_tayuda[size_t(tira)];
+  const char* boton = BotonDeTira(tira);
+  if (!boton) {
+    if (dl) dl->AddImage(tx.id(), {x, cy - 16*s}, {x + tx.w*s, cy + 16*s});
+    return tx.w * s;
+  }
+  const float c = g_corte_ayuda[size_t(tira)], w = S::Glyph(dl, boton, ImVec2(x, cy), 24.f * s) + 6.f * s;
+  if (dl) dl->AddImage(tx.id(), {x + w, cy - 16*s}, {x + w + (tx.w - c)*s, cy + 16*s}, {c / tx.w, 0}, {1, 1});
+  return w + (tx.w - c) * s;
+}
 bool DibAyudaTiras(ImDrawList* dl, const Lienzo& L, float t, const int* idx, int n, bool pinta) {
   if (!idx || n <= 0 || g_tayuda.empty()) return false;
   float total = 0;
   for (int k = 0; k < n; ++k) {
     const int j = idx[k];
     if (j < 0 || j >= int(g_tayuda.size()) || !g_tayuda[size_t(j)]) return false;
-    total += g_tayuda[size_t(j)].w + 32.0f;
+    total += AyudaConBoton(nullptr, j, 0, 0, L.s) / L.s + 32.0f;
   }
   if (total <= 0 || !pinta) return total > 0;
   const float x0 = L.P(32, 0).x, x1 = L.P(607, 0).x;   // ELF 0x37A870, no 40
@@ -6888,10 +8539,8 @@ bool DibAyudaTiras(ImDrawList* dl, const Lienzo& L, float t, const int* idx, int
   float x = x0 + 32.0f * L.s - off;
   for (int vuelta = 0; vuelta < (desplaza ? 2 : 1); ++vuelta) {
     for (int k = 0; k < n; ++k) {
-      const Tex& tx = g_tayuda[size_t(idx[k])];
-      const float w = tx.w * L.s;
-      if (x + w > x0 && x < x1)
-        dl->AddImage(tx.id(), ImVec2(x, y0), ImVec2(x + w, y0 + 32.0f * L.s), ImVec2(0, 0), ImVec2(1, 1));
+      const float w = AyudaConBoton(nullptr, idx[k], 0, 0, L.s);
+      if (x + w > x0 && x < x1) AyudaConBoton(dl, idx[k], x, y0 + 16.0f * L.s, L.s);
       x += w + 32.0f * L.s;
     }
   }
@@ -6903,8 +8552,13 @@ bool DibAyudaTiras(ImDrawList* dl, const Lienzo& L, float t, const int* idx, int
 // reposo; posicion lineal entre claves), (dx, dy) = desplazamiento, giro = radianes alrededor de su ancla.
 // Pose de la animacion de un sprite en el cuadro c (< 0 = reposo): posicion, escala y alfa de la lista A, lineales entre
 // claves; pasado el ultimo cuadro, el reposo (ultima clave).
+float TiempoListaT7(float c, float dur, bool repetir);
 Pose PoseDe(const Datos::Sprite& sp, float c) {
   Pose o{sp.px, sp.py, sp.ex, sp.ey, 1.0f};
+  if (c >= 0 && sp.dur_a > 0 && !sp.claves.empty() && REXCVAR_GET(dbz3_b2_fichas_continuas)) {
+    c = TiempoListaT7(c, sp.dur_a, (sp.flags_b & 2) != 0);
+    o.al = sp.claves.back()[3];
+  }
   for (size_t i = 1; c >= 0 && i < sp.claves.size(); ++i) {
     const auto &k0 = sp.claves[i - 1], &k1 = sp.claves[i];
     if (c >= k1[0]) continue;
@@ -6920,7 +8574,7 @@ Pose PoseDe(const Datos::Sprite& sp, float c) {
 }
 // DS43: dibuja UN sprite (sin indice), para poder cambiarle la textura a una copia (la cara del guion).
 void DibSpUno(ImDrawList* dl, const Datos::Sprite& sp, const std::vector<Tex>& tx, const Lienzo& L, float c, ImU32 col,
-              float dx, float dy, float giro) {
+              float dx, float dy, float giro, int amt = -1) {
   if (sp.tex < 0 || sp.tex >= int(tx.size()) || !tx[size_t(sp.tex)]) return;
   const Tex& x = tx[size_t(sp.tex)];
   const Pose po = PoseDe(sp, c);
@@ -6929,6 +8583,15 @@ void DibSpUno(ImDrawList* dl, const Datos::Sprite& sp, const std::vector<Tex>& t
     col = (col & 0x00FFFFFFu) | (ImU32(float(col >> 24) * std::clamp(po.al, 0.0f, 1.0f)) << 24);
   const ImVec2 uv0(sp.u0 / x.w, sp.v0 / x.h), uv1(sp.u1 / x.w, sp.v1 / x.h);
   const float x0 = sp.x0 * po.ex, x1 = sp.x1 * po.ex, y0 = sp.y0 * po.ey, y1 = sp.y1 * po.ey;
+  if (amt == 791 && sp.tex == 5 && x.w == 8 && x.h == 192 && giro == 0 && REXCVAR_GET(dbz3_tablero_hd)) {
+    // 790 p5/12/19: solo el degradado es de ancho completo. La columna 7 es transparente:
+    // no interpolar contra ella. El bocadillo, su pico, el aro y el texto son piezas aparte.
+    const float extra = std::max(0.f, (ImGui::GetIO().DisplaySize.x - 640 * L.s) * .5f) * po.ex;
+    auto a = L.P(px + x0, py + y0), b = L.P(px + x1, py + y1);
+    a.x -= extra;
+    b.x += extra;
+    return dl->AddImage(x.id(), a, b, ImVec2(2.5f / x.w, uv0.y), ImVec2(6.5f / x.w, uv1.y), col);
+  }
   if (giro == 0) return dl->AddImage(x.id(), L.P(px + x0, py + y0), L.P(px + x1, py + y1), uv0, uv1, col);
   const float cs = std::cos(giro), sn = std::sin(giro);
   auto r = [&](float lx, float ly) { return L.P(px + lx * cs - ly * sn, py + lx * sn + ly * cs); };
@@ -6943,7 +8606,8 @@ void DibMptAma(ImDrawList* dl, int sprite, ImVec2 origen, float escala, float cu
   Lienzo L;
   L.o = origen;
   L.s = escala;
-  DibSp(dl, g_d.mpt_ama, g_tmpt, sprite, L, cuadro, color);
+  if (sprite >= 0 && sprite < int(g_d.mpt_ama.size()))
+    DibSpUno(dl, g_d.mpt_ama[size_t(sprite)], g_tmpt, L, cuadro, color, 0, 0, 0, 791);
 }
 // DS43: pinta las celdas que el guion dejo montadas. FUN_00225130 recorre las 16 entradas de cada celda y por cada una
 // activa dibuja su patron (FUN_001a8d10(celda+0xc, entrada+0x20, entrada+0x24)) sumandole el desplazamiento
@@ -6955,7 +8619,37 @@ bool DibCeldasMpt(ImDrawList* dl, const Escena& e, ImVec2 lo, float ls, float de
   if (e.celdas.empty()) return false;
   std::vector<const MptCelda*> orden;
   orden.reserve(e.celdas.size());
-  for (const auto& c : e.celdas) orden.push_back(&c);
+  const RelojFrase reloj(e, desde);
+  std::map<std::pair<int,int>, MptCelda> visibles;
+  if (reloj.linea) {
+    // 0x118 comienza un patron. 0x119 retira esa entrada. Una voz puede
+    // arrancar mientras la cara anterior aun se esta retirando (0x11C).
+    for (const auto& k : e.cambios) {
+      if (k.t > reloj.Ordenes()) break;
+      if (k.bloque < 0) {
+        if (!e.comic || REXCVAR_GET(dbz3_b2_vineta_selector_t_pal)) cara = k.patron;
+        continue;
+      }
+      if ((bloque >= 0 && k.bloque != bloque) || (bloque == -2 && k.bloque < 2)) continue;
+      const auto par = std::make_pair(k.bloque, k.entrada);
+      if (k.patron < 0) { visibles.erase(par); continue; }
+      const MptCelda* plantilla = nullptr;
+      for (const auto& c : e.celdas) if (c.bloque == k.bloque) {
+        plantilla = &c;
+        if (c.entrada == k.entrada) break;
+      }
+      if (!plantilla) continue;
+      auto& c = visibles[par];
+      c = *plantilla;
+      c.entrada = k.entrada;
+      c.patron = k.patron;
+      c.t_patron = k.t;
+    }
+    for (const auto& par : visibles) orden.push_back(&par.second);
+    if (orden.empty()) return false;
+  } else {
+    for (const auto& c : e.celdas) orden.push_back(&c);
+  }
   std::stable_sort(orden.begin(), orden.end(), [](const MptCelda* a, const MptCelda* b) {
     if (a->capa != b->capa) return a->capa < b->capa;
     return a->bloque < b->bloque;
@@ -6963,7 +8657,7 @@ bool DibCeldasMpt(ImDrawList* dl, const Escena& e, ImVec2 lo, float ls, float de
   // PP_FIXCH: el selector 0x7000/0x8000 no es la prioridad de emision.
   // Mantener el orden anterior en otros bancos y en el panel comico.
   auto recurso = [](int id, const std::string& ruta) { return id >= 0 ? id : EntradaDeRutaMpt(ruta); };
-  const bool fixch = bloque < 0 && !e.comic && !g_d.mpt_ama.empty() &&
+  const bool fixch = bloque < 0 && !e.bustos && !g_d.mpt_ama.empty() &&
       std::all_of(orden.begin(), orden.end(), [&](const MptCelda* c) {
         if (c->bloque < 0 || c->bloque >= int(e.celda_ama.size()) || !c->orden_tarea ||
             c->patron < 0 || c->patron >= int(g_d.mpt_ama.size())) return false;
@@ -6971,6 +8665,21 @@ bool DibCeldasMpt(ImDrawList* dl, const Escena& e, ImVec2 lo, float ls, float de
         const int tex = recurso(e.celda_amt[n], e.recursos_amt[n]);
         return recurso(e.celda_ama[n], e.recursos_ama[n]) == 790 && (tex == 791 || tex == 1196);
       });
+  if (reloj.linea && bloque == 0) {
+    // PP_FIXST comparte una tarea. 0x23B900 recorre su Z de mayor a
+    // menor: la madera (10500) se pinta antes del logo (10100).
+    const auto* b = BancoMptDe(e, e.celda_ama[0], e.recursos_ama[0], e.celda_amt[0], e.recursos_amt[0], 0);
+    if (b) {
+      auto z = [&](const MptCelda* c) {
+        if (unsigned(c->patron) >= b->ama.size()) return 0.f;
+        const auto& claves = b->ama[size_t(c->patron)].claves;
+        return claves.empty() ? 0.f : claves.front()[7];
+      };
+      std::stable_sort(orden.begin(), orden.end(), [&](const MptCelda* a, const MptCelda* b) {
+        return z(a) > z(b);
+      });
+    }
+  }
   if (fixch) {
     std::sort(orden.begin(), orden.end(), [](const MptCelda* a, const MptCelda* b) {
       if (a->prioridad_tarea != b->prioridad_tarea) return a->prioridad_tarea < b->prioridad_tarea;
@@ -6998,15 +8707,15 @@ bool DibCeldasMpt(ImDrawList* dl, const Escena& e, ImVec2 lo, float ls, float de
   Lienzo L;
   L.o = lo;
   L.s = ls;
-  const float cuadro = desde * 60.0f;   // 60 Hz, igual que las cuentas por cuadro del original
+  const float transcurrido = desde * 60.0f;
   static bool m208_trazado = false;
-  const bool m208_traza = e.numero == 208 && bloque < 0 && cuadro >= 40.0f && !m208_trazado && std::getenv("DBZ3_TEST_B2_M208_ARO");
+  const bool m208_traza = e.numero == 208 && bloque < 0 && transcurrido >= 40.0f && !m208_trazado && std::getenv("DBZ3_TEST_B2_M208_ARO");
   if (m208_traza) m208_trazado = true;
   bool algo = false;
   for (const MptCelda* c : orden) {
     if (bloque >= 0 && c->bloque != bloque) continue;
     if (c->bloque < 0 || c->bloque >= 8) continue;
-    const BancoMpt* b = BancoMptDe(e.celda_ama[size_t(c->bloque)], e.recursos_ama[size_t(c->bloque)],
+    const BancoMpt* b = BancoMptDe(e, e.celda_ama[size_t(c->bloque)], e.recursos_ama[size_t(c->bloque)],
                                   e.celda_amt[size_t(c->bloque)], e.recursos_amt[size_t(c->bloque)], c->bloque);
     if (!b) continue;
     if (c->patron < 0 || c->patron >= int(b->ama.size())) continue;
@@ -7014,7 +8723,20 @@ bool DibCeldasMpt(ImDrawList* dl, const Escena& e, ImVec2 lo, float ls, float de
     // PP_FIXCH 6/13/20/23/24 solo animan la escala y el color de ese retrato fijo.
     const int amt_cara = e.celda_amt[size_t(c->bloque)] >= 0 ? e.celda_amt[size_t(c->bloque)]
                                                              : EntradaDeRutaMpt(e.recursos_amt[size_t(c->bloque)]);
+    // Si falta la cara solicitada, la pagina original del patron no
+    // identifica a quien habla. No poner un retrato de otro personaje.
+    if (amt_cara == 1196 && (cara < 0 || size_t(cara) >= b->tex.size() ||
+        !b->tex[size_t(cara)] || b->tex[size_t(cara)].w < 128.f)) continue;
     int patron = c->patron;
+    const float cuadro = reloj.linea ? reloj.ahora - c->t_patron : transcurrido;
+    // PP_FIXBX conserva la entrada de apertura en una ranura distinta
+    // de la fija. Terminada su pista deja de contribuir al dibujo.
+    if (reloj.linea && bloque == 1) {
+      const auto& caja = b->ama[size_t(patron)];
+      // LeerAmaMpt guarda en dur el maximo de A y B. En PP_FIXBX
+      // 0/3 el color acaba en 15, pero la apertura dura hasta 20.
+      if (!(caja.flags_b & 6) && cuadro >= caja.dur - 1.f) continue;
+    }
     float cuadro_caja = cuadro;
     // Solo banco visual: fijar la pareja (patron, cuadro) tambien en PCSX2.
     // Sin la variable no cambia el reloj ni se abre ningun archivo.
@@ -7083,14 +8805,14 @@ bool DibCeldasMpt(ImDrawList* dl, const Escena& e, ImVec2 lo, float ls, float de
         for (unsigned s = 0; s < 24; s += 8) t2 |= (((tint >> s) & 255u) * 210u / 255u) << s;
         tint = t2;
       }
-      DibSpUno(dl, sp, b->tex, L, cuadro, tint, c->x, c->y, 0);
+      DibSpUno(dl, sp, b->tex, L, cuadro, tint, c->x, c->y, 0, amt_cara);
     } else if (fixch && amt_cara == 791 && sp.tex == 0) {
       DibSpUno(dl, sp, b->tex, L, cuadro, TintB(color, sp, cuadro), c->x, c->y, 0);
     } else if (REXCVAR_GET(dbz3_b2_fx_nativo) || (e.comic && bloque == 1)) {
       PulB2Log(5, "celdas M/P/T y panel comico con el color de la lista B de cada patron (FUN_00225130 -> FUN_001a8d10)");
-      DibSpUno(dl, sp, b->tex, L, cuadro, TintB(color, sp, cuadro), c->x, c->y, 0);
+      DibSpUno(dl, sp, b->tex, L, cuadro, TintB(color, sp, cuadro), c->x, c->y, 0, amt_cara);
     } else {
-      DibSpUno(dl, sp, b->tex, L, cuadro, color, c->x, c->y, 0);
+      DibSpUno(dl, sp, b->tex, L, cuadro, color, c->x, c->y, 0, amt_cara);
     }
     algo = true;
   }
@@ -7103,6 +8825,11 @@ struct QHud {
   float c, x0, y0, x1, y1;
 };
 std::vector<QHud> g_vq_hud;
+int g_vq_hud_listo = -1;   // cuadro de ImGui con el rombo ya asentado
+bool VolcadoFicha() {
+  static const bool activo = std::getenv("DBZ3_TEST_B2_HUD_FICHA") != nullptr;
+  return activo;
+}
 int ImgHud(int k) {   // imagen = la primera entrada del CMN 402 con el mismo rect (igual que la herramienta del original)
   const auto& v = g_d.hud_ama;
   for (int i = 0; i < k; ++i)
@@ -7192,6 +8919,9 @@ ImU32 TintB(ImU32 col, const Datos::Sprite& sp, float c) {
         break;
       }
   }
+  // FUN_001a8100 copia +0xC (color plano, su byte alto es la mezcla): FF000000 = silueta negra, la sombra de los objetos y de
+  // las Bolas (CMN 397 #57/#59/#61, FUN_0027b740). Antes salia debajo una copia translucida con sus colores.
+  if (r.front().col == 0xFF000000u) k[0] = k[1] = k[2] = 0;
   auto m = [&](int sh, float f) { return ImU32(std::clamp(float((col >> sh) & 0xFF) * std::clamp(f, 0.0f, 1.0f) + 0.5f, 0.0f, 255.0f)) << sh; };
   return m(0, k[0]) | m(8, k[1]) | m(16, k[2]) | m(24, k[3]);
 }
@@ -7228,8 +8958,10 @@ bool DibNativa01(ImDrawList* dl, const std::vector<Datos::Sprite>& v, const std:
   const auto& sp = v[size_t(anim)];
   const auto& im = v[size_t(imagen)];
   const Datos::Sprite::Recorte* rec = nullptr;
+  const float cb = cuadro >= 0 && im.dur_b > 0 && REXCVAR_GET(dbz3_b2_fichas_continuas)
+                       ? TiempoListaT7(cuadro, im.dur_b, (im.flags_b & 4) != 0) : cuadro;
   for (const auto& r : im.recortes) {
-    if (r.cuadro > cuadro && rec) break;
+    if (r.cuadro > cb && rec) break;
     rec = &r;
   }
   if (!rec || rec->tex < 0 || rec->tex >= int(tx.size()) || !tx[size_t(rec->tex)]) return false;
@@ -7333,6 +9065,18 @@ bool DibCasillaBasePal(ImDrawList* dl, const Lienzo& L, int tipo, int condicion,
     }
   }
   return false;
+}
+
+void DibDende(ImDrawList* dl, const Lienzo& L, float t, int condicion) {
+  // #AMA 397: disco (1) y Dende (5) en x +33, y -40. Mantener el reloj
+  // y el ancla comunes incluso cuando el banco no trae las cinco capas.
+  if ((REXCVAR_GET(dbz3_b2_presentacion_pal) || REXCVAR_GET(dbz3_b2_capas_tablero_pal)) &&
+      DibCasillaBasePal(dl, L, 2, condicion, t * 60.f, IM_COL32_WHITE)) return;
+  if (!DibNativa01(dl, g_d.life_ama, g_ticonos, 1, L, 0, IM_COL32_WHITE))
+    DibIcono(dl, 11, L.P(-24, -16), L.P(24, 16));
+  if (g_d.life_ama.size() > 5)
+    DibNativa01(dl, g_d.life_ama, g_ticonos, 5, L,
+                std::fmod(std::max(0.f, t) * 60.f, std::max(1.f, g_d.life_ama[5].dur)), IM_COL32_WHITE);
 }
 
 bool DibBolaSueloPal(ImDrawList* dl, const Lienzo& L, int numero, float reloj) {
@@ -7461,8 +9205,10 @@ bool DibAliadosCuerpo(ImDrawList* dl, const S::Area& a, float t, const std::vect
   const bool pal = fx && REXCVAR_GET(dbz3_b2_aliados_pal);
   const int campos = int(std::floor((t - inicio) * 50.0f + 1e-3f));
   const int kc = pal ? campos - CamposPal(0) : 0;
-  // FUN_002a2550 estado 2 espera tambien a las filas (38/45) y a la cifra (16, la mas larga en EU).
-  const int e2 = pal ? std::max({CamposPal(3), CamposPal(7), CamposPal(13), CamposPal(16), CamposPal(38), CamposPal(45)}) : 0;
+  // FUN_002a2550 estado 2 (b2.c:245349-245357): espera a que acaben la nube (3, tareas 0x69cfb4 y 0x69cfb8), el marco (7), el
+  // contador (13) y las etiquetas de fila (45); NO mira la cifra (16, 0x69cfc4) ni las casillas (38, 0x69d010). OC1 19/12: antes
+  // incluia 16 y 38 (e2 = 39 en vez de 29) y la flecha y la fila del cursor arrancaban 10 campos tarde.
+  const int e2 = pal ? std::max({CamposPal(3), CamposPal(7), CamposPal(13), CamposPal(45)}) : 0;
   const float c = pal ? (kc < 0 ? -1.0f : 1.2f * float(kc)) : fx ? c0 - dur_velo : c0;
   const Lienzo L = LienzoDe(a);
   auto dib = [&](int anim, float cuadro, float dy = 0, int im = -1, ImU32 col = IM_COL32_WHITE) {
@@ -7491,7 +9237,7 @@ bool DibAliadosCuerpo(ImDrawList* dl, const S::Area& a, float t, const std::vect
     if (t == inicio)
       REXLOG_INFO("dbz3 tablero b2: B2-FX-02: selector de aliados nativo (velo {},{},{} en {:.0f} cuadros; ayuda 0/27{})",
                   (k >> 16) & 0xFF, (k >> 8) & 0xFF, k & 0xFF, dur_velo, g_elegir >= 2 ? "/39" : "");
-    dl->AddRectFilled(L.P(0, 0), L.P(640, 448),
+    dl->AddRectFilled(ImVec2(0, 0), ImGui::GetIO().DisplaySize,   // tambien los margenes 16:9 (el mapa se ve ahi)
                       IM_COL32((k >> 16) & 0xFF, (k >> 8) & 0xFF, k & 0xFF, int(255.0f * al)));
     if (c < 0) return true;   // estado 1 espera al velo
     if (velo_sale) return true;   // FUN_002a1310 estado 2: solo el velo
@@ -7767,6 +9513,7 @@ bool TarjetaFiguraPal(ImDrawList* dl, const Lienzo& L, int id, float c) {
         };
         pista(0, 3, [&](float f, size_t o) { cc.ojo.push_back({f, f32(o), f32(o + 4), f32(o + 8)}); });
         pista(1, 3, [&](float f, size_t o) { cc.obj.push_back({f, f32(o), f32(o + 4), f32(o + 8)}); });
+        pista(2, 1, [&](float f, size_t o) { cc.giro.push_back({f, f32(o)}); });
         pista(3, 1, [&](float f, size_t o) { cc.fov.push_back({f, f32(o)}); });
         cl.push_back(std::move(cc));
       }
@@ -7796,7 +9543,52 @@ bool TarjetaFiguraPal(ImDrawList* dl, const Lienzo& L, int id, float c) {
   const float cb[14] = {o[0], o[1], o[2], b[0], b[1], b[2], fv[0], ce.x, ce.y, 224.0f * L.s, 1.0f, 0.0f, 0.0f, 0.0f};
   const int anim = entrada ? 0 : 1;
   const float tf = entrada ? ta : ta - float(cl[0].nf);
-  return dbz3::pasarela::nave::DibujarFiguraB2(dl, id, ce, 433.0f * L.s, 0.0f, tf / 60.0f, 0, it->second + 1, anim, cb);
+  const int v0 = dl->VtxBuffer.Size;
+  // B2-20: el guion #SPX de la tarjeta llama al builtin 0x140 (EU 0x1E8700; Ghidra no lo tiene como funcion) con (1, ranura 10) y
+  // (1, ranura 11) del luchador 0: arr[hueso info+0x14/+0x16 = 33/15] = 1 antes de poner la animacion 0x10000 (traza
+  // SOL3/opusb2t_vigia.py desde el p2s PAL 10635, igual que 10645). Variante 1 = <pre>_L01_RHAND/LHAND de B3 = puno.
+  dbz3::pasarela::nave::PonerManosFiguraB2(1);
+  const bool ok = dbz3::pasarela::nave::DibujarFiguraB2(dl, id, ce, 433.0f * L.s, 0.0f, tf / 60.0f, 0, it->second + 1, anim, cb);
+  dbz3::pasarela::nave::PonerManosFiguraB2(0);
+  // B2-20: pista 2 del #AMC = giro de la camara alrededor de la vista (clip 1 de 413: -0,06999988 rad, igual que la RAM PAL
+  // de 10785). Con centro de proyeccion ce y pixeles cuadrados, el giro alrededor de la vista equivale a girar lo proyectado
+  // alrededor de ce: x = x0 c - y0 s, y = y0 c + x0 s en coordenadas de pantalla del GS (y hacia abajo). Con la base de
+  // cine::Camara (y hacia arriba) el signo sale al reves: medido en la toma 200135, inclinacion del gi 0,79 -> -3,0 grados
+  // frente a 4,84 PAL; el giro debe sumar +4,01 grados (|-0,07 rad|).
+  float g[1] = {0.0f};
+  if (!cc.giro.empty()) en(cc.giro, 1, g);
+  // B2-20: la proyeccion PAL de la tarjeta (VU1 qw12-15 del p2s 10785: fov 0,6109 con 256 lineas / 192 px de FB por media pantalla)
+  // es de pixel cuadrado en 640x480; el lienzo del tablero (640x448) se estira despues x(900/448)/(1200/640) solo en vertical, asi
+  // que aqui la horizontal va ya por ese factor (medido antes: figura HD 5,5 % mas estrecha que PCSX2 10785). El giro se hace en
+  // el espacio cuadrado: x = k (x0 c - y0 s), y = y0 c + x0 s.
+  constexpr float kx = (900.0f / 448.0f) / (1200.0f / 640.0f);
+  if (ok) {
+    const float cg = std::cos(g[0]), sg = std::sin(g[0]);
+    for (int i = v0; i < dl->VtxBuffer.Size; ++i) {
+      ImVec2& p = dl->VtxBuffer[i].pos;
+      const float x0 = p.x - ce.x, y0 = p.y - ce.y;
+      p = ImVec2(ce.x + kx * (x0 * cg - y0 * sg), ce.y + y0 * cg + x0 * sg);
+    }
+    static const bool dicho = [&] { REXLOG_INFO("opusb2 tarjeta: giro de camara {:.6f} rad en {} vertices", g[0], dl->VtxBuffer.Size - v0); return true; }();
+    (void)dicho;
+  }
+  return ok;
+}
+// B2-24/B2-20: salida PCRTC PAL. FUN_0014aea0 (b2.c:46660) pone PMODE = ALP<<8 | 0xA1 (EN1, MMOD=1, SLBG=1; BGCOLOR 0) con
+// ALP = int(brillo*255), brillo = (255-op)/255*0,5+0,5; op = 0x33 de serie (FUN_002580e0) -> 0,9 -> ALP 0xE5, el valor de
+// los volcados GS. El manejador de VSync (b2.c:46335) reescribe PMODE en cada cuadro: vale para TODAS las pantallas PAL.
+// En el port solo se aplica en las pantallas medidas (Shenron y tarjeta): el resto del tablero mezcla arte de datos y
+// colores medidos en PCSX2 (que ya llevan el ALP) sin auditar. Un negro con alfa 255-229 al cerrar la pantalla = C*229/255.
+struct SalidaPal {
+  ImDrawList* dl;
+  explicit SalidaPal(ImDrawList* d) : dl(REXCVAR_GET(dbz3_b2_salida_alp) ? d : nullptr) {}
+  ~SalidaPal() { if (dl) dl->AddRectFilled(ImVec2(0, 0), ImGui::GetIO().DisplaySize, IM_COL32(0, 0, 0, 255 - 0xE5)); }
+};
+// Colores medidos en capturas PCSX2: ya llevan el ALP; con la salida PAL activa se deshace (x255/229) para no aplicarlo dos veces.
+ImU32 PreAlp(ImU32 c) {
+  if (!REXCVAR_GET(dbz3_b2_salida_alp)) return c;
+  auto k = [c](int s) { return ImU32(std::min(255, int(std::lround(float((c >> s) & 255) * 255.0f / 229.0f)))) << s; };
+  return k(IM_COL32_R_SHIFT) | k(IM_COL32_G_SHIFT) | k(IM_COL32_B_SHIFT) | (c & IM_COL32_A_MASK);
 }
 // OJO (29/11): EU 0x2AD940 FUN_002ad940 NO es la tarjeta: es de sel_char.c (cadena 0x3A39A8), las figuras de la
 // seleccion de personaje en (161,346,1199.5) y (480,346,1199.5). En la RAM PCSX2 de la tarjeta (cuadros 10352-11350)
@@ -7825,8 +9617,9 @@ bool DibTarjeta(ImDrawList* dl, const S::Area& a, float t, float c, int condicio
   if (g_d.tarjeta_ama.size() < 8 || tx.size() < 3 || !tx[0] || !tx[2]) return false;
   const Lienzo L = LienzoDe(a);
   const ImVec2 W = ImGui::GetIO().DisplaySize;
-  dl->AddRectFilledMultiColor(ImVec2(0, 0), W, IM_COL32(22, 8, 84, 255), IM_COL32(22, 8, 84, 255), IM_COL32(63, 91, 209, 255),
-                              IM_COL32(63, 91, 209, 255));
+  const SalidaPal salida_pal(dl);
+  dl->AddRectFilledMultiColor(ImVec2(0, 0), W, PreAlp(IM_COL32(22, 8, 84, 255)), PreAlp(IM_COL32(22, 8, 84, 255)),
+                              PreAlp(IM_COL32(63, 91, 209, 255)), PreAlp(IM_COL32(63, 91, 209, 255)));
   DibNativa01(dl, g_d.tarjeta_ama, tx, 7, L, c);   // pergamino
   DibNativa01(dl, g_d.tarjeta_ama, tx, 6, L, c);   // titulo
   const size_t ic = size_t(std::clamp(condicion, 0, 5));
@@ -7921,38 +9714,27 @@ bool DibTarjeta(ImDrawList* dl, const S::Area& a, float t, float c, int condicio
     } else if (!(fig_b2 && dbz3::pasarela::nave::DibujarFiguraB2(dl, id_tarjeta, pie, alto_fig * L.s * rel, giro_fig, 0.0f, 0, tarj_banco, tarj_anim)) &&
         (id_tarjeta != kGoku || !DibGoku3DTarjeta(dl, pie, 413.0f * L.s, t, std::getenv("DBZ3_TEST_ER_GIRO") ? float(std::atof(std::getenv("DBZ3_TEST_ER_GIRO"))) : -0.55f)))
       DibFicha(dl, j, pie, 300.0f * L.s, t, IM_COL32_WHITE);
+    // B2-20: en PAL la ayuda (tarea 0x69D258, mascara 0x84000000 ya puesta) sigue en estado 0 (oculta) hasta que el guion #SPX
+    // de la tarjeta la saca (builtin en 0x27FD08 -> 0x2A8084: estado 1, entra; 8 campos despues estado 2): traza
+    // SOL3/opusb2t_vigia.py desde el p2s 10785 (figura en t = 141,6) -> 14 campos (x1,2) despues = figura en 158,4 = c 238,4.
+    const float c_ayuda = REXCVAR_GET(dbz3_b2_tarjeta_camara_pal) ? 80.0f + 141.6f + 14.0f * 1.2f : 0.0f;
+    // PRUEBA: con DBZ3_TEST_TARJ_CUADRO (cuadro fijo de la figura) la ayuda mira ese mismo instante (c = cuadro + 80)
+    static const float c_fijo = std::getenv("DBZ3_TEST_TARJ_CUADRO") ? float(std::atof(std::getenv("DBZ3_TEST_TARJ_CUADRO"))) + 80.0f : -1.0f;
+    if ((c_fijo >= 0 ? c_fijo : c) < c_ayuda) return true;
     // barra de ayuda: 30 % de negro con el borde izquierdo desvanecido
     const ImVec2 b0 = L.P(33, 394), b1 = L.P(597, 427), bm = L.P(66, 427);
     dl->AddRectFilledMultiColor(b0, ImVec2(bm.x, b1.y), IM_COL32(0, 0, 0, 0), IM_COL32(0, 0, 0, 77), IM_COL32(0, 0, 0, 77),
                                 IM_COL32(0, 0, 0, 0));
     dl->AddRectFilled(ImVec2(bm.x, b0.y), b1, IM_COL32(0, 0, 0, 77));
-    // A2c: ayuda del original (medida en el lienzo 640x448): icono X gris en (269, 410) + ":Next", icono START + ":Start battle"
-    auto boton = [&](float x, bool start, const char* txt) {
-      const ImVec2 c = L.P(x, 410);
-      if (!start) {
-        dl->AddCircleFilled(c, 10 * L.s, IM_COL32(96, 104, 128, 255), 24);
-        dl->AddLine(ImVec2(c.x - 5 * L.s, c.y - 5 * L.s), ImVec2(c.x + 5 * L.s, c.y + 5 * L.s), IM_COL32(40, 46, 70, 255), 2.4f * L.s);
-        dl->AddLine(ImVec2(c.x + 5 * L.s, c.y - 5 * L.s), ImVec2(c.x - 5 * L.s, c.y + 5 * L.s), IM_COL32(40, 46, 70, 255), 2.4f * L.s);
-      } else {   // START: el triangulo gris con "START" debajo
-        const ImVec2 q[3] = {ImVec2(c.x - 6 * L.s, c.y - 8 * L.s), ImVec2(c.x - 6 * L.s, c.y + 4 * L.s), ImVec2(c.x + 7 * L.s, c.y - 2 * L.s)};
-        dl->AddConvexPolyFilled(q, 3, IM_COL32(150, 154, 170, 255));
-        dl->AddText(ImGui::GetFont(), 8 * L.s * L.k, ImVec2(c.x - 14 * L.s, c.y + 3 * L.s * L.k), IM_COL32(210, 214, 226, 255), "START");
-      }
-      const float fs = 21.0f * L.s * L.k;
-      const ImVec2 tp = L.P(x + 16, 399);
-      dl->AddText(ImGui::GetFont(), fs, ImVec2(tp.x + 1.5f * L.s, tp.y + 1.5f * L.s), IM_COL32(20, 20, 60, 255), txt);
-      dl->AddText(ImGui::GetFont(), fs, tp, IM_COL32(255, 255, 255, 255), txt);
-    };
     // La barra de ayuda de la tarjeta es la misma tarea que la del tablero (FUN_002ad940 -> FUN_002a81a0; mascara de
     // ayuda): sus frases son tiras de DATA_<idioma> 1145 (26 = "X : Next", 31 = "START : Start battle"). Solo si la
     // copia no trae el banco se conserva el dibujo propio de antes.
     static const int kAyudaTarjeta[2] = {26, 31};   // indices crudos de 1145 (25 = START:Save/Load, 30 = Final Selection...)
-    const float ayuda_t = std::max(0.0f, c) / 60.0f;   // la marquesina empieza con la tarjeta, no con el reloj global
+    const float ayuda_t = std::max(0.0f, c - c_ayuda) / 60.0f;   // la marquesina empieza con la ayuda, no con el reloj global
     if (DibAyudaTiras(dl, L, ayuda_t, kAyudaTarjeta, 2, false)) {
       DibAyudaTiras(dl, L, ayuda_t, kAyudaTarjeta, 2, true);
     } else {
-      boton(269, false, ":Next");
-      boton(413, true, T::T(":Empezar combate", ":Start battle"));
+      S::HelpLine(dl, L.P(400, 410), 24 * L.s * L.k, {{"A", T::T("Siguiente", "Next")}, {"START", T::T("Empezar combate", "Start battle")}});
     }
   }
   return true;
@@ -8039,7 +9821,16 @@ void Barras(ImDrawList* dl, const Ficha& f, ImVec2 base, float e) {
     cambia = anim == 0x36 ? f.barras_vis : f.barras_vis - 1;
     if (f.vida_t0 < 0) f.vida_t0 = g_ahora;
     c = (g_ahora - f.vida_t0) * 60.0f;
-    if (c > la[size_t(anim)].dur) {
+    if (REXCVAR_GET(dbz3_b2_fichas_continuas)) {
+      const float dur = std::max(1.f, la[size_t(anim)].dur);
+      while (c >= dur && f.barras_vis != meta) {
+        f.barras_vis += anim == 0x36 ? 1 : -1;
+        f.vida_t0 += dur / 60.f;
+        c -= dur;
+      }
+      if (f.barras_vis == meta) f.vida_t0 = -1, cambia = -1;
+      else cambia = anim == 0x36 ? f.barras_vis : f.barras_vis - 1;
+    } else if (c > la[size_t(anim)].dur) {
       f.barras_vis += anim == 0x36 ? 1 : -1;
       f.vida_t0 = -1, anim = 0, cambia = -1;
     }
@@ -8085,6 +9876,18 @@ struct QMapa {
   float c, x0, y0, x1, y1;
 };
 std::vector<QMapa> g_vq_mapa;
+// CMN 359 tipo 2 se proyecta una vez. Tipo 0 pasa por otra cola y suma A dos veces.
+struct RectIV { float x0, y0, x1, y1; };
+RectIV PosicionIV(const Datos::Sprite& sp, const Pose& po, bool corregir) {
+  const float dx = corregir ? po.px : 0.f, dy = corregir ? po.py : 0.f;
+  return {dx + sp.x0 * po.ex, dy + sp.y0 * po.ey, dx + sp.x1 * po.ex, dy + sp.y1 * po.ey};
+}
+struct TomaIV {
+  int ficha = -1, banda = -1, indice = -1;
+  float cx = 0, cy = 0;
+  std::vector<QMapa> capas;
+};
+TomaIV g_toma_iv;
 Lienzo g_log_lienzo;         // B2-TAB-02 (solo pruebas): plano de 640x448 de este cuadro, para el volcado
 bool g_log_cuadro = false;   // B2-TAB-02: este cuadro las barras y la cifra las pone el ELF (logica::Cuadro)
 // EU 0x23B900 FUN_0023b900 + EU 0x23A620 FUN_0023a620: sprite del CMN 397 en el punto `p` de la pieza (pantalla; e = escala del
@@ -8117,9 +9920,9 @@ void Cifras(ImDrawList* dl, int n, ImVec2 p, float h) {
 
 // Fila de sprites del Saibaman en el #AMA 343+5k. ELF: tabla 0x379080 (fase I: 2 filas), 0x3790B0 (fase IV: 5) y
 // 0x379110 (fase IX: 5); FUN_0027a820 (b2.c:224266-224281) elige la tabla por la fase y FUN_002762b0
-// (b2.c:221415-221430) la fila por el modo del registro (+0x1E) y la mitad por su anim (4 = brote: FUN_002758e0
-// b2.c:221021). Cada fila = 9 shorts: los indices hasta el -1 (reposo, 3) y los siguientes (brote, 4).
-const int* FilaSaibaman(int fase, int modo, int& n_reposo, int& n_brote) {
+// selecciona la fila por modo (+0x1E). Los tres primeros forman el
+// reposo y los cuatro siguientes la caida de 0x277BB0 (animacion 4).
+const int* FilaSaibaman(int fase, int modo, int& n_reposo, int& n_caida) {
   static const int kFI[2][7] = {{43, 42, 41, 47, 46, 45, 44}, {73, 72, 71, 77, 76, 75, 74}};
   static const int kFIV[5][7] = {{20, 19, 18, 159, 158, 157, 156}, {35, 34, 33, 163, 162, 161, 160},
                                  {50, 49, 48, 167, 166, 165, 164}, {65, 64, 63, 171, 170, 169, 168},
@@ -8131,20 +9934,15 @@ const int* FilaSaibaman(int fase, int modo, int& n_reposo, int& n_brote) {
   const int n = fase == 0 ? 2 : 5;
   if (!t || modo < 0 || modo >= n) return nullptr;
   n_reposo = 3;
-  n_brote = 4;
+  n_caida = 4;
   return t[modo];
 }
-// Duracion del brote del Saibaman segun FUN_00245c00 (b2.c:197231-197243) sobre la PRIMERA entrada
-// del bloque elegido: b2.c:221429 usa *puVar3, con puVar3 = fila+4 si el anim (+0x1C) es 4, o fila si no.
-// En la fila aplanada de FilaSaibaman eso es fila[n_reposo] para mov==4 y fila[0] en reposo.
-float DurBroteSaibaman(const Ficha& f) {
+float DurCaidaSaibaman(const Ficha& f) {
   int nr = 0, nb = 0;
   const int* fila = FilaSaibaman(g_d.fase, f.modo, nr, nb);
-  const float reserva = f.mov == 4 ? 66.0f : 48.0f;   // solo si la ISO no trae el #AMA
-  if (!fila) return reserva;
-  const int q = fila[f.mov == 4 ? nr : 0];
-  return q >= 0 && q < int(g_d.textos.size()) && g_d.textos[size_t(q)].dur > 0
-         ? g_d.textos[size_t(q)].dur : reserva;
+  if (!fila || size_t(fila[nr]) >= g_d.textos.size()) return 0.f;
+  const float d = g_d.textos[size_t(fila[nr])].dur;
+  return g_b2_pal ? CamposPal(d) / 50.f : d / 60.f;
 }
 // R22: la rama Saibaman de FUN_002762b0 encola patron y animacion iguales.
 // FUN_0023b900 envuelve por capa y guarda el cuadro entero. FUN_001a8200
@@ -8210,77 +10008,156 @@ bool DibCapaSaibaman(ImDrawList* dl, const Datos::Sprite& sp, const Lienzo& L, f
   return true;
 }
 
+// Capas del Saibaman para este cuadro, en el orden de su fila (el que usa FUN_0023b900 al encolarlas).
+struct CapaSai {
+  float z;
+  int q;
+  float ama, cuadro;
+};
+std::vector<CapaSai> CapasSaibaman(const Ficha& f) {
+  int nr = 0, nb = 0;
+  const int* fila = FilaSaibaman(g_d.fase, f.modo, nr, nb);
+  auto en_ama = [&](int q) { return q >= 0 && q < int(g_d.textos.size()); };
+  if (!fila || !en_ama(fila[nr])) return {};
+  if (!en_ama(fila[0])) return {};
+  const bool cae = f.anim_b2 == 4;
+  const bool contacto = g_pend_r >= 0 && size_t(g_pend_r) < g_f.size() && &f == &g_f[size_t(g_pend_r)];
+  const float inicio = cae ? f.anim_t0 : contacto ? g_pend_t : f.reposo_t;
+  const float dur = std::max(1.f, g_d.textos[size_t(fila[cae ? nr : 0])].dur);
+  float cuadro = std::max(0.f, g_ahora - inicio);
+  if (g_b2_pal) {
+    const int periodo = CamposPal(dur);
+    const int campo = int(cuadro * 50.f);
+    const int n = (cae || contacto) ? std::min(campo, periodo - 1) : campo % periodo;
+    cuadro = 0.f;
+    for (int k = 0; k < n; ++k) cuadro = dbz3::b2caja::Chop(double(cuadro) + double(1.2f));
+  } else cuadro = (cae || contacto) ? std::min(dur-1, cuadro*60.f) : std::fmod(cuadro*60.f, dur);
+  const int desde = cae ? nr : 0, cuantas = cae ? nb : nr;
+  // Orden nativo (FUN_0023b900, b2.c:192083-192089): la cola se ordena por la z de la pose de cada capa (mayor = antes) y,
+  // a igual z, la encolada despues sale antes. Con la lista tal cual, el crater (fila I) quedaba encima de la capsula.
+  std::vector<CapaSai> ord;
+  for (int j = 0; j < cuantas; ++j) {
+    const int q = fila[desde + j];
+    if (!en_ama(q)) continue;
+    // La duracion del grupo viene de la tierra. Las capas cortas de
+    // caida se apagan por separado. CMN 358/164..167: 36, 59, 59, 66.
+    // No envolver el tiempo de la cabeza cuando ya ha desaparecido.
+    const auto& capa = g_d.textos[size_t(q)];
+    if (cae && !(capa.flags_b & 6u) && cuadro >= capa.dur) continue;
+    const auto& cl = g_d.textos[size_t(q)].claves;
+    float z = 0;
+    if (!cl.empty()) {
+      const float cq = std::floor(std::fmod(cuadro, std::max(1.0f, g_d.textos[size_t(q)].dur)));
+      z = cl.back()[7];
+      for (size_t i = 1; i < cl.size(); ++i) {
+        if (cq >= cl[i][0]) continue;
+        const float fz = cl[i][0] > cl[i - 1][0] ? std::clamp((cq - cl[i - 1][0]) / (cl[i][0] - cl[i - 1][0]), 0.0f, 1.0f) : 1.0f;
+        z = cl[i - 1][7] + (cl[i][7] - cl[i - 1][7]) * fz;
+        break;
+      }
+    }
+    ord.push_back({z, q, cuadro, cuadro});
+  }
+  return ord;
+}
+void DibCapaSai(ImDrawList* dl, const CapaSai& c, ImVec2 p, float e, ImU32 col) {
+  Lienzo L;
+  L.o = p;
+  L.s = e;
+  const auto& sp = g_d.textos[size_t(c.q)];
+  if (REXCVAR_GET(dbz3_b2_saibaman_ama) && DibCapaSaibaman(dl, sp, L, c.ama, col)) return;
+  if (sp.tex >= 0) DibSp(dl, g_d.textos, g_tloc, c.q, L, c.cuadro, col, -sp.px, -sp.py);
+}
+
 // Una pieza sobre el tablero; devuelve la y de pantalla de su parte de arriba.
 //   Saibaman: sus capas de sprites del #AMA 343+5k (fila de la fase y el modo; ver FilaSaibaman).
 //   Goku: mini 3D del tablero (con sprite 155 como respaldo); aliados/rivales: retrato hexagonal sobre la peana 3D de ficha;
 //   Saibaman: cabeza del #AMA sobre el hoyo. Corroborado por original_fase1_p1.png; no usar cuerpos enteros aqui.
-float DibPieza(ImDrawList* dl, const Cam& k, const Ficha& f, ImVec2 pos, float t, ImU32 col) {
+float SuaveB2(float u) {
+  u = std::clamp(u, 0.f, 1.f);
+  return u * u * (3.f - 2.f * u);
+}
+float ArcoB2(float u) {
+  u = std::clamp(u, 0.f, 1.f);
+  return 4.f * u * (1.f - u);
+}
+float VueloPopo(const Ficha& f) {
+  if (g_alf.dende || g_alf.i < 0 || size_t(g_alf.i) >= g_f.size() || &g_f[size_t(g_alf.i)] != &f ||
+      g_ahora < g_alf.t_mueve || f.casilla != g_alf.dest) return -1;
+  return std::clamp((g_ahora - g_alf.t_mueve) / std::max(.001f, g_alf.t_fin - g_alf.t_mueve), 0.f, 1.f);
+}
+// Solo para el dibujo y la camara. La logica recibe el aterrizaje de
+// 27A370 en el mismo instante, incluso con la opcion de vuelo activada.
+ImVec2 PosVista(const Ficha& f) {
+  const ImVec2 p = PosFicha(f);
+  if (!REXCVAR_GET(dbz3_b2_fichas_continuas)) return p;
+  const float v = VueloPopo(f);
+  if (v < 0) return p;
+  return {std::lerp(g_alf.x, p.x, SuaveB2(v)), std::lerp(g_alf.y, p.y, SuaveB2(v))};
+}
+
+float DibPieza(ImDrawList* dl, const Cam& k, const Ficha& f, ImVec2 pos, float t, bool sin_capas = false) {
   ImVec2 p;
   float e = 1;
   if (!k.P(pos.x, pos.y, p, &e)) return -1;
-  // EU 0x278E40: el +0x64 es la atenuacion (0 normal, 0,5 a la mitad); se aplica al color de sprites y vertices 3D.
-  const float alfa = std::clamp(1.0f - std::clamp(f.opac, 0.0f, 1.0f), 0.0f, 1.0f);
-  col = (col & 0x00FFFFFFu) | (ImU32(float(col >> 24) * alfa) << 24);
+  // EU 0x278E40: el +0x64 es la atenuacion (0 normal, 0,5 a la mitad); oscurece Goku y las fichas
+  // (0x23BAD0/0x23BBE0; medido 0,49), sin transparencia; el Saibaman (0x23BAC0), los numeros y la vida no la reciben.
+  const bool continua = REXCVAR_GET(dbz3_b2_fichas_continuas) && f.c != kSaibaman;
+  const bool sale = continua && f.oculta && f.salida_t >= 0;
+  const float entrada = continua && f.brote_t >= 0 ? SuaveB2((g_ahora - f.brote_t) * 3.f) : 1.f;
+  const float salida = sale ? SuaveB2((g_ahora - f.salida_t) * 4.f) : 0.f;
+  const float giro = GiroDeOrden(f, g_ahora) + (1.f - entrada + salida) * 3.14159265f;
+  const float alfa = 1.f - salida;
+  const float andado = std::max(0.f, g_ahora - (f.punto == 1 ? f.punto_t0 : f.t_mov + f.t_giro));
+  const bool paso = Andando(f, g_ahora);
+  const bool ciclo_pal = PasoPal50(f);
+  const float vuelo = continua ? VueloPopo(f) : -1.f;
+  const float salto = vuelo >= 0 ? 72.f * ArcoB2(vuelo) :
+      paso && continua && !ciclo_pal ? 10.f * ArcoB2(andado / std::max(.001f, f.punto == 1 ? f.punto_dur : f.t_dur)) : 0.f;
+  const ImVec2 suelo = p;
+  p.y -= e * salto;
+  const float luz = f.c == kSaibaman ? 1.f : std::clamp(1.f - f.opac, 0.f, 1.f);
+  const int gris = int(255.f * luz);
+  const ImU32 col = IM_COL32(gris, gris, gris, int(255.f * alfa));
   float arriba = p.y - 68 * e;
   // FUN_002762b0 + FUN_00245c00 (b2.c:221429, 197231): la duracion la trae el #AMA 343+5k de la fase.
-  const float brote = std::clamp((g_ahora - f.brote_t) / (DurBroteSaibaman(f) / 60.0f), 0.0f, 1.0f);
+  const float brote = std::clamp((g_ahora - f.brote_t) / (48.f / 60.f), 0.0f, 1.0f);
   if (brote < 1.0f && f.c != kSaibaman) {   // aparece: destello que se cierra sobre la pieza
     const float r = (1.0f - brote) * 70.0f * e;
     dl->AddCircleFilled(ImVec2(p.x, p.y - 30 * e), r, IM_COL32(255, 255, 220, int(160 * (1.0f - brote))));
   }
   // estado para las animaciones de las fichas (CMN 334): en combate (FUN_00277890 b2.c:222312) y buscando
   // (FUN_00277d40 b2.c:222523; el "?!" sobre su casilla)
-  const bool en_lucha = g_pend_j >= 0 && (&f == &g_f[size_t(g_pend_j)] || &f == &g_f[size_t(g_pend_r)]);
-  const float busca = g_marca_icono == 7 && g_marca == f.casilla ? g_ahora - g_marca_t : -1;
+  const bool en_lucha = size_t(g_pend_j) < g_f.size() && size_t(g_pend_r) < g_f.size() &&
+                        (&f == &g_f[size_t(g_pend_j)] || &f == &g_f[size_t(g_pend_r)]);
+  int pose_b2 = g_ahora >= f.anim_t0 ? f.anim_b2 : -1;
+  // PAL 0x2759E0 descuenta el avance de 0x2762B0 durante el iris.
+  // El retroceso del perdedor empieza al pasar del estado 6 al 7.
+  float tiempo_pose = f.anim_estado == 6 && f.jugador && !g_fase_rival && f.punto == 2 ? 0.f : g_ahora - f.anim_t0;
+  const float reposo_t = std::max(0.0f, g_ahora - f.reposo_t);
+  if (f.seleccionada && !paso && !en_lucha && pose_b2 < 0) {
+    // 0x278120, 0x275C70. Solo Goku alterna 25/0. Las demas repiten 25.
+    pose_b2 = 25;
+    tiempo_pose = reposo_t;
+    if (f.c == kGoku && f.bando == 4) {
+      CargarGoku3D();
+      if (const auto* sel = ClipGoku(25)) {
+        const float a = float(CamposPal(float(sel->cuadros)));
+        const float b = float(CamposPal(float(g_goku_espera.cuadros)));
+        float campo = std::fmod(reposo_t * 50.f, a+b);
+        if (campo >= a) { campo -= a; pose_b2 = 0; }
+        tiempo_pose = campo / 50.f;
+      }
+    }
+  }
   if (f.c == kSaibaman) {
-    // R7 (b2.c:221415-221430): el Saibaman son CAPAS de sprites del #AMA 343+5k (d.textos, con las texturas de 146+k):
-    // brotando, la segunda mitad de su fila (fase I: 47,46,45,44) hasta que acaba la duracion del primero (47 = 66
-    // cuadros); en reposo, la primera (43,42,41) en bucle. Antes: un agujero y una cabeza propios (idioma 146 #13/#16).
-    int nr = 0, nb = 0;
-    const int* fila = FilaSaibaman(g_d.fase, f.modo, nr, nb);
-    auto en_ama = [&](int q) { return q >= 0 && q < int(g_d.textos.size()); };
-    if (fila && en_ama(fila[nr])) {
-      Lienzo L;
-      L.o = p;
-      L.s = e;
-      const float tr = (g_ahora - f.brote_t) * 60.0f;
-      const bool brotando = f.brote_t >= 0 && g_d.textos[size_t(fila[nr])].dur > 0 &&
-                            tr < g_d.textos[size_t(fila[nr])].dur;
-      float reposo = f.brote_t < 0 && f.anim_t0 >= 0 ? (g_ahora - f.anim_t0) * 60.0f : tr;
-      // EU FUN_00275AE0 (T10): al acabar mov 4 pone mov=0 y el reloj=0; el reposo no hereda el adelanto del brote.
-      const float dur_brote = g_d.textos[size_t(fila[nr])].dur;
-      if (REXCVAR_GET(dbz3_b2_saibaman_reinicio) && !brotando && f.brote_t >= 0 && dur_brote > 0)
-        reposo = std::max(0.0f, tr - dur_brote);
-      const float cuadro = brotando ? tr : std::fmod(std::max(0.0f, reposo), std::max(1.0f, g_d.textos[size_t(fila[0])].dur));
-      const int desde = brotando ? nr : 0, cuantas = brotando ? nb : nr;
-      // Orden nativo (FUN_0023b900, b2.c:192083-192089): la cola se ordena por la z de la pose de cada capa (mayor = antes) y,
-      // a igual z, la encolada despues sale antes. Con la lista tal cual, el crater (fila I) quedaba encima de la capsula.
-      std::vector<std::pair<float, int>> ord;
-      for (int j = 0; j < cuantas; ++j) {
-        const int q = fila[desde + j];
-        if (!en_ama(q)) continue;
-        const auto& cl = g_d.textos[size_t(q)].claves;
-        float z = 0;
-        if (!cl.empty()) {
-          const float cq = std::floor(std::fmod(std::max(0.0f, brotando ? tr : reposo), std::max(1.0f, g_d.textos[size_t(q)].dur)));
-          z = cl.back()[7];
-          for (size_t i = 1; i < cl.size(); ++i) {
-            if (cq >= cl[i][0]) continue;
-            const float fz = cl[i][0] > cl[i - 1][0] ? std::clamp((cq - cl[i - 1][0]) / (cl[i][0] - cl[i - 1][0]), 0.0f, 1.0f) : 1.0f;
-            z = cl[i - 1][7] + (cl[i][7] - cl[i - 1][7]) * fz;
-            break;
-          }
-        }
-        ord.push_back({z, j});
-      }
-      std::stable_sort(ord.begin(), ord.end(), [](const auto& a, const auto& b) { return a.first != b.first ? a.first > b.first : a.second > b.second; });
-      for (const auto& zj : ord) {
-        const int j = zj.second;
-        const int q = fila[desde + j];
-        const auto& sp = g_d.textos[size_t(q)];
-        if (REXCVAR_GET(dbz3_b2_saibaman_ama) && DibCapaSaibaman(dl, sp, L, brotando ? tr : reposo, col)) continue;
-        if (sp.tex >= 0) DibSp(dl, g_d.textos, g_tloc, q, L, cuadro, col, -sp.px, -sp.py);
-      }
+    // Las capas del personaje son independientes de los efectos de T6.
+    auto capas = CapasSaibaman(f);
+    if (!capas.empty()) {
+      std::reverse(capas.begin(), capas.end());   // a igual z, la encolada despues sale antes
+      std::stable_sort(capas.begin(), capas.end(), [](const CapaSai& a, const CapaSai& b) { return a.z > b.z; });
+      if (!sin_capas)
+        for (const CapaSai& c : capas) DibCapaSai(dl, c, p, e, col);
     } else if (g_thoyo && g_tcabezas) {   // sin el #AMA (otra ISO): los sprites propios de antes
       dl->AddImage(g_thoyo.id(), ImVec2(p.x - 36 * e, p.y - 18 * e), ImVec2(p.x + 36 * e, p.y + 18 * e));
       const int n = int(t * 3) % 3;
@@ -8296,16 +10173,16 @@ float DibPieza(ImDrawList* dl, const Cam& k, const Ficha& f, ImVec2 pos, float t
     }
     arriba = p.y - 48 * e;
   } else if (f.c == kGoku && f.bando == 4 && (g_tgoku || (CargarGoku3D(), g_goku3d.malla))) {   // eB2b: sin el sprite de la fase (g_tgoku) el 3D no se cargaba nunca y Goku salia como carta
-    dl->AddEllipseFilled(ImVec2(p.x, p.y), ImVec2(22 * e, 7 * e), IM_COL32(0, 0, 0, 90));
+    dl->AddEllipseFilled(suelo, ImVec2(22 * e, 7 * e), IM_COL32(0, 0, 0, int(90 * (1.f - salida))));
     // en 3D (su modelo del tablero de B2, andando durante el paso); sin el, el sprite de la intro
-    g_goku_giro = GiroDeOrden(f, g_ahora);   // gira solo al moverse (o al angulo fijo de 61/62) y vuelve a mirar al frente
-    if (!DibGoku3D(dl, p, e, t, Andando(f, g_ahora), en_lucha ? std::max(0.001f, g_ahora - g_pend_t) : 0,
-                   busca >= 0 && busca < 36.0f / 60.0f ? std::max(0.001f, busca) : 0, alfa,
-                   f.anim_b2, g_ahora - f.anim_t0, f.anim_estado, (col & 0x00FFFFFFu) != 0x00FFFFFFu ? IM_COL32(130, 140, 145, 255) : IM_COL32_WHITE) && g_tgoku)
+    g_goku_giro = GiroDeOrden(f, g_ahora);
+    if (!DibGoku3D(dl, p, e, paso ? andado : reposo_t, Andando(f, g_ahora), en_lucha ? std::max(0.001f, g_ahora - g_pend_t) : 0,
+                   0, alfa,
+                   pose_b2, tiempo_pose, f.anim_estado, luz) && g_tgoku)
       dl->AddImage(g_tgoku.id(), ImVec2(p.x - 29 * e, p.y - 80 * e), ImVec2(p.x + 29 * e, p.y), ImVec2(0, 0), ImVec2(1, 1), col);
     arriba = p.y - 90 * e;   // 13,33 u x 512/63 x cos 27 grados, entre k
-  } else if (DibFicha3D(dl, f.idx, p, e, t + float(f.n) * 0.37f, GiroDeOrden(f, g_ahora), Andando(f, g_ahora), en_lucha,
-                        busca, f.anim_b2, g_ahora - f.anim_t0, f.anim_estado, alfa)) {
+  } else if (DibFicha3D(dl, f.idx, p, e, paso ? andado : reposo_t, giro, Andando(f, g_ahora), en_lucha,
+                        -1, pose_b2, tiempo_pose, f.anim_estado, alfa, luz)) {
     arriba = p.y - 104 * e;   // (11 u x 512/50 x cos 27 grados, entre k) la ficha 3D del original (CMN 335) con el retrato y el dorso de su pieza
   } else {
     const size_t dorso = size_t(f.idx) * 2 + 1;
@@ -8333,15 +10210,21 @@ float DibPieza(ImDrawList* dl, const Cam& k, const Ficha& f, ImVec2 pos, float t
     }
     DibFicha(dl, f, ImVec2(p.x, p.y - 6 * e), 49 * e, t, col);   // B2: 0,7x el hexágono; el modelo alto debe medir ~1,4x su altura
   }
+  if (PruebaSeleccionIV() && !sale && alfa > 0 && g_sel >= 0 && g_sel < int(g_f.size()) &&
+      &f == &g_f[size_t(g_sel)]) {
+    g_toma_iv.ficha = ImGui::GetFrameCount();
+    g_toma_iv.indice = g_sel;
+  }
+  if (sale) return arriba;
   if (!g_log_cuadro) Barras(dl, f, ImVec2(p.x - 40 * e, p.y), e);   // B2-TAB-02: con la logica original las pone FUN_00274210
-  if (!f.fuera && (f.anim_estado == 0x07 || f.nube) && g_d.life_ama.size() > 40) {   // FUN_002781B0: el ganador aturdido la conserva
+  if (!f.fuera && f.nube && g_ahora >= f.nube_t && g_d.life_ama.size() > 40) {   // FUN_002781B0: el ganador aturdido la conserva
     // FUN_00274880 caso 2 (b2.c:220529-220554,220669-220671): tres capas del AMA 397.
     // Ancladas al pie (sus claves ya llevan +52/-90), no a la altura variable de la ficha.
     const auto& ama = g_d.life_ama;
     Lienzo L;
     L.o = p;
     L.s = e;
-    const float c = std::max(0.0f, g_ahora - f.anim_t0) * 60.0f;
+    const float c = std::max(0.0f, g_ahora - f.nube_t) * 60.0f;
     auto dib = [&](int entrada, int bucle, float t0) {
       const float d = std::max(1.0f, ama[size_t(entrada)].dur);
       const int k = t0 < d ? entrada : bucle;
@@ -8366,7 +10249,9 @@ float DibPieza(ImDrawList* dl, const Cam& k, const Ficha& f, ImVec2 pos, float t
 // EU 0x27A790 FUN_0027a790 (posicion de la pieza en el mapa, ya con el desplazamiento de su hueco)
 ImVec2 PosFicha(const Ficha& f) {
   if (f.punto != 0) {   // ordenes 65/66: punto del mapa, sin tocar la casilla logica
-    const float k = f.punto_dur > 0 ? std::clamp((g_ahora - f.punto_t0) / f.punto_dur, 0.0f, 1.0f) : 1.0f;
+    float k = f.punto_dur > 0 ? std::clamp((g_ahora - f.punto_t0) / f.punto_dur, 0.0f, 1.0f) : 1.0f;
+    if (f.punto == 1 && f.pasos_contacto > 0)
+      k = std::min(1.f, ContadorPasoPal(f.c == kGoku, (g_ahora - f.punto_t0)*50.f) / f.pasos_contacto);
     return ImVec2(f.punto_x0 + (f.punto_x - f.punto_x0) * k, f.punto_y0 + (f.punto_y - f.punto_y0) * k);
   }
   const Casilla &a = g_d.casillas[size_t(f.desde)], &b = g_d.casillas[size_t(f.casilla)];
@@ -8377,6 +10262,12 @@ ImVec2 PosFicha(const Ficha& f) {
   // Huecos 2-5: red de seguridad de dibujo, nunca capacidad adicional del nodo.
   static constexpr float kSlotX[6] = {0.0f, 60.0f, -60.0f, -60.0f, 60.0f, 0.0f};
   static constexpr float kSlotY[6] = {0.0f, -20.0f, -20.0f, 20.0f, 20.0f, 30.0f};
+  if (size_t(g_llegada_aliada.aliado) < g_f.size() && &f == &g_f[size_t(g_llegada_aliada.aliado)]) {
+    // Estado 5. Desplazamiento de 4 px por campo, sin dar otro salto.
+    const float avance = (g_ahora - g_llegada_aliada.apartar) * 50.f * 4.f;
+    const float u = std::clamp(avance / std::hypot(kSlotX[1], kSlotY[1]), 0.f, 1.f);
+    return ImVec2(b.x + kSlotX[1] * u, b.y + kSlotY[1] * u);
+  }
   const int sa = std::clamp(f.slot_ant, 0, 5), sb = std::clamp(f.slot, 0, 5);
   const float ax = a.x + kSlotX[sa], ay = a.y + kSlotY[sa];
   float bx = b.x + kSlotX[sb], by = b.y + kSlotY[sb];
@@ -8388,6 +10279,17 @@ ImVec2 PosFicha(const Ficha& f) {
     const float dist = std::hypot(bx - ax, by - ay);
     if (dist > 0.0f)
       k = std::clamp((g_ahora - f.t_mov - f.t_giro) * (4.0f * 60.0f) / dist, 0.0f, 1.0f);
+  }
+  if ((PasoPal50(f) || REXCVAR_GET(dbz3_b2_fichas_continuas)) && f.desde != f.casilla &&
+      (REXCVAR_GET(dbz3_b2_presentacion_pal) || REXCVAR_GET(dbz3_b2_paso_4px))) {
+    // 273630: normalizar despues de aplicar AMBOS huecos. El contacto
+    // se detiene en el paso de 2738A0, sin volver al centro al cambiar de estado.
+    const float d = std::hypot(bx - ax, by - ay);
+    float pasos = std::max(0.f, (g_ahora - f.t_mov - f.t_giro) * 60.f);
+    if (PasoPal50(f)) pasos = ContadorPasoPal(f.c == kGoku, (g_ahora - f.t_mov - f.t_giro) * 50.f);
+    if (f.corta > 0) pasos = std::min(pasos, float(std::max(0, PasosContacto(std::hypot(b.x - a.x, b.y - a.y)))));
+    k = d > 0 ? std::min(1.f, 4.f * pasos / d) : 1.f;
+    return ImVec2(std::lerp(ax, bx, k), std::lerp(ay, by, k));
   }
   if (f.corta > 0) {   // contacto: se queda a `corta` px del centro de destino, sobre la recta de llegada
     const float dx = bx - ax, dy = by - ay, d = std::hypot(dx, dy);
@@ -8414,6 +10316,7 @@ float IrAPunto(Ficha& f, int orden, float x, float y, float ahora) {
   const float g_ant = GiroDeOrden(f, ahora);   // continua desde el angulo fijo de 61/62 si lo habia
   f.giro_obj_activo = false;   // andar al punto vuelve a mandar sobre el angulo de 61/62
   f.punto = 1;
+  f.pasos_contacto = 0;
   f.punto_orden = orden;
   f.punto_x = x;
   f.punto_y = y;
@@ -8458,7 +10361,10 @@ void EmpezarVuelta(int i) {
     return;
   }
   Ficha& f = g_f[size_t(i)];
-  const Casilla& c = g_d.casillas[size_t(f.casilla)];
+  const Casilla& dest = g_d.casillas[size_t(f.casilla)];
+  ImVec2 c(dest.x, dest.y);
+  const bool retrocede = g_b2_pal && f.jugador && !g_fase_rival && f.anim_estado == 7 && f.punto == 2 && f.punto_orden == 65;
+  if (retrocede && f.slot == 1) { c.x += 60.f; c.y -= 20.f; }   // 0x273950
   const ImVec2 p = PosFicha(f);
   const float d = std::hypot(c.x - p.x, c.y - p.y);
   if (d < 0.5f) {
@@ -8467,9 +10373,15 @@ void EmpezarVuelta(int i) {
     g_vuelta = true;   // ya esta en el centro: ActualizarVuelta cierra la accion (o encadena el segundo contacto)
     return;
   }
+  const bool golpeada = f.anim_estado == 0x07;
   IrAPunto(f, 100, c.x, c.y, g_ahora);   // 100 = marca interna de la vuelta (no es una orden del guion)
+  if (golpeada) f.anim_b2 = 5, f.anim_estado = 0x07;   // 0x2758E0: retrocede con el clip 5 en bucle
   f.corta = 0;
-  f.slot = f.slot_ant = 0;   // 0x2778F0: hueco destino = 0
+  if (retrocede) {
+    // 0x2758E0 / 0x2734A0: de espaldas, 4 px por campo PAL, tambien para las cartas.
+    f.giro0 = f.giro1 = f.t_giro = 0.f;
+    f.t_dur = f.punto_dur = d / (4.f * 50.f);
+  } else f.slot = f.slot_ant = 0;   // 0x2778F0: hueco destino = 0
   g_vuelta = true;
   REXLOG_INFO("dbz3 tablero b2: recolocacion andando de {} a la casilla {} ({:.0f} px)", Nombre(f), f.casilla, d);
 }
@@ -8488,12 +10400,66 @@ void SegundoContacto(int segundo) {
   Contacto(g_sel, segundo);   // con T4 (FUN_0027F510), como FUN_00236420 estado 0x14
 }
 
+// Maquina de estados de las poses (tabla 0x378F80). Sin ella cada pose se clavaba en su ultimo cuadro.
+void ActualizarPoses() {
+  for (size_t i = 0; i < g_f.size(); ++i) {
+    Ficha& f = g_f[i];
+    // El resultado del combate puede llegar mientras el tablero no se dibuja.
+    if (f.inicio_caida) {
+      if (std::getenv("DBZ3_TEST_B2_ORDENES"))
+        REXLOG_INFO("dbz3 B2 Saibaman KO inicio {:.3f}, modo {}, duracion {:.3f}", g_ahora, f.modo, DurCaidaSaibaman(f));
+      f.anim_t0 = g_ahora;
+      f.inicio_caida = false;
+    }
+    const float el = g_ahora - f.anim_t0;
+    if (f.anim_b2 >= 0 && el >= 0) {
+      if (f.pose_fin >= 0 && g_ahora >= f.pose_fin) PonerPose(f, -1, 0);   // 0x277FA0
+      else if (f.c == kSaibaman) {
+        if (f.anim_b2 == 4 && el >= DurCaidaSaibaman(f)) {
+          if (std::getenv("DBZ3_TEST_B2_ORDENES"))
+            REXLOG_INFO("dbz3 B2 Saibaman KO fin {:.3f}", g_ahora);
+          PonerPose(f, -1, 0);
+          if (f.fuera) f.punto = f.corta = 0;
+        } else if (f.anim_b2 != 4 && f.anim_estado >= 7 && f.anim_estado <= 9) PonerPose(f, -1, 0);
+      } else if (f.anim_estado == 0x07) {   // 0x2758E0: hasta volver a su hueco
+        if (g_vuelta_pend != int(i) && f.punto != 1) PonerPose(f, 4, 0x08);
+      } else if (el >= DurPose(f, f.anim_b2)) {
+        const int sig = f.pose_sig;
+        const float fin = f.pose_fin;
+        if (sig >= 0) PonerPose(f, sig, f.estado_sig), f.pose_fin = fin;
+        else if (f.anim_estado == 0x04) PonerPose(f, -1, 0);   // 0x275AE0
+        else if (f.anim_estado == 0x08) {                      // 0x275860: fuera del tablero o levantarse
+          PonerPose(f, f.fuera ? -1 : 6, f.fuera ? 0 : 0x09);
+          if (f.fuera) f.punto = f.corta = 0;
+        } else if (f.anim_estado == 0x09) PonerPose(f, f.nube ? 0x0B : -1, 0);   // 0x2757C0: aturdida, en bucle
+      }
+    }
+    if (f.nube && f.nube_t > g_ahora && (f.anim_estado < 7 || f.anim_estado > 9)) f.nube_t = g_ahora;
+    const bool en_contacto = int(i) == g_pend_j || int(i) == g_pend_r;
+    const bool gira = f.desde != f.casilla && g_ahora < f.t_mov + f.t_giro;
+    const bool ocupada = (f.anim_b2 >= 0 && el >= 0) || en_contacto || gira || Andando(f, g_ahora);
+    const bool seleccion = g_b2_pal && g_estado == kJuego && !g_hud_espera && !g_fase_rival &&
+        int(i) == g_sel && f.jugador && f.movs > 0 && !ocupada && g_pend_j < 0 &&
+        !HilosOcupados() && !EscenaAbierta() && !g_elegir;
+    if ((ocupada && !gira) || seleccion != f.seleccionada) f.reposo_t = g_ahora;
+    f.seleccionada = seleccion;
+  }
+}
 void ActualizarVuelta() {
   if (!g_vuelta || g_vuelta_pend >= 0) return;
   for (const Ficha& f : g_f)
-    if (f.punto == 1 && f.punto_orden == 100) return;
+    if (f.punto_orden == 100 && (f.punto == 1 ||
+        (g_b2_pal && f.jugador && !g_fase_rival && f.punto == 2 && (f.anim_estado == 8 || f.anim_estado == 9)))) return;
   for (Ficha& f : g_f)
-    if (f.punto == 2 && f.punto_orden == 100) f.punto = 0;
+    if (f.punto == 2 && f.punto_orden == 100) {
+      // PAL 0x2735B4 fija la posicion al llegar. Al soltar el punto,
+      // PosFicha no debe repetir el trayecto desde la casilla de partida.
+      if (f.jugador && !g_fase_rival) {
+        f.desde = f.casilla;
+        f.slot_ant = f.slot;
+      }
+      f.punto = 0;
+    }
   g_vuelta = false;
   if (g_2contacto >= 0) {
     const int segundo = g_2contacto;
@@ -8515,6 +10481,88 @@ void ActualizarVuelta() {
 //   datos:   la duracion de cada anim (EU 0x245C00 FUN_00245c00) sale del CMN 397 ya cargado; los sonidos, mudos.
 // El estado del marcador vive en la memoria del invitado (registro visual +0x28..+0x40), como en el original. Si el ELF no
 // es el europeo o una llamada se sale del interprete, se avisa una vez y vuelve el dibujo del port.
+// 238AF0: el contador pertenece a la colocacion T7, incluso si varias
+// comparten el mismo registro. Solo corre mientras pasa las banderas.
+// t ya esta en segundos: un campo a 50 Hz aporta 1,2 y a 60 Hz aporta 1.
+float RelojT7(Datos::Adorno& ad, float t, bool visible, float dur) {
+  if (ad.ultimo >= 0 && t < ad.ultimo) ad.reloj = 0;
+  if (ad.ultimo >= 0 && t >= ad.ultimo && ad.visible)
+    ad.reloj += (double(t) - ad.ultimo) * 60.0;
+  ad.ultimo = t;
+  ad.visible = visible;
+  if (!(dur > 0) || !std::isfinite(ad.reloj)) return 0;
+  ad.reloj = std::fmod(ad.reloj, double(dur));
+  // Estabilizar fronteras de rectangulo al convertir segundos float a cuadros.
+  const double entero = std::round(ad.reloj);
+  const double c = std::abs(ad.reloj - entero) < 0.0005 ? entero : ad.reloj;
+  return c >= dur ? 0.f : float(c);
+}
+// 1A86E0 / 1A8200: el extremo derecho es inclusivo. Se repite
+// duracion-1 solo para la lista que tiene su bit, tras el modulo exterior.
+float TiempoListaT7(float c, float dur, bool repetir) {
+  const float fin = dur - 1;
+  if (!(fin > 0) || !(c > 0)) return 0;
+  if (c <= fin || !repetir) return std::min(c, fin);
+  const float r = std::fmod(c, fin);
+  return r == 0 ? fin : r;
+}
+std::array<float, 8> PoseT7(const Datos::Sprite& sp, float c) {
+  if (sp.claves.empty()) return {0, 0, 0, 1, 1, 1, 0, 0};
+  c = TiempoListaT7(c, sp.dur_a, (sp.flags_b & 2) != 0);
+  auto it = std::upper_bound(sp.claves.begin(), sp.claves.end(), c,
+                             [](float t, const auto& k) { return t < k[0]; });
+  if (it == sp.claves.begin()) return *it;
+  auto a = *std::prev(it);
+  if (it == sp.claves.end()) return a;
+  const auto& b = *it;
+  const float u = (c - a[0]) / (b[0] - a[0]);
+  for (size_t j = 1; j < a.size(); ++j) a[j] += (b[j] - a[j]) * u;
+  return a;
+}
+const Datos::Sprite::Recorte* RecorteT7(const Datos::Sprite& sp, float c) {
+  if (sp.recortes.empty()) return nullptr;
+  c = TiempoListaT7(c, sp.dur_b, (sp.flags_b & 4) != 0);
+  const auto it = std::upper_bound(sp.recortes.begin(), sp.recortes.end(), c,
+                                   [](float t, const auto& r) { return t < r.cuadro; });
+  return &*(it == sp.recortes.begin() ? it : std::prev(it));
+}
+struct DibujoT7 {
+  const Datos::Sprite* sp;
+  float cuadro, x, y, z;
+};
+ImVec2 VerticeT7(const std::array<float, 8>& a, float x, float y) {
+  const float rad = a[6] * 0.01745329252f, cs = std::cos(rad), sn = std::sin(rad);
+  return {a[1] + x * a[4] * cs - y * a[5] * sn, a[2] + x * a[4] * sn + y * a[5] * cs};
+}
+void DibujarT7(ImDrawList* dl, const Cam& cam, const DibujoT7& d) {
+  // 238AF0 suma la pose al ancla para la cola. 23Axxx vuelve a
+  // sumar A al dibujar el sprite. 23BA74 guarda f21 con SWC1, sin truncar.
+  const auto& sp = *d.sp;
+  const float c = d.cuadro;
+  const auto* r = RecorteT7(sp, c);
+  if (!r || r->tex < 0 || size_t(r->tex) >= g_tadornos.size()) return;
+  const auto& tex = g_tadornos[size_t(r->tex)];
+  if (!tex || !(tex.w > 0 && tex.h > 0)) return;
+  const auto a = PoseT7(sp, c);
+  const auto rgba = ColorAmaPal(sp, c);
+  auto canal = [](float v) { return int(std::clamp(v, 0.f, 1.f) * 255.f + 0.5f); };
+  const ImU32 col = IM_COL32(canal(rgba[0]), canal(rgba[1]), canal(rgba[2]), canal(rgba[3] * a[3]));
+  ImVec2 p;
+  float e = 1;
+  if (!cam.P(d.x, d.y, p, &e)) return;
+  auto punto = [&](float x, float y) {
+    const ImVec2 v = VerticeT7(a, x, y);
+    return ImVec2(p.x + e * v.x, p.y + e * v.y);
+  };
+  auto uv = [&](float u, float v) {
+    return ImVec2(std::clamp(u / tex.w, 0.f, 1.f), std::clamp(v / tex.h, 0.f, 1.f));
+  };
+  if (r->gs == 0x48) dl->AddCallback(rex::ui::kImDrawBlendAdditive, nullptr);
+  dl->AddImageQuad(tex.id(), punto(sp.x0, sp.y0), punto(sp.x1, sp.y0), punto(sp.x1, sp.y1), punto(sp.x0, sp.y1),
+                   uv(r->u0, r->v0), uv(r->u1, r->v0), uv(r->u1, r->v1), uv(r->u0, r->v1), col);
+  if (r->gs == 0x48) dl->AddCallback(rex::ui::kImDrawBlendAlpha, nullptr);
+}
+
 namespace logica {
 constexpr uint32_t kGp = 0x3ABCF0, kCab = 0x1700000, kVis = 0x1700100, kReg = 0x69B7A0, kAma = 0x1600000;
 struct Cmd {
@@ -8605,20 +10653,21 @@ void Vista(int ficha, ImVec2 pos) {
   s.vista[size_t(ficha)] = 1;
   s.pos[size_t(ficha)] = pos;
 }
-void Cuadro(ImDrawList* dl, const Cam& k, float t) {
+void Cuadro(ImDrawList* dl, const Cam& k, float t, const std::vector<DibujoT7>& adornos) {
   Est& s = St();
   auto& e = s.ee;
   const size_t n = g_f.size();
-  auto dib_ficha = [&](size_t i) {
+  auto dib_ficha = [&](size_t i, bool sin_capas = false) {
     const auto& f = g_f[i];
-    DibPieza(dl, k, f, s.pos[i], t, f.jugador && f.movs <= 0 ? IM_COL32(170, 170, 180, 255) : IM_COL32_WHITE);
+    DibPieza(dl, k, f, s.pos[i], t, sin_capas);
   };
-  if (n == 0 || s.vista.size() != n) return;
   auto dib_respaldo = [&] {
+    for (const auto& d : adornos) DibujarT7(dl, k, d);
+    if (s.vista.size() != n) return;
     for (size_t i = 0; i < n; ++i)
-      if (s.vista[i] && g_f[i].c != kSaibaman) dib_ficha(i);
+      if (s.vista[i]) dib_ficha(i);
   };
-  if (n > 60) return dib_respaldo();
+  if (!n || n > 60 || s.vista.size() != n) return dib_respaldo();
   auto reg = [](size_t i) { return kReg + 0x24u * uint32_t(i); };
   auto vis = [](size_t i) { return kVis + 0x50u * uint32_t(i); };
   const bool nueva = n != s.n || g_d.fase != s.fase || t + 0.5f < s.ult;   // otra fase o la misma desde el principio
@@ -8636,7 +10685,7 @@ void Cuadro(ImDrawList* dl, const Cam& k, float t) {
     e.W8(r + 2, cuenta(f));
     e.W8(r + 3, uint8_t(std::clamp(f.rival ? f.acc_turno : f.movs_turno, 0, 9)));
     e.W16(r + 4, uint16_t(f.c));
-    e.W16(r + 6, uint16_t((s.vista[i - 1] ? 2 : 0) | (f.rival ? 0x20 : 0x10)));   // bando: rival 0x20, el resto (reserva incluida) 0x10
+    e.W16(r + 6, uint16_t((s.vista[i - 1] && !f.fuera ? 2 : 0) | (f.rival ? 0x20 : 0x10)));   // bando: rival 0x20, el resto (reserva incluida) 0x10
     // FUN_00275120 lee los shorts de ataque/defensa de la pieza, no del registro visual.
     e.W16(r + 0x10, uint16_t(f.ataque));
     e.W16(r + 0x12, uint16_t(f.defensa));
@@ -8724,11 +10773,25 @@ void Cuadro(ImDrawList* dl, const Cam& k, float t) {
   // FUN_0023BAD0 (Goku) / FUN_0023BBE0 (retrato) usan +50; FUN_0023B900 (HUD) usa el z de #AMA.
   const float cam_y = k.cy - kTableroAlto * 0.5f;
   auto profundidad = [&](float y, float z) { return 90000.0f - 100.0f * std::max(0.0f, y - cam_y) + z; };   // SWC1 en +0x18
+  for (size_t i = 0; i < adornos.size(); ++i) {
+    const auto& d = adornos[i];
+    s.cola.push_back({-2, int(i), d.cuadro, 0, d.x, d.y, d.z});
+  }
   for (Cmd& c : s.cola) c.z = profundidad(c.y, c.z);
   size_t retratos = 0;
+  std::vector<std::vector<CapaSai>> capas(n);
   for (size_t i = 0; i < n; ++i) {
-    if (!s.vista[i] || g_f[i].c == kSaibaman) continue;   // Saibaman usa sus propias capas #AMA.
+    if (!s.vista[i]) continue;
     const ImVec2 p = s.pos[i];
+    if (g_f[i].c == kSaibaman) {   // FUN_0023b900: cada capa #AMA (tierra 60, cuerpo 55, cabeza 50) con su z
+      capas[i] = CapasSaibaman(g_f[i]);
+      for (size_t j = 0; j < capas[i].size(); ++j)
+        s.cola.push_back({-3, int(j), 0.0f, 0.0f, p.x, p.y, profundidad(p.y, capas[i][j].z), int(i)});
+      if (!capas[i].empty()) {   // estrellas de aturdido, delante de la cabeza
+        s.cola.push_back({-4, 0, 0.0f, 0.0f, p.x, p.y, profundidad(p.y, 40.0f), int(i)});
+        continue;
+      }
+    }
     s.cola.push_back({-1, -1, 0.0f, 0.0f, p.x, p.y, profundidad(p.y, 50.0f), int(i)});
     ++retratos;
   }
@@ -8745,8 +10808,18 @@ void Cuadro(ImDrawList* dl, const Cam& k, float t) {
   bool caja_dibujada = false, intercala = false;
   for (size_t i : orden) {
     const Cmd& c = s.cola[i];
+    if (c.anim == -2) { DibujarT7(dl, k, adornos[size_t(c.img)]); continue; }
+    if (c.anim == -3) {
+      const Ficha& f = g_f[size_t(c.ficha)];
+      ImVec2 p;
+      float esc = 1;
+      if (k.P(c.x, c.y, p, &esc))
+        DibCapaSai(dl, capas[size_t(c.ficha)][size_t(c.img)], p, esc,
+                   IM_COL32_WHITE);
+      continue;
+    }
     if (c.ficha >= 0) {
-      dib_ficha(size_t(c.ficha));
+      dib_ficha(size_t(c.ficha), c.anim == -4);
       intercala |= caja_dibujada;
       continue;
     }
@@ -8788,7 +10861,7 @@ void Cuadro(ImDrawList* dl, const Cam& k, float t) {
   }
 }
 }   // namespace logica
-void DibTablero(ImDrawList* dl, const S::Area& a, float t, bool prepara) {
+void DibTablero(ImDrawList* dl, const S::Area& a, float t, bool prepara, Lienzo* dende = nullptr) {
   g_vq_mapa.clear();   // B2-TAB-01 (solo pruebas): los sprites del mapa de este cuadro
   g_log_cuadro = !prepara && logica::Lista();
   if (g_log_cuadro) logica::Empieza();
@@ -8803,18 +10876,26 @@ void DibTablero(ImDrawList* dl, const S::Area& a, float t, bool prepara) {
   // a [0, mapa - vista] (FUN_0023ACB0 b2.c:191749-191766); aqui g_cam_x/y es el centro de la vista.
   ImVec2 obj(g_d.ancho * 0.5f, g_d.alto * 0.5f);
   if (!HilosOcupados()) g_cam_script = false;
-  if (!prepara && g_sel < int(g_f.size())) obj = PosFicha(g_f[size_t(g_sel)]);
+  if (!prepara && g_sel >= 0 && g_sel < int(g_f.size())) obj = PosVista(g_f[size_t(g_sel)]);
   // EU 0x276F50 FUN_00276f50 (camara al punto medio entre la ficha y la casilla elegida)
   if (!prepara && g_dest > 0 && g_dest < int(g_d.casillas.size())) {   // eligiendo destino (FUN_00276F50)
     const ImVec2 a = PosFicha(g_f[size_t(g_sel)]);
     const Casilla& c = g_d.casillas[size_t(g_dest)];
     obj = ImVec2((a.x + c.x) * 0.5f, (a.y + c.y) * 0.5f);
   }
-  if (!prepara && g_cam_rival >= 0 && g_cam_rival < int(g_f.size())) obj = PosFicha(g_f[size_t(g_cam_rival)]);
+  if (!prepara && !g_fase_rival) {
+    for (const Hilo& h : g_hilos) {
+      if (size_t(h.foco_aliado) >= g_f.size()) continue;
+      const Ficha& f = g_f[size_t(h.foco_aliado)];
+      if (Activa(f)) obj = PosVista(f);
+      break;
+    }
+  }
+  if (!prepara && g_cam_rival >= 0 && g_cam_rival < int(g_f.size())) obj = PosVista(g_f[size_t(g_cam_rival)]);
   if (!prepara && g_pend_j >= 0 && g_pend_r >= 0 && g_pend_mov >= 0 && g_pend_mov < int(g_f.size()))
     obj = PosFicha(g_f[size_t(g_pend_mov)]);   // el contacto sigue a la ficha que se movio (uGpffff88d4)
   if (!prepara && g_cam_script) {
-    if (g_cam_pieza >= 0 && g_cam_pieza < int(g_f.size())) obj = PosFicha(g_f[size_t(g_cam_pieza)]);
+    if (g_cam_pieza >= 0 && g_cam_pieza < int(g_f.size())) obj = PosVista(g_f[size_t(g_cam_pieza)]);
     else if (g_cam_casilla > 0 && g_cam_casilla < int(g_d.casillas.size()))
       obj = ImVec2(g_d.casillas[size_t(g_cam_casilla)].x, g_d.casillas[size_t(g_cam_casilla)].y);
     obj = ImVec2(obj.x + g_cam_desv.x, obj.y + g_cam_desv.y);
@@ -8873,6 +10954,26 @@ void DibTablero(ImDrawList* dl, const S::Area& a, float t, bool prepara) {
   g_cam_y = std::clamp(g_cam_y - vista_y * 0.5f, 0.0f, max_y) + vista_y * 0.5f;
   k.cx = g_cam_x;
   k.cy = g_cam_y;
+  if (PruebaSeleccionIV()) {
+    g_toma_iv.capas.clear();
+    g_toma_iv.ficha = g_toma_iv.banda = -1;
+    g_toma_iv.cx = k.cx - vista_x / 2;
+    g_toma_iv.cy = k.cy - vista_y / 2;
+  }
+  // M255 (Babidi): encuadrar el disco y la figura en el margen izquierdo.
+  // Solo cambia la proyeccion de este plano, nunca la camara del guion ni
+  // la casilla de juego. Desplazar tambien caminos, radar y suelo.
+  const Casilla* delante = nullptr;
+  if (dende && !prepara && g_d.fase == 5 && g_esc.abierta && g_esc.numero == 255 &&
+      !g_esc.comic && !g_esc.teatro && REXCVAR_GET(dbz3_tablero_hd) && k.e > 0) {
+    const float margen = k.c.x / k.e - 320.f;
+    for (const auto& c : g_d.casillas) {
+      if (c.tipo != 2 || c.condicion ||
+          !tableros::EncuadrarDende(margen, c.x, c.y, g_d.ancho, g_d.alto, k.cx, k.cy)) continue;
+      delante = &c;
+      break;
+    }
+  }
   g_foco_ok = g_pend_r >= 0 && g_pend_r < int(g_f.size());
   if (g_foco_ok) {
     const Casilla& cf = g_d.casillas[size_t(g_f[size_t(g_pend_r)].casilla)];
@@ -8890,9 +10991,107 @@ void DibTablero(ImDrawList* dl, const S::Area& a, float t, bool prepara) {
       const Tex& x = g_tadornos[size_t(sp.tex)];
       const float u0 = std::clamp(sp.u0, 0.0f, x.w), v0 = std::clamp(sp.v0, 0.0f, x.h);
       const float u1 = std::clamp(sp.u1, u0, x.w), v1 = std::clamp(sp.v1, v0, x.h);
-      dl->AddImage(x.id(), ImVec2(0, 0), W, ImVec2(u0 / x.w, v0 / x.h), ImVec2(u1 / x.w, v1 / x.h));
+      if (REXCVAR_GET(dbz3_tablero_hd)) {
+        // T7 se compuso para llenar el lienzo PAL. Escalar ambos ejes por
+        // igual y dejar que la ventana recorte el excedente vertical.
+        // Dibujar() ya aplica la correccion vertical de PS2 al final.
+        const Lienzo L = LienzoDe(a);
+        const float semiancho = std::max(W.x * .5f, 320.f * L.s);
+        const float semialto = semiancho * (224.f / 320.f);
+        const ImVec2 centro = L.P(320, 224);
+        dl->AddImage(x.id(), {centro.x - semiancho, centro.y - semialto},
+                     {centro.x + semiancho, centro.y + semialto},
+                     {u0 / x.w, v0 / x.h}, {u1 / x.w, v1 / x.h});
+      } else {
+        dl->AddImage(x.id(), ImVec2(0, 0), W, ImVec2(u0 / x.w, v0 / x.h), ImVec2(u1 / x.w, v1 / x.h));
+      }
     }
   }
+  // EU 0x238AF0 FUN_00238af0 (adornos T7 con su lista de banderas: n > 0 pide la bandera n puesta, -n apagada; tipo 4 z 100030, 3 z 100010, 2 z 99990)
+  // adornos de la fase (345+5k con su recorte del #AMA 344+5k) en sus sitios de la tabla 7; bajo los caminos.
+  // Tipos 0/2/3 y 1 (grupo): se dibujan todos; 0/1/2/3 usan la lista A (pose) y la lista B (fotograma/textura).
+  const bool t7_pal = REXCVAR_GET(dbz3_b2_adornos_pal);
+  std::vector<DibujoT7> adornos;
+  // El mapa va a z 100000 (EU 0x239D70): el tipo 3 queda DETRAS y asoma por sus huecos (playa de la fase IV, fase VI).
+  auto pinta_adornos = [&](bool tras_mapa) {
+  for (auto& ad : g_d.colocados) {
+    if (ad.tipo == 4 || (ad.tipo == 3) != tras_mapa) continue;
+    if (ad.obj < 0 || ad.obj >= int(g_d.sprites.size())) continue;
+    const Datos::Sprite& sp = g_d.sprites[size_t(ad.obj)];
+    const bool visible = Condiciones(ad.conds, 0);
+    if (t7_pal && ad.tipo == 0 && !sp.recortes.empty()) {
+      const float c = RelojT7(ad, g_ahora, visible, sp.dur);
+      if (visible) {
+        const auto a = PoseT7(sp, c);
+        adornos.push_back({&sp, c, ad.x + a[1], ad.y + a[2], a[7]});
+      }
+      continue;
+    }
+    if (!visible) continue;
+    const float cuadro = sp.dur > 0 ? std::fmod(std::max(0.0f, t) * 60.0f, sp.dur) : -1.0f;
+    const Datos::Sprite::Recorte* rec = nullptr;
+    for (const auto& r : sp.recortes) {
+      if (r.cuadro > cuadro) break;   // recorte ya empezado; el +1 de u1/v1 del #AMA es inclusivo (datos medidos)
+      rec = &r;
+    }
+    const int tex = rec ? rec->tex : sp.tex;
+    if (tex < 0 || tex >= int(g_tadornos.size()) || !g_tadornos[size_t(tex)]) continue;
+    const Tex& x = g_tadornos[size_t(tex)];
+    ImVec2 p;
+    float e = 1;
+    if (!k.P(ad.x, ad.y, p, &e)) continue;
+    const Pose po = PoseDe(sp, cuadro);
+    // H02: dejar el recorte dentro de la textura (datos de las 9 fases medidos; el clamp es defensa para otras ISOs).
+    const float u0 = std::clamp(rec ? rec->u0 : sp.u0, 0.0f, x.w);
+    const float v0 = std::clamp(rec ? rec->v0 : sp.v0, 0.0f, x.h);
+    const float u1 = std::clamp(rec ? rec->u1 : sp.u1, u0, x.w);
+    const float v1 = std::clamp(rec ? rec->v1 : sp.v1, v0, x.h);
+    const bool tipo2iv = g_d.fase == 3 && ad.tipo == 2;
+    const auto [x0, y0, x1, y1] = PosicionIV(sp, po, tipo2iv && REXCVAR_GET(dbz3_b2_t7_iv_pal));
+    if (tipo2iv && PruebaSeleccionIV()) {
+      // Mismo rectangulo de AddImage, con borde inclusivo como b2_quads_original.
+      int img = ad.obj;
+      for (int j = 0; j < ad.obj; ++j) {
+        const auto& q = g_d.sprites[size_t(j)];
+        if (q.x0 == sp.x0 && q.y0 == sp.y0 && q.x1 == sp.x1 && q.y1 == sp.y1) { img = j; break; }
+      }
+      g_toma_iv.capas.push_back({ad.obj, img, cuadro, p.x + x0 * e, p.y + y0 * e,
+                                 p.x + (x1 - po.ex) * e, p.y + (y1 - po.ey) * e});
+    }
+    if (!tras_mapa) {
+      dl->AddImage(x.id(), ImVec2(p.x + x0 * e, p.y + y0 * e), ImVec2(p.x + x1 * e, p.y + y1 * e),
+                   ImVec2(u0 / x.w, v0 / x.h), ImVec2(u1 / x.w, v1 / x.h));
+      continue;
+    }
+    // El original acota la camara al mapa (FUN_0023ACB0) y nunca ensena mas alla. En lo que sobra de la ventana el terreno
+    // va en espejo con sus huecos: lo que asoma por ellos (el mar de la fase IV) va en el mismo espejo. La linea del espejo
+    // entra 3 px en el mapa: el agua nativa acaba 2 px antes del borde y el filtro mezcla uno mas, y cada copia se corta en ella. El corte es
+    // por vertices: Dibujar() estira despues los vertices en vertical, no los recortes.
+    ImVec2 lo, hi;
+    if (!k.P(3.0f, 3.0f, lo) || !k.P(g_d.ancho - 3.0f, g_d.alto - 3.0f, hi)) continue;
+    struct Tramo { float a, b, ta, tb; };
+    auto copia = [](int lado, float a, float b, float ta, float tb, float l, float h) {
+      if (lado) {
+        const float eje = lado < 0 ? l : h;
+        const float na = 2 * eje - b, nb = 2 * eje - a;
+        a = na, b = nb;
+        std::swap(ta, tb);
+      }
+      const float d = b > a ? (tb - ta) / (b - a) : 0.0f, a_ = a, ta_ = ta;
+      a = std::max(a, lado < 0 ? -1e6f : lado > 0 ? h : l);
+      b = std::min(b, lado < 0 ? l : lado > 0 ? 1e6f : h);
+      return Tramo{a, b, ta_ + (a - a_) * d, ta_ + (b - a_) * d};
+    };
+    for (int oy = -1; oy <= 1; ++oy)
+      for (int ox = -1; ox <= 1; ++ox) {
+        const Tramo h = copia(ox, p.x + x0 * e, p.x + x1 * e, u0 / x.w, u1 / x.w, lo.x, hi.x);
+        const Tramo v = copia(oy, p.y + y0 * e, p.y + y1 * e, v0 / x.h, v1 / x.h, lo.y, hi.y);
+        if (h.b > h.a && v.b > v.a && h.b > 0 && h.a < W.x && v.b > 0 && v.a < W.y)
+          dl->AddImage(x.id(), {h.a, v.a}, {h.b, v.b}, {h.ta, v.ta}, {h.tb, v.tb});
+      }
+  }
+  };
+  pinta_adornos(true);
   // terreno: las piezas del mapa en 4x4 trozos (la perspectiva de AddImageQuad es por triangulo). Con la camara
   // inclinada se ve mas ancho arriba que abajo: alrededor del mapa van copias en espejo (izquierda, derecha y detras)
   // para que no asomen esquinas vacias; los bordes casan porque el espejo repite el mismo pixel.
@@ -8901,7 +11100,27 @@ void DibTablero(ImDrawList* dl, const S::Area& a, float t, bool prepara) {
   // cuenta los quads de terreno que llegan a AddImageQuad; 0 = cuadro sin mapa.
   const bool traza_mapa = std::getenv("DBZ3_TEST_B2_MAPA_TRAZA") != nullptr;
   int piezas_mapa = 0, trozos_dib = 0, trozos_cull = 0;
-  for (int oy = -1; oy <= 0; ++oy)
+  if (!g_terreno_hd.empty()) {
+    // Cam::P es afin. Una sola superficie para que el filtro cruce entre piezas reales.
+    const auto& atlas = g_terreno_hd.front();
+    ImVec2 p0, p1;
+    k.P(-tableros::kAla, 0, p0);
+    k.P(g_d.ancho + tableros::kAla, g_d.alto, p1);
+    dl->AddImage(atlas.id(), p0, p1);
+    // Mas alla de 21:9, fundir a negro dentro del ala, nunca repetir una columna.
+    const float rampa = 48.f * k.e;
+    const ImU32 negro = IM_COL32(0, 0, 0, 255);
+    if (p0.x > .5f) {
+      dl->AddRectFilled({0, 0}, {p0.x, W.y}, negro);
+      dl->AddRectFilledMultiColor({p0.x, 0}, {p0.x + rampa, W.y}, negro, 0, 0, negro);
+    }
+    if (p1.x < W.x - .5f) {
+      dl->AddRectFilled({p1.x, 0}, W, negro);
+      dl->AddRectFilledMultiColor({p1.x - rampa, 0}, {p1.x, W.y}, 0, negro, negro, 0);
+    }
+    piezas_mapa = trozos_dib = 1;
+  }
+  for (int oy = -1; oy <= 1 && g_terreno_hd.empty(); ++oy)
   for (int ox = -1; ox <= 1; ++ox)
   for (size_t j = 0; j < g_tmapa.size(); ++j) {
     if (!g_tmapa[j]) continue;
@@ -8911,7 +11130,7 @@ void DibTablero(ImDrawList* dl, const S::Area& a, float t, bool prepara) {
     if (pw <= 0 || ph <= 0) continue;
     auto espejo = [&](float mx, float my, ImVec2& out) {
       mx = ox < 0 ? -mx : ox > 0 ? 2 * g_d.ancho - mx : mx;
-      my = oy < 0 ? -my : my;
+      my = oy < 0 ? -my : oy > 0 ? 2 * g_d.alto - my : my;
       return k.P(mx, my, out);
     };
     for (int a = 0; a < kTrozos; ++a) {
@@ -8944,35 +11163,7 @@ void DibTablero(ImDrawList* dl, const S::Area& a, float t, bool prepara) {
                   trozos_dib, trozos_cull, g_cam_x, g_cam_y, vista_x, vista_y, W.x, W.y, a.p0.x, a.p0.y, a.s,
                   dbz3::iwtrad::ActivoB2() ? 1 : 0);
   }
-  // EU 0x238AF0 FUN_00238af0 (adornos T7 con su lista de banderas: n > 0 pide la bandera n puesta, -n apagada; tipo 4 z 100030, 3 z 100010, 2 z 99990)
-  // adornos de la fase (345+5k con su recorte del #AMA 344+5k) en sus sitios de la tabla 7; bajo los caminos.
-  // Tipos 0/2/3 y 1 (grupo): se dibujan todos; 0/1/2/3 usan la lista A (pose) y la lista B (fotograma/textura).
-  for (const auto& ad : g_d.colocados) {
-    if (ad.tipo == 4 || !Condiciones(ad.conds, 0)) continue;   // capa de fondo: va antes del mapa; las banderas como en 0x238AF0
-    if (ad.obj < 0 || ad.obj >= int(g_d.sprites.size())) continue;
-    const Datos::Sprite& sp = g_d.sprites[size_t(ad.obj)];
-    const float cuadro = sp.dur > 0 ? std::fmod(std::max(0.0f, t) * 60.0f, sp.dur) : -1.0f;
-    const Datos::Sprite::Recorte* rec = nullptr;
-    for (const auto& r : sp.recortes) {
-      if (r.cuadro > cuadro) break;   // recorte ya empezado; el +1 de u1/v1 del #AMA es inclusivo (datos medidos)
-      rec = &r;
-    }
-    const int tex = rec ? rec->tex : sp.tex;
-    if (tex < 0 || tex >= int(g_tadornos.size()) || !g_tadornos[size_t(tex)]) continue;
-    const Tex& x = g_tadornos[size_t(tex)];
-    ImVec2 p;
-    float e = 1;
-    if (!k.P(ad.x, ad.y, p, &e)) continue;
-    const Pose po = PoseDe(sp, cuadro);
-    // H02: dejar el recorte dentro de la textura (datos de las 9 fases medidos; el clamp es defensa para otras ISOs).
-    const float u0 = std::clamp(rec ? rec->u0 : sp.u0, 0.0f, x.w);
-    const float v0 = std::clamp(rec ? rec->v0 : sp.v0, 0.0f, x.h);
-    const float u1 = std::clamp(rec ? rec->u1 : sp.u1, u0, x.w);
-    const float v1 = std::clamp(rec ? rec->v1 : sp.v1, v0, x.h);
-    const float x0 = sp.x0 * po.ex, x1 = sp.x1 * po.ex, y0 = sp.y0 * po.ey, y1 = sp.y1 * po.ey;
-    dl->AddImage(x.id(), ImVec2(p.x + x0 * e, p.y + y0 * e), ImVec2(p.x + x1 * e, p.y + y1 * e),
-                 ImVec2(u0 / x.w, v0 / x.h), ImVec2(u1 / x.w, v1 / x.h));
-  }
+  pinta_adornos(false);
   const int sel_c = prepara || g_sel < 0 || g_sel >= int(g_f.size()) ? -1 : g_f[size_t(g_sel)].casilla;
   // caminos. s9, medido en B2 (PCSX2, capturas del slot 3/4): banda de ~8 px del mapa, verde (85,255,138) al ~48 % en el
   // centro con borde suave (FWHM 5 px, pie 11 px); el camino que vas a recorrer, blanco menta (245,255,250), 7 px, ~50 %,
@@ -9033,21 +11224,19 @@ void DibTablero(ImDrawList* dl, const S::Area& a, float t, bool prepara) {
     float e = 1;
     if (!k.P(c.x, c.y, p, &e)) continue;
     const ImU32 col = IM_COL32_WHITE;
+    if (c.tipo == 2) {
+      Lienzo L{p, e};
+      if (&c == delante) *dende = L;
+      else DibDende(dl, L, t, c.condicion);
+      continue;
+    }
     if (REXCVAR_GET(dbz3_b2_presentacion_pal) || REXCVAR_GET(dbz3_b2_capas_tablero_pal)) {
       Lienzo L;
       L.o = p;
       L.s = e;
       if (DibCasillaBasePal(dl, L, c.tipo, c.condicion, t * 60.0f, col)) continue;
     }
-    if (c.tipo == 2) {   // solP4: faltaba Dende, visible junto al radar en el dorado de la fase VI.
-      // #AMA 397: patron 1 = disco (y +5); patron 5 = Dende (x +33, y -40),
-      // recortes 0/104/208 de #AMT 398/10 en 0/50/55/95/100 cuadros. Sin inventar la pose ni su tamano.
-      Lienzo L; L.o = p; L.s = e;
-      if (!DibNativa01(dl, g_d.life_ama, g_ticonos, 1, L, 0, col))
-        DibIcono(dl, 11, ImVec2(p.x - 24 * e, p.y - 16 * e), ImVec2(p.x + 24 * e, p.y + 16 * e), ImVec4(0, 0, 0, 0), col);
-      if (g_d.life_ama.size() > 5)
-        DibNativa01(dl, g_d.life_ama, g_ticonos, 5, L, std::fmod(std::max(0.0f, t) * 60.0f, std::max(1.0f, g_d.life_ama[5].dur)), col);
-    } else if (c.tipo == 3) {   // Mr. Popo sobre su alfombra (4 cuadros de 104x56)
+    if (c.tipo == 3) {   // Mr. Popo sobre su alfombra (4 cuadros de 104x56)
       const int n = int(t * 6) % 4;
       DibIcono(dl, 18, ImVec2(p.x - 52 * e, p.y - 28 * e), ImVec2(p.x + 52 * e, p.y + 28 * e), ImVec4(0, 56.0f * float(n), 104, 56.0f * float(n + 1)), col);
       DibIcono(dl, 16, ImVec2(p.x - 30 * e, p.y - 84 * e), ImVec2(p.x + 30 * e, p.y - 6 * e), ImVec4(0, 0, 0, 0), col);
@@ -9072,15 +11261,24 @@ void DibTablero(ImDrawList* dl, const S::Area& a, float t, bool prepara) {
   struct Cosa {
     float y;
     int ficha, objeto;
+    int adorno = -1;
   };
   std::vector<Cosa> cosas;
+  if (!g_log_cuadro)
+    for (size_t i = 0; i < adornos.size(); ++i)
+      cosas.push_back({adornos[i].y - adornos[i].z * 0.01f, -1, -1, int(i)});
   if (!prepara) {
     for (size_t i = 0; i < g_obj.size(); ++i) {
       if (EnSuelo(g_obj[i])) cosas.push_back({g_d.casillas[size_t(g_obj[i].casilla)].y - 1, -1, int(i)});
     }
     for (size_t i = 0; i < g_f.size(); ++i) {
       // Las P dibujan sus propios actores grandes; el original no duplica las fichas ni sus barras sobre el mapa.
-      if (!(g_esc.abierta && g_esc.bustos && !std::getenv("DBZ3_TEST_B2_PANEL_ZOOM_VIEJO")) && Activa(g_f[i])) cosas.push_back({PosFicha(g_f[i]).y, int(i), -1});
+      if (g_esc.abierta && g_esc.bustos && !std::getenv("DBZ3_TEST_B2_PANEL_ZOOM_VIEJO")) continue;
+      const auto& f = g_f[i];
+      const bool cae = f.fuera && f.anim_estado == 0x08 && f.anim_b2 >= 0;   // 0x275860
+      if (Activa(f) || cae) cosas.push_back({PosVista(f).y, int(i), -1});
+      else if (f.oculta && !f.fuera && f.salida_t >= 0 && g_ahora - f.salida_t < .25f && REXCVAR_GET(dbz3_b2_fichas_continuas))
+        DibPieza(dl, k, f, PosVista(f), t);
     }
   } else {
     for (size_t i = 0; i < g_d.piezas.size(); ++i) {
@@ -9090,6 +11288,7 @@ void DibTablero(ImDrawList* dl, const S::Area& a, float t, bool prepara) {
   }
   std::sort(cosas.begin(), cosas.end(), [](const Cosa& a, const Cosa& b) { return a.y < b.y; });
   auto casilla_de = [&](const Cosa& q) {
+    if (q.adorno >= 0) return -1;
     return q.objeto >= 0 ? -1 : q.ficha <= -2 ? g_d.piezas[size_t(-2 - q.ficha)].casilla : g_f[size_t(q.ficha)].casilla;
   };
   std::vector<int> cuantas(g_d.casillas.size(), 0);
@@ -9098,6 +11297,7 @@ void DibTablero(ImDrawList* dl, const S::Area& a, float t, bool prepara) {
   }
   std::vector<int> vistas(g_d.casillas.size(), 0);
   for (const Cosa& q : cosas) {
+    if (q.adorno >= 0) { DibujarT7(dl, k, adornos[size_t(q.adorno)]); continue; }
     if (q.objeto >= 0) {   // de pie junto a la casilla, a su tamano del original (398)
       const Objeto& o = g_obj[size_t(q.objeto)];
       const Casilla& c = g_d.casillas[size_t(o.casilla)];
@@ -9159,15 +11359,17 @@ void DibTablero(ImDrawList* dl, const S::Area& a, float t, bool prepara) {
     }
     const bool en_prep = q.ficha <= -2;
     const Ficha& f = en_prep ? g_d.piezas[size_t(-2 - q.ficha)] : g_f[size_t(q.ficha)];
-    ImVec2 pos = en_prep ? ImVec2(g_d.casillas[size_t(f.casilla)].x, g_d.casillas[size_t(f.casilla)].y) : PosFicha(f);
+    ImVec2 pos = en_prep ? ImVec2(g_d.casillas[size_t(f.casilla)].x, g_d.casillas[size_t(f.casilla)].y) : PosVista(f);
     const int n_aqui = cuantas[size_t(f.casilla)], k_aqui = vistas[size_t(f.casilla)]++;
-    pos.x += (float(k_aqui) - float(n_aqui - 1) * 0.5f) * 40.0f;
+    // En partida PosFicha ya aplica 273950. El desplazamiento de la
+    // preparacion duplicaba el hueco y movia al aliado que estaba quieto.
+    if (en_prep || (!PasoPal50(f) && !REXCVAR_GET(dbz3_b2_fichas_continuas)))
+      pos.x += (float(k_aqui) - float(n_aqui - 1) * 0.5f) * 40.0f;
     if (g_log_cuadro && !en_prep) {
       logica::Vista(q.ficha, pos);
-      if (f.c != kSaibaman) continue;   // Goku y retratos se pintan en su sitio en la cola comun.
+      continue;   // todas las piezas, con las capas del Saibaman, se pintan en la cola comun.
     }
-    const bool hecha = !en_prep && f.jugador && f.movs <= 0;
-    const float arriba = DibPieza(dl, k, f, pos, t, hecha ? IM_COL32(170, 170, 180, 255) : IM_COL32_WHITE);
+    const float arriba = DibPieza(dl, k, f, pos, t);
     ImVec2 p;
     float e = 1;
     // cifra azul junto a cada pieza (como en las capturas del original): las del jugador, los movimientos que le quedan;
@@ -9177,7 +11379,7 @@ void DibTablero(ImDrawList* dl, const S::Area& a, float t, bool prepara) {
       CifrasAzules(dl, f.jugador ? f.movs : f.acciones, ImVec2(p.x + 34 * e, arriba + 6 * e + bote), 26 * e);
     }
   }
-  if (g_log_cuadro) logica::Cuadro(dl, k, t);   // B2-TAB-02: fichas, barras y cifras en orden z.
+  if (g_log_cuadro) logica::Cuadro(dl, k, t, adornos);   // fichas, T7, barras y cifras en orden z.
   if (!prepara && dbz3::iwtrad::ActivoB2()) {   // empezar con la partida ya cargada, nunca desde la pantalla de preparacion
     static bool puesta = false;
     if (!puesta) {
@@ -9318,15 +11520,19 @@ void DibTablero(ImDrawList* dl, const S::Area& a, float t, bool prepara) {
       continue;
     }
     const float durc = std::max(1.0f, g_d.textos[size_t(ef.k)].dur);
-    const float cuadro = std::fmod((t - ef.t0) * 60.0f, durc);
+    const bool suelo = !ef.pantalla && EsSiembraB2(ef.k);
+    // Las siembras que terminan en la ultima clave no pueden volver a
+    // mostrar la primera aunque el ultimo campo PAL pase de la duracion.
+    const float avance = std::max(0.f, t - ef.t0);
+    const float cuadro = suelo && !ef.bucle
+        ? std::min(durc - 1.f, g_b2_pal ? std::floor(avance * 50.f) * 1.2f : avance * 60.f)
+        : std::fmod(avance * 60.f, durc);
     const Lienzo Lp = LienzoDe(a);
     if (t >= ef.t0 && (ef.pantalla ? (p = Lp.P(ef.x, ef.y), e = Lp.s, true) : k.P(ef.x, ef.y, p, &e))) {
       Lienzo L;
       L.o = p;
       L.s = e;
       const Datos::Sprite& sp = g_d.textos[size_t(ef.k)];
-      // Fase I: 38-40 y 68-70 son la cabeza/sombra/monticulo sembrados por guion, antes de la ficha.
-      const bool suelo = g_d.fase == 0 && ((ef.k >= 38 && ef.k <= 40) || (ef.k >= 68 && ef.k <= 70));
       if (!(suelo && REXCVAR_GET(dbz3_b2_saibaman_ama) && DibCapaSaibaman(dl, sp, L, cuadro, IM_COL32_WHITE)))
         DibSp(dl, g_d.textos, g_tloc, ef.k, L, cuadro, IM_COL32_WHITE, -sp.px, -sp.py);
     }
@@ -9464,7 +11670,7 @@ void DibTablero(ImDrawList* dl, const S::Area& a, float t, bool prepara) {
   // acerca 1/6 por cuadro y la lista A la balancea (30,-30) -> (24,-25) en 20 cuadros con escala x -1 (volteada: apunta
   // abajo a la izquierda, a la casilla, como en la captura flecha_roja_fase1.png).
   static float cur_x = -1, cur_y = 0, cur_t = 0;
-  const int cur_c = prepara || g_estado != kJuego || g_fase_rival || HilosOcupados() || EscenaAbierta() ? -1
+  const int cur_c = prepara || !Eligiendo(t) || g_estado != kJuego || g_fase_rival || HilosOcupados() || EscenaAbierta() ? -1
                     : g_dest > 0 ? g_dest : sel_c;
   if (cur_c > 0 && cur_c < int(g_d.casillas.size()) && g_d.hud_ama.size() > 92) {
     const Casilla& c = g_d.casillas[size_t(cur_c)];
@@ -9589,6 +11795,84 @@ float Lento() {
   static const float l = std::getenv("DBZ3_TEST_B2_LENTO") ? std::max(1.0f, float(std::atof(std::getenv("DBZ3_TEST_B2_LENTO")))) : 1.0f;
   return l;
 }
+void VolcarHud(const Lienzo& L, float t, bool listo) {
+  // B2-P07b parte 2 (solo pruebas, DBZ3_TEST_B2_HUD=ruta): con el rombo ya en reposo (39) escribe una vez los quads del
+  // CMN 402 de este cuadro en b2-quads-v1 (campo 0; tools/b2_quads_original.py sobre tablero_fase4_turno1.p2s).
+  static const char* vh = std::getenv("DBZ3_TEST_B2_HUD");
+  static bool vh_hecho = false;
+  // B2-TAB-01: DBZ3_TEST_B2_HUD_CADA=s repite el volcado cada s segundos en <ruta>.NNN (con los sprites del mapa)
+  static const float vh_cada = std::getenv("DBZ3_TEST_B2_HUD_CADA") ? float(std::atof(std::getenv("DBZ3_TEST_B2_HUD_CADA"))) : 0.0f;
+  static float vh_ult = -100;
+  static int vh_n = 0;
+  const bool vh_rep = vh && vh_hecho && vh_cada > 0 && t - vh_ult >= vh_cada && vh_n < 400;
+  if ((vh && !vh_hecho && listo) || vh_rep) {
+    vh_hecho = true;
+    vh_ult = t;
+    std::string js;
+    char b[320];
+    if (PruebaSeleccionIV()) {
+      for (const auto& h : g_toma_iv.capas) {
+        const double x0 = (h.x0 - L.o.x) / L.s, y0 = (h.y0 - L.o.y) / L.s;
+        const double x1 = (h.x1 - L.o.x) / L.s, y1 = (h.y1 - L.o.y) / L.s;
+        std::snprintf(b, sizeof(b),
+            "{\"ama\":359,\"anim\":%d,\"cuadro\":%.6f,\"instancia\":\"img%d#0\",\"xy\":[[%.3f,%.3f],[%.3f,%.3f],[%.3f,%.3f],[%.3f,%.3f]]},",
+            h.anim, double(h.c), h.img, x0, y0, x1, y0, x1, y1, x0, y1);
+        js += b;
+      }
+    }
+    for (size_t i = 0; i < g_vq_mapa.size(); ++i) {
+      const QMapa& h = g_vq_mapa[i];
+      auto lx = [&](float x) { return double((x - L.o.x) / L.s); };
+      auto ly = [&](float y) { return double((y - L.o.y) / L.s); };
+      int img = h.img;
+      const auto& la = g_d.life_ama;
+      for (int q = 0; q < h.img; ++q)
+        if (la[size_t(q)].x0 == la[size_t(h.img)].x0 && la[size_t(q)].y0 == la[size_t(h.img)].y0 &&
+            la[size_t(q)].x1 == la[size_t(h.img)].x1 && la[size_t(q)].y1 == la[size_t(h.img)].y1) {
+          img = q;
+          break;
+        }
+      std::snprintf(b, sizeof(b),
+                    "{\"ama\":397,\"anim\":%d,\"cuadro\":%.1f,\"instancia\":\"img%d#%zu\",\"xy\":[[%.3f,%.3f],[%.3f,%.3f],[%.3f,%.3f],[%.3f,%.3f]]},",
+                    h.anim, double(std::round(std::max(0.0f, h.c) * 10.0f) / 10.0f), img, i, lx(h.x0), ly(h.y0), lx(h.x1),
+                    ly(h.y0), lx(h.x1), ly(h.y1), lx(h.x0), ly(h.y1));
+      js += b;
+    }
+    if (g_vq_hud.empty() && !js.empty()) js.pop_back();
+    for (size_t i = 0; i < g_vq_hud.size(); ++i) {
+      const QHud& h = g_vq_hud[i];
+      std::snprintf(b, sizeof(b),
+                    "%s{\"ama\":402,\"anim\":%d,\"cuadro\":%.1f,\"instancia\":\"img%d#0\",\"xy\":[[%.3f,%.3f],[%.3f,%.3f],[%.3f,%.3f],[%.3f,%.3f]]}",
+                    i ? "," : "", h.k, double(std::round(std::max(0.0f, h.c) * 10.0f) / 10.0f), ImgHud(h.k), double(h.x0),
+                    double(h.y0), double(h.x1), double(h.y0), double(h.x1), double(h.y1), double(h.x0), double(h.y1));
+      js += b;
+    }
+    // El log de cada corrida conserva sus propios datos sin compartir ficheros entre pruebas.
+    if (PruebaSeleccionIV() && !std::strcmp(vh, "@log")) {
+      REXLOG_INFO("dbz3 tablero b2: B2-03 toma cuadro={} ficha={} banda={} hud={} indice={} scroll={:.6f}/{:.6f}",
+                  ImGui::GetFrameCount(), g_toma_iv.ficha, g_toma_iv.banda, g_vq_hud_listo,
+                  g_toma_iv.indice, g_toma_iv.cx, g_toma_iv.cy);
+      REXLOG_INFO("dbz3 tablero b2: B2-03 seleccion fase={} turno={} ficha={} casilla={} rng={} quads=[{}]",
+                  g_d.fase + 1, g_turno, g_sel, g_f[size_t(g_sel)].casilla, g_b2_rng, js);
+      return;
+    }
+    char ruta[600];
+    if (vh_rep) std::snprintf(ruta, sizeof(ruta), "%s.%03d", vh, vh_n++);
+    else std::snprintf(ruta, sizeof(ruta), "%s", vh);
+    if (std::FILE* f = std::fopen(ruta, "wb")) {
+      std::fprintf(f,
+                   "{\"formato\":\"b2-quads-v1\",\"escena\":\"tablero_fase%d\",\"region\":\"PAL\",\"campo\":0,\"plano\":[640,448],"
+                   "\"viewport\":[0,0,640,448],\"completo\":true,\"origen\":\"port\",\"turno\":%d,\"fase_rival\":%d,\"t\":%.3f,"
+                   "\"quads\":[%s]}\n",
+                   g_d.fase + 1, g_turno, g_fase_rival ? 1 : 0, double(t), js.c_str());
+      std::fclose(f);
+    }
+    if (vh_rep) REXLOG_INFO("dbz3 tablero b2: B2-TAB: hud {} escrito ({} + {} quads, turno {}, fase rival {})", vh_n - 1,
+                            g_vq_hud.size(), g_vq_mapa.size(), g_turno, g_fase_rival);
+    else REXLOG_INFO("dbz3 tablero b2: B2-P07b2: hud escrito ({} quads del CMN 402, turno {})", g_vq_hud.size(), g_turno);
+  }
+}
+
 void DibHud(ImDrawList* dl, const S::Area& a, float t) {
   g_vq_hud.clear();
   if (g_f.empty()) return;
@@ -9613,17 +11897,22 @@ void DibHud(ImDrawList* dl, const S::Area& a, float t) {
     g_hud_visto = t;
     if (g_radar && !g_radar_visto) g_radar_t = t;   // recien cogido el Radar del Dragon
     g_radar_visto = g_radar;
-    const float ch = (t - g_hud_t) * 60.0f / lento, cr = (t - g_radar_t) * 60.0f / lento;
+    // EU 0x2929A0 FUN_002929a0 estado 0: la escena del contacto (20 cuadros PAL despues, 0x235780) esconde la barra, el radar y
+    // el rombo (FUN_0026ff10 + FUN_0026fdd0); vuelven a entrar al regresar al tablero.
+    const float t_escena = g_pend_t + 0.4f;
+    const bool a_escena = g_pend_j >= 0 && t >= t_escena, oculto = g_hud_oculto || a_escena;
+    const float ch = (t - (a_escena && !g_hud_oculto ? t_escena : g_hud_t)) * 60.0f / lento;
+    const float cr = (t - (a_escena && !g_hud_oculto ? t_escena : g_radar_t)) * 60.0f / lento;
     // PUL-B2 (dbz3_b2_fx_nativo): D_RADARBASE (0x26F5D0) y D_RADAR (0x26F940) pintan con el reloj y lo suben DESPUES: cambian de
     // estado cuando la duracion del #AMA (FUN_00245C00) <= reloj, o sea tras `dur` cuadros: entradas 0/3/7/16 = 21, salidas
     // 2/5/18 = 16. Sin el ajuste, los 20 / 15 de antes (un cuadro menos).
     const bool fxh = REXCVAR_GET(dbz3_b2_fx_nativo);
     auto dh = [&](int k, float antes) { return fxh ? std::max(1.0f, g_d.hud_ama[size_t(k)].dur) : antes; };
     if (fxh) PulB2Log(12, "marcador: entradas y salidas con la duracion de su #AMA (21 / 16 cuadros; antes 20 / 15)");
-    if (!g_hud_oculto || ch < dh(2, 15)) {
+    if (!oculto || ch < dh(2, 15)) {
       // barra y titulo: entrando, en reposo o saliendo; las Bolas se mueven con la barra (posicion de ahora - reposo)
       // EU 0x26F5D0 FUN_0026f5d0 (D_RADARBASE: barra 0 entrar / 1 reposo / 2 salir, "MUNDO DRAGON" 3/4/5 y las Bolas)
-      const int ab = g_hud_oculto ? 2 : ch < dh(0, 20) ? 0 : 1;
+      const int ab = oculto ? 2 : ch < dh(0, 20) ? 0 : 1;
       const float cb = ab == 1 ? -1.0f : ch;
       DibHudSp(dl, ab, L, cb);
       DibHudSp(dl, ab + 3, L, cb);
@@ -9645,9 +11934,9 @@ void DibHud(ImDrawList* dl, const S::Area& a, float t) {
         const bool pal = fxh && REXCVAR_GET(dbz3_b2_pm22_mecanica_pal) && dh(16, 20) == 21.0f && g_d.hud_ama[89].dur == 121.0f;
         const int campo = pal ? int(std::floor(std::max(0.0f, cr) / 1.2f)) : 0;
         const bool entrando = pal ? campo < 18 : cr < dh(16, 20);
-        const float rc = g_hud_oculto ? ch : pal ? float(campo) * 1.2f : cr;   // 18 sale, 16 entra
-        if (g_hud_oculto || entrando) {
-          DibHudSp(dl, g_hud_oculto ? 18 : 16, L, rc);
+        const float rc = oculto ? ch : pal ? float(campo) * 1.2f : cr;   // 18 sale, 16 entra
+        if (oculto || entrando) {
+          DibHudSp(dl, oculto ? 18 : 16, L, rc);
         } else {
           DibHudSp(dl, 17, L);
           // PUL-B2 (dbz3_b2_fx_nativo): FUN_0026f940 estado 3 pinta el brillo 0x59 y, por Bola, la flecha 0x57 o el punto 0x58
@@ -9701,8 +11990,8 @@ void DibHud(ImDrawList* dl, const S::Area& a, float t) {
     const float d38 = g_d.hud_ama.size() > 38 ? std::max(1.0f, g_d.hud_ama[38].dur) : 10.0f;
     // EU 0x26E840 FUN_0026e840 (estado 3: salida, anim 0x28 = 40, cuando 0x237F70 pone +0x40 = 0 al acabar el turno enemigo)
     const float d40 = g_d.hud_ama.size() > 40 ? std::max(1.0f, g_d.hud_ama[40].dur) : 10.0f;
-    const bool sale = g_rombo_fin >= 0;
-    const float c40 = (t - g_rombo_fin) * 60.0f / lento;
+    const bool sale = g_rombo_fin >= 0 || a_escena;
+    const float c40 = (t - (g_rombo_fin >= 0 ? g_rombo_fin : t_escena)) * 60.0f / lento;
     // PUL-B2 (dbz3_b2_fx_nativo): la salida 0x28 (40) lleva en su lista B alfa 1 -> 0 en 15 cuadros (antes solo encogia)
     if (sale && REXCVAR_GET(dbz3_b2_fx_nativo)) PulB2Log(2, "salida del rombo del turno #40 del CMN 402 con el alfa de su lista B (FUN_0026e840)");
     if (!sale || c40 < d40) DibHudSpB(dl, sale ? 40 : cd < d38 ? 38 : 39, L, sale ? c40 : cd < d38 ? cd : -1.0f);
@@ -9718,61 +12007,10 @@ void DibHud(ImDrawList* dl, const S::Area& a, float t) {
       cifra(n % 10, 42);
       cifra(n / 10, 43);
     }
-    // B2-P07b parte 2 (solo pruebas, DBZ3_TEST_B2_HUD=ruta): con el rombo ya en reposo (39) escribe una vez los quads del
-    // CMN 402 de este cuadro en b2-quads-v1 (campo 0; tools/b2_quads_original.py sobre tablero_fase4_turno1.p2s).
-    static const char* vh = std::getenv("DBZ3_TEST_B2_HUD");
-    static bool vh_hecho = false;
-    // B2-TAB-01: DBZ3_TEST_B2_HUD_CADA=s repite el volcado cada s segundos en <ruta>.NNN (con los sprites del mapa)
-    static const float vh_cada = std::getenv("DBZ3_TEST_B2_HUD_CADA") ? float(std::atof(std::getenv("DBZ3_TEST_B2_HUD_CADA"))) : 0.0f;
-    static float vh_ult = -100;
-    static int vh_n = 0;
-    const bool vh_rep = vh && vh_hecho && vh_cada > 0 && t - vh_ult >= vh_cada && vh_n < 400;
-    if ((vh && !vh_hecho && !sale && cd >= d38 + 30.0f && g_elegir == 0) || vh_rep) {
-      vh_hecho = true;
-      vh_ult = t;
-      std::string js;
-      char b[320];
-      for (size_t i = 0; i < g_vq_mapa.size(); ++i) {
-        const QMapa& h = g_vq_mapa[i];
-        auto lx = [&](float x) { return double((x - L.o.x) / L.s); };
-        auto ly = [&](float y) { return double((y - L.o.y) / L.s); };
-        int img = h.img;
-        const auto& la = g_d.life_ama;
-        for (int q = 0; q < h.img; ++q)
-          if (la[size_t(q)].x0 == la[size_t(h.img)].x0 && la[size_t(q)].y0 == la[size_t(h.img)].y0 &&
-              la[size_t(q)].x1 == la[size_t(h.img)].x1 && la[size_t(q)].y1 == la[size_t(h.img)].y1) {
-            img = q;
-            break;
-          }
-        std::snprintf(b, sizeof(b),
-                      "{\"ama\":397,\"anim\":%d,\"cuadro\":%.1f,\"instancia\":\"img%d#%zu\",\"xy\":[[%.3f,%.3f],[%.3f,%.3f],[%.3f,%.3f],[%.3f,%.3f]]},",
-                      h.anim, double(std::round(std::max(0.0f, h.c) * 10.0f) / 10.0f), img, i, lx(h.x0), ly(h.y0), lx(h.x1),
-                      ly(h.y0), lx(h.x1), ly(h.y1), lx(h.x0), ly(h.y1));
-        js += b;
-      }
-      if (g_vq_hud.empty() && !js.empty()) js.pop_back();
-      for (size_t i = 0; i < g_vq_hud.size(); ++i) {
-        const QHud& h = g_vq_hud[i];
-        std::snprintf(b, sizeof(b),
-                      "%s{\"ama\":402,\"anim\":%d,\"cuadro\":%.1f,\"instancia\":\"img%d#0\",\"xy\":[[%.3f,%.3f],[%.3f,%.3f],[%.3f,%.3f],[%.3f,%.3f]]}",
-                      i ? "," : "", h.k, double(std::round(std::max(0.0f, h.c) * 10.0f) / 10.0f), ImgHud(h.k), double(h.x0),
-                      double(h.y0), double(h.x1), double(h.y0), double(h.x1), double(h.y1), double(h.x0), double(h.y1));
-        js += b;
-      }
-      char ruta[600];
-      if (vh_rep) std::snprintf(ruta, sizeof(ruta), "%s.%03d", vh, vh_n++);
-      else std::snprintf(ruta, sizeof(ruta), "%s", vh);
-      if (std::FILE* f = std::fopen(ruta, "wb")) {
-        std::fprintf(f,
-                     "{\"formato\":\"b2-quads-v1\",\"escena\":\"tablero_fase%d\",\"region\":\"PAL\",\"campo\":0,\"plano\":[640,448],"
-                     "\"viewport\":[0,0,640,448],\"completo\":true,\"origen\":\"port\",\"turno\":%d,\"fase_rival\":%d,\"t\":%.3f,"
-                     "\"quads\":[%s]}\n",
-                     g_d.fase + 1, g_turno, g_fase_rival ? 1 : 0, double(t), js.c_str());
-        std::fclose(f);
-      }
-      if (vh_rep) REXLOG_INFO("dbz3 tablero b2: B2-TAB: hud {} escrito ({} + {} quads, turno {}, fase rival {})", vh_n - 1,
-                              g_vq_hud.size(), g_vq_mapa.size(), g_turno, g_fase_rival);
-      else REXLOG_INFO("dbz3 tablero b2: B2-P07b2: hud escrito ({} quads del CMN 402, turno {})", g_vq_hud.size(), g_turno);
+    if (VolcadoFicha()) {
+      if (!sale && cd >= d38 + 30.0f && g_elegir == 0) g_vq_hud_listo = ImGui::GetFrameCount();
+    } else {
+      VolcarHud(L, t, !sale && cd >= d38 + 30.0f && g_elegir == 0);
     }
     return;
   }
@@ -9801,7 +12039,8 @@ void DibAviso(ImDrawList* dl, const S::Area& a, float t) {
   dl->AddRectFilled(a.At(250, 696), a.At(950, 764), IM_COL32(10, 24, 70, 215), 12 * a.s);
   dl->AddRect(a.At(250, 696), a.At(950, 764), IM_COL32(120, 170, 255, 220), 12 * a.s, 0, 2 * a.s);
   float x = 600;
-  if (g_msg_icono >= 0) {
+  // Solo la esfera y la alfombra son un dibujo suelto; los demas iconos son hojas enteras (8 corazones) y se veian como manchas.
+  if (g_msg_icono == 2 || g_msg_icono == 16) {
     if (g_msg_icono == 2) {
       const int n = g_d.fase % 7;
       DibIcono(dl, 2, a.At(266, 708), a.At(310, 752), ImVec4(40.0f * float(n), 0, 40.0f * float(n + 1), 40));
@@ -9810,7 +12049,7 @@ void DibAviso(ImDrawList* dl, const S::Area& a, float t) {
     }
     x = 620;
   }
-  S::MenuText(dl, a.At(x, 730), 30 * a.s, g_msg.c_str(), true, false, 600 * a.s);
+  S::MenuTextB3(dl, a.At(x, 730), 30 * a.s, g_msg.c_str(), false, false, 600 * a.s);
 }
 
 void AyudaMensajeM(ImDrawList* dl, const S::Area& a) {
@@ -9831,7 +12070,7 @@ void AyudaMensajeM(ImDrawList* dl, const S::Area& a) {
                                                         : g_b2_pal ? 392.0f : 402.0f;
   if (!g_b2_pal) {
     dl->AddRectFilled(p(320, 392), p(608, 425), IM_COL32(0, 0, 0, 77));
-    dl->AddImage(nx.id(), p(x, y), p(x + nx.w, y + nx.h));
+    AyudaConBoton(dl, 26, p(x, 0).x, p(0, y + 16).y, ls);
     return;
   }
   // 0x2A7760/0x2A6970: ancho inclusivo, 32 de margen, toma todo el ancho del AMT de idioma.
@@ -9840,7 +12079,7 @@ void AyudaMensajeM(ImDrawList* dl, const S::Area& a) {
   dl->AddRectFilledMultiColor(p(320, 392), p(352, 425), 0, negro, negro, 0);
   dl->AddRectFilled(p(352, 392), p(576, 425), negro);
   dl->AddRectFilledMultiColor(p(576, 392), p(608, 425), negro, 0, 0, negro);
-  dl->AddImage(nx.id(), p(x, y), p(x + nx.w, y + 33));
+  AyudaConBoton(dl, 26, p(576, 0).x - AyudaConBoton(nullptr, 26, 0, 0, ls), p(0, y + 16.5f).y, ls);
 }
 
 void AyudaEscena(ImDrawList* dl, const S::Area& a, bool comic) {
@@ -10062,6 +12301,15 @@ void VideoMundoDragon() {
 
 void Entrar() {
   std::lock_guard<std::mutex> lk(g_escena_mu);
+  if (PruebaSeleccionIV()) {
+    B2RngSemilla(0x87654321u);
+    REXLOG_INFO("dbz3 tablero b2: B2-03 fase 4 sin progreso persistente");
+  }
+  // B2 guarda el deseo al concederlo. Si se salio sin guardar B3, Shenron
+  // ya no lo ofrece y puede faltar la Potara en la partida nativa.
+  constexpr int kVegetto = 7;
+  if (LeerProgreso("tablero_b2_dw" + std::to_string(DeseoBandera(kVegetto)), 0) == 1 && DeseoB3(kVegetto) == 192)
+    DarCapsulaB3(192, true);
   const int guardada = LeerProgreso("tablero_b2_fase", 0);
   const bool terminada = guardada == kFaseB2Terminada;
   g_bolas = LeerProgreso("tablero_b2_bolas", 0);
@@ -10148,9 +12396,13 @@ void Resultado(int ganador, int vida) {
     SucesosDeCombate(gana_jugador, gana_jugador ? fr.barras - quita_r <= 0 : fj.barras - quita_j <= 0);
   }
   if (!pj_ok || !pr_ok || ganador < 0) return FinDeAccion();
-  if (HilosOcupados()) {   // FUN_002360B0 estado 0 -> FUN_00238250, comun a los dos turnos y a las nueve fases (b2.c:188875, :189310)
+  if (HilosOcupados() || g_b2_pal) {
+    // 0x249cb0 ejecuta 0x2382a0 solo al abrirse el iris por completo.
+    // 0x235410 / 0x2360b0 esperan ese aviso y el eventual guion T5
+    // antes de poner la caida y su sonido (0x277bb0).
     g_res = {true, pj, pr, mv, ganador, vida};
-    REXLOG_INFO("dbz3 tablero b2: B2-P05: la reaccion del perdedor espera al guion T5 (0x2360B0 estado 0 -> 0x238250)");
+    if (g_b2_pal) PonerPose(g_f[size_t(ganador == 0 ? pr : pj)], 5, 6);
+    REXLOG_INFO("dbz3 tablero b2: B2-P05: la reaccion del perdedor espera al iris y al guion T5");
     return;
   }
   ResultadoResto(pj, pr, mv, ganador, vida);
@@ -10193,7 +12445,7 @@ void ResultadoResto(int pj, int pr, int mv, int ganador, int vida) {
       REXLOG_INFO("dbz3 tablero b2: aturdido: {} se queda con {} barras y nube (pose 7, FUN_00277bb0 b2.c:222492)",
                   Nombre(r), r.barras);
       if (kAturdidoDos && r_aturdida_antes)
-        Aviso(Nombre(r) + T::T(" pierde dos barras y sigue aturdida.", " loses two bars and is stunned."), 4);
+        Aviso(Nombre(r) + T::T(" pierde dos barras y sigue sin moverse.", " loses two bars and is stunned."), 4);
       else
         Aviso(Nombre(r) + T::T(" pierde una barra.", " loses a bar."), 4);
     }
@@ -10236,7 +12488,7 @@ void ResultadoResto(int pj, int pr, int mv, int ganador, int vida) {
       REXLOG_INFO("dbz3 tablero b2: aturdido: {} se queda con {} barras y nube (pose 7, FUN_00277bb0 b2.c:222492)",
                   Nombre(j), j.barras);
       if (kAturdidoDos && j_aturdida_antes)
-        Aviso(Nombre(j) + T::T(" pierde dos barras y sigue aturdida.", " loses two bars and is stunned."), 15);
+        Aviso(Nombre(j) + T::T(" pierde dos barras y sigue sin moverse.", " loses two bars and is stunned."), 15);
       else
         Aviso(Nombre(j) + T::T(" pierde una barra.", " loses a bar."), 15);
     }
@@ -10265,10 +12517,12 @@ void ResultadoResto(int pj, int pr, int mv, int ganador, int vida) {
     }
     tope_vuelta_probado = true;
   }
-  // La pieza que entro a luchar ocupa la casilla del otro (el jugador no la cambiaba al acercarse: solo andaba al punto).
+  // 0x278C20: si el atacante pierde y conserva vidas, retrocede a su origen.
+  // Al atacar desde otra casilla, Mover conservo el origen y avanzo al punto 65.
   if (mv >= 0 && mv < int(g_f.size()) && Activa(g_f[size_t(mv)])) {
     Ficha& m = g_f[size_t(mv)];
-    if (mv == pj && pr >= 0) {
+    const bool retrocede = g_b2_pal && m.anim_estado == 7 && m.punto == 2 && m.punto_orden == 65;
+    if (mv == pj && pr >= 0 && !retrocede) {
       const int destino = g_f[size_t(pr)].casilla;
       const int libre = CasillaLibreCercana(m, destino);
       m.desde = m.casilla;
@@ -10281,10 +12535,10 @@ void ResultadoResto(int pj, int pr, int mv, int ganador, int vida) {
     g_ult_mov = mv;
     RecalcularSlots();
     VolcarEstado("vuelta_tope_nodo");
-  } else if (mv >= 0 && mv < int(g_f.size())) {
+  } else if (mv >= 0 && mv < int(g_f.size()) && g_f[size_t(mv)].c == kSaibaman) {
     g_f[size_t(mv)].corta = 0;
     g_f[size_t(mv)].punto = 0;
-  }
+  }   // las demas caen donde lucharon: ActualizarPoses las suelta al acabar el clip
   // EU 0x278320 FUN_00278320: segundo rival en la casilla del ganador (hueco 0/2; el 1 no cuenta) si el ganador es la
   // pieza elegida: nuevo contacto al acabar la vuelta (0x2360B0 estado 3). El que acaba de luchar esta en el 1, no cuenta.
   g_2contacto = -1;
@@ -10312,13 +12566,67 @@ void ResultadoResto(int pj, int pr, int mv, int ganador, int vida) {
   FinDeAccion();
 }
 
+// En HD paginar por frases completas. Medir tambien los botones y conservar
+// la escala PAL salvo si una sola frase supera el hueco junto al marcador.
+template<class Medir, class Pintar>
+void PaginasAyudaHD(ImDrawList* dl, const Lienzo& L, float ventana, bool marcador, float t,
+                    int n, Medir medir, Pintar pintar) {
+  const float s = L.s;
+  const float margen = std::max(16.f * s, ventana * .03f);
+  const float izq = marcador ? std::max(margen, L.P(272, 0).x) : margen;
+  const float der = ventana - margen;
+  const float disponible = der - izq - 40.f * s;
+  constexpr int maxFrases = 8;   // kDest es la mascara mas larga.
+  if (s <= 0 || disponible <= 0 || n <= 0 || n > maxFrases) return;
+  const float hueco = 24.f * s;
+  float anchos[maxFrases], largos[maxFrases]{};
+  int inicios[maxFrases + 1]{}, paginas = 1;
+  for (int i = 0; i < n; ++i) {
+    anchos[i] = medir(i);
+    if (i && largos[paginas - 1] + hueco + anchos[i] > disponible) {
+      inicios[paginas++] = i;
+    } else if (i) {
+      largos[paginas - 1] += hueco;
+    }
+    largos[paginas - 1] += anchos[i];
+  }
+  inicios[paginas] = n;
+  const int activa = int(std::fmod(t / 4.f, float(paginas)));
+  const float ancho = largos[activa];
+  const float escala = ancho > disponible ? disponible / ancho : 1.f;
+  const float cx = (izq + der) * .5f, cy = L.P(0, 408).y;
+  const float y0 = cy - 19.f * s, y1 = cy + 19.f * s;
+  // Cinta de tinta con remates oblicuos y filete naranja de los menus B3.
+  const ImU32 tinta = IM_COL32(15, 21, 43, 211), oro = IM_COL32(255, 183, 54, 255);
+  dl->AddQuadFilled({izq + 12*s, y0}, {der, y0}, {der - 12*s, y1}, {izq, y1}, tinta);
+  dl->AddQuadFilled({izq + 12*s, y0}, {izq + 16*s, y0}, {izq + 4*s, y1}, {izq, y1}, oro);
+  dl->AddQuadFilled({der - 4*s, y0}, {der, y0}, {der - 12*s, y1}, {der - 16*s, y1}, oro);
+  const float paso = 18.f * s;
+  for (int i = 0; i < paginas; ++i) {
+    const float x = cx + (i - paginas * .5f) * paso;
+    dl->AddRectFilled({x + s, y1 - 2*s}, {x + paso - s, y1},
+                      i == activa ? oro : IM_COL32(255, 255, 255, 85));
+  }
+  float x = cx - ancho * escala * .5f;
+  for (int i = inicios[activa]; i < inicios[activa + 1]; ++i) {
+    pintar(i, x, cy, escala);
+    x += (anchos[i] + hueco) * escala;
+  }
+}
+
 // s9b: la ayuda de abajo del tablero del original (medida en PCSX2, savestates 3 y 4 de la fase I): una banda oscura y
 // difuminada de ~24 px de alto (y 394-417 del lienzo de 448) a todo el ancho, con las frases en blanco que pasan de derecha a
 // izquierda sin parar (~72 px/s = 1,2 px por cuadro; medido: 125 px en 1,7 s) y su boton delante. Cambia con el modo: elegir
 // ficha o elegir casilla destino. El marcador de madera ("DRAGON WORLD") la tapa por la izquierda cuando esta puesto.
-void AyudaMarquesina(ImDrawList* dl, const S::Area& a, float t) {
+void AyudaMarquesina(ImDrawList* dl, const S::Area& a, float t, uint16_t pressed) {
   const Lienzo L = LienzoDe(a);
   const bool destino = g_dest > 0;
+  const auto pantalla = ImGui::GetIO().DisplaySize;
+  // DibHud mantiene la madera durante la salida (#2) incluso sin radar.
+  const bool hd = REXCVAR_GET(dbz3_tablero_hd) ||
+                  (REXCVAR_GET(dbz3_b2_ayuda_paginada) && pantalla.y > 0 && pantalla.x > pantalla.y * 1.5f);
+  const bool marcador = hd && (!g_hud_oculto || g_d.hud_ama.size() <= 89 || g_thud.size() <= 23 ||
+      (t - g_hud_t) * 60.f / Lento() < (REXCVAR_GET(dbz3_b2_fx_nativo) ? std::max(1.f, g_d.hud_ama[2].dur) : 15.f));
   // FUN_002A7DB0 reinicia offset y espera al cambiar la máscara; al reaparecer
   // tras una escena vuelve a entrar. La fase de la marquesina no depende del
   // arranque del exe ni de cuánto se haya tardado en elegir aliados (las 9 fases).
@@ -10330,21 +12638,36 @@ void AyudaMarquesina(ImDrawList* dl, const S::Area& a, float t) {
     if (std::getenv("DBZ3_TEST_B2_PANEL_LOG"))
       REXLOG_INFO("dbz3 tablero b2: ayuda fase {} mascara {} reloj local {:.3f}", g_d.fase + 1, destino ? "destino" : "ficha", t);
   }
+  // Retirar solo la ayuda en reposo. El reloj de las paginas sigue
+  // corriendo, para que al pulsar no se vuelva siempre a la primera.
+  static float actividad = 0;
+  if (ayuda_desde == t || pressed || (g_mantenidos_ok && g_mantenidos)) actividad = t;
   ultimo = t;
+  if (!destino && t - actividad >= 4.f) return;
   t = std::max(0.0f, t - ayuda_desde);
   // Indices de DATA_<idioma> 1145 (una tira por frase del original; orden de las mascaras de ayuda del tablero).
   // PINE (IV/VI/IX/II) y FUN_00237990: máscara 0x4101A400.
   // El índice 14 está vacío: la lista antigua provocaba siempre el fallback.
   static const int kSel[6] = {10, 13, 15, 16, 24, 30};
   // FUN_00236EA0: 0x12091A200, incluida la octava tira Cancel (32).
-  static const int kDest[8] = {9, 13, 15, 16, 20, 23, 29, 32};
+  // La letra es la de la tira nativa (en su idioma); el boton de PS2 dibujado delante se cambia por el real.
+  // Al elegir destino el port vuelve atras con B y no tiene "quedarse quieto" (20).
+  static const int kDest[7] = {9, 13, 15, 16, 23, 29, 32};
   const int* nativas = destino ? kDest : kSel;
-  const int nnat = destino ? 8 : 6;
+  const int nnat = destino ? 7 : 6;
+  const float ventana = pantalla.x;
   // I01 (studies 4): la banda va del borde izquierdo al derecho de la pantalla del original (640), no de la
   // ventana: en 16:9 el texto asomaba fuera del area 4:3 (a la izquierda del marcador).
   const float xl = (!g_hud_oculto && g_radar) ? L.P(272, 0).x : L.P(0, 0).x;
   const float xr = L.P(640, 0).x;
   if (DibAyudaTiras(dl, L, t, nativas, nnat, false)) {
+    if (PruebaSeleccionIV() && !destino) g_toma_iv.banda = ImGui::GetFrameCount();
+    if (hd) {
+      PaginasAyudaHD(dl, L, ventana, marcador, t, nnat,
+          [&](int i) { return AyudaConBoton(nullptr, nativas[i], 0, 0, L.s); },
+          [&](int i, float x, float cy, float escala) { AyudaConBoton(dl, nativas[i], x, cy, L.s * escala); });
+      return;
+    }
     // La banda es la del port (medida); las frases ya son las tiras nativas de 1145, no fuente.
     const float y0 = 392.0f, y1 = 424.0f, h = 34.0f * L.s * L.k;
     const float ya = L.P(0, y0).y, yb = L.P(0, y1).y, borde = 3.0f * L.s * L.k;
@@ -10363,23 +12686,37 @@ void AyudaMarquesina(ImDrawList* dl, const S::Area& a, float t) {
   // A2c: las frases del original (capturas): paso 1 "Select a Play Character / L1 button : Dragon Radar on/off / R1 button : Set up
   // Skills / R2 button : Display Status / START : Menu"; paso 2 "Select the Map Point Where You are Going" y las mismas, mas
   // "(O) No Activity but Standing by", "([]) Search Map Points", "(X) Final Selection on the Map Point where You are Going".
-  const std::vector<Frase> frases =
-      destino ? std::vector<Frase>{{"", T::T("Elegir la casilla a la que ir", "Select the Map Point Where You are Going")},
-                                   {"", T::T("L1: Radar del Dragón sí/no", "L1 button : Dragon Radar on/off")},
-                                   {"", T::T("R1: Preparar habilidades", "R1 button : Set up Skills")},
-                                   {"", T::T("R2: Ver estado", "R2 button : Display Status")},
+  std::vector<Frase> frases =
+      destino ? std::vector<Frase>{{"PAD", T::T("Elegir la casilla a la que ir", "Select the Map Point Where You are Going")},
+                                   {"LB", T::T("Radar del Dragón sí/no", "Dragon Radar on/off")},
+                                   {"RB", T::T("Preparar habilidades", "Set up Skills")},
+                                   {"RT", T::T("Ver estado", "Display Status")},
                                    {"B", T::T("Quedarse quieto", "No Activity but Standing by")},
                                    {"X", T::T("Buscar en la casilla", "Search Map Points")},
                                    {"A", T::T("Ir a la casilla elegida", "Final Selection on the Map Point where You are Going")}}
-              : std::vector<Frase>{{"", T::T("Elegir ficha", "Select a Play Character")},
-                                   {"", T::T("L1: Radar del Dragón sí/no", "L1 button : Dragon Radar on/off")},
-                                   {"", T::T("R1: Preparar habilidades", "R1 button : Set up Skills")},
-                                   {"", T::T("R2: Ver estado", "R2 button : Display Status")},
-                                   {"", T::T("START: Menú", "START : Menu")},
+              : std::vector<Frase>{{"PAD", T::T("Elegir ficha", "Select a Play Character")},
+                                   {"LB", T::T("Radar del Dragón sí/no", "Dragon Radar on/off")},
+                                   {"RB", T::T("Preparar habilidades", "Set up Skills")},
+                                   {"RT", T::T("Ver estado", "Display Status")},
+                                   {"START", T::T("Menú", "Menu")},
                                    {"A", T::T("Elegir la ficha", "Final Selection on a Play Character")}};
   const float y0 = 394.0f, y1 = 418.0f, h = 20.0f * L.s * L.k;
   ImFont* fuente = ImGui::GetFont();
   const float tam = 18.0f * L.s * L.k;
+  if (hd) {
+    PaginasAyudaHD(dl, L, ventana, marcador, t, int(frases.size()),
+        [&](int i) {
+          const Frase& f = frases[i];
+          return fuente->CalcTextSizeA(tam, FLT_MAX, 0, f.texto.c_str()).x +
+                 (f.boton[0] ? S::Glyph(nullptr, f.boton, ImVec2(), h) + 4.f * L.s : 0.f);
+        },
+        [&](int i, float x, float cy, float escala) {
+          const Frase& f = frases[i];
+          if (f.boton[0]) x += S::Glyph(dl, f.boton, {x, cy}, h * escala) + 4.f * L.s * escala;
+          dl->AddText(fuente, tam * escala, {x, cy - tam * escala * .5f}, IM_COL32_WHITE, f.texto.c_str());
+        });
+    return;
+  }
   // banda: 3 franjas (borde de arriba, centro, borde de abajo) para el difuminado
   const float ya = L.P(0, y0).y, yb = L.P(0, y1).y, borde = 3.0f * L.s * L.k;
   // 25/10 (clip del tablero B2, revisado por Opus: el texto de la marquesina salia cortado por la mitad de abajo; la fuente
@@ -10502,8 +12839,9 @@ int MenuTablero(ImDrawList* dl, const S::Area& a, float t, uint16_t pressed) {
                                                                          : T::T("¿Empezar de nuevo?", "Start over?"), true, false);
       for (int i = 0; i < 2; ++i)
         S::MenuText(dl, a.At(600, 440 + 70 * i), 44 * a.s, op[i], i == (si_no ? g_yn_sel : g_menu_sel), i != (si_no ? g_yn_sel : g_menu_sel));
+      // 845 y no 878: Dibujar() estira en vertical y las 30 ultimas unidades caen fuera de la ventana
+      S::HelpLine(dl, a.At(600, 845), 38 * a.s, {{"A", T::T("Aceptar", "OK")}, {"Y", T::T("Volver", "Back")}});
     }
-    S::HelpLine(dl, a.At(600, 878), 38 * a.s, {{"A", T::T("Aceptar", "OK")}, {"Y", T::T("Volver", "Back")}});
     // PUL-B2 (dbz3_b2_fx_nativo): sonidos de DWU_MMAIN (FUN_002a35f0) y DWU_YN (FUN_002a2c90), canal 0 del banco 142: abrir
     // 0x15, mover 2, "Si" 3, "No" y cancelar 5 (en el Si/No cancelar pide 0x16 y en el acto 5, que lo corta; al abrir el Si/No
     // el 3 de la X lo corta el 0x15). Sin el ajuste, en silencio como antes.
@@ -10570,6 +12908,8 @@ int MenuTablero(ImDrawList* dl, const S::Area& a, float t, uint16_t pressed) {
 // 0 nada, 1 salir, 2 combate: out = {jugador, rival (IDs de B3), mapa de B3, vida que le queda al jugador, vida del
 // rival (< 0 = solo la inicial), condicion de la casilla (1-5, ver T1)}.
 bool IrisActivo(float t);   // S1-F01.2 (mas abajo, con DibIris)
+void DibIris(ImDrawList* dl, const S::Area& a, float t);
+bool g_iris_cierra = false;
 void IrisCerrar(float t);   // S1-F01.1
 bool IrisCerrado(float t);  // S1-F01.1
 // R18: el tablero traducido avanza SOLO con la RAM del ELF. g_f es una vista para
@@ -10793,7 +13133,7 @@ void DibFilasCierre(ImDrawList* dl, const S::Area& a, int n, const char* prefijo
       S::MenuText(dl, a.At(600, 380), 64 * a.s, derrota ? "GAME OVER" : T::T("¡Fase completada!", "Stage complete!"), true, false);
     }
   }
-  S::HelpLine(dl, a.At(600, 878), 34 * a.s, {{"A", T::T("Siguiente", "Next")}});
+  S::HelpLine(dl, a.At(600, 845), 34 * a.s, {{"A", T::T("Siguiente", "Next")}});
 }
 
 // Presentacion compacta del port: mismas Bolas y orden que en PAL, sin copiar la animacion horizontal.
@@ -10993,6 +13333,12 @@ int DibujarCierre(ImDrawList* dl, const S::Area& a, float t, uint16_t pressed) {
       if (sig >= 0 && sig < kFases && Cargar(sig)) {
         Preparar();
         g_iris_pend = true;
+      } else {
+        // El guardado de 41 ya apunta a la fase siguiente. No dejar al
+        // jugador atrapado tras el iris ni volver a conceder el cierre.
+        REXLOG_WARN("dbz3 tablero b2: fallo de carga tras orden 41, fase {}", sig + 1);
+        g_iris_pend = true;
+        return 1;
       }
     }
     return 0;
@@ -11183,10 +13529,17 @@ int DibujarCierre(ImDrawList* dl, const S::Area& a, float t, uint16_t pressed) {
   return 0;
 }
 
-int DibujarTablero(ImDrawList* dl, const S::Area& a, float t, uint16_t pressed, bool auto_on, int out[14]) {
+int DibujarTablero(ImDrawList* dl, const S::Area& a, float t, uint16_t pressed, bool auto_on, int out[14], bool& iris_dibujado) {
   // R20 dsFLUIDEZ_3 (fluidez): tras alt-tab/reanudacion el reloj de pared da un salto grande y un solo cuadro
   // consumia decenas de cuadros de animacion y todas las esperas de golpe. El reloj del tablero (g_ahora)
   // conserva los intervalos normales hasta 1 s; ante una pausa mayor recupera como mucho 0,25 s por cuadro.
+  if (g_b2_pal && g_res.activo && g_iris_pend) {
+    // El combate no es tiempo de animacion del tablero. Los estados de
+    // victoria y golpe entran al volver (0x277d40 / 0x277ce0).
+    g_ahora_prev = -1.f;
+    for (int i : {g_res.pj, g_res.pr})
+      if (size_t(i) < g_f.size()) g_f[size_t(i)].anim_t0 = t;
+  }
   if (g_ahora_prev >= 0.0f && t - g_ahora_prev > 1.0f) {
     static int avisos = 0;
     if (avisos < 8) {
@@ -11201,21 +13554,30 @@ int DibujarTablero(ImDrawList* dl, const S::Area& a, float t, uint16_t pressed, 
   g_ahora_prev = g_ahora;
   if (dbz3::iwtrad::ActivoB2() && g_estado == kJuego) return TableroOriginal(dl, a, t, auto_on, out);
   SonidoRecargaCombateB2(t);
-  PasoFundido();   // EU 0x278E40: +0x64 de las piezas, 0,1 por cuadro
+  // EU 0x278E40, llamado por campo al elegir ficha o destino (0x237990/0x236EA0), al andar (0x235C30) y con el rival (0x235E70);
+  // 0 en el contacto, los guiones, R2 (0x237790) y el cambio de turno (0x235FD0). Grabacion b2_tablero_f4_mov.
+  PasoFundido(g_estado != kJuego || g_vista || g_pend_j >= 0 || HilosOcupados() ? -1
+              : !g_fase_rival ? g_sel : g_rival_paso >= 1 ? int(g_rival_i) : -1);
   // EU 0x2360B0 estado 2-3: primero acaba el guion T5 (g_hilos), luego la vuelta andando y, al llegar, el segundo contacto.
   const bool libre_t5 = !HilosOcupados() && !EscenaAbierta() && g_mensajes.empty() && g_elegir == 0 && g_premio_id == 0 &&
                         !g_espera_x;
-  if (g_estado == kJuego && libre_t5 && g_vuelta_pend >= 0) {
+  // El estado 8 confirma la baja al acabar el ultimo cuadro
+  // (0x275860 -> 0x238300). Hasta entonces el vencedor sigue quieto.
+  const bool cae_pieza = g_b2_pal && std::any_of(g_f.begin(), g_f.end(), [](const Ficha& f) {
+    return f.fuera && f.anim_estado == 8 && f.anim_b2 >= 0;
+  });
+  if (g_estado == kJuego && libre_t5 && !cae_pieza && g_vuelta_pend >= 0) {
     const int i = g_vuelta_pend;
     g_vuelta_pend = -1;
     EmpezarVuelta(i);
   }
-  if (g_estado == kJuego && libre_t5 && !g_vuelta && g_vuelta_pend < 0 && g_2contacto >= 0) {
+  if (g_estado == kJuego && libre_t5 && !cae_pieza && !g_vuelta && g_vuelta_pend < 0 && g_2contacto >= 0) {
     const int segundo = g_2contacto;
     g_2contacto = -1;
     SegundoContacto(segundo);   // 0x2360B0 estado 3 -> FUN_00236420 estado 0x14 (con T4)
   }
   ActualizarPuntos();   // ordenes 65/66: llegada (libera la 66 en el cuadro exacto)
+  ActualizarPoses();   // tabla 0x378F80: fin de cada pose y vuelta al reposo
   ActualizarVuelta();   // EU 0x277470: recolocacion andando tras el combate; al llegar sigue el turno
   ActualizarAlfombra();   // alfombra de Mr. Popo: recolocacion y espera de 25 cuadros
   // R20 dsFLUIDEZ_1 (RENDIMIENTO §3.4 R11): VaciarPapelera() se llama UNA vez por cuadro al principio de Dibujar(),
@@ -11225,7 +13587,7 @@ int DibujarTablero(ImDrawList* dl, const S::Area& a, float t, uint16_t pressed, 
                                                    "Couldn't read the board from your Budokai 2."), true, false, 1000 * a.s);
     S::MenuText(dl, a.At(600, 470), 30 * a.s, T::T("Comprueba que has elegido bien la ISO de Budokai 2.",
                                                    "Check that you picked the right Budokai 2 ISO."), false, true, 1000 * a.s);
-    S::HelpLine(dl, a.At(600, 878), 34 * a.s, {{"B", T::T("Salir", "Quit")}});
+    S::HelpLine(dl, a.At(600, 845), 34 * a.s, {{"B", T::T("Salir", "Quit")}});
     return (pressed & kB) ? 1 : 0;
   }
   Texturas();
@@ -11393,14 +13755,35 @@ int DibujarTablero(ImDrawList* dl, const S::Area& a, float t, uint16_t pressed, 
   uint16_t mando = pressed;   // s9b: con el menu abierto el resto de la pantalla no recibe pulsaciones ni avanza
   if (g_menu > 0) pressed = 0;
   if (g_vuelta) pressed = 0;   // recolocacion andando (0x277470): sin mandos hasta que la pieza llega al centro
+  if (g_llegada_aliada.pieza >= 0) {
+    const auto p = g_llegada_aliada;
+    if (g_estado != kJuego || size_t(p.pieza) >= g_f.size() || size_t(p.aliado) >= g_f.size()) {
+      g_llegada_aliada = {};
+    } else if (g_ahora >= p.fin && !g_menu) {
+      g_llegada_aliada = {};
+      Ficha& a = g_f[size_t(p.pieza)];
+      Ficha& b = g_f[size_t(p.aliado)];
+      if (Activa(a) && Activa(b) && a.casilla == b.casilla) {
+        const size_t previos = g_hilos.size();
+        SucesosDeContacto(a, b);
+        // EU 0x236848 y 0x236A10: durante el T4 la camara sigue
+        // a la pieza que llego, aunque FinDeAccion cambie g_sel.
+        if (g_hilos.size() > previos) g_hilos[previos].foco_aliado = p.pieza;
+        g_suceso = -1;
+      }
+      ResolverPasoJugadorB2(p.pieza, 0.f);
+    }
+    pressed = mando = 0;
+  }
   if (g_cont_j >= 0 && g_ahora >= g_cont_t) {
     const int cj = g_cont_j, cr = g_cont_r;
     g_cont_j = g_cont_r = -1;
     Contacto(cj, cr);
   }
-  if (g_estado == kJuego && g_menu == 0 && !g_vuelta && !std::getenv("DBZ3_TEST_B2_ALIADO")) CorrerHilos();
+  const bool iris_resultado = g_b2_pal && g_res.activo && IrisActivo(t);
+  if (!iris_resultado && g_estado == kJuego && g_menu == 0 && !g_vuelta && !std::getenv("DBZ3_TEST_B2_ALIADO")) CorrerHilos();
   // B2-P05: acabado el guion T5, FUN_00238250 devuelve la tarea a FUN_002360B0 estado 1.
-  if (g_res.activo && (g_estado != kJuego || !HilosOcupados())) {
+  if (g_res.activo && (g_estado != kJuego || (!iris_resultado && !HilosOcupados()))) {
     const ResultadoPendiente rp = g_res;
     g_res = {};
     const bool valido = rp.pj < int(g_f.size()) && rp.pr < int(g_f.size());
@@ -11491,8 +13874,18 @@ int DibujarTablero(ImDrawList* dl, const S::Area& a, float t, uint16_t pressed, 
     // las teclas del escenario en el tablero, sin iniciar un contacto antes.
     else if (g_estado == kPrepara || (!g_vista && !std::getenv("DBZ3_TEST_B2_SIN_MOVIMIENTO"))) Auto();
   }
+  // B2 no tiene pantalla de preparacion: entra con las piezas ocultas y su guion abre la ventana "Stage N" del disco.
+  if (g_estado == kPrepara && !g_d.piezas.empty()) Empezar();
   const bool prepara = g_estado == kPrepara;
-  DibTablero(dl, a, t, prepara);
+  Lienzo dende{ImVec2(), 0};
+  DibTablero(dl, a, t, prepara, &dende);
+  // La apertura revela el mundo (incluido Goku). El texto del nuevo
+  // dialogo y el selector van encima. El cierre sigue cubriendo todo.
+  if (REXCVAR_GET(dbz3_tablero_hd) && (g_iris_pend || !g_iris_cierra) && IrisActivo(t) &&
+      (g_esc.abierta || g_elegir > 0 || !g_mensajes.empty())) {
+    DibIris(dl, a, t);
+    iris_dibujado = true;
+  }
   if ((g_estado == kGanada || g_estado == kPerdida) && g_cierre_esc != CierreEscena::kNinguno &&
       !std::getenv("DBZ3_TEST_B2_ROTULO")) return DibujarCierre(dl, a, t, pressed);
   // PRUEBA de imagen: mantiene la eleccion de aliados visible y no avanza guiones/partida. "lista" deja la ventana tal
@@ -11647,36 +14040,13 @@ int DibujarTablero(ImDrawList* dl, const S::Area& a, float t, uint16_t pressed, 
       REXLOG_INFO("dbz3 tablero b2: orden 39: A pulsado, sigue el guion");
     }
   }
-  if (prepara) {
-    // eleccion de fase (arriba/abajo) y de companero (izquierda/derecha) con las fichas del original
-    dl->AddRectFilled(a.At(90, 200), a.At(1110, 660), IM_COL32(8, 18, 54, 225), 16 * a.s);
-    dl->AddRect(a.At(90, 200), a.At(1110, 660), IM_COL32(120, 170, 255, 230), 16 * a.s, 0, 3 * a.s);
-    // aviso de que el modo aun se esta haciendo
-    S::MenuText(dl, a.At(600, 170), 30 * a.s, T::T("BETA: en construcción", "BETA: work in progress"), true, false,
-                1000 * a.s);
-    auto img = [&](int j, float cy, float esc) {
-      if (j < 0 || j >= int(g_tloc.size()) || !g_tloc[size_t(j)]) return false;
-      const Tex& x = g_tloc[size_t(j)];
-      dl->AddImage(x.id(), a.At(600 - x.w * esc * 0.5f, cy - x.h * esc * 0.5f), a.At(600 + x.w * esc * 0.5f, cy + x.h * esc * 0.5f));
-      return true;
-    };
-    if (!img(g_d.stage, 248, 1.2f)) S::MenuText(dl, a.At(600, 248), 44 * a.s, kSagas[g_d.fase](), true, false, 900 * a.s);
-    img(g_d.objetivo, 338, 1.0f);
-    S::HelpLine(dl, a.At(600, 878), 34 * a.s, {{"A", T::T("Empezar", "Start")}, {"Y", T::T("Salir", "Quit")}});
-    if (pressed & kY) return 1;
-    // Fases en orden, como B2: el Mundo Dragon carga la fase de su partida guardada (ELF 0x2350C0 con 0x6992DA, copiado
-    // de la partida 0x693A96 y limitado a 0-8) y no tiene pantalla para elegir otra. Antes, arriba/abajo saltaban a
-    // cualquiera de las 9; ya no. Para volver a la I: menu del tablero > "¿Reiniciar Mundo Dragon?".
-    if (pressed & (kA | kStart)) Empezar();
-    return 0;
-  }
   if (!(g_esc.abierta && g_esc.comic)) {   // el panel comico no lleva el marcador ni los avisos
     DibHud(dl, a, t);
     DibAviso(dl, a, t);
   }
   g_esc_auto = auto_on;
   const bool intro = g_esc.abierta && g_esc.teatro && g_esc.numero == 155;   // en la intro START es saltarla (FUN_002a5330)
-  DibEscena(dl, a, t, pressed);
+  DibEscena(dl, a, t, pressed, false, dende.s > 0 ? &dende : nullptr);
   if (g_estado == kJuego && !g_luchando) {   // s9b: salida siempre posible: Y (triangulo) abre el menu en cualquier momento;
     // START tambien donde no es "aceptar" (guiones, ventanas, fase enemiga)
     const bool start_libre = !intro && (g_fase_rival || HilosOcupados() || EscenaAbierta() || !g_mensajes.empty() ||
@@ -11690,9 +14060,6 @@ int DibujarTablero(ImDrawList* dl, const S::Area& a, float t, uint16_t pressed, 
       mando = 0;
     }
     if (g_menu > 0) return MenuTablero(dl, a, t, mando) ? 1 : 0;
-    if (g_menu == 0 && (start_libre || g_elegir > 0)) {   // recordatorio de como salir donde la ayuda de abajo no sale
-      S::HelpLine(dl, a.At(1040, 878), 30 * a.s, {{"Y", T::T("Menú / Salir", "Menu / Quit")}});
-    }
   }
   // EU 0x2A2550 FUN_002a2550 (tarea de eleccion de aliados de la orden 69)
   if (g_estado == kJuego && g_elegir > 0 && !EscenaAbierta() && g_mensajes.empty()) {
@@ -11713,6 +14080,8 @@ int DibujarTablero(ImDrawList* dl, const S::Area& a, float t, uint16_t pressed, 
     // (otra ISO), DibAliados01 devuelve false y se queda el panel de antes: nunca se pierde la eleccion.
     const bool nativo01 = DibAliados01(dl, a, t, libres);
     if (!nativo01) {
+      if (REXCVAR_GET(dbz3_tablero_hd))
+        dl->AddRectFilled({0, 0}, ImGui::GetIO().DisplaySize, IM_COL32(45, 40, 145, 179));
       dl->AddRectFilled(a.At(90, 300), a.At(1110, 700), IM_COL32(8, 18, 54, 225), 16 * a.s);
       dl->AddRect(a.At(90, 300), a.At(1110, 700), IM_COL32(120, 170, 255, 230), 16 * a.s, 0, 3 * a.s);
       for (int i = 0; i < n; ++i) {
@@ -11729,7 +14098,7 @@ int DibujarTablero(ImDrawList* dl, const S::Area& a, float t, uint16_t pressed, 
     if (!nativo01) S::MenuText(dl, a.At(600, 350), 38 * a.s, q, true, false);
     if (!nativo01)
       S::MenuText(dl, a.At(600, 640), 36 * a.s, Nombre(g_f[size_t(libres[size_t(g_comp)])]).c_str(), true, false);
-    if (!nativo01) S::HelpLine(dl, a.At(600, 878), 34 * a.s, {{"LB", ""}, {"RB", T::T("Aliado", "Ally")}, {"A", T::T("Elegir", "Choose")}});
+    if (!nativo01) S::HelpLine(dl, a.At(600, 845), 34 * a.s, {{"LB", ""}, {"RB", T::T("Aliado", "Ally")}, {"A", T::T("Elegir", "Choose")}});
     const bool marcado = std::find(g_marcadas.begin(), g_marcadas.end(), libres[size_t(g_comp)]) != g_marcadas.end();
     const int quedan = g_elegir - int(g_marcadas.size());
     if (g_conf >= 0) {                                   // EU 0x2A1640 FUN_002a1640: "Is this okay?"
@@ -11877,7 +14246,7 @@ int DibujarTablero(ImDrawList* dl, const S::Area& a, float t, uint16_t pressed, 
         x += 90;
       }
     }
-    S::HelpLine(dl, a.At(600, 878), 34 * a.s, {{"A", gana ? T::T("Siguiente fase", "Next stage") : T::T("Reintentar", "Retry")},
+    S::HelpLine(dl, a.At(600, 845), 34 * a.s, {{"A", gana ? T::T("Siguiente fase", "Next stage") : T::T("Reintentar", "Retry")},
                                                {"Y", T::T("Salir", "Quit")}});
     if (pressed & kY) return 1;
     if (pressed & (kA | kStart)) {
@@ -11918,10 +14287,13 @@ int DibujarTablero(ImDrawList* dl, const S::Area& a, float t, uint16_t pressed, 
       // huesos: 290, 240 y 400 cuadros; la 2, la de 400, en bucle) y el cielo de la escena del deseo (CMN 328 hijo 1, #AMT
       // del sitio: nubes y suelo)
       g_shen_cargado = true;
+      if (std::getenv("DBZ3_TEST_B2_SPX329"))   // PRUEBA: en que cuadro pide el #SPX 329 sus textos
+        for (int k = 0; k < 20000 && !SpxAvanzar(329, 5); ++k) {}
       AfsPs2 cmn;
       if (cmn.Abrir(IsoB2(), "DATA_CMN.AFS")) {
         const std::vector<uint8_t> a327 = cmn.Entrada(327), a328 = cmn.Entrada(328);
-        g_shen_mod = ps2::CargarSuelto(HijoAmb(a327, 0), HijoAmb(a327, 1), true);
+        const bool cuerpo_gs = REXCVAR_GET(dbz3_b2_shenron_cuerpo_pal);
+        g_shen_mod = ps2::CargarSuelto(HijoAmb(a327, 0), HijoAmb(a327, 1), true, false, false, false, false, cuerpo_gs);
         g_shen_amo = HijoAmb(a327, 0);   // POST/B2-P13-HD: nombres de los huesos
         for (int l = 0; l < 2 && g_shen_mod.esq; ++l) {   // los bigotes no van en el modelo del cuerpo: son otro #AMO cada uno
           g_shen_hige[l] = ps2::CargarSuelto(HijoAmb(a327, uint32_t(2 + l)), HijoAmb(a327, 1), true);
@@ -11984,11 +14356,12 @@ int DibujarTablero(ImDrawList* dl, const S::Area& a, float t, uint16_t pressed, 
         g_shen_tx = ps2::Texturas(g_shen_mod);
         const std::vector<uint8_t> sitio = HijoAmb(a328, 1);
         const bool gs_bolas = REXCVAR_GET(dbz3_b2_shenron_bolas_suma);
+        const bool gs_sitio = gs_bolas || cuerpo_gs || REXCVAR_GET(dbz3_b2_shenron_sitio_anim) || REXCVAR_GET(dbz3_b2_shenron_luz_mezcla_pal);
         if (CuantasAmt(sitio) > 0) g_shen_nubes = ps2::Crear(TexturaAmt(sitio, 0));
         // el sitio sin centrar y movido como Shenron (Posar le quita a el su centro x/z): quedan en el mismo sitio que en B2
         if (REXCVAR_GET(dbz3_b2_shenron_sitio_anim) && g_shen_mod.esq) {
           g_shen_sitio.esq = std::make_shared<ps2::Esqueleto>();
-          if (ps2::LeerAmo(HijoAmb(a328, 0), 0, g_shen_sitio.malla, g_shen_sitio.esq.get(), true, false, 0, false, gs_bolas)) {
+          if (ps2::LeerAmo(HijoAmb(a328, 0), 0, g_shen_sitio.malla, g_shen_sitio.esq.get(), true, false, 0, false, gs_sitio)) {
             g_shen_sitio.esq->centro = g_shen_mod.esq->centro;
             for (auto& tr : g_shen_sitio.malla.tris)
               for (auto& v : tr.p) v = {v.x - g_shen_mod.esq->centro.x, v.y, v.z - g_shen_mod.esq->centro.z};
@@ -12000,7 +14373,7 @@ int DibujarTablero(ImDrawList* dl, const S::Area& a, float t, uint16_t pressed, 
             g_shen_sitio_tx = ps2::Texturas(g_shen_sitio);
             REXLOG_INFO("dbz3 tablero b2: NB2G: cielo nocturno animado CMN 328/2 (5 clips #AMM, {} huesos)", g_shen_sitio.esq->padre.size());
           }
-        } else if (ps2::LeerAmo(HijoAmb(a328, 0), 0, g_shen_sitio.malla, nullptr, true, false, 0, false, gs_bolas) && g_shen_mod.esq) {
+        } else if (ps2::LeerAmo(HijoAmb(a328, 0), 0, g_shen_sitio.malla, nullptr, true, false, 0, false, gs_sitio) && g_shen_mod.esq) {
           for (auto& tr : g_shen_sitio.malla.tris)
             for (auto& v : tr.p) v = {v.x - g_shen_mod.esq->centro.x, v.y, v.z - g_shen_mod.esq->centro.z};
           for (int j = 0, n = CuantasAmt(sitio); j < n; ++j) g_shen_sitio.tex.push_back(TexturaAmt(sitio, j));
@@ -12050,10 +14423,20 @@ int DibujarTablero(ImDrawList* dl, const S::Area& a, float t, uint16_t pressed, 
         if (kShenAmpValidado && ShenLuzB2()) {
           const bool alfa_pal = REXCVAR_GET(dbz3_b2_shenron_luz_alfa_pal);
           // La paleta de CMN 328/12 lleva alfa PS2 aunque las texturas no marquen el bit alto de #AMT.
-          g_shen_luz = ps2::CargarSuelto(HijoAmb(a328, 11), HijoAmb(a328, 12), true, true, false, !alfa_pal);
+          g_shen_luz = ps2::CargarSuelto(HijoAmb(a328, 11), HijoAmb(a328, 12), true, true, false, !alfa_pal,
+                                         false, REXCVAR_GET(dbz3_b2_shenron_luz_mezcla_pal));
           if (g_shen_luz.esq) {
             g_shen_luz.anim = ps2::LeerAnim(HijoAmb(a328, 13), 0, g_shen_luz.esq->padre.size());
             g_shen_luz.anim.relativa = true;
+            // Como las Bolas (H1572 #22): giros absolutos, pista de escala y posiciones sumadas al reposo.
+            if (REXCVAR_GET(dbz3_b2_shenron_luz_mezcla_pal)) {
+              auto& an = g_shen_luz.anim;
+              const auto& loc = g_shen_luz.esq->local;
+              an.absoluta = true;
+              an.escala = true;
+              for (size_t j = 0; j < an.pos.size() && j < loc.size(); ++j)
+                for (auto& c : an.pos[j]) c[1] += loc[j].m[3], c[2] += loc[j].m[7], c[3] += loc[j].m[11];
+            }
           }
           g_shen_luz_tx = ps2::Texturas(g_shen_luz);
           if (alfa_pal) REXLOG_INFO("dbz3 tablero b2: Shenron alfa PAL de la luz: {} texturas", g_shen_luz_tx.size());
@@ -12129,7 +14512,8 @@ int DibujarTablero(ImDrawList* dl, const S::Area& a, float t, uint16_t pressed, 
     // PUL-B2 (11/11): el builtin 0x100 del #SPX 329 NO es un emisor de particulas: es FUN_00225A80, que crea la tarea
     // FUN_00225A10 = el reloj del guion (gp-0x77A8[instancia] += 1,0 por cuadro; 1,2 con gp-0x7978 == 3), el que leen las
     // esperas 0x104/0x105. Las luces y brillos son las ranuras 5/6 (#AMP) de abajo; no falta ningun emisor.
-    constexpr float kShenTexto = 1500.0f / 60.0f;   // FUN_0029B020: la cuenta de 1500 cuadros y luego el texto (FUN_0029ac10)
+    // 0x29B020 resta 1.2f por campo. Tras 1250 restas aún queda 0.012, el texto arranca en 1251.
+    const float kShenTexto = REXCVAR_GET(dbz3_b2_shenron_texto_pal) ? 1251.f / 50.f : 1500.f / 60.f;
     static float shen_t0 = 0, shen_visto = -10;
     static bool shen_535 = true;   // "Tu, que has reunido las 7 Bolas..." antes de la 537 #0
     static int frase_agotada = -1;
@@ -12192,12 +14576,19 @@ int DibujarTablero(ImDrawList* dl, const S::Area& a, float t, uint16_t pressed, 
     }
     auto tramo = [](float x, float x0, float x1) { return std::clamp((x - x0) / (x1 - x0), 0.0f, 1.0f); };
     const ImVec2 ds = ImGui::GetIO().DisplaySize;
-    const bool bolas = te < 13.0f, ve_shen = te >= 881.0f / 60.0f;   // #SPX 329: ranuras 1-3 y anim 0 a los 881
+    const SalidaPal salida_pal(dl);
+    const int campo_shen = int(CampoShenPal(te));
+    const bool reloj_cuerpo = REXCVAR_GET(dbz3_b2_shenron_cuerpo_pal) &&
+                              REXCVAR_GET(dbz3_b2_shenron_original) && !REXCVAR_GET(dbz3_b2_shenron_hd);
+    const bool reloj_luz = REXCVAR_GET(dbz3_b2_shenron_luz_mezcla_pal) && ShenLuzB2();
+    // Clip 1: 351..650 inclusive. El último campo tiene aún luz (358,79785).
+    const bool bolas = reloj_luz ? campo_shen <= 650 : te < 13.0f;
+    const bool ve_shen = reloj_cuerpo ? campo_shen >= 734 : te >= 881.0f / 60.0f;
     bool bolas_pal = false;
     {   // fondo: oscuro sobre las Bolas; con Shenron niebla gris que pasa a azul noche (con las nubes del sitio, 328 hijo 1)
       const float n = bolas ? 0.0f : tramo(te, 20.0f, 23.0f);
       auto mezcla = [&](int c0, int c1) { return int(float(c0) + (float(c1) - float(c0)) * n); };
-      const ImU32 base = bolas ? IM_COL32(16, 20, 30, 255) : IM_COL32(mezcla(47, 15), mezcla(58, 21), mezcla(68, 32), 255);   // fondo medido en PCSX2 (31/10): (47,58,68) con la cabeza de lado, (14,20,31) con la frase
+      const ImU32 base = PreAlp(bolas ? IM_COL32(16, 20, 30, 255) : IM_COL32(mezcla(47, 15), mezcla(58, 21), mezcla(68, 32), 255));   // fondo medido en PCSX2 (31/10): (47,58,68) con la cabeza de lado, (14,20,31) con la frase
       dl->AddRectFilled(ImVec2(0, 0), ds, base);
     }
     if (g_shen_mod.malla) {   // encuadre (una vez): del 2 % al 98 % de los vertices; Shenron llena la escena por encima de la
@@ -12248,13 +14639,27 @@ int DibujarTablero(ImDrawList* dl, const S::Area& a, float t, uint16_t pressed, 
       };
       // la camara del juego (#AMC hijo 18) en el cuadro del guion; todo va en coordenadas del mundo de B2 (abajo, `centro`)
       const float cg = te * 60.0f;
+      const bool subida = reloj_luz ? campo_shen >= 351 : cg >= 421.f;
+      const bool plano_inicial_pal = bolas && reloj_luz;
+      const int plano_cuerpo = campo_shen >= 1175 ? 4 : campo_shen >= 975 ? 3 : 2;
       const bool cam_juego = g_shen_cam.size() >= 5 && giro_prueba < -999 && !std::getenv("DBZ3_TEST_SHEN_CAM_VIEJA");
+      const bool camara_pal = cam_juego && ve_shen && REXCVAR_GET(dbz3_b2_shenron_camara_pal) &&
+                              REXCVAR_GET(dbz3_b2_shenron_original) && !REXCVAR_GET(dbz3_b2_shenron_hd);
       if (cam_juego) {
         static const int kIni[5] = {1, 421, 881, 1171, 1411};
         int k = 0;
-        while (k < 4 && cg >= float(kIni[k + 1])) ++k;
+        // El cambio de plano y su primera muestra usan el mismo plazo PAL.
+        // 22B070: el frontal empieza en el campo 975 y el final en 1175.
+        if (plano_inicial_pal) {
+          k = subida ? 1 : 0;
+        } else if (camara_pal) {
+          k = plano_cuerpo;
+        } else {
+          while (k < 4 && cg >= float(kIni[k + 1])) ++k;
+        }
         const ClipCam& cc = g_shen_cam[size_t(k)];
-        const float f = std::clamp(cg - float(kIni[k]), 0.0f, float(std::max(cc.nf - 1, 0)));
+        const float f = camara_pal || plano_inicial_pal ? CuadroCamaraShenPal(float(campo_shen), kIni[k], cc.nf)
+                                   : std::clamp(cg - float(kIni[k]), 0.0f, float(std::max(cc.nf - 1, 0)));
         auto en = [f](const auto& v, int dim, float* out) {
           for (int d = 0; d < dim; ++d) out[d] = v.empty() ? 0 : v.back()[size_t(d + 1)];
           for (size_t i = 1; i < v.size(); ++i)
@@ -12274,16 +14679,22 @@ int DibujarTablero(ImDrawList* dl, const S::Area& a, float t, uint16_t pressed, 
           if (std::fabs(dicho - cg) > 30) { dicho = cg; REXLOG_INFO("dbz3 tablero b2: camara Shenron clip {} cuadro {:.0f}: ojo ({:.2f},{:.2f},{:.2f}) objetivo ({:.2f},{:.2f},{:.2f}) fov {:.3f}", k, f, o[0], o[1], o[2], b3[0], b3[1], b3[2], fv[0]); }
         }
         mirar_de({o[0], o[1], o[2]}, {b3[0], b3[1], b3[2]});
+        // F2C #22: en PAL la vertical sale a 480/512 de la horizontal (ajuste medido 0,934 contra PCSX2 20835).
+        if (REXCVAR_GET(dbz3_b2_shenron_bolas_suma)) cam.foco_x = cam.h.y, cam.foco_y = cam.h.y * 480.0f / 512.0f;
       }
       // de frente = giro 0 (medido con DBZ3_TEST_SHEN_T: 90 = de perfil, 180 = la cara tapada por el cuerpo)
       static const float frente = std::getenv("DBZ3_TEST_SHEN_GIRO") ? float(std::atof(std::getenv("DBZ3_TEST_SHEN_GIRO"))) : 0.0f;
       const float gf = giro_prueba > -999 ? giro_prueba : frente;
-      const bool pide_bolas_pal = bolas && cg >= 1.0f && cg < 421.0f && ShenBolasB2() && REXCVAR_GET(dbz3_b2_shenron_bolas_suma);
+      const bool pide_bolas_pal = bolas && (reloj_luz ? campo_shen >= 1 : cg >= 1.f) &&
+                                  !subida && ShenBolasB2() && REXCVAR_GET(dbz3_b2_shenron_bolas_suma);
+      const float cuadro_bolas = plano_inicial_pal ? CuadroCamaraShenPal(float(campo_shen),1,420)
+                                                   : std::clamp(cg - 1.f, 0.f, 419.f);
       static ps2::Malla pose_bolas;
       if (bolas) {   // las 7 Bolas (centradas por CargarSuelto) desde arriba, acercandose
         // su animacion (420 cuadros, con el brillo de las Bolas) empieza en el cuadro 1 del guion (0x3A y 0x33 sobre la ranura 5)
         if (g_shen_bolas.esq && g_shen_bolas.anim)
           ps2::Posar(*g_shen_bolas.esq, g_shen_bolas.anim,
+                    plano_inicial_pal ? cuadro_bolas / 60.f :
                     std::clamp(te - 1.0f / 60.0f, 0.0f, pide_bolas_pal ? 419.0f / 60.0f : 6.9f), pose_bolas);
         // PRUEBA: DBZ3_TEST_SHEN_BOLAS=d distancia de la camara a las Bolas
         static const float prueba_d = std::getenv("DBZ3_TEST_SHEN_BOLAS") ? float(std::atof(std::getenv("DBZ3_TEST_SHEN_BOLAS"))) : 45.0f;
@@ -12306,7 +14717,28 @@ int DibujarTablero(ImDrawList* dl, const S::Area& a, float t, uint16_t pressed, 
         }), m.tris.end());
       };
       if (kShenAmpValidado && pose_bolas)
-        aplicar_amp(pose_bolas, g_shen_bolas_amp, std::clamp(cg - 1.0f, 0.0f, 419.0f));
+        aplicar_amp(pose_bolas, g_shen_bolas_amp, cuadro_bolas);
+      if (static int sonda8 = 0; pose_bolas && std::getenv("DBZ3_TEST_Z22_SONDA_DISCO") && sonda8++ % 120 == 0)
+        for (int hb : {8, 20, 1}) {   // PRUEBA B2-22: normal y medio ancho del disco de brillo (hueso 8) frente a la RAM PAL
+          ps2::V3 c0{0, 0, 0}, nrm{0, 0, 0};
+          int nv = 0;
+          float r = 0;
+          for (const auto& tr : pose_bolas.tris)
+            if (tr.hueso[0] == hb) {
+              for (const auto& v : tr.p) c0 = {c0.x + v.x, c0.y + v.y, c0.z + v.z}, ++nv;
+              const ps2::V3 a{tr.p[1].x - tr.p[0].x, tr.p[1].y - tr.p[0].y, tr.p[1].z - tr.p[0].z},
+                            b{tr.p[2].x - tr.p[0].x, tr.p[2].y - tr.p[0].y, tr.p[2].z - tr.p[0].z};
+              nrm = {a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x};
+            }
+          if (!nv) continue;
+          c0 = {c0.x / nv, c0.y / nv, c0.z / nv};
+          for (const auto& tr : pose_bolas.tris)
+            if (tr.hueso[0] == hb)
+              for (const auto& v : tr.p) r = std::max(r, std::sqrt((v.x - c0.x) * (v.x - c0.x) + (v.y - c0.y) * (v.y - c0.y) + (v.z - c0.z) * (v.z - c0.z)));
+          const float ln = std::sqrt(nrm.x * nrm.x + nrm.y * nrm.y + nrm.z * nrm.z) + 1e-9f;
+          REXLOG_INFO("dbz3 b2 #22 sonda disco hueso {} cuadro {:.1f}: centro ({:.2f},{:.2f},{:.2f}) normal ({:.3f},{:.3f},{:.3f}) radio max {:.2f}",
+                      hb, cg - 1.0f, c0.x, c0.y, c0.z, nrm.x / ln, nrm.y / ln, nrm.z / ln, r);
+        }
       static ps2::Malla pose, pose_hige[2];
       const bool anima = g_shen_mod.esq && g_shen_mod.anim;
       // PUL-B2 (11/11), cerrada la duda de las anims: guion del #SPX 329 (DATA_CMN EU) en la VM del port con el hilo de
@@ -12330,6 +14762,10 @@ int DibujarTablero(ImDrawList* dl, const S::Area& a, float t, uint16_t pressed, 
         const float k1 = fx_shen ? 1171.0f : 1169.0f;
         int k = f < k1 ? 0 : f < 1411.0f ? 1 : 2;
         float tl = k == 0 ? f - 881.0f : k == 1 ? f - k1 : f - 1411.0f;
+        if (reloj_cuerpo && ve_shen) {
+          k = plano_cuerpo - 2;
+          tl = TiempoShenEE(campo_shen - (k == 0 ? 734 : k == 1 ? 975 : 1175));
+        }
         const ps2::Anim* an = &g_shen_anim[k];
         if ((std::getenv("DBZ3_TEST_SHEN_ANIM") && std::atoi(std::getenv("DBZ3_TEST_SHEN_ANIM")) != 2) || !*an) {
           an = &g_shen_mod.anim;
@@ -12357,8 +14793,15 @@ int DibujarTablero(ImDrawList* dl, const S::Area& a, float t, uint16_t pressed, 
         static const int kSitioIni[5] = {1, 421, 881, 1171, 1411};
         int ks = 0;
         while (ks < 4 && cg >= float(kSitioIni[ks + 1])) ++ks;
+        if (plano_inicial_pal) ks = subida ? 1 : 0;
+        if (reloj_cuerpo && ve_shen) ks = plano_cuerpo;
         if (g_shen_sitio_anim[ks]) {
-          const float ts = std::clamp(cg - float(kSitioIni[ks]), 0.0f, float(std::max(g_shen_sitio_anim[ks].cuadros - 1, 0)));
+          const int nf = g_shen_sitio_anim[ks].cuadros;
+          float ts = std::clamp(cg - float(kSitioIni[ks]), 0.0f, float(std::max(nf - 1, 0)));
+          if (plano_inicial_pal || (reloj_cuerpo && ve_shen)) {
+            ts = ks == 4 ? BucleSitioShenEE(campo_shen-1175,nf)
+                                   : CuadroCamaraShenPal(float(campo_shen), kSitioIni[ks], nf);
+          }
           ps2::Posar(*g_shen_sitio.esq, g_shen_sitio_anim[ks], ts / 60.0f, pose_sitio);
           sitio_posado = bool(pose_sitio);
         }
@@ -12366,12 +14809,52 @@ int DibujarTablero(ImDrawList* dl, const S::Area& a, float t, uint16_t pressed, 
       const auto& ms = sitio_posado ? pose_sitio : g_shen_sitio.malla;
       if (pide_bolas_pal && g_shen_mod.esq)
         bolas_pal = bolas22::Pintar(dl, cam, ms, g_shen_sitio, centro(g_shen_mod), g_shen_mod.esq->centro,
-                                   pose_bolas, g_shen_bolas, centro(g_shen_bolas));
+                                    pose_bolas, &g_shen_bolas, centro(g_shen_bolas));
+      // Durante la subida, el #SPX conserva el sitio y añade el modelo de luz
+      // (ranura 6). No separar su cola ni forzar aditivo en partes 0x44.
+      const bool hay_luz = kShenAmpValidado && ShenLuzB2() && subida && cg < 781.0f &&
+                           g_shen_luz.esq && g_shen_luz.anim && g_shen_luz_amp;
+      bool luz_pal = false;
+      ps2::Malla luz;
+      if (hay_luz) {
+        const float tl = reloj_luz ? CuadroCamaraShenPal(float(campo_shen),421,360) : cg - 421.f;
+        ps2::Posar(*g_shen_luz.esq, g_shen_luz.anim, tl / 60.0f, luz);
+        aplicar_amp(luz, g_shen_luz_amp, tl);
+        if (REXCVAR_GET(dbz3_b2_fx_nativo)) {
+          const float n = std::min(std::floor(cg - 421.0f) + 1.0f, 180.0f);
+          const auto uv_pal = UVLuzShen(campo_shen);
+          const float du = reloj_luz ? uv_pal[0] : 0.1f * n - std::floor(0.1f * n);
+          const float dv = reloj_luz ? uv_pal[1] : 0.01f * n - std::floor(0.01f * n);
+          if (reloj_luz && std::getenv("DBZ3_TEST_SHEN_T")) {
+            static int ultimo_campo = -1;
+            if (ultimo_campo != campo_shen)
+              REXLOG_INFO("dbz3 b2 luz PAL: campo={} cuadro={:.4f} UV={:.6f}/{:.6f}",campo_shen,tl,du,dv);
+            ultimo_campo = campo_shen;
+          }
+          for (auto& tr : luz.tris)
+            if (tr.tex == 4 && (tr.hueso[0] == 24 || tr.hueso[0] == 25))
+              for (auto& uv : tr.uv) uv = ImVec2(uv.x + du, uv.y + dv);
+          static const bool dicho_uv = [] { REXLOG_INFO("PUL-B2: Shenron UV 0xF0 en la luz (huesos 24/25, textura 4)"); return true; }();
+          (void)dicho_uv;
+        }
+        if (cam_juego && bolas && luz && g_shen_mod.esq && REXCVAR_GET(dbz3_b2_shenron_luz_mezcla_pal))
+          luz_pal = bolas22::Pintar(dl, cam, ms, g_shen_sitio, centro(g_shen_mod), g_shen_mod.esq->centro,
+                                     luz, &g_shen_luz, centro(g_shen_luz), true);
+      }
+      bolas22::g_hige = pose_hige;
+      const bool cuerpo_pal = !bolas_pal && !luz_pal && cam_juego && ve_shen && anima && !bolas &&
+          REXCVAR_GET(dbz3_b2_shenron_original) && REXCVAR_GET(dbz3_b2_shenron_cuerpo_pal) &&
+          !REXCVAR_GET(dbz3_b2_shenron_hd) && !std::getenv("DBZ3_TEST_SHEN_TOON") &&
+          bolas22::Pintar(dl, cam, ms, g_shen_sitio, centro(g_shen_mod), g_shen_mod.esq->centro,
+                          {}, nullptr, {}, false, &pose, &g_shen_mod.tex);
+      const bool sitio_pal = cuerpo_pal || (!bolas_pal && !luz_pal && cam_juego && ve_shen && sitio_posado &&
+                              g_shen_mod.esq && REXCVAR_GET(dbz3_b2_shenron_original) &&
+                              bolas22::Pintar(dl, cam, ms, g_shen_sitio, centro(g_shen_mod), g_shen_mod.esq->centro, {}, nullptr, {}));
       if (!bolas_pal) {
-        if ((bolas || (ve_shen && REXCVAR_GET(dbz3_b2_shenron_original))) && g_shen_sitio.malla)
+        if (!sitio_pal && !luz_pal && (bolas || (ve_shen && REXCVAR_GET(dbz3_b2_shenron_original))) && g_shen_sitio.malla)
           esc.Poner(cam, ms, g_shen_sitio_tx, centro(g_shen_mod), 0.0f, 1.0f);
         // El pintor histórico oculta los reflejos. El pase local usa las partes originales, incluido el grupo 28.
-        if (bolas && cg < 421.0f && g_shen_bolas.malla) {
+        if (bolas && !subida && g_shen_bolas.malla) {
           if (pose_bolas && g_shen_bolas.esq && !std::getenv("DBZ3_TEST_SHEN_REFLEJO")) {
             const auto& pd = g_shen_bolas.esq->padre;
             pose_bolas.tris.erase(std::remove_if(pose_bolas.tris.begin(), pose_bolas.tris.end(), [&](const auto& tr) {
@@ -12401,7 +14884,7 @@ int DibujarTablero(ImDrawList* dl, const S::Area& a, float t, uint16_t pressed, 
       // POST/B2-P13-HD: el modelo de B3 HD con la misma anim y el mismo instante (sin bigotes de B2: los de B3 son huesos suyos)
       const bool shen_hd = ve_shen && anima && REXCVAR_GET(dbz3_b2_shenron_hd) && g_shen_anim_uso &&
                            pasarela::nave::PonerShenronB3(&esc, cam, g_shen_mod, g_shen_amo, *g_shen_anim_uso, g_shen_t_uso, centro(g_shen_mod));
-      if (!ve_shen || shen_hd) {
+      if (!ve_shen || shen_hd || cuerpo_pal) {
       } else if (toon_prueba) {
         esc.Poner(cam, anima ? pose : g_shen_mod.malla, g_shen_tx, centro(g_shen_mod), 0.0f, 1.0f, toon_p);
       } else {
@@ -12410,31 +14893,27 @@ int DibujarTablero(ImDrawList* dl, const S::Area& a, float t, uint16_t pressed, 
       if (ve_shen && !shen_hd)
         for (int l = 0; l < 2; ++l)
           if (pose_hige[l]) esc.Poner(cam, pose_hige[l], g_shen_tx, centro(g_shen_mod), 0.0f, 1.0f);
-      if (!bolas_pal) esc.Pintar(dl);
+      if (!bolas_pal) {
+        static int cuadro_diag=0;
+        const bool diag=bolas && dbz3::dibdiag::Elegido("bolas-historico",cuadro_diag);
+        const int ini=diag?dl->IdxBuffer.Size:0;
+        // El raster ya termina en cam.c +/- cam.h. Los bigotes van por Escena y necesitan la misma ventana.
+        if (camara_pal) dl->PushClipRect({cam.c.x - cam.h.x, cam.c.y - cam.h.y}, {cam.c.x + cam.h.x, cam.c.y + cam.h.y}, true);
+        esc.Pintar(dl);
+        if (camara_pal) dl->PopClipRect();
+        if (diag) {
+          dbz3::dibdiag::Inicio("bolas-historico",cuadro_diag,640,448);
+          const auto nombre=[&](ImTextureID id) {
+            for(size_t i=0;i<g_shen_sitio_tx.size();++i) if(g_shen_sitio_tx[i].id()==id) return fmt::format("sitio/tex{}",i);
+            for(size_t i=0;i<g_shen_bolas_tx.size();++i) if(g_shen_bolas_tx[i].id()==id) return fmt::format("bolas/tex{}",i);
+            return std::string("sin-identificar");
+          };
+          dbz3::dibdiag::Fin(dbz3::dibdiag::Comandos(dl,ini,nombre,ImVec2(cam.c.x-cam.h.x,cam.c.y-cam.h.y),cam.h.x/320.f,cam.h.y/224.f));
+        }
+      }
       if (static int sonda = 0; std::getenv("DBZ3_TEST_SHEN_T") && sonda++ % 120 == 0)
         REXLOG_INFO("dbz3 b2 shenron: SONDA escena {} triangulos, {} vertices, {} tandas (hd {})", esc.Cuantos(), esc.Vertices(), esc.Tandas(), shen_hd);
-      if (kShenAmpValidado && ShenLuzB2() && cg >= 421.0f && cg < 781.0f && g_shen_luz.esq && g_shen_luz.anim && g_shen_luz_amp) {
-        ps2::Malla luz;
-        ps2::Posar(*g_shen_luz.esq, g_shen_luz.anim, (cg - 421.0f) / 60.0f, luz);
-        aplicar_amp(luz, g_shen_luz_amp, cg - 421.0f);
-        // PUL-B2 (dbz3_b2_fx_nativo): desplazamiento de UV del #SPX 329. Hilo 8: 0x105 420 -> 0xF0 (FUN_00226100) en el
-        // cuadro 421 con (0,01; 0,1; 180): FUN_00225FA0 suma 0,1 a gp-0x7884 y 0,01 a gp-0x7880 cada cuadro (en [0,1)) durante
-        // 180 cuadros y luego se queda. Lo lee solo el setter 0x1A9390 (-> +0x88/+0x8C del contexto VU), que FUN 0x1A9460 pone
-        // para las partes con vtype ((v >> 22) & 15) == 1, v & 0x20 y v & 7 == 6 (o 5 con gp-0x7B48 == 1). En 328/11 solo
-        // las cumplen las 2 partes 0x80400836 (textura 4) de los huesos 24 y 25. ponytail: +0x88 = u y +0x8C = v sumados
-        // (el microprograma VU no se ha leido); si el haz corre al reves, cambiar el signo aqui.
-        if (REXCVAR_GET(dbz3_b2_fx_nativo)) {
-          static bool dicho = false;
-          if (!dicho) {
-            REXLOG_INFO("PUL-B2: Shenron UV 0xF0 en la luz (huesos 24/25, textura 4)");
-            dicho = true;
-          }
-          const float n = std::min(std::floor(cg - 421.0f) + 1.0f, 180.0f);
-          const float du = 0.1f * n - std::floor(0.1f * n), dv = 0.01f * n - std::floor(0.01f * n);
-          for (auto& tr : luz.tris)
-            if (tr.tex == 4 && (tr.hueso[0] == 24 || tr.hueso[0] == 25))
-              for (auto& uv : tr.uv) uv = ImVec2(uv.x + du, uv.y + dv);
-        }
+      if (hay_luz && !luz_pal) {
         ps2::Escena efecto;
         efecto.Empezar();
         efecto.Poner(cam, luz, g_shen_luz_tx, centro(g_shen_luz), 0.0f, 1.0f);
@@ -12468,9 +14947,16 @@ int DibujarTablero(ImDrawList* dl, const S::Area& a, float t, uint16_t pressed, 
       // FUN_0029a720: FUN_001a8d10 con la pose, recorte y color de CMN 849 #0.
       DibSpUno(dl, m, g_tshen_marco, L, 0, TintB(IM_COL32_WHITE, m, 0), 0, 0, 0);
     }
+    Lienzo ayuda = LienzoDe(a);
     auto texto = [&](const Tex& x, float cy, float alto, ImU32 col) {   // imagen centrada en x 320, como mucho 344 de ancho
       const float esc = std::min(alto / x.h, 344.0f / x.w);
-      dl->AddImage(x.id(), P(320 - x.w * esc * 0.5f, cy - x.h * esc * 0.5f), P(320 + x.w * esc * 0.5f, cy + x.h * esc * 0.5f),
+      // PS2 estira los 448 de alto a toda la pantalla (frase 535: paso de linea 30/480 = 28/448).
+      const float yk = 900.0f / 448.0f * a.s, mx = x.w * esc * s * 0.5f, cx = o0.x + 320.0f * s;
+      // Mantener la frase PAL en su centro. La banda, el icono y su
+      // recorte quedan juntos por encima de la textura de cada idioma.
+      const float arriba = a.p0.y + (cy - x.h * esc * 0.5f) * yk;
+      ayuda.o.y += std::min(0.f, arriba - 6.f * ayuda.s - ayuda.P(0, 426).y);
+      dl->AddImage(x.id(), ImVec2(cx - mx, arriba), ImVec2(cx + mx, a.p0.y + (cy + x.h * esc * 0.5f) * yk),
                    ImVec2(0, 0), ImVec2(1, 1), col);
     };
     const int n = int(g_filas.size());
@@ -12484,6 +14970,9 @@ int DibujarTablero(ImDrawList* dl, const S::Area& a, float t, uint16_t pressed, 
       }
     }
     if (te < kShenTexto) {
+      // PS2 (F2C 21795, shenron_b2_S02c): la 535 sale ya con el plano de frente (clip 3 de la camara, cuadro 1171), no a los 1500.
+      if (shen_535 && te >= 1171.0f / 60.0f && g_tshen_frases.size() > 6 && g_tshen_frases[6])
+        texto(g_tshen_frases[6], 392.0f, g_tshen_frases[6].h, IM_COL32_WHITE);
     } else if (g_shen == 1 && n > 0) {
       if (pressed & (kUp | kDown)) {
         g_deseo = (g_deseo + (pressed & kUp ? n - 1 : 1)) % n;
@@ -12512,17 +15001,30 @@ int DibujarTablero(ImDrawList* dl, const S::Area& a, float t, uint16_t pressed, 
     } else {
       // tras pedir: "Si, eso es aceptable." (#1) o, si el deseo no se puede cumplir aqui, la frase del original "No puedo
       // conceder ese deseo..." (537 #3; antes un aviso propio en letra de ImGui y despues el #1, que se contradecian)
-      const int f = frase_agotada >= 0 ? frase_agotada : g_shen == 0 ? (shen_535 ? 6 : 0) : g_shen == 2 ? (g_shen_no ? 3 : 1) : 5;
+      const int f = frase_agotada >= 0 ? frase_agotada : g_shen == 0 ? (shen_535 ? 6 : 0) : g_shen == 2 ? 1 : 5;
       if (f < int(g_tshen_frases.size()) && g_tshen_frases[size_t(f)])
-        texto(g_tshen_frases[size_t(f)], f == 6 ? 392.0f : 400.0f, g_tshen_frases[size_t(f)].h, IM_COL32_WHITE);   // FUN_0029a060: centro (320,400) para las frases 537; 535 vive en el SPX.
+        texto(g_tshen_frases[size_t(f)], 392.0f, g_tshen_frases[size_t(f)].h, IM_COL32_WHITE);   // PS2 F2C 21795/22035: las dos frases centradas en 392.
     }
     if (g_shen == 0 && shen_535 && te >= kShenTexto && (pressed & (kA | kStart))) {
       shen_535 = false;
       pressed = 0;
     }
     // FUN_0029a720 dibuja marco, seleccion y filas; la lista original no tiene una tira de ayuda.
-    if (g_shen != 1 || te < kShenTexto || n == 0 || g_d.shen_ama.empty() || g_tshen_marco.empty() || !g_tshen_marco[0])
-      S::HelpLine(dl, a.At(600, 878), 38 * a.s, {{g_adx_deseo ? "START" : "A", g_shen == 1 ? T::T("Pedir", "Wish") : T::T("Seguir", "Continue")},
+    // B2-22: mientras las Bolas y la aparicion (antes del texto) PAL lleva la tira nativa "X : Next" (DATA_<idioma> 1145 #26,
+    // la misma ayuda que la tarjeta; PCSX2 20715, 20835 y 21075), no la linea de ayuda del port.
+    static const int kAyudaSiguiente[1] = {26};
+    const bool ayuda_pal = (te < kShenTexto || g_shen != 1) && REXCVAR_GET(dbz3_b2_shenron_bolas_suma) && 26 < int(g_tayuda.size()) && g_tayuda[26];
+    if (ayuda_pal) {   // banda de la ayuda (PCSX2 20835: negro ~30 % desde 32 px antes de la tira hasta x 607, borde izquierdo desvanecido)
+      const Lienzo& L = ayuda;
+      const float x1 = 607.0f, xa = 322.0f, xb = 352.0f, xc = 577.0f, y0 = 394.0f, y1 = 426.0f;   // PS2 20835/21075/22035: x 322..607, desvanecida en los dos extremos
+      const ImU32 no = IM_COL32(0, 0, 0, 0), si = IM_COL32(0, 0, 0, 77);
+      dl->AddRectFilledMultiColor(L.P(xa, y0), L.P(xb, y1), no, si, si, no);
+      dl->AddRectFilled(L.P(xb, y0), L.P(xc, y1), si);
+      dl->AddRectFilledMultiColor(L.P(xc, y0), L.P(x1, y1), si, no, no, si);
+    }
+    if (ayuda_pal && DibAyudaTiras(dl, ayuda, te, kAyudaSiguiente, 1, true)) {
+    } else if (g_shen != 1 || te < kShenTexto || n == 0 || g_d.shen_ama.empty() || g_tshen_marco.empty() || !g_tshen_marco[0])
+      S::HelpLine(dl, ayuda.P(320, 408), 38 * a.s, {{g_adx_deseo ? "START" : "A", g_shen == 1 ? T::T("Pedir", "Wish") : T::T("Seguir", "Continue")},
                                                  {"Y", T::T("Salir", "Quit")}});
     const char* deseo_prueba = std::getenv("DBZ3_TEST_B2_DESEO");
     const bool ver_aparicion = deseo_prueba && std::strcmp(deseo_prueba, "2") == 0;
@@ -12564,23 +15066,23 @@ int DibujarTablero(ImDrawList* dl, const S::Area& a, float t, uint16_t pressed, 
       return 0;
     } else if (g_shen == 1 && (pressed & kA)) {
         if (REXCVAR_GET(dbz3_b2_audio_fiel)) SonidoCanal(0, 3);
-        g_shen_no = false;
-        const int k = g_deseo < int(g_filas.size()) ? g_filas[size_t(g_deseo)] : -1;
-        if (k >= 0) {   // FUN_0029a820 + FUN_00299f20: la bandera del deseo pedido = 1 (ya no vuelve a salir en el sorteo)
-          GuardarProgreso("tablero_b2_shen_agotado", 0);
-          GuardarProgreso("tablero_b2_dw" + std::to_string(DeseoBandera(k)), 1);
-          REXLOG_INFO("dbz3 tablero b2: deseo {} concedido (bandera {})", k, DeseoBandera(k));
-        }
+        if (g_deseo < 0 || g_deseo >= int(g_filas.size())) return 0;
+        const int k = g_filas[size_t(g_deseo)];
+        // SLES 0x299F68: el deseo seleccionado se anota en el inventario de B2.
+        // Las 40 entradas tienen maximo 1 en #SKA. La marca dw conserva partidas anteriores.
+        const int id = DeseoBandera(k);
+        std::vector<std::pair<std::string, int>> cambios = {
+            {"tablero_b2_shen_agotado", 0}, {"tablero_b2_dw" + std::to_string(id), 1},
+            {"nave_b2_" + std::to_string(id), 1}};
+        if (k == 0) cambios.emplace_back("tablero_b2_nave", 1);
+        GuardarProgresoBatch(cambios);
+        REXLOG_INFO("dbz3 tablero b2: deseo {} concedido (bandera {})", k, id);
         if (k == 0) {
-          GuardarProgreso("tablero_b2_nave", 1);
           REXLOG_INFO("dbz3 tablero b2: deseo: portal de la nave de Babidi (Nave abierta)");
         } else {
-          const int cap = k > 0 ? DeseoB3(k) : 0;   // SHENRON §3.3 + b2_deseos_recompensa.toml
+          const int cap = DeseoB3(k);
           if (cap > 0) DarCapsulaB3(cap);
-          else {   // Sin equivalente visual en B3 (lista arriba): el port conserva el acceso visible al control.
-            REXLOG_INFO("dbz3 tablero b2: deseo {} sin equivalente en B3", k);
-            g_shen_no = true;
-          }
+          else REXLOG_INFO("dbz3 tablero b2: deseo {} sin equivalente en B3", k);
         }
         g_shen = 2;
         if (g_b2_pal && REXCVAR_GET(dbz3_b2_audio_fiel)) g_adx_deseo = AdxCierreB2(0x45A, kAdxDeseoSlot, false, true);
@@ -12736,7 +15238,7 @@ int DibujarTablero(ImDrawList* dl, const S::Area& a, float t, uint16_t pressed, 
     // indice crudo de B2 de la orden 52.
     const int tj_abs = TrajeAbsorcionB2(j.c), tr_abs = TrajeAbsorcionB2(r.c);
     out[8] = j.forma_b2;    // orden 52: +0x19 (byte)
-    const int tj_maj = TrajeMajinB2(j.c, j.modo), tr_maj = TrajeMajinB2(r.c, r.modo);
+    const int tj_maj = TrajeMajinB2(g_d.fase + 1, j.c, j.modo), tr_maj = TrajeMajinB2(g_d.fase + 1, r.c, r.modo);
     out[9] = tj_abs >= 0 ? tj_abs : tj_maj >= 0 ? tj_maj : j.traje_b2;    // orden 52: +0x1A (word; absorciones -> traje de B3)
     out[10] = r.forma_b2;
     out[11] = tr_abs >= 0 ? tr_abs : tr_maj >= 0 ? tr_maj : r.traje_b2;
@@ -12770,11 +15272,11 @@ int DibujarTablero(ImDrawList* dl, const S::Area& a, float t, uint16_t pressed, 
                 FormaTableroB3Impl(out[0], out[8]), Nombre(r), FormaTableroB3Impl(out[1], out[10]), j.c, r.c);
     return 2;
   }
-  if (g_pend_j >= 0) return 0;
+  if (g_pend_j >= 0 || g_llegada_aliada.pieza >= 0 || g_vuelta_pend >= 0) return 0;
   if (g_menu > 0) return 0;   // el menu ya se atendio arriba (MenuTablero)
   // botones de B2 (ELF, control del tablero): cruz mueve, cuadrado busca, circulo (B) pasa, triangulo o Start (Y) abren el
   // menu, L1 esconde o saca el marcador de abajo. RB cambia de ficha (propio).
-  AyudaMarquesina(dl, a, t);
+  if (Eligiendo(t)) AyudaMarquesina(dl, a, t, pressed);
   // EU 0x237990 FUN_00237990: el contador +0x30 cuenta 0..0x18 sin mandos (FUN_00276FF0 sigue a la pieza) y en 0x19 saca el cursor; los
   // mandos se leen desde el cuadro 27 (0x1A en adelante): 26 cuadros de 60 Hz (antes 0,6 s a ojo). Botones del original (mascara
   // de PS2: 0x4000 cruz = elegir, 0x0008 Start = menu, 0x0400 L1 = marcador/radar, 0x0800 R1 = "Set up Skills" (FUN_0028EBC0),
@@ -12784,6 +15286,16 @@ int DibujarTablero(ImDrawList* dl, const S::Area& a, float t, uint16_t pressed, 
   // EU 0x237F70 FUN_00237f70 caso 3: espera a que el rombo (FUN_0026FDC0 == 2) acabe su entrada (anim 38) y solo entonces cede a 0x237990
   // (los 26 cuadros de arriba): sin mandos durante duracion(38) + 26 cuadros (antes solo 26)
   if (t - g_turno_t < ((g_d.hud_ama.size() > 38 ? std::max(1.0f, g_d.hud_ama[38].dur) : 10.0f) + 26.0f) / 60.0f) return 0;   // asi no se encadenan turnos con B
+  // B2-03: ya se dibujo la banda de ESTE cuadro y se aceptan mandos.
+  // Un dialogo, un contacto, el menu o la seleccion de destino no acreditan el paso 1.
+  if (VolcadoFicha() && g_vq_hud_listo == ImGui::GetFrameCount() && g_dest <= 0 && !g_vista &&
+      !g_fase_rival && !IrisActivo(t) && !HilosOcupados() && !EscenaAbierta() && g_mensajes.empty() &&
+      g_sel >= 0 && g_sel < int(g_f.size()) && g_f[size_t(g_sel)].jugador && Activa(g_f[size_t(g_sel)])) {
+    if (PruebaSeleccionIV() && (g_toma_iv.ficha != ImGui::GetFrameCount() ||
+        g_toma_iv.banda != ImGui::GetFrameCount() || g_toma_iv.indice != g_sel)) return 0;
+    VolcarHud(LienzoDe(a), t, true);
+    if (PruebaSeleccionIV()) return 0;
+  }
   if (std::getenv("DBZ3_TEST_B2_ORDENES") && !IrisActivo(t)) {
     static int ultimo_cuadro = -2;
     const int cuadro = ImGui::GetFrameCount();
@@ -12850,6 +15362,32 @@ int DibujarTablero(ImDrawList* dl, const S::Area& a, float t, uint16_t pressed, 
     r1_pedido = true;
     REXLOG_INFO("dbz3 tablero b2: R1 Set up Skills: Edit Skills nativo pedido (destino {})", g_dest);
     return 3;
+  }
+  // Una sola prediccion por turno. Usar la primera casilla que
+  // ofreceria el selector, sin tocar la ficha ni lanzar su guion.
+  // El contacto real volvera a comprobar T4 y todas sus banderas.
+  if (g_b2_pal && REXCVAR_GET(dbz3_b2_panel_prefijo) && !REXCVAR_GET(dbz3_b2_panel_amo) &&
+      Eligiendo(t)) {
+    static float turno = -100.f;
+    static int previsto = -1;
+    if (turno != g_turno_t && g_dest <= 0 && f.movs > 0 && Activa(f) &&
+        f.casilla > 0 && size_t(f.casilla) < g_d.casillas.size()) {
+      turno = g_turno_t;
+      previsto = -1;
+      for (int v : g_d.casillas[size_t(f.casilla)].vec) {
+        if (v <= 0 || CasillaLlena(f, v)) continue;
+        const int rival = FichaEnHueco0(v, true);
+        if (rival < 0) break;
+        const int fila = IndiceContacto(f, g_f[size_t(rival)]);
+        if (fila < 0) break;
+        const int guion = g_d.t4[size_t(fila)][3];
+        if (static_cast<size_t>(guion) >= g_d.guiones.size()) break;
+        const auto& g = g_d.guiones[size_t(guion)];
+        if (!g.empty() && g[0][1] == 5 && !dbz3::opcional::Desactivado("b2.efectos_spx")) previsto = 612 + g[0][2];
+        break;
+      }
+    }
+    if (previsto >= 0 && SpxAvanzar(previsto, 5, true)) previsto = -1;
   }
   // A2: el original tiene DOS pasos (FUN_002798A0 y FUN_002793E0, medido en PCSX2): "Select a Play Character" (las flechas pasan a
   // la ficha del jugador mas cercana en esa direccion; X la elige) y "Select the Map Point Where You are Going" (el destino arranca
@@ -13043,7 +15581,6 @@ const IrisTablas& TablasIris() {
 }
 float g_iris_t0 = -1, g_iris_ang = 0, g_iris_ult = -1;
 int g_iris_tipo = 1;
-bool g_iris_cierra = false;   // S1-F01.1: FUN_0024A120 (p de 0 a 1: la Bola se encoge hasta el negro) en vez de abrir
 bool IrisActivo(float t) {
   return g_iris_pend || (g_iris_t0 >= 0 && (g_iris_cierra || (t - g_iris_t0) * 60.0f / Lento() < 100.0f));
 }
@@ -13096,7 +15633,10 @@ void DibIris(ImDrawList* dl, const S::Area& a, float t) {
     dl->PrimVtx(p2, uv, c2);
   };
   const float q = 1.0f - p, a2 = std::min(1.0f, 2.0f * p), cx = 320, cy = 224;
-  const float R = q * 551.0f;
+  // El radio de 4:3 no llega a las esquinas de 21:9 al acabar la apertura.
+  const float radio = REXCVAR_GET(dbz3_tablero_hd) && ls > 0
+      ? std::max(551.f, std::hypot(W.x * .5f / ls, 224.f / .94f) + 2.f) : 551.f;
+  const float R = q * radio;
   constexpr float kPi = 3.141592f;
   // la Bola
   if (p < 1.0f) {
@@ -13179,7 +15719,8 @@ void Mantenidos(uint16_t mantenidos) {
   g_mantenidos_ok = true;
 }
 
-int Dibujar(ImDrawList* dl, const S::Area& a, float t, uint16_t pressed, bool auto_on, int out[14]) {
+int Dibujar(ImDrawList* dl, const S::Area& base, float t, uint16_t pressed, bool auto_on, int out[14]) {
+  const S::Area a = REXCVAR_GET(dbz3_tablero_hd) ? AreaTableroHD(base, ImGui::GetIO().DisplaySize) : base;
   // R23 B2-07: el tablero del original no corre mientras hay combate (ni con la ventana parada). Antes el hueco llegaba
   // entero y dsFLUIDEZ_3 lo recuperaba a 0,25 s por cuadro: tras cada combate el tablero corria ~38 s en 2,5 s (el
   // piloto volvia a chocar antes de que se viera la nube). Un hueco de mas de 1 s se descuenta del reloj del tablero.
@@ -13203,9 +15744,10 @@ int Dibujar(ImDrawList* dl, const S::Area& a, float t, uint16_t pressed, bool au
     std::lock_guard<std::mutex> lk(g_escena_mu);
     VaciarPapelera();   // R20 dsFLUIDEZ_1 (RENDIMIENTO §3.4 R11): una vez por cuadro, tambien en la ruta TableroOriginal
     if (IrisActivo(t)) pressed = 0;   // S1-F01.2: mientras se abre el iris no se juega
-    const int v_ini = dl->VtxBuffer.Size;
+    const int v_ini = dl->VtxBuffer.Size, c_ini = std::max(0, dl->CmdBuffer.Size - 1);
     g_v_ini = v_ini;
-    r = DibujarTablero(dl, a, t, pressed, auto_on, out);
+    bool iris_dibujado = false;
+    r = DibujarTablero(dl, a, t, pressed, auto_on, out, iris_dibujado);
     if (dbz3::iwtrad::ActivoB2()) {
       if (auto* panel = PanelComicTraducido()) {
         panel->pendiente = r == 0 && g_esc.abierta && g_esc.comic && !dbz3::video::Activo();
@@ -13213,13 +15755,20 @@ int Dibujar(ImDrawList* dl, const S::Area& a, float t, uint16_t pressed, bool au
         panel->tiempo = t;
       }
     }
-    if (r == 0) DibIris(dl, a, t);   // S1-F01.2
+    if (r == 0 && !iris_dibujado) DibIris(dl, a, t);   // S1-F01.2
     // A2c: la pantalla de 640x448 del original sale en 4:3 (PS2 la estira): cada punto es 900/448 alto y 1200/640 ancho. El port dibuja
     // con escala uniforme; este estiramiento vertical (medido por correlacion de bordes original/port: sy 1,05-1,07) lo iguala y quita las
     // bandas de arriba y abajo.
     {
       const float cy = a.p0.y + 450.0f * a.s, k = (900.0f / 448.0f) / (1200.0f / 640.0f);
       for (int i = v_ini; i < dl->VtxBuffer.Size; ++i) dl->VtxBuffer[i].pos.y = cy + (dl->VtxBuffer[i].pos.y - cy) * k;
+      // DT1: los recortes se estiran igual. Sin esto, a los rotulos (dos mitades recortadas) les faltaba el relleno de abajo.
+      const ImVec4 fuera = dl->_CmdHeader.ClipRect;
+      for (int i = c_ini; i < dl->CmdBuffer.Size; ++i) {
+        ImVec4& c = dl->CmdBuffer[i].ClipRect;
+        if (c.y > fuera.y) c.y = std::clamp(cy + (c.y - cy) * k, fuera.y, fuera.w);
+        if (c.w < fuera.w) c.w = std::clamp(cy + (c.w - cy) * k, fuera.y, fuera.w);
+      }
     }
     if (r == 0 && g_estado == kJuego && !EscenaAbierta()) SonidosPasosB2(audio_anterior, t);
     audio_anterior = r == 0 ? t : -1;
@@ -13293,4 +15842,5 @@ int Dibujar(ImDrawList* dl, const S::Area& a, float t, uint16_t pressed, bool au
   return r;
 }
 
+float CorteAyudaB2(const Imagen& im) { return CorteAyuda(im); }   // la Nave usa las mismas tiras
 }  // namespace dbz3::pasarela::b2

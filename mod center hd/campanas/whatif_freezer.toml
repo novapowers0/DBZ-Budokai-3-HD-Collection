@@ -1,0 +1,217 @@
+# What-If: El verdadero gobernante. Receta en WHATIF.md. En cada charla habla primero la cara de la izquierda.
+[campana]
+nombre = "What-If: El verdadero gobernante"
+mod = "whatif_freezer"
+descripcion = "What-If de Universo Dragon: Freezer vence al Super Saiyano en Namek."
+
+[whatif]
+capsulas = [96, 97, 100]
+personajes = [27]
+jugador = 27
+orden = 5
+dificultad = 4
+escena = "whatif_freezer_mini"
+titulo_es = "El verdadero gobernante"
+titulo_en = "The True Ruler"
+titulo_fr = "Le véritable souverain"
+titulo_de = "Der wahre Herrscher"
+titulo_it = "Il vero sovrano"
+titulo_pt = "O verdadeiro governante"
+titulo_ja = "真の支配者"
+subtitulo_es = "Freezer vence al Super Saiyano"
+subtitulo_en = "Frieza Defeats the Super Saiyan"
+subtitulo_fr = "Freezer bat le Super Saiyan"
+subtitulo_de = "Freezer besiegt den Super-Saiyajin"
+subtitulo_it = "Freezer sconfigge il Super Saiyan"
+subtitulo_pt = "Freeza vence o Super Saiyajin"
+subtitulo_ja = "フリーザ、超サイヤ人を破る"
+descripcion_es = "¿Y si, en Namek, el Super Saiyano no hubiera bastado? Freezer gana el duelo final y le pide su deseo al dragón."
+descripcion_en = "What if, on Namek, the Super Saiyan hadn't been enough? Frieza wins the final duel and makes his wish to the dragon."
+descripcion_fr = "Et si, sur Namek, le Super Saiyan n'avait pas suffi ? Freezer remporte le duel final et demande son vœu au dragon."
+descripcion_de = "Was, wenn der Super-Saiyajin auf Namek nicht gereicht hätte? Freezer gewinnt das letzte Duell und bittet den Drachen um seinen Wunsch."
+descripcion_it = "E se, su Namecc, il Super Saiyan non fosse bastato? Freezer vince il duello finale e chiede il suo desiderio al drago."
+descripcion_pt = "E se, em Namek, o Super Saiyajin não tivesse bastado? Freeza vence o duelo final e pede o desejo ao dragão."
+descripcion_ja = "もしナメック星で超サイヤ人でも力が足りなかったら？フリーザは最後の決闘に勝ち、神龍に願いを告げる。"
+recompensa_es = "Cápsulas: Forma final, Death Ball y poder al 100 %"
+recompensa_en = "Capsules: Final Form, Death Ball and 100% Power"
+recompensa_fr = "Capsules : Forme finale, Death Ball et puissance à 100 %"
+recompensa_de = "Kapseln: Finale Form, Death Ball und 100 % Kraft"
+recompensa_it = "Capsule: Forma finale, Death Ball e potere al 100 %"
+recompensa_pt = "Cápsulas: Forma final, Death Ball e poder a 100 %"
+recompensa_ja = "カプセル：最終形態、デスボール、100％の力"
+
+[[capitulo]]
+
+planeta = 1
+rival = 2
+traje_mapa = 2
+traje_rival = 1
+forma_rival = 0
+retratos = [1425, 1463]
+escenario = 7
+fondo_dialogo = 1535
+nivel = 1
+imagenes = [{ imagen = "whatif_freezer_llegada", paginas = 2 }, { imagen = "whatif_freezer_piccolo", paginas = 1 }]
+es = ["Freezer ha reunido seis Bolas de Dragón. La última está en una aldea de Namek.", "Un niño con armadura saiyana se planta en su camino. No piensa entregarla.", "Piccolo ha cruzado medio universo para proteger a Gohan. Y ya está aquí."]
+en = ["Frieza has gathered six Dragon Balls. The last one rests in a village on Namek.", "A boy in Saiyan armor stands in his way. He won't hand it over.", "Piccolo crossed half the universe to protect Gohan. And he is already here."]
+fr = ["Freezer a réuni six Boules de Dragon. La dernière est dans un village de Namek.", "Un garçon en armure saiyenne lui barre la route. Il ne compte pas la donner.", "Piccolo a traversé la moitié de l'univers pour protéger Gohan. Et il est déjà là."]
+de = ["Freezer hat sechs Dragon Balls gesammelt. Die letzte liegt in einem Dorf auf Namek.", "Ein Junge in Saiyajin-Rüstung stellt sich ihm in den Weg. Er gibt sie nicht her.", "Piccolo hat das halbe Universum durchquert, um Gohan zu schützen. Und ist schon hier."]
+it = ["Freezer ha riunito sei Sfere del Drago. L'ultima è in un villaggio di Namecc.", "Un bambino con l'armatura Saiyan gli sbarra la strada. Non ha intenzione di darla.", "Piccolo ha attraversato mezzo universo per proteggere Gohan. Ed è già qui."]
+pt = ["Freeza reuniu seis Esferas do Dragão. A última está numa aldeia de Namek.", "Um menino com armadura saiyajin fica no seu caminho. Não pretende entregá-la.", "Piccolo cruzou meio universo para proteger Gohan. E já está aqui."]
+ja = ["フリーザはドラゴンボールを六つ集めた。最後の一つはナメック星の村にある。", "サイヤ人の戦闘服を着た少年が立ちはだかる。渡す気はない。", "ピッコロは悟飯を守るため宇宙を渡ってきた。もうここにいる。"]
+llegada_es = ["La aldea guarda la última Bola. Solo este crío se interpone."]
+llegada_en = ["The village holds the last Ball. Only this boy stands in the way."]
+llegada_fr = ["Le village garde la dernière Boule. Seul ce gamin se dresse devant."]
+llegada_de = ["Das Dorf hütet die letzte Kugel. Nur dieser Junge stellt sich mir entgegen."]
+llegada_it = ["Il villaggio ha l'ultima Sfera. Solo lui mi sbarra la strada."]
+llegada_pt = ["A aldeia guarda a última Esfera. Só este menino fica no caminho."]
+llegada_ja = ["村が最後の玉を守っている。立ちはだかるのはこのガキ一人だ。"]
+dialogo_es = ["¡No te llevarás las Bolas ni harás daño a esta gente!", "Un crío con armadura saiyana. ¿Esto es lo mejor de la Tierra?"]
+dialogo_en = ["You won't take the Balls or hurt these people!", "A boy in Saiyan armor. Is this the best Earth has to offer?"]
+dialogo_fr = ["Tu ne prendras pas les Boules et tu ne toucheras pas à ces gens !", "Un gamin en armure saiyenne. C'est le mieux que la Terre propose ?"]
+dialogo_de = ["Du nimmst die Kugeln nicht und tust diesen Leuten nichts!", "Ein Junge in Saiyajin-Rüstung. Ist das alles auf der Erde?"]
+dialogo_it = ["Non ti prenderai le Sfere e non farai male a questa gente!", "Un bambino con l'armatura Saiyan. È il meglio della Terra?"]
+dialogo_pt = ["Você não vai levar as Esferas nem machucar esta gente!", "Um menino com armadura saiyajin. É o melhor que a Terra tem?"]
+dialogo_ja = ["玉は渡さない！この人たちにも手を出すな！", "サイヤ人の戦闘服のガキか。地球はこれが精一杯か？"]
+victoria_es = ["Aún no... ¡Aunque caiga yo, las Bolas no serán tuyas!", "Qué noble. Pero Namek es pequeño, y no tengo prisa."]
+victoria_en = ["Not yet... Even if I fall, the Balls won't be yours!", "How noble. But Namek is small, and I'm in no hurry."]
+victoria_fr = ["Pas encore... Même si je tombe, les Boules ne seront pas à toi !", "Quel noble cœur. Mais Namek est petit, et je ne suis pas pressé."]
+victoria_de = ["Noch nicht... Selbst wenn ich falle, gehören die Kugeln dir nicht!", "Wie edel. Aber Namek ist klein, und ich habe keine Eile."]
+victoria_it = ["Non ancora... Anche se cado, le Sfere non saranno tue!", "Che nobiltà. Ma Namecc è piccolo, e non ho fretta."]
+victoria_pt = ["Ainda não... Mesmo se eu cair, as Esferas não serão suas!", "Que nobre. Mas Namek é pequeno, e não tenho pressa."]
+victoria_ja = ["まだだ…オレが倒れても玉は渡さない！", "殊勝なことだ。だがナメック星は狭い。急ぐ必要もない。"]
+mapa_es = ["El crío huye hacia el este. Algo grande viene por el aire."]
+mapa_en = ["The boy runs east. Something big is coming through the air."]
+mapa_fr = ["Le gamin fuit vers l'est. Quelque chose de grand arrive par les airs."]
+mapa_de = ["Der Junge flieht nach Osten. Da kommt etwas Großes durch die Luft."]
+mapa_it = ["Il ragazzo fugge a est. Qualcosa di grosso arriva per aria."]
+mapa_pt = ["O menino foge para o leste. Algo grande vem pelo ar."]
+mapa_ja = ["ガキは東へ逃げた。何か大きな気が空から来る。"]
+
+[[capitulo]]
+
+rival = 11
+traje_mapa = 2
+forma_rival = 0
+premio = 98
+escenario = 7
+fondo_dialogo = 1536
+nivel = 2
+dialogo_es = ["El niño ya no está solo. Ahora te toca conmigo.", "Un namekiano con mal genio. Ocuparás su sitio en el suelo."]
+dialogo_en = ["The boy is no longer alone. Now it's your turn with me.", "A Namekian with a temper. You'll take his place on the ground."]
+dialogo_fr = ["Le gamin n'est plus seul. Maintenant, c'est moi qui m'y mets.", "Un Namekien colérique. Tu prendras sa place au sol."]
+dialogo_de = ["Der Junge ist nicht mehr allein. Jetzt bist du mit mir dran.", "Ein Namekianer mit schlechter Laune. Du folgst ihm nach unten."]
+dialogo_it = ["Il bambino non è più solo. Ora tocca a te con me.", "Un namekiano dal brutto carattere. Prenderai il suo posto a terra."]
+dialogo_pt = ["O menino não está mais sozinho. Agora é a minha vez contigo.", "Um namekiano de mau humor. Vais ocupar o lugar dele no chão."]
+dialogo_ja = ["あの子はもう一人じゃない。次はオレが相手だ。", "気の短いナメック星人だな。地面で奴の代わりに寝ていろ。"]
+victoria_es = ["Imposible... ¿Ni siquiera te he hecho cambiar de forma?", "Me aburren los juegos. Ahora verás mi verdadera forma."]
+victoria_en = ["Impossible... I haven't even made you change form?", "Games bore me. Now you'll see my true form."]
+victoria_fr = ["Impossible... Je ne t'ai même pas fait changer de forme ?", "Les jeux m'ennuient. Maintenant, tu verras ma vraie forme."]
+victoria_de = ["Unmöglich... Ich habe dich nicht einmal verwandelt?", "Spiele langweilen mich. Jetzt siehst du meine wahre Form."]
+victoria_it = ["Impossibile... Non ti ho fatto cambiare nemmeno una forma?", "I giochi mi annoiano. Ora vedrai la mia vera forma."]
+victoria_pt = ["Impossível... Nem sequer te fiz mudar de forma?", "Os jogos aborrecem-me. Agora vais ver a minha verdadeira forma."]
+victoria_ja = ["そんな…変身すらさせられていないのか？", "遊びは飽きた。本当の姿を見せてやる。"]
+
+[[capitulo]]
+retrato_llegada = 1466
+premio = 102
+saga = true
+planeta = 1
+forma_jugador = 3
+rival = 7
+traje_mapa = 2
+traje_rival = 3
+retratos = [1436, 1466]
+escenario = 7
+fondo_dialogo = 1551
+nivel = 3
+imagenes = [{ imagen = "whatif_freezer_final", paginas = 2 }, { imagen = "whatif_freezer_vegeta", paginas = 2 }]
+es = ["Freezer ya no esconde su cuerpo final. Ni Gohan ni Piccolo se levantan.", "Alguien ha robado la séptima Bola de la aldea. Y no ha sido un namekiano.", "Es Vegeta, el príncipe de los saiyanos. Quiere la inmortalidad para destronar a Freezer.", "Llega orgulloso. Cree que su furia ya es el poder de la leyenda."]
+en = ["Frieza no longer hides his final form. Neither Gohan nor Piccolo gets up.", "Someone has stolen the seventh Ball from the village. And it wasn't a Namekian.", "It's Vegeta, prince of the Saiyans. He wants immortality to dethrone Frieza.", "He arrives proud. He thinks his fury is already the power of legend."]
+fr = ["Freezer ne cache plus sa forme finale. Ni Gohan ni Piccolo ne se relèvent.", "Quelqu'un a volé la septième Boule au village. Et ce n'est pas un Namekien.", "C'est Vegeta, le prince des Saiyens. Il veut l'immortalité pour détrôner Freezer.", "Il arrive plein d'orgueil. Il croit que sa fureur est déjà le pouvoir de la légende."]
+de = ["Freezer verbirgt seine finale Form nicht mehr. Weder Gohan noch Piccolo stehen auf.", "Jemand hat die siebte Kugel aus dem Dorf gestohlen. Und es war kein Namekianer.", "Es ist Vegeta, der Prinz der Saiyajins. Er will Unsterblichkeit, um Freezer zu stürzen.", "Er kommt voller Stolz. Er glaubt, seine Wut sei schon die Kraft der Legende."]
+it = ["Freezer non nasconde più la sua forma finale. Né Gohan né Piccolo si rialzano.", "Qualcuno ha rubato la settima Sfera dal villaggio. E non è un namekiano.", "È Vegeta, il principe dei Saiyan. Vuole l'immortalità per detronizzare Freezer.", "Arriva pieno d'orgoglio. Crede che la sua furia sia già il potere della leggenda."]
+pt = ["Freeza já não esconde a sua forma final. Nem Gohan nem Piccolo se levantam.", "Alguém roubou a sétima Esfera da aldeia. E não foi um namekiano.", "É Vegeta, o príncipe dos saiyajins. Quer a imortalidade para destronar Freeza.", "Chega orgulhoso. Acha que a sua fúria já é o poder da lenda."]
+ja = ["フリーザは最終形態を隠さない。悟飯もピッコロも起き上がれない。", "村の七つ目の玉が盗まれた。犯人はナメック星人ではない。", "サイヤ人の王子ベジータだ。フリーザを倒し、王座を奪うため不死を求める。", "得意げに現れた。自分の怒りがすでに伝説の力だと思い込んでいる。"]
+llegada_es = ["El príncipe viene a por el trono. Que pruebe mi forma final."]
+llegada_en = ["The prince comes for my throne. Let him taste my final form."]
+llegada_fr = ["Le prince vient prendre mon trône. Qu'il goûte à ma forme finale."]
+llegada_de = ["Der Prinz will meinen Thron. Soll er meine finale Form kosten."]
+llegada_it = ["Il principe viene per il trono. Assaggi la mia forma finale."]
+llegada_pt = ["O príncipe vem pelo trono. Que prove a minha forma final."]
+llegada_ja = ["王子が王座を取りに来たか。最終形態の力を見せてやろう。"]
+dialogo_es = ["¡He alcanzado el poder de la leyenda! Hoy te quito el trono.", "Un príncipe que confunde rabia con fuerza. No tocarás mi trono."]
+dialogo_en = ["I've reached the power of legend! Today I take your throne.", "A prince who mistakes rage for strength. You won't touch my throne."]
+dialogo_fr = ["J'ai atteint le pouvoir de la légende ! Aujourd'hui, je te prends ton trône.", "Un prince qui confond rage et force. Pas touche à mon trône."]
+dialogo_de = ["Ich habe die Kraft der Legende erreicht! Heute nehme ich deinen Thron.", "Wut ist keine Stärke, Prinz. Mein Thron bleibt meiner."]
+dialogo_it = ["Ho raggiunto il potere della leggenda! Oggi ti prendo il trono.", "Un principe che confonde la rabbia con la forza. Al mio trono non ci arrivi."]
+dialogo_pt = ["Alcancei o poder da lenda! Hoje tomo o teu trono.", "Um príncipe que confunde raiva com força. Meu trono é meu."]
+dialogo_ja = ["伝説の力を手に入れた！今日でお前の王座は終わりだ。", "怒りを力と履き違える王子か。オレの王座には触れさせん。"]
+victoria_es = ["No puede ser... ¿Tan lejos... está un Super Saiyano?", "Tú no eres la leyenda. Solo un mono que soñaba con una corona."]
+victoria_en = ["No way... Is a Super Saiyan... that far beyond me?", "You're not the legend. Just a monkey who dreamed of a crown."]
+victoria_fr = ["C'est impossible... Un Super Saiyan... est-il si loin de moi ?", "Tu n'es pas la légende. Juste un singe qui rêvait d'une couronne."]
+victoria_de = ["Unmöglich... Liegt ein Super-Saiyajin... so weit über mir?", "Du bist nicht die Legende. Nur ein Affe mit Kronentraum."]
+victoria_it = ["Impossibile... Un Super Saiyan... è così lontano da me?", "Tu non sei la leggenda. Solo una scimmia che sognava una corona."]
+victoria_pt = ["Não pode ser... Um Super Saiyajin... está assim tão longe de mim?", "Tu não és a lenda. Só um macaco que sonhava com uma coroa."]
+victoria_ja = ["まさか…超サイヤ人とは…これほど差があるのか…", "お前は伝説ではない。王冠を夢見た猿にすぎん。"]
+
+[[capitulo]]
+retrato_llegada = 1466
+premio = 99
+saga = true
+planeta = 1
+forma_jugador = 4
+rival = 0
+traje_mapa = 2
+forma_rival = 2
+retratos = [1417, 1466]
+escenario = 7
+fondo_dialogo = 1555
+nivel = 4
+imagenes = [{ imagen = "whatif_freezer_krilin", paginas = 2 }, { imagen = "whatif_freezer_goku", paginas = 2 }]
+es = ["Krilin ya no puede mirar más. Se pone delante de Gohan para frenar a Freezer.", "Freezer ni siquiera se detiene. Un rayo a quemarropa apaga la última resistencia.", "En ese instante aterriza Goku. Ve a Krilin caído y algo se rompe dentro de él.", "Su pelo brilla dorado. La leyenda de los saiyanos ha despertado en Namek."]
+en = ["Krillin can't just watch any longer. He steps in front of Gohan to stop Frieza.", "Frieza doesn't even slow down. A point-blank beam snuffs out the last resistance.", "At that instant Goku lands. He sees Krillin down, and something breaks inside him.", "His hair shines gold. The legend of the Saiyans has awakened on Namek."]
+fr = ["Krilin ne peut plus rester sans rien faire. Il se met devant Gohan pour arrêter Freezer.", "Freezer ne ralentit même pas. Un rayon à bout portant éteint la dernière résistance.", "À cet instant, Kakarot atterrit. Il voit Krilin au sol, et quelque chose se brise en lui.", "Ses cheveux brillent d'or. La légende des Saiyens s'est éveillée sur Namek."]
+de = ["Krillin kann nicht länger nur zusehen. Er stellt sich vor Gohan, um Freezer zu stoppen.", "Freezer wird nicht einmal langsamer. Ein Strahl aus nächster Nähe erstickt den letzten Widerstand.", "In diesem Augenblick landet Kakarott. Er sieht Krillin am Boden, und etwas zerbricht in ihm.", "Sein Haar leuchtet golden. Die Legende der Saiyajins ist auf Namek erwacht."]
+it = ["Crilin non può più stare a guardare. Si mette davanti a Gohan per fermare Freezer.", "Freezer non rallenta nemmeno. Un raggio a bruciapelo spegne l'ultima resistenza.", "In quell'istante atterra Kakaroth. Vede Crilin a terra e qualcosa si spezza in lui.", "I suoi capelli brillano d'oro. La leggenda dei Saiyan si è risvegliata su Namecc."]
+pt = ["Kuririn já não consegue só olhar. Põe-se à frente de Gohan para travar Freeza.", "Freeza nem sequer abranda. Um raio à queima-roupa apaga a última resistência.", "Nesse instante Kakarotto aterra. Vê Kuririn no chão e algo se quebra dentro dele.", "O cabelo brilha dourado. A lenda dos saiyajins despertou em Namek."]
+ja = ["クリリンはもう見ていられない。悟飯の前に立ち、フリーザを止めようとする。", "フリーザは止まりもしない。至近距離の光線が最後の抵抗を消し去る。", "その瞬間、カカロットが降り立つ。倒れたクリリンを見て、何かが壊れる。", "髪が金色に輝く。サイヤ人の伝説がナメック星で目覚めた。"]
+llegada_es = ["Por fin, el Super Saiyano. Que pruebe mi poder al 100 %."]
+llegada_en = ["There he is at last, the Super Saiyan. Let him test my full power."]
+llegada_fr = ["Enfin le Super Saiyan. Qu'il goûte à ma puissance à 100 %."]
+llegada_de = ["Endlich, der Super-Saiyajin. Soll er meine volle Kraft spüren."]
+llegada_it = ["Finalmente, il Super Saiyan. Assaggi il mio potere al 100 %."]
+llegada_pt = ["Enfim, o Super Saiyajin. Que prove o meu poder a 100 %."]
+llegada_ja = ["やっと現れたな、超サイヤ人。100％の力を見せてやろう。"]
+dialogo_es = ["¡Has matado a Krilin! ¡Esto es por él, Freezer!", "El enano se puso en medio. Tú podías haber seguido vivo."]
+dialogo_en = ["You killed Krillin! This is for him, Frieza!", "The shrimp got in the way. You could have stayed alive."]
+dialogo_fr = ["Tu as tué Krilin ! Ça, c'est pour lui, Freezer !", "Le nain s'est mis en travers. Toi, tu pouvais rester en vie."]
+dialogo_de = ["Du hast Krillin getötet! Das ist für ihn, Freezer!", "Der Zwerg ging dazwischen. Du hättest weiterleben können."]
+dialogo_it = ["Hai ucciso Crilin! Questo è per lui, Freezer!", "Il nano si è messo in mezzo. Tu potevi restare vivo."]
+dialogo_pt = ["Mataste o Kuririn! Isto é por ele, Freeza!", "O baixinho meteu-se no meio. Tu podias ter continuado vivo."]
+dialogo_ja = ["クリリンを殺したな！これは奴の仇だ、フリーザ！", "チビが割り込んだだけだ。お前は生き延びられたはずだぞ。"]
+victoria_es = ["Imposible... Ni el Super Saiyano... ha bastado...", "La leyenda termina aquí. Este universo siempre ha sido mío."]
+victoria_en = ["Impossible... Even the Super Saiyan... wasn't enough...", "The legend ends here. This universe has always been mine."]
+victoria_fr = ["Impossible... Même le Super Saiyan... n'a pas suffi...", "La légende s'arrête ici. Cet univers a toujours été à moi."]
+victoria_de = ["Unmöglich... Selbst der Super-Saiyajin... hat nicht gereicht...", "Die Legende endet hier. Dieses Universum gehörte immer mir."]
+victoria_it = ["Impossibile... Nemmeno il Super Saiyan... è bastato...", "La leggenda finisce qui. Questo universo è sempre stato mio."]
+victoria_pt = ["Impossível... Nem o Super Saiyajin... bastou...", "A lenda acaba aqui. Este universo sempre foi meu."]
+victoria_ja = ["あり得ん…超サイヤ人でも…足りないとは…", "伝説はここまでだ。この宇宙は最初からオレのものだ。"]
+
+[[capitulo]]
+
+cierre_imagenes = [{ imagen = "whatif_freezer_victoria", paginas = 2 }, { imagen = "whatif_freezer_deseo", paginas = 2 }, { imagen = "whatif_freezer_trono", paginas = 2 }]
+es = ["El trono del universo ya no tiene dueño: tiene un emperador eterno.", "Y el próximo planeta de su mapa se llama Tierra."]
+en = ["The throne of the universe no longer has an owner: it has an eternal emperor.", "And the next planet on his map is called Earth."]
+fr = ["Le trône de l'univers n'a plus de maître : il a un empereur éternel.", "Et la prochaine planète sur sa carte s'appelle la Terre."]
+de = ["Der Thron des Universums hat jetzt einen ewigen Kaiser.", "Und der nächste Planet auf seiner Karte heißt Erde."]
+it = ["Il trono dell'universo non ha più un padrone: ha un imperatore eterno.", "E il prossimo pianeta sulla sua mappa si chiama Terra."]
+pt = ["O trono do universo já não tem dono: tem um imperador eterno.", "E o próximo planeta no seu mapa chama-se Terra."]
+ja = ["宇宙の玉座に主はいない。永遠の皇帝がいるだけだ。", "そして彼の地図の次の星は、地球という名だ。"]
+cierre_es = ["El Super Saiyano ha caído. Goku vuelve a su pelo negro antes de tocar el suelo.", "Freezer respira hondo. Al 100 %, ni siquiera la leyenda ha podido con él.", "Reúne las siete Bolas. El dragón de Namek le concede la vida eterna.", "Después, un solo gesto. Namek arde y se rompe en mil pedazos.", "Sale del fuego sin un rasguño. La inmortalidad ya es suya.", "En la Tierra nadie sabe aún que el emperador va de camino."]
+cierre_en = ["The Super Saiyan has fallen. Goku's hair turns black again before he hits the ground.", "Frieza breathes deep. At 100%, not even the legend could stand against him.", "He gathers the seven Balls. The dragon of Namek grants him eternal life.", "Then a single gesture. Namek burns and breaks into a thousand pieces.", "He walks out of the fire without a scratch. Immortality is already his.", "On Earth, no one yet knows the emperor is on his way."]
+cierre_fr = ["Le Super Saiyan est tombé. Les cheveux de Kakarot redeviennent noirs avant le sol.", "Freezer respire à fond. À 100 %, même la légende n'a pas suffi contre lui.", "Il réunit les sept Boules. Le dragon de Namek lui accorde la vie éternelle.", "Puis un seul geste. Namek brûle et se brise en mille morceaux.", "Il sort du feu sans une égratignure. L'immortalité est déjà à lui.", "Sur Terre, personne ne sait encore que l'empereur est en route."]
+cierre_de = ["Der Super-Saiyajin ist gefallen. Kakarotts Haar wird wieder schwarz, bevor er aufschlägt.", "Freezer atmet tief. Bei 100 % reichte selbst die Legende nicht gegen ihn.", "Er sammelt die sieben Kugeln. Der Drache von Namek schenkt ihm ewiges Leben.", "Dann eine einzige Geste. Namek brennt und zerbricht in tausend Stücke.", "Er verlässt das Feuer ohne einen Kratzer. Die Unsterblichkeit gehört ihm.", "Auf der Erde ahnt noch niemand, dass der Kaiser unterwegs ist."]
+cierre_it = ["Il Super Saiyan è caduto. I capelli di Kakaroth tornano neri prima di toccare terra.", "Freezer respira a fondo. Al 100 %, nemmeno la leggenda ha potuto nulla contro di lui.", "Riunisce le sette Sfere. Il drago di Namecc gli concede la vita eterna.", "Poi un solo gesto. Namecc brucia e si spezza in mille pezzi.", "Esce dal fuoco senza un graffio. L'immortalità è già sua.", "Sulla Terra nessuno sa ancora che l'imperatore è in viaggio."]
+cierre_pt = ["O Super Saiyajin caiu. O cabelo de Kakarotto volta a ser negro antes de tocar o chão.", "Freeza respira fundo. A 100 %, nem a lenda conseguiu vencê-lo.", "Reúne as sete Esferas. O dragão de Namek concede-lhe a vida eterna.", "Depois, um só gesto. Namek arde e parte-se em mil pedaços.", "Sai do fogo sem um arranhão. A imortalidade já é sua.", "Na Terra, ninguém sabe ainda que o imperador vem a caminho."]
+cierre_ja = ["超サイヤ人は倒れた。カカロットは地面に落ちる前に黒い髪に戻る。", "フリーザは深く息を吐く。100％の力の前では伝説も届かなかった。", "七つの玉を集める。ナメック星の神龍が永遠の命を授けた。", "そして指一本。ナメック星は燃え、千の破片に砕け散る。", "炎の中から傷ひとつなく出てくる。不死はすでに彼のものだ。", "地球ではまだ誰も知らない。皇帝が向かっていることを。"]

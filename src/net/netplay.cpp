@@ -59,9 +59,42 @@ REXCVAR_DEFINE_BOOL(dbz3_net_team_id_v8, false, "DBZ3/Net",
 REXCVAR_DEFINE_BOOL(dbz3_net_compat_caps, false, "DBZ3/Net",
                     "Allow connecting different executables via versioned capability handshake (BETA)");
 
+REXCVAR_DEFINE_BOOL(dbz3_net_cross_region, false, "DBZ3/Online",
+                    "Experimental: US con EU solo en lockstep, con el mismo ejecutable y mods");
+REXCVAR_DEFINE_BOOL(dbz3_net_eu_rollback, false, "DBZ3/Online",
+                    "Experimental: rollback EU con EU, sin FX. Requiere el registro EU compilado");
+REXCVAR_DEFINE_BOOL(dbz3_net_sync_save_estado, false, "DBZ3/Online",
+                    "Experimental: sincronizar inventario y listas Custom en memoria al empezar");
+REXCVAR_DECLARE(bool, dbz3_net_tag_rollback);
+
+namespace dbz3::roster {
+bool CaptureOnlineEstado(std::vector<uint8_t>& out, uint64_t teams);
+bool ApplyOnlineEstado(const std::vector<uint8_t>& data, uint64_t teams);
+void RestoreOnlineEstado();
+}
+
 // Existing Tag Team control bits; no resource or swap state is touched here.
 namespace dbz3::tag { extern std::atomic<uint16_t> g_net_local; }
 namespace dbz3::net {
+
+bool RollbackRegionEnabled() {
+#if defined(_WIN32) && defined(DBZ3_DUAL_REGION) && defined(DBZ3_RBW_EU)
+  constexpr bool eu_stores = true;
+#else
+  constexpr bool eu_stores = false;
+#endif
+  if (!dbz3::g_guest_eu) return true;
+  const bool opt_in = REXCVAR_GET(dbz3_net_eu_rollback);
+  if (opt_in && !eu_stores) {
+    static const bool warned = [] {
+      REXLOG_WARN("dbz3 online: falta instrumentacion de escrituras EU (DBZ3_RBW_EU), se mantiene lockstep");
+      return true;
+    }();
+    (void)warned;
+  }
+  return caps::RegionRollback(dbz3::g_guest_eu, opt_in, eu_stores);
+}
+
 namespace {
 
 namespace fs = std::filesystem;
@@ -99,7 +132,8 @@ constexpr uint64_t kLostMs = 10000;
 // Ethernet (1472 B de UDP) sin fragmentar; con 7 (1811 B) un router que tire fragmentos dejaba la lista colgada
 constexpr size_t kModsPerPacket = 5, kModEntry = 256, kMaxMods = 512;
 std::vector<uint8_t> StartPacket(uint32_t seed, const std::vector<uint8_t>& snap,
-                                 const std::vector<int>& host_team, const std::vector<int>& guest_team, team_wire::Version wire);
+                                 const std::vector<int>& host_team, const std::vector<int>& guest_team, team_wire::Version wire,
+                                 const std::vector<uint8_t>& estado);
 
 uint64_t NowMs() {
   return uint64_t(std::chrono::duration_cast<std::chrono::milliseconds>(
@@ -151,8 +185,8 @@ const char* CapsRejectMessage(caps::RejectCode code) {
       return T::T("el otro PC exige exactamente el mismo ejecutable: activad compatibilidad por capacidades en ambos o usad el mismo paquete",
                   "the other PC requires the exact same executable: enable capability compatibility on both or use the same package");
     case caps::RejectCode::kBetaRequired:
-      return T::T("el modo online es siempre BETA: paquete de capacidades no valido",
-                  "online mode is always BETA: invalid capability packet");
+      return T::T("la conexión con el otro PC no es válida: actualizad los dos el juego",
+                  "the connection with the other PC is not valid: update the game on both");
     default: return OtherBuildMessage();
   }
 }
@@ -171,8 +205,22 @@ const char* CapsRejectReason(caps::RejectCode code) {
 }
 bool LocalRollbackWanted() {
   const std::string v = rex::cvar::GetFlagByName("dbz3_net_rollback");
-  return !dbz3::g_guest_eu && (v == "true" || v == "1" || std::getenv("DBZ3_RB_ON") != nullptr);
+  return RollbackRegionEnabled() && (v == "true" || v == "1" || std::getenv("DBZ3_RB_ON") != nullptr);
 }
+caps::Descriptor LocalCaps(bool compat, bool tag, bool wide, const std::vector<int>& team) {
+  return caps::MakeLocalDescriptor(compat, tag, wide, team, F10Validation(), LocalRollbackWanted(),
+      REXCVAR_GET(dbz3_net_cross_region), REXCVAR_GET(dbz3_net_sync_save_estado),
+      REXCVAR_GET(dbz3_net_tag_rollback), dbz3::g_guest_eu);
+}
+
+// Los ID logicos >= 64 no son plazas nativas de la partida. Resolverlos aqui
+// fijaria proxies antes de validar START y en distinto orden en los dos PCs.
+uint64_t TeamSlots(const std::vector<int>& host, const std::vector<int>& guest) {
+  return team_wire::NativeTeamSlots(host, guest);
+}
+
+// Cabecera con nonces (14), semilla + longitud (6), UI y dos equipos v8.
+constexpr size_t kMaxStart = 14 + 6 + 256 + 2 * (1 + 3 * 4) + f10::kEstadoMax;
 int SocketError() {
 #ifdef _WIN32
   return WSAGetLastError();
@@ -198,7 +246,7 @@ std::string NetworkError(const char* operation, int e) {
                             "UDP port in use: change the port in Advanced or close the other room");
   else if (denied) text = T::T("el sistema no permite usar UDP: permite el juego en el cortafuegos y revisa los permisos",
                               "the system denied UDP access: allow the game through the firewall and check permissions");
-  else text = T::T("fallo de red UDP: revisa la conexion y los permisos del juego; envia el informe si se repite",
+  else text = T::T("fallo de red UDP: revisa la conexion y los permisos del juego; envía el informe si se repite",
                    "UDP network error: check your connection and game permissions; send the report if it happens again");
   return std::string(text) + " (" + operation + ": " + std::to_string(e) + ")";
 }
@@ -318,6 +366,12 @@ std::vector<std::string> ModFingerprints() {
   return out;
 }
 
+std::string ModsDigest(const std::vector<std::string>& mods) {
+  std::string acc;
+  for (const auto& m : mods) acc += m + "\n";
+  return rex::hash_bytes(acc);
+}
+
 // ---- partida guardada (data.bin del perfil de la consola emulada)
 fs::path SavePath() {
   const fs::path root = settings::UserDataRoot();
@@ -363,7 +417,7 @@ bool Session::ConfigureIdentity(const std::string& digest, bool safe_selection, 
 }
 
 bool Session::ValidPacket(const std::vector<uint8_t>& pkt) const {
-  if (pkt.size() < 6 || pkt.size() > 2048 ||
+  if (pkt.size() < 6 || pkt.size() > (pkt[4] == kStart ? kMaxStart : 2048u) ||
       std::memcmp(pkt.data(), kMagic, 4)) return false;
   const bool team_packet = pkt[4] == kTeam || pkt[4] == kStart;
   if (team_packet && !team_wire_locked_) return false;
@@ -396,6 +450,8 @@ bool Session::ValidPacket(const std::vector<uint8_t>& pkt) const {
     if (caps_locked_) {
       if (peer_has_caps != peer_has_caps_ || (peer_has_caps && !(peer_caps == peer_caps_desc_)) ||
           adm.agreed_caps != agreed_caps_ || adm.cross_build != cross_build_session_ ||
+          (region != uint8_t(dbz3::g_guest_eu)) != cross_region_session_ ||
+          (cross_region_session_ && mods != my_mods_hash_) ||
           adm.team_wire != team_wire_) return false;
     }
     if (team_wire_locked_ && adm.team_wire != team_wire_) return false;
@@ -442,7 +498,7 @@ bool Session::ValidPacket(const std::vector<uint8_t>& pkt) const {
       r.u16();
       const auto tramo = r.u8(), reglas = r.u8();
       r.u16();
-      return r.ok && r.o == pkt.size() && (tramo <= 4 || tramo == 255) && !(reglas & 0xC0) && (reglas & 0x0C) != 0x0C;   // 0x20 = Modo Competitivo (COMP/8)
+      return r.ok && r.o == pkt.size() && (tramo <= 4 || tramo == 255) && !(reglas & 0x80) && (reglas & 0x0C) != 0x0C;   // 0x40 = CombatRules::kSync
     }
     case kStart: {
       if (role_ != Role::kGuest || !mods_match_ || !team_ready_ || !peer_profile_ ||
@@ -453,10 +509,18 @@ bool Session::ValidPacket(const std::vector<uint8_t>& pkt) const {
       const size_t snap_at = r.o;
       r.o += n;
       std::vector<int> host_team, guest_team;
-      if (!team_wire::Read(r, team_wire_, host_team, TeamIdOk) || !team_wire::Read(r, team_wire_, guest_team, TeamIdOk) || r.o != pkt.size()) return false;
+      if (!team_wire::Read(r, team_wire_, host_team, TeamIdOk) || !team_wire::Read(r, team_wire_, guest_team, TeamIdOk)) return false;
       // el anfitrion manda los dos equipos ya acordados: si no coinciden con lo recibido en kTeam, no se empieza
       if (host_team != peer_team_ || guest_team != local_team_) return false;
+      const auto extra = std::span<const uint8_t>(pkt).subspan(r.o);
+      if (agreed_caps_ & caps::kCapSaveEstadoV1) {
+        const auto count = dbz3::roster::CapsuleCount();
+        f10::SaveEstado parsed;
+        if (!f10::SaveEstadoOk(extra, count, TeamSlots(host_team, guest_team), &parsed) ||
+            parsed.inventory.size() != std::min(count, f10::kInventoryLimit)) return false;
+      } else if (!extra.empty()) return false;
       if (state == Link::kStarting && (seed != seed_ ||
+          !std::equal(extra.begin(), extra.end(), save_estado_.begin(), save_estado_.end()) ||
           !std::equal(pkt.begin() + long(snap_at), pkt.begin() + long(snap_at + n), ui_snap_.begin(), ui_snap_.end()))) return false;
       return true;
     }
@@ -596,7 +660,7 @@ void Session::Send(const std::vector<uint8_t>& pkt) {
 bool Session::Recv(std::vector<uint8_t>& pkt) {
   std::lock_guard<std::recursive_mutex> io(io_mu_);
   if (sock_ < 0) return false;
-  uint8_t buf[2048];
+  uint8_t buf[kMaxStart + 1];  // detectar truncado tambien en recvfrom de POSIX
   sockaddr_in from{};
   socklen_t len = sizeof(from);
   const int n = int(::recvfrom(decltype(::socket(0, 0, 0))(sock_), reinterpret_cast<char*>(buf), sizeof(buf), 0,
@@ -789,8 +853,11 @@ bool Session::Host(uint16_t port, uint8_t delay, std::string* error) {
   identity_admission_ = false;
   local_nonce_ = NewNonce();
   wide_team_offer_ = REXCVAR_GET(dbz3_net_team_id_v8);
-  compat_caps_offer_ = REXCVAR_GET(dbz3_net_compat_caps);
-  team_wire_locked_ = caps_locked_ = peer_has_caps_ = cross_build_session_ = hello_legacy_fallback_ = false;
+  {   // El perfil competitivo (0x20, OFF) requiere el mismo ejecutable, aun con compatibilidad BETA.
+    std::lock_guard<std::mutex> lock(mu_);
+    compat_caps_offer_ = REXCVAR_GET(dbz3_net_compat_caps) && !(my_rules_.flags & 0x20);
+  }
+  team_wire_locked_ = caps_locked_ = peer_has_caps_ = cross_build_session_ = cross_region_session_ = hello_legacy_fallback_ = false;
   team_wire_ = team_wire::Version::kLegacy;
   agreed_caps_ = 0;
   peer_caps_desc_ = {};
@@ -815,8 +882,7 @@ bool Session::Host(uint16_t port, uint8_t delay, std::string* error) {
     if (error) *error = T::T("Online: equipo de Tag Team no valido", "Online: invalid Tag Team team");
     return false;
   }
-  local_caps_desc_ = caps::MakeLocalDescriptor(compat_caps_offer_, safe_tagteam_, wide_team_offer_,
-                                               local_team_, F10Validation(), LocalRollbackWanted());
+  local_caps_desc_ = LocalCaps(compat_caps_offer_, safe_tagteam_, wide_team_offer_, local_team_);
   conn_.compat_caps = compat_caps_offer_;
   role_ = Role::kHost;
   auto_delay_ = delay == 0;
@@ -894,8 +960,11 @@ bool Session::Join(const std::string& ip, uint16_t port, std::string* error) {
   identity_admission_ = false;
   local_nonce_ = NewNonce();
   wide_team_offer_ = REXCVAR_GET(dbz3_net_team_id_v8);
-  compat_caps_offer_ = REXCVAR_GET(dbz3_net_compat_caps);
-  team_wire_locked_ = caps_locked_ = peer_has_caps_ = cross_build_session_ = hello_legacy_fallback_ = false;
+  {   // Misma política que Host: se usa la foto de SetProfile, no las opciones en vivo.
+    std::lock_guard<std::mutex> lock(mu_);
+    compat_caps_offer_ = REXCVAR_GET(dbz3_net_compat_caps) && !(my_rules_.flags & 0x20);
+  }
+  team_wire_locked_ = caps_locked_ = peer_has_caps_ = cross_build_session_ = cross_region_session_ = hello_legacy_fallback_ = false;
   team_wire_ = team_wire::Version::kLegacy;
   agreed_caps_ = 0;
   peer_caps_desc_ = {};
@@ -920,8 +989,7 @@ bool Session::Join(const std::string& ip, uint16_t port, std::string* error) {
     if (error) *error = T::T("Online: equipo de Tag Team no valido", "Online: invalid Tag Team team");
     return false;
   }
-  local_caps_desc_ = caps::MakeLocalDescriptor(compat_caps_offer_, safe_tagteam_, wide_team_offer_,
-                                               local_team_, F10Validation(), LocalRollbackWanted());
+  local_caps_desc_ = LocalCaps(compat_caps_offer_, safe_tagteam_, wide_team_offer_, local_team_);
   conn_.compat_caps = compat_caps_offer_;
   role_ = Role::kGuest;
   auto_delay_ = false;   // el retardo lo marca el anfitrion
@@ -949,6 +1017,11 @@ bool Session::Join(const std::string& ip, uint16_t port, std::string* error) {
   return true;
 }
 
+std::string MatchModsDigest() {
+  try { return ModsDigest(ModFingerprints()); }
+  catch (const std::exception&) { return {}; }
+}
+
 // La huella de los mods son segundos de disco: ni la interfaz (Poll) ni io_mu_ esperan por ella. El hilo solo
 // toma io_mu_ para dejar el resultado; SendHello calla hasta que esta (el invitado repite el HELLO cada 300 ms)
 // y una sesion ya cerrada (generation_) descarta lo suyo.
@@ -962,9 +1035,7 @@ void Session::StartModScan() {
     bool ok = true;
     try {
       mods = ModFingerprints();
-      std::string acc;
-      for (const auto& m : mods) acc += m + "\n";
-      hash = rex::hash_bytes(acc);
+      hash = ModsDigest(mods);
     } catch (const std::exception&) {
       ok = false;
     }
@@ -977,7 +1048,7 @@ void Session::StartModScan() {
     my_mods_ = std::move(mods);
     my_mods_hash_ = hash;
     my_build_ = identity_;
-    // UI snapshot only: never read/write/download the personal save.
+    // START lleva solo estado de menu en memoria. Nunca descargar el fichero de partida.
     save_size_ = 0;
     save_ready_ = true;
     if (link_ == Link::kWaiting) last_recv_ms_ = NowMs();   // los 30 s del invitado cuentan desde su primer HELLO
@@ -985,7 +1056,7 @@ void Session::StartModScan() {
   }).detach();
 }
 
-void Session::SendHello(uint8_t type) {
+void Session::SendHello(uint8_t type, bool peer_caps) {
   std::lock_guard<std::recursive_mutex> io(io_mu_);
   if (my_build_.empty()) return;   // StartModScan aun calcula la huella de los mods propios
   Writer w(type);
@@ -998,7 +1069,10 @@ void Session::SendHello(uint8_t type) {
   w.u32(local_nonce_);
   w.u32(peer_nonce_);
   if (wide_team_offer_) team_wire::Offer(w.b);
-  if (compat_caps_offer_ && !(role_ == Role::kGuest && hello_legacy_fallback_))
+  // Una respuesta a un HELLO v7 sin extension no puede activar capacidades
+  // solo en el invitado (tambien cuando este ha reintentado sin trailer).
+  if (peer_caps && (compat_caps_offer_ || (local_caps_desc_.supported_caps & caps::kUniversalCaps)) &&
+      !(role_ == Role::kGuest && hello_legacy_fallback_))
     caps::AppendHelloTrailer(w.b, local_caps_desc_);
   Send(w.b);
 }
@@ -1034,10 +1108,10 @@ void Session::Handle(const std::vector<uint8_t>& pkt, bool) {
         Fail(Link::kError, CapsRejectMessage(adm.reject_code), CapsRejectReason(adm.reject_code));
         return;
       }
-      if (type == kHello && role_ == Role::kHost) SendHello(kHelloAck);
-      if (region != uint8_t(dbz3::g_guest_eu ? 1 : 0)) {   // US y EU no son el mismo juego (semilla, datos)
-        Fail(Link::kError, T::T("el otro PC tiene otra region del juego (US/EU)",
-                                "the other PC has another game region (US/EU)"));
+      if (type == kHello && role_ == Role::kHost) SendHello(kHelloAck, peer_has_caps);
+      if (!caps::RegionAllowed(dbz3::g_guest_eu, region, adm.agreed_caps, build == my_build_, mods == my_mods_hash_)) {
+        Fail(Link::kError, T::T("US/EU requiere cruce activado en ambos PCs, el mismo ejecutable y los mismos mods",
+                                "US/EU requires both players to opt in and use the same executable and mods"));
         return;
       }
       if (role_ == Role::kGuest) {
@@ -1058,6 +1132,9 @@ void Session::Handle(const std::vector<uint8_t>& pkt, bool) {
       peer_caps_desc_ = peer_caps;
       agreed_caps_ = adm.agreed_caps;
       cross_build_session_ = adm.cross_build;
+      cross_region_session_ = region != uint8_t(dbz3::g_guest_eu);
+      if (first_lock && cross_region_session_)
+        REXLOG_INFO("dbz3 online: US/EU acordado en lockstep, ejecutable y mods iguales");
       caps_locked_ = true;
       team_wire_ = adm.team_wire;
       team_wire_locked_ = true;
@@ -1144,6 +1221,7 @@ void Session::Handle(const std::vector<uint8_t>& pkt, bool) {
           {
             std::lock_guard<std::mutex> lock(mu_);
             ui_snap_.assign(pkt.begin() + long(snap_at), pkt.begin() + long(snap_at + n));
+            save_estado_.assign(pkt.begin() + long(r.o), pkt.end());
             // el equipo de cada lado viaja ya montado en el mensaje de inicio (mismo orden y ids)
             peer_team_ = host_team;
             local_team_ = guest_team;
@@ -1358,7 +1436,7 @@ void Session::Poll() {
     }
     if (role_ == Role::kHost && link_ == Link::kStarting && !launch_ && now - last_send_ms_ > 200) {
       std::lock_guard<std::mutex> lock(mu_);
-      Send(StartPacket(seed_, ui_snap_, local_team_, peer_team_, team_wire_));
+      Send(StartPacket(seed_, ui_snap_, local_team_, peer_team_, team_wire_, save_estado_));
     }
     if (link_ == Link::kConnected && !mods_match_ && now - mod_req_ms_ > 1000) {
       std::vector<ModDelta> diff;
@@ -1415,7 +1493,8 @@ void Session::SetUiSnapshot(const uint8_t* p, size_t n) {
 
 namespace {
 std::vector<uint8_t> StartPacket(uint32_t seed, const std::vector<uint8_t>& snap,
-                                 const std::vector<int>& host_team, const std::vector<int>& guest_team, team_wire::Version wire) {
+                                 const std::vector<int>& host_team, const std::vector<int>& guest_team, team_wire::Version wire,
+                                 const std::vector<uint8_t>& estado) {
   Writer w(kStart);
   w.b[5] = uint8_t(wire);
   w.u32(seed);
@@ -1424,6 +1503,7 @@ std::vector<uint8_t> StartPacket(uint32_t seed, const std::vector<uint8_t>& snap
   // Equipos ya acordados (lado 1 anfitrion, lado 2 invitado): ids y orden, lo unico que el online usa
   // del Tag Team (capsulas Normal y sin formas/trajes privados: forms::Resolve los rechaza en online).
   if (!team_wire::Write(w, wire, host_team) || !team_wire::Write(w, wire, guest_team)) return {};
+  if (!estado.empty()) w.bytes(estado.data(), estado.size());
   return w.b;
 }
 }  // namespace
@@ -1435,12 +1515,18 @@ void Session::RequestStart() {
     std::lock_guard<std::mutex> lock(mu_);
     if (!peer_profile_) return;
   }
+  save_estado_.clear();
+  if ((agreed_caps_ & caps::kCapSaveEstadoV1) &&
+      !dbz3::roster::CaptureOnlineEstado(save_estado_, TeamSlots(local_team_, peer_team_))) {
+    Fail(Link::kError, T::T("inventario o lista Custom no validos", "invalid inventory or Custom list"));
+    return;
+  }
   link_ = Link::kStarting;
   start_sent_ = true;
   seed_ = uint32_t(NowMs() * 2654435761u) | 1u;
   if (const char* e = std::getenv("DBZ3_NET_SEED")) seed_ = uint32_t(std::strtoul(e, nullptr, 0)) | 1u;   // PRUEBAS: corridas comparables
   std::lock_guard<std::mutex> lock(mu_);
-  Send(StartPacket(seed_, ui_snap_, local_team_, peer_team_, team_wire_));
+  Send(StartPacket(seed_, ui_snap_, local_team_, peer_team_, team_wire_, save_estado_));
   REXLOG_INFO("dbz3 online: START con equipos lado 1 {} y lado 2 {}", TeamText(local_team_), TeamText(peer_team_));
 }
 
@@ -1480,7 +1566,7 @@ void Session::BattleBarrier() {
       return;
     }
   }
-  if (active()) Fail(Link::kLost, T::T("el otro PC no llego al combate", "the other PC did not reach the fight"));
+  if (active()) Fail(Link::kLost, T::T("el otro PC no llegó al combate", "the other PC did not reach the fight"));
   REXLOG_WARN("dbz3 online: el otro PC no llego al combate");
 }
 
@@ -1491,6 +1577,13 @@ bool Session::TakeStart(uint8_t* base) {
   std::lock_guard<std::recursive_mutex> io(io_mu_);
   if (link_ != Link::kStarting || !mods_match_ || !team_ready_ || !peer_profile_ ||
       ui_snap_.size() != kUiSnapSize || !base || !launch_.exchange(false)) return false;
+  // El hilo del juego valida de nuevo con el catalogo actual antes de tocar UI,
+  // equipos o semilla. No hay escrituras desde el hilo que recibe START.
+  if ((agreed_caps_ & caps::kCapSaveEstadoV1) &&
+      !dbz3::roster::ApplyOnlineEstado(save_estado_, TeamSlots(local_team_, peer_team_))) {
+    Fail(Link::kError, T::T("estado inicial incompatible", "incompatible initial state"));
+    return false;
+  }
   guest_owner_ = true; // explicit handoff under io_mu_; Poll now excluded
   {
     std::lock_guard<std::mutex> lock(mu_);
@@ -1561,6 +1654,8 @@ void Session::Close() {
 }
 
 void Session::ResetTransport() {
+  dbz3::roster::RestoreOnlineEstado();
+  save_estado_.clear();
   if (sock_ >= 0) {
     if (have_peer_) Send(Writer(kBye).b);
 #ifdef _WIN32
@@ -1606,7 +1701,7 @@ void Session::ResetTransport() {
   guest_owner_ = false;
   local_nonce_ = peer_nonce_ = 0;
   wide_team_offer_ = team_wire_locked_ = false;
-  compat_caps_offer_ = caps_locked_ = peer_has_caps_ = cross_build_session_ = hello_legacy_fallback_ = false;
+  compat_caps_offer_ = caps_locked_ = peer_has_caps_ = cross_build_session_ = cross_region_session_ = hello_legacy_fallback_ = false;
   team_wire_ = team_wire::Version::kLegacy;
   local_caps_desc_ = {};
   peer_caps_desc_ = {};
@@ -1618,7 +1713,7 @@ void Session::ResetTransport() {
   local_team_.clear(); peer_team_.clear(); ui_snap_.clear();
   local_caps_.clear(); peer_caps_.clear(); local_all_.clear(); peer_all_.clear();
   team_ready_ = false;
-  tick_ = 0; battles_ = seed_ = 0; armed_ = false; rb_mode_ = false; rb_on_ = false;
+  tick_ = 0; battles_ = seed_ = 0; armed_ = false; rb_mode_ = false; rb_on_ = false; sync_fx_ = false;
   applied_[0] = {}; applied_[1] = {};
   dbz3::tag::g_net_local = 0;
   dbz3::tag::NetApplied(0, 0); dbz3::tag::NetApplied(1, 0);
@@ -1678,7 +1773,10 @@ CombatRules CombatRules::Now() {
                     (c == "lb" ? 4 : c == "rb" ? 8 : 0));
   r.reversion = uint16_t(std::clamp(std::atoi(rex::cvar::GetFlagByName("dbz3_combate_reversion").c_str()), 0, 65535));
   if (on("dbz3_modo_competitivo") && !dbz3::g_guest_eu) r.flags |= 0x20;   // COMP/8: Modo Competitivo (solo US, como sus ganchos)
-  if ((on("dbz3_net_rollback") || std::getenv("DBZ3_RB_ON")) && !dbz3::g_guest_eu) r.flags |= 0x10;   // R4: pide rollback (se acuerda en TakeStart). Solo US: EU sigue en lockstep
+#ifdef _WIN32
+  if (on("dbz3_net_sync_fx") && !dbz3::g_guest_eu) r.flags |= kSync;
+#endif
+  if (LocalRollbackWanted()) r.flags |= 0x10;   // oferta, se acuerda en TakeStart
   return r;
 }
 
@@ -1764,12 +1862,12 @@ std::string Session::WriteConnectionReport(const std::string& why, const char* r
     f.flush();
     if (!f) throw std::runtime_error("cannot finish report");
     REXLOG_WARN("dbz3 online: informe de conexion guardado en {}", rex::path_to_utf8(file));
-    return std::string(T::T("Informe de conexion: envia este archivo: ", "Connection report: send this file: ")) +
+    return std::string(T::T("Informe de conexión: envía este archivo: ", "Connection report: send this file: ")) +
         rex::path_to_utf8(dir == exe_dir / "informes_online" ? fs::path("informes_online") / name : file);
   } catch (const std::exception& e) {
     REXLOG_WARN("dbz3 online: no se pudo escribir el informe de conexion: {}", e.what());
   } catch (...) {}
-  return T::T("No se pudo guardar el informe: envia el ultimo archivo de la carpeta logs del juego.",
+  return T::T("No se pudo guardar el informe: envía el último archivo de la carpeta logs del juego.",
               "Could not save the report: send the latest file from the game's logs folder.");
 }
 
@@ -1792,6 +1890,7 @@ std::string Session::WriteDesyncReport(const std::string& why) {
     f << "rol: " << (role_ == Role::kHost ? "anfitrion" : "invitado") << "  tick: " << tick_ << "  retardo: " << int(delay_.load())
       << "  ping: " << ping_ms_.load() << " ms  rollback: " << rb_on_.load() << "\r\n";
     f << "online_stage=BETA cross_build=" << (cross_build_session_ ? 1 : 0)
+      << " cross_region=" << (cross_region_session_ ? 1 : 0)
       << " sim_abi=" << local_caps_desc_.sim_abi << " agreed_caps=" << agreed_caps_
       << " build_local=" << identity_ << " build_peer=" << conn_.peer_build << "\r\n";
     f << "sumas comparadas: " << sum_cmp_.load() << "  distintas: " << sum_bad_.load() << "\r\n";
@@ -2322,12 +2421,19 @@ bool SamePad(const Pad& a, const Pad& b) {
 void Session::RbApplyW() {
   rb_mode_ = false;
   bool both;
-  { std::lock_guard<std::mutex> lock(mu_); both = (my_rules_.flags & 0x10) && (peer_rules_.flags & 0x10); }
-  if (cross_build_session_ && both) {
-    REXLOG_INFO("dbz3 online (BETA): ejecutables distintos: se desactiva rollback y se mantiene lockstep determinista");
+  {
+    std::lock_guard<std::mutex> lock(mu_);
+    const uint8_t agreed = my_rules_.flags & peer_rules_.flags;
+    both = (agreed & 0x10) != 0;
+    sync_fx_ = !dbz3::g_guest_eu && !cross_build_session_ && !cross_region_session_ &&
+               (agreed & CombatRules::kSync) != 0;
+  }
+  if (sync_fx_) REXLOG_INFO("dbz3 online: FX y relevos sincronizados acordados");
+  if (cross_build_session_ || cross_region_session_) {
+    REXLOG_INFO("dbz3 online (BETA): lockstep obligatorio por {}", cross_region_session_ ? "region" : "ejecutable");
     both = false;
   }
-  rb_on_ = both;
+  rb_on_ = caps::RollbackAgreed(both, cross_build_session_, cross_region_session_, dbz3::g_guest_eu, agreed_caps_);
   int w = 2;
   if (const char* e = std::getenv("DBZ3_RB_W")) w = std::atoi(e);
   else w = std::atoi(rex::cvar::GetFlagByName("dbz3_net_rollback_ventana").c_str());
@@ -2387,11 +2493,11 @@ uint32_t Session::RbScan(uint32_t t) {
 // Puede empezar el tick t? 1 si; 0 = hay que seguir esperando al rival (duerme 1 ms); -1 = se perdio la conexion.
 // Con `all` pide que todo lo anterior a t este confirmado (al salir del combate). Sin `all`: tras jugar t no puede haber
 // mas de W ticks sin confirmar (con W = 0 es el lockstep de siempre: hace falta el mando de t).
-int Session::RbWait(uint32_t t, uint64_t* start_ms, bool all) {
+int Session::RbWait(uint32_t t, uint64_t* start_ms, bool all, uint32_t max_window) {
   const uint32_t unconf = all ? t - std::min(rb_conf_, t) : t + 1 - std::min(rb_conf_, t + 1);
   // los primeros ticks del combate (presentacion: camaras y animaciones fuera de la region) van en lockstep puro
   static const uint32_t warm = std::getenv("DBZ3_RB_WARMUP") ? uint32_t(std::atoi(std::getenv("DBZ3_RB_WARMUP"))) : 30u;
-  const uint32_t w = t - rb_t0_ < warm ? 0u : uint32_t(rb_w_eff_.load());
+  const uint32_t w = t - rb_t0_ < warm ? 0u : std::min(max_window, uint32_t(rb_w_eff_.load()));
   if (unconf <= (all ? 0u : w)) return 1;
   if (!*start_ms) { *start_ms = NowMs(); ++stalls_; ++rb_stats_.stalls; }
   if (leave_req_.load()) { std::lock_guard<std::recursive_mutex> io(io_mu_); guest_owner_ = false; ResetTransport(); return -1; }

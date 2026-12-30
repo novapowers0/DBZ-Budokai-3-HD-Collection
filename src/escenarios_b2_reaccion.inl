@@ -19,7 +19,6 @@
     const float delta=LeeFl(mgr+35120)*LeeFl(x+3228);
     if(!std::isfinite(umbral)||umbral<=0||!std::isfinite(tiempo)||
        !std::isfinite(delta)||delta<0)return false;
-    MedirActores1450("reaccion_pal_antes",nullptr,x,uint32_t(ctx.lr));
     const float ratio=tiempo/umbral,cuadrado=ratio*ratio;
     // PAL mantiene el reloj real y usa 1-ratio^4, mínimo0,35 en altura.
     const float altura=LeeFl(x+68)-LeeFl(x+6216);
@@ -27,6 +26,12 @@
     if(REX_LOAD_U8(x+6209)!=1&&altura>15)
       avance=std::max(.35f,1-cuadrado*cuadrado);
     const float paso=avance*delta;
+    // Rechazar toda la muestra antes de tocar el CSK o escribir un eje.
+    if(!std::isfinite(altura)||!std::isfinite(tiempo+delta)||
+       !std::isfinite(LeeFl(x+6180)*(1-cuadrado)))return false;
+    for(unsigned j=0;j<3;++j)
+      if(!std::isfinite(LeeFl(x+64+4*j)+LeeFl(x+208+4*j)*paso))return false;
+    MedirActores1450("reaccion_pal_antes",nullptr,x,uint32_t(ctx.lr));
     auto llamar=[&](auto fn,int32_t r4) {
       PPCContext c=ctx;c.r3.u64=x;c.r4.s64=r4;fn(c,b);
     };

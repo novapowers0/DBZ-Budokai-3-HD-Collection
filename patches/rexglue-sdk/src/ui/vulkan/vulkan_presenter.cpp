@@ -48,6 +48,8 @@
 #include <rex/ui/surface_mac.h>
 #endif
 
+REXCVAR_DEFINE_BOOL(dbz3_mac_swapchain_nueva, false, "UI/Vulkan",
+                    "macOS: recrear la surface al cambiar de tamano (pantalla en negro, #93)");
 REXCVAR_DEFINE_BOOL(present_render_pass_clear, true, "UI/Presenter",
                     "Clear render pass during presentation");
 
@@ -786,6 +788,13 @@ VulkanPresenter::ConnectOrReconnectPaintingToSurfaceFromUIThread(Surface& new_su
   // VkSurface have, if the ui::Surface is the same, try using the existing
   // VkSurface and creating the swapchain smoothly from the existing one - if
   // this doesn't succeed, start from scratch.
+#if REX_PLATFORM_MAC
+  // dbz3 (#93): MoltenVK se quedaba en negro al agrandar la ventana o ir a pantalla completa reutilizando la
+  // surface. Sin Mac para probarlo: apagado de serie.
+  if (REXCVAR_GET(dbz3_mac_swapchain_nueva) && paint_context_.vulkan_surface != VK_NULL_HANDLE) {
+    paint_context_.DestroySwapchainAndVulkanSurface();
+  }
+#endif
   // The retirement or destruction of the swapchain here will also cause
   // awaiting completion of the usage of the swapchain and the surface on the
   // GPU.

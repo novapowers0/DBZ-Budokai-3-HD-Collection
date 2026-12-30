@@ -33,16 +33,24 @@
 #include <map>
 #include <mutex>
 #include <vector>
+#include <utility>
 
 #include "generated/dbz3_init.h"
 #include "eu_map.h"
+#include "forma_cargada.h"
+
+extern int dbz3_torneo_lado_humano;   // roster_ext.cpp
 #include "roster_ext.h"
 #include "cinematica.h"
 #include "tagteam.h"
+#include "ports_guard.h"
+#include "combate.h"
+#include "tagteam_du.h"
 #include "iw_minijuegos.h"
 #include "tagteam_round.h"
 #include "form_selection_state.h"
 #include "ingame/tagteam_panel.h"
+#include "competitivo_iw_guardia.h"
 namespace dbz3::campaigns { int PlayerStartForm(); int RivalSuit(); }
 #include "net/netplay.h"
 #include "launcher/settings.h"
@@ -62,17 +70,33 @@ DBZ3_EXTERN_EU(dbz3eu_sub_82113918);
 DBZ3_EXTERN_EU(dbz3eu_sub_82113970);
 DBZ3_EXTERN_EU(dbz3eu_sub_82112360);
 DBZ3_EXTERN_EU(dbz3eu_sub_82115430);
+DBZ3_EXTERN_EU(dbz3eu_sub_82100B10);
+DBZ3_EXTERN_EU(dbz3eu_sub_82100C78);
 
 namespace dbz3::fusion { void Tick(PPCContext& ctx, uint8_t* base); }
-namespace dbz3::pasarela::misiones { bool NaveReviveRival(); void NaveRivalLevantado(); }   // Nave B2, prueba I
+namespace dbz3::pasarela::misiones { bool NaveReviveRival(); void NaveRivalLevantado(bool contado); bool NaveRivalKO(); }   // Nave B2, prueba I
+namespace dbz3::pasarela::nave { const std::vector<uint8_t>& Spx19Nave(); }   // B2-25: SPX 0x19 de la ISO
+#include <filesystem>
+#include <string>
+namespace dbz3::pasarela {
+std::filesystem::path IsoPs2(int juego);
+void OirAdxPs2(const std::filesystem::path& juego, const std::string& afs, int entrada, float volumen, bool voz_nb006);
+void CallarAdxPs2();
+}
+#include "b2_vm.h"
+#include <rex/runtime.h>
+#include <thread>
+#include <memory>
 
 // TAG01: precarga del companero en un hueco libre (apagada de serie). Mueve la carga del que entra a un
 // momento de reposo en vez de al relevo; si el juego suelta el hueco, el relevo lo pide otra vez como siempre.
-REXCVAR_DEFINE_BOOL(dbz3_tag_precarga, false, "DBZ3/Mods",
+REXCVAR_DEFINE_BOOL(dbz3_tag_precarga, true, "DBZ3/Mods",
                     "Precarga el compañero del Tag Team mientras espera (menos tirones al relevar) | Preloads the Tag Team partner while idle");
 // TAG01/TAG02: tiempos por fase (solo diagnostico; no cambia nada).
 REXCVAR_DEFINE_BOOL(dbz3_tag_trace, false, "DBZ3/Dev",
                     "Trazas de tiempos del relevo y de la precarga (desarrollo) | Tag Team timing traces (development)");
+REXCVAR_DEFINE_BOOL(dbz3_b2_nave_reanima_pal, true, "DBZ3/Dev",
+                    "Nave I de B2: pausa, tiempo de reanimación y barra de vida PAL");
 
 namespace dbz3::tag {
 // TAG_F3_RECIPE_V1
@@ -107,6 +131,7 @@ enum class Phase { kIdle, kLoading };
 
 struct Team {
   std::vector<int> ids;            // personajes del equipo
+  bool du = false;  // solo el lado del CaC, con los dos registros privados del combate
   bool round_owned = false, round_blocked = false;
   uint32_t generation = 0, round_form = 0;
   int round_suit = 0;
@@ -115,8 +140,10 @@ struct Team {
   std::array<bool, 5> visited{};
   round::RestoreTicket restore_ticket;
   round::PositionCache position;
+  uint32_t guardia = 0;  // X+2928 en reposo. Se restaura con el equipo y se olvida al cambiar de cuerpo.
   int active = 0;                  // miembro en combate
   std::array<float, 5> hp{};       // vida guardada de cada miembro
+  std::array<float, 5> max_hp{};    // maximo observado con las capsulas de cada miembro
   std::array<bool, 5> down{};      // caido
   Phase phase = Phase::kIdle;
   int target = -1;                 // miembro que entra
@@ -131,7 +158,9 @@ struct Team {
   uint32_t new_aura = 0;           // nodo de su aura (si es otra que la del que sale); US
   int pending = -1;                // relevo pedido cuando no se podia (miembro que entra)
   uint32_t pending_until = 0;      // tick limite (0 = espera lo que haga falta: KO)
+  uint32_t swap_try_at = 0;        // siguiente tick en que se reintenta un relevo forzado que no pudo empezar
   uint32_t ko_at = 0;              // tick en que cayo el activo
+  std::array<bool, 5> ko_failed{};  // solo durante este KO local
   bool seen25 = false;             // el caido ya ha empezado su caida (accion 25)
   uint32_t done_at = 0;            // tick del ultimo relevo terminado (enfriamiento SELECT)
   bool zero_logged = false;
@@ -155,6 +184,7 @@ struct Team {
   std::array<uint8_t, 5> form{};   // forma con la que salio cada miembro (vuelve con ella)
   uint32_t spare = 0;              // forma del que entra pedida en el hueco kSpare (0 = ninguna)
   uint32_t restore = 0, restore_at = 0;   // forma a la que vuelve el que entro, y desde que tick
+  uint32_t restore_ask = 0;               // tick en que se volvio a pedir su modelo (0 = no hizo falta)
   // ring out con compañero vivo (cuenta como KO): desde que tick lo pide el juego, y donde aterriza
   // el que entra (dentro del ring; el caido quedo fuera)
   uint32_t ring_since = 0, ring_last = 0, ring_at = 0;   // ring_at: tick del ultimo ring out convertido
@@ -172,18 +202,50 @@ struct Team {
 };
 
 std::mutex g_mu;
+du::Plan g_du;  // bajo g_mu; no se publica en DynamicTeam ni en el perfil online
+// «Continue» (bajo g_mu): 1 = combate perdido con un companero en pantalla, 2 = el protagonista carga en kLoad
+int g_vuelve = 0;
 std::array<Team, 2> g_team;                   // por lado (0 = P1)
 std::array<uint16_t, 4> g_prev_buttons{};
+// Estado antes local a Tick. Las posiciones y guardias pertenecen al equipo de este asalto.
+struct RelayTickState {
+  uint32_t battle_frames = 0, tag_frames = 0;
+  bool ro_logged = false;
+} g_relay_tick;
+bool g_relay_edge = false;  // tambien el tick exacto de inicio/fin, aunque termine en Idle
+uint64_t g_relay_resources = 0;  // nunca se rebobina la propiedad de una reserva
+void RelayResourceChange() {
+  g_relay_edge = true;
+  ++g_relay_resources;
+}
 // En combate: desde el reinicio de luchadores del inicio del combate (sub_82109638) hasta que
 // vuelve un menu del juego (OnScreen). Fuera de el, los bloques X son de un combate viejo.
 std::atomic<bool> g_in_battle{false};
 std::atomic<bool> g_coop{false};              // TAG05: dos mandos en el mismo equipo (el activo usa el suyo)
 std::atomic<uint32_t> g_frame{0};             // ticks del bucle principal
 std::atomic<uint32_t> g_fall_x{0};            // luchador tumbado por KO que aun tiene que salir despedido
-// Nave de Babidi, prueba I (B2, medido en PCSX2: pre_ko_2500/3000): el rival cae con el golpe letal y a los ~2,5 s
-// se levanta con la barra llena, sin acabar el combate. Caido = sin mas dano hasta que se levanta.
+// TAG05: el lado 0 lo llevan los dos mandos (solo en local, nunca online).
+bool CoopEnLado(int p) { return p == 0 && !g_du.personal && g_coop.load() &&
+    dbz3::ingame::TagTeamMode() && dbz3::net::Session::Get().link() == dbz3::net::Link::kIdle; }
+// Nave de Babidi, prueba I: el rival cae con el golpe letal sin acabar el combate.
 std::atomic<uint32_t> g_nave_x{0}, g_nave_ko{0};
-constexpr uint32_t kNaveLevanta = 150, kNaveTope = 300;   // ticks desde el golpe (60/s); tope si sigue en el aire
+std::atomic<bool> g_nave_contado{false};  // decisión de este KO, aunque cambie la cvar antes de revivir
+std::atomic<bool> g_nave_pal{false};      // perfil fijado en el golpe, no a mitad de recuperación
+// Una sola publicación para el hilo UI: actor : campo+1 : unidades.
+std::atomic<uint64_t> g_nave_muestra_hud{0};
+struct RellenoNave {
+  float origen = 0;
+  int objetivo = 0, frente = 0, campo = -1;
+} g_relleno_nave;  // sólo hilo del juego
+constexpr uint32_t kNaveLevanta = 150, kNaveTope = 300;   // ruta HD anterior, a 60 ticks/s
+// SLES-51839, modo 6: 100 campos hasta instalar el SPX 0x19; +75 hasta
+// el alta real de vida; +159 hasta salir y mostrar vida. Convertir 50->60 Hz
+// redondeando al tick más próximo. No son ni el tope HD ni una duración de clip.
+constexpr uint32_t kNaveAltaPAL = (175 * 6 + 2) / 5;
+constexpr uint32_t kNaveInicioEscenaPAL = 100 * 6 / 5;
+constexpr uint32_t kNaveCampoFinPAL = 259;
+constexpr uint32_t kNaveFinPAL  = (kNaveCampoFinPAL * 6 + 2) / 5;
+constexpr float kNaveVidaPAL = 1000.f;
 std::array<HudSide, 2> g_hud{};               // con g_mu
 bool g_in_swap = false;                       // nuestro sub_82109638 (no es un combate nuevo)
 std::array<std::atomic<bool>, 2> g_com{};     // lado del ordenador
@@ -222,18 +284,26 @@ bool SlotFree(uint8_t* base, uint32_t x, uint32_t slot) {
   return !REX_LOAD_U32(x + kModel0 + 4 * slot) && !REX_LOAD_U32(x + kAnm0 + 28 * slot) &&
          !REX_LOAD_U32(x + kAnm0 + 28 * slot + 20) && !REX_LOAD_U32(x + kAnm0 + 28 * slot + 24);
 }
-void PoseEnd(uint8_t* base, int p) {
-  if (const uint32_t x = g_pose_com[size_t(p)]) {
-    const uint16_t back = g_coop.load() && g_in_battle.load() && p == 0 ? uint16_t(std::min<int>(g_team[0].active, 1)) : 0xFFFFu;
-    if (int16_t(REX_LOAD_U16(x + kPoseSlotOff)) == kPoseSlot) REX_STORE_U16(x + kPoseSlotOff, back);
-    for (const uint32_t o : {12u, 14u, 16u, 88u, 92u}) REX_STORE_U32(kPoseRec + o, 0);
-    g_pose_com[size_t(p)] = 0;
-  }
+bool HuecosDu(uint8_t* base, uint32_t x) {
+  return REX_LOAD_U32(x + kForm) < kSpare && REX_LOAD_U32(x + kNextForm) < kSpare &&
+         SlotFree(base, x, kLoad) && SlotFree(base, x, kSpare);
+}
+// En el menu el bloque del luchador ya puede haber desaparecido.
+void ForgetPad(int p) {
+  g_pose_com[size_t(p)] = 0;
   if (const int slot = g_pose_slot[size_t(p)]; slot >= 0) g_pose_pad[size_t(slot)] = false;
   g_pose_slot[size_t(p)] = -1;
   g_pose_ticks[size_t(p)] = 0;
   g_exit_until[size_t(p)] = 0;
   g_exit_slot[size_t(p)] = -1;
+}
+void PoseEnd(uint8_t* base, int p) {
+  if (const uint32_t x = g_pose_com[size_t(p)]) {
+    const uint16_t back = CoopEnLado(p) && g_in_battle.load() ? uint16_t(round::CoopPad(g_team[0].active)) : 0xFFFFu;
+    if (int16_t(REX_LOAD_U16(x + kPoseSlotOff)) == kPoseSlot) REX_STORE_U16(x + kPoseSlotOff, back);
+    for (const uint32_t o : {12u, 14u, 16u, 88u, 92u}) REX_STORE_U32(kPoseRec + o, 0);
+  }
+  ForgetPad(p);
 }
 std::array<std::map<int, uint32_t>, 2> g_face;  // por lado: ID -> hoja de caras (datos !AZT) del combate
 // ultimo tick en que el juego uso un banco de efectos de la ranura de tecnica del lado (sub_82092C58):
@@ -260,6 +330,17 @@ void StoreF(uint8_t* base, uint32_t a, float f) {
   std::memcpy(&u, &f, 4);
   REX_STORE_U32(a, u);
 }
+// Escrituras de 8/16 bits nuevas: el aviso -Wdeprecated-volatile viene del macro REX_STORE_* (el
+// proyecto ya lo tiene en cientos de lineas); aqui se aisla para no anadir ruido nuevo al lint.
+#if defined(__clang__)
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wdeprecated-volatile"
+#endif
+void StoreU8(uint8_t* base, uint32_t a, uint8_t v) { REX_STORE_U8(a, v); }
+void StoreU16(uint8_t* base, uint32_t a, uint16_t v) { REX_STORE_U16(a, v); }
+#if defined(__clang__)
+#pragma clang diagnostic pop
+#endif
 
 using GuestFn = void (*)(PPCContext&, uint8_t*);
 uint32_t Call(PPCContext& ctx, uint8_t* base, GuestFn fn, uint32_t r3, uint32_t r4, uint32_t r5 = 0) {
@@ -290,13 +371,26 @@ Team* TeamOf(uint8_t* base, uint32_t x) {
   const int p = SideOf(base, x);
   if (p < 0) return nullptr;
   Team& t = g_team[size_t(p)];
-  return t.ids.size() >= 2 ? &t : nullptr;
+  return g_in_battle.load() && t.ids.size() >= 2 && t.ids.size() <= t.hp.size() ? &t : nullptr;
 }
 
 // Se puede relevar con el luchador propio libre: de pie (accion 0), en guardia (1) o andando (2),
 // medido el 2026-10-11. Golpes (15), recibir (25), modo hiper (43/44), Dragon Rush y definitivas no:
 // cambiar a mitad de esas escenas rompe el juego.
 bool Free(uint8_t* base, uint32_t x) { return x && REX_LOAD_U16(x + 3244) <= 2; }
+// Dragon Rush en marcha: codigos de animacion X+2928 de la pareja (atacante 0x400..0x43F, victima
+// 0x440..0x47F; con el bit 0x10000 de marca, se mira el medio). Es una escena compartida de los dos:
+// cargar o cambiar de luchador con ella abierta deja la animacion buscando un grupo/banco que no es
+// el suyo (cierre 28/12: lectura de 0x14 en sub_820FA378 via sub_82114FB8). Se espera a que cierre;
+// el que espera lo reintenta y kLoadTimeout acaba el asalto si no cierra nunca.
+bool DragonRush(uint8_t* base) {
+  for (int k = 0; k < 2; ++k) {
+    const uint32_t f = Fighter(base, k);
+    const uint32_t c = f ? (REX_LOAD_U32(f + 2928) & 0xFFFFu) : 0;
+    if (c >= 0x400u && c < 0x480u) return true;
+  }
+  return false;
+}
 // Pelea en marcha: 0x823F39A0 vale 1 solo entre el FIGHT! y el final del asalto (0 en la
 // presentacion, el READY?, el KO/ganador y el menu final; medido 2026-10-11 con volcados de un
 // Duelo, US; en la EU, misma direccion: tools/eu_map.py).
@@ -358,12 +452,30 @@ int Alive(const Team& t, int skip) {
 
 // Miembro que entra: el siguiente vivo, o el que va despues de ese (`second`, SELECT + L).
 int Pick(const Team& t, bool second) {
-  const int n = int(t.ids.size());
-  int found = 0;
-  for (int s = 1; s < n; ++s) {
-    const int k = (t.active + s) % n;
-    if (t.down[size_t(k)]) continue;
-    if (!second || found++ == 1) return k;
+  return round::PickMember(t.active, int(t.ids.size()),
+                           [&](int k) { return bool(t.down[size_t(k)]); }, second);
+}
+
+void Salida(Team& t, float vida, float maxima) {
+  const size_t i = size_t(t.active);
+  t.hp[i] = t.down[i] ? 0.0f : vida;
+  t.max_hp[i] = maxima;
+}
+
+float Fraccion(const Team& t, int k, float maxima) {
+  const size_t i = size_t(k);
+  if (t.down[i]) return 0.0f;
+  if (!t.max_hp[i]) return 1.0f;
+  return std::clamp(t.hp[i] / (t.max_hp[i] > 0 ? t.max_hp[i] : maxima), 0.0f, 1.0f);
+}
+
+int ReservaCom(const Team& t, float vida, float maxima, uint32_t now) {
+  if (t.du || t.fused || t.phase != Phase::kIdle || t.pending >= 0 || !Cooled(t, now) ||
+      t.down[size_t(t.active)] || t.restore || t.round_blocked || t.slide || t.tele_at ||
+      now - t.form_at < kFormQuiet || !(vida > 0 && vida / maxima < 0.3f)) return -1;
+  for (int s = 1; s < int(t.ids.size()); ++s) {
+    const int k = (t.active + s) % int(t.ids.size());
+    if (Fraccion(t, k, maxima) > 0.5f) return k;
   }
   return -1;
 }
@@ -565,7 +677,6 @@ bool RoundEnabled() {
   const char* flag = std::getenv("DBZ3_TAG_F3");
   return flag && std::strcmp(flag, "1") == 0 &&
       dbz3::net::Session::Get().link() == dbz3::net::Link::kIdle &&
-      dbz3::campaigns::PlayerStartForm() < 0 && dbz3::campaigns::RivalSuit() < 0 &&
       dbz3::ingame::TagTeamMode() && dbz3::ingame::FormSelectorEnabled();
 }
 bool PlanMember(uint8_t* base, uint32_t x, Team& t, int k) {
@@ -642,10 +753,18 @@ uint8_t SuitFor(uint8_t* base, uint32_t rec, uint32_t slot, uint8_t suit) {
   return int8_t(suit) < int8_t(REX_LOAD_U8(kChar96 + 96u * uint32_t(mid) + 4)) ? suit : 0;
 }
 
+// Traje elegido en la rejilla para ese miembro; -1 = sin eleccion apuntada (Heroe, guiones) u online: el del que sale,
+// como siempre. Sin esto, el equipo entero vestia el numero del que salia y el titular volvia con el traje 1.
+int OwnSuit(uint8_t* base, uint32_t x, uint32_t id) {
+  if (!(dbz3::ingame::TagTeamMode() || SuitsPerMember()) || dbz3::net::Session::Get().link() != dbz3::net::Link::kIdle) return -1;
+  return dbz3::forms::MemberSuit(SideOf(base, x), int(id), -1);
+}
+
 // TAG01: pide los ficheros del miembro k en el hueco kLoad sin cambiar de luchador. Al relevar, si el
 // hueco sigue con su modelo, StartSwap se ahorra la peticion y el pico de carga; si el juego lo solto
 // (formas sin usar) o el que entra es otro, el camino de siempre lo vuelve a pedir.
 void PreloadMember(PPCContext& ctx, uint8_t* base, uint32_t x, Team& t, int k) {
+  RelayResourceChange();
   if (t.preload >= 0 || t.round_owned || t.fused || t.phase != Phase::kIdle) return;
   if (k < 0 || k >= int(t.ids.size()) || k == t.active || t.down[size_t(k)]) return;
   if (t.form[size_t(k)] != 0 || t.spare) return;             // vuelve en forma 0 (el hueco kSpare seria otro)
@@ -663,13 +782,15 @@ void PreloadMember(PPCContext& ctx, uint8_t* base, uint32_t x, Team& t, int k) {
   TAG_CALL(sub_82100D60, dbz3eu_sub_82100E60, x, kLoad);
   TAG_CALL(sub_82100DE8, dbz3eu_sub_82100EE8, x, kLoad);
   const uint32_t src = kChar372 + 372 * id;
+  dbz3::ports::MontaAusente(base, id);   // S7-01: sin montar, su ficha es todo ceros
   std::memcpy(base + t.rec, base + src, 372);
   std::memcpy(base + t.rec + 4 * kLoad, base + src, 4);
   std::memcpy(base + t.rec + 212 + 20 * kLoad, base + src + 212, 20);
   const uint32_t keep[] = {REX_LOAD_U32(x + kRec372), REX_LOAD_U32(x + kId), REX_LOAD_U32(x + kCam),
                            REX_LOAD_U32(x + kLang), REX_LOAD_U32(x + 7928)};
   const uint8_t suit7 = REX_LOAD_U8(x + 7436 + kLoad);
-  REX_STORE_U8(x + 7436 + kLoad, SuitFor(base, t.rec, kLoad, REX_LOAD_U8(x + 7436)));
+  const int own = OwnSuit(base, x, id);
+  REX_STORE_U8(x + 7436 + kLoad, SuitFor(base, t.rec, kLoad, own >= 0 ? uint8_t(own) : uint8_t(REX_LOAD_U16(sel + 18))));
   const uint16_t sel20 = REX_LOAD_U16(sel + 20), sel22 = REX_LOAD_U16(sel + 22);
   REX_STORE_U32(x + kRec372, t.rec);
   REX_STORE_U32(x + kId, id);
@@ -691,7 +812,7 @@ void PreloadMember(PPCContext& ctx, uint8_t* base, uint32_t x, Team& t, int k) {
     auto& faces = g_face[size_t(side)];
     if (hud && !faces.count(int(keep[1]))) faces[int(keep[1])] = REX_LOAD_U32(hud + kHudFaces + 4 * uint32_t(side));
     dbz3::roster::SkillTable(true);
-    const uint32_t row = FaceRow(base, id, REX_LOAD_U16(sel + 18));
+    const uint32_t row = FaceRow(base, id, own >= 0 ? uint32_t(own) : REX_LOAD_U16(sel + 18));
     const uint32_t face_fid = row ? REX_LOAD_U32(row + 8) : 0xFFFFFFFFu;
     t.new_face = 0;
     if (row && face_fid != 0xFFFFFFFFu && !faces.count(int(id))) {
@@ -729,8 +850,9 @@ void PreloadMember(PPCContext& ctx, uint8_t* base, uint32_t x, Team& t, int k) {
 // animacion del hueco kLoad los suelta el camino normal de StartSwap.
 void DropPreload(PPCContext& ctx, uint8_t* base, Team& t) {
   if (t.preload < 0) return;
-  if (t.new_cam) Call(ctx, base, DBZ3_CALL_EU(sub_82083A68), t.new_cam, 0);    // camara: decremento (sub_821092C8)
-  if (t.new_lang) Call(ctx, base, DBZ3_CALL_EU(sub_82083A68), t.new_lang, 0);  // idioma: decremento
+  // camara e idioma son nodos hasta que FinishSwap se los da al luchador (sub_821092C8 los suelta asi con +7896/+7920 a 0)
+  if (t.new_cam) Call(ctx, base, DBZ3_CALL_EU(sub_82083D08), t.new_cam, 0);
+  if (t.new_lang) Call(ctx, base, DBZ3_CALL_EU(sub_82083D08), t.new_lang, 0);
   if (t.new_tech) Call(ctx, base, DBZ3_CALL_EU(sub_82083D08), t.new_tech, 0);  // nodos frescos: descarga directa
   if (t.new_face) Call(ctx, base, DBZ3_CALL_EU(sub_82083D08), t.new_face, 0);  // (como SwapFace)
   if (t.new_aura) Call(ctx, base, DBZ3_CALL_EU(sub_82083D08), t.new_aura, 0);  // (como SwapAura)
@@ -740,8 +862,13 @@ void DropPreload(PPCContext& ctx, uint8_t* base, Team& t) {
 }
 
 void StartSwap(PPCContext& ctx, uint8_t* base, uint32_t x, Team& t, int k) {
+  RelayResourceChange();
   if (k < 0 || k >= int(t.ids.size()) || k == t.active || t.phase != Phase::kIdle ||
       t.down[size_t(k)]) return;
+  if (!t.ring && DragonRush(base)) {   // escena abierta (tras un ring out no se cierra sola: la suelta FinishSwap): se conserva pendiente y se reintenta (kLoadTimeout da salida)
+    t.refused_at = g_frame.load();
+    return;
+  }
   // POST/FORMAS-8 (12/11): en las formas 7-8 (huecos 6/7) el que entra se cargaria encima de la forma en pantalla
   // (0xC0000005, lr 0x82110228). Sin relevo hasta que baje de forma, como ya hace la ronda (ScratchFree).
   if (REX_LOAD_U32(x + kForm) >= kSpare) {
@@ -751,10 +878,19 @@ void StartSwap(PPCContext& ctx, uint8_t* base, uint32_t x, Team& t, int k) {
   }
   if (const int side = SideOf(base, x); side >= 0) PoseEnd(base, side);
   t.pose_at = 0;
+  if (t.du) {
+    // Sin precarga privada: los dos huecos han de estar libres al iniciar una peticion.
+    if (!HuecosDu(base, x) || dbz3::net::Session::Get().link() != dbz3::net::Link::kIdle) {
+      t.refused_at = g_frame.load();
+      return;
+    }
+    t.round_suit = g_du.TrajeDe(int(k));
+    t.round_caps = g_du.caps[size_t(k)];
+  }
   if (t.round_owned && (t.round_blocked || t.restore || !Fighting(base))) return;
   const uint32_t id = uint32_t(t.ids[size_t(k)]);
   const uint32_t sel = REX_LOAD_U32(x + kSel);
-  if (!sel) return;
+  if (!sel || (t.du && !dbz3::roster::FormSelectionRange(sel, 80, true))) return;
   if (t.round_owned) {
     if (!dbz3::roster::FormSelectionRange(x, 8240, true) ||
         !dbz3::roster::FormSelectionRange(sel, 80, true)) return;
@@ -798,6 +934,7 @@ void StartSwap(PPCContext& ctx, uint8_t* base, uint32_t x, Team& t, int k) {
   TAG_CALL(sub_82100D60, dbz3eu_sub_82100E60, x, kLoad);       // hueco libre
   TAG_CALL(sub_82100DE8, dbz3eu_sub_82100EE8, x, kLoad);
   const uint32_t src = kChar372 + 372 * id;
+  dbz3::ports::MontaAusente(base, id);   // S7-01: sin montar, su ficha es todo ceros
   std::memcpy(base + t.rec, base + src, 372);
   std::memcpy(base + t.rec + 4 * kLoad, base + src, 4);                       // su moveset
   std::memcpy(base + t.rec + 212 + 20 * kLoad, base + src + 212, 20);         // su modelo
@@ -808,18 +945,20 @@ void StartSwap(PPCContext& ctx, uint8_t* base, uint32_t x, Team& t, int k) {
   const bool spare_free = !REX_LOAD_U32(x + kModel0 + 4 * kSpare) && !REX_LOAD_U32(x + kAnm0 + 28 * kSpare) &&
                           !REX_LOAD_U32(x + kAnm0 + 28 * kSpare + 20) && !REX_LOAD_U32(x + kAnm0 + 28 * kSpare + 24);
   t.spare = (f > 0 && f <= (t.round_owned ? 7u : kSpare) && spare_free) ? f : 0;
+  const int own = OwnSuit(base, x, id);
+  const uint8_t suit = own >= 0 ? uint8_t(own) : uint8_t(REX_LOAD_U16(sel + 18));   // no X+7436: es el del que sale, ya recortado a los que tiene
   if (t.spare) {
     std::memcpy(base + t.rec + 4 * kSpare, base + src + 4 * f, 4);
     std::memcpy(base + t.rec + 212 + 20 * kSpare, base + src + 212 + 20 * f, 20);
-    REX_STORE_U8(x + 7436 + kSpare, SuitFor(base, t.rec, kSpare, REX_LOAD_U8(x + 7436)));
+    REX_STORE_U8(x + 7436 + kSpare, SuitFor(base, t.rec, kSpare, suit));
   }
   const uint32_t keep[] = {REX_LOAD_U32(x + kRec372), REX_LOAD_U32(x + kId), REX_LOAD_U32(x + kCam),
                            REX_LOAD_U32(x + kLang), REX_LOAD_U32(x + 7928)};
   const uint8_t suit6 = REX_LOAD_U8(x + 7436 + kSpare), suit7 = REX_LOAD_U8(x + 7436 + kLoad);
-  if (t.round_owned) REX_STORE_U8(x + 7436 + kSpare, uint8_t(t.round_suit));
+  if (t.round_owned || t.du) REX_STORE_U8(x + 7436 + kSpare, uint8_t(t.round_suit));
   const uint16_t sel20 = REX_LOAD_U16(sel + 20), sel22 = REX_LOAD_U16(sel + 22);
-  REX_STORE_U8(x + 7436 + kLoad, SuitFor(base, t.rec, kLoad, REX_LOAD_U8(x + 7436)));   // mismo traje (si lo tiene)
-  if (t.round_owned) REX_STORE_U8(x + 7436 + kLoad, uint8_t(t.round_suit));
+  REX_STORE_U8(x + 7436 + kLoad, SuitFor(base, t.rec, kLoad, suit));   // si no lo tiene, el primero
+  if (t.round_owned || t.du) REX_STORE_U8(x + 7436 + kLoad, uint8_t(t.round_suit));
   REX_STORE_U32(x + kRec372, t.rec);
   REX_STORE_U32(x + kId, id);
   REX_STORE_U32(x + kCam, 0);
@@ -848,7 +987,7 @@ void StartSwap(PPCContext& ctx, uint8_t* base, uint32_t x, Team& t, int k) {
     // combate (roster_ext.cpp, SkillTable): sin ponerlos aqui igual, al entrar por relevo el marcador seguia con
     // los ojos y las caras del que salia (2026-10-15)
     dbz3::roster::SkillTable(true);
-    const uint32_t row = FaceRow(base, id, t.round_owned ? uint32_t(t.round_suit) : REX_LOAD_U16(sel + 18));
+    const uint32_t row = FaceRow(base, id, (t.round_owned || t.du) ? uint32_t(t.round_suit) : own >= 0 ? uint32_t(own) : REX_LOAD_U16(sel + 18));
     const uint32_t face_fid = row ? REX_LOAD_U32(row + 8) : 0xFFFFFFFFu;
     t.new_face = 0;
     if (row && face_fid != 0xFFFFFFFFu && !faces.count(int(id))) {
@@ -873,7 +1012,7 @@ void StartSwap(PPCContext& ctx, uint8_t* base, uint32_t x, Team& t, int k) {
   REX_STORE_U32(x + 7928, keep[4]);
   REX_STORE_U16(sel + 20, sel20);
   REX_STORE_U16(sel + 22, sel22);
-  if (t.round_owned) {
+  if (t.round_owned || t.du) {
     REX_STORE_U8(x + 7436 + kSpare, suit6);
     REX_STORE_U8(x + 7436 + kLoad, suit7);
   }
@@ -927,7 +1066,25 @@ void StartSwap(PPCContext& ctx, uint8_t* base, uint32_t x, Team& t, int k) {
 // camara, idioma y formas), entra el nuevo (su modelo y moveset al hueco de la forma 0, su ID,
 // registro y capsulas) y se termina como al empezar un combate.
 void FinishSwap(PPCContext& ctx, uint8_t* base, uint32_t x, Team& t) {
+  RelayResourceChange();
   const int k = t.target;
+  // Ring out en mitad de un Dragon Rush: la pareja se queda en esas animaciones y el que entra no las tiene (cierre en
+  // sub_820FA378). Antes de cambiar el modelo, los dos a la guardia.
+  if (t.ring && DragonRush(base))
+    for (int p = 0; p < 2; ++p) {
+      const uint32_t f = Fighter(base, p);
+      if (!f) continue;
+      REX_STORE_U32(f + 6048, 0);
+      REX_STORE_U16(f + 3244, 0);
+      REX_STORE_U16(f + 3246, 0);
+      REX_STORE_U16(f + 3248, 0);
+      TAG_CALL(sub_82103978, dbz3eu_sub_82103A78, f, 0);
+      REX_STORE_U32(f + 2928, g_team[size_t(p)].guardia);
+      TAG_CALL(sub_82114FB8, dbz3eu_sub_821150B8, f, 0);
+      REXLOG_INFO("dbz3 tag: Dragon Rush cortado por el ring out: lado {} a la guardia {:X}", p + 1, g_team[size_t(p)].guardia);
+    }
+  // Sigue recibiendo golpes mientras carga. Guardar la vida antes del reinicio nativo.
+  Salida(t, LoadF(base, x + kHp), LoadF(base, x + kHpMax));   // tambien online: misma memoria en los dos PC
   const bool ko = t.down[size_t(t.active)];   // entra por un KO (el que sale esta en el suelo)
   if (t.fused && !ko) t.hp[size_t(k)] = LoadF(base, x + kHp);   // fusion: la vida de ahora
   if (const int side = SideOf(base, x); side >= 0) g_keep[size_t(side)] = 0;
@@ -969,11 +1126,14 @@ void FinishSwap(PPCContext& ctx, uint8_t* base, uint32_t x, Team& t) {
     REX_STORE_U16(sel + 16, uint16_t(id));
     REX_STORE_U16(sel + 20, 0);
     REX_STORE_U16(sel + 22, 0);
-    if (t.round_owned) {
+    if (t.round_owned || t.du) {
       REX_STORE_U16(sel + 18, uint16_t(t.round_suit));
       for (uint32_t c = 0; c < 8; ++c) REX_STORE_U16(sel + 52 + 2*c, t.round_caps[c]);
       // sub_82113870 resuelve 7436 por modelo/traje; no sobrescribir sus clamps.
-    } else PutCapsules(base, sel, SideOf(base, x), int(id));
+    } else {
+      if (const int own = OwnSuit(base, x, id); own >= 0) REX_STORE_U16(sel + 18, uint16_t(own));   // sub_82113870 saca de aqui el de cada forma
+      PutCapsules(base, sel, SideOf(base, x), int(id));
+    }
   }
   // lo que sub_82109BA0 prepara por luchador al fijar su ID (capsulas y tecnicas)
   TAG_CALL(sub_82113818, dbz3eu_sub_82113918, x, 0);
@@ -1054,14 +1214,23 @@ void FinishSwap(PPCContext& ctx, uint8_t* base, uint32_t x, Team& t) {
     float home[3];
     for (uint32_t i = 0; i < 3; ++i)
       home[i] = t.ring ? t.ring_pos[i] : t.slide == 1 ? t.home[i] : LoadF(base, x + 64 + 4 * i);
+    if (!round::PosicionValida(home)) {
+      // Posicion no finita (ring out de un caido con coordenadas rotas): dentro del ring, en el centro.
+      home[0] = 0.0f;
+      home[1] = 0.0f;
+      home[2] = 0.0f;
+    }
     const bool ring = t.ring;
     t.ring = false;   // tras un ring out, dentro del ring (no donde quedo el caido)
     t.ring_at = 0;    // el ring out ya se resolvio: los KO y relevos siguientes van por su camino normal
+    t.swap_try_at = 0;
     if (TeleportOn() && !ko && !ring && !t.round_owned) {
       // relevo pedido: aparece en el sitio del que salio con el parpadeo y la estela del teletransporte
       TeleportIn(base, x, t, home, g_frame.load());
     } else {
-      if (t.veiled) Veil(base, x, t, false);
+      // El que entra (o el que vuelve tras KO/ring out) siempre se ve: el juego pudo dejar X+3261=1
+      // en el cuerpo del que salio y el bloque X es el mismo para todos los miembros.
+      Veil(base, x, t, round::CuerpoOcultoTrasRelevo(false));
       const float from[3] = {home[0] + dx * kExitBack, home[1] + kExitRise, home[2] + dz * kExitBack};
       StartSlide(t, 2, from, home);
       StepSlide(base, x, t, g_frame.load());
@@ -1073,8 +1242,9 @@ void FinishSwap(PPCContext& ctx, uint8_t* base, uint32_t x, Team& t) {
   REX_STORE_U16(x + 3244, 0);
   REX_STORE_U16(x + 3246, 0);
   REX_STORE_U16(x + 3252, 0);
-  if (ko && !spare) TAG_CALL(sub_820FB5D0, dbz3eu_sub_820FB6D0, x + kBody, 0);   // destello (forma 0)
+  if (ko && !spare && !g_vuelve) TAG_CALL(sub_820FB5D0, dbz3eu_sub_820FB6D0, x + kBody, 0);   // destello (forma 0)
   t.restore = spare;                    // se transforma al aterrizar (Tick)
+  t.restore_ask = 0;
   t.restore_at = g_frame.load() + (t.tele_at ? (kTeleIn + 2) * std::max(1u, SlideTicks(1) / 12) : SlideTicks(2) + 6);
   static const bool no_pose = std::getenv("DBZ3_TAG_NO_POSE") != nullptr;
   t.pose_at = (spare || no_pose) ? 0 : t.restore_at;
@@ -1082,7 +1252,9 @@ void FinishSwap(PPCContext& ctx, uint8_t* base, uint32_t x, Team& t) {
   if (const int side = SideOf(base, x); !t.pose_at && side >= 0) PoseEnd(base, side);   // sin pose: el COM vuelve a su IA
   // el COM pasa ya al mando 4 (sin nada pulsado): baja y aterriza quieto (su IA empezaba a moverse al
   // aterrizar y nunca quedaba libre para la pose)
-  if (const int side = SideOf(base, x); t.pose_at && side >= 0 && int16_t(REX_LOAD_U16(x + kPoseSlotOff)) == -1 &&
+  // En cooperativo el lado 0 es de los dos mandos: nunca se le pone el mando 4 virtual del COM.
+  if (const int side = SideOf(base, x); t.pose_at && side >= 0 && !CoopEnLado(side) &&
+                                        int16_t(REX_LOAD_U16(x + kPoseSlotOff)) == -1 &&
                                         !dbz3::net::Session::Get().active()) {
     for (const uint32_t o : {12u, 14u, 16u, 88u, 92u}) REX_STORE_U32(kPoseRec + o, 0);
     REX_STORE_U16(x + kPoseSlotOff, uint16_t(kPoseSlot));
@@ -1094,10 +1266,15 @@ void FinishSwap(PPCContext& ctx, uint8_t* base, uint32_t x, Team& t) {
   }
   if (t.fused) t.down[size_t(t.active)] = true;   // fusionado: no vuelve (sin SELECT de vuelta; su KO es el de verdad)
   t.active = k;
+  t.guardia = 0;
+  t.pending = t.target = -1;
+  t.ko_failed = {};
+  t.pending_until = 0;
   t.preload = -1;
-  // TAG05: en cooperativo, el que entra pasa a leer SU mando (miembro 0 = mando 1, miembro 1 = mando 2).
-  if (g_coop.load() && !dbz3::net::Session::Get().active() && SideOf(base, x) == 0)
-    REX_STORE_U16(x + kPoseSlotOff, uint16_t(std::min<int>(k, 1)));
+  // TAG05: en cooperativo, el que entra pasa a leer SU mando (0 = mando 1, 1 = mando 2; con mas
+  // miembros se alternan para que el mando 1 no se quede sin luchador).
+  if (CoopEnLado(SideOf(base, x)))
+    REX_STORE_U16(x + kPoseSlotOff, uint16_t(round::CoopPad(k)));
   t.phase = Phase::kIdle;
   t.retries = 0;
   t.done_at = g_frame.load();
@@ -1106,6 +1283,10 @@ void FinishSwap(PPCContext& ctx, uint8_t* base, uint32_t x, Team& t) {
                 t.request_us ? double(NowUs() - t.request_us) / 1000.0 : 0.0, id);
   }
   const float mx = LoadF(base, x + kHpMax);
+  if (!t.fused && mx > 0) {
+    if (!t.max_hp[size_t(k)]) t.hp[size_t(k)] = mx;  // primera entrada con su propio maximo
+    t.max_hp[size_t(k)] = mx;
+  }
   StoreF(base, x + kHp, std::min(t.hp[size_t(k)], mx > 0 ? mx : t.hp[size_t(k)]));
   REX_STORE_U8(x + kNearDeath, near_death);   // en Practica vale 1 (vida infinita)
   REXLOG_INFO("dbz3 tag: luchador {:08X} en combate: id {} ({} ticks de carga)", x, id, g_frame.load() - t.since);
@@ -1132,8 +1313,150 @@ bool Loaded(uint8_t* base, uint32_t x, const Team& t) {
 
 }  // namespace
 
+// "Instant Transmission Kamehameha": en plena carga el luchador se va, reaparece detras del rival mirandolo y suelta
+// ahi el rayo (cuadro 46 de sus codigos). Todo el estado esta en la memoria del juego (cuadro de animacion y X+3261:
+// 2 = se ha ido, 3 = ya esta detras; el juego solo mira si es 0 o 1), asi que vale igual en online y al resimular.
+std::atomic<bool> g_tele_tecnica[64] = {};
+void TeleTecnicaDe(uint32_t id, bool activa) { if (id < 64) g_tele_tecnica[id] = activa; }
+void TeleTecnica(PPCContext& ctx, uint8_t* base) {
+  constexpr float kSeVa = 26.0f, kVuelve = 32.0f, kVisible = 35.0f, kDetras = 14.0f;
+  const uint32_t mgr = REX_LOAD_U32(dbz3::GA(0x823D6CF4));
+  if (!mgr) return;
+  const uint32_t st = REX_LOAD_U32(mgr + 35128);
+  if (st < 4 || st > 7) return;
+  static float puesto[2][2];   // donde se dejo (x, z): se escribe siempre 3 cuadros antes de leerse, valido al rebobinar en red
+  for (uint32_t k = 0; k < 2; ++k) {
+    const uint32_t x = mgr + 2096 + 8240 * k, r = mgr + 2096 + 8240 * (1 - k), id = REX_LOAD_U32(x + 7420);
+    if (id >= 64 || !g_tele_tecnica[id]) continue;
+    const uint32_t code = REX_LOAD_U32(x + 2928), suelo = code & ~0x100u;
+    const uint8_t oculto = REX_LOAD_U8(x + kHidden);
+    const float f = LoadF(base, x + 3160);
+    if (!(suelo >= 0x24A && suelo <= 0x24C) && suelo != 0x26C) {
+      if (oculto >= 2) REX_STORE_U8(x + kHidden, 0);   // cortada a medias: el cuerpo vuelve
+    } else if (oculto == 0 && f >= kSeVa && f < kVuelve) {
+      REX_STORE_U8(x + kHidden, 2);
+      Afterimage(ctx, base, x, 13);
+    } else if (oculto == 2 && f >= kVuelve) {
+      const float yo[3] = {LoadF(base, x + 48), LoadF(base, x + 52), LoadF(base, x + 56)};
+      const float el[3] = {LoadF(base, r + 48), LoadF(base, r + 52), LoadF(base, r + 56)};
+      const float p[3] = {el[0] - kDetras * LoadF(base, r + 32),   // fila 2 de su matriz: hacia donde mira
+                          code & 0x100u ? std::max(yo[1], el[1]) : yo[1], el[2] - kDetras * LoadF(base, r + 40)};
+      PlaceAt(base, x, p);
+      puesto[k][0] = p[0];
+      puesto[k][1] = p[2];
+      REX_STORE_U32(x + 6052, REX_LOAD_U32(r + 6052));   // rumbo (65536 = una vuelta): el del rival, o sea a su espalda
+      REX_STORE_U8(x + kHidden, 3);
+      static std::atomic<int> avisos{0};
+      if (avisos.fetch_add(1) < 8)
+        REXLOG_INFO("dbz3 tele: lado {} codigo {:03X} de ({:.1f} {:.1f} {:.1f}) a ({:.1f} {:.1f} {:.1f}), rival ({:.1f} {:.1f} {:.1f})",
+                    k + 1, code, yo[0], yo[1], yo[2], p[0], p[1], p[2], el[0], el[1], el[2]);
+    } else if (oculto == 3 && f >= kVisible) {
+      const float yo[3] = {LoadF(base, x + 48), LoadF(base, x + 52), LoadF(base, x + 56)};
+      if (std::hypot(yo[0] - puesto[k][0], yo[2] - puesto[k][1]) > 2.0f) {
+        // el muro lo ha empujado (rival de espaldas al borde): aparece delante del rival y mirandolo
+        const float p[3] = {LoadF(base, r + 48) + kDetras * LoadF(base, r + 32), yo[1],
+                            LoadF(base, r + 56) + kDetras * LoadF(base, r + 40)};
+        PlaceAt(base, x, p);
+        REX_STORE_U32(x + 6052, (REX_LOAD_U32(r + 6052) + 32768u) & 65535u);
+        REXLOG_INFO("dbz3 tele: lado {} muro, delante del rival ({:.1f} {:.1f} {:.1f})", k + 1, p[0], p[1], p[2]);
+      }
+      REX_STORE_U8(x + kHidden, 0);
+      Afterimage(ctx, base, x, 14, false);
+    }
+  }
+}
+
 std::atomic<uint16_t> g_net_local{0};                      // relevos cargados en este PC (bits del mando)
 std::atomic<uint16_t> g_net_applied[2] = {};               // los mismos bits en los mandos aplicados
+// Mantener las referencias de precarga y tecnicas para el cierre nativo.
+static void FinRelevo(Team& t) {
+  if (t.phase == Phase::kLoading && t.preload < 0) t.preload = t.target;   // sin acabar de cargar: lo suelta DropPreload en el cierre
+  t.phase = Phase::kIdle;
+  t.target = t.pending = -1;
+  t.pending_until = t.swap_try_at = t.restore = t.pose_at = 0;
+  t.ring = t.veiled = false;
+  t.ring_at = t.tele_at = 0;
+  t.slide = 0;
+}
+
+// Con g_mu tomado. Conservar tech_ok hasta que sub_82126A10 suelte sus efectos.
+static void RetirarDu(bool fin_asalto = false) {
+  if (!g_du.personal || (fin_asalto && g_vuelve == 2)) return;
+  auto& t = g_team[0];
+  g_vuelve = fin_asalto && t.du && t.active > 0 ? 1 : 0;
+  if (t.du) {
+    ForgetPad(0);
+    FinRelevo(t);
+    Team fin;
+    fin.generation = t.generation + 1;
+    fin.tech = t.tech;
+    fin.tech_ok = t.tech_ok;
+    fin.tech_owner = t.tech_owner;
+    // ficheros pedidos para un relevo que ya no llega: los suelta DropPreload
+    fin.preload = t.preload;
+    fin.new_cam = t.new_cam; fin.new_lang = t.new_lang; fin.new_tech = t.new_tech;
+    fin.new_face = t.new_face; fin.new_portrait = t.new_portrait; fin.new_aura = t.new_aura;
+    t = std::move(fin);
+    g_keep[0] = 0;
+    g_fall_x = 0;
+    g_hud[0] = {};
+  }
+  // «Continue»: el juego reinicia los luchadores sin pasar por la seleccion. El plan se guarda para que
+  // vuelva el equipo entero; el siguiente combate lo cambia en du::Preparar.
+  if (!fin_asalto) g_du = {};
+  g_in_battle = false;
+}
+
+// Perdido con un companero en pantalla: el protagonista se carga ya, durante «YOU LOSE», en el hueco del
+// relevo. Si se repite el combate entra en VuelveTitular; si no, lo suelta el cierre (sub_82126A10).
+static void PrecargarTitular(PPCContext& ctx, uint8_t* base) {
+  if (g_vuelve != 1) return;
+  g_vuelve = 0;
+  const uint32_t x = Fighter(base, 0), mgr = REX_LOAD_U32(dbz3::GA(0x823D6CF4));
+  static const bool sin = std::getenv("DBZ3_TEST_SIN_TITULAR") != nullptr;   // PRUEBA: obliga a la via del relevo
+  if (sin || !x || !mgr || REX_LOAD_U32(mgr + 35136) == 0 || !HuecosDu(base, x)) return;   // 0 = gana el lado 1
+  Team& t = g_team[0];
+  t.ids = {g_du.heroe, g_du.aliado};
+  if (g_du.aliado2 >= 0) t.ids.push_back(g_du.aliado2);
+  t.active = int(std::find(t.ids.begin(), t.ids.end(), int(REX_LOAD_U32(x + kId))) - t.ids.begin());
+  if (t.active > 0 && t.active < int(t.ids.size())) {
+    t.du = true;
+    t.down[size_t(t.active)] = true;   // esta caido: sin salida por el aire ni teletransporte
+    StartSwap(ctx, base, x, t, 0);
+  }
+  if (t.phase != Phase::kLoading) {
+    t.du = false;
+    t.ids.clear();
+    t.active = 0;
+    return;
+  }
+  t.preload = 0;
+  g_vuelve = 2;
+}
+
+// Se repite el combate: el protagonista releva antes de que el juego reinicie a los luchadores y ya sale en
+// la presentacion. Si no llego a cargar entra por relevo al empezar la pelea (gancho de sub_82109638).
+static void VuelveTitular(PPCContext& ctx, uint8_t* base) {
+  if (g_vuelve != 2) return;
+  Team& t = g_team[0];
+  const uint32_t x = Fighter(base, 0);
+  const bool listo = x && t.phase == Phase::kLoading && Loaded(base, x, t) && dbz3::FormaCargada(ctx, base, x, kLoad);
+  REXLOG_INFO("dbz3 tag DU: se repite el combate, el protagonista {}", listo ? "sale en la presentacion" : "entrara por relevo");
+  if (listo) FinishSwap(ctx, base, x, t);
+  else DropPreload(ctx, base, t);
+  g_vuelve = 0;
+}
+
+void du::Preparar(const Plan& plan) {
+  std::lock_guard<std::mutex> lock(g_mu);
+  RetirarDu();
+  g_du = plan;
+  if (plan.personal) {
+    g_in_battle = false;
+    g_hud = {};
+  }
+}
+
 uint16_t NetReadyBits() { return g_net_local.load(); }
 void NetApplied(uint32_t user, uint16_t buttons) {
   if (user < 2) g_net_applied[user] = uint16_t(buttons & 0x0C00);
@@ -1152,7 +1475,31 @@ static bool ActionCtxOk(uint8_t* base, uint32_t x) {
 //   Base del ranking local y de las comprobaciones de los tests.
 // - DBZ3_LAB=1: ademas, por tick de pelea, accion (X+3244), vida y posicion de los dos en logs/lab.csv
 //   (laboratorio de solo lectura: datos por cuadro para medir golpes, cancelaciones y esquivas).
-void LabTick(uint8_t* base) {
+REX_EXTERN(sub_820F3AC0);
+REX_EXTERN(dbz3eu_sub_820F3BB0);
+
+// El Duelo solo pide la frase de victoria. Jeice tiene una frase de derrota
+// propia en la situación 0, que se puede reproducir al confirmar su KO.
+static void VozDerrotaJeice(PPCContext& ctx, uint8_t* base, uint32_t mgr, uint32_t luchador) {
+  const uint8_t pantalla = REX_LOAD_U8(dbz3::GA(0x824BA110));
+  if (pantalla != 15 && !std::getenv("DBZ3_TEST_BATTLE")) return;
+  if (dbz3::net::Session::Get().link() != dbz3::net::Link::kIdle) return;
+  const uint32_t id = REX_LOAD_U32(luchador + kId);
+  const int jeice = dbz3::roster::IdPorNombre("Jeice");
+  if (id >= 122 || jeice < 0 || (int(id) != jeice && dbz3::roster::LogicalForProxy(id) != jeice)) return;
+  const int32_t n = int32_t(REX_LOAD_U32(dbz3::GA(0x82328298) + 4 * id));
+  const uint32_t voces = REX_LOAD_U32(dbz3::GA(0x823280B0) + 4 * id);
+  const uint32_t lado = REX_LOAD_U32(luchador + 4944);
+  if (lado >= 2 || n < 1 || !voces || int32_t(REX_LOAD_U32(voces)) < 0) return;
+  PPCContext sonido = ctx;
+  sonido.r3.u64 = mgr + 1572 + 32 * lado;
+  sonido.r4.u64 = id;
+  sonido.r5.u64 = 0;
+  sonido.r6.s64 = -1;
+  DBZ3_CALL2(sub_820F3AC0, dbz3eu_sub_820F3BB0)(sonido, base);
+}
+
+void LabTick(PPCContext& ctx, uint8_t* base) {
   static uint32_t last = 0, ticks = 0;
   static std::FILE* lab = nullptr;
   static const bool lab_on = std::getenv("DBZ3_LAB") != nullptr;
@@ -1176,6 +1523,8 @@ void LabTick(uint8_t* base) {
   if (last == 4 && st == 5 && x0 && x1) {
     const int32_t winner = int32_t(REX_LOAD_U32(mgr + 35136));
     const uint32_t reason = REX_LOAD_U32(mgr + 35132);
+    if ((reason == 0 || reason == 2) && (winner == 0 || winner == 1))
+      VozDerrotaJeice(ctx, base, mgr, winner == 0 ? x1 : x0);
     std::error_code ec;
     const auto dir = dbz3::settings::UserDataRoot();
     std::filesystem::create_directories(dir, ec);
@@ -1207,10 +1556,118 @@ void LabTick(uint8_t* base) {
   last = st;
 }
 
+void PublicarVidaHudNave(uint32_t rival, int campo, int unidades) {
+  g_nave_muestra_hud = (uint64_t(rival) << 32) | (uint64_t(campo + 1) << 16) | uint64_t(unidades);
+}
+
+int UnidadesHudNave(float vida) {
+  return std::isfinite(vida) ? int(std::clamp(vida / 10.f, 0.f, 700.f)) : 0;
+}
+
+void AvanzarVidaHudNave(uint32_t rival, int campo, uint32_t ticks) {
+  auto& r = g_relleno_nave;
+  while (r.campo < campo && r.frente < r.objetivo) {
+    // 1C6E10: división entera, mínimo uno, sólo tras liberar la tarea SPX.
+    r.frente += std::max(1, (r.objetivo - r.frente) / 10);
+    PublicarVidaHudNave(rival, ++r.campo, r.frente);
+    if (static const bool traza = std::getenv("DBZ3_TEST_NAVE_HUD_TRAZA") != nullptr; traza)
+      REXLOG_INFO("dbz3 nave: HUD PAL campo={} ticks={} frente={}/{}", r.campo, ticks, r.frente, r.objetivo);
+  }
+}
+
+void TickVidaHudNave(uint8_t* base, uint32_t now) {
+  const uint64_t muestra = g_nave_muestra_hud.load();
+  const auto rival = uint32_t(muestra >> 32);
+  if (!rival || uint16_t(muestra >> 16) == 0) return;  // fuera de la rampa o todavía caído
+  auto& r = g_relleno_nave;
+  if (!dbz3::pasarela::misiones::NaveReviveRival() || BattleState(base) != 4 ||
+      rival != Fighter(base, 1) || r.frente >= r.objetivo) {
+    g_nave_muestra_hud = 0;
+    return;
+  }
+  const int objetivo = UnidadesHudNave(LoadF(base, rival + kHp));
+  const uint32_t mgr = REX_LOAD_U32(dbz3::GA(0x823D6CF4));
+  const float transcurridos = LoadF(base, mgr + 35144) - r.origen;
+  if (objetivo < r.objetivo || !std::isfinite(transcurridos) || transcurridos < 0.f) {
+    // El daño interrumpe el relleno; dibujar la vida real como en la rama de bajada PAL.
+    g_nave_muestra_hud = 0;
+    return;
+  }
+  r.objetivo = objetivo;
+  // Usar el reloj de pelea (no avanza en pausa). Conservar la fase 50/60
+  // desde el KO: 259 cae en tick 311, 260 en 312, 261 en 314, etc.
+  constexpr uint32_t fase = kNaveFinPAL * 5 - kNaveCampoFinPAL * 6;
+  const int campo = int((std::min(transcurridos, 840.f) * 5.f + float(fase)) / 6.f);
+  AvanzarVidaHudNave(rival, campo, now - g_nave_ko.load());
+}
+
+namespace {
+// SOL8 B2: el KO PAL ya detiene el reloj; 0x52 oculta el HUD al instalarse
+// el SPX cien campos después. Esta fase es independiente del tiempo de la pelea.
+constexpr uint32_t kRelojNave = 35144;
+struct PausaNave {
+  uint32_t gestor = 0, reloj = 0;
+  int usuario = -1;
+  int16_t mando_rival = -1;
+  bool cambio_rival = false;
+} g_pausa_nave;
+std::atomic<bool> g_nave_hud_oculto{false};
+std::atomic<int> g_nave_mando_neutro{-1};
+
+void PausarNave(uint8_t* base, uint32_t rival) {
+  if (g_pausa_nave.gestor || dbz3::net::Session::Get().active()) return;
+  const uint32_t gestor = REX_LOAD_U32(dbz3::GA(0x823D6CF4));
+  if (!gestor || rival != Fighter(base, 1) || BattleState(base) != 4) return;
+  const int16_t usuario = int16_t(REX_LOAD_U16(Fighter(base, 0) + kPoseSlotOff));
+  if (usuario < 0 || usuario > 3) return;
+  const int16_t mando = int16_t(REX_LOAD_U16(rival + kPoseSlotOff));
+  g_pausa_nave = {gestor, REX_LOAD_U32(gestor + kRelojNave), usuario, mando, mando != usuario};
+  // El índice negativo activa IA. Los dos leen el mando neutro del P1.
+  g_nave_mando_neutro = usuario;
+  if (mando != usuario) REX_STORE_U16(rival + kPoseSlotOff, uint16_t(usuario));
+  if (std::getenv("DBZ3_TEST_NAVE_HUD_TRAZA"))
+    REXLOG_INFO("dbz3 nave: pausa PAL reloj_bits={:08X} mando={}/{}", g_pausa_nave.reloj, usuario, mando);
+}
+
+void SoltarPausaNave(uint8_t* base, bool normal) {
+  g_nave_hud_oculto = false;
+  const auto p = g_pausa_nave;
+  if (!p.gestor) return;
+  g_pausa_nave = {};
+  if (const auto actual = REX_LOAD_U32(dbz3::GA(0x823D6CF4)); actual == p.gestor) {
+    const uint32_t rival = Fighter(base, 1);
+    if (p.cambio_rival && int16_t(REX_LOAD_U16(rival + kPoseSlotOff)) == p.usuario)
+      REX_STORE_U16(rival + kPoseSlotOff, uint16_t(p.mando_rival));
+    if (normal) REX_STORE_U32(actual + kRelojNave, p.reloj);
+  }
+  g_nave_mando_neutro = -1;
+  if (std::getenv("DBZ3_TEST_NAVE_HUD_TRAZA"))
+    REXLOG_INFO("dbz3 nave: libera PAL reloj_bits={:08X} normal={} HUD visible", p.reloj, normal);
+}
+}  // namespace
+
+bool NaveOcultaHud() { return g_nave_hud_oculto.load(); }
+bool NaveMandoNeutro(uint32_t usuario) { return usuario < 4 && int(usuario) == g_nave_mando_neutro.load(); }
+
+void MantenerRelojNave(uint8_t* base, uint32_t gestor) {
+  if (gestor && gestor == g_pausa_nave.gestor && BattleState(base) == 4)
+    REX_STORE_U32(gestor + kRelojNave, g_pausa_nave.reloj);
+}
+
+#include "nave_spx.inl"
+
 // Cada tick del juego: termina los relevos cuyos ficheros ya estan y copia el marcador.
 void Tick(PPCContext& ctx, uint8_t* base) {
+  g_relay_edge = false;
   const uint32_t now = ++g_frame;
-  LabTick(base);
+  const uint32_t gestor_nave = g_pausa_nave.gestor;
+  if (gestor_nave && (!g_nave_x.load() || gestor_nave != REX_LOAD_U32(dbz3::GA(0x823D6CF4)) ||
+                     BattleState(base) != 4 || !dbz3::pasarela::misiones::NaveReviveRival()))
+    SoltarPausaNave(base, false);
+  else if (gestor_nave)
+    MantenerRelojNave(base, gestor_nave);
+  LabTick(ctx, base);
+  TickVidaHudNave(base, now);
   if (const uint32_t fx = g_fall_x.exchange(0)) {
     static const int act = std::getenv("DBZ3_KO_ACTION") ? std::atoi(std::getenv("DBZ3_KO_ACTION")) : 25;
     if (act >= 0 && REX_LOAD_U16(fx + 3244) != uint16_t(act) && ActionCtxOk(base, fx)) {   // accion medida en la US
@@ -1220,24 +1677,69 @@ void Tick(PPCContext& ctx, uint8_t* base) {
   }
   if (const uint32_t nx = g_nave_x.load()) {   // Nave, prueba I: el rival caido se levanta en el mismo combate
     if (!dbz3::pasarela::misiones::NaveReviveRival() || BattleState(base) != 4 || nx != Fighter(base, 1)) {
+      NaveSpxTerminar("aborto");
+      g_nave_spx.fin = false;
       g_nave_x = 0;
+      g_nave_muestra_hud = 0;
     } else {
       if (LoadF(base, nx + kHp) < 1.0f) StoreF(base, nx + kHp, 1.0f);
       const uint32_t d = now - g_nave_ko.load();
       const uint16_t a = REX_LOAD_U16(nx + 3244);
-      if ((d >= kNaveLevanta && a != 25) || d >= kNaveTope) {
+      const bool pal = g_nave_pal.load();
+      if (g_pausa_nave.gestor && d >= kNaveInicioEscenaPAL && !g_nave_hud_oculto.exchange(true)) {
+        if (std::getenv("DBZ3_TEST_NAVE_HUD_TRAZA"))
+          REXLOG_INFO("dbz3 nave: inicio ventana PAL ticks={} HUD oculto", d);
+        // SLES-51839: el SPX 0x19 se instala aquí (+100 campos); en adelante manda el guion.
+        if (pal && NaveSpxPedido()) NaveSpxIniciar(ctx, base, nx);
+      } else if (g_nave_spx.activo) {
+        NaveSpxPaso(ctx);  // si se bloquea, siguen los hitos +210/+311
+      }
+      const bool por_spx = g_nave_spx.activo || g_nave_spx.fin;
+      if (pal && d == kNaveAltaPAL && !por_spx) {
+        const float vida = std::min(kNaveVidaPAL, LoadF(base, nx + kHpMax));
+        StoreF(base, nx + kHp, vida);
+        REXLOG_INFO("dbz3 nave: alta PAL ticks={} vida={:.0f} accion={}", d, vida, a);
+        if (std::getenv("DBZ3_TEST_NAVE_HUD_TRAZA")) {
+          const uint32_t otro = Fighter(base, 0), mgr = REX_LOAD_U32(dbz3::GA(0x823D6CF4));
+          if (otro && mgr) {
+            // Mismo registro activo que copia 820F4300; 264 decimal no es 0x264.
+            uint32_t cam = REX_LOAD_U32(mgr + 0x264);
+            if (cam < 0x82000000u || cam >= 0x83000000u) cam = REX_LOAD_U32(mgr + 0x260);
+            if (cam < 0x82000000u || cam >= 0x83000000u) cam = mgr + 0x190;
+            REXLOG_INFO("sol9b2 Nave actores ticks={} rol0={} xyz=({:.4f},{:.4f},{:.4f}) rol1={} xyz=({:.4f},{:.4f},{:.4f}) cam={:08X}",
+                        d, a, LoadF(base,nx+64), LoadF(base,nx+68), LoadF(base,nx+72), REX_LOAD_U16(otro+3244),
+                        LoadF(base,otro+64), LoadF(base,otro+68), LoadF(base,otro+72), cam);
+            if (cam >= 0x10000u && cam <= 0xefffff00u)
+              REXLOG_INFO("sol9b2 Nave camara ojo=({:.4f},{:.4f},{:.4f}) objetivo=({:.4f},{:.4f},{:.4f}) giro={:.6f} fov={:.6f}",
+                          LoadF(base,cam), LoadF(base,cam+4), LoadF(base,cam+8), LoadF(base,cam+16),
+                          LoadF(base,cam+20), LoadF(base,cam+24), LoadF(base,cam+48), LoadF(base,cam+52));
+          }
+        }
+      }
+      if (pal ? (por_spx ? g_nave_spx.fin : d >= kNaveFinPAL) : ((d >= kNaveLevanta && a != 25) || d >= kNaveTope)) {
+        g_nave_spx.fin = false;
         if ((a == 18 || a == 19 || a == 35 || a == 36) && ActionCtxOk(base, nx))
           Call(ctx, base, DBZ3_CALL_EU(sub_82103908), nx, 0);   // tumbado o levantandose: de pie
-        StoreF(base, nx + kHp, LoadF(base, nx + kHpMax));
+        const float maximo = LoadF(base, nx + kHpMax);
+        const float vida = pal ? std::min(kNaveVidaPAL,maximo) : maximo;
+        StoreF(base, nx + kHp, vida);
+        if (pal) {
+          SoltarPausaNave(base, true);
+          REXLOG_INFO("dbz3 nave: fin PAL ticks={} vida={:.0f} accion={}", d, vida, a);
+          const uint32_t mgr = REX_LOAD_U32(dbz3::GA(0x823D6CF4));
+          g_relleno_nave = {LoadF(base, mgr + 35144), UnidadesHudNave(vida), 0, -1};
+          if (g_relleno_nave.objetivo > 0) AvanzarVidaHudNave(nx, 0, d);
+          else g_nave_muestra_hud = 0;
+        }
         g_nave_x = 0;
-        dbz3::pasarela::misiones::NaveRivalLevantado();
+        dbz3::pasarela::misiones::NaveRivalLevantado(g_nave_contado.exchange(false));
       }
     }
   }
   // Prueba de campanas (DBZ3_TEST_KO=1): el rival (jugador 2) se queda sin vida a los ~2 s de combate, para
   // recorrer una historia entera sin jugarla.
   static const bool test_ko = std::getenv("DBZ3_TEST_KO") != nullptr;
-  static uint32_t battle_frames = 0;
+  auto& battle_frames = g_relay_tick.battle_frames;
   if (!g_in_battle.load()) {
     battle_frames = 0;
     g_keep[0] = 0;
@@ -1267,21 +1769,30 @@ void Tick(PPCContext& ctx, uint8_t* base) {
   // cae fuera del ring el rival (1) o el jugador 1 (2; en Tag Team con companero vivo cuenta como KO y releva).
   static const char* ro_env = std::getenv("DBZ3_TEST_RINGOUT");
   static const bool test_ro = ro_env != nullptr;
-  static const bool ro_player = ro_env && std::atoi(ro_env) == 2;
-  static bool ro_logged = false;
+  // Un valor por combate, separados por comas; el ultimo vale para los siguientes ("2,1" = pierde uno y gana el resto)
+  static int ro_combate = 0;
+  auto de_lista = [](const char* s, int n) {
+    for (const char* c; n-- > 1 && (c = std::strchr(s, ',')) != nullptr;) s = c + 1;
+    return std::atoi(s);
+  };
+  const bool ro_player = ro_env && de_lista(ro_env, ro_combate) == 2;
+  auto& ro_logged = g_relay_tick.ro_logged;
   // DS131: el aviso se repite cada 0,5 s mientras dure la pelea. Un unico aviso podia consumirse (p. ej. el cambio
   // de zona de B2, ver escenarios.cpp) y el piloto automatico se quedaba sin ganar el combate y perdia por KO.
   // DS168: NO se dispara mientras corre una cinematica "solo escena" (previa/presentacion de la Leyenda). Esas
   // escenas piden un combate al motor solo para tener camara/modelos y el aviso las cortaba a los 5 s (log 27/10:
   // "prueba: rival fuera del ring" -> "combate acabado ... motivo 4" -> "cinematica: cortada en el cuadro 301"),
   // dejando la previa en 5,5 s de 33,83 s. El combate de verdad, sin escena, sigue ganandose igual a los 5 s.
-  static const int ro_ini = std::getenv("DBZ3_TEST_RINGOUT_S") ? std::max(5, std::atoi(std::getenv("DBZ3_TEST_RINGOUT_S"))) * 60 : 300;   // ROG-01: segundos hasta el aviso (por defecto 5)
+  static const char* ro_s = std::getenv("DBZ3_TEST_RINGOUT_S");
+  const uint32_t ro_ini = ro_s ? uint32_t(std::max(5, de_lista(ro_s, ro_combate))) * 60 : 300;   // ROG-01: segundos hasta el aviso (por defecto 5)
   if (test_ro && !dbz3::cinematica::Activa() && battle_frames >= ro_ini && (battle_frames - ro_ini) % 30 == 0) {
     // como el juego al caer fuera del ring (medido 2026-10-14): aviso pendiente mgr+35569 = hueco del
     // GANADOR + 1 (el manejador del modo, sub_820FD678, lo da como "motivo 4"). 1 = gana el jugador 1, cae
     // el rival. Mover al rival no siempre lo provocaba: no todos los escenarios tienen ring.
     if (const uint32_t mgr = REX_LOAD_U32(dbz3::GA(0x823D6CF4))) {
-      REX_STORE_U8(mgr + 35569, ro_player ? 2 : 1);   // +1 = hueco del ganador: 1 gana P1, 2 gana P2
+      // En el Torneo el jugador puede ir en cualquiera de los dos lados: «rival» es siempre el COM.
+      const bool lado2 = REX_LOAD_U16(mgr + 2018) == 2 && dbz3_torneo_lado_humano == 1;
+      REX_STORE_U8(mgr + 35569, ro_player != lado2 ? 2 : 1);   // +1 = hueco del ganador: 1 gana P1, 2 gana P2
       if (!ro_logged) {
         ro_logged = true;
         REXLOG_INFO("dbz3 tag: prueba: {} fuera del ring", ro_player ? "jugador 1" : "rival");
@@ -1290,6 +1801,7 @@ void Tick(PPCContext& ctx, uint8_t* base) {
   }
   if (test_ro) {
     battle_frames = BattleState(base) == 4 ? battle_frames + 1 : 0;   // cada combate (Dragon Universe no sale del modo combate)
+    if (battle_frames == 1) ++ro_combate;
     if (battle_frames == 0) ro_logged = false;                        // el siguiente combate vuelve a avisar una vez
   }
   if (static uint32_t last_st = 0; test_ro && BattleState(base) != last_st) {   // para las pruebas: cada estado
@@ -1310,7 +1822,7 @@ void Tick(PPCContext& ctx, uint8_t* base) {
   // agota el tiempo, para ver la caida y la entrada en los formatos 2v1/2v2/3v3.
   static const int test_tagko = std::getenv("DBZ3_TEST_TAGKO") ? std::atoi(std::getenv("DBZ3_TEST_TAGKO")) : 0;
   static const int test_tagtime = std::getenv("DBZ3_TEST_TAGTIME") ? std::atoi(std::getenv("DBZ3_TEST_TAGTIME")) : 0;
-  static uint32_t tag_frames = 0;
+  auto& tag_frames = g_relay_tick.tag_frames;
   if (test_tagko > 0 || test_tagtime > 0) {
     tag_frames = BattleState(base) == 4 ? tag_frames + 1 : 0;
     if (tag_frames && test_tagko > 0 && tag_frames == uint32_t(test_tagko) * 60) {
@@ -1355,16 +1867,18 @@ void Tick(PPCContext& ctx, uint8_t* base) {
     const uint32_t x = Fighter(base, p);
     Team* tp = TeamOf(base, x);
     g_hud[size_t(p)] = HudSide{};
+    if (x && !REX_LOAD_U16(x + 3244))
+      if (const uint32_t c = REX_LOAD_U32(x + 2928); (c & 0xFFFFu) < 0x100u) g_team[size_t(p)].guardia = c;
     if (!tp || over) {
       PoseEnd(base, p);
       g_keep[size_t(p)] = 0;   // el final del combate lo suelta todo
       // combate acabado a mitad de un relevo: el que salio vuelve a verse en su sitio (si no, la pose del
       // ganador o el menu final lo tendrian oculto y en el aire)
-      if (tp && tp->veiled) {
-        if (tp->slide == 1 || tp->phase == Phase::kLoading) PlaceAt(base, x, tp->home);
-        tp->slide = 0;
-        tp->tele_at = 0;
-        Veil(base, x, *tp, false);
+      if (tp) {
+        if (tp->slide == 1) PlaceAt(base, x, tp->home);
+        if (tp->slide == 2) PlaceAt(base, x, tp->slide_b);
+        if (tp->veiled) Veil(base, x, *tp, false);
+        FinRelevo(*tp);
       }
       continue;
     }
@@ -1372,32 +1886,67 @@ void Tick(PPCContext& ctx, uint8_t* base) {
     // posicion no valida (NaN): tras algunas caidas por KO quedaba asi y golpearle cerraba el juego
     // (2026-10-12, logs 960/962). Vuelve a la ultima buena de ese lado.
     {
-      static std::array<std::array<float, 3>, 2> good{};
       const float px = LoadF(base, x + 64), py = LoadF(base, x + 68), pz = LoadF(base, x + 72);
-      if (t.round_owned) {
-        if (!t.position.Remember({px, py, pz})) {
-          if (!t.position.valid) {
-            if (!t.round_blocked) REXLOG_WARN("dbz3 tag F3: posicion invalida sin muestra de esta ronda; bloqueo");
-            t.round_blocked = true;
-            continue; // no teletransportar al origen ni al escenario anterior
-          }
-          for (const uint32_t o : {48u, 64u, 80u})
-            for (uint32_t i = 0; i < 3; ++i) StoreF(base, x + o + 4*i, t.position.value[i]);
-          REXLOG_WARN("dbz3 tag F3: posicion restaurada desde esta ronda");
+      if (!t.position.Remember({px, py, pz})) {
+        if (t.round_owned && !t.position.valid) {
+          if (!t.round_blocked) REXLOG_WARN("dbz3 tag F3: posicion invalida sin muestra de esta ronda; bloqueo");
+          t.round_blocked = true;
+          continue;
         }
-      } else if (std::isfinite(px) && std::isfinite(py) && std::isfinite(pz)) {
-        good[size_t(p)] = {px, py, pz};
-      } else {
+        // Sin muestra propia, fuera de F3 se usa el centro como en el primer combate.
+        const auto& good = t.position.value;
         for (const uint32_t o : {48u, 64u, 80u})
-          for (uint32_t i = 0; i < 3; ++i) StoreF(base, x + o + 4 * i, good[size_t(p)][i]);
-        REXLOG_WARN("dbz3 tag: luchador {:08X} con posicion no valida: vuelve a {:.1f} {:.1f} {:.1f}", x,
-                    good[size_t(p)][0], good[size_t(p)][1], good[size_t(p)][2]);
+          for (uint32_t i = 0; i < 3; ++i) StoreF(base, x + o + 4 * i, good[i]);
+        if (t.round_owned) REXLOG_WARN("dbz3 tag F3: posicion restaurada desde esta ronda");
+        else REXLOG_WARN("dbz3 tag: luchador {:08X} con posicion no valida: vuelve a {:.1f} {:.1f} {:.1f}", x,
+                    good[0], good[1], good[2]);
       }
     }
     if (!t.down[size_t(t.active)] && LoadF(base, x + kHp) <= 0.0f && Alive(t, t.active) > 0 && !t.zero_logged) {
       t.zero_logged = true;   // diagnostico: KO que no paso por sub_8211A5A8
       REXLOG_WARN("dbz3 tag: luchador {:08X} a vida 0 sin pasar por el golpe (accion {})", x, REX_LOAD_U16(x + 3244));
     }
+    // Si tras el KO ya no cabe el relevo o su carga ha fallado, no mantener al
+    // caido con vida 1 para siempre. Mismo aviso de ganador que en un ring out.
+    if (t.du && t.phase == Phase::kIdle && t.down[size_t(t.active)] &&
+        now - t.ko_at > kLoadTimeout * uint32_t(dbz3::RelojFactor()) &&
+        (!HuecosDu(base, x) || t.swap_try_at || t.done_at >= t.ko_at)) {
+      // Con dos aliados, si uno no llega a entrar se prueba con el otro antes de dar el combate por perdido.
+      if (t.pending >= 0) t.ko_failed[size_t(t.pending)] = true;
+      if (const int otro = round::PickMember(t.active, int(t.ids.size()),
+              [&](int k) { return t.down[size_t(k)] || t.ko_failed[size_t(k)]; }); otro >= 0 && t.pending >= 0) {
+        REXLOG_WARN("dbz3 tag DU: el miembro {} no pudo entrar, se prueba con el {}", t.pending, otro);
+        t.pending = otro;
+        t.pending_until = t.swap_try_at = 0;
+        t.ko_at = now;
+        continue;
+      }
+      if (const uint32_t mgr = REX_LOAD_U32(dbz3::GA(0x823D6CF4))) {
+        StoreU8(base, mgr + 35569, 2);
+        RetirarDu(true);
+        REXLOG_WARN("dbz3 tag DU: KO sin relevo disponible, gana el rival");
+        return;
+      }
+    }
+    // KO local sin posibilidad de relevo: el aviso nativo no debe volver a convertirse.
+    if (!t.du && !t.fused && !t.ring && !t.ring_giveup && t.down[size_t(t.active)] &&
+        t.phase == Phase::kIdle && (t.swap_try_at || t.done_at >= t.ko_at) &&
+        now - t.ko_at > kLoadTimeout * uint32_t(dbz3::RelojFactor()) && !RivalHyper(base, p) &&
+        (dbz3::ingame::TagTeamMode() || SuitsPerMember()) && dbz3::net::Session::Get().link() == dbz3::net::Link::kIdle) {
+      if (t.pending >= 0) t.ko_failed[size_t(t.pending)] = true;
+      t.pending = round::PickMember(t.active, int(t.ids.size()),
+          [&](int k) { return t.down[size_t(k)] || t.ko_failed[size_t(k)]; });
+      if (t.pending >= 0) {
+        t.pending_until = t.swap_try_at = 0;
+      } else if (const uint32_t mgr = REX_LOAD_U32(dbz3::GA(0x823D6CF4))) {
+        if (REX_LOAD_U8(mgr + 35569)) continue;
+        StoreU8(base, mgr + 35569, uint8_t((p ^ 1) + 1));
+        t.ring_giveup = true;
+        t.swap_try_at = 0;
+        REXLOG_WARN("dbz3 tag: KO sin relevo disponible en lado {}", p + 1);
+      }
+    }
+    if (t.ring_giveup) continue;
     if (t.down[size_t(t.active)]) {
       if (REX_LOAD_U16(x + 3244) == 25) t.seen25 = true;               // ha empezado la caida
       if (LoadF(base, x + kHp) < 1.0f) StoreF(base, x + kHp, 1.0f);    // caido: vida 1, no termina el combate
@@ -1440,8 +1989,24 @@ void Tick(PPCContext& ctx, uint8_t* base) {
       }
     }
     if (!t.round_owned && t.restore && t.phase == Phase::kIdle && now >= t.restore_at && !t.slide && Free(base, x) &&
-        REX_LOAD_U32(x + 6048)) {
-      if (REX_LOAD_U32(x + kModel0 + 4 * t.restore) && REX_LOAD_U32(x + kForm) == 0) {
+        (REX_LOAD_U32(x + 6048) || !dbz3::net::Session::Get().active())) {   // en reposo tambien: 82115330 no usa +6048 (red: como antes)
+      // Una escena de golpe entre la entrada y este momento suelta los modelos de forma "sin usar" (sub_82109380), tambien
+      // el suyo: se vuelve a pedir como el juego al transformarse (sub_8210E100: 82100A10 + 82100B78, que no hacen nada si
+      // el hueco esta ocupado) y se espera a que este leido. En red no: el disco de cada mando tarda distinto.
+      const bool base_form = REX_LOAD_U32(x + kForm) == 0;
+      const bool red = dbz3::net::Session::Get().active();
+      bool continua = false;
+      const bool model = REX_LOAD_U32(x + kModel0 + 4 * t.restore) != 0;
+      if (base_form && !red && (!t.restore_ask || now - t.restore_ask < 900) &&
+          !(model && dbz3::FormaCargada(ctx, base, x, t.restore))) {
+        if (!t.restore_ask) {
+          t.restore_ask = std::max(1u, now);
+          if (!model) REXLOG_INFO("dbz3 tag: luchador {:08X}: el juego solto el modelo de su forma {}; se pide otra vez", x, t.restore);
+        }
+        TAG_CALL(sub_82100A10, dbz3eu_sub_82100B10, x, t.restore);
+        TAG_CALL(sub_82100B78, dbz3eu_sub_82100C78, x, t.restore);
+        continua = true;
+      } else if (model && base_form && (!t.restore_ask || dbz3::FormaCargada(ctx, base, x, t.restore))) {
         REX_STORE_U32(x + kNextForm, t.restore);
         TAG_CALL(sub_82115330, dbz3eu_sub_82115430, x, 0);
         REXLOG_INFO("dbz3 tag: luchador {:08X} vuelve en la forma {}", x, t.restore);
@@ -1449,17 +2014,24 @@ void Tick(PPCContext& ctx, uint8_t* base) {
         REXLOG_WARN("dbz3 tag: luchador {:08X} no vuelve en la forma {} (modelo {:08X}, forma {})", x, t.restore,
                     REX_LOAD_U32(x + kModel0 + 4 * t.restore), REX_LOAD_U32(x + kForm));
       }
-      t.restore = 0;
+      if (!continua) t.restore = t.restore_ask = 0;
     }
     // PRUEBA (DBZ3_TAG_AUTOSWAP=N): cada N ticks cada lado pide un relevo como un SELECT (combates COM
     // contra COM largos con muchos relevos, rayos y choques de poderes, sin nadie al mando)
     static const uint32_t autoswap = std::getenv("DBZ3_TAG_AUTOSWAP") ? uint32_t(std::atoi(std::getenv("DBZ3_TAG_AUTOSWAP"))) : 0;
-    if (autoswap && t.phase == Phase::kIdle && t.pending < 0 && now % autoswap == uint32_t(p) * autoswap / 2) {
+    // TAG01: con la precarga ON, el primer relevo automatico espera a que la primera precarga lleve 40 ticks (medido 5/12: los dos primeros
+    // relevos del banco salian a la vez, en frio, 28 y 56 ticks); un jugador no puede pulsar SELECT en el tick 0 del combate.
+    // La precarga escribe el hueco 7 (+1DD4 y +1ED0) cuando termina el disco LOCAL.
+    // En red pedirlo en StartSwap, que tiene barrera de carga de ambos mandos.
+    const auto& session = dbz3::net::Session::Get();
+    const bool precarga = !t.du && REXCVAR_GET(dbz3_tag_precarga) && !(session.active() && session.sync_fx());
+    const bool tibio = !precarga || (t.preload_at != 0 && now - t.preload_at >= 40);
+    if (autoswap && tibio && t.phase == Phase::kIdle && t.pending < 0 && now % autoswap == uint32_t(p) * autoswap / 2) {
       t.pending = Pick(t, false);
       t.pending_until = now + kSelectBuffer;
     }
     // TAG01: precarga el siguiente companero en un hueco libre mientras hay calma (dbz3_tag_precarga).
-    if (REXCVAR_GET(dbz3_tag_precarga) && t.phase == Phase::kIdle && t.pending < 0 && t.preload < 0 &&
+    if (precarga && t.phase == Phase::kIdle && t.pending < 0 && t.preload < 0 &&
         t.ids.size() >= 2 && !t.fused && !t.round_owned && now % 30 == uint32_t(p) * 15) {
       const int k = Pick(t, false);
       if (k >= 0) PreloadMember(ctx, base, x, t, k);
@@ -1470,27 +2042,61 @@ void Tick(PPCContext& ctx, uint8_t* base) {
       if (t.pending_until && now > t.pending_until) {   // SELECT viejo (0x823F39A0 no vale en todos los escenarios)
         t.pending = -1;
       } else if (t.down[size_t(t.active)]) {
-        // KO: sin Fighting() (con vida 1 la pelea no se corta) y sin esperar al rival libre; la
-        // carga empieza ya, mientras cae, y el cambio espera a que haya aterrizado (abajo)
-        if (!RivalHyper(base, p)) {
+        // KO o ring out: sin Fighting() (con vida 1 la pelea no se corta) y sin esperar al rival
+        // libre; la carga empieza ya, mientras cae, y el cambio espera a que haya aterrizado (abajo).
+        // Si StartSwap no puede empezar (forma 6/7, recurso ocupado...), el relevo NO se pierde:
+        // se conserva pendiente y se reintenta; si no, el caido se quedaba fuera para siempre.
+        if (!RivalHyper(base, p) && now >= t.swap_try_at) {
           const int k = t.down[size_t(t.pending)] ? Pick(t, false) : t.pending;
-          t.pending = -1;
-          StartSwap(ctx, base, x, t, k);
+          if (k >= 0) StartSwap(ctx, base, x, t, k);
+          if (t.phase == Phase::kLoading) {
+            t.pending = -1;
+            t.swap_try_at = 0;
+          } else if (k >= 0) {
+            t.pending = k;
+            t.pending_until = 0;
+            t.swap_try_at = now + 60;
+          }
         }
-      } else if (Free(base, x) && form_quiet && Cooled(t, now) && !PreFight(base)) {   // SELECT: solo el propio libre
+      } else if (Free(base, x) && form_quiet && !(t.restore && t.restore_ask) && Cooled(t, now) && !PreFight(base) && !DragonRush(base)) {   // SELECT: solo el propio libre
         const int k = t.pending;
         t.pending = -1;
         StartSwap(ctx, base, x, t, k);
       }
     }
+    // Red de seguridad (#33): un luchador caido (KO o ring out) con companero vivo nunca se queda
+    // sin relevo pedido; si un intento se rechazo o se perdio el pendiente, se vuelve a pedir.
+    if (t.phase == Phase::kIdle && t.pending < 0 && t.down[size_t(t.active)] && !t.fused && !t.ring_giveup &&
+        !PreFight(base) && now >= t.swap_try_at && Alive(t, t.active) > 0) {
+      t.pending = Pick(t, false);
+      t.pending_until = 0;
+      if (t.pending >= 0) {
+        t.swap_try_at = now + 60;
+        REXLOG_WARN("dbz3 tag: relevo pendiente recuperado para {:08X} (miembro {} caido)", x, t.pending);
+      }
+    }
+    // Ring out sin relevo posible (p.ej. el activo cayo en una forma que ocupa el hueco de carga):
+    // a los 5 s se deja terminar el asalto por ring out en vez de quedarse sin luchador en pantalla.
+    if (t.ring && t.ring_at && t.down[size_t(t.active)] && t.phase == Phase::kIdle && !RivalHyper(base, p) &&
+        now - t.ring_at > 300) {
+      t.ring_giveup = true;
+      t.ring = false;
+      t.ring_at = 0;
+      t.pending = -1;
+      if (const uint32_t mgr = REX_LOAD_U32(dbz3::GA(0x823D6CF4)))
+        StoreU8(base, mgr + 35569, uint8_t((p ^ 1) + 1));
+      if (!t.round_blocked)
+        REXLOG_WARN("dbz3 tag: ring out de {:08X} sin relevo posible tras 5 s: termina el asalto por ring out", x);
+    }
     // online: el relevo acaba en el mismo tick en los dos PCs. Cada PC avisa en su mando (bit
     // 0x0400 lado 1, 0x0800 lado 2; libres en XInput) de que ya tiene cargado al que entra, y se
     // termina cuando los dos mandos aplicados (iguales en los dos PCs) lo dicen
     StepSlide(base, x, t, now);   // deslizamiento de salida / llegada del relevo
-    // TAG05: cooperativo, cada miembro lee SU mando (0 = mando 1, 1 = mando 2) cuando esta en combate.
-    if (g_coop.load() && p == 0 && !dbz3::net::Session::Get().active() && t.phase == Phase::kIdle && !t.pose_at &&
+    // TAG05: cooperativo, cada miembro lee SU mando (0 = mando 1, 1 = mando 2; con mas miembros se
+    // alternan) cuando esta en combate, sin que el juego lo pise con el mando del lado.
+    if (CoopEnLado(p) && t.phase == Phase::kIdle && !t.pose_at &&
         g_pose_com[0] == 0 && g_pose_slot[0] < 0 && g_exit_slot[0] < 0 && !t.tele_at) {
-      const uint16_t want = uint16_t(std::min<int>(t.active, 1));
+      const uint16_t want = uint16_t(round::CoopPad(t.active));
       if (REX_LOAD_U16(x + kPoseSlotOff) != want) REX_STORE_U16(x + kPoseSlotOff, want);
     }
     if (t.tele_at) {              // aparece: estela y sonido a los 2 ticks y el parpadeo del juego
@@ -1518,9 +2124,15 @@ void Tick(PPCContext& ctx, uint8_t* base) {
       const int16_t slot = int16_t(REX_LOAD_U16(x + kPoseSlotOff));
       if (!g_pose_ticks[size_t(p)]) {
         if (Free(base, x)) {          // empieza (el COM ya esta en el mando 4 desde FinishSwap)
-          if (slot == -1) {
+          if (slot == -1 && !CoopEnLado(p)) {
             REX_STORE_U16(x + kPoseSlotOff, uint16_t(kPoseSlot));
             g_pose_com[size_t(p)] = x;
+          } else if (slot == -1) {
+            // En cooperativo el mando activo es siempre el de un mando fisico, nunca el 4 virtual.
+            const uint16_t real = uint16_t(round::CoopPad(t.active));
+            StoreU16(base, x + kPoseSlotOff, real);
+            g_pose_pad[real] = true;
+            g_pose_slot[size_t(p)] = real;
           } else if (slot >= 0 && slot < 4 && slot != kPoseSlot) {
             g_pose_pad[size_t(slot)] = true;
             g_pose_slot[size_t(p)] = slot;
@@ -1540,8 +2152,9 @@ void Tick(PPCContext& ctx, uint8_t* base) {
       // PRUEBA (DBZ3_TEST_STALL=1: la primera carga no llega; =2: ninguna): el modelo que entra se pierde
       static const char* stall = std::getenv("DBZ3_TEST_STALL");
       if (!t.round_owned && stall && (stall[0] == '2' || t.retries == 0)) REX_STORE_U32(x + kModel0 + 4 * kLoad, 0);
-      bool loaded = !t.round_blocked && now - t.since >= kSwapMin &&
-          (!t.round_owned || RoundNodesReady(base, x, t)) && Loaded(base, x, t);
+      bool loaded = !t.round_blocked && now - t.since >= kSwapMin && (t.ring || !DragonRush(base)) &&
+          (!t.round_owned || RoundNodesReady(base, x, t)) && Loaded(base, x, t) &&
+          dbz3::FormaCargada(ctx, base, x, kLoad) && (!t.spare || dbz3::FormaCargada(ctx, base, x, kSpare));
       if (t.round_owned && stall && (stall[0] == '2' || t.retries == 0)) loaded = false; // no perder el puntero
       if (loaded && t.round_owned) {
         std::array<uint16_t, 8> caps{};
@@ -1587,25 +2200,42 @@ void Tick(PPCContext& ctx, uint8_t* base) {
       // tras un ring out convertido el caido queda tumbado (18/19) sin contexto de accion (X+6048 nulo): no
       // se le puede levantar (sub_82103908 lo necesita) y el juego vaciaba el hueco del que entra antes de
       // que se levantara solo (medido 2026-10-14). Sin accion en curso no hay nada a medias: se cambia ya.
-      const bool ring_lying = t.ring_at && t.down[size_t(t.active)] && !REX_LOAD_U32(x + 6048) &&
-                              (act == 18 || act == 19);
-      if (loaded && (Free(base, x) || ring_lying)) {
+      // Un KO puede quedar igual (tumbado y sin contexto): a los 5 s de espera se cambia como en el ring out,
+      // antes de que la carga caduque y gane el rival (medido 2026-12-20 y 21, Heroe, tercer relevo).
+      // Y puede quedarse en plena reaccion a un golpe (15-17), en el aire, sin llegar a caer: 18 s hasta el relevo
+      // tras un KO y asalto perdido tras un ring out con companeros vivos (medido 2026-12-22 y 23, Heroe).
+      const bool tumbado = act == 18 || act == 19;
+      const bool lying = t.down[size_t(t.active)] && !REX_LOAD_U32(x + 6048) &&
+          ((t.ring_at && tumbado) || (act >= 15 && act <= 19 && !online && !t.round_owned &&
+                                      now - t.since > kLoadTimeout * uint32_t(dbz3::RelojFactor()) / 2));
+      if (loaded && (Free(base, x) || lying)) {
+        if (lying && !(t.ring_at && tumbado)) REXLOG_INFO("dbz3 tag: KO tumbado sin contexto de accion {}: se releva ya", act);
         FinishSwap(ctx, base, x, t);
         g_net_local &= uint16_t(~bit);
-      } else if (!loaded && !online &&
-                 (now - t.since > kLoadTimeout * uint32_t(dbz3::RelojFactor()) ||
+      // S7-12: en linea, a los 30 s se cancela sin reintentar. El plazo sale del reloj comun y `loaded` ya exige el
+      // aviso de los dos, asi que los dos PC cancelan en el mismo tick; un reintento podria cruzarse con un aviso viejo.
+      } else if ((!loaded || (!t.round_owned && !Free(base, x))) &&
+                 (now - t.since > (online ? 3 : 1) * kLoadTimeout * uint32_t(dbz3::RelojFactor()) ||
                   // el juego solto el modelo que se estaba cargando (sus "formas sin usar", sub_82109380: tras un
                   // ring out, RingOutReset; y alguna vez con el que sale en combate, medido 2026-10-15): se pide otra
                   // vez ya (antes: 10 s de espera, y tras un ring out el asalto perdido)
-                  (t.retries == 0 && now - std::max(t.since, t.ring_at) > 30 * uint32_t(dbz3::RelojFactor()) && !REX_LOAD_U32(x + kModel0 + 4 * kLoad)))) {
+                  (!online && round::PedirOtraVez(t.retries, t.ring_at != 0, t.round_owned) && now - std::max(t.since, t.ring_at) > 30 * uint32_t(dbz3::RelojFactor()) && !REX_LOAD_U32(x + kModel0 + 4 * kLoad)))) {
         g_keep[size_t(p)] = 0;
         const uint32_t cam = t.new_cam, model = REX_LOAD_U32(x + kModel0 + 4 * kLoad);
         REXLOG_WARN("dbz3 tag: luchador {:08X}: la carga no termina (camara {:08X} +192 {:08X}, modelo {:08X} +36 {:08X})",
                     x, cam, cam ? REX_LOAD_U32(cam + 192) : 0, model, model ? REX_LOAD_U32(model + 36) : 0);
+        const uint32_t diag_anm = REX_LOAD_U32(x + kAnm0 + 28 * kLoad + 20);
+        const int diag_target = t.target >= 0 && t.target < int(t.ids.size()) ? t.target : -1;
+        REXLOG_WARN("dbz3 tag diag: tries {} target {} activo {} down_activo {} down_objetivo {} free {} ko_landed {} spare {} cam+1 {} anm {:08X} anm+1 {} face {:08X} aura {:08X} portrait {:08X} lang {:08X} tech {:08X}",
+                    t.retries, t.target, t.active, t.down[size_t(t.active)] ? 1 : 0,
+                    diag_target >= 0 && t.down[size_t(diag_target)] ? 1 : 0, Free(base, x) ? 1 : 0,
+                    KoLanded(base, x, t, now) ? 1 : 0, t.spare, cam ? REX_LOAD_U8(cam + 1) : 0, diag_anm,
+                    diag_anm ? REX_LOAD_U8(diag_anm + 1) : 0, t.new_face, t.new_aura, t.new_portrait,
+                    t.new_lang, t.new_tech);
         // tras un ring out convertido en relevo: si el que entra no carga, el asalto termina como el ring
         // out que era (aviso del juego mgr+35569 = hueco del ganador + 1); si no, el caido se quedaba fuera
         // de juego para siempre
-        if (t.ring_at && !t.ring_giveup && t.retries >= 1) {   // tras un reintento
+        if (t.ring_at && !t.ring_giveup && (online || t.retries >= 1)) {   // tras un reintento
           t.ring_giveup = true;
           t.ring_at = 0;
           t.ring = false;
@@ -1628,10 +2258,29 @@ void Tick(PPCContext& ctx, uint8_t* base) {
           g_net_local &= uint16_t(~bit);
           continue;
         }
+        // Plan Duelo (t.du): StartSwap exige los huecos 6/7 libres; sin soltar lo del intento caducado no hay
+        // reintento ni relevo posterior.
+        if (t.du && REX_LOAD_U32(x + kForm) < kSpare) {
+          REXLOG_WARN("dbz3 tag DU: se suelta el intento caducado (accion {}, contexto {:08X}, libre {})", act,
+                      REX_LOAD_U32(x + 6048), Free(base, x));
+          TAG_CALL(sub_82100D60, dbz3eu_sub_82100E60, x, kLoad);
+          TAG_CALL(sub_82100DE8, dbz3eu_sub_82100EE8, x, kLoad);
+          if (t.spare) {
+            TAG_CALL(sub_82100D60, dbz3eu_sub_82100E60, x, kSpare);
+            TAG_CALL(sub_82100DE8, dbz3eu_sub_82100EE8, x, kSpare);
+            t.spare = 0;
+          }
+        }
         const float home[3] = {t.home[0], t.home[1], t.home[2]};
         const int k = t.target, tries = t.retries;
         t.phase = Phase::kIdle;
-        if (tries < 1) StartSwap(ctx, base, x, t, k);
+        const bool otra = !online && tries && !model && round::PedirOtraVez(tries, t.ring_at != 0, false);
+        if (otra) t.preload = k;   // StartSwap suelta asi lo que pidio el intento anterior (DropPreload)
+        if ((!tries && !online) || otra) StartSwap(ctx, base, x, t, k);
+        if (t.phase != Phase::kLoading)
+          REXLOG_WARN("dbz3 tag diag: reintento no inicia (fase {}, target {}, activo {}, down_objetivo {}, form {})",
+                      int(t.phase), t.target, t.active,
+                      diag_target >= 0 && t.down[size_t(diag_target)] ? 1 : 0, REX_LOAD_U32(x + kForm));
         if (t.phase == Phase::kLoading) {   // pedido otra vez
           std::copy(home, home + 3, t.home);
           if (t.slide == 1) {   // ya estaba fuera: se queda donde esta
@@ -1658,9 +2307,11 @@ void Tick(PPCContext& ctx, uint8_t* base) {
           t.target = -1;
           t.retries = 0;
           t.done_at = now;
+          t.preload = k;                    // lo pedido y no usado
+          DropPreload(ctx, base, t);
           // KO: el relevo se vuelve a pedir (si no, el caido se quedaba tumbado con vida 1 para siempre)
           if (t.down[size_t(t.active)]) {
-            t.pending = Pick(t, false);
+            t.pending = t.du || dbz3::ingame::TagTeamMode() || SuitsPerMember() ? k : Pick(t, false);
             t.pending_until = 0;
           }
           REXLOG_WARN("dbz3 tag: luchador {:08X}: relevo cancelado", x);
@@ -1669,15 +2320,16 @@ void Tick(PPCContext& ctx, uint8_t* base) {
       }
     }
     // el ordenador se releva con poca vida si un compañero esta mejor (como en Tenkaichi 3)
-    if (g_com[size_t(p)].load() && t.phase == Phase::kIdle && now % kComCheck == 0) {
-      const float mx = std::max(LoadF(base, x + kHpMax), 1.0f);
-      const int k = Pick(t, false);
-      if (k >= 0 && LoadF(base, x + kHp) / mx < 0.3f && t.hp[size_t(k)] / mx > 0.5f && BothFree(base) && Fighting(base)) {
-        StartSwap(ctx, base, x, t, k);
-      }
+    const float mx = std::max(LoadF(base, x + kHpMax), 1.0f);
+    const bool cpu = !t.du && g_com[size_t(p)].load() && !online;
+    if (cpu && now % kComCheck == 0) {
+      const int k = ReservaCom(t, LoadF(base, x + kHp), mx, now);
+      if (k >= 0 && BothFree(base) && Fighting(base)) StartSwap(ctx, base, x, t, k);
     }
     HudSide& h = g_hud[size_t(p)];
-    const float mx = std::max(LoadF(base, x + kHpMax), 1.0f);
+    h.target = t.target;
+    h.manual = !cpu && !t.down[size_t(t.active)] && !t.ring_giveup;
+    h.ready = Cooled(t, now) && !t.round_blocked && REX_LOAD_U32(x + kForm) < kSpare;
     h.n = t.fused ? 0 : int(t.ids.size());   // la fusion no lleva fichas del Tag Team
     h.active = t.active;
     h.switching = t.phase != Phase::kIdle;
@@ -1685,22 +2337,155 @@ void Tick(PPCContext& ctx, uint8_t* base) {
     h.shown = !PreFight(base);   // las fichas salen con el marcador del juego, no en la presentacion
     for (int k = 0; k < h.n && k < 5; ++k) {
       h.ids[k] = t.ids[size_t(k)];
-      h.hp[k] = std::clamp((k == t.active && !h.switching ? LoadF(base, x + kHp) : t.hp[size_t(k)]) / mx, 0.0f, 1.0f);
+      h.hp[k] = k == t.active && !t.down[size_t(k)] ?
+          std::clamp(LoadF(base, x + kHp) / mx, 0.0f, 1.0f) : Fraccion(t, k, mx);
       h.down[k] = t.down[size_t(k)];
+      const uint32_t sel = REX_LOAD_U32(x + kSel), id = uint32_t(h.ids[k]);
+      const uint32_t traje = t.du ? uint32_t(g_du.TrajeDe(k))
+                             : t.round_owned ? uint32_t(dbz3::forms::MemberSuit(p, h.ids[k], 0))
+                             : OwnSuit(base, x, id) >= 0 ? uint32_t(OwnSuit(base, x, id))
+                             : sel ? REX_LOAD_U16(sel + 18) : 0u;
+      uint32_t cara_traje = 0;
+      if (dbz3::roster::CaraTraje(id, traje, &cara_traje, nullptr)) {   // traje extra con cara propia (traje_cara)
+        h.cara[k] = int(cara_traje);
+      } else {
+        const uint32_t fila = FaceRow(base, id, traje);   // los anadidos no estan en la tabla durante el combate
+        h.cara[k] = fila ? int(REX_LOAD_U32(fila + 8)) : dbz3::roster::HudFace(h.ids[k]);
+      }
+      h.forma[k] = h.down[k] ? 0 : k == t.active ? uint8_t(REX_LOAD_U32(x + kForm)) : t.form[size_t(k)];
     }
+  }
+  if (over && g_du.personal) {
+    RetirarDu(true);
+    PrecargarTitular(ctx, base);
   }
 }
 
 bool InBattle() { return g_in_battle.load(); }
+int CaidaNave(uint32_t rival) {
+  if (!rival || g_nave_x.load() != rival) return -1;
+  const uint32_t ini = g_nave_ko.load(), ahora = g_frame.load();
+  return g_nave_x.load() == rival ? int(std::min(ahora - ini, g_nave_pal.load() ? kNaveFinPAL : kNaveTope)) : -1;
+}
+VidaHudNave LeerVidaHudNave(uint32_t rival) {
+  const uint64_t muestra = g_nave_muestra_hud.load();
+  if (!rival || uint32_t(muestra >> 32) != rival) return {};
+  return {int(uint16_t(muestra)), int(uint16_t(muestra >> 16)) - 1};
+}
 
 bool Swapping() { return g_team[0].phase != Phase::kIdle || g_team[1].phase != Phase::kIdle; }
+
+// Los recursos de StartSwap no se pueden deshacer. Mientras haya relevo, su animacion
+// o restauracion de forma, el siguiente mando se confirma antes de ejecutarlo.
+bool RelayBarrier() {
+  std::lock_guard<std::mutex> lock(g_mu);
+  if (g_relay_edge || g_in_swap || g_nave_spx.activo || g_pausa_nave.gestor || g_nave_x.load()) return true;
+  for (size_t p = 0; p < g_team.size(); ++p) {
+    const auto& t = g_team[p];
+    if (t.pending >= 0 || t.phase != Phase::kIdle || t.slide || t.tele_at || t.restore || t.pose_at ||
+        t.veiled || t.ring || t.swap_try_at || g_pose_ticks[p] || g_frame.load() < g_exit_until[p].load()) return true;
+  }
+  return false;
+}
+
+// El Tick que toca recursos se ejecuta una sola vez, tras confirmar t-1.
+// Las referencias de la foto solo valen en la misma generacion de cargas.
+// La VM de Nave (solo local) nunca entra en una ventana especulativa.
+namespace {
+struct RelayState {
+  decltype(g_team) teams;
+  decltype(g_prev_buttons) buttons{};
+  decltype(g_hud) hud{};
+  decltype(g_face) faces;
+  decltype(g_face_res) face_res;
+  decltype(g_pose_com) pose_com{};
+  decltype(g_pose_ticks) pose_ticks{};
+  decltype(g_pose_slot) pose_slot{};
+  RelayTickState tick{};
+  PausaNave pause{};
+  RellenoNave fill{};
+  uint64_t resources = 0, nave_hud = 0;
+  uint32_t frame = 0, fall = 0, nave_x = 0, nave_ko = 0;
+  int nave_pad = -1;
+  bool ready = false, in_swap = false, edge = false, battle = false, fight = false, coop = false;
+  bool counted = false, pal = false, hidden = false, spx_end = false;
+  uint16_t local = 0;
+  std::array<uint16_t, 2> applied{};
+  std::array<uint32_t, 2> tech{}, keep{}, exit_until{};
+  std::array<int, 2> exit_slot{};
+  std::array<bool, 2> com{};
+  std::array<bool, 4> pose_pad{};
+};
+RelayState g_relay_saved;
+}  // namespace
+
+bool RelayCanRestore() {
+  std::lock_guard<std::mutex> lock(g_mu);
+  return g_relay_saved.ready && g_relay_saved.resources == g_relay_resources;
+}
+
+void RelayCheckpoint(bool restore) {
+  std::lock_guard<std::mutex> lock(g_mu);
+  auto& s = g_relay_saved;
+  if (restore && (!s.ready || s.resources != g_relay_resources)) return;
+  auto transfer = [restore](auto& live, auto& saved) {
+    if (restore) live = saved;
+    else saved = live;
+  };
+  transfer(g_team, s.teams);   // incluye timers, posiciones, ring, reservas y tecnicas
+  transfer(g_prev_buttons, s.buttons);
+  transfer(g_relay_tick, s.tick);
+  transfer(g_frame, s.frame);
+  transfer(g_in_swap, s.in_swap);
+  transfer(g_relay_edge, s.edge);
+  transfer(g_in_battle, s.battle);
+  transfer(g_fight_seen, s.fight);
+  transfer(g_coop, s.coop);
+  transfer(g_fall_x, s.fall);
+  transfer(g_hud, s.hud);
+  transfer(g_face, s.faces);
+  transfer(g_face_res, s.face_res);
+  transfer(g_pose_com, s.pose_com);
+  transfer(g_pose_ticks, s.pose_ticks);
+  transfer(g_pose_slot, s.pose_slot);
+  transfer(g_net_local, s.local);
+  for (size_t i = 0; i < g_pose_pad.size(); ++i) transfer(g_pose_pad[i], s.pose_pad[i]);
+  for (size_t p = 0; p < g_team.size(); ++p) {
+    transfer(g_com[p], s.com[p]);
+    transfer(g_exit_until[p], s.exit_until[p]);
+    transfer(g_exit_slot[p], s.exit_slot[p]);
+    transfer(g_keep[p], s.keep[p]);
+    transfer(g_tech_seen[p], s.tech[p]);
+    transfer(g_net_applied[p], s.applied[p]);
+  }
+  transfer(g_nave_x, s.nave_x);
+  transfer(g_nave_ko, s.nave_ko);
+  transfer(g_nave_contado, s.counted);
+  transfer(g_nave_pal, s.pal);
+  transfer(g_nave_muestra_hud, s.nave_hud);
+  transfer(g_nave_hud_oculto, s.hidden);
+  transfer(g_nave_mando_neutro, s.nave_pad);
+  transfer(g_pausa_nave, s.pause);
+  transfer(g_relleno_nave, s.fill);
+  transfer(g_nave_spx.fin, s.spx_end);
+  s.resources = g_relay_resources;
+  s.ready = true;
+}
 
 void SetComSide(int side, bool com) {
   if (side == 0 || side == 1) g_com[size_t(side)] = com;
 }
 
-// TAG05: cooperativo con dos mandos en el mismo equipo (solo 1P vs COM). El rival va por la IA.
-void SetCoop(bool on) { g_coop = on && !dbz3::net::Session::Get().active(); }
+// TAG05: cooperativo con dos mandos en el mismo equipo (solo 1P vs COM). El rival va por la IA y
+// el equipo aliado nunca lo lleva el ordenador (asi la IA no pisa ni releva al mando 2).
+void SetCoop(bool on) {
+  const bool activo = on && !dbz3::net::Session::Get().active();
+  g_coop = activo;
+  if (activo) {
+    g_com[0] = false;
+    g_com[1] = true;
+  }
+}
 
 // Fusion (fusion.cpp): el luchador del lado `side` pasa a `id` con la carga del relevo (ficheros del juego,
 // misma vida). El que se fusiona queda fuera para siempre (FinishSwap lo da por caido). false = ahora no se
@@ -1739,10 +2524,20 @@ void OnScreen(int screen) {
     g_net_applied[0] = 0; g_net_applied[1] = 0;
     g_prev_buttons = {}; g_fall_x = 0;
     g_nave_x = 0; g_nave_ko = 0;   // Nave I: un caido del combate anterior no se levanta en este
+    g_nave_muestra_hud = 0;
     // Este callback se repite mientras permanece en 5/14. g_com lo administra TagTeamPanel; borrarlo
     // aqui limpiaba la orden COM cada tick antes de iniciar la rueda/el combate.
     std::lock_guard<std::mutex> lock(g_mu);
-    for (auto& t : g_team) { ++t.generation; t.restore = 0; t.pending = -1; t.preload = -1; }
+    RetirarDu();
+    g_hud = {};
+    for (int p = 0; p < 2; ++p) {
+      auto& t = g_team[size_t(p)];
+      ++t.generation;
+      ForgetPad(p);
+      g_keep[size_t(p)] = 0;
+      FinRelevo(t);
+      t.ids.clear();
+    }
   }
 }
 
@@ -1788,11 +2583,13 @@ bool OnPad(PPCContext& ctx, uint8_t* base, uint32_t user, uint16_t buttons, uint
   g_prev_buttons[user] = buttons;
   if (!g_in_battle.load()) return false;      // solo en combate (no un bloque viejo en los menus)
   // TAG05: en cooperativo los dos mandos llevan el equipo del lado 1 (el rival es la consola, mando -1).
-  const uint32_t x = Fighter(base, g_coop.load() && user == 1 ? 0 : int(user));
   std::lock_guard<std::mutex> lock(g_mu);
+  const int lado = round::LadoDelMando(int(user), CoopEnLado(0));
+  const uint32_t x = lado < 0 ? 0 : Fighter(base, lado);
   Team* t = x ? TeamOf(base, x) : nullptr;
   if (!t || t->fused) return false;
-  if (pressed && !Over(base) && !PreFight(base)) {
+  if (!t->du && g_com[size_t(lado)].load() && !dbz3::net::Session::Get().active()) return false;
+  if (pressed && !Over(base) && !PreFight(base) && !t->down[size_t(t->active)] && !t->ring_giveup) {
     const uint32_t now = g_frame.load();
     const int k = Pick(*t, (buttons & kLb) || lt > 64);
     // online: SELECT llega por el mando aplicado del lockstep (el mismo en los dos PCs); este aviso
@@ -1816,24 +2613,78 @@ bool OnPad(PPCContext& ctx, uint8_t* base, uint32_t user, uint16_t buttons, uint
 
 }  // namespace dbz3::tag
 
+// Primer paso de sub_82110810 (prepara a los luchadores del combate, tambien tras «Continue»). El cierre del
+// combate usa esta misma rutina: solo cuenta la llamada desde alli.
+DBZ3_HOOK(sub_8210E4F8, dbz3eu_sub_8210E5F8) {
+  if (uint32_t(ctx.lr) == dbz3::GuestAddr(0x82110820u, 0x82110920u)) {
+    std::lock_guard<std::mutex> lock(dbz3::tag::g_mu);
+    dbz3::tag::VuelveTitular(ctx, base);
+  }
+  orig(ctx, base);
+}
+
 // Reinicio del luchador al empezar un combate/ronda: el lado empieza con su primer miembro.
 DBZ3_HOOK(sub_82109638, dbz3eu_sub_82109738) {
   bool new_battle = false;
   const uint32_t x = ctx.r3.u32;
   if (static const bool tz = std::getenv("DBZ3_TRAZA_ESC") != nullptr; tz) REXLOG_INFO("dbz3 traza: luchador reinicia {:08X} (desde {:08X})", x, uint32_t(ctx.lr));
   if (!dbz3::tag::g_in_swap) {
+    // Un asalto nuevo no hereda el cuerpo oculto (X+3261) que el juego pudo dejar en el anterior.
+    dbz3::tag::StoreU8(base, x + dbz3::tag::kHidden, 0);
     std::lock_guard<std::mutex> lock(dbz3::tag::g_mu);
     const int p = dbz3::tag::SideOf(base, x);
     if (p >= 0) {
       dbz3::tag::Team& t = dbz3::tag::g_team[size_t(p)];
+      dbz3::tag::ForgetPad(p);
+      dbz3::tag::g_hud[size_t(p)] = {};
+      dbz3::tag::g_keep[size_t(p)] = 0;
       const uint32_t generation = t.generation + 1;
+      auto& plan = dbz3::tag::g_du;
+      dbz3::tag::Team antes = std::move(t);
       t = dbz3::tag::Team{};
       t.generation = generation;
-      t.round_owned = dbz3::tag::RoundEnabled();
-      t.ids = dbz3::tag::DynamicTeam(p);
-      if (t.round_owned && !dbz3::tag::round::ValidTeam(t.ids)) t.ids.clear();
-      // empieza con el primero (tagteam_slots.cpp pone su ID en la seleccion)
+      if (p == 0 && plan.personal) {   // al repetir el combate siguen vivos los efectos guardados
+        t.tech = antes.tech;
+        t.tech_ok = antes.tech_ok;
+      }
       const int now = int(REX_LOAD_U32(x + dbz3::tag::kId));
+      if (plan.personal) {
+        const uint32_t rec = REX_LOAD_U32(x + dbz3::tag::kSel);
+        if (p == 0 && plan.aliado >= 0 && dbz3::roster::FormSelectionRange(rec, 160, true) &&
+            plan.Iniciar(p, now, REX_LOAD_U16(rec + 96),
+                dbz3::net::Session::Get().link() == dbz3::net::Link::kIdle) &&
+            REX_LOAD_U16(rec + 16) == now && dbz3::tag::HuecosDu(base, x)) {
+          // Despues de las correcciones nativas del roster: conservar exactamente
+          // el traje y las ocho palabras con las que el CaC entra en combate.
+          const bool titular = now == plan.heroe;   // false = se repite el combate con un companero en pantalla
+          dbz3::tag::du::Caps caps = plan.caps[0];
+          if (titular) for (uint32_t i = 0; i < 8; ++i) caps[i] = REX_LOAD_U16(rec + 52 + 2*i);
+          if (dbz3::tag::du::CapsValidas(caps, dbz3::roster::CapsuleCount()) &&
+              (!titular || REX_LOAD_U16(rec + 18) == plan.traje)) {
+            plan.caps[0] = caps;
+            t.ids = {plan.heroe, plan.aliado};
+            if (plan.aliado2 >= 0) t.ids.push_back(plan.aliado2);
+            t.du = true;
+          }
+        }
+        if (p == 0 && plan.aliado >= 0 && !t.du) {
+          REXLOG_WARN("dbz3 tag DU: seleccion o huecos incompatibles al cargar, sigue solo el id {}", now);
+          plan.aliado = plan.aliado2 = -1;
+        }
+        if (p == 1 && dbz3::tag::SuitsPerMember()) t.ids = dbz3::tag::DynamicTeam(1);   // pareja rival de un What-If
+      } else {
+        t.round_owned = dbz3::tag::RoundEnabled();
+        t.ids = dbz3::tag::DynamicTeam(p);
+      }
+#ifdef _WIN32
+      // El piloto local vacia DynamicTeam al pasar por el menu. Sembrar exactamente al
+      // construir los equipos del banco, sin escribir las preferencias de la rueda.
+      if (!plan.personal && !dbz3::g_guest_eu && !dbz3::net::Session::Get().active() && std::getenv("DBZ3_TEST_SYNC_TAG") &&
+          std::getenv("DBZ3_TEST_SYNCTEST") && rex::cvar::GetFlagByName("dbz3_red_sync_test") == "true" &&
+          rex::cvar::GetFlagByName("dbz3_net_sync_fx") == "true") t.ids = {0, 11};
+#endif
+      if (t.ids.size() > t.hp.size() || (t.round_owned && !dbz3::tag::round::ValidTeam(t.ids))) t.ids.clear();
+      // empieza con el primero (tagteam_slots.cpp pone su ID en la seleccion)
       for (size_t k = 0; k < t.ids.size(); ++k) {
         if (t.ids[k] == now) {
           t.active = int(k);
@@ -1843,6 +2694,8 @@ DBZ3_HOOK(sub_82109638, dbz3eu_sub_82109738) {
       // ponytail: en un asalto nuevo del mismo combate los efectos guardados se pierden sin soltar (unos
       // nodos del juego); soltarlos aqui si algun dia hay combates de varios asaltos con equipos
       t.tech_owner = t.active;   // la ranura del juego tiene los del que empieza
+      if (p == 0 && plan.personal && antes.tech_owner >= 0) t.tech_owner = antes.tech_owner;
+      if (t.du && t.active > 0) t.pending = 0;   // vuelve a salir el protagonista (pending_until 0 = cuando pueda)
       for (auto& h : t.hp) h = 3000.0f;
       if (t.ids.size() >= 2) REXLOG_INFO("dbz3 tag: lado {}: equipo de {} (en combate el id {})", p + 1, t.ids.size(), now);
     }
@@ -1854,6 +2707,7 @@ DBZ3_HOOK(sub_82109638, dbz3eu_sub_82109738) {
       dbz3::tag::g_net_applied[0] = 0; dbz3::tag::g_net_applied[1] = 0;
       dbz3::tag::g_prev_buttons = {}; dbz3::tag::g_fall_x = 0;
       dbz3::tag::g_nave_x = 0; dbz3::tag::g_nave_ko = 0;
+      dbz3::tag::g_nave_muestra_hud = 0;
       for (auto& f : dbz3::tag::g_face) f.clear();   // las hojas del combate anterior ya no valen
     }
   }
@@ -1861,6 +2715,9 @@ DBZ3_HOOK(sub_82109638, dbz3eu_sub_82109738) {
     auto& net = dbz3::net::Session::Get();
     net.BattleBarrier();          // fuera de g_mu: espera al otro PC
     net.ReseedBattle(base);
+#ifdef _WIN32
+    if (!net.active()) dbz3::combate::InicioPruebaF4(base);
+#endif
   }
   orig(ctx, base);
   if (!dbz3::tag::g_in_swap) {
@@ -1875,6 +2732,11 @@ DBZ3_HOOK(sub_82109638, dbz3eu_sub_82109738) {
 // Daño: si el golpe mataria al activo y queda alguien, "casi muerto" + relevo forzado. Durante
 // la carga del que entra tampoco cae nadie.
 DBZ3_HOOK(sub_8211A5A8, dbz3eu_sub_8211A6A8) {
+  if (!dbz3::g_guest_eu && dbz3::combate::DanoEscudoIW(ctx.lr, ctx.r5.u32, ctx.r18.s32) &&
+      dbz3::combate::EscudoIW(base, ctx.r3.u32)) {
+    ctx.r3.u64 = 0;
+    return;
+  }
   const uint32_t x = ctx.r3.u32;
   const int32_t delta = ctx.r4.s32;
   bool protect = false, ko = false;
@@ -1890,8 +2752,17 @@ DBZ3_HOOK(sub_8211A5A8, dbz3eu_sub_8211A6A8) {
       if (tg::LoadF(base, x + tg::kHp) < 1.0f) tg::StoreF(base, x + tg::kHp, 1.0f);
       tg::g_fall_x = x;   // sale despedido (accion 25) en el tick siguiente
       tg::g_nave_ko = tg::g_frame.load();
+      const bool pal = REXCVAR_GET(dbz3_b2_nave_reanima_pal);
+      tg::g_nave_pal = pal;
+      tg::g_nave_contado = dbz3::pasarela::misiones::NaveRivalKO();
       tg::g_nave_x = x;
-      REXLOG_INFO("dbz3 nave: prueba I: KO del rival (cae; se levanta en {} ticks)", tg::kNaveLevanta);
+      if (pal) {
+        if (tg::NaveSpxPedido()) std::thread([] { (void)dbz3::pasarela::nave::Spx19Nave(); }).detach();  // ISO fuera del hilo del juego
+        tg::PausarNave(base, x);
+        tg::PublicarVidaHudNave(x, -1, 0);
+      }
+      else tg::g_nave_muestra_hud = 0;
+      REXLOG_INFO("dbz3 nave: prueba I: KO del rival (cae; se levanta en {} ticks)", pal ? tg::kNaveFinPAL : tg::kNaveLevanta);
       return;
     }
   }
@@ -1904,7 +2775,8 @@ DBZ3_HOOK(sub_8211A5A8, dbz3eu_sub_8211A6A8) {
     } else if (t && delta > 0) {
       const bool lethal = dbz3::tag::LoadF(base, x + dbz3::tag::kHp) - float(delta) <= 0.0f;
       const bool loading = t->phase != dbz3::tag::Phase::kIdle;
-      if ((lethal || loading) && dbz3::tag::Alive(*t, t->active) > 0) {
+      if ((lethal || loading) && dbz3::tag::Alive(*t, t->active) > 0 &&
+          (!t->du || loading || dbz3::tag::HuecosDu(base, x))) {
         old_nd = REX_LOAD_U8(x + dbz3::tag::kNearDeath);
         REX_STORE_U8(x + dbz3::tag::kNearDeath, 1);   // sub_8211A5A8: vida = f30, sin KO
         protect = true;
@@ -1934,7 +2806,7 @@ DBZ3_HOOK(sub_8211A5A8, dbz3eu_sub_8211A6A8) {
   t->ko_at = dbz3::tag::g_frame.load();
   t->seen25 = false;
   // KO: entra el siguiente cuando el caido haya aterrizado (KoLanded)
-  t->pending = dbz3::tag::Pick(*t, false);
+  t->pending = t->phase == dbz3::tag::Phase::kIdle ? dbz3::tag::Pick(*t, false) : -1;
   t->pending_until = 0;
 }
 
@@ -1963,24 +2835,26 @@ static bool RingOutToSwap(uint8_t* base, uint32_t x) {
   namespace tg = dbz3::tag;
   std::lock_guard<std::mutex> lock(tg::g_mu);
   tg::Team* t = tg::TeamOf(base, x);
-  if (!t || t->ring_giveup) return false;
+  if (!t) return false;
   const uint32_t now = tg::g_frame.load();
-  if (now - t->ring_last > 2) t->ring_since = now;   // primera peticion de esta salida
-  t->ring_last = now;
-  if (now - t->ring_since > 600) return false;        // ponytail: tope de 10 s; despues, ring out normal
-  if (!t->down[size_t(t->active)] && tg::Alive(*t, t->active) <= 0) return false;   // el ultimo: ring out de verdad
+  const bool caido = t->down[size_t(t->active)];
+  if (t->du && !caido && t->phase == tg::Phase::kIdle && !tg::HuecosDu(base, x)) return false;
   // (la secuencia de caida del juego se cierra despues, en RingOutReset, fuera de g_mu)
-  if (t->down[size_t(t->active)]) return true;         // ya contado: sigue el relevo
+  const auto paso = tg::round::EvaluarRingOut(t->ring_giveup, caido, tg::Alive(*t, t->active), now,
+                                              t->ring_since, t->ring_last);
+  if (!paso.convertir && !paso.repetido) return false;   // ring out normal (ultimo o tope de 10 s)
+  if (paso.repetido) return true;                        // ya contado: sigue el relevo
   // sitio dentro del ring: a 60 del centro del escenario (0, 0), del lado contrario al rival, a su altura
-  // (con "60 desde el rival hacia el centro" quedaba fuera si el rival estaba en el borde, 2026-10-14)
+  // (con "60 desde el rival hacia el centro" quedaba fuera si el rival estaba en el borde, 2026-10-14).
+  // PlanRingOutPos sanea coordenadas no finitas para no teletransportar al caido a NaN.
   const int side = tg::SideOf(base, x);
   const uint32_t o = side < 0 ? 0 : tg::Fighter(base, side ^ 1);
-  const float rx = o ? tg::LoadF(base, o + 64) : 0.0f, rz = o ? tg::LoadF(base, o + 72) : 0.0f;
-  const float ry = o ? tg::LoadF(base, o + 68) : tg::LoadF(base, x + 68);
-  float dx = -rx, dz = -rz;
-  const float len = std::sqrt(dx * dx + dz * dz);
-  if (len < 1.0f) { dx = 1.0f; dz = 0.0f; } else { dx /= len; dz /= len; }
-  const float p[3] = {dx * 60.0f, ry, dz * 60.0f};
+  const float propia_y = tg::LoadF(base, x + 68);
+  float p[3] = {60.0f, 0.0f, 0.0f};
+  if (!tg::round::PlanRingOutPos(o ? tg::LoadF(base, o + 64) : 0.0f,
+                                 o ? tg::LoadF(base, o + 68) : propia_y,
+                                 o ? tg::LoadF(base, o + 72) : 0.0f, propia_y, p))
+    p[0] = 60.0f, p[1] = 0.0f, p[2] = 0.0f;
   for (const uint32_t off : {48u, 64u, 80u})
     for (uint32_t i = 0; i < 3; ++i) tg::StoreF(base, x + off + 4 * i, p[i]);
   std::copy(p, p + 3, t->ring_pos);
@@ -1988,10 +2862,12 @@ static bool RingOutToSwap(uint8_t* base, uint32_t x) {
   t->ring_at = now;
   t->down[size_t(t->active)] = true;
   if (t->slide == 1) t->slide = 0;
-  if (t->veiled) tg::Veil(base, x, *t, false);
+  // El cuerpo del caido (X+3261) no puede quedarse oculto: el mismo bloque X lo usara el que entra.
+  tg::Veil(base, x, *t, tg::round::CuerpoOcultoTrasRelevo(false));
   t->tele_at = 0;
   t->ko_at = now;
   t->seen25 = false;
+  t->swap_try_at = 0;
   // con un relevo ya cargando (SELECT), ese entra; si no, el siguiente vivo
   t->pending = t->phase == tg::Phase::kIdle ? tg::Pick(*t, false) : -1;
   t->pending_until = 0;
@@ -2050,6 +2926,10 @@ namespace dbz3::escenarios {
 bool ConsumirLanzamientoB2AntesDeReaccion(PPCContext& ctx, uint8_t* base);
 }
 DBZ3_HOOK_EU(sub_82103908) {
+  if (!dbz3::g_guest_eu && dbz3::combate::ReaccionEscudoIW(ctx.lr, ctx.r4.u32, ctx.r18.s32) &&
+      dbz3::combate::EscudoIW(base, ctx.r3.u32)) {
+    return;
+  }
   static const bool probe = std::getenv("DBZ3_ACT_PROBE") != nullptr;
   if (probe) {
     const uint32_t x = ctx.r3.u32;
@@ -2083,7 +2963,19 @@ DBZ3_HOOK_EU(sub_82126A10) {
     }
     t.tech_owner = -1;
   }
+  dbz3::tag::RetirarDu();
   if (freed) REXLOG_INFO("dbz3 tag: {} efectos de tecnica guardados sueltos al acabar el combate", freed);
+}
+
+// sub_82083A68 baja la cuenta de un recurso ya procesado; con un nodo de carga (sub_82083968) metia ese nodo en la lista
+// libre de recursos y el juego se cerraba al volver al menu (0xC0000005 en sub_82083D08, 23/12). Aviso exacto si se repite.
+DBZ3_HOOK_EU(sub_82083A68) {
+  if (!dbz3::g_guest_eu) {
+    const uint32_t pool = REX_LOAD_U32(0x823863B4u), n = REX_LOAD_U32(0x823863B0u), r = ctx.r3.u32;
+    if (r >= pool && r < pool + 228 * n)
+      REXLOG_WARN("dbz3 recursos: nodo {:08X} soltado como recurso (desde {:08X})", r, uint32_t(ctx.lr));
+  }
+  orig(ctx, base);
 }
 
 DBZ3_HOOK_EU(sub_820E7058) {
@@ -2091,6 +2983,7 @@ DBZ3_HOOK_EU(sub_820E7058) {
   std::lock_guard<std::mutex> lock(dbz3::tag::g_mu);
   for (const uint32_t res : dbz3::tag::g_face_res) dbz3::tag::Call(ctx, base, DBZ3_CALL_EU(sub_82083A68), res, 0);
   if (!dbz3::tag::g_face_res.empty()) REXLOG_INFO("dbz3 tag: {} hojas de caras del relevo sueltas", dbz3::tag::g_face_res.size());
+  dbz3::tag::RelayResourceChange();
   dbz3::tag::g_face_res.clear();
   for (auto& f : dbz3::tag::g_face) f.clear();
 }
@@ -2132,6 +3025,18 @@ static bool KeepSlot(uint8_t* base, uint32_t x, uint32_t slot, uint32_t lr, cons
               what, slot, side + 1, lr, REX_LOAD_U32(x + 2980), REX_LOAD_U32(x + 2984), REX_LOAD_U32(x + 2940),
               REX_LOAD_U32(x + 4604), REX_LOAD_U32(x + 7608), REX_LOAD_U32(x + 7636), REX_LOAD_U16(x + 3244));
   return true;
+}
+// #90: al empezar una escena de golpe (sub_820FBB38 -> sub_821093C8) el juego enlaza la animacion a los 8 huecos de modelo.
+// Antes suelta los que no se usan, menos con Super Buu (id 42, guarda sus absorciones): ahi seguia el companero a medio
+// cargar, aun sin esqueleto (+4 nulo), y el juego se cerraba. Su animacion se enlaza cuando termina la carga (sub_8210E618).
+DBZ3_HOOK_EU(sub_8208D2C8) {
+  if (!REX_LOAD_U32(ctx.r3.u32 + 4)) {
+    static std::atomic<int> avisos{0};
+    if (avisos++ < 8) REXLOG_INFO("dbz3 tag: modelo {:08X} aun sin esqueleto (capa {}, desde {:08X}): no se le enlaza animacion todavia",
+                                  ctx.r3.u32, ctx.r4.u32, uint32_t(ctx.lr));
+    return;
+  }
+  orig(ctx, base);
 }
 DBZ3_HOOK_EU(sub_82100D60) {
   KeepSlot(base, ctx.r3.u32, ctx.r4.u32, uint32_t(ctx.lr), "modelo");
@@ -2186,11 +3091,13 @@ void NativeEnd() {
 // 0x8218C5F4; sus otros dos llamadores son otros estados). Con una entrada pedida se repite su rama de A
 // (10:14940-15003) con la pantalla 14 y argumento 1: sub_821AEBA8(1) abre la rueda sin el menu de Duelo
 // con el tipo y la fila guardados (0x823734E8/EC, 11:16934, 36:16714).
+namespace dbz3::vuelo_du::nativo::escena { void MenuEspera(); }   // heroe_escena_nativa.inl
 DBZ3_HOOK_EU(sub_8218BBC0) {
   using namespace dbz3::tag;
   const bool idle = ctx.lr == dbz3::GA(0x8218C5F4);
   const uint32_t task = ctx.r27.u32, menu = ctx.r3.u32;
   orig(ctx, base);
+  dbz3::vuelo_du::nativo::escena::MenuEspera();
   if (!idle || g_enter_row.load() < 0 || REX_LOAD_U32(task + 48) != menu) return;
   const int row = g_enter_row.exchange(-1);
   REX_STORE_U32(dbz3::GA(0x823734E8), 0);              // tipo: Duelo (1 seria Practica)
@@ -2298,4 +3205,19 @@ DBZ3_HOOK_EU(sub_821ACCA0) {
     }
   }
   orig(ctx, base);
+}
+
+// Cierre 29/12: al que entra en un relevo le puede faltar el grupo de animaciones de pareja de un Dragon Rush que el
+// juego aun cree en marcha; sin entrada en su banco, sub_820FA378 lee 0x14 y cierra el juego. sub_820F95F0 traduce el
+// codigo (a+1312 = X+2928) en animacion (a+1540): si el banco no la tiene, se traduce la guardia (codigo 0).
+DBZ3_HOOK(sub_820F95F0, dbz3eu_sub_820F96F0) {
+  const uint32_t a = ctx.r3.u32;
+  orig(ctx, base);
+  const uint32_t id = REX_LOAD_U32(a + 1540), banco = REX_LOAD_U32(a + 1336);
+  if (banco && !REX_LOAD_U32(banco + ((id >> 16) + 282) * 4)) {
+    REXLOG_WARN("dbz3 tag: a {:08X} le falta la animacion {:X} (codigo {:X}): a la guardia", a - 1616, id, REX_LOAD_U32(a + 1312));
+    REX_STORE_U32(a + 1312, 0);
+    ctx.r3.u64 = a;
+    orig(ctx, base);
+  }
 }

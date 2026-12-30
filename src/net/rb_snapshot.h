@@ -55,8 +55,8 @@ class Snapshot {
     base_ = base; cosm_ = cosm; fight = f; learned = 0; ++epoch;
     pages.clear(); index.clear(); outside.clear(); masks.clear(); stacks.clear(); failed = active = census = false; scan_pos = 0; census_pos = 0; device_ = 0;
     census_seen.assign(kLimit / 4096, 0);
-    if (dbz3::g_guest_eu || std::getenv("DBZ3_RB_ORACLE")) {
-      REXLOG_ERROR("dbz3 rb: SNAP bloqueado: sonda US; los oraculos antiguos no usan este anillo");
+    if (!RollbackRegionEnabled() || std::getenv("DBZ3_RB_ORACLE")) {
+      REXLOG_ERROR("dbz3 rb: SNAP bloqueado: region sin registro o modo oraculo; los oraculos antiguos no usan este anillo");
       failed = true; return false;
     }
     for (auto& s : slots) { s.tick = ~0u; s.bytes.clear(); }
@@ -70,12 +70,12 @@ class Snapshot {
       mask_csv << "fight,addr,len,proof\n";
     }
     // Objetos exactos, no exclusiones de pagina. sub_821EE838 inicializa 28 B.
-    Preserve(0x824E6A88, 28, "821DF920/.35:19278;821EE838/.32:20151");
+    Preserve(dbz3::GA(0x824E6A88), 28, "821DF920/.35:19278;821EE838/.32:20151");
     for (uint32_t i = 0; i < 8; ++i)
-      Preserve(0x824F0CD0 + i * 32, 28, "821E9768/.27:19817;821EE838/.32:20151");
-    Preserve(0x824F0DDC, 28, "821EA170/.2:20180;821EE838/.32:20151");
-    Preserve(0x824F0F08, 28, "821EB630/.12:19501;821EE838/.32:20151");
-    Preserve(0x824F0FA4, 28, "821EF6E0/.1:19859;821EE838/.32:20151");
+      Preserve(dbz3::GA(0x824F0CD0) + i * 32, 28, "821E9768/.27:19817;821EE838/.32:20151");
+    Preserve(dbz3::GA(0x824F0DDC), 28, "821EA170/.2:20180;821EE838/.32:20151");
+    Preserve(dbz3::GA(0x824F0F08), 28, "821EB630/.12:19501;821EE838/.32:20151");
+    Preserve(dbz3::GA(0x824F0FA4), 28, "821EF6E0/.1:19859;821EE838/.32:20151");
     if (auto* ts = rex::runtime::ThreadState::Get()) {
       const uint32_t pcr = ts->context()->r13.u32;
       const uint32_t low = REX_LOAD_U32(pcr + 0x74), high = REX_LOAD_U32(pcr + 0x70);
@@ -115,7 +115,7 @@ class Snapshot {
       const uint32_t vtable = REX_LOAD_U32(c + 44);
       const uint32_t enter = REX_LOAD_U32(vtable + 8);
       // No promover el supuesto wrapper+4 sin comprobar su implementacion.
-      if (enter == 0x82283F58)
+      if (enter == dbz3::GA(0x82283F58))
         Preserve(c + 48, 28, "82283F58/.34:27879 enter wrapper+4;82283EC0/.24:28077 init28B;vtable verificada");
     }
   }

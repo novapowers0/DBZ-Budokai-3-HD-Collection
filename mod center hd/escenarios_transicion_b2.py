@@ -153,7 +153,7 @@ def construir(fuente, grupo):
         if amm[:4] != b"#AMM" or _u(amm, 24) != 42:
             raise ValueError("perfil de animación B2 no coincide con el medido")
         anms.append(bytes(E.ps2hd.convert_block(amm)))
-    fxhd = bytes(E.ps2hd.convert_block(banco))
+    fxhd = bytes(E.ps2hd.convert_block_sin_perdida(banco))
     # El índice de clip NO basta: BSK173 contiene también bucles y centinelas
     # de reproducción. Se conserva LE; el puente solo consume sus escalares.
     moveset = fuente.entrada(173)

@@ -1,16 +1,24 @@
 // dbz3 - Modo Heroe, recompensas y Coleccion (HEROE-REC R1-R3; DISENO.md de heroe_rediseno §8; ajuste dbz3_heroe_recompensas,
-// APAGADO de serie). Se incluye en heroe.cpp (namespace dbz3::heroe, despues de ComprobarDesbloqueos). Datos: res/heroe/
+// ENCENDIDO de serie). Se incluye en heroe.cpp (namespace dbz3::heroe, despues de ComprobarDesbloqueos). Datos: res/heroe/
 // recompensas.toml (aparte de desbloqueos.toml, que tocan Evolucion y Tecnicas). Lo conseguido va a la ficha (g_desbloqueos ->
 // cac.toml `desbloqueos`, ids "r_..."); lo "visto" y el "Desbloquear todo" del lanzador, a user_data/dbz3/coleccion.toml (global,
 // .tmp + renombrar y la anterior en .bak; nunca el guardado nativo de B3). Con el ajuste apagado nada de esto se evalua.
 
 bool RecompensasOn() { return REXCVAR_GET(dbz3_heroe_recompensas); }
 bool ColeccionVueltasOn() { return REXCVAR_GET(dbz3_heroe_coleccion_vueltas); }
+// HER-06 v2: escenarios y pistas premiados solo aparecen en el selector cuando la ficha los ha ganado. ponytail: el
+// filtro lee la ficha local; en el online cada PC podria ver otra lista (por eso OFF de serie hasta probarlo en pareja).
+REXCVAR_DEFINE_BOOL(dbz3_heroe_premios_consumo, true, "DBZ3/Mods",
+                    "Hero rewards (BETA): reward stages and music appear in the selectors only once earned");
+bool PremiosConsumoOn() { return RecompensasOn() && REXCVAR_GET(dbz3_heroe_premios_consumo); }
+REXCVAR_DEFINE_BOOL(dbz3_heroe_premios_frio, true, "DBZ3/Mods", "Hero: read earned selector rewards before entering Hero mode");
+bool PremiosFrioOn() { return PremiosConsumoOn() && REXCVAR_GET(dbz3_heroe_premios_frio); }
 
 struct Recompensa {
   std::string id, tipo, marca, nombre_es, nombre_en, cond_es, cond_en;
   int capsula = 0, escenario = -1, cara = -1, tramo = -1, vence = -1, maestro = -1, entreno = 0, coleccion = -1;
   int luchador = -1;   // R23 HER-06: tipo "luchador": ID nativo (0-63) que se abre en el selector de luchadores
+  std::string pista;   // HER-06 v2: tipo "musica": "fuente:entrada" de musica::Pistas() (solo "b3:N")
 };
 const std::vector<Recompensa>& TablaRecompensas() {
   static const std::vector<Recompensa> v = [] {
@@ -43,7 +51,9 @@ const std::vector<Recompensa>& TablaRecompensas() {
           r.entreno = int((*x)["entreno"].value_or(int64_t(0)));
           r.coleccion = int((*x)["coleccion"].value_or(int64_t(-1)));
           r.luchador = int((*x)["luchador"].value_or(int64_t(-1)));
-          if (r.id.empty() || r.id.size() >= 48 || (r.tipo != "tecnica" && r.tipo != "titulo" && r.tipo != "escenario" && r.tipo != "luchador")) continue;
+          r.pista = (*x)["pista"].value_or(std::string{});
+          if (r.id.empty() || r.id.size() >= 48 || (r.tipo != "tecnica" && r.tipo != "titulo" && r.tipo != "escenario" && r.tipo != "luchador" && r.tipo != "musica")) continue;
+          if (r.tipo == "musica" && r.pista.rfind("b3:", 0) != 0) continue;   // Heroe: solo musica nativa de Budokai 3 HD
           if (r.tipo == "luchador" && (r.luchador < 0 || r.luchador > 63)) continue;
           if (r.tipo == "tecnica" && r.capsula <= 0) continue;
           if (r.tipo == "escenario" && r.escenario < 5000) continue;
@@ -129,8 +139,52 @@ std::set<std::string> PremiosDePrueba() {   // PRUEBA (pruebas.py): premios ya a
   }
   return s;
 }
+// Duelo y musica pueden consultar premios antes de rpg::CargarCac. Los slots
+// aun son los de arranque. No usar cac::Leer aqui: migra y modifica el editor.
+static std::set<std::string> LeerPremiosEnFrio() {
+  std::set<std::string> ids;
+  std::ifstream f(dbz3::settings::UserDataRoot() / "cac.toml", std::ios::binary);
+  if (!f) return ids;
+  try {
+    const toml::table t = toml::parse(f);
+    if (t["version"].value_or(int64_t{1}) > dbz3::cac::kVersion) return ids;
+    for (const char* grupo : {"heroe", "archivado"}) {
+      const auto* fichas = t[grupo].as_array();
+      if (!fichas) continue;
+      for (const auto& h : *fichas) {
+        const auto* ficha = h.as_table();
+        if (!ficha) continue;
+        const auto* lista = (*ficha)["desbloqueos"].as_array();
+        if (!lista) continue;
+        int n = 0;
+        for (const auto& x : *lista) {
+          auto id = x.value<std::string>();
+          if (!id || id->empty() || id->size() >= 48) continue;
+          ids.insert(*id);
+          if (++n == 128) break;   // mismo limite por ficha que cac::LeerHeroe
+        }
+      }
+    }
+    REXLOG_INFO("dbz3 heroe: HER-06 lectura en frio: {} desbloqueos de cac.toml", ids.size());
+  } catch (const toml::parse_error& e) {
+    REXLOG_WARN("dbz3 heroe: HER-06 cac.toml ilegible: {}", e.what());
+  }
+  return ids;
+}
+static bool PremioEnFichas(const std::string& id) {
+  if (!g_fichas_importadas && PremiosFrioOn()) {
+    static const auto guardados = LeerPremiosEnFrio();
+    return guardados.count(id) != 0;
+  }
+  auto tiene = [&](const std::vector<std::string>& v) { return std::find(v.begin(), v.end(), id) != v.end(); };
+  for (int i = 0; i < dbz3::cac::NumSlots(); ++i)
+    if (tiene(dbz3::cac::Slot(i).desbloqueos)) return true;
+  for (const dbz3::cac::Heroe& a : dbz3::cac::Archivados())
+    if (tiene(a.desbloqueos)) return true;
+  return false;
+}
 bool PremioConseguido(const Recompensa& r) {
-  if (TieneDesbloqueo(r.id) || PremiosDePrueba().count(r.id)) return true;
+  if (TieneDesbloqueo(r.id) || PremiosDePrueba().count(r.id) || PremioEnFichas(r.id)) return true;
   std::lock_guard<std::mutex> lk(g_col_mu);
   ColeccionCargar();
   if (g_col.datos.todo) return true;
@@ -143,6 +197,26 @@ bool EscenarioPremiadoDisponible(int entrada) {
   for (const Recompensa& r : TablaRecompensas()) {
     if (r.tipo != "escenario" || r.escenario != entrada) continue;
     declarado = true;
+    const bool ganado = PremioConseguido(r);
+    if (PremiosFrioOn()) {
+      static thread_local std::map<int, bool> ultimo;
+      if (!ultimo.count(entrada) || ultimo[entrada] != ganado) {
+        REXLOG_INFO("dbz3 heroe: HER-06 escenario {}: {}", entrada, ganado ? "ganado" : "pendiente");
+        ultimo[entrada] = ganado;
+      }
+    }
+    if (ganado) return true;
+  }
+  return !declarado;
+}
+// HER-06 v2: pista declarada como premio y aun no conseguida -> fuera de musica::Pistas() (OFF y no declaradas: siempre).
+bool PistaPremiadaDisponible(const std::string& fuente, int entrada) {
+  if (!RecompensasOn()) return true;
+  const std::string clave = fuente + ":" + std::to_string(entrada);
+  bool declarado = false;
+  for (const Recompensa& r : TablaRecompensas()) {
+    if (r.tipo != "musica" || r.pista != clave) continue;
+    declarado = true;
     if (PremioConseguido(r)) return true;
   }
   return !declarado;
@@ -151,7 +225,8 @@ bool EscenarioPremiadoDisponible(int entrada) {
 // SUMA bits: un luchador que la partida nativa ya tiene abierto sigue abierto; nada nativo se esconde.
 uint64_t LuchadoresPremiados() {
   uint64_t m = 0;
-  if (!RecompensasOn()) return m;
+  // En linea no suma: el progreso es local y las dos maquinas deben ver la misma mascara (como escenarios y musica).
+  if (!RecompensasOn() || dbz3::net::Session::Get().active()) return m;
   for (const Recompensa& r : TablaRecompensas())
     if (r.tipo == "luchador" && PremioConseguido(r)) m |= uint64_t(1) << r.luchador;
   return m;
@@ -170,9 +245,28 @@ struct PremioAviso {
   bool repetido = false;
 };
 std::vector<PremioAviso> g_aviso_premios;
-constexpr int kZenieRepetido = 500;   // 8.4: repetido -> Zenie al monedero del HUB
 
 void PremiosAvisoVaciar() { g_aviso_premios.clear(); }
+
+static void AnotarPremiosCuenta(const std::vector<std::string>& ids) {
+  if (ids.empty()) return;
+  std::lock_guard<std::mutex> lk(g_col_mu);
+  ColeccionCargar();
+  if (g_col.lectura_fallida) return;
+  bool cambio = false;
+  for (const std::string& id : ids) cambio |= g_col.datos.conseguidos.insert(id).second;
+  if (cambio) ColeccionGuardar();
+}
+
+static void ConfirmarCobroDu() {
+  TecnicasV2Victoria(MaestriaVictoria::Nativas);
+  if (g_cobro_du.zenie) dbz3::rpg::Premio(g_cobro_du.zenie);
+  AnotarPremiosCuenta(g_cobro_du.cuenta);
+  if (!g_cobro_du.final.empty()) RegistrarFinalColeccion(g_cobro_du.final);
+  REXLOG_INFO("dbz3 heroe: DU cobro confirmado: ficha {}, XP {}, PH {}, premios {}, repetidos +{} Zenie, final '{}'",
+              FichaNumero(), g_exp, g_ph, g_aviso_premios.size(), g_cobro_du.zenie, g_cobro_du.final);
+  g_cobro_du = {};
+}
 
 // Tras una victoria del Heroe: lo que abre `tramo` (>= 0: acaba de cerrarse ese tramo), `rival`/`forma` (combate ganado; -1: ninguno)
 // y el estado (marcas de ruta, % de maestro, % de la Coleccion). Cada entrada con alguna condicion y todas cumplidas se gana una
@@ -210,7 +304,8 @@ void EvaluarRecompensas(int tramo, int rival, int forma) {
         // para conservarlo aunque se apague el cvar, manteniendo el +500 Zenie de premio ya poseido.
         if (ColeccionVueltasOn() && !TieneDesbloqueo(r.id)) g_desbloqueos.push_back(r.id);
         g_aviso_premios.push_back({r.id, true});
-        dbz3::rpg::Premio(kZenieRepetido);
+        if (g_cobro_du.pendiente) g_cobro_du.zenie += kZenieRepetido;
+        else dbz3::rpg::Premio(kZenieRepetido);
         REXLOG_INFO("dbz3 heroe: premio repetido {} ({}): +{} Zenie", r.id, r.tipo, kZenieRepetido);
         continue;
       }
@@ -223,15 +318,8 @@ void EvaluarRecompensas(int tramo, int rival, int forma) {
     }
     tramo = rival = -1;   // los sucesos solo valen para la primera pasada
   }
-  if (!nuevos_cuenta.empty() && ColeccionVueltasOn()) {
-    std::lock_guard<std::mutex> lk(g_col_mu);
-    ColeccionCargar();
-    if (!g_col.lectura_fallida) {
-      bool cambio = false;
-      for (const std::string& id : nuevos_cuenta) cambio |= g_col.datos.conseguidos.insert(id).second;
-      if (cambio) ColeccionGuardar();
-    }
-  }
+  if (g_cobro_du.pendiente) g_cobro_du.cuenta = std::move(nuevos_cuenta);
+  else AnotarPremiosCuenta(nuevos_cuenta);
 }
 
 // Capsulas de las tecnicas ganadas (entran en el inventario de Tecnicas aunque su duenyo no sea un donante abierto).
@@ -250,6 +338,7 @@ InfoPremio InfoDe(const Recompensa& r) {
   i.nombre = T::T(r.nombre_es.c_str(), r.nombre_en.c_str());
   i.condicion = T::T(r.cond_es.c_str(), r.cond_en.c_str());
   i.conseguido = PremioConseguido(r);
+  i.repetible = r.tramo >= 0 || r.vence >= 0;
   i.en_ficha = TieneDesbloqueo(r.id) || PremiosDePrueba().count(r.id) != 0;
   {
     std::lock_guard<std::mutex> lk(g_col_mu);
@@ -277,13 +366,15 @@ std::vector<InfoPremio> Premios() {
 }
 std::vector<InfoPremio> PremiosAviso() {
   std::vector<InfoPremio> v;
-  for (const PremioAviso& a : g_aviso_premios)
+  for (const PremioAviso& a : g_aviso_premios) {
+    if (a.id.rfind("reto_", 0) == 0) v.push_back(AvisoReto(a.id));
     for (const Recompensa& r : TablaRecompensas())
       if (r.id == a.id) {
         InfoPremio i = InfoDe(r);
         i.repetido = a.repetido;
         v.push_back(std::move(i));
       }
+  }
   return v;
 }
 void ColeccionVisto(const std::string& id) {
@@ -312,7 +403,7 @@ std::vector<InfoExtraCol> CapsulasColeccion() {
     if (e.hab <= 0 || !vistos_cap.insert(e.hab).second) continue;
     InfoExtraCol x;
     x.id = "cap_m_" + std::to_string(e.hab);
-    x.nombre = e.hab_n ? e.hab_n : (std::string(T::T("Cápsula ", "Capsule ")) + std::to_string(e.hab));
+    x.nombre = e.hab_n ? T::Tecnica(e.hab_n) : (std::string(T::T("Cápsula ", "Capsule ")) + std::to_string(e.hab));
     x.cap = e.hab;
     x.cara = e.id;
     const bool es_krilin_445 = (e.hab == 445);

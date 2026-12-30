@@ -7340,7 +7340,7 @@ def _prep_videos_hd(j, par, env):
         par["sin_arranque"] = "1"
     dst = j.dest / "videos_hd"
     dst.mkdir(exist_ok=True)
-    for f in Path(par.get("dir", r"D:\DBZ3HD_videos_hd")).glob("*.mp4"):
+    for f in Path(par.get("dir", r"D:\DBZ3HD\_archivo\videos_hd")).glob("*.mp4"):
         if (dst / f.name).exists():
             (dst / f.name).unlink()   # solo es un enlace
         os.link(f, dst / f.name)

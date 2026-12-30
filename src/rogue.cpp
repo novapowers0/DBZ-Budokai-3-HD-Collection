@@ -8,43 +8,82 @@
 //   - user_data/dbz3/rogue.toml (version 1; .tmp + rename, la anterior en .bak): la partida a medias y el record por
 //     camino y luchador. hub_modos.toml y rpg.toml NO se tocan: la primera vez se copian a *.pre_rogue.toml.
 #include <rex/cvar.h>
+#include <rex/hook.h>
 #include <rex/logging.h>
 
 #include <toml++/toml.hpp>
 
 #include <algorithm>
+#include <array>
+#include <atomic>
 #include <cfloat>
+#include <chrono>
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
+#include <ctime>
 #include <filesystem>
 #include <fstream>
+#include <functional>
 #include <iterator>
+#include <limits>
 #include <map>
 #include <mutex>
+#include <optional>
 #include <sstream>
+#include <stdexcept>
 #include <string>
 #include <vector>
 
+#include "generated/dbz3_init.h"
+#include "launcher/i18n.h"
 #include "launcher/settings.h"
 #include "launcher/ui_kit.h"
 #include "modos.h"
+#include "roster_ext.h"
 #include "rogue.h"
+#include "heroe_escena3d.h"
 #include "rogue_fx.h"
 #include "survivors/recursos.h"
 
 REXCVAR_DEFINE_BOOL(dbz3_rogue, true, "DBZ3/Mods",
-                    "Dragon Rogue (beta): entrada del HUB con 7 caminos, cartas, jefes, Kami y reto diario");
+                    "Dragon Rogue (beta): entrada del HUB con 8 caminos, cartas, jefes, Kami y reto diario");
+REXCVAR_DEFINE_BOOL(dbz3_rogue_nuevo, true, "DBZ3/Mods",
+                    "Dragon Rogue rework: mapa de nodos con ramas, mazo, reliquias, eventos, tienda, descanso y jefes con fase 2");
 
 namespace dbz3::rogue {
 namespace {
 namespace M = dbz3::modos;
 
-constexpr int kZeniPiso = 50;               // ROGUE_DISENO 1.6: Zenie por combate ganado
-
 std::mutex g_mu;
 bool g_leido = false, g_solo_lectura = false;
 bool g_hay = false;
 Partida g_partida;
+enum class Motor { Ninguno, Clasico, Nuevo, Bloqueado };
+constexpr int kVidaMinNueva = 500, kVidaMaxNueva = 7000;
+std::atomic<Motor> g_motor = Motor::Ninguno;   // modos.cpp lo consulta con su propio candado
+std::optional<bool> g_marca_rework;            // version 1: sin marca en los archivos anteriores
+int64_t g_id_partida = 0;                    // R1 no lo tenia; una semilla diaria se puede repetir
+bool g_indice_clasico = false;
+bool g_mapa_fiable = false;
+bool g_archivable = false;             // hay archivos de partida que requieren confirmacion
+int64_t g_revision = 0, g_cobro_aplicado = 0;
+struct Operacion {
+  int64_t revision = 0;
+  Cobro cobro;
+  Cobro legado_apartado;
+  std::vector<Cobro> historial;
+  int64_t recibo_base = 0;
+  bool cobro_confirmado = false;
+  std::string anterior, indice, mapa;
+  std::vector<std::string> vencidos;
+  std::vector<int64_t> cerradas;
+};
+Operacion g_operacion;
+bool g_operacion_legible = true;
+std::vector<std::string> JefesGuardados();
+void ResolverPartida(bool indice_valido);    // despues de incluir el estado del rework
 // ROG-05: camino de la partida a medias (o el elegido en la pantalla 01 para la siguiente); g_cam = sus datos, leidos al
 // cambiar de camino (una partida en curso no cambia si se edita rogue_caminos.toml con F5).
 std::string g_camino = "abismo";
@@ -56,17 +95,19 @@ const Camino& Cam() {   // con g_mu
 }
 std::map<std::pair<std::string, int>, int> g_record, g_intentos;   // por camino y luchador
 std::string g_escrito;                     // lo ultimo leido o escrito: no se reescribe sin cambios
-// ROG-02: cartas de la partida de semilla g_sem_cartas. g_elec = una entrada por piso superado (id de carta, "saltar" o
-// "" si esa pausa se jugo antes de ROG-02); g_cambios = pisos en los que se gasto un cambio de las 3 cartas.
+// ROG-02: una eleccion por piso ganado y los pisos donde se cambio la oferta.
 std::vector<std::string> g_elec;
 std::vector<int> g_cambios;
-uint32_t g_sem_cartas = 0;
+std::optional<std::pair<size_t, size_t>> g_eleccion_sin_guardar;
 
-void Sincronizar(uint32_t semilla) {   // con g_mu: otra semilla = otra partida, sin cartas
-  if (semilla == g_sem_cartas) return;
-  g_sem_cartas = semilla;
-  g_elec.clear();
-  g_cambios.clear();
+bool CoincidePartida(uint32_t semilla) {
+  return g_hay && g_partida.semilla == semilla;
+}
+bool CoincidePartida(uint32_t semilla, int jugador) {
+  return CoincidePartida(semilla) && g_partida.jugador == jugador;
+}
+bool CoincidePartida(const Partida& p) {
+  return CoincidePartida(p.semilla, p.jugador) && g_partida.traje == p.traje;
 }
 
 uint32_t Hash(uint32_t a, uint32_t b) {   // la misma mezcla que rpg.cpp: lo mismo da lo mismo
@@ -84,10 +125,17 @@ std::filesystem::path Ruta() { return dbz3::settings::UserDataRoot() / "rogue.to
 std::string Texto() {   // con g_mu
   std::ostringstream o;
   o << "# Dragon Rogue (src/rogue.cpp): partida a medias y records. No editar con el juego abierto.\nversion = 1\n";
+  if (g_revision) {
+    o << "operacion_fiable = " << g_revision << "\n"
+      << "partida_activa = " << (g_hay ? "true" : "false") << "\n";
+  }
   if (g_hay) {
-    o << "\n[partida]\ncamino = \"" << g_camino << "\"\n" << (g_dif > 0 ? "dificultad = " + std::to_string(g_dif) + "\n" : std::string()) << "jugador = " << g_partida.jugador << "\ntraje = "
+    o << "\n[partida]\ncamino = " << toml::value<std::string>(g_camino) << "\n" << (g_dif > 0 ? "dificultad = " + std::to_string(g_dif) + "\n" : std::string()) << "jugador = " << g_partida.jugador << "\ntraje = "
       << g_partida.traje << "\nsemilla = " << g_partida.semilla << "\nganados = " << g_partida.ganados << "\nvida = "
       << g_partida.vida << "\nvida_max = " << g_partida.vida_max << "\n";
+    if (g_marca_rework) o << "rework = " << (*g_marca_rework ? "true" : "false") << "\n";
+    if (g_id_partida) o << "id_partida = " << g_id_partida << "\n";
+    if (g_mapa_fiable) o << "mapa_fiable = true\n";
     if (!g_elec.empty()) {   // ROG-02 (sin cartas el archivo es el de ROG-01)
       o << "cartas = [";
       for (size_t i = 0; i < g_elec.size(); ++i) o << (i ? ", " : "") << '"' << g_elec[i] << '"';
@@ -108,36 +156,112 @@ std::string Texto() {   // con g_mu
   return o.str();
 }
 
-void Cargar() {   // con g_mu, una vez
-  if (g_leido) return;
-  g_leido = true;
-  REXLOG_INFO("dbz3 rogue: {} caminos en rogue_caminos.toml", Caminos().size());   // ROG-05
-  const auto p = Ruta();
+enum class Lectura { Valida, Ausente, Corrupta, Protegida, Atrasada };
+
+Lectura LeerCompleto(const std::filesystem::path& p, std::string* texto) {
+  std::error_code ec;
+  const auto tam = std::filesystem::file_size(p, ec);
+  if (ec == std::errc::no_such_file_or_directory) return Lectura::Ausente;
   std::ifstream f(p, std::ios::binary);
-  if (!f) return;
-  std::stringstream ss;
-  ss << f.rdbuf();
+  std::ostringstream ss;
+  if (!ec && f && tam) ss << f.rdbuf();
+  if (ec || !f || ss.view().size() != tam) {
+    REXLOG_WARN("dbz3 rogue: no se pudo leer {} completo", p.filename().string());
+    return Lectura::Protegida;
+  }
+  *texto = ss.str();
+  return Lectura::Valida;
+}
+
+std::filesystem::path RutaOperacion() { return dbz3::settings::UserDataRoot() / "rogue_operacion.toml"; }
+
+bool Reemplazar(const std::filesystem::path& p, const std::string& texto, std::error_code& ec) {
+  std::filesystem::create_directories(p.parent_path(), ec);
+  if (ec) return false;
+  auto tmp = p;
+  tmp += ".tmp";
+  std::ofstream f(tmp, std::ios::binary | std::ios::trunc);
+  f << texto;
+  f.close();
+  if (!f) {
+    ec = std::make_error_code(std::errc::io_error);
+    return false;
+  }
+  std::filesystem::rename(tmp, p, ec);
+  return !ec;
+}
+
+// Con g_mu. Solo se aplica el estado una vez validado el archivo.
+Lectura CargarTexto(const std::string& texto, const std::string& nombre, bool aplicar, bool comparar, bool respaldo = false) {
   try {
-    const toml::table t = toml::parse(ss.str());
-    if (t["version"].value_or(int64_t(0)) > 1) {   // de una version mas nueva: no se usa ni se pisa
-      g_solo_lectura = true;
-      REXLOG_WARN("dbz3 rogue: {} es de una version mas nueva: no se toca", p.string());
-      return;
+    const toml::table t = toml::parse(texto);
+    if (t["version"].value_or(int64_t(0)) > 1) {
+      REXLOG_WARN("dbz3 rogue: {} es de una version mas nueva: no se toca", nombre);
+      return Lectura::Protegida;
     }
-    CargarExtra(ss.str());   // ROG-06/07
+    if (t.empty() || (t.contains("version") && !t["version"].is_integer()) ||
+        (t.contains("partida") && !t["partida"].is_table()) || (t.contains("record") && !t["record"].is_array())) {
+      REXLOG_WARN("dbz3 rogue: {} vacio o con formato invalido", nombre);
+      return Lectura::Corrupta;
+    }
+    const auto revision = t["operacion_fiable"].value_exact<int64_t>();
+    if (t.contains("operacion_fiable") &&
+        (!revision || *revision <= 0 || t["partida_activa"].value_exact<bool>() != t.contains("partida")))
+      return Lectura::Corrupta;
+    if (comparar && g_operacion.revision > 0 &&
+        ((revision && (*revision < g_operacion.revision ||
+                      (*revision == g_operacion.revision && texto != g_operacion.indice))) ||
+         (respaldo && !revision) || texto == g_operacion.anterior)) return Lectura::Atrasada;
+    if (const auto* x = t["partida"].as_table()) {
+      const auto valido = [x](const char* k, int64_t min, int64_t max) {
+        const auto v = (*x)[k].value_exact<int64_t>();
+        return v && *v >= min && *v <= max;
+      };
+      const auto rework = (*x)["rework"].value_exact<bool>();
+      const auto cam = (*x)["camino"].value_exact<std::string>();
+      const auto fiable = (*x)["mapa_fiable"].value_exact<bool>();
+      const auto cartas = (*x)["cartas"].as_array();
+      const auto cambios = (*x)["cambios"].as_array();
+      if (!valido("jugador", 0, std::numeric_limits<int>::max()) || !valido("semilla", 0, UINT32_MAX) ||
+          !valido("ganados", 0, rework == true ? kPisos : kPisos - 1) || !valido("vida_max", 1, 9999) ||
+          !valido("vida", 1, (*x)["vida_max"].value_or(int64_t(0))) ||
+          (x->contains("camino") && (!cam || cam->empty())) ||
+          (x->contains("traje") && !valido("traje", 0, std::numeric_limits<int>::max())) ||
+          (x->contains("dificultad") && !valido("dificultad", 0, 2)) ||
+          (x->contains("cartas") && !cartas) || (x->contains("cambios") && !cambios) ||
+          (cartas && !std::all_of(cartas->begin(), cartas->end(), [](const toml::node& n) { return n.is_string(); })) ||
+          (cambios && !std::all_of(cambios->begin(), cambios->end(), [](const toml::node& n) { return n.is_integer(); })) ||
+          (x->contains("rework") && !rework) ||
+          (x->contains("mapa_fiable") && (fiable != true || rework != true || !valido("id_partida", 1, INT64_MAX))) ||
+          (x->contains("id_partida") && (!rework || !valido("id_partida", 1, INT64_MAX))) ||
+          (rework == true && (!cam ||
+                              !valido("jugador", 0, std::numeric_limits<int>::max()) ||
+                              !valido("traje", 0, std::numeric_limits<int>::max()) ||
+                              !valido("semilla", 0, UINT32_MAX) ||
+                              !valido("vida_max", kVidaMinNueva, kVidaMaxNueva) || !valido("vida", 1, (*x)["vida_max"].value_or(int64_t(0))) ||
+                              (x->contains("dificultad") && !valido("dificultad", 0, 2))))) {
+        REXLOG_WARN("dbz3 rogue: {}: identidad o progreso de partida invalido", nombre);
+        return Lectura::Corrupta;
+      }
+    }
+    if (!aplicar) return Lectura::Valida;
+    g_revision = revision.value_or(0);
+    CargarExtra(texto);   // ROG-06/07
     if (const toml::table* x = t["partida"].as_table()) {
       auto i = [x](const char* k, int64_t d) { return (*x)[k].value_or(d); };
-      if (const std::string cam = (*x)["camino"].value_or(std::string("abismo")); CaminoDe(cam).id == cam)
-        g_camino = cam;   // ROG-05 (una partida de ROG-01/02/03 es de El Abismo)
+      g_camino = (*x)["camino"].value_or(std::string("abismo"));   // ROG-01/02/03
       g_dif = std::clamp(int(i("dificultad", 0)), 0, 2);
       g_partida.jugador = int(i("jugador", 0));
       g_partida.traje = int(i("traje", 0));
       g_partida.semilla = uint32_t(i("semilla", 0));
-      g_partida.ganados = std::clamp(int(i("ganados", 0)), 0, kPisos - 1);
+      g_partida.ganados = int(i("ganados", 0));
       g_partida.vida_max = std::clamp(int(i("vida_max", 3000)), 1, 9999);
       g_partida.vida = std::clamp(int(i("vida", 3000)), 1, g_partida.vida_max);
       g_hay = true;
-      g_sem_cartas = g_partida.semilla;   // ROG-02 (una partida de ROG-01 no trae estos campos: sin cartas)
+      g_marca_rework = (*x)["rework"].value_exact<bool>();
+      g_id_partida = (*x)["id_partida"].value_exact<int64_t>().value_or(0);
+      g_mapa_fiable = (*x)["mapa_fiable"].value_exact<bool>() == true;
+      g_indice_clasico = !x->contains("camino") || (*x)["cartas"].is_array() || (*x)["cambios"].is_array();
       if (const toml::array* a = (*x)["cartas"].as_array()) {
         for (const toml::node& n : *a) {
           std::string id = n.value_or(std::string());
@@ -164,22 +288,171 @@ void Cargar() {   // con g_mu, una vez
       }
     }
     g_escrito = Texto();
-    REXLOG_INFO("dbz3 rogue: {}: {} records, partida {}", p.string(), g_record.size(), g_hay ? "a medias" : "ninguna");
-  } catch (const toml::parse_error& e) {   // roto: se aparta y se empieza de cero
-    std::error_code ec;
-    std::filesystem::rename(p, p.string() + ".roto", ec);
-    REXLOG_WARN("dbz3 rogue: {} no se puede leer ({}): se aparta a .roto", p.string(), e.description());
+    REXLOG_INFO("dbz3 rogue: {}: {} records, partida {}", nombre, g_record.size(), g_hay ? "a medias" : "ninguna");
+    return Lectura::Valida;
+  } catch (const toml::parse_error& e) {
+    REXLOG_WARN("dbz3 rogue: {} no se puede leer ({})", nombre, e.description());
+    return Lectura::Corrupta;
   }
 }
 
-void Guardar() {   // con g_mu
-  if (g_solo_lectura) return;
+Lectura CargarDe(const std::filesystem::path& p, bool aplicar = true, bool comparar = true, bool respaldo = false) {
+  std::string texto;
+  const auto lectura = LeerCompleto(p, &texto);
+  return lectura == Lectura::Valida ? CargarTexto(texto, p.filename().string(), aplicar, comparar, respaldo) : lectura;
+}
+
+bool CargarOperacion() {
+  std::string texto;
+  const auto lectura = LeerCompleto(RutaOperacion(), &texto);
+  if (lectura != Lectura::Valida) return lectura == Lectura::Ausente;
+  try {
+    const auto t = toml::parse(texto);
+    if (t["version"].value_exact<int64_t>() != 1) return false;
+    Operacion op;
+    op.revision = t["revision"].value_exact<int64_t>().value_or(0);
+    op.cobro.numero = t["cobro"].value_exact<int64_t>().value_or(-1);
+    const auto zeni = t["zeni"].value_exact<int64_t>();
+    const auto confirmado = t["confirmado"].value_exact<bool>();
+    if (t.contains("confirmado") && !confirmado) return false;
+    op.cobro_confirmado = confirmado.value_or(false);
+    const auto indice = t["indice"].value_exact<std::string>();
+    const auto anterior = t["anterior"].value_exact<std::string>();
+    const auto mapa = t["mapa"].value_exact<std::string>();
+    if (t.contains("mapa") && !mapa) return false;
+    op.mapa = mapa.value_or("");
+    if (op.revision < 1 || op.cobro.numero < 0 || op.cobro.numero > op.revision || !zeni ||
+        *zeni < -9999999 || *zeni > 9999999 || (op.cobro.numero == 0 && *zeni != 0) || !indice || !anterior ||
+        CargarTexto(*indice, "rogue_operacion.toml", false, false) != Lectura::Valida ||
+        toml::parse(*indice)["operacion_fiable"].value_exact<int64_t>() != op.revision) return false;
+    if (t.contains("vencidos")) {
+      const auto* lista = t["vencidos"].as_array();
+      if (!lista) return false;
+      for (const auto& n : *lista) {
+        const auto id = n.value_exact<std::string>();
+        if (!id || id->empty()) return false;
+        op.vencidos.push_back(*id);
+      }
+    }
+    if (t.contains("cerradas")) {
+      const auto* lista = t["cerradas"].as_array();
+      if (!lista) return false;
+      for (const auto& n : *lista) {
+        const auto id = n.value_exact<int64_t>();
+        if (!id || *id < 1) return false;
+        op.cerradas.push_back(*id);
+      }
+    }
+    if (t.contains("historial")) {
+      const auto* lista = t["historial"].as_array();
+      const auto base = t["recibo_base"].value_exact<int64_t>();
+      if (!base || *base < 0 || !lista || lista->empty()) return false;
+      op.recibo_base = *base;
+      auto ultimo = *base;
+      for (const auto& n : *lista) {
+        const auto* movimiento = n.as_table();
+        if (!movimiento) return false;
+        const auto numero = (*movimiento)["numero"].value_exact<int64_t>();
+        const auto importe = (*movimiento)["zeni"].value_exact<int64_t>();
+        if (!numero || *numero <= ultimo || !importe || !*importe || *importe < -9999999 || *importe > 9999999)
+          return false;
+        op.historial.push_back({*numero, int(*importe)});
+        ultimo = *numero;
+      }
+      if (ultimo != op.cobro.numero || op.historial.back().zeni != *zeni) return false;
+    }
+    if (t.contains("legado_apartado")) {
+      const auto* legado = t["legado_apartado"].as_table();
+      if (!legado) return false;
+      const auto numero = (*legado)["numero"].value_exact<int64_t>();
+      const auto importe = (*legado)["zeni"].value_exact<int64_t>();
+      if (!numero || *numero <= 0 || *numero > op.cobro.numero || !importe || !*importe ||
+          *importe < -9999999 || *importe > 9999999 ||
+          (*numero == op.cobro.numero && (*importe != *zeni || !op.historial.empty())) ||
+          (*numero < op.cobro.numero && (op.historial.empty() || *numero > op.recibo_base))) return false;
+      op.legado_apartado = {*numero, int(*importe)};
+    }
+    op.cobro.zeni = int(*zeni);
+    op.indice = *indice;
+    op.anterior = *anterior;
+    g_operacion = std::move(op);
+    return true;
+  } catch (const toml::parse_error&) {
+    return false;
+  }
+}
+
+bool CargarIndice() {   // con g_mu: true si el principal es valido
+  REXLOG_INFO("dbz3 rogue: {} caminos en rogue_caminos.toml", Caminos().size());
+  const auto p = Ruta();
+  const auto principal = CargarDe(p);
+  if (principal == Lectura::Valida) return true;
+  if (principal == Lectura::Protegida) {
+    g_solo_lectura = true;
+    return false;
+  }
+  auto bak = p;
+  bak += ".bak";
+  const bool usar_operacion = g_operacion.revision > 0;
+  const auto copia = CargarDe(bak, true, true, true);
+  if (copia == Lectura::Valida) {
+    REXLOG_WARN("dbz3 rogue: se recupera la partida de rogue.toml.bak");
+    g_escrito.clear();   // el proximo Guardar repone el principal aunque la partida no haya cambiado
+  } else if (copia == Lectura::Protegida && !usar_operacion) {
+    g_solo_lectura = true;
+  }
+  if (usar_operacion && copia != Lectura::Valida) {
+    CargarTexto(g_operacion.indice, "rogue_operacion.toml", true, false);
+    g_escrito.clear();
+    REXLOG_WARN("dbz3 rogue: indice recuperado desde la operacion {}", g_operacion.revision);
+  }
+  if (principal != Lectura::Corrupta || g_solo_lectura) return usar_operacion;
+
+  // Conservar cuarentenas anteriores y no dejar que Guardar copie el corrupto sobre el respaldo.
+  std::error_code ec;
+  auto roto = p;
+  roto += ".roto";
+  for (int i = 1; std::filesystem::exists(roto, ec); ++i) {
+    roto = p;
+    roto += ".roto." + std::to_string(i);
+  }
+  if (!ec) std::filesystem::rename(p, roto, ec);
+  if (ec) {
+    g_solo_lectura = true;
+    REXLOG_WARN("dbz3 rogue: no se pudo apartar rogue.toml ({}); solo lectura", ec.message());
+  } else {
+    REXLOG_WARN("dbz3 rogue: principal corrupto apartado en {}", roto.filename().string());
+  }
+  return usar_operacion;
+}
+
+void Cargar() {   // con g_mu, una vez
+  if (g_leido) return;
+  g_leido = true;
+  g_operacion_legible = CargarOperacion();
+  if (!g_operacion_legible) {
+    g_solo_lectura = true;
+    g_motor = Motor::Bloqueado;
+    REXLOG_WARN("dbz3 rogue: registro de operaciones ilegible; se conservan los guardados");
+  }
+  ResolverPartida(CargarIndice());
+}
+
+void RotarRespaldo(const std::filesystem::path& principal, const std::filesystem::path& respaldo, std::error_code& ec) {
+  auto tmp = respaldo;
+  tmp += ".tmp.compat";
+  std::filesystem::copy_file(principal, tmp, std::filesystem::copy_options::overwrite_existing, ec);
+  if (!ec) std::filesystem::rename(tmp, respaldo, ec);
+}
+
+bool Guardar() {   // con g_mu
+  if (g_solo_lectura || g_motor == Motor::Bloqueado) return false;
   const std::string s = Texto();
-  if (s == g_escrito) return;
+  if (s == g_escrito) return true;
   std::error_code ec;
   const auto p = Ruta();
   if (!std::filesystem::exists(p, ec)) {
-    if (!g_hay && g_record.empty() && !HayExtra()) return;   // nada que guardar: el archivo no se crea (ROG-06: ni compras)
+    if (!g_hay && !g_revision && g_record.empty() && !HayExtra()) return true;   // nada que guardar: el archivo no se crea (ROG-06: ni compras)
     // primera vez: respaldo de los guardados de los modos clasicos (Rogue no los modifica; por si acaso)
     for (const char* n : {"hub_modos", "rpg"}) {
       const auto o = dbz3::settings::UserDataRoot() / (std::string(n) + ".toml");
@@ -188,24 +461,110 @@ void Guardar() {   // con g_mu
     }
   }
   std::filesystem::create_directories(p.parent_path(), ec);
-  const std::filesystem::path tmp = p.string() + ".tmp", bak = p.string() + ".bak";
+  auto tmp = p, bak = p;
+  tmp += ".tmp";
+  bak += ".bak";
   {
     std::ofstream f(tmp, std::ios::binary | std::ios::trunc);
     f << s;
-    if (!f.flush()) {
+    f.close();
+    if (!f) {
       REXLOG_WARN("dbz3 rogue: no se puede escribir {}", tmp.string());
-      return;
+      return false;
     }
   }
-  if (std::filesystem::exists(p, ec)) std::filesystem::copy_file(p, bak, std::filesystem::copy_options::overwrite_existing, ec);
-  std::filesystem::rename(tmp, p, ec);
+  if (std::filesystem::exists(p, ec) && CargarDe(bak, false, false) != Lectura::Protegida) RotarRespaldo(p, bak, ec);
+  if (!ec) std::filesystem::rename(tmp, p, ec);
   if (ec) {
     REXLOG_WARN("dbz3 rogue: no se puede guardar {} ({})", p.string(), ec.message());
-    return;
+    return false;
   }
   g_escrito = s;
+  InvalidarRecordClasico();
+  return true;
 }
+bool PuedeRegistrar() {
+  return !g_solo_lectura && g_operacion.cobro.numero <= g_cobro_aplicado;
+}
+
+bool EscribirOperacion(const Operacion& op) {
+  toml::table t{{"version", 1}, {"revision", op.revision}, {"cobro", op.cobro.numero}, {"zeni", op.cobro.zeni},
+                {"confirmado", op.cobro_confirmado}, {"anterior", op.anterior}, {"indice", op.indice}};
+  if (op.legado_apartado.numero)
+    t.insert("legado_apartado", toml::table{{"numero", op.legado_apartado.numero}, {"zeni", op.legado_apartado.zeni}});
+  if (!op.mapa.empty()) t.insert("mapa", op.mapa);
+  if (!op.vencidos.empty()) {
+    toml::array lista;
+    for (const auto& id : op.vencidos) lista.push_back(id);
+    t.insert("vencidos", std::move(lista));
+  }
+  if (!op.historial.empty()) {
+    toml::array lista;
+    for (const auto& movimiento : op.historial)
+      lista.push_back(toml::table{{"numero", movimiento.numero}, {"zeni", movimiento.zeni}});
+    t.insert("recibo_base", op.recibo_base);
+    t.insert("historial", std::move(lista));
+  }
+  if (!op.cerradas.empty()) {
+    toml::array lista;
+    for (const auto id : op.cerradas) lista.push_back(id);
+    t.insert("cerradas", std::move(lista));
+  }
+  std::ostringstream o;
+  o << t;
+  std::error_code ec;
+  if (Reemplazar(RutaOperacion(), o.str(), ec)) return true;
+  REXLOG_WARN("dbz3 rogue: no se pudo registrar la operacion ({})", ec.message());
+  return false;
+}
+
+// Primero se publica la decision recuperable. rogue.toml queda como vista para
+// el selector y las versiones clasicas. Una escritura fallida de esa vista es reparable.
+bool RegistrarOperacion(int zeni, const std::string* mapa = nullptr, int64_t cerrada = 0) {
+  if (g_solo_lectura || (zeni && !PuedeRegistrar())) return false;
+  Operacion op;
+  const auto anterior = LeerCompleto(Ruta(), &op.anterior);
+  if (anterior == Lectura::Protegida) return false;
+  const auto ultima = std::max({g_revision, g_operacion.revision, g_cobro_aplicado});
+  if (ultima == INT64_MAX) return false;
+  op.revision = ultima + 1;
+  op.cobro = zeni ? Cobro{op.revision, zeni} : g_operacion.cobro;
+  op.cobro_confirmado = !zeni && g_operacion.cobro_confirmado;
+  op.legado_apartado = g_operacion.legado_apartado;
+  op.historial = g_operacion.historial;
+  op.recibo_base = g_operacion.recibo_base;
+  if (zeni) {
+    if (op.historial.empty()) {
+      if (g_operacion.cobro.numero && g_operacion.cobro.zeni && g_operacion.cobro.numero != op.legado_apartado.numero)
+        op.historial.push_back(g_operacion.cobro);
+      else
+        op.recibo_base = g_cobro_aplicado;
+    }
+    op.historial.push_back(op.cobro);
+  }
+  op.vencidos = JefesGuardados();
+  op.cerradas = g_operacion.cerradas;
+  if (cerrada > 0) op.cerradas.push_back(cerrada);
+  if (mapa) op.mapa = *mapa;
+  else if (g_hay && g_mapa_fiable) op.mapa = g_operacion.mapa;
+  const auto revision_anterior = g_revision;
+  g_revision = op.revision;
+  op.indice = Texto();
+  if (!EscribirOperacion(op)) {
+    g_revision = revision_anterior;
+    return false;
+  }
+  g_operacion = std::move(op);
+  return true;
+}
+
 }  // namespace
+
+namespace Mod = dbz3::modos;
+#include "rogue_motor.inl"
+#include "rogue_nuevo.inl"
+#include "rogue_nuevo_ui.inl"
+#include "rogue_combate.inl"
 
 // PRUEBAS: DBZ3_TEST_ROGUE=N enciende el modo sin tocar los ajustes y deja el camino en N pisos (asi una partida de
 // prueba llega a su final y se ve el record y el premio).
@@ -289,6 +648,8 @@ std::vector<int> Escalera() {   // con g_mu: la del camino, o la de la torre de 
 std::vector<M::Pelea> Peleas(uint32_t semilla, int jugador) {
   std::lock_guard<std::mutex> lk(g_mu);
   Cargar();
+  if (!CoincidePartida(semilla, jugador) || g_motor == Motor::Bloqueado) return {};
+  if (g_motor == Motor::Nuevo) return nuevo::PeleasNuevas(g_partida, g_camino, g_dif);
   const Camino& c = Cam();
   std::vector<int> pool;
   for (int id = 0; id < 42; ++id) {
@@ -355,6 +716,373 @@ std::vector<M::Pelea> Peleas(uint32_t semilla, int jugador) {
   return v;
 }
 
+namespace {
+std::vector<std::string> JefesGuardados() { return nuevo::g_vencidos; }
+
+void AdoptarRework(const nuevo::ArchivoEstado& archivo, bool principal, const char* origen) {
+  if (!nuevo::g_datos_leidos) nuevo::CargarDatos();
+  nuevo::g_e = archivo.estado;
+  for (const auto& id : archivo.vencidos) {
+    if (std::find(nuevo::g_vencidos.begin(), nuevo::g_vencidos.end(), id) == nuevo::g_vencidos.end())
+      nuevo::g_vencidos.push_back(id);
+  }
+  nuevo::g_rotar_principal = principal;
+  if (principal) nuevo::g_estado_escrito = nuevo::Serializar();
+  auto& e = nuevo::g_e;
+  if (g_hay) {
+    if (e.traje < 0) e.traje = g_partida.traje;
+    if (nuevo::VictoriaPendiente(e, g_partida.ganados)) {
+      nuevo::SincronizarVida(e, &g_partida.vida, &g_partida.vida_max);
+      nuevo::CompletarPelea(e);
+    }
+  } else {
+    g_camino = e.camino;
+    g_dif = e.dif;
+    if (e.traje < 0) e.traje = 0;   // R1 guardaba el traje solo en rogue.toml
+  }
+  g_partida = {e.jugador, e.traje, e.semilla, e.combates_ganados, e.vida, e.vida_max};
+  g_hay = true;
+  g_marca_rework = true;
+  g_id_partida = e.id_partida;
+  g_motor = Motor::Nuevo;
+  REXLOG_INFO("dbz3 rogue: rework: partida leida (camino {}, acto {}, piso {}, mazo {}, reliquias {})", e.camino,
+              e.acto + 1, e.piso, e.mazo.size(), e.reliquias.size());
+  if (!principal) REXLOG_WARN("dbz3 rogue: rework: se recupera la partida de {}", origen);
+}
+
+void ProtegerPartida() {
+  g_archivable = !g_solo_lectura;
+  g_motor = Motor::Bloqueado;
+  REXLOG_WARN("dbz3 rogue: guardado sin pareja confirmada; se conservan los archivos");
+}
+
+void ResolverPartida(bool indice_valido) {
+  if (g_solo_lectura) {
+    ProtegerPartida();
+    return;
+  }
+  nuevo::g_principal = nuevo::CargarEstadoArchivo(nuevo::RutaRework());
+  nuevo::g_respaldo = nuevo::CargarEstadoArchivo(nuevo::RutaRespaldo());
+  const auto& principal = nuevo::g_principal;
+  const auto& copia = nuevo::g_respaldo;
+  const auto registrado = g_operacion.mapa.empty() ? nuevo::ArchivoEstado{}
+      : nuevo::CargarEstadoTexto(g_operacion.mapa, "rogue_operacion.toml", false);
+  if (principal.lectura == Lectura::Valida) nuevo::g_vencidos = principal.vencidos;
+  else if (copia.lectura == Lectura::Valida) nuevo::g_vencidos = copia.vencidos;
+  for (const auto& id : g_operacion.vencidos) {
+    if (std::find(nuevo::g_vencidos.begin(), nuevo::g_vencidos.end(), id) == nuevo::g_vencidos.end())
+      nuevo::g_vencidos.push_back(id);
+  }
+
+  auto ruta_piloto = nuevo::RutaPiloto();
+  const auto piloto = nuevo::CargarEstadoArchivo(ruta_piloto, true);
+  ruta_piloto += ".bak";
+  const auto piloto_bak = nuevo::CargarEstadoArchivo(ruta_piloto, true);
+  ruta_piloto = nuevo::RutaPiloto();
+  ruta_piloto += ".tmp";
+  const auto piloto_tmp = nuevo::CargarEstadoArchivo(ruta_piloto, true);
+  const auto activo = [](const nuevo::ArchivoEstado& a) {
+    return a.lectura == Lectura::Valida && a.estado.activo;
+  };
+  if (!g_revision && activo(registrado) && (!g_hay ||
+      (!g_id_partida && nuevo::MismaPartida(registrado.estado, g_partida, g_camino, g_dif, registrado.estado.id_partida)))) {
+    // Un ejecutable anterior pudo reescribir el indice sin el ID. Su
+    // progreso y el mapa privado se conservan hasta que el jugador decida.
+    ProtegerPartida();
+    return;
+  }
+  if (!g_hay) {
+    // Solo un indice (o el registro de operaciones que lo sustituye) autoriza
+    // un arranque. Un mapa suelto puede preceder al alta o ser de un cierre.
+    if (!indice_valido && (activo(principal) || activo(copia) || activo(piloto) || activo(piloto_bak) || activo(piloto_tmp) ||
+                           principal.lectura == Lectura::Corrupta || principal.lectura == Lectura::Protegida))
+      ProtegerPartida();
+    return;
+  }
+
+  if (CaminoDe(g_camino).id != g_camino) {
+    ProtegerPartida();
+    return;
+  }
+  // Los guardados públicos siempre reanudan su modo original, también en las pruebas.
+  if (g_marca_rework == false || (!g_marca_rework && g_indice_clasico)) {
+    g_motor = Motor::Clasico;
+    return;
+  }
+
+  const auto coincide = [](const nuevo::ArchivoEstado& a) {
+    return a.lectura == Lectura::Valida && nuevo::MismaPartida(a.estado, g_partida, g_camino, g_dif, g_id_partida);
+  };
+  if (!g_marca_rework && !(activo(piloto) && coincide(piloto)) && !(activo(piloto_bak) && coincide(piloto_bak)) &&
+      !(activo(piloto_tmp) && coincide(piloto_tmp))) {
+    // Los guardados publicos de 1.5.7 pueden no tener cartas aun.
+    g_motor = Motor::Clasico;
+    return;
+  }
+  if (!g_id_partida || principal.lectura == Lectura::Protegida) {
+    ProtegerPartida();
+    return;
+  }
+
+  const auto utilizable = [&activo, &coincide](const nuevo::ArchivoEstado& a) {
+    return activo(a) && coincide(a) &&
+           (a.estado.combates_ganados >= g_partida.ganados || nuevo::VictoriaPendiente(a.estado, g_partida.ganados));
+  };
+  if ((coincide(principal) && !principal.estado.activo) ||
+      (!indice_valido && (coincide(principal) || coincide(copia)))) {
+    ProtegerPartida();
+  } else if (utilizable(registrado) && (!utilizable(principal) || principal.texto != registrado.texto)) {
+    AdoptarRework(registrado, false, "rogue_operacion.toml");
+  } else if (utilizable(principal)) {
+    AdoptarRework(principal, true, "rogue_rework_fiable.toml");
+  } else if (utilizable(copia)) {
+    AdoptarRework(copia, false, "rogue_rework_fiable.toml.bak");
+  } else if (!g_mapa_fiable && !coincide(principal) && !coincide(copia) && !(coincide(piloto) && !piloto.estado.activo) &&
+             (utilizable(piloto) || utilizable(piloto_bak))) {
+    if (utilizable(piloto)) AdoptarRework(piloto, false, "rogue_rework.toml");
+    else AdoptarRework(piloto_bak, false, "rogue_rework.toml.bak");
+  } else {
+    ProtegerPartida();
+  }
+}
+
+int64_t IdNuevo() {
+  return std::chrono::system_clock::now().time_since_epoch().count();
+}
+
+void SoltarPartida() {
+  g_elec.clear();
+  g_cambios.clear();
+  g_eleccion_sin_guardar.reset();
+  g_marca_rework.reset();
+  g_mapa_fiable = false;
+  g_id_partida = 0;
+  g_archivable = false;
+  g_motor = Motor::Ninguno;
+}
+}  // namespace
+
+Conciliacion ConciliarMonedero(int64_t aplicado, bool marcado, int64_t recibo_anterior, bool principal_leido,
+                               bool saldo_leido) {
+  std::lock_guard<std::mutex> lk(g_mu);
+  Cargar();
+  Conciliacion resultado;
+  if (!g_operacion_legible) {
+    resultado.dudosa = true;
+    return resultado;
+  }
+  const auto ultimo = g_operacion.cobro.numero;
+  resultado.legado_apartado = g_operacion.legado_apartado.numero > 0;
+  if (ultimo <= aplicado) return resultado;
+  if (ultimo == g_operacion.legado_apartado.numero) {
+    if (saldo_leido) resultado.movimientos.push_back({ultimo, 0});
+    else resultado.dudosa = true;
+    return resultado;
+  }
+  if (!marcado && !aplicado) {
+    if (!saldo_leido) {
+      resultado.dudosa = true;
+      return resultado;
+    }
+    const bool legado = g_operacion.historial.empty();
+    // Un escritor anterior elimina el recibo. El respaldo inmediato demuestra
+    // qué movimientos ya llevaba el saldo antes de que se reescribiera.
+    if (recibo_anterior >= ultimo ||
+        (legado && (!g_operacion.cobro.zeni || (principal_leido && g_operacion.cobro_confirmado)))) {
+      resultado.movimientos.push_back({ultimo, 0});
+      return resultado;
+    }
+    // FIABLE no marcaba los monederos sin recibo. Un principal anterior a la
+    // operación original pendiente puede aplicarla. Este criterio no vale para
+    // copias recuperadas ni si el registro se reescribió después del movimiento.
+    if (principal_leido && legado && !g_operacion.cobro_confirmado &&
+        g_operacion.revision == ultimo) {
+      std::error_code ec;
+      const auto momento = std::filesystem::last_write_time(RutaOperacion(), ec);
+      if (!ec) {
+        const auto monedero = dbz3::settings::UserDataRoot() / "rpg.toml";
+        const auto previo = std::filesystem::last_write_time(monedero, ec);
+        if (!ec && previo < momento) {
+          resultado.movimientos.push_back(g_operacion.cobro);
+          return resultado;
+        }
+      }
+    }
+    if (legado) {
+      resultado.por_apartar = g_operacion.cobro;
+      resultado.movimientos.push_back({ultimo, 0});
+    } else {
+      resultado.dudosa = true;
+    }
+    return resultado;
+  }
+  if (aplicado < g_operacion.recibo_base) {
+    resultado.dudosa = true;
+    return resultado;
+  }
+  if (g_operacion.historial.empty()) {
+    resultado.movimientos.push_back(g_operacion.cobro);
+  } else {
+    for (const auto& movimiento : g_operacion.historial)
+      if (movimiento.numero > aplicado) resultado.movimientos.push_back(movimiento);
+  }
+  return resultado;
+}
+
+bool ApartarCobroLegado(const Cobro& cobro) {
+  std::lock_guard<std::mutex> lk(g_mu);
+  Cargar();
+  if (g_solo_lectura || cobro.numero <= 0 || !cobro.zeni || !g_operacion.historial.empty() ||
+      g_operacion.cobro.numero != cobro.numero ||
+      g_operacion.cobro.zeni != cobro.zeni) return false;
+  if (g_operacion.legado_apartado.numero == cobro.numero) return true;
+  auto op = g_operacion;
+  op.legado_apartado = cobro;
+  // El importe queda en el registro antes de que el monedero avance su recibo.
+  if (!EscribirOperacion(op)) return false;
+  g_operacion.legado_apartado = cobro;
+  REXLOG_WARN("dbz3 rogue: movimiento legado {} de {} Zenie apartado sin modificar el saldo", cobro.numero, cobro.zeni);
+  return true;
+}
+
+void ConfirmarCobro(int64_t aplicado) {
+  std::lock_guard<std::mutex> lk(g_mu);
+  Cargar();
+  g_cobro_aplicado = std::max(g_cobro_aplicado, aplicado);
+  if (!g_solo_lectura && g_operacion.cobro.numero > 0 && aplicado >= g_operacion.cobro.numero &&
+      g_operacion.cobro.numero != g_operacion.legado_apartado.numero && !g_operacion.cobro_confirmado) {
+    auto op = g_operacion;
+    op.cobro_confirmado = true;
+    if (EscribirOperacion(op)) g_operacion.cobro_confirmado = true;
+  }
+}
+
+bool CompraKami(const std::string& clave, int precio) {
+  std::lock_guard<std::mutex> lk(g_mu);
+  Cargar();
+  if (g_motor == Motor::Bloqueado || !PuedeRegistrar() || precio <= 0) return false;
+  const auto extras = TextoExtra();
+  AnotarCompraKami(clave);
+  if (!RegistrarOperacion(-precio)) {
+    CargarExtra(extras);
+    return false;
+  }
+  Guardar();
+  return true;
+}
+
+bool PrepararPartida(Partida* p, bool reanudar) {
+  std::lock_guard<std::mutex> lk(g_mu);
+  Cargar();
+  if (g_solo_lectura || g_motor == Motor::Bloqueado) return false;
+
+  if (reanudar) {
+    if (!CoincidePartida(*p)) return false;
+    if (g_motor == Motor::Clasico)
+      REXLOG_INFO("dbz3 rogue: continua la partida clasica {} (victorias: {})", g_camino, g_partida.ganados);
+    if (g_motor == Motor::Nuevo) {
+      if (!nuevo::Asegurar(g_partida, g_camino, g_dif) || !nuevo::EscribirEstado()) return false;
+      if (!g_mapa_fiable) {
+        g_mapa_fiable = true;
+        const auto mapa = nuevo::Serializar();
+        if (!RegistrarOperacion(0, &mapa)) {
+          g_mapa_fiable = false;
+          return false;
+        }
+      }
+    }
+    if (!Guardar() && !g_revision) return false;
+    *p = g_partida;
+    return true;
+  }
+
+  if (g_hay || !PuedeRegistrar()) return false;
+  const auto extras = TextoExtra();
+  const auto camino_anterior = g_camino;
+  const int dif_anterior = g_dif;
+  const auto id = IdNuevo();
+  AltaDiaria alta;
+  const bool diario = PartidaNueva(p, id, alta);
+  if (diario) {
+    g_camino = "abismo";
+    g_dif = 0;
+  }
+  const bool rework = nuevo::ActivadoPorDefecto();
+  if (rework && nuevo::g_principal.lectura == Lectura::Protegida) {
+    g_camino = camino_anterior;
+    g_dif = dif_anterior;
+    CargarExtra(extras);
+    return false;
+  }
+  auto mapa_anterior = nuevo::EstadoN{};
+  if (rework) {
+    mapa_anterior = std::move(nuevo::g_e);
+    nuevo::InicializarEstado(*p, g_camino, g_dif, id);
+    p->vida = nuevo::g_e.vida;
+    p->vida_max = nuevo::g_e.vida_max;
+  }
+  g_hay = true;
+  g_partida = *p;
+  g_marca_rework = rework;
+  g_mapa_fiable = rework;
+  g_id_partida = id;
+  const auto mapa = rework ? nuevo::Serializar() : std::string();
+  if (!RegistrarOperacion(0, rework ? &mapa : nullptr)) {
+    if (rework) nuevo::g_e = std::move(mapa_anterior);
+    g_hay = false;
+    SoltarPartida();
+    g_camino = camino_anterior;
+    g_dif = dif_anterior;
+    CargarExtra(extras);
+    return false;
+  }
+  g_motor = rework ? Motor::Nuevo : Motor::Clasico;
+  if (rework) nuevo::EscribirEstado();
+  if (diario) {
+    REXLOG_INFO("dbz3 rogue: reto diario {}: id {}, semilla {} ({})", alta.dia, p->jugador, p->semilla,
+                alta.puntuable ? "puntua" : "practica");
+    REXLOG_INFO("dbz3 rogue: reto diario registrado: id {}, semilla {}, partida {}", p->jugador, p->semilla, id);
+  }
+  Guardar();
+  return true;
+}
+
+bool RecuperacionPendiente() {
+  std::lock_guard<std::mutex> lk(g_mu);
+  Cargar();
+  return g_motor == Motor::Bloqueado;
+}
+
+bool AbandonarPartida() {
+  std::lock_guard<std::mutex> lk(g_mu);
+  Cargar();
+  if ((!g_hay && !g_archivable) || g_solo_lectura) return false;
+  if (g_archivable) {
+    // La confirmacion protege el indice original incluso cuando no se pudo
+    // identificar su pareja. Los mapas se conservan al reemplazarlos.
+    auto respaldo = Ruta();
+    respaldo += ".bak";
+    for (const auto& p : {Ruta(), respaldo, nuevo::RutaRework(), nuevo::RutaRespaldo()}) {
+      std::error_code ec;
+      const bool existe = std::filesystem::exists(p, ec);
+      if (ec || (existe && !nuevo::ConservarArchivo(p, ec))) return false;
+    }
+  }
+  const bool habia_partida = g_hay;
+  const auto extras = TextoExtra();
+  if (habia_partida) CerrarDiario(g_partida.semilla, g_id_partida);
+  g_hay = false;
+  if (!RegistrarOperacion(0, nullptr, g_motor == Motor::Nuevo ? g_id_partida : 0)) {
+    g_hay = habia_partida;
+    CargarExtra(extras);
+    return false;
+  }
+  if (g_motor == Motor::Nuevo) nuevo::AlCerrarPartidaNueva(g_partida, g_camino, g_dif);
+  SoltarPartida();
+  Guardar();
+  return true;
+}
+
 bool LeerPartida(Partida* p) {
   std::lock_guard<std::mutex> lk(g_mu);
   Cargar();
@@ -362,21 +1090,45 @@ bool LeerPartida(Partida* p) {
   return g_hay;
 }
 
-void GuardarPartida(const Partida* p) {
+bool RecuperarGuardado(Partida* p) {
   std::lock_guard<std::mutex> lk(g_mu);
   Cargar();
-  g_hay = p != nullptr;
-  if (p) g_partida = *p;
-  // ROG-02: las cartas son de esta partida; nunca hay mas elecciones que pisos superados
-  Sincronizar(p ? p->semilla : 0);
-  if (!p) {
-    g_elec.clear();
-    g_cambios.clear();
-  } else {
-    if (int(g_elec.size()) > p->ganados) g_elec.resize(size_t(std::max(p->ganados, 0)));
-    std::erase_if(g_cambios, [p](int piso) { return piso > p->ganados; });
+  if (g_eleccion_sin_guardar) {
+    g_elec.resize(g_eleccion_sin_guardar->first);
+    g_cambios.resize(g_eleccion_sin_guardar->second);
+    g_eleccion_sin_guardar.reset();
   }
-  Guardar();
+  if (g_motor == Motor::Nuevo) {
+    nuevo::g_guardado_pendiente = false;
+    ResolverPartida(true);   // recupera el mapa confirmado, incluido el del diario
+  }
+  if (g_hay && p) *p = g_partida;
+  return g_hay;
+}
+
+bool ConfirmarPartida(const Partida& p) {
+  std::lock_guard<std::mutex> lk(g_mu);
+  Cargar();
+  if (!CoincidePartida(p) || g_motor == Motor::Bloqueado || p.ganados < g_partida.ganados) return false;
+  if (g_motor == Motor::Nuevo && !nuevo::PuedeGuardar(p, g_camino, g_dif)) return false;
+  const Partida anterior = g_partida;
+  g_partida = p;
+  const auto texto = Texto();
+  if (texto == g_escrito || texto == g_operacion.indice) {
+    g_eleccion_sin_guardar.reset();
+    return true;
+  }
+  if (RegistrarOperacion(0)) {
+    g_eleccion_sin_guardar.reset();
+    Guardar();
+    return true;
+  }
+  g_partida = anterior;
+  return false;
+}
+
+void GuardarPartida(const Partida* p) {
+  if (p) ConfirmarPartida(*p);
 }
 
 int Record(int jugador) {
@@ -422,26 +1174,44 @@ int RecordCamino(const std::string& camino, int jugador) {   // camino "" = cual
 }
 
 DatosFin DatosDeFin(int jugador, int ganados);   // ROG-06 (abajo, junto a las cartas)
-int Fin(int jugador, int ganados) {
+bool TerminarPartida(int jugador, int ganados, int* premio) {
   std::lock_guard<std::mutex> lk(g_mu);
   Cargar();
-  DatosFin d = DatosDeFin(jugador, ganados);   // ROG-06: jefes de verdad y sellos, antes de vaciar las cartas
-  int& mejor = g_record[{g_camino, jugador}];   // ROG-05: record por camino
+  if (!g_hay || g_partida.jugador != jugador || g_motor == Motor::Bloqueado || !PuedeRegistrar()) return false;
+  DatosFin d = DatosDeFin(jugador, ganados);
+  d.id_partida = g_id_partida;
+  const auto clave = std::make_pair(g_camino, jugador);
+  const auto records = g_record;
+  const auto intentos = g_intentos;
+  const auto extras = TextoExtra();
+  int& mejor = g_record[clave];
   d.record_antes = mejor;
-  const bool nuevo = ganados > mejor;
   mejor = std::max(mejor, ganados);
-  ++g_intentos[{g_camino, jugador}];
+  ++g_intentos[clave];
   g_hay = false;
-  g_elec.clear();   // ROG-02
-  g_cambios.clear();
-  // ROG-06: Zenie = ganados x 50 + jefes x 300 (rogue_resultado.cpp); ROG-05: + premio del camino si se completa
-  const int zeni = (ZeniFin(ganados, d.jefes, false) + (d.completo ? Cam().premio : 0)) * (100 + 50 * g_dif) / 100;   // PM-24: +50 % por nivel
-  d.zeni = zeni;
-  AlTerminar(d);   // pantalla 05, hitos y reto diario (rogue_resultado.cpp)
+  d.zeni = (ZeniFin(ganados, d.jefes, false) + (d.completo ? Cam().premio : 0)) * (100 + 50 * g_dif) / 100;
+  AlTerminar(d);
+  if (!RegistrarOperacion(d.zeni, nullptr, d.rework ? g_id_partida : 0)) {
+    g_hay = true;
+    g_record = records;
+    g_intentos = intentos;
+    CargarExtra(extras);
+    DescartarResultado();
+    return false;
+  }
+  if (d.rework) nuevo::AlCerrarPartidaNueva(g_partida, g_camino, g_dif);
+  SoltarPartida();
   Guardar();
-  REXLOG_INFO("dbz3 rogue: fin de {}: id {}, {} pisos (record {}{}), {} Zenie", g_camino, jugador, ganados, mejor,
-              nuevo ? ", nuevo" : "", zeni);
-  return zeni;
+  *premio = d.zeni;
+  REXLOG_INFO("dbz3 rogue: fin de {}: id {}, {} pisos (record {}{}), {} Zenie", d.camino, jugador, ganados,
+              std::max(ganados, d.record_antes), ganados > d.record_antes ? ", nuevo" : "", d.zeni);
+  return true;
+}
+
+int Fin(int jugador, int ganados) {
+  int premio = 0;
+  TerminarPartida(jugador, ganados, &premio);
+  return premio;
 }
 
 // ---- ROG-02: la pausa "elige 1 de 3" (ROGUE_DISENO 1.1-1.3; maqueta ROGUE_VISUAL/02_elegir_mejora.png) ----
@@ -452,7 +1222,17 @@ namespace R = dbz3::survivors;   // cargador de res/mejoras (biblioteca comun; h
 constexpr uint16_t kLeft = 0x0004, kRight = 0x0008, kA = 0x1000, kX = 0x4000, kY = 0x8000;   // como rpg.cpp
 constexpr int kTopeHecho = 300, kTopeRecibido = 40, kTopeCaps = 7, kTopeVida = 9000;
 constexpr const char* kCats[] = {"ki", "cuerpo", "apoyo", "evolucion"};                    // categoria = sello
-constexpr const char* kIconoCat[] = {"ki_15", "fisica_01", "utilidad_03", "evolucion_01"};   // icono del sello
+constexpr const char* kIconoCat[] = {"ki_15", "fisica_01", "utilidad_03", "evolucion_01"};   // respaldo del sello
+constexpr const char* kEmblemaCat[] = {"retos/rogue_ki", "retos/rogue_cuerpo", "retos/rogue_instinto",
+                                      "retos/rogue_evolucion"};
+static_assert(std::size(kIconoCat) == std::size(kEmblemaCat));
+
+void SelloCategoria(ImDrawList* dl, int categoria, ImVec2 a, ImVec2 b) {
+  if (const auto emblema = S::Img(kEmblemaCat[categoria]))
+    S::DrawPic(dl, emblema, a, b);
+  else
+    R::DibujarAjustada(dl, R::Icono(kIconoCat[categoria]), a, b);
+}
 constexpr const char* kEfectos[] = {"dano_hecho", "dano_recibido", "ki", "vida_max", "cura", "recupera", "cambio", "capsula",
                                     "forma", "mitad", "fusion", "entrenar", "explorar", "descansar"};   // ROG-04/05
 // ROG-05: las 3 de la pausa de Simulacion (no son mejoras: ni sello ni "Llevas") y ROG-04: las de evolucion (solo tras un jefe)
@@ -559,18 +1339,18 @@ struct Cuenta {
 };
 // ROG-05 Simulacion: lo que da explorar el dia `piso` (la tirada de rpg.cpp SimDe: 0 Potential 366, 1 +500 de vida
 // maxima, 2 emboscada -500, 3 Spirit!! 382).
-int Tirada(int piso) { return int(Hash(g_sem_cartas, 500 + uint32_t(piso)) % 4); }
+int Tirada(int piso) { return int(Hash(g_partida.semilla, 500 + uint32_t(piso)) % 4); }
 Cuenta Contar() {   // con g_mu
   Cuenta c;
   c.n.assign(g_baraja.size(), 0);
-  if (CartaInicialActiva(g_sem_cartas)) {   // PM-24: ventaja de Kami: 1 carta comun (1 estrella, de dano/ki) elegida por la semilla
+  if (CartaInicialActiva(g_partida.semilla)) {   // PM-24: ventaja de Kami: 1 carta comun (1 estrella, de dano/ki) elegida por la semilla
     std::vector<size_t> cand;
     for (size_t k = 0; k < g_baraja.size(); ++k) {
       const Carta& ca = g_baraja[k];
       if (ca.estrellas == 1 && (ca.efecto == "dano_hecho" || ca.efecto == "dano_recibido" || ca.efecto == "ki") && !CartaBloqueada(ca.id)) cand.push_back(k);
     }
     if (!cand.empty()) {
-      const size_t k = cand[Hash(g_sem_cartas, 900) % cand.size()];
+      const size_t k = cand[Hash(g_partida.semilla, 900) % cand.size()];
       ++c.n[k];
       ++c.cat[g_baraja[k].cat];
       c.ini = g_baraja[k].id;
@@ -758,6 +1538,14 @@ std::vector<std::string> Partir(const std::string& s, float size, float max_w) {
   return v;
 }
 
+struct MarcoCarta {
+  float k, x, y;
+};
+MarcoCarta MarcoDe(int i, int n, int cursor) {
+  const float k = i == cursor ? 0.775f : 0.725f;
+  return {k, 640 + (float(i) - float(n - 1) * 0.5f) * 360 - 200 * k, 336 - 280 * k};
+}
+
 void Pintar(ImDrawList* dl, const S::Area& a, const std::vector<int>& of, int cursor, const Cuenta& c, int cambios, int piso,
             int vida, int vida_max) {
   auto P = [&a](float x, float y) { return a.At(x * 1.25f - 200.0f, y * 1.25f); };
@@ -785,7 +1573,7 @@ void Pintar(ImDrawList* dl, const S::Area& a, const std::vector<int>& of, int cu
     const bool sel = i == cursor;
     // tarjeta de 400x560 px a k px de maqueta por px del PNG; la elegida, algo mas grande. Zonas: metadatos_ui.json
     // (icono 108,54 184x184; texto 36,286 328x238)
-    const float k = sel ? 0.775f : 0.725f, x0 = 640 + (float(i) - float(n - 1) * 0.5f) * 360 - 200 * k, y0 = 336 - 280 * k;
+    const auto [k, x0, y0] = MarcoDe(i, n, cursor);
     auto Q = [&](float px, float py) { return P(x0 + px * k, y0 + py * k); };
     const float z = k * u;   // px de pantalla por px del PNG
     if (const ps2::Tex* tj = R::Ui(sel ? "ui_tarjeta_resaltada" : "ui_tarjeta_normal")) {
@@ -813,7 +1601,7 @@ void Pintar(ImDrawList* dl, const S::Area& a, const std::vector<int>& of, int cu
       y += 37 * escala;
     }
     if (EsDia(ca.efecto)) continue;   // ROG-05: los dias de Simulacion no tienen sello
-    R::DibujarAjustada(dl, R::Icono(kIconoCat[ca.cat]), Q(42, 492), Q(76, 526));
+    SelloCategoria(dl, ca.cat, Q(42, 492), Q(76, 526));
     Izq(dl, Q(92, 509), 27 * z, NombreCat(ca.cat), false);
   }
 
@@ -835,7 +1623,7 @@ void Pintar(ImDrawList* dl, const S::Area& a, const std::vector<int>& of, int cu
   for (int k = 0; k < 3; ++k) {
     const float sx = 470 + 170.0f * float(k);
     const int m = c.cat[k];
-    R::DibujarAjustada(dl, R::Icono(kIconoCat[k]), P(sx, 608), P(sx + 28, 636));
+    SelloCategoria(dl, k, P(sx, 608), P(sx + 28, 636));
     Izq(dl, P(sx + 40, 622), 20 * u, (std::string(NombreCat(k)) + "  " + Num(std::min(m, 4)) + "/" + Num(m < 2 ? 2 : 4)).c_str(), m >= 2, 122 * u);
   }
   if (const std::string av = Avance(g_baraja[size_t(of[size_t(cursor)])], c); !av.empty()) {   // lo que daria la carta resaltada
@@ -864,8 +1652,9 @@ void Pintar(ImDrawList* dl, const S::Area& a, const std::vector<int>& of, int cu
 
 // ---- ROG-06/07: datos para rogue_resultado.cpp ----
 DatosFin DatosDeFin(int jugador, int ganados) {   // con g_mu, antes de vaciar la partida
-  CargarBaraja();
   DatosFin d;
+  if (g_motor == Motor::Nuevo && nuevo::DatosFinNuevos(&d, g_partida, g_camino, g_dif, ganados)) return d;
+  CargarBaraja();
   d.jugador = jugador;
   d.ganados = ganados;
   d.semilla = g_hay ? g_partida.semilla : 0;
@@ -874,7 +1663,7 @@ DatosFin DatosDeFin(int jugador, int ganados) {   // con g_mu, antes de vaciar l
   d.completo = ganados >= Total();   // ROG-05: los combates del camino
   d.vida = d.completo && g_hay ? g_partida.vida : 0;   // al caer, 0; al completar, la que quedaba antes del ultimo
   for (int k = 0; k < ganados; ++k) d.jefes += JefeDe(d.semilla, k, jugador, nullptr) ? 1 : 0;
-  if (g_hay && g_sem_cartas == d.semilla) {
+  if (CoincidePartida(d.semilla)) {
     const Cuenta c = Contar();
     for (int k = 0; k < 4; ++k) d.sellos[k] = c.cat[k];
   }
@@ -885,7 +1674,7 @@ std::vector<CartaVista> VerCartas(const uint32_t* semilla) {
   std::lock_guard<std::mutex> lk(g_mu);
   Cargar();
   CargarBaraja();
-  if (semilla && *semilla != g_sem_cartas) return {};   // otra partida: no se toca la lista
+  if (semilla && !CoincidePartida(*semilla)) return {};
   const Cuenta c = Contar();
   std::vector<CartaVista> v;
   for (size_t k = 0; k < g_baraja.size(); ++k) {
@@ -896,11 +1685,6 @@ std::vector<CartaVista> VerCartas(const uint32_t* semilla) {
   return v;
 }
 
-void GuardarYa() {
-  std::lock_guard<std::mutex> lk(g_mu);
-  Cargar();
-  Guardar();
-}
 
 // DBZ3_TEST_ROGUE_RAREZA (con g_mu, desde CargarBaraja): 3000 ofertas (semillas 1-1000, pisos 1-4 sin jefe) con el peso
 // de la rareza y sin el; la carta comun debe salir mas y la legendaria menos. Dice PASS o FALLO en el registro.
@@ -934,8 +1718,9 @@ int Recibido(int cartas, int k, const Jefe* j) {
 M::Reglas ReglasPartida(uint32_t semilla, int jugador, int ganados) {
   std::lock_guard<std::mutex> lk(g_mu);
   Cargar();
+  if (!CoincidePartida(semilla, jugador) || g_motor == Motor::Bloqueado) return {};
+  if (g_motor == Motor::Nuevo) return nuevo::ReglasNuevas(g_partida, g_camino, g_dif, ganados);
   CargarBaraja();
-  Sincronizar(semilla);
   const Cuenta c = Contar();
   static uint32_t ultima_ini = 0;   // se pide en cada cuadro: avisa una vez por partida
   if (ganados == 0 && !c.ini.empty() && ultima_ini != semilla) {
@@ -983,12 +1768,13 @@ int ProximoJefe(int ganados) {
 std::string TextoHud(int ganados) {   // "Piso 4 - jefe en 1" (HUD de rpg.cpp)
   std::lock_guard<std::mutex> lk(g_mu);
   Cargar();
+  if (g_motor == Motor::Nuevo) return nuevo::TextoHudNuevo(ganados);
   const int n = ProximoJefeSL(ganados);
   std::string s = std::string(M::L("Piso ", "Floor ", "Étage ", "Ebene ", "Piano ")) + Num(ganados + 1);
   if (n == 1) s += std::string("  -  ") + M::L("jefe ahora", "boss now", "boss maintenant", "Boss jetzt", "boss ora");
   else if (n > 1) s += std::string("  -  ") + M::L("jefe en ", "boss in ", "boss dans ", "Boss in ", "boss tra ") + Num(n);
   if (const Maldicion m = ReglaTramo(ganados); !m.id.empty()) {   // lo de despues de "Torre X: "
-    std::string r = M::L(m.nombre[0].c_str(), m.nombre[1].c_str(), m.nombre[1].c_str(), m.nombre[1].c_str(), m.nombre[1].c_str());
+    std::string r = Idioma(m.nombre);
     if (const size_t i = r.find(": "); i != std::string::npos) r = r.substr(i + 2);
     s += "  -  " + r;
   }
@@ -998,8 +1784,9 @@ std::string TextoHud(int ganados) {   // "Piso 4 - jefe en 1" (HUD de rpg.cpp)
 int VidaAlGanar(uint32_t semilla, int ganados) {
   std::lock_guard<std::mutex> lk(g_mu);
   Cargar();
+  if (!CoincidePartida(semilla) || g_motor == Motor::Bloqueado) return 0;
+  if (g_motor == Motor::Nuevo) return nuevo::VidaAlGanarNueva(g_partida, g_camino, g_dif, ganados);
   CargarBaraja();
-  Sincronizar(semilla);
   // ROG-05: lo que diga el camino. rpg.cpp ya suma 300 al ganar: aqui va la diferencia (vida llena = toda; arrastra =
   // su cura; tras un jefe, su cura_jefe, de serie toda: ROG-03)
   if (Cam().vida == "llena") return kTopeVida;
@@ -1011,8 +1798,10 @@ int VidaAlGanar(uint32_t semilla, int ganados) {
 int Eleccion(ImDrawList* dl, const S::Area& a, uint16_t pulsado, uint32_t semilla, int ganados, int* vida, int* vida_max) {
   std::lock_guard<std::mutex> lk(g_mu);
   Cargar();
+  if (!CoincidePartida(semilla) || g_motor == Motor::Bloqueado) return 1;
+  if (g_motor == Motor::Nuevo)
+    return nuevo::EleccionNueva(dl, a, pulsado, g_partida, g_camino, g_dif, ganados, vida, vida_max);
   CargarBaraja();
-  Sincronizar(semilla);
   if (const Cuenta e = Contar(); e.fusion) {   // ROG-04: con la carta Fusion, el luchador del combate siguiente es el fusionado
     if (const int id = FichaFusion(g_partida.jugador, nullptr); id >= 0) M::SetJugador(id);
   }
@@ -1029,15 +1818,29 @@ int Eleccion(ImDrawList* dl, const S::Area& a, uint16_t pulsado, uint32_t semill
   cursor = std::clamp(cursor, 0, n - 1);
   if (pulsado & kLeft) cursor = (cursor + n - 1) % n;
   if (pulsado & kRight) cursor = (cursor + 1) % n;
+  if (!pulsado && RatonMenu()) {
+    for (int i = 0; i < n; ++i) {
+      const auto [k, x, y] = MarcoDe(i, n, cursor);
+      const auto p0 = a.At(x * 1.25f - 200, y * 1.25f);
+      const auto p1 = a.At((x + 400 * k) * 1.25f - 200, (y + 560 * k) * 1.25f);
+      if (!ImGui::IsMouseHoveringRect(p0, p1, false)) continue;
+      cursor = i;
+      if (ImGui::IsMouseClicked(ImGuiMouseButton_Left)) pulsado |= kA;
+      break;
+    }
+  }
   if (Cam().pausa == "simulacion") pulsado &= uint16_t(~(kX | kY));   // ROG-05: sin cambiar ni saltar
   if (pulsado & (kA | kY)) {
+    if (!g_eleccion_sin_guardar) g_eleccion_sin_guardar.emplace(g_elec.size(), g_cambios.size());
     Elegir((pulsado & kA) ? of[size_t(cursor)] : -1, ganados, vida, vida_max);
     return 2;
   }
   int r = 1;
   if ((pulsado & kX) && Cambios(c) > 0) {   // otras 3 (queda guardado: al reabrir sale la misma oferta nueva)
+    if (!g_eleccion_sin_guardar) g_eleccion_sin_guardar.emplace(g_elec.size(), g_cambios.size());
     g_cambios.push_back(ganados);
     of = Oferta(semilla, ganados, c);
+    if (of.empty()) return 2;
     cursor = std::clamp(cursor, 0, int(of.size()) - 1);
     REXLOG_INFO("dbz3 rogue: piso {}: cambio de cartas (quedan {})", ganados, Cambios(c));
     r = 2;
@@ -1051,8 +1854,8 @@ int Eleccion(ImDrawList* dl, const S::Area& a, uint16_t pulsado, uint32_t semill
 bool AvisoJefe(ImDrawList* dl, const S::Area& a, uint32_t semilla, int jugador, int ganados) {
   std::lock_guard<std::mutex> lk(g_mu);
   Cargar();
+  if (!CoincidePartida(semilla, jugador) || g_motor != Motor::Clasico) return false;
   CargarBaraja();
-  Sincronizar(semilla);
   Jefe jefe;
   if (!JefeDe(semilla, ganados, jugador, &jefe)) return false;
   const Jefe* j = &jefe;
@@ -1069,7 +1872,7 @@ bool AvisoJefe(ImDrawList* dl, const S::Area& a, uint32_t semilla, int jugador, 
   // retrato redondo: la cara del luchador del juego (native_ui caras/<id>) dentro del aro del arte
   const ImVec2 c0 = P(262 - 104, 320 - 104), c1 = P(262 + 104, 320 + 104);
   dl->AddCircleFilled(P(262, 320), 104 * u, IM_COL32(20, 44, 66, 255), 48);
-  if (const S::Pic cara = S::Img(("caras/" + Num(j->id)).c_str())) dl->AddImageRounded(cara.tex, c0, c1, ImVec2(0, 0), ImVec2(1, 1), IM_COL32_WHITE, 104 * u);
+  if (const S::Pic cara = S::Img(("caras_cab/" + Num(j->id)).c_str())) dl->AddImageRounded(cara.tex, c0, c1, ImVec2(0, 0), ImVec2(1, 1), IM_COL32_WHITE, 104 * u);
   R::DibujarImagen(dl, R::Ui("ui_retrato_redondo"), P(262 - 112, 320 - 112), P(262 + 112, 320 + 112));
   S::MenuTextB3(dl, P(262, 470), 52 * u, M::Nombre(j->id).c_str(), true, false, 300 * u);
   if (j->gigante > 0) {

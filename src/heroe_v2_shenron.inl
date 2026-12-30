@@ -8,6 +8,7 @@
 // Se incluye en modos.cpp (fuera de sus espacios de nombres); lo llama ModosPanel::OnDraw cada cuadro. Kit: heroe_ui_v2.h.
 #pragma once
 
+#include "heroe_api.h"
 #include "heroe_ui.h"
 #include "heroe_ui_v2.h"
 #include "launcher/i18n.h"
@@ -25,9 +26,28 @@ inline void DeseosTapados() {
   }
 }
 
+// En el deseo de la historia la decisión sustituye a las etiquetas de cápsula.
+// Escribirla después del velo y de la franja deja el texto y los botones legibles.
+inline void OpcionesHistoria(ImDrawList* dl, const S::Area& q, int fila) {
+  namespace T = dbz3::i18n;
+  const char* opciones[] = {T::T("Revivir a los caídos", "Revive the fallen"),
+                           T::T("Seguir sin revivir", "Continue without reviving")};
+  for (int i = 0; i < 2; ++i)
+    Texto(dl, q, 350, 686 + 72.0f * i, kLetraFila, opciones[i], 0, 1, i == fila, false, 960);
+  // Una sola indicación para B, centrada dentro del margen inferior del marco.
+  S::HelpLine(dl, q.At(800, 816), 38 * q.s,
+              {{"A", T::T("Pedir", "Wish")},
+               {"B", T::T("Pensarlo (conserva las siete Bolas)", "Decide later (keep all seven Dragon Balls)")}});
+}
+
 inline void DibujarDeseos(ImDrawList* dl) {
   int fila = 0, filas = 0;
-  if (!MenuDeseo(&fila, &filas) || !Activa()) return;   // apagado o sin menu: nada (ni se lee el ajuste)
+  if (!MenuDeseo(&fila, &filas)) return;
+  const bool historia = filas == 2 && dbz3::heroe::DeseoHistoriaPendiente();
+  if (!Activa()) {
+    if (historia) OpcionesHistoria(dl, LienzoImagen(), fila);
+    return;
+  }
   if (static bool dicho = false; !dicho) {
     dicho = true;
     REXLOG_INFO("dbz3 heroe: menu de deseos v2: dibujado");
@@ -73,9 +93,10 @@ inline void DibujarDeseos(ImDrawList* dl) {
     if (bola) S::DrawPic(dl, bola, q.At(282, yi - 18), q.At(318, yi + 18));
     else Orbe(dl, q, 300, yi, 17, IM_COL32(245, 150, 30, 255));
   }
-  // HEROE-MAQ/shenron: ayuda DENTRO del panel, abajo a la derecha, solo [A] Pedir. "B Pensarlo" NO se muestra: el menu
-  // original no lee B y forzarlo concedia el deseo (NOTAS.md de la maqueta 3); el hook de campaigns.cpp sigue ahi sin probar.
-  // 21/11 (HER-01): B Pensarlo ya cierra el menu sin deseo (her01_shenron: "B Pensarlo: se cierra el menu sin deseo"), como la maqueta.
+  if (historia) {
+    OpcionesHistoria(dl, q, fila);
+    return;
+  }
   S::HelpLine(dl, q.At(1200, 838), 40 * q.s, {{"A", T::T("Pedir", "Wish")}, {"B", T::T("Pensarlo", "Think")}});
 }
 

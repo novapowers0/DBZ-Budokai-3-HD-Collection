@@ -16,6 +16,7 @@ REXCVAR_DECLARE(bool, dbz3_survivors_ia);
 REXCVAR_DECLARE(bool, dbz3_survivors_jefes_v2);
 REXCVAR_DECLARE(bool, dbz3_survivors_jefes_dos_fases);
 REXCVAR_DECLARE(bool, dbz3_survivors_autoapuntado);
+REXCVAR_DECLARE(bool, dbz3_survivors_rework);
 
 namespace dbz3::survivors::interno {
 
@@ -33,6 +34,7 @@ inline bool& SacudidaActiva() {
 inline void AjustesP1(Config* c) {
   c->jugo = Jugo(), c->formas = Formas(), c->ia = IaV2(), c->jefes_v2 = JefesV2();
   c->jefes_dos_fases = REXCVAR_GET(dbz3_survivors_jefes_dos_fases);
+  c->rework = REXCVAR_GET(dbz3_survivors_rework);   // Juego::Iniciar lo apaga si los datos cargados no son los del rework
 }
 
 }  // namespace dbz3::survivors::interno

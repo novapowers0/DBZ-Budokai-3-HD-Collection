@@ -39,7 +39,7 @@ class _Trabajo:
             _p, _n, fn, fin = self.q.get()
             try:
                 res = (True, fn())
-            except Exception as ex:  # noqa: BLE001  (un clip roto no tumba el Kit)
+            except (Exception, SystemExit) as ex:  # noqa: BLE001  (un clip roto o sin juego no tumba el Kit)
                 res = (False, ex)
             self.fin.put((fin, res))
             del fn, fin, res        # que las referencias a la pagina las suelte el hilo de Tk, no este
@@ -404,7 +404,7 @@ class GeneradorPage(Page):
         pie.pack(side="bottom", fill="x", padx=22, pady=(2, 8))
         self.lbl_val = label(pie, "", fg=C["dim"], wrap=820)
         self.lbl_val.pack(side="left", fill="x", expand=True)
-        self.lbl_estado = label(pie, T("Guardado con copia · puedes deshacer", "Saved with a copy · you can undo"),
+        self.lbl_estado = label(pie, "",
                                 fg=C["ok"], font=F["small"], wrap=420)
         self.lbl_estado.pack(side="right")
         self._linea_tiempo()

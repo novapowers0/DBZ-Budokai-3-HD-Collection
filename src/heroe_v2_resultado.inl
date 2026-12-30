@@ -4,6 +4,10 @@
 // pone el panel de modos (modos.cpp, S::Host, cara hasta x ~530 del lienzo) y el panel no lo tapa.
 // Se incluye en rpg.cpp (espacio anonimo de dbz3::rpg, antes de DibujarFin). Kit: heroe_ui_v2.h. Lienzo 1600x900.
 
+// CAC_XP_POSES: el heroe creado (3D, con su pose de pie) a la izquierda en vez del anfitrion de arte fijo; modos.cpp quita el
+// anfitrion cuando esto dibujo la figura (rpg::FiguraEnFin). Apagado (dbz3_heroe_xp_figura): el anfitrion de siempre.
+bool g_fin_figura = false;
+
 // Placa azul de una fila (la placa de DU 2020_09 no esta en la tabla nativa: primitiva con su color).
 void PlacaV2(ImDrawList* dl, const S::Area& q, float x0, float y, float x1, float alto) {
   dl->AddRectFilled(q.At(x0, y - alto * 0.5f), q.At(x1, y + alto * 0.5f), IM_COL32(32, 84, 124, 235), 10 * q.s);
@@ -40,6 +44,8 @@ std::string EtiquetaPremioV2(const H::InfoPremio& p) {
   if (p.tipo == "tecnica") return T::T("Técnica nueva", "New technique");
   if (p.tipo == "escenario") return T::T("Escenario nuevo", "New stage");
   if (p.tipo == "luchador") return T::T("Luchador nuevo", "New fighter");   // R23 HER-06
+  if (p.tipo == "musica") return T::T("Música nueva", "New music");          // HER-06 v2
+  if (p.tipo == "reto") return Lang("Reto cumplido", "Challenge complete", "Défi réussi", "Aufgabe erfüllt", "Sfida completata");
   return T::T("Título nuevo", "New title");
 }
 void ChipNuevoV2(ImDrawList* dl, const S::Area& q, float x1, float y) {
@@ -61,7 +67,8 @@ float BloquePremiosV2(ImDrawList* dl, const S::Area& q, const std::vector<H::Inf
   for (size_t i = 0; i < prem.size() && i < 3; ++i, y += rh + 6) {
     const H::InfoPremio& p = prem[i];
     PlacaV2(dl, q, fx0, y, fx1, rh);
-    const float xl = fx0 + cw + 24, fl = rh > 50 ? v2::kLetraFila - 4 : v2::kLetraPeque;
+    const float cwn = rh < 50 && p.tipo != "tecnica" ? 310.0f : cw;   // sin carta: el nombre (escenario, musica...) cabe entero
+    const float xl = fx0 + cwn + 24, fl = rh > 50 ? v2::kLetraFila - 4 : v2::kLetraPeque;
     if (p.tipo == "tecnica") {
       if (!dbz3::heroe_ui::AvisoCabeceraTecnica(dl, q, p.capsula, fx0 + 4, y - rh * 0.5f + 2, cw - 6)) {   // sin la carta generada: cara y nombre
         if (p.cara >= 0) dbz3::heroe_ui::AvisoCara(dl, q, p.cara, fx0 + 34, y, 20);
@@ -69,14 +76,22 @@ float BloquePremiosV2(ImDrawList* dl, const S::Area& q, const std::vector<H::Inf
       }
     } else if (p.tipo == "titulo") {
       if (const S::Pic e = dbz3::heroe_ui::AvisoPiezaTitulo()) S::DrawPic(dl, e, q.At(fx0 + 10, y - rh * 0.45f), q.At(fx0 + 10 + rh * 0.9f, y + rh * 0.45f));
-      v2::Texto(dl, q, fx0 + 22 + rh * 0.9f, y, v2::kLetraPeque, p.nombre, 0, 0, false, false, cw - rh);
+      v2::Texto(dl, q, fx0 + 22 + rh * 0.9f, y, v2::kLetraPeque, p.nombre, 0, 0, false, false, cwn - rh);
     } else {
-      v2::Texto(dl, q, fx0 + 14, y, v2::kLetraPeque, p.nombre, 0, 0, false, false, cw - 24);
+      v2::Texto(dl, q, fx0 + 14, y, v2::kLetraPeque, p.nombre, 0, 0, false, false, cwn - 24);
     }
     const float zw = fx1 - xl - 100;   // texto en dos lineas: etiqueta arriba, de donde viene debajo
+    if (rh < 50) {   // 3 filas de 40 px no dan para dos lineas (se pisaban): una sola, "etiqueta · de donde viene"
+      const float zt = zw + (p.nuevo && !p.repetido ? 0 : 90);
+      std::string tx = EtiquetaPremioV2(p) + (p.repetido ? std::string(" -> +") + Num(H::kZenieRepetido) + " Zenie" : " · " + p.condicion);
+      if (v2::Ancho((v2::kLetraMin + 2) * q.s, tx) > zt * q.s) tx = EtiquetaPremioV2(p);   // no cabe entera: solo la etiqueta (nada de "..")
+      v2::Texto(dl, q, xl, y, v2::kLetraMin + 2, tx, 0, 0, false, false, zt);
+      if (p.nuevo && !p.repetido) ChipNuevoV2(dl, q, fx1 - 10, y);
+      continue;
+    }
     v2::Texto(dl, q, xl, y - 12, fl, EtiquetaPremioV2(p), 0, 2, false, false, zw);
     if (p.repetido) {
-      v2::Texto(dl, q, xl, y + 14, v2::kLetraMin + 2, std::string("-> +") + Num(500) + " Zenie", 0, 0, false, false, zw);
+      v2::Texto(dl, q, xl, y + 14, v2::kLetraMin + 2, std::string("-> +") + Num(H::kZenieRepetido) + " Zenie", 0, 0, false, false, zw);
     } else {
       v2::Texto(dl, q, xl, y + 14, v2::kLetraMin + 2, p.condicion, 0, 0, false, false, zw);
       if (p.nuevo) ChipNuevoV2(dl, q, fx1 - 10, y);
@@ -86,11 +101,24 @@ float BloquePremiosV2(ImDrawList* dl, const S::Area& q, const std::vector<H::Inf
   return y;
 }
 
+// Introduccion de la saga: narracion antes de pedir el combate, sin retrato (no la dice el heroe).
+void IntroV2(ImDrawList* dl, const S::Area& a, const std::string& saga, const std::vector<std::string>& l) {
+  const S::Area q = v2::Lienzo(a);
+  constexpr float x0 = 660, x1 = 1530, cx = (x0 + x1) * 0.5f;
+  v2::Panel(dl, q, x0, 210, x1, 690);
+  v2::Texto(dl, q, cx, 275, v2::kLetraTitulo, saga, 1, 2, false, false, x1 - x0 - 80);
+  SeparadorV2(dl, q, x0 + 20, 325, x1 - 20);
+  float y = 375;
+  for (const std::string& s : l) v2::Texto(dl, q, x0 + 50, y, v2::kLetraFila, s, 0, 0, false, false, x1 - x0 - 100), y += 48;
+  v2::BarraAyuda(dl, q, {{"A", T::T("Continuar", "Continue")}, {"B", T::T("Volver", "Back")}});
+}
+
 // POST 12/11: cierre de saga con el MISMO panel que el resultado (maqueta 07_resultado; el cierre no tiene maqueta propia):
 // titulo dorado, nombre de la saga, placa de Nivel, el texto del cierre y "Proxima saga" al pie. `l` = lineas ya partidas
 // por DibujarFin (l[0] = "Fin de la saga"); `pie` = lo que antes decia el bocadillo.
 void CierreV2(ImDrawList* dl, const S::Area& a, const std::string& saga, const std::vector<std::string>& l, const std::string& pie) {
   const S::Area q = v2::Lienzo(a);
+  g_fin_figura = dbz3::heroe_ui::DibujarHeroeFin(dl, a);
   const float x0 = 660, x1 = 1530, cx = (x0 + x1) * 0.5f, fx0 = x0 + 44, fx1 = x1 - 44;
   v2::Panel(dl, q, x0, 40, x1, 826);
   if (const S::Pic de = S::Img("tac_destello")) S::DrawPic(dl, de, q.At(cx - 160, 40), q.At(cx + 160, 168));   // POST 12/11: destello 2047_21 de la maqueta
@@ -117,7 +145,7 @@ void CierreV2(ImDrawList* dl, const S::Area& a, const std::string& saga, const s
   y += 42;
   SeparadorV2(dl, q, x0 + 20, y, x1 - 20);
   y += 40;
-  v2::Texto(dl, q, fx0, y, v2::kLetraFila, Lang("Esferas del Dragón", "Dragon Balls", "Dragon Balls", "Dragonballs", "Sfere del Drago"), 0, 2);
+  v2::Texto(dl, q, fx0, y, v2::kLetraFila, Lang("Bolas de Dragón", "Dragon Balls", "Dragon Balls", "Dragonballs", "Sfere del Drago"), 0, 2);
   const int esf = H::Esferas();
   const S::Pic bola = S::Img(v2::kPiezaEstrella);
   for (int i = 0; i < 7; ++i) {   // las 7, apagadas las que faltan
@@ -146,11 +174,17 @@ void CierreV2(ImDrawList* dl, const S::Area& a, const std::string& saga, const s
 void ResultadoV2(ImDrawList* dl, const S::Area& a, const M::Estado& st, const Run& r, const std::string& titulo,
                  const std::vector<std::string>& l, const std::string& b) {
   const S::Area q = v2::Lienzo(a);
+  g_fin_figura = dbz3::heroe_ui::DibujarHeroeFin(dl, a);
   const float x0 = 660, x1 = 1530, cx = (x0 + x1) * 0.5f, fx0 = x0 + 44, fx1 = x1 - 44;
-  v2::Panel(dl, q, x0, 40, x1, 826);   // hasta 826: debajo, la barra de ayuda (836..892)
+  ImDrawListSplitter capas;   // el panel se dibuja al final, por debajo, con la altura que ocupe el contenido
+  capas.Split(dl, 2);
+  capas.SetCurrentChannel(dl, 1);
   if (const S::Pic de = S::Img("tac_destello")) S::DrawPic(dl, de, q.At(cx - 160, 40), q.At(cx + 160, 168));   // POST 12/11: destello 2047_21 (pieza ya registrada para Tactics)
   v2::Texto(dl, q, cx, 105, v2::kLetraTitulo, titulo, 1, 2, false, false, x1 - x0 - 80);
-  v2::Texto(dl, q, cx, 170, v2::kLetraFila, l.size() > 1 ? l[1] : std::string(), 1, 0, false, false, x1 - x0 - 80);
+  std::string cuenta = l.size() > 1 ? l[1] : std::string();
+  if (const size_t p = cuenta.rfind(": "); st.tipo == M::kHeroe && p != std::string::npos)
+    cuenta = Lang("Combates ganados: ", "Battles won: ", "Combats gagnés : ", "Gewonnene Kämpfe: ", "Lotte vinte: ") + cuenta.substr(p + 2);
+  v2::Texto(dl, q, cx, 170, v2::kLetraFila, cuenta, 1, 0, false, false, x1 - x0 - 80);
   if (st.tipo == M::kHeroe && g_fin_pierde && H::TecnicasV2On())
     v2::Texto(dl, q, cx, 203, v2::kLetraMin,
               T::T("Derrota de guion: no cuenta para el nivel de las técnicas.", "Story defeat: does not count toward technique levels."),
@@ -160,6 +194,13 @@ void ResultadoV2(ImDrawList* dl, const S::Area& a, const M::Estado& st, const Ru
   const int sube = con_nivel ? H::Nivel() - H::NivelAntes() : 0;
   const std::vector<H::InfoPremio> prem = st.resultado == M::kVictoria ? H::PremiosAviso() : std::vector<H::InfoPremio>{};   // HEROE-REC R4 (vacio con el ajuste apagado)
   const bool con_prem = !prem.empty();
+  if (!g_fin_avisado) {   // SONIDO48: el aviso nativo de Universo Dragon (banco 0, id 20), una vez por resultado
+    g_fin_avisado = true;
+    if (sube > 0 || con_prem) {
+      dbz3::hub::QueueSe(20);
+      REXLOG_INFO("dbz3 rpg: resultado: aviso nativo 20 (nivel +{}, {} recompensas)", sube, prem.size());
+    }
+  }
   if (con_nivel) {
     const H::Barras x = H::Barras_();
     const bool maximo = x.xp >= x.xp_max;
@@ -168,9 +209,9 @@ void ResultadoV2(ImDrawList* dl, const S::Area& a, const M::Estado& st, const Ru
     v2::Texto(dl, q, fx1 - 26, y, v2::kLetraFila, sube > 0 ? Num(H::NivelAntes()) + " > " + Num(H::Nivel()) : Num(H::Nivel()), 2, 2);
     y += 62;
     PlacaV2(dl, q, fx0, y, fx1, 54);
-    v2::Texto(dl, q, fx0 + 26, y, v2::kLetraFila, "XP", 0, 0);
+    v2::Texto(dl, q, fx0 + 26, y, v2::kLetraFila, Lang("Experiencia", "Experience", "Expérience", "Erfahrung", "Esperienza"), 0, 0);
     v2::Texto(dl, q, fx1 - 26, y, v2::kLetraFila, maximo ? std::string(T::T("máximo", "max")) : Num(x.xp) + " / " + Num(x.xp_max), 2, 0);
-    if (!maximo) {   // ENCAJA (T8 "goal"): lo que falta para el nivel siguiente
+    if (!maximo && st.resultado == M::kVictoria) {   // ENCAJA (T8 "goal"): lo que falta para el nivel siguiente
       y += 62;
       PlacaV2(dl, q, fx0, y, fx1, 54);
       v2::Texto(dl, q, fx0 + 26, y, v2::kLetraFila, T::T("Al siguiente nivel", "To next level"), 0, 0, false, false, 480);
@@ -182,7 +223,7 @@ void ResultadoV2(ImDrawList* dl, const S::Area& a, const M::Estado& st, const Ru
       y += 52;
       v2::Progreso(dl, q, fx0 + 20, y, fx1 - 20, float(x.xp) / float(std::max(x.xp_max, 1)), -1, maximo, 16);
       y += 36;
-      v2::Texto(dl, q, cx, y, v2::kLetraMin, H::LineaNivel(0), 1, 0, false, true, x1 - x0 - 80);   // PH y prestigio, como hoy
+      v2::Texto(dl, q, cx, y, v2::kLetraMin, std::string(T::T("Puntos de habilidad: ", "Skill points: ")) + Num(H::PH()), 1, 0, false, true, x1 - x0 - 80);   // PH y prestigio, como hoy
       y += 32;
     }
   }
@@ -193,7 +234,7 @@ void ResultadoV2(ImDrawList* dl, const S::Area& a, const M::Estado& st, const Ru
               0, 2);
     y += con_prem ? 32 : 46;
     const std::string vida = std::string(T::T("Vida ", "Health ")) + "+" + Num(100 * sube);
-    const std::string dano = Lang("Daño ", "Damage ", "Dégâts ", "Schaden ", "Danni ") + "+" + Num(2 * sube) + "%";
+    const std::string dano = Lang("Daño ", "Damage ", "Dégâts ", "Schaden ", "Danni ") + "+" + Num(2 * sube + H::Nivel() / 4 - H::NivelAntes() / 4) + "%";   // = Barras_/Reglas: +1 extra cada 4 niveles
     const S::Pic cap = S::Img("capsulas");
     for (int k = 0; k < 2; ++k) {
       const float bx = fx0 + 20 + 380 * float(k);
@@ -228,8 +269,18 @@ void ResultadoV2(ImDrawList* dl, const S::Area& a, const M::Estado& st, const Ru
     i = j + 1;
   }
   if (con_prem && pie.size() > 1) pie.erase(pie.begin(), pie.end() - 1);   // con el bloque de recompensa solo queda "Monedero: ..."
-  const float paso = 32, ypie = con_prem ? y + 14 : std::max(y + 8, 800 - paso * float(pie.size()));   // HEROE-V05: antes el ultimo renglon (Monedero) salia cortado por el borde del panel
+  const float paso = 32, ypie = y + 24;   // HEROE-V05: antes el ultimo renglon (Monedero) salia cortado por el borde del panel
+  size_t ganado = 0;
+  float hueco = 0;
+  if (con_nivel && st.tipo == M::kHeroe) {   // % de los maestros y quien te acepta ahora, encima del pie y solo si cabe
+    for (const std::string& s : H::Ganado())
+      if (ypie + paso * float(pie.size() + 1) + 34 <= 826) pie.insert(pie.begin() + std::ptrdiff_t(ganado++), s);
+    if (ganado) hueco = std::clamp(826 - (ypie + paso * float(pie.size()) + 34), 0.0f, 16.0f);   // separa lo ganado del resto, si cabe
+  }
   for (size_t i = 0; i < pie.size(); ++i)
-    v2::Texto(dl, q, cx, ypie + paso * (float(i) + 0.5f), v2::kLetraPeque, pie[i], 1, 0, false, i + 1 == pie.size(), x1 - x0 - 80);
+    v2::Texto(dl, q, cx, ypie + paso * (float(i) + 0.5f) + (i < ganado ? 0 : hueco), v2::kLetraPeque, pie[i], 1, 0, false, i + 1 == pie.size(), x1 - x0 - 80);
+  capas.SetCurrentChannel(dl, 0);
+  v2::Panel(dl, q, x0, 40, x1, std::min(826.0f, ypie + paso * float(pie.size()) + hueco + 34));   // hasta 826: debajo, la barra de ayuda (836..892)
+  capas.Merge(dl);
   v2::BarraAyuda(dl, q, {{"A", Aceptar()}});
 }

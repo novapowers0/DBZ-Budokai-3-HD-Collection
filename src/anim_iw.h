@@ -1,19 +1,194 @@
 // dbz3 - Animaciones de Infinite World en el motor de B3 (frente R10, 2026-10-16): el "scatto" de los minijuegos de
 // campo de IW. Minigame_State14_DashStartEnter / State15_DashEnter (decomp EU 0x2A0CD0) / State16_Enter ponen los
-// codigos 0x19 (arranque, 12 cuadros) -> 0x1A (bucle, 60) -> 0x1B (frenada, 22); en el aire 0x1C/0x1D/0x1E. El #BSK
-// comun de IW (DATA_CMN 204 hijo 3) los lleva a las animaciones 257..267 de su almacen global (204 hijo 0: los mismos
-// 46 huesos GOK_* y en el mismo orden que el global de B3, 165 hijo 0). B3 no las tiene: se leen en marcha de la copia
+// codigos 0x19 (arranque, 15 cuadros) -> 0x1A (bucle, 15) -> 0x1B (frenada, 30); en el aire 0x1C/0x1D/0x1E. El #BSK
+// del campo (915 hijo 3) apunta a 915 hijo 0. El comun de combate (204/3) remite a 204/0. Los huesos se
+// resuelven por nombre en el almacen de cada cuerpo. B3 no las tiene: se leen en marcha de la copia
 // del jugador y se anaden detras de las 359 del almacen global de B3 (sin tocar ninguna) con un #CSK propio de 6
 // codigos en un hueco libre de los 3 #CSK del luchador. Andar sigue siendo el de B3 (el andar de IW es el mismo).
 // (El estado 9 / codigo 0xE2 es el corredor de la IA, Bubbles o Piccolo: solo el #BSK de Bubbles, 912, lo define.)
 #pragma once
 
+#include <algorithm>
+#include <array>
+#include <bit>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <cstring>
 #include <map>
+#include <span>
+#include <string>
+#include <string_view>
 #include <vector>
 
 namespace dbz3::anim {
+
+bool ModelosB3HD();
+struct OrigenIW { uint32_t banco, codigo; };
+OrigenIW OrigenCodigoIW(uint32_t alias, uint32_t actor);
+
+// Lectura compartida por el instalador #ACM y los actores de Escena. Todos los
+// offsets de disco son relativos al hijo, nunca a la entrada #AMB completa.
+namespace retarget {
+using Bytes = std::span<const uint8_t>;
+inline bool Cabe(Bytes b, size_t p, size_t n) { return p <= b.size() && n <= b.size() - p; }
+inline uint32_t U32(Bytes b, size_t p) {
+  uint32_t x = 0;
+  if (Cabe(b,p,4)) std::memcpy(&x,b.data()+p,4);
+  return x;
+}
+inline bool Marca(Bytes b, const char* m) { return b.size() >= 32 && !std::memcmp(b.data(),m,4); }
+inline std::string_view Nombre(Bytes b, size_t p) {
+  if (!Cabe(b,p,32)) return {};
+  const char* s = reinterpret_cast<const char*>(b.data()+p);
+  const char* fin = static_cast<const char*>(std::memchr(s,0,32));
+  return fin ? std::string_view(s,size_t(fin-s)) : std::string_view{};
+}
+inline std::string_view Hueso(std::string_view s) {
+  // El prefijo puede incluir X y ser de longitud variable. Conservar M_,
+  // T_, L00_ y los nombres independientes (por ejemplo MANT1).
+  const auto p = s.find('_');
+  if (p != s.npos && p >= 2 && !s.starts_with("L00_") && !s.starts_with("BODY_")) s.remove_prefix(p+1);
+  if (s == "BODY_1" || s == "BODY_2") return "BODY";
+  return s;
+}
+inline int Indice(std::span<const std::string> nombres, std::string_view nombre) {
+  const auto suf = Hueso(nombre);
+  if (suf.empty()) return -1;
+  int indice = -1;
+  for (size_t j=0;j<nombres.size();++j) {
+    if (nombres[j]==nombre) return int(j);
+    if (Hueso(nombres[j])==suf) indice = indice==-1 ? int(j) : -2;
+  }
+  return indice < 0 ? -1 : indice;
+}
+struct Clip {
+  uint32_t bloque=0, almacen=0, indice=0, registro=0, huesos=0, nombres=0, cuadros=0;
+  Bytes amm;
+};
+inline bool Resolver(Bytes bsk, uint32_t codigo, Bytes global, Bytes propio, Clip& c) {
+  const size_t tabla = U32(bsk,20);
+  if (!Marca(bsk,"#BSK") || tabla<32 || codigo>=U32(bsk,16) ||
+      !Cabe(bsk,tabla,4ull*U32(bsk,16))) return false;
+  const uint32_t p = U32(bsk,tabla+4ull*codigo);
+  if (p<32 || !Cabe(bsk,p,48)) return false;
+  const uint32_t id = U32(bsk,p), alm=id>>16, k=id&65535;
+  // 915/3 y 204/3 referencian SU hijo 0. En los bancos de actor el
+  // almacen 3 es el hijo 1 y el 0 remite al comun 204/0.
+  if (alm!=0 && alm!=3) return false;
+  const Bytes a = alm==3 ? propio : global;
+  const size_t t=U32(a,20);
+  const uint32_t nb=U32(a,24), nom=U32(a,28);
+  if (!Marca(a,"#AMM") || k>=U32(a,16) || t<32 || !Cabe(a,t,16ull*U32(a,16)) ||
+      !nb || nb>128 || nom<32 || !Cabe(a,nom,32ull*nb)) return false;
+  const size_t e=t+16ull*k, off=U32(a,e+12);
+  const uint32_t nf=U32(a,e+8), per=(U32(a,e)&16) ? 3 : 2;
+  if (!nf || nf>32767 || off<32 || !Cabe(a,off,4ull*per*nb)) return false;
+  for (size_t j=0;j<nb;++j) {
+    if (Nombre(a,nom+32*j).empty()) return false;
+    for (size_t i=0;i<per;++i) {
+      const size_t tr=U32(a,off+4*(per*j+i));
+      if (!tr) continue;
+      const uint32_t n=U32(a,tr+8);
+      if (tr<32 || !n || n>8192 || !Cabe(a,tr+12,n*(i ? 16ull : 8ull))) return false;
+      uint32_t anterior=0;
+      for (size_t l=0;l<n;++l) {
+        const size_t q=tr+12+l*(i ? 16 : 8);
+        const uint32_t f=i ? U32(a,q) : U32(a,q)&65535;
+        if (f<anterior || f>32767) return false;
+        anterior=f;
+        if (i) for (size_t xyz=1;xyz<=3;++xyz)
+          if (!std::isfinite(std::bit_cast<float>(U32(a,q+4*xyz)))) return false;
+      }
+    }
+  }
+  c={p,alm,k,uint32_t(e),nb,nom,nf,a};
+  return true;
+}
+
+using Q = std::array<double,4>;  // w,x,y,z
+using Giro = std::array<uint16_t,4>; // cuadro, x,y,z
+inline double Dot(const Q& a,const Q& b) {
+  return a[0]*b[0]+a[1]*b[1]+a[2]*b[2]+a[3]*b[3];
+}
+inline Q Unidad(Q a) {
+  const double n=std::sqrt(Dot(a,a));
+  if (!(n>1e-12) || !std::isfinite(n)) return {1,0,0,0};
+  for (auto& v:a) v/=n;
+  return a;
+}
+inline Q Interpolar(Q a,Q b,double t) {
+  a=Unidad(a); b=Unidad(b);
+  double d=Dot(a,b);
+  if (d<0) { for (auto& v:b) v=-v; d=-d; }
+  t=std::isfinite(t) ? std::clamp(t,0.,1.) : 0.;
+  double ca=1-t, cb=t;
+  if (d<0.9995) {
+    const double r=std::acos(d), s=std::sin(r);
+    ca=std::sin((1-t)*r)/s; cb=std::sin(t*r)/s;
+  }
+  for (size_t i=0;i<4;++i) a[i]=ca*a[i]+cb*b[i];
+  return Unidad(a);
+}
+inline constexpr double kRad=3.14159265358979323846/32768.;
+inline Q Orientacion(const Giro& g) {
+  const double x=g[1]*kRad*.5, y=g[2]*kRad*.5, z=g[3]*kRad*.5;
+  const double a=std::cos(x),b=std::sin(x),c=std::cos(y),d=std::sin(y),e=std::cos(z),f=std::sin(z);
+  return {a*c*e+b*d*f,b*c*e-a*d*f,a*d*e+b*c*f,a*c*f-b*d*e};
+}
+inline void EscribirGiro(Giro& g,const Q& q,Giro anterior) {
+  const auto [w,x,y,z]=q;
+  const double ry=std::clamp(2*(w*y-z*x),-1.,1.);
+  double ax=std::atan2(2*(w*x+y*z),1-2*(x*x+y*y)),az=std::atan2(2*(w*z+x*y),1-2*(y*y+z*z));
+  if (std::abs(ry)>1.-1e-10) { ax=2*std::atan2(x,w); az=0; }
+  const double v[]={ax/kRad,std::asin(ry)/kRad,az/kRad};
+  double mejor=1e30;
+  for (int rama=0;rama<2;++rama) {
+    Giro candidato{g[0]};
+    double coste=0;
+    for (int j=0;j<3;++j) {
+      const double u=rama ? 32768.+(j==1 ? -v[j] : v[j]) : v[j];
+      candidato[j+1]=uint16_t(std::lround(u));
+      const auto delta=int16_t(candidato[j+1]-anterior[j+1]);
+      coste+=double(delta)*delta;
+    }
+    if (coste<mejor) { g=candidato; mejor=coste; }
+  }
+}
+inline bool Ciclo(uint32_t banco,uint32_t codigo) {
+  if (banco==925) return codigo==4;
+  if (banco==922) return codigo==0x44E;
+  if (banco==204) return codigo==0;
+  if (banco==915 && (codigo==0xFC || codigo==0xFE || codigo==0x100)) return true;
+  return (banco==915 || banco==914) && (codigo==0 || codigo==0x0B || codigo==0x15 ||
+      codigo==0x17 || codigo==0x1A || codigo==0x1D);
+}
+// No recortar un giro repartido en varios cuadros. Para un salto instantaneo
+// conservar el tiempo de cada clave y repartir el exceso en las siguientes.
+inline void Suavizar(std::span<Giro> pista,bool ciclo) {
+  if (pista.size()<2) return;
+  auto limitar=[](const Giro& a,Giro& b) {
+    if (std::abs(int(a[0])-int(b[0]))>1) return;
+    const Q qa=Orientacion(a),qb=Orientacion(b);
+    const double d=std::abs(Dot(qa,qb));
+    if (d<=.5001) EscribirGiro(b,Interpolar(qa,qb,1.0/std::acos(d)),a);
+  };
+  if (ciclo) {
+    // Cierre gradual sin corregir la trayectoria de los clips de una pasada.
+    const int fin=pista.back()[0], inicio=std::max(int(pista.front()[0]),fin-5);
+    if (fin>inicio) for (auto& g:pista) if (g[0]>inicio) {
+      const double t=double(g[0]-inicio)/(fin-inicio);
+      EscribirGiro(g,Interpolar(Orientacion(g),Orientacion(pista.front()),t*t*(3-2*t)),g);
+    }
+    for (int j=1;j<=3;++j) pista.back()[j]=pista.front()[j];
+  }
+  for (size_t i=1;i<pista.size();++i) limitar(pista[i-1],pista[i]);
+  if (ciclo) {
+    for (int j=1;j<=3;++j) pista.back()[j]=pista.front()[j];
+    for (size_t i=pista.size()-1;i>1;--i) limitar(pista[i],pista[i-1]);
+  }
+}
+}  // namespace retarget
 
 enum Fase : int { kApagado = 0, kInicio = 1, kBucle = 2, kFin = 3 };
 

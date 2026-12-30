@@ -1,0 +1,106 @@
+# Escenas 3D de whatif_yamcha (CIERRE50-H3 v2: Vegeta 424 traje 2 llegada a la Tierra; todos los planos enteros sobre 74% sin cortes).
+# Cada plano en UNA linea (planos = [ ... ] en una sola linea). La caja del narrador tapa desde el 74 %: pies por encima.
+
+# miniatura del catalogo: Yamcha resuelto en el desierto, solo y listo
+[whatif_yamcha_mini]
+escenario = 64
+partes = [0, 1, 2]
+gira = 270
+fov = 22
+ojo0 = [0, 4, 62]
+mira0 = [0, 10.5, 0]
+ojo1 = [0, 4, 62]
+mira1 = [0, 10.5, 0]
+fig = [
+  { nat = [13, 0, 0, 450, 100], fid = 445, pos = [0, 0, 0], giro = 10, clip = 2, cuadro = 10, habla = [0, 0] },
+]
+
+# S1.1: un desconocido despierta en el cuerpo de Yamcha; recuerda su final
+[whatif_yamcha_despertar]
+escenario = 64
+partes = [0, 1, 2]
+gira = 0
+planos = [{ ojo0 = [18, 10, 56], mira0 = [0, 6.5, 0], ojo1 = [17, 10, 53], mira1 = [0, 6.5, 0], fov = 32, habla = -1 }, { ojo0 = [-20, 8.5, 56], mira0 = [0, 6.5, 0], ojo1 = [-19, 8.5, 53], mira1 = [0, 6.5, 0], fov = 32, habla = 0 }]
+fig = [
+  { nat = [13, 0, 0, 450, 100], fid = 445, pos = [0, 0, 0], giro = 15, clip = 2, cuadro = 20, habla = [0, 0] },
+]
+
+# S1.2: empieza por el final, entrena en serio con Goku nino
+[whatif_yamcha_isla]
+escenario = 62
+partes = [0, 1, 2]
+gira = 0
+planos = [{ ojo0 = [0, 9.5, 58], mira0 = [0, 6.5, 0], ojo1 = [0, 9.5, 54], mira1 = [0, 6.5, 0], fov = 32, habla = -1 }, { ojo0 = [20, 9, 58], mira0 = [0, 6.5, 0], ojo1 = [19, 9, 55], mira1 = [0, 6.5, 0], fov = 32, habla = -1 }]
+fig = [
+  { nat = [13, 0, 0, 450, 100], fid = 445, pos = [-7, 0, 0], giro = 45, clip = 2, cuadro = 20, habla = [0, 0] },
+  { nat = [1, 0, 0, 256, 0], fid = 252, pos = [7, 0, 0], giro = -45, clip = 0, habla = [0, 0] },
+]
+
+# S2.1: la nave oculta de Kami y su clave; Piccolo desconfia
+[whatif_yamcha_nave]
+escenario = 64
+partes = [0, 1, 2]
+gira = 0
+planos = [{ ojo0 = [0, 10, 68], mira0 = [0, 7.2, 0], ojo1 = [0, 10, 64], mira1 = [0, 7.2, 0], fov = 32, habla = -1 }, { ojo0 = [22, 9.5, 66], mira0 = [1, 7.0, 0], ojo1 = [21, 9.5, 63], mira1 = [1, 7.0, 0], fov = 32, habla = 1 }]
+fig = [
+  { nat = [13, 0, 0, 450, 100], fid = 445, pos = [-8, 0, 0], giro = 45, clip = 2, cuadro = 20, habla = [0, 0] },
+  { nat = [11, 0, 0, 358, 0], fid = 350, pos = [8, 0, 0], giro = -45, clip = 0, habla = [0, 0] },
+]
+
+# S2.2: viaje a Namek; el Gran Anciano despierta su fuerza; duelo de prueba
+[whatif_yamcha_namek]
+escenario = 60
+partes = [0, 1, 2]
+gira = 120
+planos = [{ ojo0 = [0, 10, 68], mira0 = [0, 7.2, 0], ojo1 = [0, 10, 64], mira1 = [0, 7.2, 0], fov = 32, habla = -1 }, { ojo0 = [22, 9.5, 66], mira0 = [1, 7.0, 0], ojo1 = [21, 9.5, 63], mira1 = [1, 7.0, 0], fov = 32, habla = 1 }]
+fig = [
+  { nat = [13, 0, 0, 450, 100], fid = 445, pos = [-8, 0, 0], giro = 45, clip = 2, cuadro = 20, habla = [0, 0] },
+  { nat = [11, 0, 0, 358, 0], fid = 350, pos = [8, 0, 0], giro = -45, clip = 0, habla = [0, 0] },
+]
+
+# S3.1: llega el dia; Yamcha se pone delante de Krilin frente al saibaiman (triangulo sin taparse)
+[whatif_yamcha_llegada]
+escenario = 64
+partes = [0, 1, 2]
+gira = 0
+planos = [{ ojo0 = [0, 9.5, 62], mira0 = [0, 6.5, 0], ojo1 = [0, 9.5, 58], mira1 = [0, 6.5, 0], fov = 32, habla = -1 }, { ojo0 = [-18, 9.0, 62], mira0 = [0, 6.5, 0], ojo1 = [-17, 9.0, 59], mira1 = [0, 6.5, 0], fov = 32, habla = -1 }]
+fig = [
+  { nat = [13, 0, 0, 450, 100], fid = 445, pos = [-1, 0, 4], giro = 30, clip = 2, cuadro = 20, habla = [0, 0] },
+  { nat = [10, 0, 0, 333, 4], fid = 327, pos = [-11, 0, -2], giro = 45, clip = 0, habla = [0, 0] },
+  { nat = [42, 0, 0, 375, 0], fid = 371, pos = [10, 0, 0], giro = -40, clip = 0, habla = [0, 0] },
+]
+
+# S3.2: a lo lejos, Nappa y Vegeta (traje 2 llegada a la Tierra, fid=424, hombreras + faldones + cola + rastreador)
+[whatif_yamcha_saiyans]
+escenario = 64
+partes = [0, 1, 2]
+gira = 0
+planos = [{ ojo0 = [0, 11, 74], mira0 = [0, 8.0, 0], ojo1 = [0, 11, 70], mira1 = [0, 8.0, 0], fov = 32, habla = -1 }, { ojo0 = [24, 6.5, 72], mira0 = [0, 7.6, 0], ojo1 = [23, 6.8, 69], mira1 = [0, 7.6, 0], fov = 32, habla = 1 }]
+fig = [
+  { nat = [19, 0, 0, 349, 0], fid = 345, pos = [-8, 0, 0], giro = 45, clip = 0, habla = [0, 0] },
+  { nat = [7, 2, 0, 435, 117], fid = 424, pos = [8, 0, 0], giro = -20, desde = 0, cuadro = 15, vaiven = 0, habla = [0, 0] },
+]
+
+# Epilogo 1: suelo liso sin crater; Yamcha sentado y Piccolo marchandose
+[whatif_yamcha_victoria]
+escenario = 62
+partes = [0, 1, 2]
+gira = 0
+planos = [{ ojo0 = [0, 10, 68], mira0 = [1, 7.2, -2], ojo1 = [0, 10, 64], mira1 = [1, 7.2, -2], fov = 32, habla = -1 }, { ojo0 = [-20, 8.5, 66], mira0 = [1, 7.0, -2], ojo1 = [-19, 8.5, 63], mira1 = [1, 7.0, -2], fov = 32, habla = -1 }]
+fig = [
+  { nat = [13, 0, 0, 292, 134], fid = 445, pos = [-6, 0, 0], giro = 35, desde = 42, cuadro = 44, habla = [0, 0] },
+  { nat = [11, 0, 0, 358, 0], fid = 350, pos = [10, 0, -4], giro = -140, clip = 0, habla = [0, 0] },
+]
+
+# Epilogo 2: todos vivos; Piccolo se fue sin preguntar; Yamcha sonrie (los 4 enteros en ambos planos)
+[whatif_yamcha_casa]
+escenario = 52
+partes = [0, 1, 2]
+gira = 250
+planos = [{ ojo0 = [3.53, 10, 78.35], mira0 = [3.53, 7.8, -2.52], ojo1 = [3.53, 9.91, 74.31], mira1 = [3.53, 7.8, -2.52], fov = 32, habla = -1 }, { ojo0 = [30, 10, 80], mira0 = [4, 7.6, -3], ojo1 = [28, 10, 76], mira1 = [4, 7.6, -3], fov = 32, habla = 1 }]
+fig = [
+  { nat = [0, 0, 0, 292, 130], fid = 264, pos = [-19, 0, -1], giro = 30, desde = 16, cuadro = 40, habla = [0, 0] },
+  { nat = [13, 0, 0, 450, 100], fid = 445, pos = [-5, 0, 0], giro = 35, clip = 2, cuadro = 20, habla = [0, 0] },
+  { nat = [10, 0, 0, 333, 92], fid = 327, pos = [13, 0, 2], giro = 0, desde = 36, cuadro = 60, habla = [0, 0] },
+  { nat = [11, 0, 0, 358, 126], fid = 350, pos = [27, 0, -12], giro = -60, habla = [0, 0], cuadro = 19, desde = 0, vaiven = 6 },
+]

@@ -36,7 +36,7 @@ Uso (desde la carpeta del proyecto):
   python "mod center hd\t3_audio.py" prueba [--iso ISO]
 
 Busqueda de la ISO: --iso, DBZ3_T3_ISO, ps2_games del proyecto/copia (DBZ3_PS2_GAMES),
-D:\DBZ3HD\ps2_games, E:\Emuladores y E:\DBZ3HD_trabajo (siempre en SOLO LECTURA).
+las carpetas de DBZ3_PS2_EXTRA (siempre en SOLO LECTURA).
 """
 import argparse
 import glob
@@ -54,6 +54,8 @@ if HERE not in sys.path:
 import iso as isomod  # noqa: E402
 import t3 as t3mod  # noqa: E402
 import voces  # noqa: E402
+sys.path.append(os.path.join(ROOT, "awo_tools"))
+import afs_pair  # noqa: E402,F401  (rutas_locales.ruta de una copia de desarrollo)
 
 T3_MUSICA = (64974, 20)          # zs3_00_US.adx .. zs3_19_US.adx
 RANGOS_B3 = {
@@ -152,7 +154,7 @@ def buscar_iso(explicita=None):
     env = os.environ.get("DBZ3_T3_ISO")
     if env and os.path.isfile(env):
         return env
-    raices = [isomod.ps2_root(), r"D:\DBZ3HD\ps2_games", r"E:\Emuladores", r"E:\DBZ3HD_trabajo"]
+    raices = [isomod.ps2_root(), *os.environ.get("DBZ3_PS2_EXTRA", "").split(";")]   # extra: copia de desarrollo
     patrones = ["*.iso", "*.ISO", "*.ruta", "*/*.ruta", "*/*.iso", "*/*.ISO",
                 "*/roms/ps2/*.iso", "*/roms/ps2/*.ISO", "*/PS2/*.iso", "*/ps2/*.iso",
                 "*/t3.iso", "*/t3.ISO", "*/t3/*.iso", "*/t3/*.ISO"]
@@ -461,7 +463,7 @@ def _check(ok, txt):
 
 
 def c_prueba(a):
-    base = os.path.join("D:\\tmp", "t3_audio_prueba_%d" % os.getpid())
+    base = os.path.join("_trabajo", "t3_audio_prueba_%d" % os.getpid())
     os.makedirs(base, exist_ok=True)
     ok = True
     # 1) cabecera y relleno, sin ISO

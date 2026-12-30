@@ -38,10 +38,12 @@
 #include <mutex>
 #include <sstream>
 #include <string>
+#include <thread>
 #include <utility>
 
 #include "generated/dbz3_init.h"
 #include "eu_map.h"
+#include "modelo_grande.h"
 #include "ingame/game_style.h"
 #include "launcher/i18n.h"
 #include "launcher/launcher_state.h"
@@ -49,9 +51,13 @@
 #include "mods.h"
 #include "ports_guard.h"
 #include "roster_ext.h"
+#include "rueda_catalogo.h"
 #include "modos.h"
 
+REX_EXTERN(dbz3eu_sub_82134AF8);
+REX_EXTERN(dbz3eu_sub_82084210);
 bool dbz3_select_live();               // select_ext.cpp
+bool dbz3_select_to_stage();           // select_ext.cpp
 int64_t dbz3_select_browse_ms(int k);
 int64_t dbz3_select_now_ms();
 namespace dbz3 {
@@ -187,6 +193,106 @@ DBZ3_HOOK_EU(sub_820800A8) {
                     "devuelve 0 (antes, llamada a 0 y cierre)", nombre, uint32_t(ctx.lr));
       ctx.r3.u64 = 0;
       return;
+    }
+  }
+  orig(ctx, base);
+}
+
+// S7-01 (24/12): «NULL desde 8210FE58 y cierre». Causa: se pide un personaje que no esta montado en esa partida (el
+// combate del HUB con el 63 sin su mod, el relevo con el 26 recortado). Su ficha de 372 B es todo ceros: guion de
+// camara = fichero 0, que es otra cosa y trae menos de 4 hijos. Pasaba o no segun los mods de la copia, no por la carga.
+// Origen: sub_82109148(X, sel) pide los ficheros del luchador con la ficha X+7416. Si esta vacia se le da la de Goku.
+// El relevo (tagteam.cpp) copia la ficha antes: llama el mismo a MontaAusente. DBZ3_TEST_FICHA_VACIA la deja sin fichero de camara.
+namespace dbz3::ports {
+void MontaAusente(uint8_t* base, uint32_t id) {
+  // Tablas por ID (105 entradas, mismas direcciones en US y EU; ver roster_ext.cpp): ficha, menu/capsulas, aura, tecnicas y cara.
+  constexpr uint32_t kFichas = 0x82329CF0;
+  constexpr struct { uint32_t dir, paso; } kTablas[] = {
+      {0x8234ABB8, 96}, {0x82322950, 4}, {0x82333208, 4}, {0x82373D68, 2}, {kFichas, 372}};
+  const uint32_t rec = kFichas + 372 * id;
+  if (!id || id >= 105 || REX_LOAD_U32(rec) || REX_LOAD_U32(rec + 32)) return;
+  const bool prueba = std::getenv("DBZ3_TEST_FICHA_VACIA") != nullptr;
+  REXLOG_WARN("dbz3 ports: el personaje {} no esta montado (ficha vacia): sale Goku en su lugar{}", id,
+              prueba ? " (prueba: sin fichero de camara)" : "");
+  for (const auto& t : kTablas) std::memcpy(base + t.dir + t.paso * id, base + t.dir, t.paso);
+  if (prueba) REX_STORE_U32(rec + 32, 0);
+}
+}  // namespace dbz3::ports
+
+DBZ3_HOOK_EU(sub_82109148) {
+  dbz3::ports::MontaAusente(base, REX_LOAD_U32(ctx.r3.u32 + 7420));
+  orig(ctx, base);
+}
+
+// Defensa: sub_8210FDE0 (camara del luchador, 4 hijos) y sub_821349F0 (modelo de una forma, 2 hijos) usan los
+// hijos del fichero sin mirar si estan. Si faltan, se anota que llego y se carga en su lugar un fichero bueno.
+namespace {
+uint32_t Datos(uint8_t* base, uint32_t nodo) {
+  const uint32_t res = nodo ? REX_LOAD_U32(nodo + 192) : 0;
+  return res && res != 0xFFFFFFFFu ? REX_LOAD_U32(res + 208) : 0;
+}
+bool FicheroBueno(PPCContext& ctx, uint8_t* base, uint32_t nodo, uint32_t hijos) {
+  const uint32_t raiz = Datos(base, nodo);
+  if (!raiz) return false;
+  PPCContext c = ctx;
+  c.r3.u64 = raiz;
+  DBZ3_CALL_EU(sub_820800A8)(c, base);   // prepara el contenedor; repetirlo no hace nada (lo marca con '!')
+  if (REX_LOAD_U8(raiz) != 33 || REX_LOAD_U32(raiz + 16) < hijos || !REX_LOAD_U32(raiz + 20)) return false;
+  for (uint32_t i = 0; i < hijos; ++i)
+    if (i != 1 || hijos == 2)   // sub_8210FDE0 no usa el hijo 1
+      if (!REX_LOAD_U32(REX_LOAD_U32(raiz + 20) + 16 * i)) return false;
+  return hijos != 2 || !dbz3::modelo_grande::Imposible(base, raiz);   // MX1: huesos que no se pueden montar
+}
+// Deja en `donde` un nodo con el fichero bueno. false = no se pudo (sigue el malo).
+bool Repone(PPCContext& ctx, uint8_t* base, const char* que, uint32_t donde, uint32_t hijos, uint32_t fid) {
+  const uint32_t malo = REX_LOAD_U32(donde), raiz = Datos(base, malo);
+  REXLOG_WARN("dbz3 ports: {} incompleto: nodo {:08X} fichero {:08X} estado {:02X}/{:04X} datos {:08X} cabecera "
+              "{:08X} {:08X} hijos {}: se usa el fichero {:08X}", que, malo, malo ? REX_LOAD_U32(malo + 196) : 0,
+              malo ? REX_LOAD_U8(malo + 1) : 0, malo ? REX_LOAD_U16(malo + 4) : 0, raiz,
+              raiz ? REX_LOAD_U32(raiz) : 0, raiz ? REX_LOAD_U32(raiz + 4) : 0, raiz ? REX_LOAD_U32(raiz + 16) : 0, fid);
+  if (!fid || fid == 0xFFFFFFFFu) return false;
+  PPCContext c = ctx;
+  c.r3.u64 = fid, c.r4.u64 = 0, c.r5.u64 = 1;
+  DBZ3_CALL_EU(sub_82083968)(c, base);
+  const uint32_t nodo = c.r3.u32;
+  if (!nodo || nodo == 0xFFFFFFFFu) return false;
+  // El cargador del juego (sub_82084210, misma direccion en EU) avanza un paso por llamada.
+  const auto fin = std::chrono::steady_clock::now() + std::chrono::seconds(3);
+  while (REX_LOAD_U8(nodo + 1) && std::chrono::steady_clock::now() < fin) {
+    c = ctx;
+    DBZ3_CALL2(sub_82084210, dbz3eu_sub_82084210)(c, base);
+    std::this_thread::sleep_for(std::chrono::milliseconds(1));
+  }
+  if (REX_LOAD_U8(nodo + 1) || !FicheroBueno(ctx, base, nodo, hijos)) {
+    REXLOG_WARN("dbz3 ports: {}: tampoco se pudo leer el fichero {:08X}", que, fid);
+    return false;   // el nodo se queda sin soltar: puede seguir en la cola del cargador
+  }
+  if (malo) {
+    c = ctx;
+    c.r3.u64 = malo, c.r4.u64 = 0;
+    DBZ3_CALL_EU(sub_82083D08)(c, base);
+  }
+  REX_STORE_U32(donde, nodo);
+  return true;
+}
+}  // namespace
+
+DBZ3_HOOK_EU(sub_8210FDE0) {
+  const uint32_t donde = ctx.r3.u32 + 7916, nodo = REX_LOAD_U32(donde);
+  if (nodo && !FicheroBueno(ctx, base, nodo, 4))
+    Repone(ctx, base, "guion de camara", donde, 4, REX_LOAD_U32(0x82329CF0u + 32));   // el de Goku
+  orig(ctx, base);
+}
+
+DBZ3_HOOK(sub_821349F0, dbz3eu_sub_82134AF8) {
+  static uint32_t bueno = 0;   // ultimo modelo que valio
+  const uint32_t m = ctx.r3.u32, nodo = m && !REX_LOAD_U32(m + 116) ? REX_LOAD_U32(m + 108) : 0;
+  if (nodo) {
+    if (FicheroBueno(ctx, base, nodo, 2)) bueno = REX_LOAD_U32(nodo + 196);
+    else {   // MX1: aqui va un modelo (#AWO + #AZT); si aun no ha valido ninguno, el de Goku, y si es ese el malo, el del personaje siguiente
+      const auto modelo = [&](uint32_t id) { return REX_LOAD_U32(REX_LOAD_U32(0x8234ABB8u + 96 * id + 8)); };
+      const uint32_t fid = bueno ? bueno : REX_LOAD_U32(nodo + 196) != modelo(0) ? modelo(0) : modelo(1);
+      Repone(ctx, base, "modelo", m + 108, 2, fid);
     }
   }
   orig(ctx, base);
@@ -516,7 +622,7 @@ class TrajePanel : public rex::ui::ImGuiDialog {
 
  protected:
   void OnDraw(ImGuiIO& io) override {
-    if (Enlaces().empty() || !dbz3_select_live() || dbz3::GameDimmed() || dbz3::OverlayOpen()) return;
+    if (Enlaces().empty() || !dbz3_select_live() || dbz3_select_to_stage() || dbz3::GameDimmed() || dbz3::OverlayOpen()) return;
     const S::Area a = S::GameArea(io);
     ImDrawList* dl = ImGui::GetForegroundDrawList();
     for (int side = 0; side < 2; ++side) {
@@ -642,9 +748,7 @@ int CeldaDeEntrada(uint8_t* base, uint32_t entry, int* casilla) {
     return -1;
   }
   const int host = int16_t(REX_LOAD_U16(dbz3::GA(0x82020618) + 2 * uint32_t(cas)));
-  for (int k = 0; k < 2; ++k) {
-    const int id = dbz3::roster::PickedCellFor(k, host);
-    if (id < 0) continue;
+  if (const int id = dbz3::roster::TorneoPickFor(mando, host); id >= 0) {
     for (int vc = 0; vc < dbz3::roster::VirtualCellCount(); ++vc)
       if (int(dbz3::roster::GetVirtualCell(vc).id) == id) {
         if (casilla) *casilla = cas;
@@ -652,6 +756,27 @@ int CeldaDeEntrada(uint8_t* base, uint32_t entry, int* casilla) {
       }
   }
   return -1;
+}
+
+// Icono propio de la entrada. Un anadido COM que aun no tiene plaza sale de su ficha del catalogo: la textura es del banco
+// del Torneo, no de la plaza (hay mas participantes que plazas). clave: celda, o el ID logico (>= 10000).
+struct Icono { const int32_t* r = nullptr; int clave = 0, cas = -1; };
+Icono IconoDeEntrada(uint8_t* base, uint32_t entry) {
+  Icono i;
+  if (const int vc = CeldaDeEntrada(base, entry, &i.cas); vc >= 0) {
+    i.r = dbz3::roster::GetVirtualCell(vc).tor_icon, i.clave = vc;
+    return i;
+  }
+  const uint32_t obj = REX_LOAD_U32(dbz3::GA(0x824681D0));
+  if (!obj || entry < obj + 748 || entry >= obj + 748 + 20 * 32 || int16_t(REX_LOAD_U16(entry + 10)) >= 0) return i;
+  const int id = dbz3::modos::TorneoIdElegido(int((entry - obj - 748) / 20));
+  if (id < 64) return i;
+  for (const auto& e : dbz3::roster::WheelExtras())
+    if (e.id == id && e.cell.tor_icon[0] < dbz3::roster::kWheelDisk) {
+      i.r = e.cell.tor_icon, i.clave = id, i.cas = int16_t(REX_LOAD_U16(entry + 8));
+      break;
+    }
+  return i;
 }
 
 // descriptor clonado de `src` con la textura/rect r = {tex, x0, y0, x1, y1}; con name tambien su quad (+0x20)
@@ -701,14 +826,14 @@ DBZ3_HOOK_EU(sub_820B04C8) {
     const uint32_t d = dbz3::g_guest_eu ? 0x1220 : 0;
     const uint32_t site = lr + d;   // en terminos US
     if (t_entrada && (site == 0x821A3888 || site == 0x821A3958)) {   // icono del cuadro
-      int cas = -1;
-      if (traza) REXLOG_INFO("dbz3 spr: icono entrada {:08X} casilla {} mando {} img {:X} celda {}", t_entrada, int16_t(REX_LOAD_U16(t_entrada + 8)), int16_t(REX_LOAD_U16(t_entrada + 10)), REX_LOAD_U32(desc + 0x14), CeldaDeEntrada(base, t_entrada, &cas));
-      if (const int vc = CeldaDeEntrada(base, t_entrada, &cas); vc >= 0 && REX_LOAD_U32(desc + 0x14) == uint32_t(cas + 65))
+      const Icono ic = IconoDeEntrada(base, t_entrada);
+      if (traza) REXLOG_INFO("dbz3 spr: icono entrada {:08X} casilla {} mando {} img {:X} celda {}", t_entrada, int16_t(REX_LOAD_U16(t_entrada + 8)), int16_t(REX_LOAD_U16(t_entrada + 10)), REX_LOAD_U32(desc + 0x14), ic.clave);
+      if (ic.r && REX_LOAD_U32(desc + 0x14) == uint32_t(ic.cas + 65))
       {
         static const char* fuerza = std::getenv("DBZ3_TEST_ICONO_TEX");   // prueba: tex a la fuerza (rect 0,0,56,56)
         int32_t forzado[5] = {fuerza ? std::atoi(fuerza) : -1, 0, 0, 56, 56};
-        if (const uint32_t nd = ClonarDescriptor(base, desc, vc * 4 + (site == 0x821A3888 ? 0 : 1),
-                                                 fuerza ? forzado : dbz3::roster::GetVirtualCell(vc).tor_icon, false))
+        if (const uint32_t nd = ClonarDescriptor(base, desc, ic.clave * 4 + (site == 0x821A3888 ? 0 : 1),
+                                                 fuerza ? forzado : ic.r, false))
           ctx.r3.u64 = nd;
       }
     } else if (site == 0x821A422C) {   // rotulo de nombre del VS (lado = r27)
@@ -742,7 +867,9 @@ DBZ3_HOOK_EU(sub_820B04C8) {
 
 // Igual que arriba para el dibujo inmediato (sub_820B08E8(descriptor r3), estados 0/1 de la entrada del cuadro): el
 // icono es el primer descriptor que dibuja sub_821A36D8 (lr 0x821A37E0 / 0x821A3854; EU -0x1220).
+bool dbz3_ojos_neutros(uint32_t lr);
 DBZ3_HOOK_EU(sub_820B08E8) {
+  if (dbz3_ojos_neutros(uint32_t(ctx.lr))) return;
   const uint32_t lr = uint32_t(ctx.lr), desc = ctx.r3.u32;
   const uint32_t site = lr + (dbz3::g_guest_eu ? 0x1220 : 0);
   static const bool traza8 = std::getenv("DBZ3_TEST_SPR") != nullptr;
@@ -756,11 +883,10 @@ DBZ3_HOOK_EU(sub_820B08E8) {
                   REX_LOAD_U32(desc + 0x14));
   }
   if (desc && t_entrada && (site == 0x821A37E0 || site == 0x821A3854 || site == 0x821A3868 || site == 0x821A37F4)) {
-    int cas = -1;
-    if (const int vc = CeldaDeEntrada(base, t_entrada, &cas); vc >= 0 && REX_LOAD_U32(desc + 0x14) == uint32_t(cas + 65)) {
+    if (const Icono ic = IconoDeEntrada(base, t_entrada); ic.r && REX_LOAD_U32(desc + 0x14) == uint32_t(ic.cas + 65)) {
       static const char* fuerza = std::getenv("DBZ3_TEST_ICONO_TEX");
       int32_t forzado[5] = {fuerza ? std::atoi(fuerza) : -1, 0, 0, 56, 56};
-      if (const uint32_t nd = ClonarDescriptor(base, desc, vc * 4 + 3, fuerza ? forzado : dbz3::roster::GetVirtualCell(vc).tor_icon, false))
+      if (const uint32_t nd = ClonarDescriptor(base, desc, ic.clave * 4 + 3, fuerza ? forzado : ic.r, false))
         ctx.r3.u64 = nd;
     }
   }

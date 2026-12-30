@@ -1,6 +1,20 @@
 // dbz3 - User settings layer implementation.
 
 #include "settings.h"
+#include "image_profile.h"
+#include "pantalla.h"
+#include <rex/perf/frame_rate.h>
+#if REX_PLATFORM_WIN32
+#if __has_include(<rex/ui/dbz3_upscale.h>)
+#include <rex/ui/dbz3_upscale.h>
+#else
+struct Dbz3UpscaleInfo {
+  uint32_t draw_width, draw_height, output_width, output_height;
+  char requested[16], effective[16], reason[64], mode[16];
+};
+#endif
+static_assert(sizeof(Dbz3UpscaleInfo) == 128);
+#endif
 #include "i18n.h"
 #include "update_check.h"
 
@@ -15,11 +29,15 @@
 #include <toml++/toml.hpp>
 
 #include <filesystem>
+#include <mutex>
 #include <set>
 #include <utility>
 #include <string>
 #include <vector>
 #include <algorithm>
+#include <bit>
+#include <chrono>
+#include <thread>
 #include <functional>
 #include <system_error>
 #include <cctype>
@@ -34,6 +52,8 @@
 #include <windows.h>
 #pragma comment(lib, "advapi32.lib")
 #include <dxgi.h>
+#include <dxgi1_5.h>
+#include <vulkan/vulkan_core.h>
 #include <wrl/client.h>
 // The launcher only uses DXGI for GPU detection (name + performance tier).
 #pragma comment(lib, "dxgi.lib")
@@ -126,6 +146,10 @@ REXCVAR_DEFINE_BOOL(dbz3_vrr, true, "DBZ3/Video",
                     "to each presented frame for even pacing on high-refresh panels.")
     .lifecycle(rex::cvar::Lifecycle::kHotReload);
 
+REXCVAR_DEFINE_BOOL(dbz3_compat_arranque, false, "DBZ3/Video",
+                    "Windows: check graphics options and recover after an interrupted startup")
+    .lifecycle(rex::cvar::Lifecycle::kRequiresRestart);
+
 // Issue #29: a non-HD video mode selects the game's SD path. The SDK reports 640x480 widescreen,
 // and sub_820A7980 selects an internal 640x360 picture (measured with guest_render, not a resized capture).
 REXCVAR_DEFINE_BOOL(dbz3_low_res, false, "DBZ3/Video",
@@ -182,7 +206,7 @@ REXCVAR_DEFINE_INT32(dbz3_hd_texture_max_texels, 524288, "DBZ3/Video",
     .lifecycle(rex::cvar::Lifecycle::kRequiresRestart);
 
 REXCVAR_DEFINE_STRING(dbz3_present_effect, "fsr", "DBZ3/Video",
-                      "Upscaling effect: bilinear, cas, fsr")
+                      "Upscaling effect: bilinear, cas, fsr, fsr3, dlss")
     .lifecycle(rex::cvar::Lifecycle::kHotReload);
 
 // FSR render resolution (v1.4.0, like a PC game's upscaler quality): with FSR
@@ -203,6 +227,12 @@ REXCVAR_DEFINE_DOUBLE(dbz3_fsr_sharpness, 0.2, "DBZ3/Video",
                       "FSR sharpness reduction in stops (0.0 - 2.0)")
     .range(0.0, 2.0)
     .lifecycle(rex::cvar::Lifecycle::kHotReload);
+
+REXCVAR_DEFINE_DOUBLE(dbz3_fsr3_detail, 0.0, "DBZ3/Video", "FSR 3 sharpening")
+    .range(0.0, 1.0).lifecycle(rex::cvar::Lifecycle::kHotReload);
+REXCVAR_DEFINE_DOUBLE(dbz3_dlss_detail, 0.0, "DBZ3/Video", "DLSS sharpening")
+    .range(0.0, 1.0).lifecycle(rex::cvar::Lifecycle::kHotReload);
+
 
 REXCVAR_DEFINE_DOUBLE(dbz3_cas_sharpness, 0.0, "DBZ3/Video",
                       "CAS additional sharpness (0.0 - 1.0)")
@@ -259,7 +289,7 @@ REXCVAR_DEFINE_STRING(dbz3_quality_preset, "unset", "DBZ3/Video",
                       "Quality preset: auto, performance, balanced, quality, manual")
     .allowed({"unset", "auto", "performance", "balanced", "quality", "manual",
               "low", "medium", "high", "ultra"})
-    .lifecycle(rex::cvar::Lifecycle::kRequiresRestart);
+    .lifecycle(rex::cvar::Lifecycle::kHotReload);
 
 REXCVAR_DEFINE_DOUBLE(dbz3_master_volume, 1.0, "DBZ3/Audio", "Master volume (0.0 - 1.0)")
     .range(0.0, 1.0)
@@ -302,11 +332,13 @@ REXCVAR_DEFINE_STRING(dbz3_input_backend, DBZ3_DEFAULT_INPUT_BACKEND, "DBZ3/Inpu
     .allowed({"xinput", "sdl"})
     .lifecycle(rex::cvar::Lifecycle::kRequiresRestart);
 
-// Controller glyph set: which button names the launcher shows next to the MnK
-// keybinds (LT/L2/ZL, ...). Cosmetic only; the runtime mapping is unchanged.
-REXCVAR_DEFINE_STRING(dbz3_input_glyphs, "xbox", "DBZ3/Input",
-                      "Launcher button labels: xbox, playstation or switch")
-    .allowed({"xbox", "playstation", "switch"})
+// Iconos de botones (ingame/iconos_mando.h). Solo el dibujo: la asignacion de botones no cambia.
+REXCVAR_DEFINE_STRING(dbz3_input_glyphs, "auto", "DBZ3/Input",
+                      "Button icons: auto, xbox, playstation, switch or keyboard")
+    .allowed({"auto", "xbox", "playstation", "switch", "keyboard"})
+    .lifecycle(rex::cvar::Lifecycle::kHotReload);
+// Marca de que los ajustes ya conocen "auto": sin ella, un "xbox" guardado era el de serie.
+REXCVAR_DEFINE_BOOL(dbz3_input_glyphs_v2, false, "DBZ3/Input", "Button icon setting migrated to auto")
     .lifecycle(rex::cvar::Lifecycle::kHotReload);
 
 // Keyboard/mouse controller emulation (MnK driver in the runtime). Defaults to
@@ -607,7 +639,34 @@ bool TomlParses(const std::filesystem::path& path) {
 
 }  // namespace
 
+#if REX_PLATFORM_WIN32
+namespace dbz3 { extern std::atomic<void*> g_hwnd; }
+#endif
+
 namespace dbz3::settings {
+
+namespace {
+struct GraphicsCompat {
+  bool enabled = false;
+  bool safe = false;
+  bool low_memory = false;
+  bool no_tearing = false;
+  bool no_fidelityfx = false;
+  bool adapter_invalid = false;
+  std::string requested_backend;
+  std::string backend;
+  std::string test;
+#if REX_PLATFORM_WIN32
+  std::mutex marker_mutex;
+  std::filesystem::path marker_path;
+  HANDLE marker = INVALID_HANDLE_VALUE;
+#endif
+} graphics_compat;
+
+bool ReduceGraphicsLoad() { return graphics_compat.safe || graphics_compat.low_memory; }
+}
+
+int32_t EffectiveRenderScale() { return ReduceGraphicsLoad() ? 1 : ResolutionScale(); }
 
 namespace {
 // Cached: the probe creates folders/files, so it must not run per frame.
@@ -774,6 +833,7 @@ void LoadUserSettings() {
   }
   rex::cvar::LoadConfig(path);
   REXLOG_INFO("dbz3: user settings loaded from {}", path.string());
+  if (!REXCVAR_GET(dbz3_input_glyphs_v2) && REXCVAR_GET(dbz3_input_glyphs) == "xbox") REXCVAR_SET(dbz3_input_glyphs, "auto");
   // Quality presets were added after earlier releases: an existing toml that
   // does not mention dbz3_quality_preset belongs to a user who already set up
   // their options manually, so default it to "manual" (never auto-apply and
@@ -805,6 +865,14 @@ static std::string NormaCvar(std::string s) {
 }
 
 void MigrarTrasActualizar() {   // main.cpp, once, after LoadUserSettings (with the log already open)
+  if (g_config_load_state == ConfigLoadState::kMissing) {
+    // Fresh install: nothing to migrate. Record the version (saved with the first settings write) or the second start
+    // would take it for an update from 1.5.6 and move away the packages downloaded in the first one.
+    std::string v = dbz3::launcher::CurrentVersion();
+    if (v.size() > 2 && v.compare(v.size() - 2, 2, ".0") == 0) v.resize(v.size() - 2);
+    REXCVAR_SET(dbz3_version_previa, v);
+    return;
+  }
   if (g_config_load_state != ConfigLoadState::kOk && g_config_load_state != ConfigLoadState::kRepaired) return;
   std::string cur = dbz3::launcher::CurrentVersion();
   if (cur.size() > 2 && cur.compare(cur.size() - 2, 2, ".0") == 0) cur.resize(cur.size() - 2);   // 1.5.7.0 -> 1.5.7 (tag name)
@@ -831,6 +899,11 @@ void MigrarTrasActualizar() {   // main.cpp, once, after LoadUserSettings (with 
   } catch (const std::exception& e) {
     REXLOG_WARN("dbz3 actualizar: sin historial de valores de serie ({})", e.what());
   }
+  // The 0 in the file was written by main.cpp on its own in older versions, not chosen: weak PCs get the CPU saving back.
+  if (HilosUtiles() <= 4 && rex::cvar::GetFlagByName("dbz3_espera_dormir_us") == "0") {
+    rex::cvar::ResetToDefault("dbz3_espera_dormir_us");
+    ++ajustes;
+  }
   {
     namespace fs = std::filesystem;
     const fs::path raiz = rex::filesystem::GetExecutableFolder();
@@ -842,7 +915,11 @@ void MigrarTrasActualizar() {   // main.cpp, once, after LoadUserSettings (with 
       std::error_code ec;
       const fs::path src = raiz / fs::u8path(l);
       if (!fs::exists(src, ec)) continue;
-      const fs::path dst = raiz / "_respaldo_actualizacion" / prev / fs::u8path(l);
+      if (fs::exists(raiz / "res" / "conversion" / fs::u8path(l), ec)) continue;   // belongs to the installed package
+      fs::path dst = raiz / "_respaldo_actualizacion" / prev / fs::u8path(l);
+      // un respaldo anterior no se pisa (y Windows niega mover una carpeta sobre otra)
+      for (int k = 2; fs::exists(dst, ec) && k < 100; ++k)
+        dst = raiz / "_respaldo_actualizacion" / (prev + "_" + std::to_string(k)) / fs::u8path(l);
       fs::create_directories(dst.parent_path(), ec);
       fs::rename(src, dst, ec);
       if (ec) REXLOG_WARN("dbz3 actualizar: no se pudo apartar {} ({})", l, ec.message());
@@ -865,8 +942,9 @@ void SaveUserSettings() {
   // Persist the friendly dbz3_* cvars plus the derived SDK cvars the user
   // controls (draw_resolution_scale_x/y). SaveConfig writes all modified
   // cvars; ensure the SDK scale is kept in sync with the friendly option.
-  rex::cvar::SetFlagByName("draw_resolution_scale_x", std::to_string(ResolutionScale()));
-  rex::cvar::SetFlagByName("draw_resolution_scale_y", std::to_string(ResolutionScale()));
+  rex::cvar::SetFlagByName("draw_resolution_scale_x", std::to_string(EffectiveRenderScale()));
+  rex::cvar::SetFlagByName("draw_resolution_scale_y", std::to_string(EffectiveRenderScale()));
+  REXCVAR_SET(dbz3_input_glyphs_v2, true);
   const auto path = UserSettingsPath();
   rex::cvar::SaveConfig(path);
   // Escape the quoted values (Windows paths) so the file still parses on the
@@ -1048,6 +1126,14 @@ const char* LanguageName(int32_t xbox_language_id) {
 }
 
 std::string Region() { return REXCVAR_GET(dbz3_region); }
+
+int HilosUtiles() {
+#if REX_PLATFORM_WIN32
+  DWORD_PTR mia = 0, sistema = 0;
+  if (GetProcessAffinityMask(GetCurrentProcess(), &mia, &sistema) && mia) return std::popcount(uint64_t(mia));
+#endif
+  return std::max(1, int(std::thread::hardware_concurrency()));
+}
 
 void SetRegion(const std::string& region) { REXCVAR_SET(dbz3_region, region); }
 
@@ -2091,6 +2177,7 @@ static std::string PreviousSessionLogTail() {
   if (!in) return {};
   in.seekg(0, std::ios::end);
   const std::streamoff size = in.tellg();
+  if (size <= 0) return {};
   const std::streamoff tail = std::min<std::streamoff>(size, 256 * 1024);
   in.seekg(size - tail);
   std::string text(static_cast<size_t>(tail), '\0');
@@ -2098,32 +2185,16 @@ static std::string PreviousSessionLogTail() {
   return text;
 }
 
-#if REX_PLATFORM_WIN32
-namespace {
-bool GetPrimaryGpu(DXGI_ADAPTER_DESC1* desc_out);   // mas abajo, en el mismo espacio anonimo
-}  // namespace
-#endif
-
 void ArmGpuCrashDiagnostics() {
   const std::string previous = PreviousSessionLogTail();
 #if REX_PLATFORM_WIN32
-  // canal 11/11 ("tras actualizar no arranca", "se cierra por la integrada"): la 1.5.6.1 paso las Intel UHD/Iris
-  // Xe del camino ROV al RTV (dbz3_intel_rtv). Si la sesion anterior acabo en un error fatal de la grafica, en
-  // una Intel previa a Arc se vuelve al camino de la 1.5.5 y se queda asi mientras cada sesion lo apunte.
-  // Un dbz3_intel_rtv = false puesto a mano ya es lo mismo; vaciar logs/ devuelve el camino rapido.
-  constexpr const char* kIntelSeguro = "dbz3: Intel integrada en modo seguro (ROV, como la 1.5.5)";
-  DXGI_ADAPTER_DESC1 gpu{};
-  if (!rex::cvar::HasNonDefaultValue("dbz3_intel_rtv") && GetPrimaryGpu(&gpu) && gpu.VendorId == 0x8086 &&
-      !std::wcsstr(gpu.Description, L"Arc") &&
-      (previous.find("abort(): error fatal") != std::string::npos ||
-       previous.find("D3D12 device removed:") != std::string::npos ||
-       previous.find(kIntelSeguro) != std::string::npos)) {
-    rex::cvar::SetFlagByName("dbz3_intel_rtv", "false");
-    REXLOG_WARN("{}: la sesion anterior se cerro por la grafica o ya iba asi (se quita vaciando logs/)",
-                kIntelSeguro);
+  // The actual adapter and any late SDK override are known only in the GPU
+  // plugin. Do not infer the crashing adapter from the largest VRAM value.
+  if (previous.find("D3D12 device removed:") != std::string::npos && graphics_compat.enabled) {
+    REXLOG_WARN("dbz3 compat: perdida D3D12 en el registro anterior, consultar DRED");
   }
 #endif
-  if (rex::cvar::HasNonDefaultValue("d3d12_dred")) return;
+  if (rex::cvar::GetFlagSource("d3d12_dred") != rex::cvar::Source::kDefault) return;
   if (previous.find("D3D12 device removed:") != std::string::npos) {
     rex::cvar::SetFlagByName("d3d12_dred", "true");
     REXLOG_INFO("dbz3: la sesion anterior perdio la GPU (device removed): DRED activado para esta "
@@ -2313,10 +2384,11 @@ double DetectRefreshRate() {
 #if REX_PLATFORM_WIN32
   DEVMODEW dm{};
   dm.dmSize = sizeof(dm);
-  // Query the current display mode of the primary monitor. If the app is
-  // running on a non-primary monitor this still returns the primary rate,
-  // which is a good default; SDL-level per-window detection is out of scope.
-  if (EnumDisplaySettingsW(nullptr, ENUM_CURRENT_SETTINGS, &dm)) {
+  const HWND hwnd = static_cast<HWND>(dbz3::g_hwnd.load());
+  MONITORINFOEXW monitor{};
+  monitor.cbSize = sizeof(monitor);
+  if (hwnd && !GetMonitorInfoW(MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST), &monitor)) return 0.0;
+  if (EnumDisplaySettingsW(hwnd ? monitor.szDevice : nullptr, ENUM_CURRENT_SETTINGS, &dm)) {
     const DWORD hz = dm.dmDisplayFrequency;
     if (hz >= 30 && hz <= 500) {
       return static_cast<double>(hz);
@@ -2378,7 +2450,15 @@ int32_t HdTextures() { return REXCVAR_GET(dbz3_hd_textures); }
 
 void SetHdTextures(int32_t factor) { REXCVAR_SET(dbz3_hd_textures, factor); }
 
+// Suppress the extra passes without deleting the user's manual values.
+static bool LightImage() {
+  const auto preset = QualityPreset();
+  return (preset == "auto" || preset == "performance") && AnisotropicOverride() == 0 &&
+         ResolutionScale() == 1 && !Native2xMsaa() && PresentEffect() == "bilinear";
+}
+
 int32_t HdTexturesEffective() {
+  if (LightImage()) return 1;
   // Solo el modo Automatico (el recomendado por defecto) limita por memoria:
   // en Personalizado manda lo que el usuario eligio (la UI le avisa).
   const int32_t requested = HdTextures();
@@ -2459,18 +2539,21 @@ bool GetPrimaryGpu(DXGI_ADAPTER_DESC1* desc_out) {
   Microsoft::WRL::ComPtr<IDXGIAdapter1> adapter;
   SIZE_T best_vram = 0;
   bool found = false;
-  for (UINT i = 0; factory->EnumAdapters1(i, &adapter) != DXGI_ERROR_NOT_FOUND; ++i) {
+  const int32_t selected = GetSdkInt("d3d12_adapter");
+  const bool manual = graphics_compat.enabled && graphics_compat.backend == "d3d12" && selected >= 0;
+  for (UINT i = manual ? UINT(selected) : 0; SUCCEEDED(factory->EnumAdapters1(i, &adapter)); ++i) {
     DXGI_ADAPTER_DESC1 desc{};
     if (SUCCEEDED(adapter->GetDesc1(&desc))) {
       const std::wstring name(desc.Description);
       const bool is_software = (desc.Flags & DXGI_ADAPTER_FLAG_SOFTWARE) != 0 ||
                                name.find(L"Microsoft Basic Render Driver") != std::wstring::npos;
-      if (!is_software && desc.DedicatedVideoMemory > best_vram) {
+      if (!is_software && (!found || desc.DedicatedVideoMemory > best_vram)) {
         best_vram = desc.DedicatedVideoMemory;
         cached = desc;
         found = true;
       }
     }
+    if (manual) break;
     adapter.Reset();
   }
   if (found) {
@@ -2498,7 +2581,7 @@ bool D3D12Usable() {
     Microsoft::WRL::ComPtr<IDXGIFactory1> factory;
     Microsoft::WRL::ComPtr<IDXGIAdapter1> adapter;
     if (SUCCEEDED(CreateDXGIFactory1(IID_PPV_ARGS(&factory)))) {
-      for (UINT i = 0; factory->EnumAdapters1(i, &adapter) != DXGI_ERROR_NOT_FOUND; ++i) {
+      for (UINT i = 0; SUCCEEDED(factory->EnumAdapters1(i, &adapter)); ++i) {
         DXGI_ADAPTER_DESC1 desc{};
         LARGE_INTEGER umd{};
         if (SUCCEEDED(adapter->GetDesc1(&desc)) && !(desc.Flags & DXGI_ADAPTER_FLAG_SOFTWARE) &&
@@ -2516,7 +2599,7 @@ bool D3D12Usable() {
     cached = 1;
     return true;
   }
-  HMODULE d3d12 = LoadLibraryW(L"d3d12.dll");
+  HMODULE d3d12 = LoadLibraryExW(L"d3d12.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32);
   if (!d3d12) {
     return false;
   }
@@ -2529,7 +2612,7 @@ bool D3D12Usable() {
   Microsoft::WRL::ComPtr<IDXGIFactory1> factory;
   if (create_device && SUCCEEDED(CreateDXGIFactory1(IID_PPV_ARGS(&factory)))) {
     Microsoft::WRL::ComPtr<IDXGIAdapter1> adapter;
-    for (UINT i = 0; cached == 0 && factory->EnumAdapters1(i, &adapter) != DXGI_ERROR_NOT_FOUND;
+    for (UINT i = 0; cached == 0 && SUCCEEDED(factory->EnumAdapters1(i, &adapter));
          ++i) {
       DXGI_ADAPTER_DESC1 desc{};
       if (SUCCEEDED(adapter->GetDesc1(&desc)) && !(desc.Flags & DXGI_ADAPTER_FLAG_SOFTWARE) &&
@@ -2741,58 +2824,34 @@ const char* GpuTierLabel(int32_t tier) {
   }
 }
 
-// Recommended quality values for a tier. Everything tops out at internal 1x
-// (plus MSAA where affordable): raising the internal scale above 1x multiplies
-// the GPU load for a marginal visual gain, so it is left as an explicit manual
-// choice, never a preset.
-struct QualityConfig {
-  int32_t scale;
-  bool msaa;
-  int32_t aniso;
-  const char* effect;
-};
-
-QualityConfig QualityConfigForTier(int32_t tier) {
-  switch (tier) {
-    case 0:
-      // Modest GPU: keep it native, no extras.
-      return {1, false, 0, "bilinear"};
-    case 1:
-      // Mid GPU: FSR + 4x aniso, no MSAA.
-      return {1, false, 3, "fsr"};
-    default:
-      // Good GPU: FSR + MSAA + 16x aniso.
-      return {1, true, 5, "fsr"};
+// Do not recompute or rewrite legacy names when loading a saved profile.
+static auto PictureDisplay() {
+  auto display = dbz3::launcher::PantallaActual();
+#if REX_PLATFORM_WIN32
+  // Windows can report logical pixels before the launcher initializes DPI.
+  DEVMODEW mode{};
+  mode.dmSize = sizeof(mode);
+  if (!std::getenv("PGPU_TEST_SCREEN") &&
+      EnumDisplaySettingsW(nullptr, ENUM_CURRENT_SETTINGS, &mode) &&
+      mode.dmPelsWidth && mode.dmPelsHeight) {
+    display.width = int(mode.dmPelsWidth);
+    display.height = int(mode.dmPelsHeight);
   }
+#endif
+  return display;
 }
 
-QualityConfig QualityConfigForPreset(const std::string& preset) {
-  // Old preset names are kept as aliases so a toml written by an earlier build
-  // still resolves to a sensible profile after the rename.
-  if (preset == "performance" || preset == "low") {
-    // Max FPS, minimal cost: native resolution, no filtering, no MSAA.
-    return {1, false, 0, "bilinear"};
-  }
-  if (preset == "balanced" || preset == "medium") {
-    // Good image with little cost: FSR upscale + 4x aniso, no MSAA.
-    return {1, false, 3, "fsr"};
-  }
-  // "quality" (default), plus legacy "high"/"ultra": FSR + MSAA + 16x aniso at
-  // native internal res. Legacy "ultra" asked for 2x supersampling, but that is
-  // the exact case that multiplies GPU load for little gain, so it is folded
-  // into the same native-resolution profile (users who want it can raise the
-  // internal scale manually).
-  return {1, true, 5, "fsr"};
-}
-
-void ApplyQualityConfig(const QualityConfig& cfg, bool persist) {
-  SetResolutionScale(cfg.scale);
-  SetNative2xMsaa(cfg.msaa);
-  SetAnisotropicOverride(cfg.aniso);
-  SetPresentEffect(cfg.effect);
-  if (persist) {
-    SaveUserSettings();
-  }
+static image::Device ImageDevice() {
+  int threads = int(rex::thread::logical_processor_count());
+#if REX_PLATFORM_WIN32
+  DWORD_PTR process = 0, system = 0;
+  if (GetProcessAffinityMask(GetCurrentProcess(), &process, &system) && process)
+    threads = std::popcount(process);
+#endif
+  const auto display = PictureDisplay();
+  const auto gpu = DetectGpuMemory();
+  return {DetectGpuTier(), gpu.dedicated_mb, int(HostRamMb()), display.width, display.height,
+          threads, gpu.integrated, rex::cvar::GetFlagInfo("present_fsr_quality_mode") != nullptr};
 }
 
 std::string QualityPreset() {
@@ -2804,34 +2863,27 @@ void SetQualityPreset(const std::string& preset) { REXCVAR_SET(dbz3_quality_pres
 
 void ApplyQualityPreset() {
   const std::string preset = QualityPreset();
-  if (preset == "manual") {
-    return;
+  if (image::PresetIndex(preset) == 3) return;
+  auto cfg = image::kLight;
+  if (image::IsAutomatic(preset)) {
+    const auto device = ImageDevice();
+    cfg = image::Recommend(device);
+    REXLOG_INFO("dbz3: auto {}x{} vram={} threads={} -> {}x {} msaa={} aniso={}",
+                device.width, device.height, device.vram_mb, device.threads, cfg.scale,
+                cfg.effect, cfg.msaa, cfg.aniso);
+  } else if (image::PresetIndex(preset) == 2) {
+    // Explicit Quality. Use the display's whole scale, capped at 4K.
+    const auto screen = PictureDisplay();
+    const int scale = std::clamp(std::min(screen.width / 1280, screen.height / 720), 1, 3);
+    cfg = {scale, scale == 1, 5,
+           screen.width > scale * 1280 && screen.height > scale * 720 ? "fsr" : "bilinear"};
   }
-  if (preset == "auto") {
-    // Detect the GPU and apply the recommended profile in memory (not persisted:
-    // "auto" re-evaluates on every launch, so it also adapts if the user later
-    // moves to a different machine).
-    // D2.8: con 2 nucleos (o menos) disponibles para el proceso el motor es CPU-bound
-    // (medido: 23-25 FPS con MSAA/aniso y 2 nucleos), asi que el preset automatico baja
-    // al perfil minimo aunque la GPU sea buena. Con 3+ nucleos manda la GPU.
-    // ponytail: el SDK instalado no exporta available_processor_count; se cuenta aqui la
-    // mascara de afinidad (Windows) y si no, los logicos. Usar la del SDK cuando se actualice.
-    int32_t cores = int32_t(rex::thread::logical_processor_count());
-#if REX_PLATFORM_WIN32
-    DWORD_PTR proc_mask = 0, sys_mask = 0;
-    if (GetProcessAffinityMask(GetCurrentProcess(), &proc_mask, &sys_mask) && proc_mask) {
-      cores = 0;
-      for (DWORD_PTR m = proc_mask; m; m &= m - 1) ++cores;
-    }
-#endif
-    const int32_t tier = cores > 0 && cores <= 2 ? 0 : DetectGpuTier();
-    if (cores > 0 && cores <= 2) {
-      REXLOG_INFO("dbz3: preset automatico: {} nucleo(s) disponibles -> perfil de rendimiento", cores);
-    }
-    ApplyQualityConfig(QualityConfigForTier(tier), /*persist=*/false);
-    return;
-  }
-  ApplyQualityConfig(QualityConfigForPreset(preset), /*persist=*/true);
+  SetResolutionScale(cfg.scale);
+  SetNative2xMsaa(cfg.msaa);
+  SetAnisotropicOverride(cfg.aniso);
+  SetPresentEffect(cfg.effect);
+  // Only an explicit change from the menu can replace a saved input size.
+  if (!image::IsAutomatic(preset)) SetFsrRender("native");
 }
 
 void ApplyQualityPresetIfAuto() {
@@ -2844,7 +2896,7 @@ void ApplyQualityPresetIfAuto() {
     return;
   }
   applied = true;
-  if (QualityPreset() == "auto") {
+  if (image::IsAutomatic(QualityPreset())) {
     if (REXCVAR_GET(dbz3_quality_preset) == "unset") REXCVAR_SET(dbz3_quality_preset, "auto");
     ApplyQualityPreset();
   }
@@ -3048,8 +3100,19 @@ bool IsTexturePackDir(const std::filesystem::path& plain_dir) {
 }
 }  // namespace
 
-bool TexturePacksEnabled() { return !rex::cvar::GetFlagByName("dbz3_texture_packs").empty(); }
-std::string TexturePacksList() { return rex::cvar::GetFlagByName("dbz3_texture_packs"); }
+namespace {
+std::string g_packs_detectados, g_pack_iconos;   // los del jugador y el de botones de PlayStation
+}  // namespace
+
+bool TexturePacksEnabled() { return !TexturePacksList().empty(); }
+// Solo los del jugador: el de botones no es un pack que haya puesto.
+std::string TexturePacksList() {
+  std::string list = rex::cvar::GetFlagByName("dbz3_texture_packs");
+  if (g_pack_iconos.empty() || !list.ends_with(g_pack_iconos)) return list;
+  list.resize(list.size() - g_pack_iconos.size());
+  if (list.ends_with(';')) list.pop_back();
+  return list;
+}
 
 bool IsTexturePackFileName(const std::string& stem) { return LooksLikeTexturePackFile(stem); }
 
@@ -3060,8 +3123,10 @@ bool IsTexturePackMod(const std::string& mod_dir) {
 }
 
 std::string DetectTexturePacks() {
+  const auto t0 = std::chrono::steady_clock::now();
   const std::filesystem::path mods_root = LauncherModsRoot();
   std::vector<std::string> dirs;
+  std::vector<std::filesystem::path> candidatos;
   std::error_code ec;
   if (std::filesystem::is_directory(mods_root, ec)) {
     for (auto [it_6, iec_6] = std::pair{std::filesystem::directory_iterator(mods_root, ec), std::error_code{}}; !iec_6 && it_6 != std::filesystem::directory_iterator(); it_6.increment(iec_6)) {
@@ -3080,15 +3145,45 @@ std::string DetectTexturePacks() {
           (folder.size() > 9 && folder.compare(folder.size() - 9, 9, ".disabled") == 0)) {
         continue;
       }
-      try {
-        if (IsTexturePackDir(mod_entry.path())) {
-          dirs.push_back(PathUtf8(mod_entry.path()));  // UTF-8: the GPU plugin reads it so
+      candidatos.push_back(mod_entry.path());
+    }
+  }
+  // CIERRE50-V1: el recorrido de cada mod solo lee: en paralelo (hasta 4 hilos) el arranque no espera
+  // ~24.000 ficheros en fila. Mismo resultado, ordenado igual que antes.
+  std::vector<char> es_pack(candidatos.size(), 0);
+  const size_t hilos = std::min<size_t>(4, std::max<unsigned>(1, std::thread::hardware_concurrency()));
+  if (candidatos.size() > 1 && hilos > 1) {
+    std::vector<std::thread> obreros;
+    obreros.reserve(hilos - 1);
+    for (size_t h = 1; h < hilos; ++h)
+      obreros.emplace_back([&candidatos, &es_pack, h, hilos] {
+        for (size_t i = h; i < candidatos.size(); i += hilos) {
+          try {
+            es_pack[i] = IsTexturePackDir(candidatos[i]) ? 1 : 0;
+          } catch (const std::exception& ex) {
+            REXLOG_WARN("dbz3: texture pack '{}' skipped: {}", PathUtf8(candidatos[i]), ex.what());
+          }
         }
+      });
+    for (size_t i = 0; i < candidatos.size(); i += hilos) {
+      try {
+        es_pack[i] = IsTexturePackDir(candidatos[i]) ? 1 : 0;
       } catch (const std::exception& ex) {
-        REXLOG_WARN("dbz3: texture pack '{}' skipped: {}", PathUtf8(mod_entry.path()), ex.what());
+        REXLOG_WARN("dbz3: texture pack '{}' skipped: {}", PathUtf8(candidatos[i]), ex.what());
+      }
+    }
+    for (auto& t : obreros) t.join();
+  } else {
+    for (size_t i = 0; i < candidatos.size(); ++i) {
+      try {
+        es_pack[i] = IsTexturePackDir(candidatos[i]) ? 1 : 0;
+      } catch (const std::exception& ex) {
+        REXLOG_WARN("dbz3: texture pack '{}' skipped: {}", PathUtf8(candidatos[i]), ex.what());
       }
     }
   }
+  for (size_t i = 0; i < candidatos.size(); ++i)
+    if (es_pack[i]) dirs.push_back(PathUtf8(candidatos[i]));  // UTF-8: the GPU plugin reads it so
   std::sort(dirs.begin(), dirs.end());
   std::string list;
   for (size_t i = 0; i < dirs.size(); ++i) {
@@ -3097,15 +3192,24 @@ std::string DetectTexturePacks() {
     }
     list += dirs[i];
   }
+  REXLOG_INFO("dbz3: texturas: barrido de {} mods en {} ms", candidatos.size(),
+              std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - t0).count());
   return list;
 }
 
+void SetPackIconos(const std::string& dir) {
+  g_pack_iconos = dir;
+  ApplyTexturePacks(g_packs_detectados);
+}
+
 void ApplyTexturePacks(const std::string& list) {
+  g_packs_detectados = list;
+  const std::string todo = g_pack_iconos.empty() ? list : list.empty() ? g_pack_iconos : list + ";" + g_pack_iconos;
   // Set through the registry by name: the plugin's own storage is the ignored
   // duplicate, so a plain REXCVAR_SET here would not reach the plugin.
   // Solo si cambia: cada escritura hace que el plugin rehaga el indice del pack (con un pack HD, un
   // tiron de ~1,2 s en el launcher cada vez que se releia la lista de mods).
-  if (rex::cvar::GetFlagByName("dbz3_texture_packs") != list) rex::cvar::SetFlagByName("dbz3_texture_packs", list);
+  if (rex::cvar::GetFlagByName("dbz3_texture_packs") != todo) rex::cvar::SetFlagByName("dbz3_texture_packs", todo);
   REXLOG_INFO("dbz3: texture packs detected: '{}'", list);
 }
 
@@ -3123,6 +3227,378 @@ void SetDimUnfocused(bool enabled) { REXCVAR_SET(dbz3_dim_unfocused, enabled); }
 std::string GpuBackend() { return REXCVAR_GET(dbz3_gpu_backend); }
 void SetGpuBackend(const std::string& backend) { REXCVAR_SET(dbz3_gpu_backend, backend); }
 
+namespace {
+#if REX_PLATFORM_WIN32
+constexpr char kBootPending = 'P';
+constexpr char kBootReady = 'R';
+constexpr char kBootSafeD3D = 'D';
+constexpr char kBootSafeVulkan = 'V';
+
+bool WriteGraphicsMarker(HANDLE file, char value) {
+  DWORD written = 0;
+  return SetFilePointer(file, 0, nullptr, FILE_BEGIN) != INVALID_SET_FILE_POINTER &&
+         WriteFile(file, &value, 1, &written, nullptr) && written == 1 &&
+         SetEndOfFile(file) && FlushFileBuffers(file);
+}
+
+const wchar_t* GraphicsMarkerName(bool tests) {
+  return tests ? L"compat_gfx_v1_test.state" : L"compat_gfx_v1.state";
+}
+
+bool InterruptedThisBoot(char previous, uint64_t written, uint64_t now, uint64_t uptime_ms) {
+  if (previous != kBootPending && previous != kBootSafeD3D && previous != kBootSafeVulkan) return false;
+  // Do not mistake a rapid process restart during the same boot for a clean
+  // exit. Conversely a Windows reboot or a future timestamp isn't GPU evidence.
+  return written && now >= written && (now - written) / 10000 <= uptime_ms;
+}
+
+HANDLE OpenGraphicsMarker(const std::filesystem::path& path, char& previous) {
+  previous = 0;
+  HANDLE file = CreateFileW(path.c_str(), GENERIC_READ | GENERIC_WRITE, 0, nullptr,
+                            OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL | FILE_FLAG_OPEN_REPARSE_POINT, nullptr);
+  if (file == INVALID_HANDLE_VALUE) {
+    REXLOG_WARN("dbz3 compat: marcador no disponible (Win32 {}); no se presupone un cierre anterior", GetLastError());
+    return file;
+  }
+  BY_HANDLE_FILE_INFORMATION info{};
+  DWORD read = 0;
+  char data[4096]{};
+  bool valid = GetFileInformationByHandle(file, &info) &&
+               !(info.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) && info.nNumberOfLinks == 1 &&
+               !info.nFileSizeHigh && info.nFileSizeLow <= sizeof(data) &&
+               ReadFile(file, data, sizeof(data), &read, nullptr) && read == info.nFileSizeLow;
+  if (valid && read && (read != 1 || (data[0] != kBootReady && data[0] != kBootPending &&
+      data[0] != kBootSafeD3D && data[0] != kBootSafeVulkan))) {
+    // Preserve unexpected data before repairing. Never follow or overwrite a backup.
+    const auto backup = path.wstring() + L"." + std::to_wstring(GetTickCount64()) + L".invalid";
+    HANDLE copy = CreateFileW(backup.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, nullptr);
+    DWORD saved = 0;
+    valid = copy != INVALID_HANDLE_VALUE && WriteFile(copy, data, read, &saved, nullptr) &&
+            saved == read && FlushFileBuffers(copy);
+    if (copy != INVALID_HANDLE_VALUE) CloseHandle(copy);
+    if (valid) REXLOG_WARN("dbz3 compat: marcador danado, copia .invalid conservada");
+    read = 0;
+  }
+  if (!valid || !WriteGraphicsMarker(file, kBootPending)) {
+    REXLOG_WARN("dbz3 compat: marcador inseguro o inaccesible, vigilancia omitida");
+    CloseHandle(file);
+    return INVALID_HANDLE_VALUE;
+  }
+  if (read == 1) {
+    auto ticks = [](FILETIME t) { return uint64_t(t.dwHighDateTime) << 32 | t.dwLowDateTime; };
+    FILETIME now{};
+    GetSystemTimeAsFileTime(&now);
+    if (InterruptedThisBoot(data[0], ticks(info.ftLastWriteTime), ticks(now), GetTickCount64())) previous = data[0];
+  }
+  return file;
+}
+
+// A loader with a visible ICD alone does not imply a usable Windows swap chain.
+bool VulkanDevicePresentable(PFN_vkGetInstanceProcAddr lookup, VkInstance instance, VkPhysicalDevice gpu) {
+  using CanPresent = VkBool32(VKAPI_PTR*)(VkPhysicalDevice, uint32_t);
+  const auto present = reinterpret_cast<CanPresent>(lookup(instance, "vkGetPhysicalDeviceWin32PresentationSupportKHR"));
+  const auto families = reinterpret_cast<PFN_vkGetPhysicalDeviceQueueFamilyProperties>(
+      lookup(instance, "vkGetPhysicalDeviceQueueFamilyProperties"));
+  const auto extensions = reinterpret_cast<PFN_vkEnumerateDeviceExtensionProperties>(
+      lookup(instance, "vkEnumerateDeviceExtensionProperties"));
+  uint32_t count = 0;
+  if (!present || !families || !extensions ||
+      extensions(gpu, nullptr, &count, nullptr) != VK_SUCCESS || !count || count > 4096) return false;
+  std::vector<VkExtensionProperties> list(count);
+  if (extensions(gpu, nullptr, &count, list.data()) != VK_SUCCESS ||
+      std::none_of(list.begin(), list.begin() + count, [](const auto& e) {
+        return !std::strcmp(e.extensionName, VK_KHR_SWAPCHAIN_EXTENSION_NAME);
+      })) return false;
+  families(gpu, &count, nullptr);
+  if (!count || count > 1024) return false;
+  std::vector<VkQueueFamilyProperties> queues(count);
+  families(gpu, &count, queues.data());
+  bool graphics = false, window = false;
+  constexpr VkQueueFlags required = VK_QUEUE_GRAPHICS_BIT | VK_QUEUE_COMPUTE_BIT;
+  for (uint32_t i = 0; i < count; ++i) {
+    if (!queues[i].queueCount) continue;
+    graphics |= (queues[i].queueFlags & required) == required;
+    window |= present(gpu, i) != VK_FALSE;
+  }
+  return graphics && window;
+}
+
+bool VulkanAdapterVisible(bool simulate_no_device) {
+  const HMODULE module = LoadLibraryExW(L"vulkan-1.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32);
+  if (!module) return false;
+  const auto lookup = reinterpret_cast<PFN_vkGetInstanceProcAddr>(GetProcAddress(module, "vkGetInstanceProcAddr"));
+  bool found = false;
+  if (lookup) {
+    const auto create = reinterpret_cast<PFN_vkCreateInstance>(lookup(nullptr, "vkCreateInstance"));
+    VkInstanceCreateInfo info{};
+    info.sType = VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO;
+    const char* const required[] = {VK_KHR_SURFACE_EXTENSION_NAME, "VK_KHR_win32_surface"};
+    info.enabledExtensionCount = 2;
+    info.ppEnabledExtensionNames = required;
+    VkInstance instance = VK_NULL_HANDLE;
+    if (create && create(&info, nullptr, &instance) == VK_SUCCESS) {
+      const auto destroy = reinterpret_cast<PFN_vkDestroyInstance>(lookup(instance, "vkDestroyInstance"));
+      const auto enumerate = reinterpret_cast<PFN_vkEnumeratePhysicalDevices>(lookup(instance, "vkEnumeratePhysicalDevices"));
+      uint32_t count = 0;
+      if (enumerate && enumerate(instance, &count, nullptr) == VK_SUCCESS) {
+        if (simulate_no_device) count = 0;
+        if (count && count <= 256) {
+          std::vector<VkPhysicalDevice> devices(count);
+          if (enumerate(instance, &count, devices.data()) == VK_SUCCESS) {
+            for (uint32_t i = 0; i < count && !found; ++i)
+              found = VulkanDevicePresentable(lookup, instance, devices[i]);
+          }
+        }
+        REXLOG_INFO("dbz3 compat: dispositivos Vulkan visibles={} presentable={}", count, found);
+      }
+      if (destroy) destroy(instance, nullptr);
+    }
+  }
+  FreeLibrary(module);
+  return found;
+}
+
+bool ExplicitD3D12AdapterUsable(int32_t index) {
+  if (index < -2) return false;
+  Microsoft::WRL::ComPtr<IDXGIFactory1> factory;
+  if (FAILED(CreateDXGIFactory1(IID_PPV_ARGS(&factory)))) return false;
+  const HMODULE module = LoadLibraryExW(L"d3d12.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32);
+  if (!module) return false;
+  using CreateDeviceFn = HRESULT(WINAPI*)(IUnknown*, int, REFIID, void**);
+  const auto create = reinterpret_cast<CreateDeviceFn>(GetProcAddress(module, "D3D12CreateDevice"));
+  static const GUID kIid = {0x189819f1, 0x1db6, 0x4b57, {0xbe, 0x54, 0x18, 0x21, 0x33, 0x9b, 0x85, 0xf7}};
+  bool usable = false;
+  if (create) {
+    for (UINT i = index >= 0 ? UINT(index) : 0; ; ++i) {
+      Microsoft::WRL::ComPtr<IDXGIAdapter1> adapter;
+      if (FAILED(factory->EnumAdapters1(i, &adapter))) break;
+      DXGI_ADAPTER_DESC1 desc{};
+      usable = SUCCEEDED(adapter->GetDesc1(&desc)) &&
+               (index >= 0 || (desc.Flags & DXGI_ADAPTER_FLAG_SOFTWARE)) &&
+               SUCCEEDED(create(adapter.Get(), 0xb000, kIid, nullptr));
+      if (usable || index >= 0) break;
+    }
+  }
+  FreeLibrary(module);
+  return usable;
+}
+#endif
+
+}  // namespace
+
+std::string EffectivePresentEffect() {
+  if (ReduceGraphicsLoad()) return "bilinear";
+  const auto requested = PresentEffect();
+  if (!graphics_compat.enabled) return requested;
+  if (graphics_compat.backend == "vulkan" && requested == "dlss") return "fsr3";
+  // Let NGX try DLSS on D3D12; the presenter already falls back if NGX cannot run.
+  if (graphics_compat.no_fidelityfx && (requested == "fsr3" || requested == "fsr2")) return "fsr";
+  return requested;
+}
+
+bool GraphicsCompatibilityEnabled() { return graphics_compat.enabled; }
+
+std::string EffectiveGraphicsBackend() {
+  return graphics_compat.enabled ? graphics_compat.backend : GpuBackend();
+}
+
+bool BeginGraphicsStartup() {
+#if REX_PLATFORM_WIN32
+  auto& state = graphics_compat;
+  if (!REXCVAR_GET(dbz3_compat_arranque)) return true;
+  if (state.enabled) return state.backend != "none";
+  state.enabled = true;
+  const bool tests = std::getenv("DBZ3_NO_DIALOGS") != nullptr;
+  const char* scenario = std::getenv("DBZ3_TEST_COMPAT");
+  if (tests && scenario) state.test = scenario;
+  char previous = 0;
+  const auto path = UserDataRoot() / GraphicsMarkerName(tests || scenario != nullptr);
+  state.marker = OpenGraphicsMarker(path, previous);
+  if (state.marker != INVALID_HANDLE_VALUE) state.marker_path = path;
+  state.safe = previous != 0;
+  REXLOG_INFO("dbz3 compat: vigilancia={} modo_seguro={}", state.marker != INVALID_HANDLE_VALUE, state.safe);
+  if (state.test == "interrumpir" && !state.safe && state.marker != INVALID_HANDLE_VALUE) {
+    REXLOG_INFO("dbz3 compat: interrupcion de prueba antes del renderizador");
+    rex::FlushLogging();
+    Sleep(45000);  // El arnés termina exclusivamente este proceso, tras observar el marcador.
+  }
+
+  const int32_t adapter = GetSdkInt("d3d12_adapter");
+  state.requested_backend = GpuBackend();
+  const bool prefer_vulkan = state.safe ? previous == kBootSafeD3D : state.requested_backend == "vulkan";
+  const char* d3d12_probe = "no_sondeado";
+  auto usable_d3d12 = [&] {
+    const bool simulated = state.test == "sin_d3d12" || state.test == "sin_gpu";
+    const bool usable = !simulated && (adapter == -1 ? D3D12Usable() : ExplicitD3D12AdapterUsable(adapter));
+    d3d12_probe = usable ? "true" : "false";
+    state.adapter_invalid = adapter != -1 && !usable && !simulated;
+    if (state.adapter_invalid && D3D12Usable() && rex::cvar::SetFlagByName("d3d12_adapter", "-1")) {
+      d3d12_probe = "auto";
+      REXLOG_WARN("dbz3 compat: adaptador {} ausente, seleccion automatica para esta sesion", adapter);
+      return true;
+    }
+    return usable;
+  };
+  auto usable_vulkan = [&] {
+    // ReXGlue still validates the remaining device features and the actual surface.
+    const bool usable = state.test != "sin_vulkan" && state.test != "sin_gpu" &&
+                        VulkanAdapterVisible(state.test == "vulkan_sin_dispositivo");
+    if (!usable) REXLOG_WARN("dbz3 compat: Vulkan no expone un dispositivo (cargador o controlador no disponible)");
+    return usable;
+  };
+  state.backend = prefer_vulkan ? (usable_vulkan() ? "vulkan" : usable_d3d12() ? "d3d12" : "none")
+                                : (usable_d3d12() ? "d3d12" : usable_vulkan() ? "vulkan" : "none");
+  REXLOG_INFO("dbz3 compat: backend pedido={} efectivo={} d3d12_11_0={} adaptador={} invalido={}",
+              state.requested_backend, state.backend, d3d12_probe, adapter, state.adapter_invalid);
+  if (state.backend == "none") {
+    REXLOG_ERROR("dbz3 compat: D3D12 11_0/seleccion de GPU no disponible y sin dispositivo Vulkan. "
+                 "Actualiza el controlador de video y revisa el adaptador elegido (d3d12_adapter = -1 en dbz3_user.toml para automatico).");
+    FinishGraphicsStartup("sin_backend");  // Fallo conocido, no un cierre inesperado.
+    return false;
+  }
+  if (state.safe && state.marker != INVALID_HANDLE_VALUE && !WriteGraphicsMarker(
+          state.marker, state.backend == "d3d12" ? kBootSafeD3D : kBootSafeVulkan)) {
+    REXLOG_WARN("dbz3 compat: no se pudo anotar el modo grafico del reintento");
+  }
+
+  if (state.backend == "d3d12") {
+    Microsoft::WRL::ComPtr<IDXGIFactory5> factory;
+    BOOL tearing = FALSE;
+    state.no_tearing = state.test == "sin_vrr" ||
+        FAILED(CreateDXGIFactory1(IID_PPV_ARGS(&factory))) ||
+        FAILED(factory->CheckFeatureSupport(DXGI_FEATURE_PRESENT_ALLOW_TEARING, &tearing, sizeof(tearing))) || !tearing;
+    std::error_code ec;
+    state.no_fidelityfx = state.test == "sin_ffx" || !std::filesystem::is_regular_file(
+        rex::filesystem::GetExecutableFolder() / "amd_fidelityfx_dx12.dll", ec);
+  }
+  MEMORYSTATUSEX memory{};
+  memory.dwLength = sizeof(memory);
+  state.low_memory = state.test == "poca_memoria" ||
+      (GlobalMemoryStatusEx(&memory) && memory.ullTotalPhys <= (5120ull << 20));
+  if (state.low_memory) REXLOG_WARN("dbz3 compat: RAM limitada; escala 1x, sin MSAA ni mejoras de textura");
+  if (state.no_tearing && VrrEnabled()) REXLOG_WARN("dbz3 compat: VRR de DXGI no disponible; se conserva el ritmo del juego");
+#endif
+  return true;
+}
+
+#if REX_PLATFORM_WIN32
+// Also cover a loss after launcher_visible. Refuse aliases, another running
+// startup's exclusive file and anything other than a clean one-byte marker.
+void MarkGraphicsLoss() {
+  auto& state = graphics_compat;
+  std::scoped_lock lock(state.marker_mutex);
+  if (state.marker_path.empty() || (state.backend != "d3d12" && state.backend != "vulkan")) return;
+  HANDLE file = state.marker;
+  if (file == INVALID_HANDLE_VALUE) {
+    file = CreateFileW(state.marker_path.c_str(), GENERIC_READ | GENERIC_WRITE, 0, nullptr,
+                       OPEN_EXISTING, FILE_FLAG_OPEN_REPARSE_POINT, nullptr);
+    if (file == INVALID_HANDLE_VALUE) return;
+    BY_HANDLE_FILE_INFORMATION info{};
+    char status = 0;
+    DWORD count = 0;
+    if (!GetFileInformationByHandle(file, &info) || (info.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) ||
+        info.nNumberOfLinks != 1 || info.nFileSizeHigh || info.nFileSizeLow != 1 ||
+        !ReadFile(file, &status, 1, &count, nullptr) || count != 1 || status != kBootReady) {
+      CloseHandle(file);
+      return;
+    }
+  }
+  const bool ok = WriteGraphicsMarker(file, state.backend == "d3d12" ? kBootSafeD3D : kBootSafeVulkan);
+  CloseHandle(file);
+  state.marker = INVALID_HANDLE_VALUE;
+  REXLOG_WARN("dbz3 compat: dispositivo perdido backend={} reintento={}", state.backend, ok);
+}
+
+REXCVAR_DEFINE_COMMAND(dbz3_compat_perdida_gpu, MarkGraphicsLoss, "DBZ3/Dev",
+                       "Record a lost graphics device for the next compatibility startup");
+#endif
+
+void FinishGraphicsStartup(const char* milestone) {
+#if REX_PLATFORM_WIN32
+  std::scoped_lock lock(graphics_compat.marker_mutex);
+  auto& marker = graphics_compat.marker;
+  if (marker == INVALID_HANDLE_VALUE) return;
+  const bool ok = WriteGraphicsMarker(marker, kBootReady);
+  CloseHandle(marker);
+  marker = INVALID_HANDLE_VALUE;
+  if (ok) REXLOG_INFO("dbz3 compat: vigilancia cerrada en {}", milestone);
+  else REXLOG_WARN("dbz3 compat: no se pudo cerrar el marcador ({})", milestone);
+#endif
+}
+
+void FitStartupWindow(void* native_window) {
+#if REX_PLATFORM_WIN32
+  const HWND window = static_cast<HWND>(native_window);
+  if (!graphics_compat.enabled || !window || IsIconic(window)) return;
+  MONITORINFOEXW monitor{};
+  monitor.cbSize = sizeof(monitor);
+  RECT rect{};
+  if (!GetWindowRect(window, &rect) ||
+      !GetMonitorInfoW(MonitorFromWindow(window, MONITOR_DEFAULTTONEAREST), &monitor)) return;
+  // Consultar la pantalla de la ventana, no la principal. Solo al recibir un
+  // evento; no multiplicar por el DPI los rectángulos que ya entrega Windows.
+  using DpiFn = UINT(WINAPI*)(HWND);
+  static auto dpi = reinterpret_cast<DpiFn>(GetProcAddress(GetModuleHandleW(L"user32.dll"), "GetDpiForWindow"));
+  DEVMODEW mode{};
+  mode.dmSize = sizeof(mode);
+  const DWORD hz = EnumDisplaySettingsW(monitor.szDevice, ENUM_CURRENT_SETTINGS, &mode) &&
+                   mode.dmDisplayFrequency > 1 ? mode.dmDisplayFrequency : 0;
+  const bool popup = (GetWindowLongPtrW(window, GWL_STYLE) & WS_POPUP) != 0;
+  REXLOG_INFO("dbz3 compat: monitor origen={},{} dpi={} hz={} sin_marco={} vrr_pedido={} api={}",
+              monitor.rcMonitor.left, monitor.rcMonitor.top, dpi ? dpi(window) : 0, hz, popup,
+              VrrEnabled(), graphics_compat.backend);
+  // También protege la ventana compuesta (+1 px) al volver de Alt+Tab.
+  if (popup || IsZoomed(window)) return;
+  auto work = monitor.rcWork;
+  if (graphics_compat.test == "pantalla_pequena") {
+    work.right = std::min(work.right, work.left + 1024);
+    work.bottom = std::min(work.bottom, work.top + 600);
+  }
+  const LONG available_w = work.right - work.left, available_h = work.bottom - work.top;
+  if (available_w <= 0 || available_h <= 0) return;
+  const LONG old_w = rect.right - rect.left, old_h = rect.bottom - rect.top;
+  const LONG w = std::min(old_w, available_w), h = std::min(old_h, available_h);
+  const LONG x = std::clamp(rect.left, work.left, work.right - w);
+  const LONG y = std::clamp(rect.top, work.top, work.bottom - h);
+  if (w == old_w && h == old_h && x == rect.left && y == rect.top) return;
+  if (SetWindowPos(window, nullptr, x, y, w, h, SWP_NOZORDER | SWP_NOACTIVATE) && GetWindowRect(window, &rect)) {
+    REXLOG_INFO("dbz3 compat: ventana {}x{} -> {}x{} (area {}x{})", old_w, old_h,
+                rect.right - rect.left, rect.bottom - rect.top, available_w, available_h);
+  }
+#endif
+}
+
+bool EffectiveFullscreen() { return !graphics_compat.safe && FullscreenMode() != "windowed"; }
+
+std::string GraphicsCompatibilityNotice() {
+  const auto& state = graphics_compat;
+  if (!state.enabled) return {};
+  using i18n::T;
+  std::string notice;
+  auto add = [&](const char* text) {
+    if (!notice.empty()) notice += ' ';
+    notice += text;
+  };
+  if (state.safe) add(T("Modo seguro por un cierre durante el arranque: ventana, escala 1x y sin filtros en esta sesión.",
+                        "Safe mode after an interrupted startup: windowed, 1x scale and no filters for this session."));
+  else if (state.low_memory) add(T("Memoria limitada: escala 1x y sin mejoras de textura en esta sesión.",
+                                  "Limited memory: 1x scale and no texture enhancement for this session."));
+  if (state.backend != state.requested_backend || state.adapter_invalid) {
+    add(state.backend == "vulkan" ? T("Se inició con Vulkan.", "Started with Vulkan.")
+                                  : T("Se inició con Direct3D 12.", "Started with Direct3D 12."));
+    if (state.adapter_invalid) add(T("La GPU elegida no admite Direct3D 12 o ya no está disponible.",
+                                     "The selected GPU is unavailable or does not support Direct3D 12."));
+  }
+  if (state.no_tearing && VrrEnabled() && !state.safe)
+    add(T("Frecuencia variable (VRR) no disponible.", "Variable refresh rate (VRR) unavailable."));
+  if (!ReduceGraphicsLoad() && EffectivePresentEffect() != PresentEffect())
+    add(PresentEffect() == "dlss" ? T("DLSS no está disponible con Vulkan; se pidió FSR 3.",
+                                     "DLSS is unavailable with Vulkan; FSR 3 was requested.")
+                                  : T("Falta FidelityFX para Direct3D 12; se usa FSR 1.",
+                                      "FidelityFX for Direct3D 12 is missing; using FSR 1."));
+  return notice;
+}
+
 void ApplyUserSettingsToSdk() {
   (void)Xv2Cpk();   // tambien al saltarse el launcher: los lectores reciben la carpeta persistida
   // NOTE: do NOT set the "resolution" or "fullscreen" cvars here. Both would
@@ -3138,18 +3614,18 @@ void ApplyUserSettingsToSdk() {
   // `<hash>_<W>x<H>_<FOURCC>.dds` files). This runs before the GPU plugin loads,
   // so it must be set here and not only saved to the TOML.
   RefreshTexturePacks();
-  REXCVAR_SET(present_effect, PresentEffect());
+  REXCVAR_SET(present_effect, EffectivePresentEffect());
   REXCVAR_SET(user_language, static_cast<uint32_t>(GuestLanguage()));
   if (JapaneseUiOnly()) {
     REXLOG_INFO("dbz3 idioma: datos EU, interfaz ja, juego en (data_eng.afs)");
   }
   // Host graphics backend (d3d12/vulkan). Read by the runtime when it loads
   // the GPU plugin during SetupPresentation, so it must be set before then.
-  // dbz3_intel_rtv es kInitOnly en el SDK: se fija aqui, antes de cargar el plugin de GPU.
-  rex::cvar::SetFlagByName("dbz3_intel_rtv", REXCVAR_GET(dbz3_intel_rapido) ? "true" : "false");
-  std::string backend = GpuBackend();
+  // The GPU plugin resolves dbz3_intel_rapido after it knows the actual adapter.
+  // An early SetFlagByName could fail before registration or overwrite a TOML override.
+  std::string backend = EffectiveGraphicsBackend();
 #if REX_PLATFORM_WIN32
-  if (backend != "vulkan" && !D3D12Usable()) {
+  if (!graphics_compat.enabled && backend != "vulkan" && !D3D12Usable()) {
     static bool warned = false;
     if (!warned) {
       warned = true;
@@ -3167,11 +3643,11 @@ void ApplyUserSettingsToSdk() {
   // DXGI_SWAP_CHAIN_FLAG_ALLOW_TEARING only if the user enabled VRR. Default is
   // OFF (clean-divisor frame cap alone gives even pacing on any panel).
   rex::cvar::SetFlagByName("d3d12_allow_variable_refresh_rate_and_tearing",
-                           VrrEnabled() ? "true" : "false");
+                           (VrrEnabled() && !graphics_compat.safe && !graphics_compat.no_tearing) ? "true" : "false");
   // Set the internal render scale BEFORE the GPU plugin registers its cvars
   // (Runtime::Setup). The SDK defers unknown-config values until the cvar
   // registers, so TextureCache/RenderTargetCache pick up the right scale.
-  int32_t scale = ResolutionScale();
+  int32_t scale = EffectiveRenderScale();
   rex::cvar::SetFlagByName("draw_resolution_scale_x", std::to_string(scale));
   rex::cvar::SetFlagByName("draw_resolution_scale_y", std::to_string(scale));
   // Low resolution (issue #29): a non hi-def widescreen mode makes the game select its 640x360 SD picture. Only
@@ -3190,7 +3666,7 @@ void ApplyUserSettingsToSdk() {
   rex::cvar::SetFlagByName("input_backend", InputBackend());
   SetSdkDouble("deadzone", Deadzone());
   SetSdkBool("rumble", RumbleEnabled());
-  SetSdkBool("mnk_mode", MnkMode());
+  SetSdkBool("mnk_mode", MnkMode() || graphics_compat.safe);
   SetSdkBool("mnk_mouse", MnkMouse());
   SetSdkDouble("mnk_sensitivity", MnkSensitivity());
 #define DBZ3_FORWARD_KEYBIND(name) \
@@ -3223,7 +3699,8 @@ void ApplyUserSettingsToSdk() {
 #undef DBZ3_FORWARD_KEYBIND
 
   REXLOG_INFO("dbz3: applied user settings -> present_effect={} internal_scale={}x lang={} backend={} preset={}",
-              REXCVAR_GET(present_effect), scale, LanguageName(Language()), GpuBackend(),
+              REXCVAR_GET(present_effect), scale, LanguageName(Language()),
+              graphics_compat.enabled ? backend : GpuBackend(),
               QualityPreset());
 }
 
@@ -3232,7 +3709,7 @@ void ApplyUserSettingsToSdk() {
 // Apply the selected fullscreen mode ("fullscreen" cvar). Called on Play so
 // the launcher stays windowed and the game opens in the chosen mode.
 void ApplyWindowSizeToSdk() {
-  REXCVAR_SET(fullscreen, REXCVAR_GET(dbz3_fullscreen_mode) != "windowed");
+  REXCVAR_SET(fullscreen, EffectiveFullscreen());
   REXLOG_INFO("dbz3: applied window mode -> fullscreen={}",
               REXCVAR_GET(fullscreen) ? "true" : "false");
 }
@@ -3240,7 +3717,7 @@ void ApplyWindowSizeToSdk() {
 void ApplyRuntimeSettingsToSdk(bool for_game) {
   // Re-assert the render scale (in case the cvar was read already), plus the
   // runtime-only cvars that only exist after the GPU plugin has registered.
-  int32_t scale = ResolutionScale();
+  int32_t scale = EffectiveRenderScale();
   SetSdkInt("draw_resolution_scale_x", scale);
   SetSdkInt("draw_resolution_scale_y", scale);
   // The SDK's `vsync` cvar drives the GUEST vblank pacing (GraphicsSystem's
@@ -3253,7 +3730,7 @@ void ApplyRuntimeSettingsToSdk(bool for_game) {
     REXLOG_WARN("dbz3: vsync was disabled; forcing it ON so the game runs at its 60 Hz speed");
   }
   SetSdkBool("vsync", true);
-  SetSdkBool("native_2x_msaa", REXCVAR_GET(dbz3_native_2x_msaa));
+  SetSdkBool("native_2x_msaa", !ReduceGraphicsLoad() && REXCVAR_GET(dbz3_native_2x_msaa));
   SetSdkInt("anisotropic_override", REXCVAR_GET(dbz3_anisotropic));
   // HD textures (runtime texture upscale). The graphics texture cache is
   // initialized right after these settings are applied, so the value here is
@@ -3262,9 +3739,9 @@ void ApplyRuntimeSettingsToSdk(bool for_game) {
   // dsPGPU: en integradas / poca VRAM se limita el factor (ver
   // SafeHdTextureFactor). El valor pedido se conserva en dbz3_hd_textures.
   const int32_t hd_requested = REXCVAR_GET(dbz3_hd_textures);
-  const int32_t hd_effective = HdTexturesEffective();
+  const int32_t hd_effective = ReduceGraphicsLoad() ? 1 : HdTexturesEffective();
   SetSdkInt("dbz3_texture_upscale", hd_effective);
-  if (hd_effective != hd_requested) {
+  if (hd_effective != hd_requested && !ReduceGraphicsLoad()) {
     const GpuMemoryInfo gpu = DetectGpuMemory();
     REXLOG_INFO("dbz3: HD textures {}x pedido -> {}x (GPU {} {} MB, integrada={}, RAM {} MB), "
                 "limitado por memoria (VRAM/RAM)",
@@ -3294,27 +3771,36 @@ void ApplyRuntimeSettingsToSdk(bool for_game) {
   // The upscaler and its render resolution apply live (v1.4.0). dbz3_fsr_quality
   // is the pre-1.4 value: it never lowered the render resolution, so it is not
   // forwarded (its old default "quality" would now halve the picture at 2x).
-  SetSdkString("present_effect", PresentEffect());
+  const auto effect = EffectivePresentEffect();
+  SetSdkString("present_effect", effect);
+  if (graphics_compat.enabled) {
+    REXLOG_INFO("dbz3 compat: escalado pedido={} efectivo={} teclado={}", PresentEffect(), effect, GetSdkBool("mnk_mode"));
+  }
   {
-    const std::string render = REXCVAR_GET(dbz3_fsr_render);
+    const std::string render = image::IsAutomatic(QualityPreset()) ? "native" : FsrRender();
     SetSdkString("present_fsr_quality_mode", render == "native" ? "nativeaa" : render);
   }
   // The frame rate panel (F3) is the Dev tab's "Show FPS".
   SetSdkBool("debug_overlay", REXCVAR_GET(dbz3_show_fps));
   SetSdkDouble("present_fsr_sharpness_reduction", REXCVAR_GET(dbz3_fsr_sharpness));
+  if (image::HasDetailSlider("fsr3"))
+    SetSdkDouble("present_fsr3_sharpness", REXCVAR_GET(dbz3_fsr3_detail));
+  if (image::HasDetailSlider("dlss"))
+    SetSdkDouble("present_dlss_sharpness", REXCVAR_GET(dbz3_dlss_detail));
   SetSdkDouble("present_cas_additional_sharpness", REXCVAR_GET(dbz3_cas_sharpness));
   // Present-time filters and GPU plugin switches (these cvars are registered by
   // the time this runs: OnPostSetup). swap_post_effect runs before the upscaler,
   // so FXAA composes with FSR/CAS.
-  SetSdkString("swap_post_effect", REXCVAR_GET(dbz3_fxaa));
-  SetSdkBool("present_dither", REXCVAR_GET(dbz3_present_dither));
+  const bool light = ReduceGraphicsLoad() || LightImage();
+  SetSdkString("swap_post_effect", light ? "none" : REXCVAR_GET(dbz3_fxaa));
+  SetSdkBool("present_dither", !light && REXCVAR_GET(dbz3_present_dither));
   // Widescreen (issue #35): present_letterbox=false stretches the 16:9 guest
   // image to fill a wider window (no bars, distorted); keeping it true leaves
   // the 16:9 image centered with bars. The cvar is read at paint time, so this
   // is live.
   SetSdkBool("present_letterbox", REXCVAR_GET(dbz3_aspect) != "stretch");
   SetSdkDouble("dbz3_rim_light_scale", HdRimLight());
-  SetSdkInt("dbz3_relight_level", Relight());
+  SetSdkInt("dbz3_relight_level", light ? 0 : Relight());
   SetSdkBool("async_shader_compilation", REXCVAR_GET(dbz3_async_shaders));
   SetSdkBool("occlusion_query_enable", REXCVAR_GET(dbz3_occlusion_queries));
   // Real audio controls. `audio_gain` is the output gain the SDL callback
@@ -3369,3 +3855,174 @@ void ApplyRuntimeSettingsToSdk(bool for_game) {
 }
 
 }  // namespace dbz3::settings
+
+
+namespace dbz3::image {
+namespace {
+const char* Filter(std::string_view value) {
+  if (value == "fsr") return "FSR 1";
+  if (value == "fsr3" || value == "fsr2") return "FSR 3";
+  if (value == "dlss") return "DLSS";
+  if (value == "dlaa") return "DLAA";
+  if (value == "cas") return "CAS";
+  if (value == "bilinear") return dbz3::i18n::T("Básico", "Basic");
+  return dbz3::i18n::T("Sin datos del motor", "No engine data");
+}
+
+const char* Reason(std::string_view code) {
+  if (code == "native") return dbz3::i18n::T("Sin ampliación", "No upscaling");
+  if (code == "no_scene") return dbz3::i18n::T("Sin escena 3D", "No 3D scene");
+  if (code == "no_motion") return dbz3::i18n::T("Sin movimiento válido", "No motion data");
+  if (code == "intel") return dbz3::i18n::T("Intel en pruebas", "Intel testing");
+  if (code == "downsample") return dbz3::i18n::T("Imagen reducida", "Downscaled");
+  if (code == "ngx_missing" || code == "ffx_missing") return dbz3::i18n::T("Falta la biblioteca", "Missing library");
+  if (code == "ngx_unsupported") return dbz3::i18n::T("GPU no compatible", "Unsupported GPU");
+  if (code == "ngx_size") return dbz3::i18n::T("Tamaño incompatible", "Unsupported size");
+  if (code == "ngx_create" || code == "ngx_eval" || code == "ffx_error") return dbz3::i18n::T("Falló el filtro", "Filter failed");
+  if (code == "disabled") return dbz3::i18n::T("Filtro apagado", "Filter off");
+  if (code == "backend") return dbz3::i18n::T("Requiere Direct3D 12", "Needs Direct3D 12");
+  return dbz3::i18n::T("Compatibilidad", "Compatibility");
+}
+
+std::string CompatibilityReason() {
+  using namespace dbz3::settings;
+  if (graphics_compat.safe) return dbz3::i18n::T("Modo seguro", "Safe mode");
+  if (graphics_compat.low_memory) return dbz3::i18n::T("Memoria limitada", "Low memory");
+  if (PresentEffect() != EffectivePresentEffect())
+    return Reason(EffectiveGraphicsBackend() == "vulkan" ? "backend" : "ffx_missing");
+  return {};
+}
+}  // namespace
+
+const char* PresetName(int index) {
+  switch (index) {
+    case 0: return dbz3::i18n::T("Automático", "Automatic");
+    case 1: return dbz3::i18n::T("Rendimiento", "Performance");
+    case 2: return dbz3::i18n::T("Calidad", "Quality");
+    default: return dbz3::i18n::T("Personalizado", "Custom");
+  }
+}
+const char* PresetHelp(int index) {
+  switch (index) {
+    case 0: return dbz3::i18n::T("Adapta la imagen a tu equipo y pantalla.", "Matches the picture to your computer and screen.");
+    case 1: return dbz3::i18n::T("Usa 720p y reduce los efectos para equipos modestos.", "Uses 720p and fewer effects for slower PCs.");
+    case 2: return dbz3::i18n::T("Prioriza el detalle. Si hay tirones, prueba Rendimiento.", "Favors detail. Try Performance if the game stutters.");
+    default: return dbz3::i18n::T("Elige la resolución, el filtro y la nitidez.", "Choose resolution, filter and sharpness.");
+  }
+}
+
+bool HasDetailSlider(const std::string& effect) {
+  if (effect == "fsr3") return rex::cvar::GetFlagInfo("present_fsr3_sharpness") != nullptr;
+  if (effect == "dlss") return rex::cvar::GetFlagInfo("present_dlss_sharpness") != nullptr;
+  return effect == "fsr" || effect == "cas";
+}
+
+void ChangePreset(const std::string& value) {
+  settings::SetQualityPreset(value);
+  settings::ApplyQualityPreset();
+}
+
+Status ReadStatus() {
+  Status result;
+  result.reason = CompatibilityReason();
+#if REX_PLATFORM_WIN32
+  // INTERFAZ v1. Old SDKs may not have the header or the optional export.
+  using Read = int (__cdecl*)(Dbz3UpscaleInfo*, uint32_t);
+  static const Read read = reinterpret_cast<Read>(
+      GetProcAddress(GetModuleHandleW(L"rexruntime.dll"), "Dbz3GetUpscaleInfo"));
+  Dbz3UpscaleInfo data{};
+  if (read && read(&data, sizeof(data)) && data.draw_height && data.output_height) {
+    data.effective[sizeof(data.effective) - 1] = 0;
+    data.reason[sizeof(data.reason) - 1] = 0;
+    result.measured = true;
+    result.draw = std::to_string(data.draw_height) + "p";
+    result.output = std::to_string(data.output_height) + "p";
+    result.effect = Filter(data.effective);
+    const auto requested = settings::PresentEffect();
+    result.selected = Filter(requested);
+    result.matches = result.selected == result.effect ||
+                     (requested == "dlss" && result.effect == "DLAA");
+    result.reduced = std::string_view(data.reason) == "downsample";
+    result.awaiting_scene = std::string_view(data.reason) == "no_scene" &&
+                            result.reason.empty() && (requested == "fsr3" || requested == "dlss");
+    std::string_view reasons(data.reason);
+    while (!reasons.empty()) {
+      const auto end = reasons.find(',');
+      const auto reason = Reason(reasons.substr(0, end));
+      if (result.reason.find(reason) == std::string::npos) {
+        if (!result.reason.empty()) result.reason += " · ";
+        result.reason += reason;
+      }
+      if (end == std::string_view::npos) break;
+      reasons.remove_prefix(end + 1);
+    }
+    return result;
+  }
+#endif
+  result.effect = dbz3::i18n::T("Sin datos del motor", "No engine data");
+  return result;
+}
+
+std::string Summary(bool in_game, const Status& info) {
+  std::string text;
+  if (info.measured) {
+    text = std::string(dbz3::i18n::T("Dibuja a", "Renders at")) + " " + info.draw + "  ·  " + dbz3::i18n::T("Muestra a", "Displays at") + " " + info.output +
+           "  ·  " + dbz3::i18n::T("Filtro activo", "Active filter") + "  ·  " + info.effect;
+  } else {
+    const auto effect = settings::EffectivePresentEffect();
+    const bool scales = effect == "fsr" || effect == "fsr3" || effect == "fsr2" || effect == "dlss";
+    const bool use_mode = scales && !IsAutomatic(settings::QualityPreset());
+    const auto scale = InputScale(settings::EffectiveRenderScale(), use_mode ? settings::FsrRender() : "native");
+    const auto height = settings::LowResEnabled() ? 360 :
+        settings::LowRenderHeight() > 0 ? settings::LowRenderHeight() : 720;
+    text = std::string(dbz3::i18n::T("Al iniciar", "At launch")) + "  ·  " +
+           dbz3::i18n::T("Dibuja a", "Renders at") + " " + std::to_string(height * scale) + "p";
+    if (!in_game) {
+      static const auto desktop = settings::PictureDisplay();
+      if (desktop.height > 0) text += std::string("  ·  ") + dbz3::i18n::T("Pantalla", "Display") +
+                                      " " + std::to_string(desktop.height) + "p";
+    }
+    text += std::string("  ·  ") + Filter(effect);
+    if (in_game) text += std::string("  ·  ") + info.effect;
+  }
+  const auto reason = in_game ? info.reason : CompatibilityReason();
+  char explanation[384]{};
+  if (info.reduced && reason == Reason("downsample"))
+    std::snprintf(explanation, sizeof(explanation), dbz3::i18n::T("La imagen se reduce de %s a %s.", "The image is reduced from %s to %s."),
+                  info.draw.c_str(), info.output.c_str());
+  else if (info.awaiting_scene)
+    std::snprintf(explanation, sizeof(explanation), dbz3::i18n::T("%s se usará cuando haya una escena 3D compatible.", "%s will be used in a compatible 3D scene."), info.selected.c_str());
+  if (explanation[0]) text += std::string("\n") + explanation;
+  else if (!reason.empty()) text += "\n" + reason;
+  return text;
+}
+
+// The SDK draws F3. Return a single translated snapshot, never a borrowed string.
+#if REX_PLATFORM_WIN32
+#define DBZ3_IMAGE_API __declspec(dllexport)
+#else
+#define DBZ3_IMAGE_API __attribute__((visibility("default")))
+#endif
+extern "C" DBZ3_IMAGE_API int Dbz3ImagePanel(char (*rows)[2][128], uint32_t bytes) {
+  if (!rows || (bytes != 5 * sizeof(*rows) && bytes != 6 * sizeof(*rows))) return 0;
+  auto row = [&](int i, const char* label, const std::string& value) {
+    std::snprintf(rows[i][0], 128, "%s", label);
+    std::snprintf(rows[i][1], 128, "%s", value.c_str());
+  };
+  auto status = ReadStatus();
+  if (!status.measured) {
+    const auto real = rex::perf::GetRenderInfo();
+    if (real.frontbuffer_height && real.scale_y)
+      status.draw = std::to_string(real.frontbuffer_height * real.scale_y) + "p";
+  }
+  row(0, dbz3::i18n::T("Juego", "Game"), dbz3::i18n::T("Pantalla", "Display"));
+  row(1, dbz3::i18n::T("Dibuja a", "Renders at"), status.draw);
+  row(2, dbz3::i18n::T("Muestra a", "Displays at"), status.output);
+  row(3, dbz3::i18n::T("Activo", "Active"), status.effect);
+  row(4, status.matches || status.selected.empty() ? dbz3::i18n::T("Motivo", "Reason") : status.selected.c_str(),
+      status.reason.substr(0, status.reason.find(" · ")));
+  if (bytes == 6 * sizeof(*rows)) row(5, dbz3::i18n::T("Por cuadro", "Per frame"), "");
+  return 1;
+}
+#undef DBZ3_IMAGE_API
+}  // namespace dbz3::image

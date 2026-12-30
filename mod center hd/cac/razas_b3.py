@@ -213,7 +213,7 @@ class _Texturas:
                     out[mask, :3] = vh._hsv_rgb(np.full(len(valor), h), np.full(len(valor), s), np.clip(v * rel, 0, 1))
         if np.array_equal(out, rgba):
             return dds
-        out[..., 3] = rgba[..., 3]  # alfa = banda toon, no transparencia
+        out[..., 3] = rgba[..., 3]  # alfa = marca sin sombrear, no transparencia
         height, width = rgba.shape[:2]
         if len(dds) != 128 + width * height or dds[84:88] != b'DXT3':
             raise ValueError('Recoloreado requiere DDS DXT3 nativo')
@@ -763,22 +763,53 @@ def formas(afs, fid, ficha, juego, resumen, construir):
     # CAC-02: trajes extra de mods (sus modelos por forma)
     vh = sys.modules.get('vista_heroe')   # vista_heroe se registra con ese nombre aunque corra como script
     extra = vh.EXTRA_FORMAS.get((body, traje)) if vh else None
+    conservar = ficha.get('_formas_b3') == 1 and not experimental()
+    refs = row.get('form_models', [])
+    if conservar:
+        refs = refs[:8 if body == 35 else min(row['forms'], 8)]
     out = []
-    for indice, (donante, forma) in enumerate(row.get('form_models', [])[1:], 1):
+    for indice, (donante, forma) in enumerate(refs[1:], 1):
         source = rb.IDS.get(donante) or rb.DB['form_ids'].get(str(donante))
         if not source:
             raise ValueError('Forma B3 sin modelo declarado: %s' % donante)
         per = source.get('models_per_costume', 1)
         tr = min(costume, len(source['models']) // per - 1)
         model_fid = extra[min(indice, len(extra) - 1)] if extra and donante == body else source['models'][tr * per + forma]
+        # Las cuatro últimas filas de Absorción son los participantes de la
+        # técnica (char372, tipo 08). Ni la paleta ni la ropa del héroe se
+        # aplican sobre ellos, aunque la ficha contenga capas o pintura CAC-17.
+        if conservar and body == 35 and indice >= 4:
+            data = afs.entry(model_fid)
+            detalle = dict(invitado=donante, fid_forma=model_fid)
+            out.append((data, indice))
+            resumen.setdefault('montaje_formas', {})[indice] = detalle
+            resumen['raza_b3_forma%d' % indice] = dict(fid=model_fid, detalle=detalle)
+            continue
         fk = dict(ficha, pelo=0, cara=0)
         if not experimental():
-            fk['_raza_modelo_forma'] = model_fid
-            if model_fid != fid or explicita(ficha):
+            # Nail/Kami y otras filas que comparten EXACTAMENTE la base: conservar también
+            # su conjunto explícito (353), las tiras y las piezas. No comparar solo el índice 0:
+            # las absorciones de Bu apuntan a otros luchadores con ese mismo índice.
+            misma_base = conservar and donante == body and model_fid == fid
+            if misma_base:
+                fk = dict(ficha)
+            if not misma_base:
+                fk['_raza_modelo_forma'] = model_fid
+                if conservar:
+                    fk.pop('texcol', None)
+            if not misma_base and (model_fid != fid or explicita(ficha)):
                 # Los índices de tiras son de la base; por ejemplo, la capa de
                 # Piccolo no puede ocultar el antebrazo de Freezer II.
                 fk.pop('ocultar', None)
+            if conservar and donante != body:
+                # El modelo del absorbido lleva su propio banco y su propia cara.
+                # Las formas jugables de Súper Bu (1-3) siguen siendo su esqueleto: conservan las piezas elegidas.
+                for k in (() if body == 35 else ('orig1', 'orig2', 'orig3', 'orig4')) + ('texcol', 'ocultar'):
+                    fk.pop(k, None)
         data, detalle = construir(afs.entry(model_fid), fk, juego, afs)
         out.append((data, indice))
+        if conservar:
+            model_fid = detalle.get('piezas_b3', {}).get('nativas', {}).get('cuerpo') or model_fid
+            resumen.setdefault('montaje_formas', {})[indice] = detalle
         resumen['raza_b3_forma%d' % indice] = dict(fid=model_fid, detalle=detalle)
     return out

@@ -1,5 +1,6 @@
 // Dragon Budokai Survivors: el mundo de la partida (camara, zoom, suelo y decorado, enemigos, efectos de B3 y de la tanda 3, cifras). Parte de modo.cpp (P0).
 #include "modo_interno.h"
+#include "../heroe_escena3d.h"
 #include "mundo_p1.h"
 #include "fx_real.h"
 #include "fx_catalogo_b3.h"
@@ -9,10 +10,13 @@
 
 #include <memory>
 
-// Ajustes de P1 (apagados de serie; con todos apagados el dibujo y la partida son los de siempre).
+// Ajustes de P1 encendidos de serie, salvo el autoapuntado opcional.
 REXCVAR_DEFINE_BOOL(dbz3_survivors_jugo, true, "DBZ3/Mods",
                     "Dragon Budokai Survivors: luchador mas grande con anillo, zoom de serie 1,8, impacto (parpadeo, retroceso, pausa de golpe) y cifras escaladas")
     .lifecycle(rex::cvar::Lifecycle::kHotReload);
+REXCVAR_DEFINE_BOOL(dbz3_survivors_rework, true, "DBZ3/Mods",
+                    "Dragon Survivors: partida de 15 minutos con reglas de mapa, guion, dos jefes, Esferas, pactos, esquive y tecnica firma, con arte del propio juego")
+    .lifecycle(rex::cvar::Lifecycle::kRequiresRestart);
 REXCVAR_DEFINE_BOOL(dbz3_survivors_autoapuntado, false, "DBZ3/Mods",
                     "Dragon Budokai Survivors: los ataques del jugador apuntan solos (al jefe si esta a la vista, si no al enemigo mas cercano); el movimiento es libre")
     .lifecycle(rex::cvar::Lifecycle::kHotReload);
@@ -31,7 +35,7 @@ REXCVAR_DEFINE_BOOL(dbz3_survivors_fx_jefe_nativo, true, "DBZ3/Mods",
                     "Survivors: cuerpo y punta de los rayos de jefe por el motor B3 US")
     .lifecycle(rex::cvar::Lifecycle::kHotReload);
 REXCVAR_DEFINE_BOOL(dbz3_survivors_jefes_v2, true, "DBZ3/Mods",
-                    "Dragon Budokai Survivors: jefes con su kit de B3 y 2 fases, minijefes en los minutos 5 y 10, jefe a las 12:00 y eventos con aviso")
+                    "Dragon Budokai Survivors: jefes con su kit de B3 y fases por vida, minijefes en los minutos 5 y 10, jefe a las 12:00 y eventos con aviso")
     .lifecycle(rex::cvar::Lifecycle::kHotReload);
 REXCVAR_DEFINE_BOOL(dbz3_survivors_kienzan_texturas, true, "DBZ3/Mods",
                     "Dragon Budokai Survivors: dibujo texturizado del Kienzan; apagado usa el disco simple")
@@ -40,6 +44,7 @@ REXCVAR_DEFINE_BOOL(dbz3_survivors_kienzan_malla, true, "DBZ3/Mods",
                     "Survivors: malla original del Kienzan normal (experimental; requiere kienzan_texturas)")
     .lifecycle(rex::cvar::Lifecycle::kHotReload);
 
+namespace dbz3::pasarela::nave { ImTextureID TexturaPiezaB3(int fid, const char* hueso); }   // survivors/horno.inl
 namespace dbz3::survivors::interno {
 
 namespace {
@@ -56,7 +61,12 @@ constexpr float kTemblorDura = 0.35f;
 // de kTopeFx de la pantalla (Super Kamehameha a zoom alto no blanquea el cuadro), y el valor que se anoto en el registro.
 float g_fxk = 1.0f, g_fxk_dicho = 1.0f;
 constexpr float kTopeFx = 0.10f;
+constexpr float kRadioBolaMax = 0.45f;   // la estela mide 7 veces el radio: con el de las evoluciones (1,4) llenaba la pantalla
 int g_fxk_log = 0;
+// El mismo tope para los cuadros reales de B3 (rayo, estallidos, aura): se suman entre si y dejaban la llanura en blanco. Pantallas de luz
+// (area visible x intensidad) que caben sin atenuar; g_fxq_suma es la del cuadro en curso y g_fxq_k, el factor suavizado que sale del anterior.
+constexpr float kTopeFxReal = 0.45f;
+float g_fxq_suma = 0, g_fxq_k = 1.0f;
 // A05: formas reales de B3 de cada luchador (mod center hd/tactics_manifest.toml: modelo y forma de cada transformacion). Piccolo y los
 // demas sin forma propia no cambian de modelo (solo aura y destello). forma 1.. = la transformacion de ese indice (recortada a las que haya).
 struct FormaB3 { int base, fid[3], b3, forma[3]; };
@@ -68,7 +78,8 @@ constexpr FormaB3 kFormasB3[] = {   // Goku: Super Saiyan y SSJ2 (sin Kaioken)
                                  {416, {417, 419, 419}, 7, {1, 4, 4}},     // Vegeta: SSJ, Super Vegeta
                                  {235, {236, 237, 237}, 3, {1, 2, 2}},     // Gohan
                                  {390, {391, 391, 391}, 8, {1, 1, 1}},     // Trunks
-                                 {298, {299, 299, 299}, 6, {1, 1, 1}}};    // Goten
+                                 {298, {299, 299, 299}, 6, {1, 1, 1}},     // Goten
+                                 {305, {306, 307, 307}, 64, {4, 5, 5}}};   // rework: Gotenks
 float g_forma_t0 = -100;   // t_ del Modo en que empezo la ultima transformacion (destello); g_forma_log = ya anotadas
 int g_forma_log = 0;
 int g_log_evento = 0;   // A08: lineas de evento anotadas
@@ -110,6 +121,10 @@ bool g_fase2_forzada = false;
 std::vector<uint64_t> g_fx_reales; // solo IDs con geometria efectivamente dibujada
 uint64_t IdHojaReal(int i,float t0) {
   return (1ull<<63) | (uint64_t(std::max(0.0, std::round(double(t0)*1000)))<<16) | uint64_t(i);
+}
+
+bool EsFantasma(const Juego& j, const Efecto2D& e) {
+  return e.forma == Forma::Bola && !e.hostil && j.Luchador().firma == Firma::Fantasmas && e.def == j.Luchador().fx;
 }
 
 bool DibujarKienzan(ImDrawList* dl, ImVec2 centro, float r, float sp, float cp, float ang) {
@@ -184,7 +199,7 @@ void Modo::MundoAlEvento(const Evento& e) {   // gancho de Eventos (P1): pausa d
     if (g_log_evento++ < 40) REXLOG_INFO("dbz3 survivors: aviso evento={} en {:.0f} s", Juego::NombreEvento(e.a), e.v);
     static const char* const kEs[] = {"¡Se acerca un enjambre!", "¡Te rodean!", "¡Lluvia de meteoros!", "¡Llega un campeón!"};   // SUR-05: el aviso se ve en partida
     static const char* const kEn[] = {"A swarm is coming!", "You are surrounded!", "Meteor shower!", "A champion arrives!"};
-    if (e.a >= 0 && e.a < 4 && j_->jefe.estado == EstadoJefe::Ausente) Aviso(T::T(kEs[e.a], kEn[e.a]), true);
+    if (!rw_ && e.a >= 0 && e.a < 4 && j_->jefe.estado == EstadoJefe::Ausente) Aviso(T::T(kEs[e.a], kEn[e.a]), true);
   } else if (e.tipo == TipoEvento::EventoOleada) {
     if (g_log_evento++ < 40) REXLOG_INFO("dbz3 survivors: evento={} t={:.0f}", Juego::NombreEvento(e.a), j_->tiempo);
   } else if (e.tipo == TipoEvento::JefeFuria) {
@@ -195,7 +210,8 @@ void Modo::MundoAlEvento(const Evento& e) {   // gancho de Eventos (P1): pausa d
     g_fase_t0 = t_;
     REXLOG_INFO("dbz3 survivors: jefe fase={} t={:.0f} vida={:.0f}", e.a, j_->tiempo, j_->jefe.vida);
     char buf[128];
-    std::snprintf(buf, sizeof buf, T::T("¡%s se transforma!", "%s transforms!"), Es(j_->DJ().txt));
+    std::snprintf(buf, sizeof buf, rw_ && ModeloJefe(j_->DJ(), 1, true, true).fid == ModeloJefe(j_->DJ(), 2, true, true).fid
+                                                   ? T::T("¡%s se enfurece!", "%s is enraged!") : T::T("¡%s se transforma!", "%s transforms!"), Es(j_->DJ().txt));
     Aviso(buf, true);
   } else if (e.tipo == TipoEvento::JefeAtaque) {
     if (g_log_kit++ < 60) REXLOG_INFO("dbz3 survivors: jefe ataque={} fase={} aviso={:.1f} s t={:.0f} skc={}", NombreAtaque(AtaqueJefe(e.a)), j_->jefe.fase, e.v, j_->tiempo, CartaJefe(AtaqueJefe(e.a)));
@@ -222,7 +238,7 @@ void Modo::Cambiar(Anim& a, int clip, float dura) {
 
 bool Modo::Pintar3D(const Anim& a, const ps2::Camara& cam, const Modelo& m, int fid, float x, float y, float alto, float giro) {
   const float mz = std::clamp((ta_ - a.mez0) / kMezcla, 0.0f, 1.0f);
-  return pasarela::nave::DibujarFiguraB3En(&esc_, cam, m.b3, m.forma, {x, 0, -y}, alto, giro, a.clip, ta_ - a.t0, fid, a.dura, -1.0f, mz < 1.0f ? a.prev : -1,
+  return heroe_escena3d::FiguraCampo(&esc_, cam, m.b3, m.forma, {x, 0, -y}, alto, giro, a.clip, ta_ - a.t0, fid, a.dura, -1.0f, mz < 1.0f ? a.prev : -1,
                                            a.t_prev, mz);
 }
 
@@ -317,7 +333,7 @@ void Modo::Mundo(ImDrawList* dl, float W, float H) {
     g_ki_forzado = g_forma2_forzada = false;
     if (std::getenv("DBZ3_TEST_SURVIVORS_SOLO_JEFE")) j_->SoloJefe();   // A07 (pruebas): el jefe sin horda
     if (const char* at = std::getenv("DBZ3_TEST_SURVIVORS_ATAQUE"))   // SUR-04 (pruebas): el jefe repite este ataque ("absorcion", "taiyoken"...)
-      for (int a = 1; a <= int(AtaqueJefe::Absorcion); ++a)
+      for (int a = 1; a <= int(AtaqueJefe::GiganticMeteor); ++a)
         if (std::strcmp(NombreAtaque(AtaqueJefe(a)), at) == 0) {
           j_->ataque_prueba = AtaqueJefe(a);
           REXLOG_INFO("dbz3 survivors: prueba: ataque del jefe forzado {}", at);
@@ -338,7 +354,7 @@ void Modo::Mundo(ImDrawList* dl, float W, float H) {
       }
     }
   }
-  // A07 (pruebas): DBZ3_TEST_SURVIVORS_JEFE_FASE2=S lleva al jefe al 49 % de vida S segundos despues de aparecer (ve la fase 2 sin pelear 2 minutos)
+  // A07 (pruebas): DBZ3_TEST_SURVIVORS_JEFE_FASE2=S cruza el siguiente umbral de vida cada S segundos hasta la fase final
   if (j.pasos < g_pasos_prev) g_jefe_t0 = -1, g_fase2_forzada = false;
   if (j.jefe.estado != EstadoJefe::Ausente && g_jefe_t0 < 0) g_jefe_t0 = j.tiempo;
   if (j.estado == Estado::Jugando && std::getenv("DBZ3_TEST_SURVIVORS_INMORTAL")) j_->jugador.vida = j.jugador.vida_max;   // pruebas: el piloto sobrevive al jefe
@@ -358,8 +374,10 @@ void Modo::Mundo(ImDrawList* dl, float W, float H) {
       REXLOG_INFO("dbz3 survivors: prueba: jefe al {:.0f} % de vida (fase {} de {})", 100 * (j.UmbralFase_(j.jefe.fase) - 0.01f), j.jefe.fase, j.NFases());
     }
   }
+  if (const char* ki = std::getenv("DBZ3_TEST_SURVIVORS_KI"))   // el robot espera a tener 12 cerca: a los 10 s se pide sola, para que la prueba no dependa de eso
+    if (j.config.rework && !j.rw.firmas && j.estado == Estado::Jugando && j.tiempo >= float(std::atof(ki)) + 10) j_->rw.pide_firma = 0.15f;
   if (const char* ki = std::getenv("DBZ3_TEST_SURVIVORS_KI"))
-    if (!g_ki_forzado && j.tiempo >= float(std::atof(ki)) && j.estado == Estado::Jugando) g_ki_forzado = true, j_->DarKi(1.0f);
+    if (!g_ki_forzado && j.tiempo >= float(std::atof(ki)) && j.estado == Estado::Jugando) g_ki_forzado = !j.config.rework || j.rw.firmas > 0, j_->DarKi(1.0f);
   if (const char* f2 = std::getenv("DBZ3_TEST_SURVIVORS_FORMA2"))   // SUR-02 (pruebas): a los S segundos pasa a la forma 2 (la evolucion mientras esta transformado)
     if (!g_forma2_forzada && j.tiempo >= float(std::atof(f2)) && j.estado == Estado::Jugando && j.forma > 0) g_forma2_forzada = true, j_->ForzarForma(2);
   g_escj = Jugo() ? kEscJugador : 1.0f;
@@ -393,11 +411,14 @@ void Modo::Mundo(ImDrawList* dl, float W, float H) {
   // suelo repetible que se desplaza con la camara (la tesela no se aplasta con el picado: la llanura no lo nota)
   const DefEscenario& es = j.Escenario();
   dl->AddRectFilled(ImVec2(0, 0), ImVec2(W, H), Rgb(es.deco.color, 1.0f));
-  DibujarSuelo(dl, es.id.c_str(), ImVec2(0, 0), ImVec2(W, H), ImVec2(v.S * v.jx - v.cx, -(v.cy + v.S * v.sp * v.jy)), v.S * 20.0f);
+  const bool ring = rw_ && j.Mapa().regla == Regla::Ring;   // los demas mapas conservan su suelo y su decorado
+  if (ring) SueloRework(dl, v, W, H);
+  else DibujarSuelo(dl, es.id.c_str(), ImVec2(0, 0), ImVec2(W, H), ImVec2(v.S * v.jx - v.cx, -(v.cy + v.S * v.sp * v.jy)), v.S * 20.0f);
   vista_ = v;
   // decorado del escenario (tanda 3 / 4): zonas de suelo, manchas y adornos planos aqui; los demas adornos van a spr_[0..m) con las figuras
   auto td = Reloj::now();
-  int m = Decorado(dl, v, W, H, 0);
+  int m = ring ? 0 : Decorado(dl, v, W, H, 0);
+  if (rw_) MundoRework(dl, v);
   deco_suma_ += Ms(td, Reloj::now());
 
   // A04: cuanto de la pantalla cubren los rayos de este cuadro (anchura x largo en pixeles); por encima del tope se atenua su resplandor
@@ -406,8 +427,14 @@ void Modo::Mundo(ImDrawList* dl, float W, float H) {
     float area = 0;
     for (int i = 0; i < j.nEfectos; ++i) {
       const Efecto2D& e = j.efectos[i];
-      if (e.forma != Forma::Rayo || e.hostil) continue;
-      const ImVec2 a = v.P(e.x, e.y), b = v.P(e.x2, e.y2);
+      if (e.hostil || (e.forma != Forma::Rayo && e.forma != Forma::Bola)) continue;
+      const ImVec2 a = v.P(e.x, e.y);
+      if (e.forma == Forma::Bola) {   // las estelas de las rafagas (dos particulas a tres edades) tambien suman luz: cuatro grandes blanqueaban la llanura
+        const float r = std::min(e.radio, kRadioBolaMax) * v.S;
+        if (a.x > -r && a.y > -r && a.x < W + r && a.y < H + r) area += 40.0f * r * r;
+        continue;
+      }
+      const ImVec2 b = v.P(e.x2, e.y2);
       area += std::hypot(b.x - a.x, b.y - a.y) * std::max(3.0f, e.ancho * v.S) * 2.2f;
     }
     if (area > kTopeFx * W * H) g_fxk = std::max(0.18f, kTopeFx * W * H / area);
@@ -481,6 +508,7 @@ void Modo::Mundo(ImDrawList* dl, float W, float H) {
                       IM_COL32(255, 255, 255, int(200 + 55 * std::sin(t_ * 5.0f + float(i)))));
     spr_[m] = s, dest_[m] = e.destello, alfa_[m] = 1.0f;
     if (e.aviso > 0) dest_[m] = std::max(dest_[m], 0.55f + 0.45f * std::sin(t_ * 25.0f));   // A06: parpadea mientras avisa de su ataque
+    if (rw_ && j.Paralizado(i)) dest_[m] = -1.0f;   // paralizado por la firma: tinte azul
     if (e.escudo > 0 && fx_.halo) {   // A06: escudo del elite (burbuja aditiva detras de la figura; se apaga segun se gasta)
       Aditiva(dl, true);
       Spr(dl, fx_.halo, ImVec2(pies.x, pies.y - v.S * 0.9f * e.escala), v.S * 2.1f * e.escala, v.S * 2.6f * e.escala, Rgb(0x50C8FF, 0.30f + 0.45f * e.escudo));
@@ -509,6 +537,17 @@ void Modo::Mundo(ImDrawList* dl, float W, float H) {
     claves_[m] = (uint64_t(Bits(pies.y)) << 32) | uint32_t(m);
     ++m;
   }
+  // Gotenks: sus fantasmas son su propia figura, blanqueada y medio transparente, lanzada en la direccion en que vuela
+  if (rw_ && j.Luchador().firma == Firma::Fantasmas)
+    for (int i = 0; i < j.nEfectos && m < kSpr; ++i) {
+      const Efecto2D& e = j.efectos[i];
+      Sprite s;
+      if (!EsFantasma(j, e) || !imp_.Cuadro(4 * ntip, std::atan2(e.vx, -e.vy), 0.35f, v.P(e.x, e.y), v.S * kAlto * 0.8f, &s)) continue;
+      if (s.b.x < 0 || s.a.x > W || s.a.y > H || s.b.y < 0) continue;
+      spr_[m] = s, dest_[m] = 0.55f, alfa_[m] = 0.7f * std::min(1.0f, e.vida * 3);
+      claves_[m] = (uint64_t(Bits(v.P(e.x, e.y).y)) << 32) | uint32_t(m);
+      ++m;
+    }
   // objetos (tanda 3) con su ancla en la base, ordenados con las figuras; flotan un poco salvo el cofre
   for (int i = 0; i < j.nObjetos && m < kSpr; ++i) {
     const Objeto& o = j.objetos[i];
@@ -598,7 +637,16 @@ void Modo::Mundo(ImDrawList* dl, float W, float H) {
     dl->AddRectFilled(ImVec2(pj.x - bw * 0.5f, by), ImVec2(pj.x - bw * 0.5f + bw * std::clamp(j.ki, 0.0f, 1.0f), by + bh),
                       j.forma > 0 ? IM_COL32(255, 200, 40, 255) : IM_COL32(90, 190, 255, 230), bh * 0.5f);
   }
-  const bool parpadeo = !fin_ && p.invulnerable > 0 && std::fmod(t_, 0.14f) < 0.07f;
+  const bool en_esquive = rw_ && !fin_ && j.rw.esq_t > 0;
+  bool parpadeo = !fin_ && p.invulnerable > 0 && std::fmod(t_, 0.16f) < 0.04f;
+  if (en_esquive) {   // esquive: el parpadeo con que B3 hace aparecer a Cell y Cooler (oculto 0-5, visible 5-7, oculto 7-9, visible 9-11, oculto 11-13)
+    const int tk = int((j.datos->rework.esq_inv - j.rw.esq_t) * 60.0f);
+    parpadeo = tk < 5 || (tk >= 7 && tk < 9) || (tk >= 11 && tk < 13);
+  }
+  if (!fin_ && p.invulnerable > 0 && !en_esquive) {   // dano recibido: aro pulsante para ubicar siempre al jugador en la horda
+    const float R = std::max(0.84f * v.S * g_escj, 36.0f * k_), pul = 0.55f + 0.45f * std::sin(t_ * 24.0f);
+    dl->AddEllipse(pj, ImVec2(R, R * v.sp), IM_COL32(255, 235, 225, int(230 * pul)), 0, 32, std::max(2.5f, v.S * 0.07f));
+  }
   const bool accion = fin_ || pj_.fin > ta_;   // en una accion mira hacia donde lanza; si no, hacia donde anda
   if (!parpadeo) {
     const float gj = accion && !fin_ ? pj_.giro : giro_;
@@ -691,7 +739,7 @@ void Modo::Mundo(ImDrawList* dl, float W, float H) {
            e.forma!=Forma::Rayo || !(e.vida>0) || b.estado==EstadoJefe::Ausente || b.estado==EstadoJefe::Muerto ||
            b.estado==EstadoJefe::Transforma || fondo_b3_[1]!=B3Jefe())continue;
         const int carta=e.skc_jefe;
-        const int portador=carta==117 ? 33 : carta==100 ? 27 : carta==134 ? 38 : -1;
+        const int portador=carta==117 ? 33 : carta==100 ? 27 : carta==134 ? 38 : carta==88 ? 20 : carta==81 ? 18 : -1;
         if(portador<0 || portador!=fondo_b3_[1])continue;
         const int id=fondo_b3_[1], bsp=fxreal::kBspB3[id];
         if(!atlas(bsp))continue;
@@ -747,6 +795,12 @@ void Modo::Mundo(ImDrawList* dl, float W, float H) {
     fxreal::Publicar(j.pasos,fx_pedidos);
     fx_leidos=fxreal::Leer();
   }
+  {
+    const float k=g_fxq_suma>kTopeFxReal ? std::max(0.15f,kTopeFxReal/g_fxq_suma) : 1.0f;
+    static int dichos_k=0;
+    if(k<0.5f && g_fxq_k>=0.5f && dichos_k++<6)REXLOG_INFO("dbz3 survivors: FX real: tope de luz x{:.2f} (suma {:.2f} pantallas)",k,g_fxq_suma);
+    g_fxq_k+=(k-g_fxq_k)*0.3f; g_fxq_suma=0;
+  }
   const auto pintar_cuadro_fx=[&](const fxreal::Cuadro& q,bool delante) {
     const auto it=std::find_if(fx_pedidos.begin(),fx_pedidos.end(),[&](const auto& p){return p.id==q.id;});
     if(it==fx_pedidos.end() || it->bsp!=q.bsp || (it->delante && !q.origen_rayo)!=delante)return;
@@ -776,6 +830,15 @@ void Modo::Mundo(ImDrawList* dl, float W, float H) {
     if(tex && std::max(std::abs(u0),std::abs(u1))>1.01f)u0/=tex.w,u1/=tex.w;
     if(tex && std::max(std::abs(v0),std::abs(v1))>1.01f)v0/=tex.h,v1/=tex.h;
     const auto ch=[](float f){return int(std::clamp(f,0.f,1.f)*255.f);};
+    const bool propio=q.aditiva && !jefe;   // los del jefe avisan del peligro: enteros
+    if(propio) {
+      const auto [ax,bx]=std::minmax({pos[0].x,pos[1].x,pos[2].x,pos[3].x});
+      const auto [ay,by]=std::minmax({pos[0].y,pos[1].y,pos[2].y,pos[3].y});
+      const float vx=std::max(0.f,std::min(bx,W)-std::max(ax,0.f)),vy=std::max(0.f,std::min(by,H)-std::max(ay,0.f));
+      float luz=0;
+      for(const auto& c:q.rgba)luz+=.25f*std::clamp(c[3],0.f,1.f)*std::clamp(std::max({c[0],c[1],c[2]}),0.f,1.f);
+      g_fxq_suma+=std::min(area,vx*vy)/(W*H)*luz;
+    }
     if(q.aditiva)Aditiva(dl,true);
     if(tex)dl->AddImageQuad(tex.tex,pos[0],pos[1],pos[2],pos[3],ImVec2(u0,v0),ImVec2(u1,v0),ImVec2(u1,v1),ImVec2(u0,v1),IM_COL32_WHITE);
     else {
@@ -784,7 +847,7 @@ void Modo::Mundo(ImDrawList* dl, float W, float H) {
     }
     for(int k=0;k<4;++k) {
       const auto* c=q.rgba[k];
-      dl->VtxBuffer[dl->VtxBuffer.Size-4+k].col=IM_COL32(ch(c[0]),ch(c[1]),ch(c[2]),ch(c[3]));
+      dl->VtxBuffer[dl->VtxBuffer.Size-4+k].col=IM_COL32(ch(c[0]),ch(c[1]),ch(c[2]),ch(propio ? c[3]*g_fxq_k : c[3]));
     }
     if(q.aditiva)Aditiva(dl,false);
     if(q.origen_rayo) {
@@ -821,6 +884,18 @@ void Modo::Mundo(ImDrawList* dl, float W, float H) {
         std::find(fx_dibujados.begin(),fx_dibujados.end(),j.efectos[i].id_visual)==fx_dibujados.end()) EfectoAire(dl, v, j.efectos[i]);
   pase_rayo_ = 0;
   fx_ms += Ms(tf, Reloj::now());
+  // A05: destello de la transformacion: halo aditivo que se abre sobre el luchador y rayas verticales (0,6 s).
+  // rework: la primera firma transforma, asi que va DETRAS del luchador, mas corto y suave: delante tapaba al luchador y su tecnica
+  const auto destello_forma = [&] {
+    const float u = (t_ - g_forma_t0) / (rw_ ? 0.4f : 0.6f), k = rw_ ? 0.45f : 1.0f;
+    if (!Formas() || u < 0 || u >= 1 || !fx_.halo) return;
+    const ImVec2 c(pj.x, pj.y - v.S * 0.9f * g_escj);
+    Aditiva(dl, true);
+    Spr(dl, fx_.halo, c, v.S * (2.0f + 7.0f * u), v.S * (2.0f + 7.0f * u), IM_COL32(255, 255, 255, int(235 * k * (1 - u))));
+    if (fx_.nucleo) Spr(dl, fx_.nucleo, c, v.S * 3.0f * (1 - u), v.S * 9.0f * (1 - u * 0.5f), Rgb(0xFFE060, 0.7f * k * (1 - u)));
+    Aditiva(dl, false);
+  };
+  if (rw_) destello_forma();
   esc_.Pintar(dl);
   // ponytail: un solo corte de profundidad (el del jugador); el jefe puede quedar mal ordenado con algun enemigo pegado a el
   {   // El decorado y los enemigos que tapan al luchador son translucidos tambien sin Jugo.
@@ -840,22 +915,13 @@ void Modo::Mundo(ImDrawList* dl, float W, float H) {
   g_fx_reales=fx_dibujados;
   for (int i = 0; i < j.nEfectos; ++i)
     if (j.efectos[i].hostil) EfectoAire(dl, v, j.efectos[i]);
-  if (!fx_.impacto && !T3(kHoja0 + kImpacto)) Chispas(dl, v);   // sin estallido del juego ni hoja: las chispas sueltas
+  if (!fx_.impacto && !T3(kHoja0 + int(kImpacto))) Chispas(dl, v);   // sin estallido del juego ni hoja: las chispas sueltas
   fx_ms += Ms(tf, Reloj::now());
   fx_suma_ += fx_ms;
   td = Reloj::now();
   Hojas(dl, v, false, W, H);   // impacto, humo, destello de gema, subida de nivel, explosion grande, cofre abierto
   Cifras(dl, v);
-  if (Formas()) {   // A05: destello de la transformacion: halo aditivo que se abre sobre el luchador y rayas verticales (0,6 s)
-    const float u = (t_ - g_forma_t0) / 0.6f;
-    if (u >= 0 && u < 1 && fx_.halo) {
-      const ImVec2 c(pj.x, pj.y - v.S * 0.9f * g_escj);
-      Aditiva(dl, true);
-      Spr(dl, fx_.halo, c, v.S * (2.0f + 7.0f * u), v.S * (2.0f + 7.0f * u), IM_COL32(255, 255, 255, int(235 * (1 - u))));
-      if (fx_.nucleo) Spr(dl, fx_.nucleo, c, v.S * 3.0f * (1 - u), v.S * 9.0f * (1 - u * 0.5f), Rgb(0xFFE060, 0.7f * (1 - u)));
-      Aditiva(dl, false);
-    }
-  }
+  if (!rw_) destello_forma();
   hojas_ms += Ms(td, Reloj::now());
   hojas_suma_ += hojas_ms;
   if (p.destello > 0) dl->AddCircleFilled(ImVec2(pj.x, pj.y - v.S * 0.9f * g_escj), v.S * 0.9f * g_escj, IM_COL32(255, 60, 40, int(90 * p.destello)), 20);
@@ -874,9 +940,15 @@ void Modo::Mundo(ImDrawList* dl, float W, float H) {
   }
   // B10: vineta de peligro con la vida por debajo del 30 % (mas marcada cuanto menos queda; late). Sin la pieza de arte no se pinta nada.
   if (Jugo() && !fin_ && p.vida_max > 0 && p.vida < 0.3f * p.vida_max)
-    if (const ps2::Tex* vi = Arte("tanda5/pantalla_vineta_peligro.png")) {
+    if (const ps2::Tex* vi = rw_ ? nullptr : Arte("tanda5/pantalla_vineta_peligro.png"); vi || rw_) {
       const float falta = 1.0f - p.vida / (0.3f * p.vida_max), a = (0.45f + 0.45f * falta) * (0.85f + 0.15f * std::sin(t_ * 6.0f));
-      DibujarImagen(dl, vi, ImVec2(0, 0), ImVec2(W, H), IM_COL32(255, 255, 255, int(255 * a)));
+      if (vi) DibujarImagen(dl, vi, ImVec2(0, 0), ImVec2(W, H), IM_COL32(255, 255, 255, int(255 * a)));
+      else {   // rework: cuatro degradados rojos en los bordes
+        const ImU32 r = IM_COL32(190, 16, 10, int(200 * a)), n = IM_COL32(190, 16, 10, 0);
+        const float g = H * 0.16f;
+        dl->AddRectFilledMultiColor(ImVec2(0, 0), ImVec2(W, g), r, r, n, n), dl->AddRectFilledMultiColor(ImVec2(0, H - g), ImVec2(W, H), n, n, r, r);
+        dl->AddRectFilledMultiColor(ImVec2(0, 0), ImVec2(g, H), r, n, n, r), dl->AddRectFilledMultiColor(ImVec2(W - g, 0), ImVec2(W, H), n, r, r, n);
+      }
       static bool dicho = false;
       if (!dicho) {
         dicho = true;
@@ -928,7 +1000,7 @@ void Modo::Enemigos(ImDrawList* dl, int a, int b) {
     const bool jugo = Jugo();
     const int g = jugo ? 0 : int(170.0f * std::clamp(dest_[i], 0.0f, 1.0f));   // destello al recibir golpe: tinte rojizo (A02: blanco aditivo, 2 cuadros)
     dl->PrimReserve(6, 4);
-    dl->PrimRectUV(s.a, s.b, s.uv0, s.uv1, IM_COL32(255, 255 - g, 255 - g, int(255.0f * alfa_[i])));
+    dl->PrimRectUV(s.a, s.b, s.uv0, s.uv1, dest_[i] < 0 ? IM_COL32(110, 150, 255, int(255.0f * alfa_[i])) : IM_COL32(255, 255 - g, 255 - g, int(255.0f * alfa_[i])));
     if (jugo && dest_[i] > 0.8f && alfa_[i] > 0.5f) {
       Aditiva(dl, true);
       dl->PrimReserve(6, 4);
@@ -939,19 +1011,22 @@ void Modo::Enemigos(ImDrawList* dl, int a, int b) {
   if (abierta) dl->PopTextureID();
 }
 
-void Modo::PrecargaFormas(int& listos, int& total, bool& falla) {
+void Modo::PrecargaFormas(int& listos, int& total, bool& falla, int pj, int esc) {
   const auto pedir = [&](const Modelo& m, bool opcional) {
     const int e = pasarela::nave::EstadoFiguraB3(m.b3, m.forma, m.fid);
     listos += e != 1, ++total; // forma opcional ausente: sigue el respaldo de la figura base
     if (!opcional && e == 0) falla = true;
   };
+  if (pj >= 0) pedir(ModeloDe(datos_.personajes[size_t(pj)].fid), false);
   if (Formas()) for (const auto& p : datos_.personajes) for (int f = 1; f <= 2; ++f) {
+    if (pj >= 0 && &p != &datos_.personajes[size_t(pj)]) continue;
     bool hay = false;
     const Modelo m = FormaDe(p.fid, f, &hay);
     if (hay) pedir(m, true);
   }
   // Tambien los mapas elegidos a mano: ninguna fase del jefe debe leer su modelo en combate.
   for (const auto& jefe : datos_.jefes) {
+    if (const int q = int(&jefe - datos_.jefes.data()); pj >= 0 && (esc < 0 || (q != datos_.escenarios[size_t(esc)].jefe && q != datos_.rework.mapas[size_t(esc)].jefe_medio))) continue;
     pedir(ModeloDe(jefe.fid), false);
     pedir(ModeloJefe(jefe, 1, true, REXCVAR_GET(dbz3_survivors_jefes_dos_fases)), false);
     pedir(ModeloJefe(jefe, 2, true, REXCVAR_GET(dbz3_survivors_jefes_dos_fases)), false);
@@ -1028,12 +1103,13 @@ void Modo::Spr(ImDrawList* dl, const S::Pic& p, ImVec2 c, float w, float h, ImU3
   dl->AddImage(p.tex, ImVec2(c.x - w * 0.5f, c.y - h * 0.5f), ImVec2(c.x + w * 0.5f, c.y + h * 0.5f), ImVec2(0, 0), ImVec2(1, 1), col);
 }
 
-void Modo::Banda(ImDrawList* dl, const S::Pic& p, ImVec2 a, ImVec2 b, float hw, ImU32 col, bool tira, float u0, float u1) {
+void Modo::Banda(ImDrawList* dl, const S::Pic& p, ImVec2 a, ImVec2 b, float hw, ImU32 col, bool tira, float u0, float u1, float hw1) {
   float nx = -(b.y - a.y), ny = b.x - a.x;
   const float l = std::sqrt(nx * nx + ny * ny);
   if (l < 1e-3f) return;
   nx *= hw / l, ny *= hw / l;
-  const ImVec2 q0(a.x + nx, a.y + ny), q1(b.x + nx, b.y + ny), q2(b.x - nx, b.y - ny), q3(a.x - nx, a.y - ny);
+  const float g = hw1 < 0 ? 1.0f : hw1 / hw;
+  const ImVec2 q0(a.x + nx, a.y + ny), q1(b.x + nx * g, b.y + ny * g), q2(b.x - nx * g, b.y - ny * g), q3(a.x - nx, a.y - ny);
   if (tira) dl->AddImageQuad(p.tex, q0, q1, q2, q3, ImVec2(u0, 0), ImVec2(u1, 0), ImVec2(u1, 1), ImVec2(u0, 1), col);
   else dl->AddImageQuad(p.tex, q0, q1, q2, q3, ImVec2(0.5f, 0), ImVec2(0.5f, 0), ImVec2(0.5f, 1), ImVec2(0.5f, 1), col);
 }
@@ -1047,6 +1123,20 @@ bool Modo::SueloNativo(ImDrawList* dl, const Vista& v, const Efecto2D& e) {
       Usa(fx_.halo, 0, "halo");
       Usa(fx_.anillo, 1, "anillo");
       const float pul = 0.92f + 0.08f * std::sin(ta_ * 9.0f);
+      if (e.firma) {   // barrera de la firma: burbuja de pie hecha con la onda del juego (borde que late y tres ondas que crecen dentro), no un disco en el suelo
+        const ImVec2 c(p.x, p.y - v.S * 0.6f);
+        const float abre = std::min(1.0f, (e.vida0 - e.vida) * 5.0f), d = r * 2.0f * abre;
+        Spr(dl, fx_.halo, c, d, d, Rgb(e.color, 0.12f * a));
+        for (int s = 0; s < 3; ++s) {
+          const float f = std::fmod(ta_ * 0.9f + float(s) / 3.0f, 1.0f);
+          Spr(dl, fx_.anillo, c, d * f, d * f, Rgb(e.color, 0.75f * std::sin(3.1416f * f) * a));
+        }
+        Spr(dl, fx_.anillo, c, d * (0.97f + 0.03f * pul), d * (0.97f + 0.03f * pul), Rgb(e.color, 0.95f * a));
+        Aditiva(dl, true);
+        Spr(dl, fx_.anillo, c, d * 0.98f, d * 0.98f, IM_COL32(255, 255, 255, int(150 * a * pul)));
+        Aditiva(dl, false);
+        return true;
+      }
       Spr(dl, fx_.halo, p, r * 2.2f, r * 2.2f * v.sp, Rgb(e.color, 0.30f * a));
       Spr(dl, fx_.anillo, p, r * 2.0f * pul, r * 2.0f * pul * v.sp, Rgb(e.color, 0.55f * a));
       const ImVec2 cuerpo(p.x, p.y - v.S * 0.95f);
@@ -1066,6 +1156,15 @@ bool Modo::SueloNativo(ImDrawList* dl, const Vista& v, const Efecto2D& e) {
       const float g = std::max(2.0f, e.ancho * v.S);
       {   // POST2 (antes: halo + aro oscuro + aro de color + aro blanco, a ojo): el anillo del #ACE 8 del banco 0, su color y alfa a lo largo de la vida, aditivo; radio = el del juego
         const float u = 1.0f - e.Vida01();
+        if (e.firma) {   // onda de la firma: sin sumar luz, que sobre la losa clara no se veria; tres ondas que salen seguidas hasta el alcance real
+          Spr(dl, fx_.halo, p, r * 2.4f * std::sqrt(u), r * 2.4f * std::sqrt(u) * v.sp, Rgb(e.color, 0.45f * a));
+          for (int s = 0; s < 3; ++s) {
+            const float f = std::clamp(u * 1.5f - float(s) * 0.2f, 0.0f, 1.0f), d = r * 2.0f * std::sqrt(f);
+            Spr(dl, fx_.anillo, p, d, d * v.sp, Rgb(e.color, 0.95f * a));
+            Spr(dl, fx_.anillo, p, d * 0.97f, d * 0.97f * v.sp, IM_COL32(255, 255, 255, int(80 * a)));
+          }
+          return true;   // sin la pasada aditiva: con ella la onda de Satan y Kaio-shin era una mancha blanca
+        }
         Aditiva(dl, true);
         Spr(dl, fx_.anillo, p, r * 2.0f + g, (r * 2.0f + g) * v.sp, ColB3(kOndaB3, u, a));
         Aditiva(dl, false);
@@ -1102,6 +1201,7 @@ bool Modo::AireNativo(ImDrawList* dl, const Vista& v, const Efecto2D& e) {
   const float W = v.cx * 2, H = v.cy * 2.2f;
   switch (e.forma) {
     case Forma::Bola: {
+      if (rw_ && EsFantasma(*j_, e) && imp_.Estado(4 * int(datos_.enemigos.size())) == 2) return true;   // ya va con las figuras
       if (p.x < -r * 4 || p.y < -r * 4 || p.x > W + r * 4 || p.y > H + r * 4) return true;
       const Arquetipo q = ArqDe(e);
       S::Pic propia;   // bola del jefe (la de su personaje) y Rafaga (la de Vegeta); las demas, con el color de su tecnica
@@ -1115,13 +1215,13 @@ bool Modo::AireNativo(ImDrawList* dl, const Vista& v, const Efecto2D& e) {
       const float vl = std::sqrt(e.vx * e.vx + e.vy * e.vy);
       if (!propia && fx_.kibola && vl > 0.1f) {   // POST2: la cabeza de la rafaga de ki de B3 (#ACE 9 del banco 0): 4 rayas a lo largo de su velocidad,
         Usa(fx_.kibola, 10, "kibola_b3");   // cada una a 3 edades (las que va soltando el emisor: la estela)
-        const float px = r / 7.0f, ux = e.vx / vl, uy = e.vy / vl;   // radio de la rafaga en B3 = 7 u (#CST +0xCC del codigo 350)
+        const float px = std::min(r, kRadioBolaMax * v.S) / 7.0f, ux = e.vx / vl, uy = e.vy / vl;   // radio de la rafaga en B3 = 7 u (#CST +0xCC del codigo 350)
         Aditiva(dl, true);
         for (const PartB3& pb : kBolaB3)
           for (int t = 2; t >= 0; --t) {
             const float k = float(t) * 0.5f, m = MedioB3(pb, k, px), atras = k * pb.vida / 60.0f * vl * v.S;
             const ImVec2 cb(p.x - ux * atras, p.y - uy * atras * v.sp);
-            RayaB3(dl, fx_.kibola, pb, ImVec2(cb.x - ux * m, cb.y - uy * m * v.sp), ImVec2(cb.x + ux * m, cb.y + uy * m * v.sp), m * 0.5f, ColB3(pb, k, cerca));
+            RayaB3(dl, fx_.kibola, pb, ImVec2(cb.x - ux * m, cb.y - uy * m * v.sp), ImVec2(cb.x + ux * m, cb.y + uy * m * v.sp), m * 0.5f, ColB3(pb, k, cerca * (e.hostil ? 1.0f : g_fxk)));
           }
         Aditiva(dl, false);
         return true;
@@ -1183,14 +1283,22 @@ bool Modo::AireNativo(ImDrawList* dl, const Vista& v, const Efecto2D& e) {
       const bool origen = pase_origen && !(e.hostil && fxreal::Activo() &&
           std::find(g_fx_reales.begin(),g_fx_reales.end(),id_origen)!=g_fx_reales.end());
       const bool cuerpo = pase_segmento && !cuerpo_real;
-      const float hw = std::max(3.0f, e.ancho * v.S * 0.5f);
+      const float hw = std::max(3.0f, e.ancho * v.S * (e.firma ? 0.3f : 0.5f));   // la firma dana en una franja ancha: el resplandor la llena sin tapar la pantalla
       const bool fxb3 = FxB3();
-      const float ak = fxb3 && !e.hostil ? a * g_fxk : a;   // A04: brillo de los resplandores con el tope de saturacion
+      const float ak = fxb3 && !e.hostil && !e.firma ? a * g_fxk : a;   // A04: brillo de los resplandores con el tope de saturacion
       const float bola_o = fxb3 ? 0.62f : 1.0f;             // A04: la bola de las manos no tapa al luchador
-      const bool kame = e.hostil ? e.color == 0x3D76FF : ArqDe(e) == Arquetipo::Rayo;   // A07: el rayo de Cell es el Kamehameha del juego
+      const bool kame = e.hostil ? e.color == 0x3D76FF : ArqDe(e) == Arquetipo::Rayo && !(e.firma && (e.color & 255) < 0xC0);   // A07: el rayo de Cell es el Kamehameha del juego; Final Flash y Masenko (firmas) van en su color
       const bool punta = pase_segmento && !(fxreal::Activo() &&
           std::find(g_fx_reales.begin(),g_fx_reales.end(),id_punta)!=g_fx_reales.end());
       constexpr int kSeg = 10;
+      auto haz = [&](const S::Pic& t, float w, ImU32 col, bool tira) {   // la firma sale estrecha de las manos y se abre; el resto, recto
+        if (!e.firma) return Banda(dl, t, p, q, w, col, tira);
+        auto g = [](float f) { return 0.22f + 0.78f * std::sin(std::min(1.0f, f * 4.0f) * 1.5708f); };
+        for (int s = 0; s < 16; ++s) {
+          const float f0 = s / 16.0f, f1 = (s + 1) / 16.0f;
+          Banda(dl, t, ImVec2(p.x + (q.x - p.x) * f0, p.y + (q.y - p.y) * f0), ImVec2(p.x + (q.x - p.x) * f1, p.y + (q.y - p.y) * f1), w * g(f0), col, tira, f0, f1, w * g(f1));
+        }
+      };
       if (kame && fx_.kame_rayo) {   // Kamehameha: la tira del rayo del juego, con su resplandor y la bola en las manos y en la punta
         Usa(fx_.kame_rayo, 6, "rayo_luchador");
         const S::Pic& bola = fx_.kame_bola ? Usa(fx_.kame_bola, 7, "bola_luchador") : fx_.halo;
@@ -1213,8 +1321,10 @@ bool Modo::AireNativo(ImDrawList* dl, const Vista& v, const Efecto2D& e) {
               RayaB3(dl, fx_.kame_raya, pr, c, ImVec2(c.x + std::cos(an) * m, c.y + std::sin(an) * m), m * 0.25f, ColB3(pr, u, ak));
             }
           };
+          if (cuerpo && e.firma) haz(fx_.halo, hw * 2.6f, Rgb(e.color, 0.55f * a), false);   // en suelo claro lo aditivo solo se ve blanco: debajo va su color
           Aditiva(dl, true);
-          if (cuerpo) {
+          if (cuerpo && e.firma) haz(fx_.kame_rayo, hw * 1.7f, IM_COL32(255, 255, 255, int(255 * ak)), true);
+          else if (cuerpo) {
             for (int s = 0; s < kSeg; ++s) {
               const float f0 = float(s) / kSeg, f1 = float(s + 1) / kSeg;
               const ImVec2 a0(p.x + (q.x - p.x) * f0, p.y + (q.y - p.y) * f0), a1(p.x + (q.x - p.x) * f1, p.y + (q.y - p.y) * f1);
@@ -1260,12 +1370,13 @@ bool Modo::AireNativo(ImDrawList* dl, const Vista& v, const Efecto2D& e) {
           Spr(dl, fx_.halo, q, hw * 2.2f, hw * 2.2f, Rgb(e.color, 0.60f * ak));
         return true;
       }
+      if (e.firma) haz(fx_.halo, hw * 2.8f, Rgb(e.color, 0.65f * a), false);   // en suelo claro lo aditivo solo se ve blanco: debajo va su color
       if (fxb3) Aditiva(dl, true);   // A04: resplandor aditivo con tope
       const float hz = e.hostil ? 0.5f : 1.0f;   // A07: el resplandor de los rayos del jefe no cubre media pantalla
-      Banda(dl, fx_.halo, p, q, hw * 4.0f * hz, Rgb(e.color, 0.25f * ak));
-      Banda(dl, fx_.halo, p, q, hw * 2.2f * hz, Rgb(e.color, 0.60f * ak));
+      haz(fx_.halo, hw * 4.0f * hz, Rgb(e.color, 0.25f * ak), false);
+      haz(fx_.halo, hw * 2.2f * hz, Rgb(e.color, 0.60f * ak), false);
       if (fxb3) Aditiva(dl, false);
-      Banda(dl, fx_.halo, p, q, hw * 0.9f, IM_COL32(255, 255, 255, int(230 * a)));
+      haz(fx_.halo, hw * 0.9f, IM_COL32(255, 255, 255, int(230 * a)), false);
       if (ArqDe(e) == Arquetipo::RayoFino) {
         Usa(fx_.nucleo, 5, "nucleo");
         const float dx = q.x - p.x, dy = q.y - p.y, l = std::max(1.0f, std::sqrt(dx * dx + dy * dy)), nx = -dy / l, ny = dx / l;
@@ -1346,6 +1457,7 @@ void Modo::EfectoSuelo(ImDrawList* dl, const Vista& v, const Efecto2D& e) {
   if (SueloNativo(dl, v, e)) return;
   const ImVec2 p = v.P(e.x, e.y);
   const float r = e.radio * v.S, a = std::min(1.0f, e.Vida01() * 4.0f);
+  const auto aro = [&](float f, ImU32 col) { Spr(dl, fx_.anillo, p, r * 2 * f, r * 2 * f * v.sp, col); };   // el anillo de onda de B3 echado en el suelo
   switch (e.forma) {
     case Forma::Aura: {
       const float pul = 0.92f + 0.08f * std::sin(t_ * 8.0f);
@@ -1377,7 +1489,7 @@ void Modo::EfectoSuelo(ImDrawList* dl, const Vista& v, const Efecto2D& e) {
       break;
     }
     case Forma::Explosion: {   // tanda 3: grieta en el suelo bajo la explosion (la hoja avanza con la vida del efecto)
-      if (const ps2::Tex* g = fx_.anillo ? nullptr : T3(kHoja0 + kGrieta)) {   // con el juego, su onda (AireNativo)
+      if (const ps2::Tex* g = fx_.anillo ? nullptr : T3(kHoja0 + int(kGrieta))) {   // con el juego, su onda (AireNativo)
         const DefHoja& h = kHojas[kGrieta];
         const int c = std::min(h.cuadros - 1, int((1.0f - e.Vida01()) * float(h.cuadros)));
         DibujarCuadro(dl, g, c, h.cuadros, ImVec2(h.ax, h.ay), p, e.radio * 2.6f * v.S / float(g->h), IM_COL32(255, 255, 255, int(255 * std::min(1.0f, e.Vida01() * 3.0f))));
@@ -1417,9 +1529,9 @@ void Modo::EfectoSuelo(ImDrawList* dl, const Vista& v, const Efecto2D& e) {
       }
       if (const ps2::Tex* an = T3(kAnillo)) {   // tanda 3: el octavo (lienzo entero, pivote 128,128) girado 8 veces en el suelo y proyectado
         const float s = r * 128.0f / 123.0f;    // borde exterior del anillo (123 px al 50 % de alfa) = radio del aviso
-        for (int k = 0; k < 8; ++k) DibujarGirada(dl, an, p, ImVec2(s, s), float(k) * 0.7853982f, v.sp, IM_COL32(255, 255, 255, int(170 + 85 * pul)));
+        for (int k = 0; k < (rw_ ? 1 : 8); ++k) DibujarGirada(dl, an, p, ImVec2(s, s), float(k) * 0.7853982f, v.sp, IM_COL32(255, 255, 255, int(170 + 85 * pul)));
         if (f > 0.05f)   // se llena hasta el ataque: el mismo anillo cerrandose desde dentro
-          for (int k = 0; k < 8; ++k) DibujarGirada(dl, an, p, ImVec2(s * f, s * f), float(k) * 0.7853982f, v.sp, IM_COL32(255, 255, 255, int(120 * f)));
+          for (int k = 0; k < (rw_ ? 1 : 8); ++k) DibujarGirada(dl, an, p, ImVec2(s * f, s * f), float(k) * 0.7853982f, v.sp, IM_COL32(255, 255, 255, int(120 * f)));
         break;
       }
       dl->AddEllipseFilled(p, ImVec2(r * f, r * f * v.sp), IM_COL32(255, 40, 20, 70), 0, 40);
@@ -1437,6 +1549,7 @@ void Modo::EfectoSuelo(ImDrawList* dl, const Vista& v, const Efecto2D& e) {
     }
     case Forma::Sombra: {   // sombra del proyectil: crece de un cuadro a otro hasta el impacto (6 cuadros, tinta final de ~194 px = el radio)
       const float f = 1.0f - e.Vida01();
+      if (rw_ && fx_.anillo && e.radio > 3.0f) { aro(1, Rgb(0xFF4628, 0.95f)), aro(f, Rgb(e.color, 0.9f)); break; }
       if (e.radio > 3.0f) {   // A07: esfera grande (Spirit Bomb, Supernova): el radio exacto del impacto, un aro que se llena
         dl->AddEllipseFilled(p, ImVec2(r * f, r * f * v.sp), Rgb(e.color, 0.10f + 0.14f * f), 0, 48);
         dl->AddEllipse(p, ImVec2(r, r * v.sp), IM_COL32(255, 70, 40, int(120 + 120 * f)), 0, 48, std::max(2.0f, 3.0f * k_));
@@ -1446,12 +1559,14 @@ void Modo::EfectoSuelo(ImDrawList* dl, const Vista& v, const Efecto2D& e) {
         DibujarCuadro(dl, sh, std::min(5, int(f * 6.0f)), 6, ImVec2(128, 128), p, e.radio * 2.0f * v.S / 194.0f, IM_COL32(255, 255, 255, 235));
       else
         dl->AddEllipseFilled(p, ImVec2(r * f, r * f * v.sp), IM_COL32(0, 0, 0, 120), 0, 24);
-      dl->AddEllipse(p, ImVec2(r, r * v.sp), IM_COL32(255, 60, 40, int(60 + 80 * f)), 0, 32, std::max(1.5f, 2.0f * k_));   // donde dara
+      if (rw_ && fx_.anillo) aro(1, Rgb(0xFF3C28, 0.5f + 0.4f * f));
+      else dl->AddEllipse(p, ImVec2(r, r * v.sp), IM_COL32(255, 60, 40, int(60 + 80 * f)), 0, 32, std::max(1.5f, 2.0f * k_));   // donde dara
       break;
     }
     case Forma::AvisoRayo: {   // marca del rayo (4 cuadros a 8 fps en bucle, ancla 128,154) y el circulo que se llena hasta que cae
       const float f = 1.0f - e.Vida01();
-      dl->AddEllipseFilled(p, ImVec2(r * f, r * f * v.sp), IM_COL32(150, 210, 255, int(50 + 50 * f)), 0, 32);
+      if (rw_ && fx_.anillo) aro(1, Rgb(0xFF6A30, 0.9f)), aro(f, Rgb(0xFFD070, 0.9f));
+      else dl->AddEllipseFilled(p, ImVec2(r * f, r * f * v.sp), IM_COL32(150, 210, 255, int(50 + 50 * f)), 0, 32);
       if (const ps2::Tex* mk = T3(kMarcaRayo))
         DibujarCuadro(dl, mk, int(e.t * 8.0f) % 4, 4, ImVec2(128, 154), p, e.radio * 2.0f * v.S / 200.0f);
       else
@@ -1471,7 +1586,34 @@ void Modo::TeselaSuelo(ImDrawList* dl, const Vista& v, const ps2::Tex* t, float 
     }
 }
 
+// Goku nino: el baston de su propio modelo de B3, girando (golpe normal) o alargado y barriendo (firma)
+static bool Baston(ImDrawList* dl, const auto& v, const Efecto2D& e, const DefTecnica& d) {
+  if (e.hostil || d.id != "baston_sagrado" || (e.forma != Forma::Disco && e.forma != Forma::Rayo)) return false;
+  const ImTextureID tex = pasarela::nave::TexturaPiezaB3(252, "MSOWD");
+  if (!tex) return false;
+  const bool firma = e.forma == Forma::Rayo;
+  const float m = std::max(1.0f, e.radio * 2.0f), hw = std::max(2.5f, v.S * (firma ? 0.16f : 0.09f));
+  const auto quad = [&](float g, ImTextureID t, ImU32 col, float atras) {   // atras: estela de los golpes ya dados
+    const float ca = std::cos(e.ang - atras), sa = std::sin(e.ang - atras), l = firma ? std::hypot(e.x2 - e.x, e.y2 - e.y) : m;
+    ImVec2 a = firma ? v.P(e.x + ca * 0.5f, e.y + sa * 0.5f) : v.P(e.x - ca * l, e.y - sa * l), b = v.P(e.x + ca * l, e.y + sa * l);
+    a.y -= v.S * 0.7f, b.y -= v.S * 0.7f;
+    float nx = -(b.y - a.y), ny = b.x - a.x;
+    const float n = std::hypot(nx, ny);
+    if (n < 1) return;
+    const float ex = ny / n * (g - hw), ey = -nx / n * (g - hw);   // el borde negro asoma tambien por las puntas
+    nx *= g / n, ny *= g / n, a.x -= ex, a.y -= ey, b.x += ex, b.y += ey;
+    const ImVec2 q0(a.x + nx, a.y + ny), q1(b.x + nx, b.y + ny), q2(b.x - nx, b.y - ny), q3(a.x - nx, a.y - ny);
+    if (t) dl->AddImageQuad(t, q0, q1, q2, q3, ImVec2(0.98f, 0.73f), ImVec2(0.98f, 0.03f), ImVec2(0.78f, 0.03f), ImVec2(0.78f, 0.73f), col);
+    else dl->AddQuadFilled(q0, q1, q2, q3, col);
+  };
+  for (int k = 4; k > 0; --k) quad(hw, tex, IM_COL32(255, 255, 255, 90 - 18 * k), 0.13f * float(k));
+  quad(hw + std::max(1.5f, v.S * 0.035f), 0, IM_COL32(12, 4, 8, 255), 0);
+  quad(hw, tex, IM_COL32_WHITE, 0);
+  return true;
+}
+
 void Modo::EfectoAire(ImDrawList* dl, const Vista& v, const Efecto2D& e) {
+  if (rw_ && e.def < datos_.tecnicas.size() && Baston(dl, v, e, datos_.tecnicas[e.def])) return;
   if (e.forma == Forma::Sombra && e.radio > 3.0f && fx_.halo) {   // A07: Spirit Bomb / Supernova: esfera de energia que crece sobre el jugador y cae al final
     const float f = e.Vida01(), caida = f > 0.35f ? 0.0f : 1.0f - f / 0.35f, pul = 0.94f + 0.06f * std::sin(t_ * 12.0f);
     ImVec2 q = v.P(e.x, e.y);
@@ -1845,5 +1987,8 @@ bool Modo::Flecha(ImDrawList* dl, int pieza, ImVec2 p, float W, float H, float s
   if (donde) *donde = q;
   return true;
 }
+
+int Modo::FormaJefe() const { return ModeloJefe(j_->DJ(), j_->jefe.fase, j_->config.jefes_v2, j_->config.jefes_dos_fases).forma; }
+Modelo Modo::ModeloJefeInicial(const DefJefe& d) { return ModeloJefe(d, 1, true, REXCVAR_GET(dbz3_survivors_jefes_dos_fases)); }
 
 }  // namespace dbz3::survivors::interno

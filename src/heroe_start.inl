@@ -3,9 +3,13 @@
 #include <imgui.h>
 #include <rex/ui/imgui_dialog.h>
 #include "launcher/launcher_state.h"
+#include "launcher/ui_kit.h"
+#include <cmath>
+#include <cfloat>
 #include "launcher/i18n.h"
 #include "ingame/game_style.h"
 
+namespace dbz3 { bool GameDimmed(); bool OverlayOpen(); }   // ventana sin foco; menu F1 o launcher encima
 namespace dbz3::heroe_start {
 constexpr dbz3::GA kMapa = 0x82479A60;
 bool DibujarSprite(PPCContext& ctx, uint8_t* base, Dbz3GuestFn orig);
@@ -13,7 +17,7 @@ std::atomic<long long> visto{-100000};
 std::atomic<bool> foco{false};
 
 bool Activa(uint8_t* base) {
-  return dbz3::heroe_ui::HabitacionActiva() &&
+  return !dbz3::whatif::Activa() && dbz3::heroe_ui::HabitacionActiva() &&
       dbz3::campaigns::g_slot_fighter.count(REX_LOAD_U8(dbz3::GA(0x824A58A0)));
 }
 
@@ -22,11 +26,23 @@ class Fila final : public rex::ui::ImGuiDialog {
   explicit Fila(rex::ui::ImGuiDrawer* drawer) : ImGuiDialog(drawer) {}
  protected:
   void OnDraw(ImGuiIO& io) override {
-    if (dbz3::campaigns::AhoraMs() - visto.load() > 120) return;
+    if (dbz3::campaigns::AhoraMs() - visto.load() > 120 || dbz3::GameDimmed() || dbz3::OverlayOpen()) return;
     namespace S = dbz3::ingame::style;
     const auto a = S::GameArea(io);
     auto* dl = ImGui::GetForegroundDrawList();
-    S::MenuText(dl, a.At(600, 775), 59 * a.s, dbz3::i18n::T("Habitación", "Room"), foco.load(), false, 470 * a.s);
+    // La cuarta fila comparte el azul y el contorno de las tres que dibuja DU.
+    const char* texto = dbz3::i18n::T("Habitación", "Room");
+    ImFont* f = dbz3::launcher::ui::GetFonts().menu;
+    if (!f) f = ImGui::GetFont();
+    const float tam = S::MenuTextFitSize(59 * a.s, texto, 470 * a.s);
+    const ImVec2 c = a.At(600, 775), ext = f->CalcTextSizeA(tam, FLT_MAX, 0, texto);
+    const ImVec2 pos(c.x - ext.x * .5f, c.y - ext.y * .5f);
+    const bool activa = foco.load();
+    for (int i = 0; i < 12; ++i) {
+      const float ang = i * .5235988f, r = tam * .085f;
+      dl->AddText(f, tam, ImVec2(pos.x + r * std::cos(ang), pos.y + r * std::sin(ang)), IM_COL32(4, 8, 14, 255), texto);
+    }
+    dl->AddText(f, tam, pos, activa ? IM_COL32(86, 229, 255, 255) : IM_COL32(28, 110, 140, 255), texto);
   }
 };
 
@@ -82,7 +98,7 @@ DBZ3_HOOK_EU(sub_821C3FD0) {
   const uint16_t rep = uint16_t(REX_LOAD_U16(pad + 18) | REX_LOAD_U16(pad + 114));
   const unsigned fila = REX_LOAD_U32(kMapa + 228);
   const bool antes = foco.load();
-  bool consumir = false, abrir = false;
+  bool consumir = false, abrir = false, tecnicas = false;
   if (antes) {
     if (pr & 0x4000) abrir = consumir = true;
     else if (pr & 0x1008) foco = false;  // cierre nativo con B / START
@@ -94,6 +110,9 @@ DBZ3_HOOK_EU(sub_821C3FD0) {
       REX_STORE_U32(kMapa + 228, nueva);
       foco = false; consumir = true;
     }
+  } else if ((pr & 0x4000) && fila == 0 && int(REX_LOAD_U8(dbz3::GA(0x824A58A0))) == dbz3::heroe::CasillaDu()) {
+    // «Editar habilid.»: las tecnicas del Heroe van en sus cuatro huecos, no en la bandeja nativa (salia vacia y con la cara de otro).
+    tecnicas = abrir = consumir = true;
   } else if (!(pr & 0x5009) && (((rep & 0x40) && fila == 2) || ((rep & 0x10) && fila == 0))) {
     Desmarcar(ctx, base, fila);
     foco = true; consumir = true;
@@ -109,8 +128,8 @@ DBZ3_HOOK_EU(sub_821C3FD0) {
   else visto = -100000, foco = false;
   if (abrir) {
     visto = -100000; foco = false;
-    dbz3::rpg::AbrirHabitacionMapa();
-    REXLOG_INFO("dbz3 solHAB: Habitacion abierta desde START");
+    dbz3::rpg::AbrirHabitacionMapa(tecnicas);
+    REXLOG_INFO("dbz3 solHAB: {} desde START", tecnicas ? "Tecnicas abiertas" : "Habitacion abierta");
   }
 }
 

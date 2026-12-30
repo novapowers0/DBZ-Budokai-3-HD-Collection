@@ -22,6 +22,10 @@ const ps2::Tex* Ui(const char* pieza);                        // res/mejoras/ui/
 const ps2::Tex* Fondo(const char* escenario, const char* capa);   // ("llanura", "suelo" | "medio" | "lejano")
 const ps2::Tex* Arte(const char* rel);                        // res/survivors/<rel>: arte de la tanda 3 ("01_recogibles/recogible_iman.png"...)
 const ps2::Tex* ArteMejoras(const char* rel);                 // res/mejoras/<rel> (solo lectura: "rogue/ui_candado.png")
+// Rework: con true, lo de res/ sale de las piezas de Budokai 3 del jugador (res/survivors/arte_nativo.txt) y lo que no este en la tabla queda sin
+// dibujo. Solo lo enciende Survivors al abrirse y lo apaga al cerrarse.
+void ArteNativo(bool si);
+bool ArteNativo();
 void LiberarTexturas();                                       // al cerrar el modo (~25 MB de GPU por escenario: 3 capas de 1920x1080 RGBA)
 
 // ---- tanda 3 (metadatos_tanda3.json): hojas de cuadros, piezas giradas y cifras

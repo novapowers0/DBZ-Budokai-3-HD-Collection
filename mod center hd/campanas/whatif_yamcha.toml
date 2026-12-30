@@ -1,0 +1,287 @@
+# What-If: Yamcha reencarnado («Despertar en el desierto»). Revisado con APOYO45/H2 y NORMAS.
+# Inspirado solo en la premisa general del spin-off de Dragon Garow Lee. Textos, escenas y chistes propios.
+# Receta en campanas/WHATIF.md. En cada charla habla primero la cara de la izquierda (rival) y luego el jugador.
+[campana]
+nombre = "What-If: Yamcha reencarnado"
+mod = "whatif_yamcha"
+descripcion = "What-If de Universo Dragon: Despertar en el desierto."
+
+[whatif]
+capsulas = [66, 67]
+personajes = [13]
+jugador = 13
+retrato = 1452
+orden = 9
+dificultad = 3
+escena = "whatif_yamcha_mini"
+titulo_es = "Despertar en el desierto"
+titulo_en = "Awakening in the Desert"
+titulo_fr = "Éveil dans le désert"
+titulo_de = "Erwachen in der Wüste"
+titulo_it = "Risveglio nel deserto"
+titulo_pt = "Despertar no deserto"
+titulo_ja = "砂漠の目覚め"
+subtitulo_es = "Yamcha reencarnado"
+subtitulo_en = "Reincarnated Yamcha"
+subtitulo_fr = "Yamcha réincarné"
+subtitulo_de = "Wiedergeborener Yamcha"
+subtitulo_it = "Yamcha reincarnato"
+subtitulo_pt = "Yamcha reencarnado"
+subtitulo_ja = "転生ヤムチャ"
+descripcion_es = "Alguien despierta en el cuerpo de Yamcha y recuerda su final. Si cambia una pieza, ¿aguantará lo que se adelante?"
+descripcion_en = "Someone wakes up inside Yamcha's body, remembering the ending. If he shifts one piece, can he survive what moves up?"
+descripcion_fr = "Quelqu'un s'éveille dans le corps de Yamcha en se rappelant la fin. S'il change une pièce, tiendra-t-il devant ce qui s'avance ?"
+descripcion_de = "Jemand erwacht in Yamchas Körper und kennt das Ende. Wenn er eine Figur verschiebt, hält er stand, was dann früher kommt?"
+descripcion_it = "Qualcuno si risveglia nel corpo di Yamcha ricordando il finale. Se sposta una pedina, reggerà a ciò che si anticipa?"
+descripcion_pt = "Alguém desperta no corpo de Yamcha lembrando-se do final. Se mudar uma peça, aguentará o que se adianta?"
+descripcion_ja = "何者かがヤムチャの体で目を覚まし、最後の結末を知っている。一手を変えたとき、早まる運命に耐えられるか。"
+recompensa_es = "Técnica: Bola de Espíritu"
+recompensa_en = "Technique: Spirit Ball"
+recompensa_fr = "Technique : Balle spirituelle"
+recompensa_de = "Technik: Geistball"
+recompensa_it = "Tecnica: Sfera Spirituale"
+recompensa_pt = "Técnica: Bola Espiritual"
+recompensa_ja = "技：操気弾"
+
+[historia]
+musica_narracion = 135269   # 4197: narracion general
+
+# --- Saga 1: empezar por el final
+[[capitulo]]
+rival = 1
+escenario = 2
+fondo_dialogo = 1525    # Kame House (isla del maestro)
+musica_dialogo = 135268   # 4196: entrenamiento / broma suave
+nivel = 1
+retratos_dialogo = [1432, 1452]
+retratos_victoria = [1432, 1452]
+retrato_mapa = 1446
+imagenes = [{ imagen = "whatif_yamcha_despertar", paginas = 2 }, { imagen = "whatif_yamcha_isla", paginas = 2 }]
+es = ["Un desconocido despertó dentro del cuerpo de Yamcha.", "Recordaba su final exacto: un cráter y una burla eterna.", "Saltó los rodeos y empezó por el final: entrenar en serio.", "Sabía dónde fallaba cada rival antes de su primer golpe."]
+en = ["A stranger woke up inside Yamcha's body.", "He remembered his exact ending: a crater and eternal mockery.", "He skipped the detours and started from the end: serious training.", "He knew where every rival would fail before their first blow."]
+fr = ["Un inconnu s'est réveillé dans le corps de Yamcha.", "Il se rappelait sa fin exacte : un cratère et une moquerie éternelle.", "Il a sauté les détours et commencé par la fin : s'entraîner sérieusement.", "Il savait où chaque rival faillirait avant son premier coup."]
+de = ["Ein Fremder erwachte im Körper von Yamcha.", "Er erinnerte sich an sein genaues Ende: ein Krater und ewiger Spott.", "Er ließ die Umwege aus und begann am Ende: mit ernsthaftem Training.", "Er wusste, wo jeder Rivale vor dem ersten Schlag versagen würde."]
+it = ["Uno sconosciuto si è risvegliato nel corpo di Yamcha.", "Ricordava la sua fine esatta: un cratere e una beffa eterna.", "Saltò i giri e cominciò dalla fine: allenarsi sul serio.", "Sapeva dove ogni rivale avrebbe fallito prima del primo colpo."]
+pt = ["Um desconhecido acordou dentro do corpo de Yamcha.", "Lembrava-se do seu final exato: uma cratera e uma chacota eterna.", "Saltou os rodeios e começou pelo fim: treinar a sério.", "Sabia onde cada rival falharia antes do primeiro golpe."]
+ja = ["見知らぬ何者かがヤムチャの体の中で目を覚ました。", "最後の結末をはっきり覚えていた。クレーターと、永遠の嘲笑を。", "回り道を飛ばし、最後から始めた。本気で修行することだ。", "どの相手が最初の一撃の前に崩れるか、知っていた。"]
+llegada_es = ["Qué raro es oír las olas y recordar cómo acaba todo."]
+llegada_en = ["How strange to hear the waves and remember how it all ends."]
+llegada_fr = ["Étrange d'entendre les vagues et de savoir comment tout finit."]
+llegada_de = ["Wie seltsam, die Wellen zu hören und zu wissen, wie alles endet."]
+llegada_it = ["Che strano sentire le onde e ricordare come finisce tutto."]
+llegada_pt = ["Que estranho ouvir as ondas e lembrar como tudo acaba."]
+llegada_ja = ["波の音を聞きながら、結末を覚えているなんて変な気分だ。"]
+dialogo_es = ["¿Y esa cara tan seria? Ayer te temblaban las piernas por nada.", "Ayer era otro. Hoy no rías hasta acabar el golpe: vigilo tu flanco."]
+dialogo_en = ["Why so serious? Yesterday your legs shook over nothing.", "Another man yesterday. Don't laugh: I watch your flank."]
+dialogo_fr = ["Pourquoi si sérieux ? Hier, tes jambes tremblaient pour rien.", "Hier, c'était un autre. Ne ris pas : je surveille ton flanc."]
+dialogo_de = ["Warum so ernst? Gestern zitterten dir die Beine vor nichts.", "Gestern war ein anderer. Lach nicht: Ich achte auf deine Flanke."]
+dialogo_it = ["Perché quella faccia seria? Ieri ti tremavano le gambe per niente.", "Ieri ero un altro. Non ridere: sorveglio il tuo fianco."]
+dialogo_pt = ["Porque essa cara séria? Ontem tremiam-te as pernas por nada.", "Ontem era outro. Não te rias antes de acabar o golpe: vigio o teu flanco."]
+dialogo_ja = ["なんだその真面目な顔は？昨日は何でもないことに脚を震わせてたぞ。", "昨日の俺は別人だ。一撃を終えるまで笑うなよ。左の脇は見ている。"]
+victoria_es = ["¡Ey! ¡Me pillaste justo cuando me puse a reír!", "Costumbre tuya. Si no te distraes, subimos de nivel."]
+victoria_en = ["Hey! You caught me right when I started laughing!", "Your habit. Keep your mind on the fight and we go up a level."]
+victoria_fr = ["Hé ! Tu m'as eu juste au moment où je riais !", "C'est ton habitude. Ne te distrais pas et on monte d'un niveau."]
+victoria_de = ["Hey! Du hast mich erwischt, genau als ich lachte!", "Deine Angewohnheit. Bleib bei der Sache, dann steigen wir auf."]
+victoria_it = ["Ehi! Mi hai preso proprio quando ho iniziato a ridere!", "Un tuo vizio. Se non ti distrai, saliamo di livello."]
+victoria_pt = ["Ei! Apanhaste-me mesmo quando me pus a rir!", "É o teu hábito. Se não te distraíres, subimos de nível."]
+victoria_ja = ["うわ！笑いかけたところを捕まえたな！", "お前の癖だ。気を抜かなければ、もっと強くなれる。"]
+mapa_es = ["¿De verdad vas a pedirle entrenar ya mismo?"]
+mapa_en = ["Are you really asking him to train right now?"]
+mapa_fr = ["Tu lui demandes vraiment de s'entraîner tout de suite ?"]
+mapa_de = ["Du willst ihn wirklich sofort zum Training auffordern?"]
+mapa_it = ["Davvero gli chiedi di allenarsi subito?"]
+mapa_pt = ["Vais mesmo pedir-lhe para treinar já?"]
+mapa_ja = ["本当に今すぐ修行を頼む気か？"]
+
+[[capitulo]]
+premio = 68
+rival = 12
+escenario = 0
+fondo_dialogo = 1543    # Torneo
+musica_dialogo = 135265   # 4193: desafio entre amigos
+nivel = 2
+retratos_dialogo = [1487, 1452]
+retratos_victoria = [1487, 1452]
+dialogo_es = ["No miras la copa. ¿Cómo sabes que iba a amagar arriba?", "Porque siempre preparas lo mismo antes del remate. Vamos."]
+dialogo_en = ["You aren't eyeing the cup, Yamcha. How did you read my high feint?", "Because you always set it up the same way before finishing. Let's go."]
+dialogo_fr = ["Tu ne regardes pas la coupe. Comment as-tu lu ma feinte ?", "Tu prépares toujours pareil avant de finir. Allons-y."]
+dialogo_de = ["Du siehst nicht auf den Pokal. Woher kanntest du meine Finte?", "Weil du vor dem Abschluss immer dasselbe machst. Los."]
+dialogo_it = ["Non guardi la coppa. Come sapevi che avrei fintato in alto?", "Perché prepari sempre la stessa cosa prima del colpo finale. Andiamo."]
+dialogo_pt = ["Não olhas para a taça. Como sabias que ia fintar por cima?", "Porque preparas sempre o mesmo antes de rematar. Vamos."]
+dialogo_ja = ["優勝杯を見ていないな。なぜ上へのフェイントを読めた？", "お前はいつも決める前に同じ準備をするからだ。行こう。"]
+victoria_es = ["Me desmontaste el plan. Entrenaremos juntos.", "Trato hecho. Y enséñame a concentrar el ki como tú."]
+victoria_en = ["You took my plan apart. We'll train together.", "Deal. And teach me to focus my ki the way you do."]
+victoria_fr = ["Tu as démonté mon plan. On s'entraînera ensemble.", "Marché conclu. Apprends-moi à concentrer mon ki."]
+victoria_de = ["Du hast meinen Plan zerlegt. Wir trainieren zusammen.", "Abgemacht. Und lehr mich, mein Ki so zu bündeln wie du."]
+victoria_it = ["Mi hai smontato il piano. Ci alleneremo insieme.", "Affare fatto. E insegnami a concentrare il ki come te."]
+victoria_pt = ["Desmontaste-me o plano. Vamos treinar juntos.", "Trato feito. E ensina-me a concentrar o ki como tu."]
+victoria_ja = ["作戦を崩された。一緒に修行しよう。", "約束だ。それと、お前みたいに気を集めるコツを教えてくれ。"]
+
+# --- Saga 2: la nave escondida
+[[capitulo]]
+saga = true
+planeta = 1
+rival = 11
+escenario = 7
+fondo_dialogo = 1536    # Namek
+musica_dialogo = 135277   # 4205: charla seria / sospecha
+nivel = 3
+retratos_dialogo = [1449, 1452]
+retratos_victoria = [1449, 1452]
+imagenes = [{ imagen = "whatif_yamcha_nave", paginas = 2 }, { imagen = "whatif_yamcha_namek", paginas = 2 }]
+es = ["Yamcha encontró la nave oculta de Kami y pronunció su clave: 'Piccolo'.", "Piccolo lo vio abrirla y desconfió: ningún humano debía conocer ese nombre.", "Voló con él a Namek para vigilarlo. El Gran Anciano despertó su fuerza.", "Piccolo exigió probarla en combate antes de fiarse de alguien que sabía tanto."]
+en = ["Yamcha found Kami's hidden ship and spoke its password: 'Piccolo'.", "Piccolo watched him open it and grew wary: no human should know that name.", "He flew with him to Namek to keep watch. The Grand Elder unlocked his power.", "Piccolo demanded to test it in battle before trusting someone who knew so much."]
+fr = ["Yamcha a trouvé le vaisseau caché de Kami et dit son mot de passe : 'Piccolo'.", "Piccolo l'a vu l'ouvrir et s'est méfié : aucun humain ne devait connaître ce nom.", "Il a volé avec lui jusqu'à Namek pour le surveiller. Le Grand Ancien a éveillé sa force.", "Piccolo a exigé de l'éprouver en combat avant de se fier à qui savait tant de choses."]
+de = ["Yamcha fand Kamis verstecktes Schiff und sprach das Passwort: 'Piccolo'.", "Piccolo sah ihn es öffnen und wurde misstrauisch: Kein Mensch sollte diesen Namen kennen.", "Er flog mit nach Namek, um aufzupassen. Der Große Älteste weckte seine Kraft.", "Piccolo wollte sie im Kampf prüfen, bevor er jemandem traute, der so viel wusste."]
+it = ["Yamcha ha trovato la nave nascosta di Kami e ha detto la parola d'ordine: 'Piccolo'.", "Piccolo l'ha visto aprirla e si è insospettito: nessun umano doveva conoscere quel nome.", "È volato con lui su Namecc per sorvegliarlo. Il Grande Anziano ha risvegliato la sua forza.", "Piccolo ha preteso di provarla in battaglia prima di fidarsi di chi sapeva tanto."]
+pt = ["Yamcha encontrou a nave escondida de Kami e disse a palavra-chave: 'Piccolo'.", "Piccolo viu-o abri-la e desconfiou: nenhum humano devia conhecer aquele nome.", "Voou com ele até Namek para o vigiar. O Grande Ancião despertou a sua força.", "Piccolo exigiu testá-la em combate antes de confiar em quem sabia tanto."]
+ja = ["ヤムチャは神様の隠した宇宙船を見つけ、合言葉を告げた。「ピッコロ」。", "ピッコロはそれを見て疑った。人間が知るはずのない名だ。", "彼は見張るためナメック星まで同行した。最長老がヤムチャの力を目覚めさせた。", "ピッコロは、そんなに知る者を信じる前に、その力を実戦で試せと迫った。"]
+llegada_es = ["Qué silencio tan raro hay en Namek. Mejor que dure."]
+llegada_en = ["How strangely quiet Namek is. Better let it last."]
+llegada_fr = ["Quel silence étrange sur Namek. Pourvu que ça dure."]
+llegada_de = ["Wie seltsam still Namek ist. Hoffentlich bleibt es so."]
+llegada_it = ["Che silenzio strano su Namecc. Meglio che duri."]
+llegada_pt = ["Que silêncio estranho em Namek. Melhor que dure."]
+llegada_ja = ["ナメック星は妙に静かだ。このままならいいが。"]
+dialogo_es = ["¿Cómo sabías la clave de esa nave? No me fío de un humano así.", "No pido tu confianza. Solo mira si miento antes de que lleguen."]
+dialogo_en = ["How did you know that ship's password? I don't trust a human like that.", "I'm not asking for trust. Just see if I'm lying before they arrive."]
+dialogo_fr = ["Comment savais-tu le mot de passe ? Je ne me fie pas à toi.", "Pas besoin de confiance. Vois si je mens avant qu'ils arrivent."]
+dialogo_de = ["Woher kanntest du das Passwort? Solch einem Menschen traue ich nicht.", "Kein Vertrauen nötig. Sieh, ob ich lüge, bevor sie kommen."]
+dialogo_it = ["Come sapevi la parola d'ordine? Non mi fido di un umano così.", "Non chiedo la tua fiducia. Guarda solo se mento, prima che arrivino."]
+dialogo_pt = ["Como sabias a palavra-chave? Não confio em ti.", "Não peço a tua confiança. Vê só se minto, antes de eles chegarem."]
+dialogo_ja = ["あの船の合言葉をなぜ知っていた？そんな人間は信じられん。", "信じろとは言わない。連中が来る前に、俺が嘘をついていないか見ていてくれ。"]
+victoria_es = ["Esa fuerza y esa nave no son casualidad. Volvamos a la Tierra.", "Prepárate. Si adelantamos los pasos, ellos también."]
+victoria_en = ["That power and that ship are no coincidence. Let's return to Earth.", "Get ready. If we move up the steps, so will they."]
+victoria_fr = ["Cette force et ce vaisseau ne sont pas un hasard. Rentrons sur Terre.", "Prépare-toi. Si nous avançons les étapes, eux aussi."]
+victoria_de = ["Kraft und Schiff sind kein Zufall. Zurück zur Erde.", "Mach dich bereit. Wenn wir Schritte vorziehen, tun sie es auch."]
+victoria_it = ["Questa forza e questa nave non sono un caso. Torniamo sulla Terra.", "Prepàrati. Se anticipiamo i passi, lo faranno anche loro."]
+victoria_pt = ["Essa força e essa nave não são coincidência. Voltemos à Terra.", "Prepara-te. Se adiantarmos os passos, eles também."]
+victoria_ja = ["その力とあの船は偶然ではない。地球へ戻ろう。", "備えろ。俺たちが一手早めれば、向こうも早める。"]
+mapa_es = ["Namek ya no tiene secretos. Volvamos: los saiyanos no van a esperar."]
+mapa_en = ["Namek holds no more secrets. Let's go back: the Saiyans won't wait."]
+mapa_fr = ["Namek n'a plus de secrets. Rentrons : les Saiyans n'attendront pas."]
+mapa_de = ["Namek hat keine Geheimnisse mehr. Zurück: Die Saiyajins warten nicht."]
+mapa_it = ["Namecc non ha più segreti. Torniamo: i Saiyan non aspetteranno."]
+mapa_pt = ["Namek já não tem segredos. Voltemos: os saiyajins não vão esperar."]
+mapa_ja = ["ナメック星にもう秘密はない。戻ろう。サイヤ人たちは待ってくれない。"]
+
+# --- Saga 3: sin cráter
+[[capitulo]]
+saga = true
+planeta = 0
+rival = 42
+escenario = 4
+fondo_dialogo = 1528    # rocas
+musica_dialogo = 135275   # 4203: amenaza
+nivel = 3
+retratos_dialogo = [1491, 1452]
+retratos_victoria = [1446, 1452]
+imagenes = [{ imagen = "whatif_yamcha_llegada", paginas = 2 }, { imagen = "whatif_yamcha_saiyans", paginas = 2 }]
+es = ["Llegó el día que Yamcha llevaba años temiendo y queriendo reescribir.", "Delante de Krilin y frente al saibaiman, dio un paso al frente: hoy no habría cráter.", "A lo lejos esperan Nappa y Vegeta, seguros de que un saibaiman bastará.", "Yamcha conoce el guion: si vence demasiado rápido, Vegeta no esperará a Goku."]
+en = ["The day Yamcha had feared and longed to rewrite for years had come.", "Before Krillin and facing the Saibaman, he stepped up: today there would be no crater.", "Far off wait Nappa and Vegeta, sure that one Saibaman will be enough.", "Yamcha knows the script: win too fast, and Vegeta won't wait for Goku."]
+fr = ["Le jour que Yamcha craignait et voulait réécrire depuis des années était arrivé.", "Devant Krilin et face au Saibaiman, il avança : aujourd'hui, pas de cratère.", "Au loin attendent Nappa et Vegeta, sûrs qu'un Saibaiman suffira.", "Yamcha connaît le script : s'il gagne trop vite, Vegeta n'attendra pas Goku."]
+de = ["Der Tag war da, den Yamcha jahrelang gefürchtet und umschreiben wollte.", "Vor Krillin und dem Saibaiman trat er vor: Heute gäbe es keinen Krater.", "Weit hinten warten Nappa und Vegeta, sicher, dass ein Saibaiman reicht.", "Yamcha kennt das Drehbuch: Siegt er zu schnell, wartet Vegeta nicht auf Goku."]
+it = ["Era arrivato il giorno che Yamcha temeva e voleva riscrivere da anni.", "Davanti a Crilin e di fronte al Saibaiman fece un passo avanti: oggi niente cratere.", "Lontano aspettano Nappa e Vegeta, sicuri che un Saibaiman basterà.", "Yamcha conosce il copione: se vince troppo in fretta, Vegeta non aspetterà Goku."]
+pt = ["Chegou o dia que Yamcha temia e queria reescrever há anos.", "À frente de Kuririn e diante do Saibaiman, deu um passo: hoje não haveria cratera.", "Ao longe esperam Nappa e Vegeta, certos de que um Saibaiman basta.", "Yamcha conhece o guião: se vencer depressa demais, Vegeta não espera por Goku."]
+ja = ["ヤムチャが何年も恐れ、書き換えたいと願ってきた日が来た。", "クリリンの前、栽培マンの前に、彼は一歩出た。今日はクレーターを作らない。", "遠くではナッパとベジータが、栽培マン一つで足りると待ち構えている。", "ヤムチャは筋書きを知る。勝つのが速すぎれば、ベジータは悟空を待たない。"]
+llegada_es = ["Ahí estás, bicho verde. Hoy no me pillas distraído."]
+llegada_en = ["There you are, green bug. Not catching me off guard today."]
+llegada_fr = ["Te voilà, bestiole verte. Aujourd'hui, tu ne me prends pas de court."]
+llegada_de = ["Da bist du, grünes Vieh. Heute erwischst du mich nicht unvorbereitet."]
+llegada_it = ["Eccoti, bestia verde. Oggi non mi prendi alla sprovvista."]
+llegada_pt = ["Aí estás, bicho verde. Hoje não me apanhas distraído."]
+llegada_ja = ["来たな、緑の虫。今日は不意打ちはさせない。"]
+dialogo_es = ["¡Ki-ki-ki...!", "Sé que te agarras para estallar. ¡Hoy el cráter lo abro yo!"]
+dialogo_en = ["Ki-ki-ki...!", "I know you grab on to explode. Today I'm digging the crater!"]
+dialogo_fr = ["Ki-ki-ki... !", "Tu t'accroches pour exploser. Aujourd'hui, je creuse le cratère !"]
+dialogo_de = ["Ki-ki-ki...!", "Du krallst dich fest und explodierst. Heute grabe ich den Krater!"]
+dialogo_it = ["Ki-ki-ki...!", "So che ti aggrappi per esplodere. Oggi il cratere lo scavo io!"]
+dialogo_pt = ["Ki-ki-ki...!", "Sei que te agarras para explodir. Hoje a cratera abro-a eu!"]
+dialogo_ja = ["キーキーキー…！", "しがみついて爆発するんだろう。今日は俺がクレーターを掘る！"]
+victoria_es = ["¡Ni explotó! ¿Cómo sabías que iba a abrazarte?", "Ya me quemé una vez. ¡Ojo al grande!"]
+victoria_en = ["It didn't even blow! How did you know it would hug you?", "I got burned once already. Watch out for the big one!"]
+victoria_fr = ["Il n'a même pas explosé ! Comment savais-tu qu'il t'enlacerait ?", "Je me suis déjà brûlé une fois. Attention au grand !"]
+victoria_de = ["Er ist nicht explodiert! Woher wusstest du das?", "Ich habe mich schon einmal verbrannt. Achtung, der Große!"]
+victoria_it = ["Non è nemmeno esploso! Come sapevi che ti avrebbe abbracciato?", "Mi sono già bruciato una volta. Occhio al grande!"]
+victoria_pt = ["Nem sequer explodiu! Como sabias que ia abraçar-te?", "Já me queimei uma vez. Olho no grandalhão!"]
+victoria_ja = ["爆発しなかった！抱きつくってよく分かったな？", "一度焼かれたんでね。次は大柄だぞ！"]
+mapa_es = ["Ese calvo ya no sonríe. Voy a por Nappa."]
+mapa_en = ["That bald guy isn't smiling anymore. I'm going for Nappa."]
+mapa_fr = ["Ce chauve ne sourit plus. Je vais chercher Nappa."]
+mapa_de = ["Der Glatzkopf lacht nicht mehr. Ich gehe zu Nappa."]
+mapa_it = ["Quel calvo non sorride più. Vado da Nappa."]
+mapa_pt = ["Aquele careca já não sorri. Vou atrás do Nappa."]
+mapa_ja = ["あのハゲはもう笑っていない。ナッパの所へ行く。"]
+
+[[capitulo]]
+rival = 19
+escenario = 4
+fondo_dialogo = 1528    # rocas
+musica_dialogo = 135279   # 4207: crisis / giro
+nivel = 4
+retratos_dialogo = [1460, 1452]
+retratos_victoria = [1460, 1452]
+retrato_mapa = 1435
+dialogo_es = ["¡Juguete roto! ¿Te crees listo por adelantarte al bicho?", "Te enfadas y abres el costado derecho. ¡Hoy no cae nadie!"]
+dialogo_en = ["Broken toy! Think you're smart beating a bug?", "Madder you get, wider your right side. Nobody dies today!"]
+dialogo_fr = ["Jouet cassé ! Tu te crois malin d'avoir battu la bestiole ?", "Plus tu t'énerves, plus ton flanc droit s'ouvre. Personne ne meurt !"]
+dialogo_de = ["Kaputtes Spielzeug! Nur weil du das Vieh besiegst?", "Je wütender, desto offener die rechte Seite. Heute stirbt niemand!"]
+dialogo_it = ["Giocattolo rotto! Ti credi furbo a battere l'insetto?", "Più ti arrabbi, più apri il fianco destro. Oggi non cade nessuno!"]
+dialogo_pt = ["Brinquedo quebrado! Achas que és esperto por vencer o bicho?", "Quanto mais te enfadas, mais abres o lado direito. Hoje ninguém cai!"]
+dialogo_ja = ["壊れたおもちゃめ！虫を倒したくらいで調子に乗るな！", "怒るほど右脇が開くぞ。今日は誰も死なせん！"]
+victoria_es = ["¡V-Vegeta! ¡Este tipo sabe todos mis golpes...!", "...Calculé mal. Vegeta no piensa esperar a Goku. ¡Baja ahora mismo!"]
+victoria_en = ["V-Vegeta! This guy reads every blow...!", "...I miscalculated. Vegeta won't wait for Goku. He's coming down now!"]
+victoria_fr = ["V-Vegeta ! Ce type connaît tous mes coups... !", "...Erreur de calcul. Vegeta n'attend pas Goku. Il descend !"]
+victoria_de = ["V-Vegeta! Der kennt jeden meiner Schläge...!", "...Falsch gerechnet. Vegeta wartet nicht auf Goku. Er kommt!"]
+victoria_it = ["V-Vegeta! Questo sa tutti i miei colpi...!", "...Ho calcolato male. Vegeta non aspetta Goku. Scende subito!"]
+victoria_pt = ["V-Vegeta! Este tipo sabe todos os meus golpes...!", "...Calculei mal. Vegeta não espera por Goku. Vem já!"]
+victoria_ja = ["ベ、ベジータ！こいつ、俺の技を全部読む…！", "…計算違いだ。ベジータは悟空を待たない。今すぐ降りてくる！"]
+mapa_es = ["Demasiado rápido. Bajo ahora mismo, gusano insolente."]
+mapa_en = ["Too fast. I'm coming down right now, insolent worm."]
+mapa_fr = ["Trop rapide. Je descends tout de suite, ver insolent."]
+mapa_de = ["Zu schnell. Ich komme sofort runter, frecher Wurm."]
+mapa_it = ["Troppo in fretta. Scendo subito, verme insolente."]
+mapa_pt = ["Rápido demais. Desço já, verme insolente."]
+mapa_ja = ["速すぎる。今すぐ降りるぞ、生意気な虫けらめ。"]
+
+[[capitulo]]
+rival = 7
+traje_rival = 2
+escenario = 5
+fondo_dialogo = 1526    # llanuras
+musica_dialogo = 135276   # 4204: choque decisivo (una vez)
+nivel = 5
+retratos_dialogo = [1435, 1452]
+retratos_victoria = [1435, 1452]
+dialogo_es = ["Cambias mi calendario y crees salir vivo. ¡Te aplasto desde arriba!", "Calculé mal... ¡pero ese salto en picado lo ensayé cien veces!"]
+dialogo_en = ["Change my schedule and live? I'll crush you from above!", "I miscalculated... yet I drilled that diving drop a hundred times!"]
+dialogo_fr = ["Tu changes mon plan et tu crois vivre ? Je t'écrase d'en haut !", "J'ai mal calculé... mais ce plongeon, je l'ai répété cent fois !"]
+dialogo_de = ["Meinen Plan ändern und überleben? Ich zermalme dich von oben!", "Falsch gerechnet... doch diesen Sturzflug übte ich hundert Mal!"]
+dialogo_it = ["Cambi il mio calendario e credi di vivere? Ti schiaccio dall'alto!", "Ho calcolato male... ma quel tuffo l'ho provato cento volte!"]
+dialogo_pt = ["Mudas o meu plano e achas que vives? Esmago-te de cima!", "Calculei mal... mas aquele voo em picado ensaiei-o cem vezes!"]
+dialogo_ja = ["俺の予定を狂わせて生き残れると思うな。上から叩き潰す！", "計算違いだった…だが、あの急降下は百回稽古した！"]
+victoria_es = ["¡Imposible... me tiemblan las rodillas ante un humano!", "Si aguanto un minuto menos... me rompes entero."]
+victoria_en = ["Impossible... my knees are shaking before a human!", "If I'd lasted one minute less... you'd have broken me completely."]
+victoria_fr = ["Impossible... mes genoux tremblent devant un humain !", "Si j'avais tenu une minute de moins... tu me brisais entièrement."]
+victoria_de = ["Unmöglich... mir zittern die Knie vor einem Menschen!", "Hätte ich eine Minute kürzer durchgehalten... du brichst mich ganz."]
+victoria_it = ["Impossibile... mi tremano le ginocchia davanti a un umano!", "Se avessi resistito un minuto di meno... mi spezzavi del tutto."]
+victoria_pt = ["Impossível... tremem-me os joelhos diante de um humano!", "Se aguentasse um minuto menos... partias-me ao meio."]
+victoria_ja = ["あり得ん…人間の前で膝が震えるとは！", "あと一分もたなかったら…完全に砕かれていた。"]
+
+# --- Final y epílogo
+[[capitulo]]
+cierre_imagenes = [{ imagen = "whatif_yamcha_victoria", paginas = 2 }, { imagen = "whatif_yamcha_casa", paginas = 2 }]
+cierre_es = ["Vegeta subió a su cápsula y huyó. No faltó nadie al recuento.", "Yamcha se sentó en el suelo liso donde siempre había esperado un cráter.", "Piccolo se fue sin preguntar. Le bastó con verlo respirar.", "Había movido tantas piezas que su memoria ya no servía. Y aun así, sonreía."]
+cierre_en = ["Vegeta boarded his pod and fled. No one was missing from the roll call.", "Yamcha sat on the smooth ground where a crater had always waited for him.", "Piccolo left without asking. Seeing him breathe was enough.", "He had moved so many pieces that his memory was useless now. And still, he smiled."]
+cierre_fr = ["Vegeta est monté dans sa capsule et a fui. Personne ne manquait à l'appel.", "Yamcha s'est assis sur le sol lisse où un cratère l'attendait toujours.", "Piccolo est parti sans demander. Le voir respirer lui a suffi.", "Il avait tant bougé les pièces que sa mémoire ne servait plus. Et pourtant, il souriait."]
+cierre_de = ["Vegeta stieg in seine Kapsel und floh. Niemand fehlte beim Appell.", "Yamcha setzte sich auf den glatten Boden, wo immer ein Krater auf ihn wartete.", "Piccolo ging, ohne zu fragen. Es reichte ihm, ihn atmen zu sehen.", "Er hatte so viele Figuren verschoben, dass sein Gedächtnis versagte. Und er lächelte."]
+cierre_it = ["Vegeta è salito sulla sua capsula ed è fuggito. Nessuno mancava all'appello.", "Yamcha si è seduto sul terreno liscio dove un cratere lo aspettava sempre.", "Piccolo se n'è andato senza chiedere. Gli è bastato vederlo respirare.", "Aveva mosso tante pedine che la sua memoria non serviva più. E sorrideva lo stesso."]
+cierre_pt = ["Vegeta subiu à sua cápsula e fugiu. Não faltou ninguém à chamada.", "Yamcha sentou-se no chão liso onde sempre esperava uma cratera.", "Piccolo foi-se embora sem perguntar. Bastou-lhe vê-lo respirar.", "Tinha movido tantas peças que a sua memória já não servia. E mesmo assim, sorria."]
+cierre_ja = ["ベジータはポッドに乗り込み、逃げ去った。誰一人欠けなかった。", "ヤムチャは、いつもクレーターがあるはずだった平らな地面に座った。", "ピッコロは何も聞かず去った。息をしているのを見ただけで十分だった。", "動かした駒が多すぎて、記憶はもう役に立たない。それでも彼は笑った。"]
+es = ["Cambié el guion entero para seguir aquí.", "A partir de hoy, ya no me sé el resto."]
+en = ["I changed the whole script just to still be here.", "From today on, I no longer know the rest."]
+fr = ["J'ai changé tout le script pour être encore là.", "À partir d'aujourd'hui, je ne connais plus la suite."]
+de = ["Ich habe das ganze Drehbuch geändert, nur um noch hier zu sein.", "Ab heute kenne ich den Rest nicht mehr."]
+it = ["Ho cambiato l'intero copione per essere ancora qui.", "Da oggi, il resto non lo so più."]
+pt = ["Mudei o guião inteiro para continuar aqui.", "A partir de hoje, já não sei o resto."]
+ja = ["ここにいるために、筋書きごと変えてやった。", "今日から先の展開は、もう知らない。"]

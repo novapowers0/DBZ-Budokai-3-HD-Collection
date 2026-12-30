@@ -17,7 +17,9 @@ Salida: <juego>/ingame_ui/nave_vista/sk_<fid>.sk   (formato HMS3, little endian)
   boca (R23 BOCA-03, opcional): "LIP1", u32 nposes, u32 nhuesos; nhuesos x (u32 hueso del .sk); nposes x nhuesos x f32[12]
     = matrices LOCALES de los huesos de boca en el ultimo cuadro de cada clip del #ACM del bin LIPS de la forma (pose =
     variante*6 + visema). Los lectores viejos paran tras la rampa y no lo ven.
-Uso: python vista_b2.py --juego D:\DBZ3HD\copia --fid 264 [--id 0] [--us <carpeta us>]
+Uso: python vista_b2.py --juego <juegos>\copia --fid 264 [--id 0] [--us <carpeta us>] [--manos N]
+  --manos N (B2-20): variante de mano N en las dos manos (builtin #SPX 0x140 de B2, EU 0x1E8700: 1 = puno en la tarjeta
+  Battle!) con Model.use_variant('<pre>_LNN_RHAND'/'_LHAND'); sale en sk_<fid>_m<N>.sk, el de serie no cambia.
 """
 import argparse
 import math
@@ -202,24 +204,33 @@ def main():
     ap.add_argument("--fid", type=int, required=True)
     ap.add_argument("--us", default=None)
     ap.add_argument("--id", type=int, default=None, help="ID de B3 del personaje (su pose del select para los huesos que B2 no anima)")
+    ap.add_argument("--manos", type=int, default=0, help="B2-20: variante de mano de B2 (builtin SPX 0x140) en las dos manos")
     a = ap.parse_args()
     salida = os.path.join(a.juego, "ingame_ui", "nave_vista")
     os.makedirs(salida, exist_ok=True)
-    afs = vh.rb.Afs(os.path.join(vh.rb.us_dir(a.us), "data_cmn.afs"), tempfile.mkdtemp(prefix="vista_b2_"))
-    amb = d = afs.entry(a.fid)
-    awo = struct.unpack(">I", d[0x20:0x24])[0] if d[:4] == b"#AMB" and len(d) > 0x24 else 0x40
-    if awo > 0x40:   # B2-P13-HD: #AMB de 3 hijos (Shenron, 534): model_render espera el #AWO en 0x40
-        d = d[awo - 0x40:]
-    if a.fid in SUELTOS:   # #AWO suelto: model_render lo espera en 0x40 y con su #AZT detras
-        d = bytes(1) * 0x40 + d + afs.entry(SUELTOS[a.fid][0])
-        amb = afs.entry(SUELTOS[a.fid][1])
-    m = vh.mr.Model(d)
-    if a.fid in POSE_FIJA:
-        posar_con_acm(m, amb, d, *POSE_FIJA[a.fid])
-    nt, ntex, nb = exportar_sk(m, os.path.join(salida, "sk_%d.sk" % a.fid), giros_select(afs, m, a.id),
-                               poses_lips(afs, a.fid, m))
-    print("vista_b2: fid %d -> %d triangulos, %d texturas, %d huesos" % (a.fid, nt, ntex, nb))
-    return 0
+    with tempfile.TemporaryDirectory(prefix="vista_b2_") as work:
+        afs = vh.rb.Afs(os.path.join(vh.rb.us_dir(a.us), "data_cmn.afs"), work)
+        amb = d = afs.entry(a.fid)
+        awo = struct.unpack(">I", d[0x20:0x24])[0] if d[:4] == b"#AMB" and len(d) > 0x24 else 0x40
+        if awo > 0x40:   # B2-P13-HD: #AMB de 3 hijos (Shenron, 534): model_render espera el #AWO en 0x40
+            d = d[awo - 0x40:]
+        if a.fid in SUELTOS:   # #AWO suelto: model_render lo espera en 0x40 y con su #AZT detras
+            d = bytes(1) * 0x40 + d + afs.entry(SUELTOS[a.fid][0])
+            amb = afs.entry(SUELTOS[a.fid][1])
+        m = vh.mr.Model(d)
+        if a.fid in POSE_FIJA:
+            posar_con_acm(m, amb, d, *POSE_FIJA[a.fid])
+        nombre = "sk_%d.sk" % a.fid
+        if a.manos:
+            puestas = [v for v in m.variants() if v.endswith(("_L%02d_RHAND" % a.manos, "_L%02d_LHAND" % a.manos)) and m.use_variant(v)]
+            print("vista_b2: fid %d manos %d -> %s" % (a.fid, a.manos, puestas))
+            if not puestas:
+                return 1
+            nombre = "sk_%d_m%d.sk" % (a.fid, a.manos)
+        nt, ntex, nb = exportar_sk(m, os.path.join(salida, nombre), giros_select(afs, m, a.id),
+                                   poses_lips(afs, a.fid, m))
+        print("vista_b2: fid %d -> %d triangulos, %d texturas, %d huesos" % (a.fid, nt, ntex, nb))
+        return 0
 
 
 if __name__ == "__main__":

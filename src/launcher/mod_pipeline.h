@@ -7,13 +7,233 @@
 #pragma once
 
 #include <atomic>
+#include <cctype>
+#include <cstdio>
 #include <filesystem>
+#include <fstream>
+#include <functional>
 #include <mutex>
 #include <string>
+#include <string_view>
 #include <thread>
 #include <vector>
 
+#include "i18n.h"
+
 namespace dbz3::launcher {
+
+// --- X2: version de los mods frente al runtime --------------------------------
+// Deteccion en SOLO LECTURA: no borra ni modifica ningun archivo del jugador.
+// Marca los mods cuyo manifiesto/.dbz3_version declara otra version del juego,
+// los que piden una version minima mas nueva o los de un formato de manifiesto
+// posterior al que entiende este runtime.
+namespace mod_version {
+
+inline constexpr int kManifestFormatSupported = 1;
+
+enum class Compatibility {
+  kUndeclared,             // sin version declarada (mod antiguo): no se avisa
+  kCompatible,
+  kOtherVersion,           // .dbz3_version / dbz3_version de otra version
+  kRequiresNewerRuntime,   // min_version / dbz3_min_version / requires_version > runtime
+  kUnsupportedManifest,    // mod_format / manifest_version > kManifestFormatSupported
+};
+
+struct Warning {
+  std::string mod;
+  std::string made_for;
+  std::string required;
+  std::string format;
+  std::string runtime;
+  Compatibility kind = Compatibility::kUndeclared;
+  bool enabled = true;
+};
+
+inline std::string Trim(std::string s) {
+  size_t b = 0;
+  while (b < s.size() && std::isspace(static_cast<unsigned char>(s[b]))) ++b;
+  size_t e = s.size();
+  while (e > b && std::isspace(static_cast<unsigned char>(s[e - 1]))) --e;
+  return s.substr(b, e - b);
+}
+
+inline std::string Utf8Name(const std::filesystem::path& p) {
+  const std::u8string u = p.generic_u8string();
+  return std::string(reinterpret_cast<const char*>(u.data()), u.size());
+}
+
+inline std::filesystem::path PathFromUtf8(const std::string& s) {
+  return std::filesystem::path(std::u8string(s.begin(), s.end()));
+}
+
+inline bool ParseRuntimeVersion(std::string_view s, int out[4]) {
+  for (int i = 0; i < 4; ++i) out[i] = 0;
+  if (s.empty()) return false;
+  size_t pos = 0;
+  int part = 0;
+  while (pos < s.size() && part < 4) {
+    if (s[pos] < '0' || s[pos] > '9') return false;
+    int v = 0;
+    size_t digits = 0;
+    while (pos < s.size() && s[pos] >= '0' && s[pos] <= '9') {
+      if (++digits > 6) return false;
+      v = v * 10 + (s[pos] - '0');
+      ++pos;
+    }
+    out[part++] = v;
+    if (pos >= s.size()) break;
+    if (s[pos] == '.') {
+      ++pos;
+      if (pos >= s.size()) return false;
+      continue;
+    }
+    break;   // sufijo tipo "-EX": se ignora tras los numeros
+  }
+  return part > 0;
+}
+
+// Compara major.minor.patch (el 4.o numero de repack no cuenta), como el
+// launcher con las DLL. Devuelve -1/0/1; 0 si alguna version no es valida.
+inline int CompareRuntimeVersion(std::string_view a, std::string_view b) {
+  int va[4], vb[4];
+  if (!ParseRuntimeVersion(a, va) || !ParseRuntimeVersion(b, vb)) return 0;
+  for (int i = 0; i < 3; ++i) {
+    if (va[i] != vb[i]) return va[i] < vb[i] ? -1 : 1;
+  }
+  return 0;
+}
+
+inline bool ParseSmallInt(const std::string& v, int& out) {
+  const std::string t = Trim(v);
+  if (t.empty() || t.size() > 6) return false;
+  int n = 0;
+  for (char c : t) {
+    if (c < '0' || c > '9') return false;
+    n = n * 10 + (c - '0');
+  }
+  out = n;
+  return true;
+}
+
+inline std::vector<Warning> ScanVersionWarnings(const std::filesystem::path& mods_root,
+                                                const std::string& runtime_version) {
+  std::vector<Warning> out;
+  int rt[4];
+  if (!ParseRuntimeVersion(runtime_version, rt)) return out;
+  std::error_code ec;
+  if (!std::filesystem::is_directory(mods_root, ec)) return out;
+  for (std::filesystem::directory_iterator it(mods_root, std::filesystem::directory_options::skip_permission_denied, ec), end;
+       !ec && it != end; it.increment(ec)) {
+    if (!it->is_directory(ec)) continue;
+    const std::string raw = Utf8Name(it->path().filename());
+    if (raw.empty() || raw[0] == '.' || raw[0] == '_') continue;
+    const std::string suffix = ".disabled";
+    const bool suffix_disabled = raw.size() > suffix.size() &&
+                                 raw.compare(raw.size() - suffix.size(), suffix.size(), suffix) == 0;
+    const std::string name = suffix_disabled ? raw.substr(0, raw.size() - suffix.size()) : raw;
+    if (suffix_disabled && std::filesystem::exists(mods_root / PathFromUtf8(name), ec)) continue;
+    const std::filesystem::path dir = it->path();
+    std::string made_for, min_ver, fmt_ver;
+    {
+      std::ifstream in(dir / "manifest.txt", std::ios::binary);
+      std::string line;
+      while (std::getline(in, line)) {
+        if (!line.empty() && line.back() == '\r') line.pop_back();
+        if (line.empty() || line[0] == '#') continue;
+        const size_t eq = line.find('=');
+        if (eq == std::string::npos) continue;
+        const std::string key = Trim(line.substr(0, eq));
+        const std::string value = Trim(line.substr(eq + 1));
+        if (key == "dbz3_version") made_for = value;
+        else if (key == "min_version" || key == "dbz3_min_version" || key == "requires_version") min_ver = value;
+        else if (key == "mod_format" || key == "manifest_version") fmt_ver = value;
+      }
+    }
+    {
+      std::ifstream ver(dir / ".dbz3_version", std::ios::binary);
+      std::string line;
+      if (ver && std::getline(ver, line)) made_for = Trim(line);
+    }
+    Warning w;
+    w.mod = name;
+    w.runtime = runtime_version;
+    w.enabled = !suffix_disabled && !std::filesystem::exists(dir / ".disabled", ec);
+    if (!fmt_ver.empty()) {
+      int f = 0;
+      if (ParseSmallInt(fmt_ver, f) && f > kManifestFormatSupported) {
+        w.kind = Compatibility::kUnsupportedManifest;
+        w.format = fmt_ver;
+        w.made_for = made_for;
+        out.push_back(std::move(w));
+        continue;
+      }
+    }
+    if (!min_ver.empty() && CompareRuntimeVersion(min_ver, runtime_version) > 0) {
+      w.kind = Compatibility::kRequiresNewerRuntime;
+      w.required = min_ver;
+      w.made_for = made_for;
+      out.push_back(std::move(w));
+      continue;
+    }
+    if (!made_for.empty()) {
+      w.made_for = made_for;
+      int mv[4];
+      if (!ParseRuntimeVersion(made_for, mv) || CompareRuntimeVersion(made_for, runtime_version) != 0) {
+        w.kind = Compatibility::kOtherVersion;
+        out.push_back(std::move(w));
+      }
+    }
+  }
+  return out;
+}
+
+// Texto legible en el idioma activo (7 idiomas via i18n::T).
+inline std::string WarningText(const Warning& w) {
+  char buf[640];
+  switch (w.kind) {
+    case Compatibility::kRequiresNewerRuntime:
+      std::snprintf(buf, sizeof(buf),
+                    i18n::T("Este mod pide la version %s o mas nueva y este juego es la %s.",
+                            "This mod requires version %s or newer and this game is %s."),
+                    w.required.c_str(), w.runtime.c_str());
+      return buf;
+    case Compatibility::kUnsupportedManifest:
+      std::snprintf(buf, sizeof(buf),
+                    i18n::T("Este mod usa un manifiesto mas nuevo (%s) y este juego no lo admite.",
+                            "This mod uses a newer manifest (%s) and this game does not support it."),
+                    w.format.c_str());
+      return buf;
+    case Compatibility::kOtherVersion:
+      std::snprintf(buf, sizeof(buf),
+                    i18n::T("Este mod se hizo con la version %s y este juego es la %s.",
+                            "This mod was made for version %s and this game is %s."),
+                    w.made_for.c_str(), w.runtime.c_str());
+      return buf;
+    default:
+      return {};
+  }
+}
+
+inline std::string SummaryText(const std::vector<Warning>& warnings) {
+  int count = 0;
+  for (const auto& w : warnings)
+    if (w.kind != Compatibility::kUndeclared && w.kind != Compatibility::kCompatible) ++count;
+  if (count == 0) return {};
+  char buf[640];
+  std::snprintf(buf, sizeof(buf),
+                i18n::T("Aviso: hay mods de otra version (%d) que pueden ser incompatibles con este juego. "
+                        "Desactivalos si algo falla; no se ha borrado nada.",
+                        "Warning: some mods are from another version (%d) and may not work with this game. "
+                        "Disable them if something fails; nothing has been deleted."),
+                count);
+  return buf;
+}
+
+}  // namespace mod_version
+
+// Escanea los mods instalados (ModsRoot) frente a la version actual del juego.
+// Solo lectura; no borra ni toca archivos.
+std::vector<mod_version::Warning> InstalledModVersionWarnings();
 
 // One character entry from the B3 catalog (catalog_b3.cat).
 struct B3Char {
@@ -29,6 +249,11 @@ struct B3Char {
     return name + " (" + variant + ")";
   }
 };
+
+// Ejecuta un guion con el Python del juego y espera (llamar desde un hilo propio): cada linea de su salida va a
+// `linea`. `cancelar` = true lo corta; si el launcher se cierra, tambien. Devuelve su codigo, o -1. Solo Windows.
+int EjecutarGuion(const std::filesystem::path& script, const std::vector<std::string>& args,
+                  const std::function<void(const std::string&)>& linea, const std::atomic<bool>* cancelar);
 
 class ModPipeline {
  public:

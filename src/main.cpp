@@ -7,6 +7,7 @@
 // including the codegen pch headers: each pch defines helper symbols
 // (get_jmp_buf_map, ppc_longjmp, ...) that would collide if both were pulled
 // into this one translation unit.
+#include <optional>
 #include <rex/image_info.h>
 extern const rex::PPCImageInfo PPCImageConfig;
 #if defined(DBZ3_DUAL_REGION) || defined(DBZ3_EU_VARIANT)
@@ -33,6 +34,7 @@ extern const rex::PPCImageInfo PPCImageConfigEU;
 #include <rex/rex_app.h>
 #include <rex/hook.h>
 #include "escenarios.h"
+#include "v1_marcas.h"
 #include "hooks.h"
 #include "datos.h"
 
@@ -47,6 +49,8 @@ __declspec(dllexport) int AmdPowerXpressRequestHighPerformance = 1;
 #endif
 #ifndef DBZ3_EU_VARIANT
 #include "roster_ext.h"
+namespace dbz3::campaigns { void JuegoArranca(); }   // campaigns.cpp
+#include "sdbh.h"
 #include "stage_ext.h"
 #endif
 #ifndef DBZ3_EU_VARIANT
@@ -56,6 +60,7 @@ namespace dbz3::survivors { void CrearPrueba(rex::ui::ImGuiDrawer* drawer); bool
 #include "region.h"
 #include "plugins.h"
 #include "mods.h"
+#include "native_mods.h"
 #include "launcher/settings.h"
 #if REX_PLATFORM_WIN32
 #include <commdlg.h>
@@ -65,6 +70,7 @@ namespace dbz3::survivors { void CrearPrueba(rex::ui::ImGuiDrawer* drawer); bool
 #endif
 #include "launcher/launcher_state.h"
 #include "launcher/mod_pipeline.h"
+#include "launcher/novas_mods.h"
 #include "launcher/ui_kit.h"
 #include "launcher/update_check.h"
 #include "ingame/quick_settings.h"
@@ -72,6 +78,7 @@ namespace dbz3::survivors { void CrearPrueba(rex::ui::ImGuiDrawer* drawer); bool
 #include "ingame/menu.h"
 #include "ingame/online_panel.h"
 #include "ingame/tagteam_panel.h"
+#include "mando_prueba.inl"
 #include "ingame/game_style.h"   // C4/DR04: rectangulo de la imagen del juego (GuestImage)
 #include "eu_map.h"              // C4/DR04: direccion US/EU del gestor del combate
 #include "net/room.h"
@@ -113,6 +120,10 @@ namespace dbz3::survivors { void CrearPrueba(rex::ui::ImGuiDrawer* drawer); bool
 #include <rex/system/flags.h>
 
 REXCVAR_DECLARE(bool, dbz3_skip_launcher);
+REXCVAR_DEFINE_BOOL(dbz3_reabrir_launcher, true, "DBZ3/Sistema",
+                    "Con arranque rapido: si la ultima partida se cerro de golpe, abrir el launcher");
+REXCVAR_DEFINE_BOOL(dbz3_pantalla_compuesta, false, "DBZ3/Video",
+                    "Pantalla completa como ventana sin bordes compuesta por Windows (lentitud hasta Alt+Tab, #85)");
 
 // dbz3 - Window focus, shared with the in-game overlay (which dims the picture
 // while the window is in the background) and with the audio driver through the
@@ -121,7 +132,7 @@ std::atomic<bool> g_window_focused{true};
 namespace dbz3 {
 // Pantalla "juego en segundo plano" activa: las pantallas propias (TAG TEAM, ONLINE) no se dibujan
 // encima de ella.
-bool GameDimmed() { return dbz3::settings::DimUnfocused() && !g_window_focused.load(); }
+bool GameDimmed() { return !g_window_focused.load() && dbz3::settings::DimUnfocused(); }
 // Launcher (F4), menu rapido (F1) o menu de desarrollo (F10) abiertos sobre el juego: las entradas
 // propias del menu (TAG TEAM, ONLINE) y sus pantallas no se pintan encima.
 std::atomic<bool> g_overlay_open{false};
@@ -426,6 +437,12 @@ const char* g_vigia_fase = nullptr;   // fase armada (nullptr = desarmado)
 uint32_t g_vigia_gen = 0;
 
 void VigiaVolcar(const char* fase, int seg) {
+  // MiniDumpWriteDump sobre el propio proceso para todos los hilos y puede no volver (22/12: juego congelado con el
+  // .dmp a 0 bytes). El jugador solo lleva el aviso; las pilas, con DBZ3_TEST_VIGIA.
+  if (!std::getenv("DBZ3_TEST_VIGIA")) {
+    REXLOG_WARN("dbz3 arranque: fase '{}' parada {} s", fase, seg);
+    return;
+  }
 #ifndef _WIN32
   (void)fase; (void)seg;   // el volcado usa dbghelp (solo Windows); en Linux/macOS el vigilante no hace nada
   return;
@@ -496,6 +513,8 @@ public:
 protected:
     void OnDraw(ImGuiIO& io) override {
         dbz3::escenarios::TickRevanchaUi();   // SLOTS_ESC-07 (sin la cvar no hace nada)
+        dbz3::ingame::style::JuegoIconos();   // mando PlayStation: pone o quita los iconos de las texturas
+        dbz3::ingame::style::TaparBotonesF1();
         // C4/DR04 (#15): fundido cruzado del corte de la intro (cvar apagada: no hace nada).
         if (!dbz3::GameDimmed() && !dbz3::OverlayOpen())
             dbz3::fundido::Paso(ImGui::GetForegroundDrawList(), io);
@@ -504,7 +523,7 @@ protected:
         // active, and hides the picture so it cannot be read while the player is
         // away (that is also why emulators dim the screen when they pause on
         // focus loss). It is purely visual, the game keeps running.
-        if (dbz3::settings::DimUnfocused() && !g_window_focused.load()) {
+        if (dbz3::GameDimmed()) {
             dbz3::i18n::SetLanguage(dbz3::settings::Language());
             const ImVec2 display = io.DisplaySize;
             ImDrawList* draw_list = ImGui::GetForegroundDrawList();
@@ -726,7 +745,7 @@ public:
         }
         config.gpu_plugin = "xenos";
         config.audio_factory = REX_AUDIO_BACKEND(rex::audio::sdl::SDLAudioSystem);
-        config.input_factory = REX_INPUT_BACKEND(rex::input::CreateDefaultInputSystem);
+        config.input_factory = REX_INPUT_BACKEND(dbz3::mando_prueba::Crear);
         config.kernel_init = rex::kernel::InitializeKernel;
 
         // User settings: load dbz3_user.toml (must run after the SDK config
@@ -735,14 +754,37 @@ public:
         // try/catch so a bad user value can never prevent the game from booting.
         try {
             dbz3::settings::LoadUserSettings();
-            REXLOG_INFO("dbz3: LoadUserSettings done");
+            // The wait hook snapshots the flag at first use. Keep the low latency
+            // default, while respecting an explicit TOML, environment or CLI opt-in.
+            // RND1: con 4 hilos o menos el giro le quita la CPU a la grafica y al sonido
+            // (combate con 2 nucleos: 1,24 -> 0,50 nucleos y 5 -> 0 tirones): ahi se queda el ahorro.
+            if (dbz3::settings::HilosUtiles() > 4 &&
+                rex::cvar::GetFlagSource("dbz3_espera_dormir_us") == rex::cvar::Source::kDefault)
+                rex::cvar::SetFlagByName("dbz3_espera_dormir_us", "0");
+            REXLOG_INFO("dbz3: LoadUserSettings done, dbz3_espera_dormir_us={}",
+                        rex::cvar::GetFlagByName("dbz3_espera_dormir_us"));
+            if (dbz3::v1::Marcas()) REXLOG_INFO("dbz3 v1marca: tras LoadUserSettings {:.1f} ms", dbz3::v1::Ms());
             dbz3::settings::MigrarTrasActualizar();
+            if (dbz3::v1::Marcas()) REXLOG_INFO("dbz3 v1marca: tras MigrarTrasActualizar {:.1f} ms", dbz3::v1::Ms());
+            if (!dbz3::settings::BeginGraphicsStartup()) {
+                dbz3::i18n::SetLanguage(dbz3::settings::Language());
+                if (!std::getenv("DBZ3_NO_DIALOGS")) rex::ShowSimpleMessageBox(
+                    rex::SimpleMessageBoxType::Error, dbz3::i18n::T(
+                        "No se pudo usar Direct3D 12 (nivel 11_0) ni Vulkan. Actualiza el controlador de vídeo del fabricante. "
+                        "Si cambiaste de gráfica, selecciona el adaptador automático (d3d12_adapter = -1 en dbz3_user.toml). Consulta dbz3.log.",
+                        "Neither Direct3D 12 (feature level 11_0) nor Vulkan is available. Update your video driver from the manufacturer. "
+                        "If you changed GPUs, select the automatic adapter (d3d12_adapter = -1 in dbz3_user.toml). See dbz3.log."));
+                rex::FlushLogging();
+                std::_Exit(1);
+            }
+            if (dbz3::v1::Marcas()) REXLOG_INFO("dbz3 v1marca: tras BeginGraphicsStartup {:.1f} ms", dbz3::v1::Ms());
             // Force the launcher to always open windowed, regardless of what
             // the user config or a previous session may have stored. The chosen
             // fullscreen mode is applied on Play via ApplyWindowSizeToSdk.
             REXCVAR_SET(fullscreen, false);
             dbz3::settings::ApplyUserSettingsToSdk();
             REXLOG_INFO("dbz3: ApplyUserSettingsToSdk done");
+            if (dbz3::v1::Marcas()) REXLOG_INFO("dbz3 v1marca: tras ApplyUserSettingsToSdk {:.1f} ms", dbz3::v1::Ms());
         } catch (const std::exception& e) {
             REXLOG_ERROR("dbz3: settings apply failed ({}), continuing with defaults", e.what());
         } catch (...) {
@@ -756,6 +798,7 @@ public:
     // Called after runtime is fully initialized, before window creation
     void OnPostSetup() override {
         PhaseLog("OnPostSetup");
+        if (window()) dbz3::settings::FitStartupWindow(window()->GetNativeWindowHandle());
         REXLOG_INFO("OnPostSetup - Runtime initialized, graphics system should be ready");
         // Allow draws with invalid fetch constants (shadow passes etc). Mirrors
         // what dbz1's ApplyUserSettingsToSdk does with the user toml. Must run
@@ -797,12 +840,13 @@ public:
 
     // In-game quick settings (F1 / Back + Start), see ingame/quick_settings.cpp.
     void OnConfigureQuickMenu(rex::ui::QuickMenuConfig& menu) override {
+        dbz3::ingame::SetQuitGame([this]() { OnWindowCloseRequested(); });
         dbz3::ingame::ConfigureQuickMenu(menu, [this]() { OpenFullSettings(); });
+        dbz3::launcher::SetAbrirLauncher([this]() { OpenFullSettings(); });   // Another Road sin descargar
         // Only over the game: the pre-game launcher has all of this already.
-        menu.can_open = [this, &menu]() {
+        menu.can_open = [this, &menu, language = dbz3::settings::UiLanguage()]() mutable {
             if (!launched_.load(std::memory_order_acquire) || launcher_dialog_) return false;
-            // The language may have changed in the launcher after the menu was built.
-            dbz3::ingame::RefreshQuickMenuLanguage(menu, [this]() { OpenFullSettings(); });
+            dbz3::ingame::PrepareQuickMenuOnOpen(menu, [this]() { OpenFullSettings(); }, language);
             return true;
         };
     }
@@ -832,6 +876,8 @@ public:
         if (window()) {
             window()->SetTitle("Dragon Ball Z Budokai 3 HD");
             dbz3::g_hwnd = window()->GetNativeWindowHandle();
+            if (dbz3::settings::GraphicsCompatibilityEnabled())
+                dbz3::settings::FitStartupWindow(dbz3::g_hwnd.load());
         }
         if (!drop_listener_added_ && window()) {
             window()->AddListener(&drop_listener_);
@@ -851,7 +897,7 @@ public:
         // NOTE: skip-launcher boots directly; drawing the dialog here would let
         // its PLAY/Enter shortcut fire a second LaunchModule (guarded, but
         // pointless). Skip creating it in that dev fast path.
-        if (!launcher_dialog_ && !REXCVAR_GET(dbz3_skip_launcher)) {
+        if (!launcher_dialog_ && !ArranqueDirecto()) {
             launcher_dialog_ = new dbz3::launcher::LauncherDialog(
                 drawer, [this]() {
                     launcher_dialog_ = nullptr;
@@ -873,13 +919,7 @@ public:
                     // only sets fullscreen at window creation, so we must do
                     // it here at runtime. (Borderless = SDL fullscreen desktop;
                     // exclusive would need SDK changes.)
-                    dbz3::settings::ApplyWindowSizeToSdk();
-                    if (auto* w = window()) {
-                        const bool full = dbz3::settings::FullscreenMode() != "windowed";
-                        if (full != w->IsFullscreen()) {
-                            w->SetFullscreen(full);
-                        }
-                    }
+                    AplicarModoPantalla();
                     ReXApp::LaunchModule();
                 });
         }
@@ -920,6 +960,7 @@ public:
     // Called immediately before the main guest thread is created
     void OnPreLaunchModule() override {
         PhaseLog("OnPreLaunchModule");
+        dbz3::campaigns::JuegoArranca();
         REXLOG_INFO("OnPreLaunchModule - about to launch guest thread");
 #ifndef DBZ3_EU_VARIANT
         dbz3::roster::GuardGeneratedMod();
@@ -928,6 +969,11 @@ public:
         // so game:\us points at the currently selected region's assets (covers
         // the skip-launcher fast path too).
         dbz3::RelocateGameData(dbz3::EffectiveGameRoot());
+        // El registro de archivo puede arrancar después de OnConfigurePaths.
+        // En este punto ya se conocen las rutas elegidas al pulsar Jugar.
+        REXLOG_INFO("dbz3: game_dir final: {}", rex::path_to_utf8(dbz3::EffectiveGameRoot()));
+        REXLOG_INFO("dbz3: user_data_root: {} ({})", rex::path_to_utf8(dbz3::settings::UserDataRoot()),
+                    dbz3::settings::UserDataIsPortable() ? "portable" : "per-user");
     }
 
     // Called after the main guest thread is created but before it starts executing
@@ -935,11 +981,14 @@ public:
         (void)thread;
         PhaseLog("OnPostLaunchModule");
         REXLOG_INFO("OnPostLaunchModule - guest thread created and resumed");
+        dbz3::settings::FinishGraphicsStartup("hilo_invitado");
+        dbz3::AutoBackupSave();   // S7-08: antes de que el juego abra la partida
         launched_.store(true, std::memory_order_release);
 #ifndef DBZ3_EU_VARIANT
         // Personajes/trajes declarados por mods (roster.toml): la imagen del guest
         // ya esta cargada y su hilo aun no ha ejecutado nada.
         if (auto* rt = runtime()) {
+            dbz3::sdbh::ReiniciarBancos();
             dbz3::roster::ApplyAtLaunch(rt->memory());
             dbz3::stages::ApplyAtLaunch(rt->memory());
         }
@@ -1269,6 +1318,7 @@ public:
     // Called before cleanup begins
     void OnShutdown() override {
         REXLOG_INFO("OnShutdown called");
+        dbz3::settings::FinishGraphicsStartup("cierre_normal");
         DBZ3_PLATFORM_SHUTDOWN();
         dbz3::SessionEnd(true);   // partida cerrada bien: sus mods pasan a "ultima partida buena"
         dbz3::plugins::CerrarTodos();
@@ -1282,7 +1332,7 @@ protected:
     // Gate the module launch behind the pre-game launcher dialog. The
     // launcher's Play button calls ReXApp::LaunchModule() directly.
     void LaunchModule() override {
-        if (REXCVAR_GET(dbz3_skip_launcher)) {
+        if (ArranqueDirecto()) {
             // R8 (pruebas): el mismo paso que JUGAR del launcher, escenarios de los juegos de PS2 del jugador
             if (std::getenv("DBZ3_TEST_ESCENARIOS_AUTO")) {
                 dbz3::launcher::ModPipeline stages;
@@ -1371,16 +1421,43 @@ protected:
             }
             // Arranque rapido: el mismo modo de pantalla que aplica JUGAR (arriba se fuerza ventana para el
             // launcher; sin esto, quien eligio pantalla completa jugaba siempre en ventana).
-            dbz3::settings::ApplyWindowSizeToSdk();
-            if (auto* w = window()) {
-                const bool full = dbz3::settings::FullscreenMode() != "windowed";
-                if (full != w->IsFullscreen()) w->SetFullscreen(full);
-            }
+            AplicarModoPantalla();
             REXLOG_INFO("dbz3: skip_launcher set, booting directly");
+            dbz3::SessionStart();   // sin launcher tambien se anota: si se cierra de golpe, la proxima vez sale el launcher
             ReXApp::LaunchModule();
             return;
         }
         REXLOG_INFO("dbz3: launcher shown, waiting for Play");
+    }
+
+    // Arranque rapido, salvo que la ultima partida acabara mal: saltando siempre el launcher, un fallo al
+    // arrancar (motor grafico, mod) dejaba al jugador sin forma de cambiar nada. Se decide una vez.
+    // Las pruebas cortan el juego a las bravas, asi que alli solo con DBZ3_TEST_REABRIR.
+    bool ArranqueDirecto() {
+        if (!arranque_directo_) {
+            const bool prueba = std::getenv("DBZ3_NO_DIALOGS") && !std::getenv("DBZ3_TEST_REABRIR");
+            arranque_directo_ = REXCVAR_GET(dbz3_skip_launcher) && !dbz3::ReinicioHeroe() &&   // el elenco se monta en JUGAR
+                                !(REXCVAR_GET(dbz3_reabrir_launcher) && !prueba && dbz3::SessionFailed());
+            if (REXCVAR_GET(dbz3_skip_launcher) && !*arranque_directo_ && !dbz3::ReinicioHeroe())
+                REXLOG_WARN("dbz3: la ultima partida no termino bien: se abre el launcher en vez de arrancar directo");
+        }
+        return *arranque_directo_;
+    }
+
+    // Modo de pantalla elegido (JUGAR y arranque rapido).
+    void AplicarModoPantalla() {
+        dbz3::settings::ApplyWindowSizeToSdk();
+        auto* w = window();
+        if (!w) return;
+        const bool full = dbz3::settings::EffectiveFullscreen();
+#if REX_PLATFORM_WIN32
+        // #85/#82: only the requested borderless workaround owns a Win32
+        // popup. Keep the SDK in charge of normal and exclusive fullscreen.
+        if (full && dbz3::settings::FullscreenMode() == "borderless" &&
+            REXCVAR_GET(dbz3_pantalla_compuesta) && !w->IsFullscreen() &&
+            drop_listener_.Componer(static_cast<HWND>(w->GetNativeWindowHandle()))) return;
+#endif
+        if (full != w->IsFullscreen()) w->SetFullscreen(full);
     }
 
     // Handle window close request (Alt+F4 / the window X button on Windows).
@@ -1392,6 +1469,7 @@ protected:
     // the same hard-exit as a safety net for other paths.
     bool OnWindowCloseRequested() override {
         REXLOG_INFO("Window close requested - exiting dbz3");
+        dbz3::settings::FinishGraphicsStartup("cierre_voluntario");
         shutting_down_.store(true, std::memory_order_release);
         // salida normal del jugador (OnShutdown no llega: _Exit): sus mods pasan a "ultima partida buena"
         try { dbz3::SessionEnd(true); } catch (...) {}
@@ -1402,6 +1480,7 @@ protected:
     }
 
 private:
+    std::optional<bool> arranque_directo_;
     std::unique_ptr<DebugOverlayDialog> debug_overlay_;
     dbz3::launcher::LauncherDialog* launcher_dialog_ = nullptr;
     std::unique_ptr<dbz3::ingame::InGameMenu> ingame_menu_;
@@ -1413,6 +1492,55 @@ private:
     rex::ui::ImGuiDrawer* imgui_drawer_ = nullptr;
     // Arrastrar y soltar sobre la ventana: mods (.zip) y texturas editadas (launcher).
     struct DropListener : rex::ui::WindowListener {
+#if REX_PLATFORM_WIN32
+        HWND compuesta = nullptr;
+        bool ajustando = false;
+
+        bool Componer(HWND h) {
+            if (!h || IsIconic(h) || ajustando) return false;
+            MONITORINFO mi{};
+            mi.cbSize = sizeof(mi);
+            RECT rect{};
+            if (!GetMonitorInfoW(MonitorFromWindow(h, MONITOR_DEFAULTTONEAREST), &mi) ||
+                !GetWindowRect(h, &rect)) return false;
+            const auto& r = mi.rcMonitor;
+            const LONG ancho = r.right - r.left, alto = r.bottom - r.top;
+            if (ancho <= 0 || alto <= 0) return false;
+            const LONG_PTR estilo = GetWindowLongPtrW(h, GWL_STYLE);
+            if (!estilo || (estilo & WS_CHILD)) return false;
+            if (compuesta == h && (estilo & WS_POPUP) && rect.left == r.left && rect.top == r.top &&
+                rect.right == r.right && rect.bottom == r.bottom + 1) return true;
+            ajustando = true;
+            const LONG_PTR popup = (estilo & ~LONG_PTR(WS_OVERLAPPEDWINDOW)) | WS_POPUP;
+            const bool cambio = estilo != popup;
+            const bool preparado = !cambio || SetWindowLongPtrW(h, GWL_STYLE, popup) != 0;
+            const UINT flags = SWP_FRAMECHANGED | SWP_NOZORDER | SWP_NOACTIVATE;
+            const bool ok = preparado && SetWindowPos(h, nullptr, r.left, r.top, ancho, alto + 1, flags);
+            if (!ok && preparado && cambio) {
+                SetWindowLongPtrW(h, GWL_STYLE, estilo);
+                SetWindowPos(h, nullptr, 0, 0, 0, 0, flags | SWP_NOMOVE | SWP_NOSIZE);
+            }
+            ajustando = false;
+            if (ok) {
+                compuesta = h;
+                REXLOG_INFO("dbz3: pantalla completa compuesta {}x{}+1 origen={},{}", ancho, alto, r.left, r.top);
+            } else {
+                REXLOG_WARN("dbz3: no se pudo aplicar la pantalla compuesta");
+            }
+            return ok;
+        }
+#endif
+        void OnDpiChanged(rex::ui::UISetupEvent&) override { Ajustar(); }
+        void OnRestored(rex::ui::UIEvent&) override { Ajustar(); }
+        void OnGotFocus(rex::ui::UISetupEvent&) override { Ajustar(); }
+        void Ajustar() {
+#if REX_PLATFORM_WIN32
+            if (ajustando) return;
+            if (compuesta && compuesta == dbz3::g_hwnd.load()) Componer(compuesta);
+#endif
+            if (dbz3::settings::GraphicsCompatibilityEnabled())
+                dbz3::settings::FitStartupWindow(dbz3::g_hwnd.load());
+        }
         void OnFileDrop(rex::ui::FileDropEvent& e) override {
             dbz3::launcher::QueueDroppedFile(e.filename());
         }
@@ -1442,6 +1570,42 @@ private:
         return s;
     }
 
+#if REX_PLATFORM_WIN32
+    // "modulo.dll+0x1234 (base 0x...)": sin esto un cierre en una DLL no se puede atribuir despues.
+    static std::string DondeEsta(uint64_t dir) {
+        HMODULE m = nullptr;
+        if (!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                                reinterpret_cast<LPCWSTR>(dir), &m) || !m)
+            return "fuera de todo modulo";
+        char ruta[MAX_PATH] = {};
+        GetModuleFileNameA(m, ruta, MAX_PATH - 1);
+        const char* n = std::strrchr(ruta, '\\');
+        char r[MAX_PATH + 64];
+        snprintf(r, sizeof(r), "%s+0x%llX (base 0x%llX)", n ? n + 1 : ruta,
+                 static_cast<unsigned long long>(dir - reinterpret_cast<uintptr_t>(m)),
+                 static_cast<unsigned long long>(reinterpret_cast<uintptr_t>(m)));
+        return r;
+    }
+    // Pila del hilo que fallo, desde su contexto (la del propio manejador no sirve). Protegida: puede estar rota.
+    static int PilaDelFallo(CONTEXT c, uint64_t* pila, int max) {
+        int n = 0;
+        __try {
+            while (n < max && c.Rip) {
+                pila[n++] = c.Rip;
+                DWORD64 base = 0;
+                if (auto* f = RtlLookupFunctionEntry(c.Rip, &base, nullptr)) {
+                    void* datos = nullptr;
+                    DWORD64 marco = 0;
+                    RtlVirtualUnwind(UNW_FLAG_NHANDLER, base, c.Rip, f, &c, &datos, &marco, nullptr);
+                } else {   // funcion hoja, o salto a una direccion sin codigo
+                    c.Rip = *reinterpret_cast<DWORD64*>(c.Rsp);
+                    c.Rsp += 8;
+                }
+            }
+        } __except (EXCEPTION_EXECUTE_HANDLER) {}
+        return n;
+    }
+#endif
     static void SetupCrashHandler() {
 #if REX_PLATFORM_WIN32
         if (MotivoPath().empty()) {
@@ -1489,6 +1653,13 @@ private:
                 auto* c = ep->ContextRecord;
                 REXLOG_CRITICAL("fault ctx: RIP={:p} (exe+0x{:X}) RSP={:p} RBP={:p}", (void*)c->Rip,
                                 c->Rip - reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr)), (void*)c->Rsp, (void*)c->Rbp);
+                REXLOG_CRITICAL("fault en: {}", DondeEsta(c->Rip));
+                if (code == EXCEPTION_ACCESS_VIOLATION && ep->ExceptionRecord->NumberParameters >= 2)
+                    REXLOG_CRITICAL("fault al {}: 0x{:016X}",
+                                    ep->ExceptionRecord->ExceptionInformation[0] == 0   ? "leer"
+                                    : ep->ExceptionRecord->ExceptionInformation[0] == 1 ? "escribir"
+                                                                                        : "ejecutar",
+                                    ep->ExceptionRecord->ExceptionInformation[1]);
                 REXLOG_CRITICAL("fault ctx: RAX=0x{:016X} RCX=0x{:016X} RDX=0x{:016X} R8=0x{:016X} R9=0x{:016X}",
                                 c->Rax, c->Rcx, c->Rdx, c->R8, c->R9);
                 REXLOG_CRITICAL("fault ctx: RDI=0x{:016X} RSI=0x{:016X} R10=0x{:016X} R11=0x{:016X}", c->Rdi, c->Rsi, c->R10, c->R11);
@@ -1496,6 +1667,10 @@ private:
                 // r2@0x18 r4@0x20 r5@0x28 ... r10@0x50 r11@0x58 ... r31@0xF8
                 // lr@0x100 ctr@0x108 xer@0x110 cr0@0x124 ... cr6@0x13C
                 rex::FlushLogging();   // lo esencial queda escrito aunque lo de abajo fallara
+                uint64_t pila[48] = {};
+                const int marcos = PilaDelFallo(*c, pila, 48);
+                for (int i = 0; i < marcos; ++i) REXLOG_CRITICAL("fault pila[{:02d}]: {}", i, DondeEsta(pila[i]));
+                rex::FlushLogging();
                 // En un fallo de lectura del guest, RCX suele ser la direccion que fallo, NO el
                 // PPCContext. Escaneamos todos los registros buscando el que apunte a un bloque
                 // legible cuyo LR (@+0x100) sea una direccion de codigo del guest, para recuperar
@@ -1575,11 +1750,11 @@ private:
             void* frames[64] = {};
             USHORT n = RtlCaptureStackBackTrace(0, 64, frames, nullptr);
             for (USHORT i = 0; i < n; ++i) {
-                REXLOG_CRITICAL("terminate stack[{:02d}]: {:p}", i, frames[i]);
+                REXLOG_CRITICAL("terminate stack[{:02d}]: {:p} {}", i, frames[i], DondeEsta(reinterpret_cast<uint64_t>(frames[i])));
             }
             rex::FlushLogging();
             crash_logged_ = true;   // el abort() de abajo no saca otra ventana (SIGABRT)
-            if (!std::getenv("DBZ3_NO_DIALOGS"))
+            if (std::getenv("DBZ3_NO_DIALOGS")) std::abort();   // pruebas: sin ventana que espere a nadie
             dbz3::i18n::SetLanguage(dbz3::settings::Language());
             MessageBoxA(nullptr,
                         dbz3::i18n::T("DBZ Budokai 3 HD Collection se cerro inesperadamente "
@@ -1643,4 +1818,3 @@ REX_EXTERN(__imp__IoRemoveShareAccess);
 REX_EXTERN(__imp__XeCryptBnQwBeSigVerify);
 REX_EXTERN(__imp__XeKeysGetKey);
 REX_EXTERN(__imp__XeCryptRotSumSha);
-

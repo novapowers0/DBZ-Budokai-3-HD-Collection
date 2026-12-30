@@ -15,6 +15,7 @@ import io
 import os
 import struct
 import sys
+import tomllib
 
 SECTOR = 2048
 
@@ -116,10 +117,16 @@ SERIES = {
 
 
 def ps2_root(root=None):
-    """Carpeta ps2_games efectiva: la que se pase, DBZ3_PS2_GAMES (pruebas) o <arbol>/ps2_games.
-    Es la misma raiz junto al ejecutable que usa el runtime (UserSettingsPath().parent_path())."""
-    return root or os.environ.get("DBZ3_PS2_GAMES") or os.path.join(
-        os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "ps2_games")
+    """Carpeta ps2_games efectiva: la que se pase, DBZ3_PS2_GAMES (pruebas), la elegida en el launcher
+    (dbz3_ps2_games_dir de dbz3_user.toml) o <arbol>/ps2_games, junto al ejecutable como en el runtime."""
+    arbol = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    elegida = None
+    try:
+        with open(os.path.join(arbol, "dbz3_user.toml"), "rb") as f:
+            elegida = tomllib.load(f).get("dbz3_ps2_games_dir")
+    except (OSError, ValueError):   # sin ajustes o con el archivo roto: la carpeta de siempre
+        pass
+    return root or os.environ.get("DBZ3_PS2_GAMES") or elegida or os.path.join(arbol, "ps2_games")
 
 
 def ruta_destino(p):

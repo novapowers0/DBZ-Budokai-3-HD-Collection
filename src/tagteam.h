@@ -5,11 +5,27 @@
 #include <cstdint>
 #include <vector>
 
+struct PPCContext;
+
 namespace dbz3::tag {
+// Tecnica hacia delante con teletransporte (ficha: tele_tecnica = true): id del combate (0-63) y paso por cuadro.
+void TeleTecnicaDe(uint32_t id, bool activa);
+void TeleTecnica(PPCContext& ctx, uint8_t* base);
 
 bool InBattle();
+// Tiempo de caída del rival de Nave I; -1 si no es el actor que está reviviendo.
+int CaidaNave(uint32_t rival);
+// Muestra de dibujo de la reanimación PAL; unidades de 1/100 de barra.
+// unidades=-1 cede al marcador habitual; campo=-1 durante el KO.
+struct VidaHudNave { int unidades = -1, campo = -1; };
+VidaHudNave LeerVidaHudNave(uint32_t rival);
+bool NaveOcultaHud();
+bool NaveMandoNeutro(uint32_t usuario);
+void MantenerRelojNave(uint8_t* base, uint32_t gestor);
 // Un relevo esta cargando (algún lado). Lo consulta la precarga de formas (TAG02) para no pisar sus huecos.
 bool Swapping();
+bool RelayBarrier();
+void RelayCheckpoint(bool restore);
 
 // Lo que dibuja el marcador de los compañeros (tagteam_panel.cpp), copiado en cada tick.
 struct HudSide {
@@ -18,6 +34,11 @@ struct HudSide {
   int ids[5] = {};        // ID de personaje de cada miembro
   float hp[5] = {};       // vida 0..1
   bool down[5] = {};      // caido
+  int cara[5] = {-1, -1, -1, -1, -1};  // su hoja de caras (data_cmn), la misma que pone el marcador; -1 = ninguna
+  uint8_t forma[5] = {};  // forma con la que esta o vuelve
+  int target = -1;        // reserva que esta cargando
+  bool manual = true;     // admite ordenes del jugador
+  bool ready = true;      // ya termino la espera entre relevos
   bool switching = false;
   bool refused = false;   // SELECT rechazado hace poco (el HUD parpadea)
   bool shown = true;      // marcador del juego a la vista (no en la presentacion ni el READY)
@@ -47,7 +68,8 @@ void SetComSide(int side, bool com);
 // TAG05: cooperativo con dos mandos en el mismo equipo (miembro 0 = mando 1, miembro 1 = mando 2).
 void SetCoop(bool on);
 // Inicio del combate (roster_ext.cpp, hook de sub_820FE668): rellena las ranuras y cambia el ID.
-void BeforeBattleSetup(uint8_t* base, uint32_t sel);
+bool SuitsPerMember();   // combate local con traje propio por miembro sin pasar por la rueda (Mision 100)
+void BeforeBattleSetup(uint8_t* base, uint32_t sel, int casilla_heroe, bool historia);
 // Online: relevos ya cargados en este PC (bits 0x0400/0x0800 que viajan en el mando) y los de los
 // mandos aplicados; el relevo acaba cuando los dos PCs lo tienen (mismo tick en los dos).
 uint16_t NetReadyBits();

@@ -116,6 +116,7 @@ std::vector<ModConflict> FindConflicts();
 // bien, SessionSuspects() da los mods activos que no estaban en la ultima partida buena.
 inline constexpr const char* kGoodProfile = "ultima partida buena";
 void SessionStart();
+bool SessionFailed();   // la ultima partida no llego a cerrarse bien
 void SessionEnd(bool ok);   // ok=false: cierre inesperado (seguro llamarla desde el gestor)
 std::vector<std::string> SessionSuspects();
 void SessionForget();       // el jugador eligio seguir igual: no volver a preguntar
@@ -127,5 +128,13 @@ void SessionForget();       // el jugador eligio seguir igual: no volver a pregu
 bool VanillaSession();
 bool RelaunchVanilla(const std::string& pending, bool skip_launcher);   // no vuelve si va bien
 bool TakeVanillaPending(std::string& out);                              // lee y borra el temporal una vez
+
+// --- "Reiniciar ahora" del Modo Heroe ---------------------------------------------
+// El personaje del heroe solo entra al montar el elenco en JUGAR. ReiniciarEnHeroe abre otra vez este exe (mismos
+// argumentos y carpeta) y cierra este; no vuelve si va bien, false = no se pudo abrir y no se ha cerrado nada.
+// ReinicioHeroe: este proceso viene de ahi (JUGAR se pulsa solo y se entra en la ficha del heroe).
+bool ReiniciarEnHeroe(bool ficha = true);   // false: se queda en el titulo (un personaje recien descargado)
+bool ReinicioHeroe();
+bool ReinicioFicha();   // ademas, va a la ficha del heroe
 
 }  // namespace dbz3

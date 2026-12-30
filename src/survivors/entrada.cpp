@@ -1,6 +1,5 @@
-// Dragon Budokai Survivors: ajuste dbz3_survivors y fila del HUB (como Dragon Rogue en modos.cpp: los ajustes aun no estan leidos en los
-// inicializadores estaticos, asi que la fila se registra la primera vez que el HUB se dibuja con el ajuste encendido; sin el
-// ajuste no se registra nada y el HUB queda como estaba). Apagar el ajuste con la fila ya registrada la deja hasta reiniciar.
+// Dragon Budokai Survivors sigue en beta y esta encendido de serie. El HUB registra la fila al
+// dibujarse con el ajuste activo. Si se apaga despues, la fila desaparece al reiniciar.
 #include "entrada.h"
 
 #include <atomic>

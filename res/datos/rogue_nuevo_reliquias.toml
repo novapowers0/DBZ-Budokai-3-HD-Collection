@@ -1,0 +1,396 @@
+# Dragon Rogue rework: reliquias permanentes. Generado por R1/rework/generar_datos.py desde contenido_opus.py.
+version = 3
+iniciales = "nube_kinton,baculo,judia_karin,rastreador,capa_piccolo,cinturon_satan"
+
+[[reliquia]]
+id = "nube_kinton"
+rareza = 1
+inicial = 1
+efe = "persecucion>ki"
+val = 20
+efe2 = "si_aire>fuerza"
+val2 = 15
+abre_jefe = ""
+cambia_juego = true
+nom = ["Nube Kinton", "Flying Nimbus", "Nuage magique", "Jindujun", "Nuvola d'oro", "Nuvem Voadora", "筋斗雲"]
+txt = ["Al perseguir al rival: +20 % de ki. En el aire: +15 % de daño.", "When chasing the rival: +20% ki. In the air: +15% damage.", "En poursuivant le rival: +20 % de ki. En l'air: +15 % de dégâts.", "Beim Verfolgen des Gegners: +20 % Ki. In der Luft: +15 % Schaden.", "Inseguendo il rivale: +20% di ki. In aria: +15% di danni.", "Ao perseguir o rival: +20% de ki. No ar: +15% de dano.", "敵を追いかけた時：気+20%。空中：与ダメージ+15%。"]
+
+[[reliquia]]
+id = "baculo"
+rareza = 1
+inicial = 1
+efe = "racha>dano"
+val = 100
+abre_jefe = ""
+cambia_juego = true
+nom = ["Báculo sagrado", "Power Pole", "Bâton magique", "Mönchsstab", "Bastone Nyoi", "Bastão Mágico", "如意棒"]
+txt = ["Cada 5 golpes seguidos: 100 de daño extra.", "Every 5 hits in a row: 100 extra damage.", "Tous les 5 coups d'affilée: 100 de dégâts en plus.", "Alle 5 Treffer in Folge: 100 Extraschaden.", "Ogni 5 colpi di fila: 100 di danni extra.", "A cada 5 golpes seguidos: 100 de dano extra.", "5連続ヒットごと：追加ダメージ100。"]
+
+[[reliquia]]
+id = "judia_karin"
+rareza = 1
+inicial = 1
+efe = "apuro>vida"
+val = 30
+abre_jefe = ""
+cambia_juego = true
+nom = ["Judía senzu", "Senzu Bean", "Senzu", "Magische Bohne", "Fagiolo di Balzar", "Semente dos Deuses", "仙豆"]
+txt = ["Al bajar del 30 % de vida, una vez: +30 % de vida.", "Once when dropping below 30% health: +30% health.", "Une fois sous 30 % de vie: +30 % de vie.", "Einmal unter 30 % Leben: +30 % Leben.", "Una volta sotto il 30% di vita: +30% di vita.", "Uma vez ao cair abaixo de 30% de vida: +30% de vida.", "HP30%未満になった時（1回）：HP+30%。"]
+
+[[reliquia]]
+id = "rastreador"
+rareza = 1
+inicial = 1
+efe = "inicio>ki"
+val = 50
+abre_jefe = ""
+cambia_juego = true
+nom = ["Rastreador", "Scouter", "Détecteur", "Scouter", "Scouter", "Scouter", "スカウター"]
+txt = ["Al empezar el combate: +50 % de ki.", "At the start of the fight: +50% ki.", "Au début du combat: +50 % de ki.", "Zu Kampfbeginn: +50 % Ki.", "All'inizio dello scontro: +50% di ki.", "No início do combate: +50% de ki.", "戦闘開始時：気+50%。"]
+
+[[reliquia]]
+id = "capa_piccolo"
+rareza = 1
+inicial = 1
+efe = "esquiva>escudo"
+val = 120
+efe2 = "bloqueo>escudo"
+val2 = 60
+abre_jefe = ""
+cambia_juego = true
+nom = ["Capa de Piccolo", "Piccolo's Cape", "Cape de Piccolo", "Piccolos Umhang", "Mantello di Piccolo", "Capa de Piccolo", "ピッコロのマント"]
+txt = ["Al esquivar: escudo de 120. Al bloquear: escudo de 60.", "When dodging: shield of 120. When blocking: shield of 60.", "En esquivant: bouclier de 120. En bloquant: bouclier de 60.", "Beim Ausweichen: Schild von 120. Beim Blocken: Schild von 60.", "Quando schivi: scudo di 120. Quando blocchi: scudo di 60.", "Ao esquivar: escudo de 120. Ao bloquear: escudo de 60.", "回避した時：シールド120。ガードした時：シールド60。"]
+
+[[reliquia]]
+id = "cinturon_satan"
+rareza = 1
+inicial = 1
+efe = "definitiva>furia"
+val = 50
+efe2 = "racha>ki"
+val2 = 15
+abre_jefe = ""
+cambia_juego = true
+nom = ["Cinturón de campeón", "Champion's Belt", "Ceinture de champion", "Meistergürtel", "Cintura del campione", "Cinturão de campeão", "王者のベルト"]
+txt = ["Al lanzar la definitiva: +50 % de daño durante 6 s. Cada 5 golpes seguidos: +15 % de ki.", "When using the ultimate: +50% damage for 6 s. Every 5 hits in a row: +15% ki.", "En lançant l'ultime: +50 % de dégâts pendant 6 s. Tous les 5 coups d'affilée: +15 % de ki.", "Beim Einsatz des Ultimativangriffs: +50 % Schaden für 6 s. Alle 5 Treffer in Folge: +15 % Ki.", "Quando usi la definitiva: +50% di danni per 6 s. Ogni 5 colpi di fila: +15% di ki.", "Ao usar a definitiva: +50% de dano por 6 s. A cada 5 golpes seguidos: +15% de ki.", "必殺技を放った時：6秒間与ダメージ+50%。5連続ヒットごと：気+15%。"]
+
+[[reliquia]]
+id = "espada_z"
+rareza = 2
+inicial = 0
+efe = "si_racha>fuerza"
+val = 35
+abre_jefe = ""
+cambia_juego = true
+nom = ["Espada Z", "Z Sword", "Épée Z", "Z-Schwert", "Spada Z", "Espada Z", "ゼットソード"]
+txt = ["Tras 5 golpes seguidos: +35 % de daño.", "After 5 hits in a row: +35% damage.", "Après 5 coups d'affilée: +35 % de dégâts.", "Nach 5 Treffern in Folge: +35 % Schaden.", "Dopo 5 colpi di fila: +35% di danni.", "Após 5 golpes seguidos: +35% de dano.", "5連続ヒット後：与ダメージ+35%。"]
+
+[[reliquia]]
+id = "pothala"
+rareza = 3
+inicial = 0
+efe = "fusion"
+val = 1
+abre_jefe = ""
+cambia_juego = false
+nom = ["Pendientes Pothala", "Potara Earrings", "Boucles Potara", "Potara-Ohrringe", "Orecchini Potara", "Brincos Potara", "ポタラ"]
+txt = ["Peleas con tu ficha de fusión nativa.", "You fight as your native fusion form.", "Tu combats avec ta fiche de fusion native.", "Du kämpfst als deine native Fusionsform.", "Combatti con la tua scheda di fusione nativa.", "Luta com sua ficha de fusão nativa.", "ネイティブの融合形態で戦う。"]
+
+[[reliquia]]
+id = "cola_saiyan"
+rareza = 2
+inicial = 0
+efe = "si_vidabaja>fuerza"
+val = 45
+abre_jefe = ""
+cambia_juego = true
+nom = ["Cola de saiyan", "Saiyan Tail", "Queue de saiyan", "Saiyajin-Schwanz", "Coda saiyan", "Cauda saiyan", "サイヤ人の尻尾"]
+txt = ["Con poca vida: +45 % de daño.", "With low health: +45% damage.", "Avec peu de vie: +45 % de dégâts.", "Mit wenig Leben: +45 % Schaden.", "Con poca vita: +45% di danni.", "Com pouca vida: +45% de dano.", "HPが少ない：与ダメージ+45%。"]
+
+[[reliquia]]
+id = "anillo_yardrat"
+rareza = 2
+inicial = 0
+efe = "tele>ki"
+val = 30
+efe2 = "tele>furia"
+val2 = 20
+abre_jefe = ""
+cambia_juego = true
+nom = ["Traje de Yardrat", "Yardrat Suit", "Tenue de Yardrat", "Yardrat-Anzug", "Tuta di Yardrat", "Traje de Yardrat", "ヤードラットの服"]
+txt = ["Al teletransportarte: +30 % de ki. Al teletransportarte: +20 % de daño durante 6 s.", "When teleporting: +30% ki. When teleporting: +20% damage for 6 s.", "En te téléportant: +30 % de ki. En te téléportant: +20 % de dégâts pendant 6 s.", "Beim Teleportieren: +30 % Ki. Beim Teleportieren: +20 % Schaden für 6 s.", "Quando ti teletrasporti: +30% di ki. Quando ti teletrasporti: +20% di danni per 6 s.", "Ao se teletransportar: +30% de ki. Ao se teletransportar: +20% de dano por 6 s.", "瞬間移動した時：気+30%。瞬間移動した時：6秒間与ダメージ+20%。"]
+
+[[reliquia]]
+id = "agua_ultradivina"
+rareza = 2
+inicial = 0
+efe = "si_killeno>fuerza"
+val = 40
+efe2 = "inicio>vida"
+val2 = -15
+abre_jefe = ""
+cambia_juego = true
+nom = ["Agua ultradivina", "Ultra Divine Water", "Eau ultradivine", "Ultradivines Wasser", "Acqua ultradivina", "Água ultradivina", "超神水"]
+txt = ["Con el ki casi lleno: +40 % de daño. Al empezar el combate: -15 % de vida.", "With ki nearly full: +40% damage. At the start of the fight: -15% health.", "Avec le ki presque plein: +40 % de dégâts. Au début du combat: -15 % de vie.", "Mit fast vollem Ki: +40 % Schaden. Zu Kampfbeginn: -15 % Leben.", "Con il ki quasi pieno: +40% di danni. All'inizio dello scontro: -15% di vita.", "Com o ki quase cheio: +40% de dano. No início do combate: -15% de vida.", "気がほぼ満タン：与ダメージ+40%。戦闘開始時：HP-15%。"]
+
+[[reliquia]]
+id = "ropa_lastrada"
+rareza = 2
+inicial = 0
+efe = "si_prisa>fuerza"
+val = -20
+efe2 = "reloj>furia"
+val2 = 35
+abre_jefe = ""
+cambia_juego = true
+nom = ["Ropa lastrada", "Weighted Clothes", "Vêtements lestés", "Beschwerte Kleidung", "Abiti zavorrati", "Roupa lastreada", "重り付きの服"]
+txt = ["Los primeros 20 s: -20 % de daño. Cada 10 s: +35 % de daño durante 6 s.", "The first 20 s: -20% damage. Every 10 s: +35% damage for 6 s.", "Les 20 premières secondes: -20 % de dégâts. Toutes les 10 s: +35 % de dégâts pendant 6 s.", "Die ersten 20 s: -20 % Schaden. Alle 10 s: +35 % Schaden für 6 s.", "I primi 20 s: -20% di danni. Ogni 10 s: +35% di danni per 6 s.", "Os primeiros 20 s: -20% de dano. A cada 10 s: +35% de dano por 6 s.", "最初の20秒：与ダメージ-20%。10秒ごと：6秒間与ダメージ+35%。"]
+
+[[reliquia]]
+id = "antena_namek"
+rareza = 2
+inicial = 0
+efe = "si_kibajo>vida"
+val = 40
+abre_jefe = ""
+cambia_juego = true
+nom = ["Antena namekiana", "Namekian Antenna", "Antenne namekienne", "Namekianische Antenne", "Antenna namekiana", "Antena namekiana", "ナメック星人の触角"]
+txt = ["Con poco ki: +40 % de vida.", "With low ki: +40% health.", "Avec peu de ki: +40 % de vie.", "Mit wenig Ki: +40 % Leben.", "Con poco ki: +40% di vita.", "Com pouco ki: +40% de vida.", "気が少ない：HP+40%。"]
+
+[[reliquia]]
+id = "chicle_buu"
+rareza = 2
+inicial = 0
+efe = "bloqueo>escudo"
+val = 150
+abre_jefe = ""
+cambia_juego = true
+nom = ["Chicle de Buu", "Buu's Gum", "Chewing-gum de Buu", "Buus Kaugummi", "Gomma di Buu", "Chiclete de Buu", "ブウのガム"]
+txt = ["Al bloquear: escudo de 150.", "When blocking: shield of 150.", "En bloquant: bouclier de 150.", "Beim Blocken: Schild von 150.", "Quando blocchi: scudo di 150.", "Ao bloquear: escudo de 150.", "ガードした時：シールド150。"]
+
+[[reliquia]]
+id = "motor_eterno"
+rareza = 3
+inicial = 0
+efe = "si_kibajo>ki"
+val = 8
+abre_jefe = ""
+cambia_juego = true
+nom = ["Reactor de energía eterna", "Eternal Energy Reactor", "Réacteur d'énergie éternelle", "Reaktor ewiger Energie", "Reattore di energia eterna", "Reator de energia eterna", "永久エネルギー炉"]
+txt = ["Con poco ki: +8 % de ki.", "With low ki: +8% ki.", "Avec peu de ki: +8 % de ki.", "Mit wenig Ki: +8 % Ki.", "Con poco ki: +8% di ki.", "Com pouco ki: +8% de ki.", "気が少ない：気+8%。"]
+
+[[reliquia]]
+id = "armadura_guerra"
+rareza = 2
+inicial = 0
+efe = "inicio>escudo"
+val = 800
+efe2 = "si_escudo>ki"
+val2 = -3
+abre_jefe = ""
+cambia_juego = true
+nom = ["Armadura de guerra", "Battle Armor", "Armure de guerre", "Kriegsrüstung", "Armatura da guerra", "Armadura de guerra", "戦闘鎧"]
+txt = ["Al empezar el combate: escudo de 800. Con escudo: -3 % de ki.", "At the start of the fight: shield of 800. With a shield: -3% ki.", "Au début du combat: bouclier de 800. Avec bouclier: -3 % de ki.", "Zu Kampfbeginn: Schild von 800. Mit Schild: -3 % Ki.", "All'inizio dello scontro: scudo di 800. Con scudo: -3% di ki.", "No início do combate: escudo de 800. Com escudo: -3% de ki.", "戦闘開始時：シールド800。シールド中：気-3%。"]
+
+[[reliquia]]
+id = "sello_majin"
+rareza = 3
+inicial = 0
+efe = "si_vidaalta>fuerza"
+val = 45
+efe2 = "golpeado>ki"
+val2 = -6
+abre_jefe = ""
+cambia_juego = true
+nom = ["Sello Majin", "Majin Seal", "Sceau Majin", "Majin-Siegel", "Sigillo Majin", "Selo Majin", "魔人印"]
+txt = ["Con la vida casi llena: +45 % de daño. Al recibir un golpe: -6 % de ki.", "With health nearly full: +45% damage. When hit: -6% ki.", "Avec la vie presque pleine: +45 % de dégâts. En encaissant un coup: -6 % de ki.", "Mit fast vollem Leben: +45 % Schaden. Bei einem Treffer: -6 % Ki.", "Con la vita quasi piena: +45% di danni. Quando vieni colpito: -6% di ki.", "Com a vida quase cheia: +45% de dano. Ao levar um golpe: -6% de ki.", "HPがほぼ満タン：与ダメージ+45%。攻撃を受けた時：気-6%。"]
+
+[[reliquia]]
+id = "mafuba"
+rareza = 3
+inicial = 0
+efe = "mitad>kirival"
+val = 100
+efe2 = "mitad>dano"
+val2 = 300
+abre_jefe = ""
+cambia_juego = true
+nom = ["Vasija del Mafuba", "Mafuba Jar", "Jarre du Mafuba", "Mafuba-Gefäß", "Giara del Mafuba", "Jarro do Mafuba", "魔封波の壺"]
+txt = ["Con el rival a media vida, una vez: el rival pierde 100 % de ki. Con el rival a media vida, una vez: 300 de daño extra.", "Once when the rival is at half health: the rival loses 100% ki. Once when the rival is at half health: 300 extra damage.", "Une fois le rival à moitié de vie: le rival perd 100 % de ki. Une fois le rival à moitié de vie: 300 de dégâts en plus.", "Einmal bei halbem gegnerischen Leben: der Gegner verliert 100 % Ki. Einmal bei halbem gegnerischen Leben: 300 Extraschaden.", "Una volta con il rivale a metà vita: il rivale perde 100% di ki. Una volta con il rivale a metà vita: 300 di danni extra.", "Uma vez com o rival na metade da vida: o rival perde 100% de ki. Uma vez com o rival na metade da vida: 300 de dano extra.", "敵のHPが半分になった時（1回）：敵の気-100%。敵のHPが半分になった時（1回）：追加ダメージ300。"]
+
+[[reliquia]]
+id = "bola_cuatro"
+rareza = 2
+inicial = 0
+efe = "definitiva>vida"
+val = 20
+abre_jefe = ""
+cambia_juego = true
+nom = ["Bola de cuatro estrellas", "Four-Star Ball", "Boule à quatre étoiles", "Vier-Sterne-Dragonball", "Sfera a quattro stelle", "Esfera de quatro estrelas", "四星球"]
+txt = ["Al lanzar la definitiva: +20 % de vida.", "When using the ultimate: +20% health.", "En lançant l'ultime: +20 % de vie.", "Beim Einsatz des Ultimativangriffs: +20 % Leben.", "Quando usi la definitiva: +20% di vita.", "Ao usar a definitiva: +20% de vida.", "必殺技を放った時：HP+20%。"]
+
+[[reliquia]]
+id = "guantes_vegeta"
+rareza = 2
+inicial = 0
+efe = "tecnica>dano"
+val = 150
+abre_jefe = ""
+cambia_juego = true
+nom = ["Guantes de Vegeta", "Vegeta's Gloves", "Gants de Vegeta", "Vegetas Handschuhe", "Guanti di Vegeta", "Luvas de Vegeta", "ベジータの手袋"]
+txt = ["Al lanzar una técnica: 150 de daño extra.", "When using a technique: 150 extra damage.", "En lançant une technique: 150 de dégâts en plus.", "Beim Einsatz einer Technik: 150 Extraschaden.", "Quando usi una tecnica: 150 di danni extra.", "Ao usar uma técnica: 150 de dano extra.", "技を放った時：追加ダメージ150。"]
+
+[[reliquia]]
+id = "cinta_bardock"
+rareza = 2
+inicial = 0
+efe = "apuro>escudo"
+val = 900
+abre_jefe = ""
+cambia_juego = true
+nom = ["Cinta de Bardock", "Bardock's Bandana", "Bandeau de Bardock", "Bardocks Stirnband", "Fascia di Bardock", "Faixa de Bardock", "バーダックの鉢巻"]
+txt = ["Al bajar del 30 % de vida, una vez: escudo de 900.", "Once when dropping below 30% health: shield of 900.", "Une fois sous 30 % de vie: bouclier de 900.", "Einmal unter 30 % Leben: Schild von 900.", "Una volta sotto il 30% di vita: scudo di 900.", "Uma vez ao cair abaixo de 30% de vida: escudo de 900.", "HP30%未満になった時（1回）：シールド900。"]
+
+[[reliquia]]
+id = "tambor_rush"
+rareza = 2
+inicial = 0
+efe = "rush>dano"
+val = 300
+efe2 = "rush>ki"
+val2 = 40
+abre_jefe = ""
+cambia_juego = true
+nom = ["Tambor del torneo", "Tournament Drum", "Tambour du tournoi", "Turniertrommel", "Tamburo del torneo", "Tambor do torneio", "天下一武道会の太鼓"]
+txt = ["En un Dragon Rush: 300 de daño extra. En un Dragon Rush: +40 % de ki.", "In a Dragon Rush: 300 extra damage. In a Dragon Rush: +40% ki.", "En Dragon Rush: 300 de dégâts en plus. En Dragon Rush: +40 % de ki.", "Im Dragon Rush: 300 Extraschaden. Im Dragon Rush: +40 % Ki.", "In un Dragon Rush: 300 di danni extra. In un Dragon Rush: +40% di ki.", "Num Dragon Rush: 300 de dano extra. Num Dragon Rush: +40% de ki.", "ドラゴンラッシュ成功時：追加ダメージ300。ドラゴンラッシュ成功時：気+40%。"]
+
+[[reliquia]]
+id = "capsule_corp"
+rareza = 1
+inicial = 0
+efe = "precio"
+val = -25
+abre_jefe = ""
+cambia_juego = false
+nom = ["Tarjeta de Capsule Corp.", "Capsule Corp. Card", "Carte Capsule Corp.", "Capsule-Corp.-Karte", "Tessera Capsule Corp.", "Cartão da Capsule Corp.", "カプセルコーポのカード"]
+txt = ["Tienda 25 % más barata.", "Shop 25% cheaper.", "Boutique 25 % moins chère.", "Laden 25 % günstiger.", "Negozio 25% più economico.", "Loja 25% mais barata.", "ショップ価格-25%。"]
+
+[[reliquia]]
+id = "mano_dende"
+rareza = 1
+inicial = 0
+efe = "recupera"
+val = 400
+abre_jefe = ""
+cambia_juego = false
+nom = ["Mano de Dende", "Dende's Hand", "Main de Dende", "Dendes Hand", "Mano di Dende", "Mão de Dende", "デンデの手"]
+txt = ["+400 de vida por combate ganado.", "+400 health per fight won.", "+400 de vie par combat gagné.", "+400 Leben pro gewonnenem Kampf.", "+400 di vita per incontro vinto.", "+400 de vida por combate vencido.", "勝利ごとにHP+400。"]
+
+[[reliquia]]
+id = "radar"
+rareza = 1
+inicial = 0
+efe = "cambio"
+val = 1
+efe2 = "zeni"
+val2 = 20
+abre_jefe = ""
+cambia_juego = false
+nom = ["Radar del dragón", "Dragon Radar", "Radar du dragon", "Drachenradar", "Radar del drago", "Radar do dragão", "ドラゴンレーダー"]
+txt = ["+1 cambio de oferta por premio. +20 Zenie de partida por combate ganado.", "+1 offer reroll per reward. +20 run Zeni per fight won.", "+1 changement d'offre par récompense. +20 Zenie de partie par combat gagné.", "+1 Angebotswechsel pro Belohnung. +20 Lauf-Zeni pro gewonnenem Kampf.", "+1 cambio di offerta per premio. +20 Zenie di partita per incontro vinto.", "+1 troca de oferta por prêmio. +20 Zenie de partida por combate vencido.", "報酬ごとの引き直し+1回。勝利ごとにゼニー+20。"]
+
+[[reliquia]]
+id = "corona_freezer"
+rareza = 3
+inicial = 0
+efe = "tele>dano"
+val = 220
+abre_jefe = "freezer"
+cambia_juego = true
+nom = ["Trono de Freezer", "Frieza's Throne", "Trône de Freezer", "Freezers Thron", "Trono di Freezer", "Trono de Freezer", "フリーザの玉座"]
+txt = ["Al teletransportarte: 220 de daño extra.", "When teleporting: 220 extra damage.", "En te téléportant: 220 de dégâts en plus.", "Beim Teleportieren: 220 Extraschaden.", "Quando ti teletrasporti: 220 di danni extra.", "Ao se teletransportar: 220 de dano extra.", "瞬間移動した時：追加ダメージ220。"]
+
+[[reliquia]]
+id = "celula_perfecta"
+rareza = 3
+inicial = 0
+efe = "calma>vida"
+val = 7
+efe2 = "forma>vida"
+val2 = 10
+abre_jefe = "cell"
+cambia_juego = true
+nom = ["Células perfectas", "Perfect Cells", "Cellules parfaites", "Perfekte Zellen", "Cellule perfette", "Células perfeitas", "完全な細胞"]
+txt = ["Cada 8 s sin recibir golpes: +7 % de vida. Al transformarte: +10 % de vida.", "Every 8 s without taking hits: +7% health. When transforming: +10% health.", "Toutes les 8 s sans prendre de coup: +7 % de vie. En te transformant: +10 % de vie.", "Alle 8 s ohne Treffer: +7 % Leben. Beim Verwandel: +10 % Leben.", "Ogni 8 s senza subire colpi: +7% di vita. Quando ti trasformi: +10% di vita.", "A cada 8 s sem levar golpes: +7% de vida. Ao se transformar: +10% de vida.", "8秒間ノーダメージごと：HP+7%。変身した時：HP+10%。"]
+
+[[reliquia]]
+id = "caos_buu"
+rareza = 3
+inicial = 0
+efe = "si_racha>fuerza"
+val = 70
+efe2 = "calma>vida"
+val2 = -5
+abre_jefe = "kid_buu"
+cambia_juego = true
+nom = ["Caos puro", "Pure Chaos", "Chaos pur", "Reines Chaos", "Caos puro", "Caos puro", "純粋な混乱"]
+txt = ["Tras 5 golpes seguidos: +70 % de daño. Cada 8 s sin recibir golpes: -5 % de vida.", "After 5 hits in a row: +70% damage. Every 8 s without taking hits: -5% health.", "Après 5 coups d'affilée: +70 % de dégâts. Toutes les 8 s sans prendre de coup: -5 % de vie.", "Nach 5 Treffern in Folge: +70 % Schaden. Alle 8 s ohne Treffer: -5 % Leben.", "Dopo 5 colpi di fila: +70% di danni. Ogni 8 s senza subire colpi: -5% di vita.", "Após 5 golpes seguidos: +70% de dano. A cada 8 s sem levar golpes: -5% de vida.", "5連続ヒット後：与ダメージ+70%。8秒間ノーダメージごと：HP-5%。"]
+
+[[reliquia]]
+id = "diadema_broly"
+rareza = 3
+inicial = 0
+efe = "reloj>furia"
+val = 45
+abre_jefe = "broly"
+cambia_juego = true
+nom = ["Diadema de Broly", "Broly's Diadem", "Diadème de Broly", "Brollys Diadem", "Diadema di Broly", "Diadema de Broly", "ブロリーの額当て"]
+txt = ["Cada 10 s: +45 % de daño durante 6 s.", "Every 10 s: +45% damage for 6 s.", "Toutes les 10 s: +45 % de dégâts pendant 6 s.", "Alle 10 s: +45 % Schaden für 6 s.", "Ogni 10 s: +45% di danni per 6 s.", "A cada 10 s: +45% de dano por 6 s.", "10秒ごと：6秒間与ダメージ+45%。"]
+
+[[reliquia]]
+id = "nucleo_gete"
+rareza = 3
+inicial = 0
+efe = "bloqueo>kirival"
+val = 25
+efe2 = "bloqueo>ki"
+val2 = 10
+abre_jefe = "cooler"
+cambia_juego = true
+nom = ["Núcleo Big Gete", "Big Gete Core", "Noyau Big Gete", "Big-Gete-Kern", "Nucleo Big Gete", "Núcleo Big Gete", "ビッグゲテスターの核"]
+txt = ["Al bloquear: el rival pierde 25 % de ki. Al bloquear: +10 % de ki.", "When blocking: the rival loses 25% ki. When blocking: +10% ki.", "En bloquant: le rival perd 25 % de ki. En bloquant: +10 % de ki.", "Beim Blocken: der Gegner verliert 25 % Ki. Beim Blocken: +10 % Ki.", "Quando blocchi: il rivale perde 25% di ki. Quando blocchi: +10% di ki.", "Ao bloquear: o rival perde 25% de ki. Ao bloquear: +10% de ki.", "ガードした時：敵の気-25%。ガードした時：気+10%。"]
+
+[[reliquia]]
+id = "absorcion"
+rareza = 3
+inicial = 0
+efe = "golpe>robo"
+val = 14
+abre_jefe = "super_buu"
+cambia_juego = true
+nom = ["Absorción", "Absorption", "Absorption", "Absorption", "Assorbimento", "Absorção", "吸収"]
+txt = ["Cada golpe: recuperas 14 % del daño.", "Every hit: you heal 14% of the damage.", "Chaque coup: tu récupères 14 % des dégâts.", "Jeder Treffer: du heilst 14 % des Schadens.", "Ogni colpo: recuperi il 14% del danno.", "Cada golpe: você recupera 14% do dano.", "1ヒットごと：与ダメージの14%回復。"]
+
+[[reliquia]]
+id = "galleta_buu"
+rareza = 3
+inicial = 0
+efe = "racha>vida"
+val = 5
+abre_jefe = "majin_buu"
+cambia_juego = true
+nom = ["Galleta de Buu", "Buu's Cookie", "Biscuit de Buu", "Buus Keks", "Biscotto di Buu", "Biscoito de Buu", "ブウのクッ気"]
+txt = ["Cada 5 golpes seguidos: +5 % de vida.", "Every 5 hits in a row: +5% health.", "Tous les 5 coups d'affilée: +5 % de vie.", "Alle 5 Treffer in Folge: +5 % Leben.", "Ogni 5 colpi di fila: +5% di vita.", "A cada 5 golpes seguidos: +5% de vida.", "5連続ヒットごと：HP+5%。"]
+
+[[reliquia]]
+id = "esferas_negras"
+rareza = 3
+inicial = 0
+efe = "tecnica>furia"
+val = 45
+efe2 = "reloj>vida"
+val2 = -3
+abre_jefe = "omega"
+cambia_juego = true
+nom = ["Bolas de Dragón oscuras", "Black Star Dragon Balls", "Dragon Balls à étoiles noires", "Dragon Balls mit schwarzen Sternen", "Sfere del Drago dalle stelle nere", "Esferas do Dragão de estrelas negras", "究極のドラゴンボール"]
+txt = ["Al lanzar una técnica: +45 % de daño durante 6 s. Cada 10 s: -3 % de vida.", "When using a technique: +45% damage for 6 s. Every 10 s: -3% health.", "En lançant une technique: +45 % de dégâts pendant 6 s. Toutes les 10 s: -3 % de vie.", "Beim Einsatz einer Technik: +45 % Schaden für 6 s. Alle 10 s: -3 % Leben.", "Quando usi una tecnica: +45% di danni per 6 s. Ogni 10 s: -3% di vita.", "Ao usar uma técnica: +45% de dano por 6 s. A cada 10 s: -3% de vida.", "技を放った時：6秒間与ダメージ+45%。10秒ごと：HP-3%。"]

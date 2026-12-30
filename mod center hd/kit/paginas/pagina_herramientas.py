@@ -5,7 +5,7 @@ Sacado tal cual de modkit_gui.py (KIT-05). Los nombres comunes (C, F, T, Page, w
 kit/nucleo.py; el idioma vivo es nucleo.LANG y el modulo del Kit (el `g` de las piezas de kit/) es nucleo.G."""
 from __future__ import annotations
 
-from kit import nucleo
+from kit import nucleo, validar
 from kit.nucleo import *  # noqa: F401,F403
 
 
@@ -212,6 +212,33 @@ class ToolsPage(Page):
                     T("Cada herramienta de «mod center hd» y «awo_tools» con sus opciones. Las de investigación "
                       "son para usuarios que saben lo que hacen.", "Every tool in 'mod center hd' and 'awo_tools' "
                       "with its options. The research ones are for users who know what they do."))
+        vc = Card(self, pad=8)
+        vc.pack(fill="x", padx=22, pady=(0, 8))
+        vrow = tk.Frame(vc.body, bg=C["card"])
+        vrow.pack(fill="x")
+        label(vrow, T("Validadores", "Validators"), font=F["bold"], bg=C["card"]).pack(side="left", padx=(0, 8))
+        for nombre, txt, es, en in (
+                ("cine_gramatica.py", "Definitivas", "Gramática de las definitivas (cine_gramatica.py).",
+                 "Ultimate grammar (cine_gramatica.py)."),
+                ("calibrar_postura.py", "Postura", "Altura en guardia (calibrar_postura.py).",
+                 "Guard height (calibrar_postura.py)."),
+                ("validar_roster.py", "Roster", "Colisiones y límites del roster (validar_roster.py).",
+                 "Roster collisions and limits (validar_roster.py)."),
+                ("validar_musica.py", "Música", "Packs de música (validar_musica.py).",
+                 "Music packs (validar_musica.py)."),
+                ("another_road_lint.py", "Another Road", "Campañas Another Road (another_road_lint.py).",
+                 "Another Road campaigns (another_road_lint.py)."),
+                ("xv2_verificar.py", "XV2", "Verifica un bin convertido de Xenoverse 2 (xv2_verificar.py).",
+                 "Checks a converted Xenoverse 2 bin (xv2_verificar.py).")):
+            b = ttk.Button(vrow, text=T(txt, txt), style="Small.TButton",
+                           command=lambda n=nombre: self.abrir_validador(n))
+            Tooltip(b, T(es, en))
+            b.pack(side="left", padx=(0, 4))
+        db = ttk.Button(vrow, text=T("Diagnóstico", "Diagnostics"), style="Small.TButton",
+                        command=lambda: self.app.goto("diag"))
+        Tooltip(db, T("Abre el panel de validadores con resultados estructurados y el análisis de registros.",
+                      "Opens the validators panel with structured results and log analysis."))
+        db.pack(side="right")
         pw = ttk.Panedwindow(self, orient="horizontal")
         pw.pack(fill="both", expand=True, padx=22, pady=(0, 12))
         left = tk.Frame(pw, bg=C["bg"])
@@ -244,10 +271,32 @@ class ToolsPage(Page):
         if self.tools is None:
             self.load()
 
+    def abrir_validador(self, nombre):
+        if self.tools is None:
+            self.want = nombre
+            self.load()
+        else:
+            self.select(nombre)
+
     def load(self):
         self.tools = self.app.cache.get("tools")
         if self.tools is None:
             self.tools = scan_tools()
+            vistos = {t.path for t in self.tools}
+            for item in validar.herramientas_extra():
+                p = item["ruta"]
+                if os.path.isfile(p) and p not in vistos:
+                    t = inspect_tool(p)
+                    t.cat, t.desc_es, t.desc_en = "validacion", item["es"], item["en"]
+                    self.tools.append(t)
+                    vistos.add(p)
+            metas = validar.metas_validadores()
+            for t in self.tools:
+                m = metas.get(t.name)
+                if m:
+                    t.cat, t.desc_es, t.desc_en = m
+                    if m[0] == "biblioteca":
+                        t.kind = "library"
             self.app.cache["tools"] = self.tools
         self.fill()
         if self.want:

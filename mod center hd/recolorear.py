@@ -5,7 +5,7 @@
 Es el motor que usara el menu del select (fase 2): lista las regiones de color de un personaje, crea un traje extra con
 tono/saturacion/brillo por region y lo quita (reset). Usa lo que ya existia: traje.toml (roster_build.build_trajes anade
 el traje DETRAS de los del juego: nunca se pisa uno nativo) y colores.recolor_regiones (HSV sobre las texturas DXT3 del
-modelo; el alfa, que elige la banda toon, no se toca).
+modelo; el alfa, que marca lo que no se sombrea, no se toca).
 
   python recolorear.py regiones --personaje 0 [--forma 0]
   python recolorear.py crear --personaje 0 --mod color_goku --mods DIR [--nombre "Goku rojo"] \\

@@ -4,6 +4,7 @@
 #include <rex/platform.h>
 #include <toml++/toml.hpp>
 #include <map>
+#include <set>
 #include <bit>
 #include <stdexcept>
 #include <tuple>
@@ -21,7 +22,35 @@ std::vector<int16_t> LeerVoz1910(AfsPs2&, int, int, int);
 }
 
 namespace dbz3::pasarela::cine1910 {
+inline constexpr int kAlpSalidaPal = 0xE5;
+// OPUS-B1-08: en las 91 capturas PAL de PCSX2 la imagen (3D y subtitulo) sale 1 px a la derecha y 2 px mas abajo que el
+// buffer de 640x448 (fila superior negra en 28/91; correlacion de los subtitulos: (1,2) en 52 de 65 cortes).
+inline constexpr int kDespPal[2] = {1, 2};
+#ifndef DBZ3_B1_CVARS   // arneses de tools/ (juez, materiales): sin cvars, comportamiento de serie
+inline bool EscalaB1() { return std::getenv("DBZ3_B1_ESCALA") != nullptr; }
+inline bool BilinealB1() { return std::getenv("DBZ3_B1_BILINEAL") != nullptr; }
+inline bool VentanaVozB1() { return std::getenv("DBZ3_B1_VOZ_VENTANA") != nullptr; }
+inline bool RollPalB1() { return std::getenv("DBZ3_B1_ROLL_PAL") != nullptr; }
+inline bool PosReposoB1() { return std::getenv("DBZ3_B1_POS_REPOSO") != nullptr; }
+inline bool CuaternionB1() { return std::getenv("DBZ3_B1_CUATERNION") != nullptr; }
+inline bool PantallaPalB1() { return std::getenv("DBZ3_B1_PANTALLA_PAL") != nullptr; }
+inline bool FundidoEntradaB1() { return std::getenv("DBZ3_B1_FUNDIDO_ENTRADA") != nullptr; }
+inline bool CamaraPalB1() { return std::getenv("DBZ3_B1_CAMARA_PAL") != nullptr; }
+inline bool HilosPalB1() { return std::getenv("DBZ3_B1_HILOS_PAL") != nullptr; }
+inline bool RetardoPalB1() { return std::getenv("DBZ3_B1_RETARDO_PAL") != nullptr; }
+inline bool CapasB1() { return std::getenv("DBZ3_B1_CAPAS") != nullptr; }
+inline bool NodosB1() { return std::getenv("DBZ3_B1_NODOS") != nullptr; }
+inline bool EjeCeroB1() { return std::getenv("DBZ3_B1_EJE_CERO") != nullptr; }
+inline bool Ct32B1() { return std::getenv("DBZ3_B1_CT32") != nullptr; }
+inline bool NieblaBgrB1() { return std::getenv("DBZ3_B1_NIEBLA_BGR") != nullptr; }
+inline bool NieblaGsB1() { return std::getenv("DBZ3_B1_NIEBLA_GS") != nullptr; }
+inline bool RelojEeB1() { return std::getenv("DBZ3_B1_RELOJ_EE") != nullptr; }
+inline bool SombraPalB1() { return std::getenv("DBZ3_B1_SOMBRA_PAL") != nullptr; }
+inline bool TicsSpxB1() { return std::getenv("DBZ3_B1_TICS_SPX") != nullptr; }
+#endif
 namespace {
+#include "escena_b1_tics_1985.inl"
+#include "escena_b1_reloj_ee.inl"
 constexpr double kHz = 24000, kRate = 60;
 using Bytes = std::vector<uint8_t>;
 void Exigir(bool ok, const char* campo) {
@@ -167,7 +196,10 @@ ps2::Camara Camara(const Toma& toma, double u, ImVec2 centro, ImVec2 mitad) {
   if (!Unit(x)) return cam;
   auto y = Cruz(z,x);
   if (!p.cam_roll.empty()) {
-    const float r = -Muestra(p.cam_roll,f)[0], c = std::cos(r), s = std::sin(r);
+    // FUN_00137450 -> FUN_00149d70(-roll) trabaja en los ejes GS (Y abajo, Z delante).
+    // En estos ejes de camara (Y arriba, Z atras) corresponde girar con +roll.
+    const float giro = Muestra(p.cam_roll,f)[0];
+    const float r = RollPalB1() ? giro : -giro, c = std::cos(r), s = std::sin(r);
     for (int i=0;i<3;++i) { const float v=x[i]; x[i]=c*v+s*y[i]; y[i]=c*y[i]-s*v; }
   }
   const Punto axes[] = {x,y,z};
@@ -203,7 +235,7 @@ struct MallaActor {
   std::vector<std::vector<std::pair<float,int>>> rampa;
   // 0x38 (b1.c FUN_001576d0): variantes de un nodo (FACE/LHAND/RHAND...): el #AMG k lleva `Lnn_NODO`; el valor del selector
   // (nn, hex) dibuja ese #AMG en lugar de las partes L00 del hueso base. Sus triangulos van al final de esq->crudo.
-  struct Nodo { std::string nombre; int hueso; };
+  struct Nodo { std::string nombre; int hueso; bool simple=false; };   // simple: nodo sin variantes Lnn (escenarios: GROUND, SKY...)
   struct Var { int nodo, id; size_t a, b; };
   std::vector<Nodo> nodos;
   std::vector<Var> var;
@@ -226,6 +258,13 @@ void CargarVariantes(const Bytes& amo, MallaActor& d) {
     int id; std::string n;
     if (ParseL(d.huesos_ps2[b],id,n) && id==0) d.nodos.push_back({n,int(b)});
   }
+  if (NodosB1()) for (size_t b=0;b<d.huesos_ps2.size();++b) {   // OPUS-B1-08: el resto de huesos, por su ultimo tramo (FUN_0014c460)
+    const auto& h=d.huesos_ps2[b];
+    const auto p=h.rfind('_');
+    const std::string n=p==std::string::npos ? h : h.substr(p+1);
+    if (!n.empty() && std::none_of(d.nodos.begin(),d.nodos.end(),[&](const auto& x){return x.nombre==n;}))
+      d.nodos.push_back({n,int(b),true});
+  }
   if (d.nodos.empty()) return;
   std::vector<ps2::M34> w(sk.padre.size());
   for (size_t b=0;b<w.size();++b) w[b]=sk.padre[b]<0 ? sk.local[b] : w[size_t(sk.padre[b])]*sk.local[b];
@@ -237,7 +276,21 @@ void CargarVariantes(const Bytes& amo, MallaActor& d) {
     if (e<32 || e>amo.size() || at(k)+64>e) continue;
     const auto* s=reinterpret_cast<const char*>(amo.data()+e-32);
     int id; std::string n;
-    if (!ParseL(std::string(s,std::find(s,s+32,' ')),id,n)) continue;
+    const std::string cola(s,std::find(s,s+32,' '));
+    if (!ParseL(cola,id,n)) {
+      // OPUS-B1-08: #AMG k sin Lnn = modelo completo alternativo (1925 BBIWA, 1933 EF_DASH: 2 #AMG con los mismos huesos). El
+      // selector 0x38 de un nodo con valor k dibuja las partes de ese hueso del #AMG k (FUN_0014e9d0: lista de #AMG por valor).
+      if (!NodosB1() || U32(amo.data()+at(k)+0x10)!=uint32_t(d.huesos_ps2.size())) continue;
+      ps2::Malla alt;
+      if (!ps2::LeerAmo(amo,int(k),alt,nullptr,true,false,0,true)) continue;
+      for (size_t nd=0;nd<d.nodos.size();++nd) {
+        if (!d.nodos[nd].simple) continue;
+        const size_t a0=sk.crudo.tris.size();
+        for (const auto& tr:alt.tris) if (tr.hueso[0]==d.nodos[nd].hueso) sk.crudo.tris.push_back(tr);
+        if (sk.crudo.tris.size()>a0) d.var.push_back({int(nd),int(k),a0,sk.crudo.tris.size()});
+      }
+      continue;
+    }
     const auto it=std::find_if(d.nodos.begin(),d.nodos.end(),[&](const auto& x){return x.nombre==n;});
     if (it==d.nodos.end()) continue;
     ps2::Malla alt;
@@ -264,7 +317,8 @@ void FiltrarVariantes(const MallaActor& m, const std::map<std::string,int>& sel,
     const auto& tr=in.tris[i];
     if (i<m.base_n) {
       bool oculto=false;
-      for (size_t n=0;n<v.size();++n) if (con[n] && tr.hueso[0]==m.nodos[n].hueso) oculto=true;
+      // FUN_0014e9d0: valor < 0 o sin #AMG para ese valor -> el nodo no emite malla (1925c8: GROUND = 1, suelo oculto)
+      for (size_t n=0;n<v.size();++n) if ((con[n] || (m.nodos[n].simple && v[n]!=0)) && tr.hueso[0]==m.nodos[n].hueso) oculto=true;
       if (!oculto) out.tris.push_back(tr);
       continue;
     }
@@ -289,11 +343,18 @@ ps2::Anim LeerClipPS(const Bytes& amm, int id, const std::vector<std::string>& h
   ps2::Anim salida;
   salida.cuadros=origen.cuadros;
   salida.ang.resize(huesos.size()); salida.pos.resize(huesos.size());
+  // B1-11 (OPUS-B1R 4/12): tercera pista del #AMM (bandera 0x10) = escala por hueso. Las placas PEFT de 1910 la llevan
+  // (PEFT0011_73 hasta x22, PEFT0003 x27: fondo radial de la toma 0, polvo del aterrizaje); sin ella quedan placas pequenas
+  // flotando en el cielo. PCSX2 (fabrica/B1R): llenan la pantalla. Detras de dbz3_historia_b1_escala (OFF).
+  salida.escala=EscalaB1() && !origen.esc.empty();
+  salida.cuaternion=CuaternionB1();
+  if (salida.escala) salida.esc.resize(huesos.size());
   for (size_t i=0;i<huesos.size();++i) {
     const auto it=std::find(nombres.begin(),nombres.end(),huesos[i]);
     if (it == nombres.end()) continue;  // sin pareja probada: reposo
     const size_t j=it-nombres.begin();
     salida.ang[i]=origen.ang[j]; salida.pos[i]=origen.pos[j];
+    if (salida.escala && j<origen.esc.size()) salida.esc[i]=origen.esc[j];
   }
   return salida;
 }
@@ -415,7 +476,9 @@ struct Actor {
   double inicio_partes = 0;
   std::map<std::string,int> sel;   // 0x38: valor de cada nodo
   float sombra_r=0; bool sombra_on=false;   // 0x3c/0x3e: disco de sombra (radio del objeto procedural, encendido)
+  float sombra_y=0, sombra_alfa=.5f;
   int vueltas = 1;   // 1: una vez; >1 o -1 (infinitas): el clip se repite
+  int hilo_dib = -1;  // hilo SPX que lo dibuja (orden de dibujo frente a las capas de color)
   float Cuadro(double u) const {
     if (!clip) return 0.f;
     const double n=clip->cuadros, x=std::max(0.,u-inicio);
@@ -425,13 +488,22 @@ struct Actor {
   }
 };
 enum Tipo { Dibujo, DibujoB, Anim, Liberar, SubImagen, SubVisible, SubPos, Voz, Corte,
-            Luz, Ambiente, Niebla, NieblaRGB, NieblaDensidad, NieblaDistancia, AnimPartes, Velo, FundidoVelo, CambioModelo, SelectorNodo, SombraObj, SombraDib, DesplUV };
-struct Evento { double t; Tipo tipo; int slot = 0, v = 0; const Clip* clip = nullptr; ImVec2 xy{}; Punto rgb{}; const Partes* partes = nullptr; std::shared_ptr<MallaActor> modelo; std::string nodo; };
+            Luz, Ambiente, Niebla, NieblaRGB, NieblaDensidad, NieblaDistancia, AnimPartes, Velo, FundidoVelo, CambioModelo, SelectorNodo, SombraObj, SombraDib, DesplUV,
+            CapaColor, CapaVisible, CapaFundido, SombraAlfa };
+struct Evento { double t; Tipo tipo; int slot = 0, v = 0; const Clip* clip = nullptr; ImVec2 xy{}; Punto rgb{}; const Partes* partes = nullptr; std::shared_ptr<MallaActor> modelo; std::string nodo; int hilo = -1; };
 
 struct Player {
+#ifdef DBZ3_B1_CVARS
+  PerfilB1 perfil;
+#define B1_MEDIR(fase) perfil.Paso(PerfilB1::fase)
+#else
+#define B1_MEDIR(fase) ((void)0)
+#endif
   std::vector<Toma> tomas;
   std::array<Actor,32> actores;
   int escena = 1910;
+  const char* tic_cursor=std::getenv("DBZ3_TEST_CINE_B1_TICS");
+  int ultimo_tic_prueba=-1;
   std::map<std::pair<int,int>,std::shared_ptr<MallaActor>> versiones;   // modelo+textura de cada ranura segun el momento (carga_modelo/carga_textura)
   std::map<std::tuple<int,int,int>, Clip> clips;
   std::vector<Evento> eventos;
@@ -450,7 +522,37 @@ struct Player {
   float velo_a = 0;
   double velo_desde = 0, velo_hasta = -1, fundido_t = -1;
   int fundido_n = 0;
+  // OPUS-B1-08: fundido_entrada (SPX 0xd7 -> FUN_001ea810: capa negra 1 con FUN_001530a0; cada cuadro FUN_001eab10 le
+  // resta delta, encima de todo, subtitulos incluidos). En 1993c0 (u 72) el subtitulo sale a 135/227 = 0,6 = 0,01 x 60.
+  double entrada_t = -1; float entrada_delta = 0;
+  // OPUS-B1-08: la imagen PAL va un tic por detras del estado del EE (la pantalla muestra el buffer del cuadro anterior):
+  // en los 91 estados PCSX2 casar el estado en t - 1,2 sube el juez de 69/10/12 a 76/9/6 con el resto de ajustes.
+  double Visto(double u) const { return RetardoPalB1() ? std::max(0., u-1.2) : u; }
+  float NegroEntrada(double u) const {
+    if (!FundidoEntradaB1() || entrada_t < 0 || !(entrada_delta > 0)) return 0.f;
+    return std::clamp(1.f - entrada_delta*float(std::floor((u-entrada_t)/1.2+1e-6)), 0.f, 1.f);
+  }
+  // OPUS-B1-08: sprites >= 1 del guion = capas de color a pantalla completa (640x448 en 0,0 en las 38 escenas): fundidos a negro
+  // o destellos blancos entre tomas. 0x47 (FUN_00158950 -> FUN_00158a30): en cada tic, empezando en el del evento, el color se
+  // acerca 1/R de lo que le falta y R -= 1,2 (R = cuadros). Van sobre el 3D y bajo el subtitulo (1910c3: subtitulo a 227).
+  // El hilo que la enciende la pinta con su gancho (0x40 pone FUN_00157d90 en el hilo): los hilos se pintan en orden, asi que
+  // una capa de un hilo anterior a todos los actores dibujados queda de fondo (1954: blanco opaco del hilo 7 bajo el 3D).
+  struct Capa { bool visible=false; std::array<float,4> c{}, c0{}, meta{}; double t0=-1; float r0=0; int hilo=-1; };
+  std::array<Capa,8> capas{};
+  static std::array<float,4> ColorCapa(const Capa& k, double u) {
+    if (k.t0<0 || u<k.t0) return k.t0<0 ? k.c : k.c0;
+    auto c=k.c0; float r=k.r0;
+    for (int i=0, n=int(std::floor((u-k.t0)/1.2+1e-6)); i<=n && r>0.f; ++i, r-=1.2f) {
+      const float f=std::min(1.f,1.f/r);
+      for (int j=0;j<4;++j) c[j]=c[j]*(1-f)+k.meta[j]*f;
+    }
+    return c;
+  }
   double desp_t = -1; float desp_du = 0, desp_dv = 0; int desp_n = 0;   // desplazamiento_uv (b1.c FUN_0015ee80/FUN_0015ef10)
+  // 1b2ff0 ejecuta el gancho +0x3c antes de la continuacion de cada tarea.
+  // En 1985c32 conviven cuatro cursores distintos (RAM +0x70/+0x74).
+  bool reloj_ee=false;
+  std::map<int,const Evento*> cursores_uv;
   int subtitulo = -1;
   ImVec2 pos_sub{};
   double fin = 0, salida = 0, fade = 0;
@@ -544,17 +646,18 @@ struct Player {
   }
 
   void Avanzar(double u) {
+    if (idx==0) capas={};
     while (idx < eventos.size() && eventos[idx].t <= std::min(u,fin)) {
       const auto& e = eventos[idx++];
       auto& a = actores[e.slot];
       switch (e.tipo) {
-        case Dibujo: a.dibujo = e.v != 0; break;
+        case Dibujo: a.dibujo = e.v != 0; if (e.v) a.hilo_dib = e.hilo; break;
         case DibujoB: a.dibujo_b = e.v != 0; break;
         case Anim: a.clip = e.clip; a.inicio = e.t - e.xy.x; a.vueltas = e.v; break;
         case Liberar: a.dibujo = a.dibujo_b = false; a.clip = nullptr; a.partes = nullptr; break;
         case SubImagen: subtitulo = e.v; break;
         case SubVisible: subtitular = e.v != 0; break;
-        case SubPos: pos_sub = e.xy; break;
+        case SubPos: pos_sub = e.xy; if (PantallaPalB1()) { pos_sub.x+=kDespPal[0]; pos_sub.y+=kDespPal[1]; } break;
         case Voz:
           REXLOG_INFO("dbz3 B1 1910: voz {} cuadro {:.2f} reloj {:.2f} termina {:.2f}",e.v,e.t,u,e.rgb[0]);
           break;
@@ -565,17 +668,30 @@ struct Player {
         case Luz: luz_actual[e.slot]=e.v; inicio_luz[e.slot]=e.t; break;
         case Ambiente: entorno.ambiente=e.rgb; break;
         case Niebla: entorno.niebla=e.v!=0; break;
-        case NieblaRGB: entorno.color=e.rgb; break;
+        // OPUS-B1-08B: b1.c FUN_00159ef0 (builtin 113) empaqueta FOGCOL = p[0]<<16 | p[1]<<8 | p[2]: el GS lee FCR = p[2], FCB = p[0]
+        // (volcado GS de 1929c8: FOGCOL 130,68,51 con rgb 0.2,0.27,0.51). Sin el cambio la niebla salia azul en vez de ocre/malva.
+        case NieblaRGB: entorno.color=NieblaBgrB1()?decltype(e.rgb){e.rgb[2],e.rgb[1],e.rgb[0]}:e.rgb; break;
         case NieblaDensidad: entorno.densidad={e.xy.x,e.xy.y}; break;
         case NieblaDistancia: entorno.distancia={e.xy.x,e.xy.y}; break;
         case AnimPartes: a.partes=e.partes; a.inicio_partes=e.t; break;
         case CambioModelo: a.modelo=e.modelo; a.clip=nullptr; a.partes=nullptr; break;
         case SelectorNodo: a.sel[e.nodo]=e.v; break;
-        case SombraObj: a.sombra_r=e.xy.x; break;
+        case SombraObj: a.sombra_r=e.xy.x; a.sombra_y=e.xy.y; a.sombra_alfa=.5f; break;
+        case SombraAlfa: a.sombra_alfa=e.xy.x; break;
         case SombraDib: a.sombra_on=e.v!=0; break;
         case Velo: velo_rgb=e.rgb; velo_a=e.xy.x; velo_desde=e.t; velo_hasta=e.t+1.2; break;
-        case DesplUV: desp_t=e.t; desp_du=e.xy.x; desp_dv=e.xy.y; desp_n=e.v; break;
+        case DesplUV:
+          desp_t=e.t; desp_du=e.xy.x; desp_dv=e.xy.y; desp_n=e.v;
+          if (reloj_ee && e.hilo>=0) cursores_uv[e.hilo]=&e;
+          break;
         case FundidoVelo: fundido_t=e.t; fundido_n=e.v; fundido_rgb=e.rgb; break;
+        case CapaVisible: capas[size_t(e.slot)].visible=e.v!=0; capas[size_t(e.slot)].hilo=e.hilo; break;
+        case CapaColor: { auto& k=capas[size_t(e.slot)]; k.c={e.rgb[0],e.rgb[1],e.rgb[2],e.xy.x}; k.t0=-1; break; }
+        case CapaFundido: {
+          auto& k=capas[size_t(e.slot)];
+          k.c0=k.c=ColorCapa(k,e.t-1.2); k.meta={e.rgb[0],e.rgb[1],e.rgb[2],e.xy.x}; k.t0=e.t; k.r0=float(e.v);
+          break;
+        }
       }
     }
     for (size_t i=0;i<luces.size();++i) if (luz_actual[i]>=0) {
@@ -622,6 +738,15 @@ struct Player {
   void Velar(const Punto& c,float a) {
     if (!(a>0.f)) return;
     a=std::min(a,1.f);
+    if (dibujo.rapido) {
+      // Solo hay 256 entradas por canal. Mantener el mismo lround, incluso en los destellos.
+      uint32_t tabla[3][256];
+      for (int ch=0;ch<3;++ch) for (int d=0;d<256;++d)
+        tabla[ch][d]=uint32_t(std::clamp(std::lround(c[ch]*255.f*a+float(d)*(1.f-a)),0l,255l))<<(8*ch);
+      for (auto& px:dibujo.rgba)
+        px=(px&0xff000000u)|tabla[0][px&255]|tabla[1][px>>8&255]|tabla[2][px>>16&255];
+      return;
+    }
     for (auto& px:dibujo.rgba) {
       uint32_t o=px&0xff000000u;
       for (int ch=0;ch<3;++ch) {
@@ -642,9 +767,9 @@ struct Player {
   // 0x3c/0x3d/0x3e (b1.c FUN_00156e40 + FUN_00140690): volumen de estencil en forma de cono (radio R en el hueso WAIST,
   // punta 100 por debajo) que oscurece lo que cae dentro; medido en PCSX2 (28/11): disco translucido en el suelo bajo el
   // actor, de ~0,5 x R de radio, sin oscurecer el cuerpo, fondo x0,70. ponytail: centro = media xz de la malla, suelo = su y minima.
-  struct SombraPos { float cx, cz, y, r; };
+  struct SombraPos { float cx, cz, y, r, altura=0; int ad=0; };
   template<class V> void AnotarSombra(const Actor& a,const ps2::Malla& m,V& out) {
-    const char* on=std::getenv("DBZ3_B1_SOMBRA");   // APAGADA salvo DBZ3_B1_SOMBRA=1: la derivacion del codigo aun no explica la captura (TRASPASO B1TR-7)
+    const char* on=std::getenv("DBZ3_B1_SOMBRA");   // APAGADA salvo DBZ3_B1_SOMBRA=1: la derivacion del codigo aun no explica la captura (TRASPASO B1TR-7, B1R)
     if (!(on && *on=='1') || !(a.sombra_r>0.f) || m.tris.empty() || SinRefJuez()) return;
     double sx=0,sz=0; size_t n=0; float y=1e9f;
     for (const auto& tr:m.tris) for (int j=0;j<3;++j) { sx+=tr.p[j].x; sz+=tr.p[j].z; ++n; y=std::min(y,tr.p[j].y); }
@@ -652,22 +777,41 @@ struct Player {
   }
   template<class V> void PintarSombras(const ps2::Camara& c,const V& sombras) {
     const float fy=c.Foco(), fx=fy*c.foco_x/c.foco_y;
+    size_t con_z=0, oscuros=0;   // OPUS-B1R: diagnostico B1-09 (una linea por toma)
     for (int py=0;py<raster::H;++py) for (int px=0;px<dibujo.W;++px) {
       const size_t off=size_t(py)*dibujo.W+px;
       const float inv=dibujo.profundidad[off];
       if (!(inv>0.f)) continue;
+      ++con_z;
       const float d=1.f/inv;
       const float v[3]={(px+.5f-dibujo.W*.5f)*d/fx-c.m[12],(raster::H*.5f-py-.5f)*d/fy-c.m[13],-d-c.m[14]};
       const float x=c.m[0]*v[0]+c.m[1]*v[1]+c.m[2]*v[2], y=c.m[4]*v[0]+c.m[5]*v[1]+c.m[6]*v[2], z=c.m[8]*v[0]+c.m[9]*v[1]+c.m[10]*v[2];
       for (const auto& s:sombras) {
-        if (y>s.y+.4f || std::hypot(x-s.cx,z-s.cz)>s.r) continue;
         uint32_t o=dibujo.rgba[off]&0xff000000u;
-        for (int ch=0;ch<3;++ch) o|=uint32_t(float(dibujo.rgba[off]>>(8*ch)&255)*.70f+.5f)<<(8*ch);
+        if (s.altura<0) {
+          // 140690 forma 1: radio R en el anclaje, cero en la punta. 156e40
+          // deja Ad=int(opacidad*128); 140c00 mezcla negro con ALPHA=0x11.
+          const float h=(y-s.y)/s.altura;
+          if (dibujo.cubierto[off]!=1 || h<0 || h>1) continue;
+          const float dx=x-s.cx,dz=z-s.cz,r=s.r*(1-h);
+          if (dx*dx+dz*dz>r*r) continue;
+          for (int ch=0;ch<3;++ch) o|=(((dibujo.rgba[off]>>(8*ch)&255)*s.ad)>>7)<<(8*ch);
+        } else {
+          if (y>s.y+.4f || std::hypot(x-s.cx,z-s.cz)>s.r) continue;
+          for (int ch=0;ch<3;++ch) o|=uint32_t(float(dibujo.rgba[off]>>(8*ch)&255)*.70f+.5f)<<(8*ch);
+        }
         dibujo.rgba[off]=o;
+        ++oscuros;
         break;
       }
     }
+    if (toma!=sombra_log_toma) {
+      sombra_log_toma=toma;
+      REXLOG_INFO("dbz3 B1 {}: sombra toma {} discos {} (r {:.2f} y {:.2f}) px con z {} oscurecidos {}",escena,toma,sombras.size(),
+                  sombras[0].r,sombras[0].y,con_z,oscuros);
+    }
   }
+  int sombra_log_toma=-1;
 
   bool Render3D(double u) {
     auto cam=Camara(tomas[toma],u,{320,224},{320,224});
@@ -693,17 +837,33 @@ struct Player {
       const bool pano=ancho>raster::W && !(size_t(toma)<tomas_pilar.size() && tomas_pilar[size_t(toma)]);
       dibujo.Empezar(pano?ancho:raster::W);
       dibujo.desp_u=dibujo.desp_v=0.f;
-      if (desp_t>=0 && desp_n>0 && !SinRefJuez()) {   // el juez no lo aplica: el Blender de referencia no desplaza UV. ponytail: un solo desplazamiento global (el ultimo evento), no uno por hilo/actor
+      dibujo.bilineal=BilinealB1();
+      if (!reloj_ee && desp_t>=0 && desp_n>0 && !SinRefJuez()) {
         const int n=std::min(desp_n,int(std::floor((u-desp_t)/1.2))+1);
         auto fr=[](float x){ return x-std::floor(x); };
         dibujo.desp_u=fr(n*desp_du); dibujo.desp_v=fr(n*desp_dv);
       }
       auto e = entorno;
-      struct Sombra { float cx,cz,y,r; };
-      std::vector<Sombra> sombras;
+      std::vector<SombraPos> sombras;
       for (size_t slot=0;slot<actores.size();++slot) {
         const auto& a=actores[slot];
         if ((!a.dibujo && !a.dibujo_b) || !a.modelo) continue;
+        if (reloj_ee && !SinRefJuez()) {
+          dibujo.desp_u=dibujo.desp_v=0.f;
+          // El gancho ya avanza una vez al instalarse (15ee80). Solo
+          // los hilos anteriores al dibujo han actualizado las UV del tic.
+          auto it=cursores_uv.upper_bound(a.hilo_dib);
+          while (it!=cursores_uv.begin()) {
+            const auto& cursor=*(--it)->second;
+            const int paso=int(std::floor((u-cursor.t)/1.2+1e-6))+1;
+            if (paso<1 || paso>cursor.v) continue;
+            const float du=paso*cursor.xy.x, dv=paso*cursor.xy.y;
+            dibujo.desp_u=du-std::floor(du); dibujo.desp_v=dv-std::floor(dv);
+            break;
+          }
+        }
+        static const std::string ocultar=[]{ const char* v=std::getenv("DBZ3_B1_OCULTAR"); return v?","+std::string(v)+",":std::string(); }();   // diagnostico: ranuras sin dibujar ("15,16")
+        if (!ocultar.empty() && ocultar.find(","+std::to_string(slot)+",")!=std::string::npos) continue;
         e.fondo=a.modelo->cielo || (escena==1910 && slot==4);  // SKY00; no dejar que el promedio de sus triangulos tape los actores
         e.sin_luz=e.fondo;
         const auto& m = *a.modelo;
@@ -714,37 +874,116 @@ struct Player {
           if (a.sombra_on) AnotarSombra(a,posa,sombras);
         } else {
           const auto& sk = *m.m.esq;
-          if (a.clip) ps2::Posar(sk,a.clip->ps,f/60.f,posa);
+          // 156e40 -> 149e80 usa la traslacion +0x50 del hueso indicado
+          // por modelo+0x40c. En 1910/10 el indice es 1 en los tres estados PAL.
+          const bool emisor=escena==1910 && slot==10 && SombraPalB1() && a.sombra_on &&
+                            a.sombra_r>0 && a.sombra_y<0 && a.clip && sk.padre.size()>1;
+          if (emisor) {
+            const auto locales=ps2::Locales(sk,a.clip->ps,f/60.f);
+            ps2::PosarMatrices(sk,locales,a.clip->ps.relativa,posa);
+            const auto ancla=locales[1].por({});
+            sombras.push_back({ancla.x,ancla.z,ancla.y,a.sombra_r,a.sombra_y,int(a.sombra_alfa*128)});
+          } else if (a.clip) ps2::Posar(sk,a.clip->ps,f/60.f,posa);
           const ps2::Malla* malla=a.clip ? &posa : &sk.crudo;
-          if (!m.var.empty()) { FiltrarVariantes(m,a.sel,*malla,variantes); malla=&variantes; }
-          if (a.sombra_on) AnotarSombra(a,*malla,sombras);
+          if (!m.var.empty() || (!a.sel.empty() && !m.nodos.empty())) { FiltrarVariantes(m,a.sel,*malla,variantes); malla=&variantes; }
+          if (static const bool diag=std::getenv("DBZ3_B1_DIAG_LARGOS")!=nullptr; diag) {   // diagnostico B1R: triangulo con una arista enorme (linea negra)
+            static std::set<std::pair<size_t,int>> vistos;
+            auto largo=[](const ps2::Malla::Tri& tr) { float l=0;
+              for (int j=0;j<3;++j) { const auto& p=tr.p[j]; const auto& q=tr.p[(j+1)%3]; l=std::max(l,std::hypot(p.x-q.x,p.y-q.y,p.z-q.z)); }
+              return l; };
+            std::vector<float> ls; for (const auto& tr:malla->tris) ls.push_back(largo(tr));
+            std::nth_element(ls.begin(),ls.begin()+ls.size()/2,ls.end());
+            const float tope=ls.empty()?1e9f:30.f*ls[ls.size()/2];
+            for (size_t ti=0;ti<malla->tris.size();++ti) {
+              const auto& tr=malla->tris[ti];
+              const float l=largo(tr);
+              if (l>tope && vistos.insert({slot,tr.parte}).second)
+                REXLOG_INFO("dbz3 B1 {}: arista {:.0f} ranura {} parte {} tex {} vtype {:08x} huesos {}/{}/{} ({} {} {})",escena,l,slot,tr.parte,tr.tex,tr.b1_flags,
+                            tr.hueso[0],tr.hueso[1],tr.hueso[2],m.huesos_ps2.size()>tr.hueso[0]?m.huesos_ps2[tr.hueso[0]]:"?",
+                            m.huesos_ps2.size()>tr.hueso[1]?m.huesos_ps2[tr.hueso[1]]:"?",m.huesos_ps2.size()>tr.hueso[2]?m.huesos_ps2[tr.hueso[2]]:"?");
+            }
+          }
+          if (static const bool diag=std::getenv("DBZ3_B1_DIAG_ACTORES")!=nullptr; diag) {   // diagnostico B1-08: centro de cada ranura en ejes de camara
+            double sx=0,sy=0,sz=0; size_t n=0;
+            for (const auto& tr:malla->tris) for (int j=0;j<3;++j) { const auto& q=tr.p[j];
+              sx+=cam.m[0]*q.x+cam.m[4]*q.y+cam.m[8]*q.z+cam.m[12]; sy+=cam.m[1]*q.x+cam.m[5]*q.y+cam.m[9]*q.z+cam.m[13]; sz+=raster::Prof(cam,q); ++n; }
+            std::fprintf(stderr,"DIAG %d u %.1f ranura %zu tris %zu clip %d f %.1f centro %.1f %.1f %.1f|",escena,u,slot,malla->tris.size(),
+                         a.clip?a.clip->cuadros:-1,f,n?sx/n:0.,n?sy/n:0.,n?sz/n:0.); std::fputc(10,stderr);
+          }
+          if (a.sombra_on && !emisor) AnotarSombra(a,*malla,sombras);
           if (a.partes) {
             const float reloj_partes=float(std::clamp(u-a.inicio_partes,0.,double(a.partes->cuadros-1)));
             FiltrarPartes(*a.partes,reloj_partes,*malla,filtrada);
-            dibujo.Poner(cam,filtrada,m.m.tex,e);
-          } else dibujo.Poner(cam,*malla,m.m.tex,e);
+            dibujo.Poner(cam,filtrada,m.m.tex,e,false,emisor);
+          } else dibujo.Poner(cam,*malla,m.m.tex,e,false,emisor);
         }
       }
+    if (CapasB1()) {   // capas de fondo: color sobre el negro inicial antes del 3D
+      int primero=1<<30;
+      for (const auto& a:actores) if ((a.dibujo||a.dibujo_b) && a.modelo && a.hilo_dib>=0) primero=std::min(primero,a.hilo_dib);
+      for (size_t i=capas.size();i-->1;) if (capas[i].visible && capas[i].hilo>=0 && capas[i].hilo<primero) {
+        const auto c=ColorCapa(capas[i],u);
+        if (c[3]>0.f) Velar({c[0],c[1],c[2]},c[3]);
+      }
+    }
+    B1_MEDIR(Geometria);
     dibujo.Pintar(entorno);
+    B1_MEDIR(Raster);
     if (pano && !dibujo.orden.empty()) {   // huecos en las bandas laterales = el original nunca dibujo ahi (el escenario no llega)
       const int lado=(dibujo.W-raster::W)/2;
       size_t huecos=0;
-      for (int y=0;y<raster::H;++y) for (int x=0;x<dibujo.W;++x)
-        if ((x<lado || x>=dibujo.W-lado) && !dibujo.cubierto[size_t(y)*dibujo.W+x]) ++huecos;
+      if (dibujo.rapido) {
+        for (int y=0;y<raster::H;++y) {
+          const auto* fila=dibujo.cubierto.data()+size_t(y)*dibujo.W;
+          huecos+=std::count(fila,fila+lado,0)+std::count(fila+dibujo.W-lado,fila+dibujo.W,0);
+        }
+      } else {
+        for (int y=0;y<raster::H;++y) for (int x=0;x<dibujo.W;++x)
+          if ((x<lado || x>=dibujo.W-lado) && !dibujo.cubierto[size_t(y)*dibujo.W+x]) ++huecos;
+      }
       if (huecos*200>size_t(2*lado)*raster::H) {   // > 0,5 % de las bandas
         if (tomas_pilar.size()<tomas.size()) tomas_pilar.resize(tomas.size(),0);
         tomas_pilar[size_t(toma)]=1;
         REXLOG_INFO("dbz3 B1 {}: toma {} con huecos en los bordes panoramicos ({} px): pilares en esa toma",escena,toma,huecos);
+        B1_MEDIR(Bandas);
         return Render3D(u);
       }
     }
+    B1_MEDIR(Bandas);
     if (!sombras.empty()) PintarSombras(cam,sombras);
+    B1_MEDIR(Sombras);
     AplicarVelos(u);
+    if (CapasB1()) {
+     int primero=1<<30;
+     for (const auto& a:actores) if ((a.dibujo||a.dibujo_b) && a.modelo && a.hilo_dib>=0) primero=std::min(primero,a.hilo_dib);
+     for (size_t i=capas.size();i-->1;) if (capas[i].visible && !(capas[i].hilo>=0 && capas[i].hilo<primero)) {
+      const auto c=ColorCapa(capas[i],u);
+      if (c[3]>0.f) Velar({c[0],c[1],c[2]},c[3]);
+     }
+    }
+    if (PantallaPalB1()) {   // OPUS-B1-08: posicion de la imagen en la salida PAL (ver kDespPal)
+      const int dx=kDespPal[0], dy=kDespPal[1];
+      if (dibujo.rapido) {
+        // dy=2: origen y destino en filas disjuntas. Avanzar de abajo arriba.
+        static_assert(kDespPal[1]>0);
+        for (int y=raster::H-1;y>=dy;--y) {
+          auto* dst=dibujo.rgba.data()+size_t(y)*dibujo.W;
+          std::memcpy(dst+dx,dst-dy*dibujo.W,size_t(dibujo.W-dx)*sizeof(*dst));
+          std::fill_n(dst,dx,IM_COL32_BLACK);
+        }
+        std::fill_n(dibujo.rgba.begin(),dy*dibujo.W,IM_COL32_BLACK);
+      } else for (int y=raster::H-1;y>=0;--y) for (int x=dibujo.W-1;x>=0;--x) {
+        const int sx=x-dx, sy=y-dy;
+        dibujo.rgba[size_t(y)*dibujo.W+x]=sx>=0 && sy>=0 ? dibujo.rgba[size_t(sy)*dibujo.W+sx] : IM_COL32_BLACK;
+      }
+    }
+    B1_MEDIR(Velos);
     return true;
   }
 
   void Pintar(ImDrawList* fg, double u, ImVec2 pantalla) {
     Avanzar(u);
+    B1_MEDIR(Guion);
     fg->AddRectFilled({},pantalla,IM_COL32_BLACK);
     const double f=std::floor(std::min(u,fin));
     if (ancho!=ancho_visto) { ancho_visto=ancho; ultimo_cuadro=-1; }   // la ventana cambio de forma: se redibuja
@@ -752,10 +991,13 @@ struct Player {
       cuadro_cpu.w=dibujo.W; cuadro_cpu.h=raster::H;
       cuadro_cpu.rgba.resize(size_t(dibujo.W)*raster::H*4);
       std::memcpy(cuadro_cpu.rgba.data(),dibujo.rgba.data(),cuadro_cpu.rgba.size());
+      B1_MEDIR(Copia);
       if (auto tx=ps2::Crear(cuadro_cpu,false)) {
         cuadro_3d=std::move(tx);
         ultimo_cuadro=f;
       }
+      B1_MEDIR(Textura);
+#undef B1_MEDIR
     }
     // la imagen se escala por la altura (o el ancho si la ventana es mas estrecha); el 2D va aparte y no depende de esto
     const float s=std::min(pantalla.x/float(cuadro_cpu.w),pantalla.y/448.f);
@@ -807,10 +1049,72 @@ std::shared_ptr<Player> Cargar(const std::filesystem::path& dir, const std::file
     Exigir(U32(amc,0)==0x434d4123 && U32(amc,16)>=1,"#AMC");
     p->luces[0]=LeerLuz(HijoAmb(luz_amb[0]==ambn ? amb : banco.Entrada(luz_amb[0]),luz_hijo[0]));
     p->luces[1]=LeerLuz(HijoAmb(luz_amb[1]==ambn ? amb : banco.Entrada(luz_amb[1]),luz_hijo[1]));
+    // OPUS-B1-08: inicio PAL de cada camara. FUN_00159480 acaba el clip cuando su reloj (+1,2 por tic) pasa de cuadros-1 y el
+    // hilo sigue en ese tic: dos camaras seguidas en un hilo sin espera (0x125) estan a 1,2 x (floor((cuadros-1)/1,2)+1),
+    // no al plazo de la receta (a veces 1,2 mas). Tras una espera el plazo absoluto vuelve a mandar. Contrastado con el
+    // reloj de la camara guardado en los 91 estados PCSX2 (86/87 cortes al tic; fabrica/B1R/INFORME_B1_08_OPUS.md).
+    std::vector<double> t_ev;     // tiempo de cada [[eventos]] (receta o reloj PAL de su hilo)
+    std::vector<double> t_cam_pal;
+    {
+      struct E { double t; int hilo; std::string tipo; int largo, vueltas, canal, unidades, pc; };
+      std::vector<E> es;
+      for (const auto& n : Lista(doc,"eventos",100000)) {
+        const auto& t=Tabla(n);
+        es.push_back({D(t,"t",0,1e6),int(t["hilo"].value_or(-1)),t["tipo"].value_or(std::string()),int(t["largo"].value_or(0)),
+                      int(t["vueltas"].value_or(1)),int(t["canal"].value_or(0)),int(t["unidades"].value_or(-1)),
+                      int(t["pc_siguiente"].value_or(-1))});
+      }
+      t_ev.resize(es.size());
+      for (size_t i=0;i<es.size();++i) t_ev[i]=es[i].t;
+      // Clips que bloquean su hilo hasta acabar (reloj +1,2 por tic > cuadros-1): camaras (FUN_00159480), luces (FUN_001597b0)
+      // y animaciones (FUN_00157330, FUN_001579a0). Lo siguiente del hilo va en ese tic; la receta lo puso al plazo (a veces 1,2 mas).
+      auto bloquea=[&](const E& e) {
+        if (e.largo<=0 || e.vueltas!=1) return false;
+        if (e.tipo=="camara") return CamaraPalB1() || HilosPalB1();
+        return HilosPalB1() && (e.tipo=="luz" || e.tipo=="animacion" || e.tipo=="animacion_amp");
+      };
+      std::map<int,std::vector<size_t>> hilos_ev;
+      for (size_t i=0;i<es.size();++i) if (es[i].hilo>=0) hilos_ev[es[i].hilo].push_back(i);
+      const bool usar_ee=RelojEeB1() && HilosPalB1();
+      p->reloj_ee=usar_ee;
+      const RelojSpx reloj_spx(usar_ee ? p->fin : 0.);
+      int planificados=0;
+      for (auto& [h,idx] : hilos_ev) {
+        if (usar_ee && reloj_spx.Planificar(spx,h,es,idx,bloquea,t_ev)) { ++planificados; continue; }
+        double desp=0;
+        for (size_t k=0;k<idx.size();++k) {
+          const auto& e=es[idx[k]];
+          if (e.tipo=="voz" || e.tipo=="preparar_stream" || e.tipo=="parar_stream") { desp=0; continue; }   // la voz va por muestras (ADX)
+          t_ev[idx[k]]=e.t+desp;
+          if (e.tipo=="espera") { desp=0; continue; }
+          if (!bloquea(e) || k+1>=idx.size()) continue;
+          const auto& sig=es[idx[k+1]];
+          const double r=1.2*(std::floor((e.largo-1)/1.2+1e-9)+1), dt=sig.t-e.t;
+          if (std::abs(dt-r)<.01 || std::abs(dt-r-1.2)<.01) desp=t_ev[idx[k]]+r-sig.t;
+        }
+      }
+      if (usar_ee) REXLOG_INFO("dbz3 B1 {}: reloj EE {}/{} hilos visuales/total",spx,planificados,hilos_ev.size());
+      if (spx==1985 && TicsSpxB1() && !usar_ee) {
+        // Aplicar la tabla toda o ninguna; una receta anterior puede carecer de PC SPX.
+        std::vector<std::pair<size_t,double>> tics;
+        for (const auto& k : kTicsSpx1985) {
+          const auto it=std::find_if(es.begin(),es.end(),[&](const E& e) {
+            return e.hilo==k.hilo && e.pc==k.pc && std::abs(e.t-k.receta*6./5.)<.01;
+          });
+          if (it==es.end()) break;
+          tics.emplace_back(size_t(it-es.begin()),k.pal*6./5.);
+        }
+        if (tics.size()==std::size(kTicsSpx1985)) {
+          for (const auto& [i,t] : tics) t_ev[i]=t;
+        } else REXLOG_WARN("dbz3 B1 {}: la receta no coincide con los tics SPX",spx);
+      }
+      for (size_t i=0;i<es.size();++i) if (es[i].tipo=="camara" && es[i].canal==0) t_cam_pal.push_back(t_ev[i]);
+    }
     for (const auto& n : Lista(doc,"camaras",64,1)) {
       const auto& t = Tabla(n);
       const int clip=I(t,"clip",0,int(U32(amc,16))-1);
       Toma s{D(t,"t",0,p->fin),{}};
+      if (p->tomas.size()<t_cam_pal.size()) s.t=std::clamp(t_cam_pal[p->tomas.size()],0.,p->fin);   // = receta si no hay cvar
       s.clip=clip;
       Exigir(p->tomas.empty() || s.t > p->tomas.back().t,"orden de camaras");
       auto& paso = s.paso;
@@ -857,6 +1161,7 @@ std::shared_ptr<Player> Cargar(const std::filesystem::path& dir, const std::file
         const auto amo = Leer(dir,t["model"].value_or(std::string()));
         const Bytes amt = t["texture"] ? Leer(dir,t["texture"].value_or(std::string())) : Bytes{};
         auto& m = dest->m;
+        ps2::amt_ct32_b1=Ct32B1();   // OPUS-B1-08B
         m=ps2::CargarSuelto(amo,amt,true,true,false,false,true);
         Exigir(m.esq && m.malla && m.esq->crudo && m.esq->padre.size() == m.esq->inv_mundo.size(),"AMO/AMT no legible");
         // Sin textura en el guion: solo se dibuja si ninguna parte la pide (b1.c FUN_00145c60: vtype&0x20 = TME, &4 = UV).
@@ -871,6 +1176,10 @@ std::shared_ptr<Player> Cargar(const std::filesystem::path& dir, const std::file
         CargarVariantes(amo,*dest);
         dest->cielo=dest->huesos_ps2[0].rfind("SKY",0)==0;
         m.esq->centro = {};  // mantener el origen del guion, no recentrar como los modelos de combate
+        // OPUS-B1R: vertices con lista de peso 0 (pelo de Goku -> XGOK_M_DTEETH:0) siguen al padre del hueso de la lista,
+        // como los bigotes de Shenron de B2 (mismo motor); antes caian al origen y pintaban una linea negra hasta el.
+        m.esq->peso0_al_padre = m.esq->peso0_b1 = true;
+        m.esq->eje_cero_b1 = EjeCeroB1();   // OPUS-B1-08B
       }
     }
 
@@ -907,7 +1216,7 @@ std::shared_ptr<Player> Cargar(const std::filesystem::path& dir, const std::file
     }
     int lineas=0, fin_eventos=0, cortes=0;
     std::vector<Evento> voces;
-    struct HiloSpx { double fin=0; int actor=-1, actor_b=-1; bool dib=false, dib_b=false, sub=false; };
+    struct HiloSpx { double fin=0; int actor=-1, actor_b=-1, capa=-1; bool dib=false, dib_b=false, sub=false; };
     std::map<int,HiloSpx> hilos;
     auto rgb=[](const toml::table& t) {
       Punto out{};
@@ -918,10 +1227,13 @@ std::shared_ptr<Player> Cargar(const std::filesystem::path& dir, const std::file
       }
       return out;
     };
+    size_t i_ev=0;
     for (const auto& n : Lista(doc,"eventos",100000)) {
       const auto& t = Tabla(n);
       const auto tipo = t["tipo"].value_or(std::string());
-      Evento ev{D(t,"t",0,p->fin),Dibujo};
+      Evento ev{std::clamp(t_ev[i_ev++],0.,p->fin),Dibujo};
+      ev.hilo=int(t["hilo"].value_or(-1));
+      D(t,"t",0,p->fin);
       auto& h = hilos[int(t["hilo"].value_or(-1))];
       h.fin = std::max(h.fin, ev.t);
       if (tipo == "espera") h.fin = std::max(h.fin, ev.t + double(t["unidades"].value_or(0.0)));
@@ -942,6 +1254,14 @@ std::shared_ptr<Player> Cargar(const std::filesystem::path& dir, const std::file
             Clip clip;
             const auto d=Leer(dir,bancos.at({ev.slot,b}));
             clip.ps=LeerClipPS(d,c,actual[ev.slot]->huesos_ps2);
+            // OPUS-B1-08: la pista de posicion del #AMM se suma a la del reposo del AMO. Los escenarios la traen a 0 en todos
+            // los huesos (1919: PBSANB00_GAKE1 en 763,33,80; nubes a 335-442 de altura); sustituyendo caian al origen y
+            // tapaban a los actores (1919c7/c8: acantilado delante de Nappa). Medido contra PCSX2 PAL (fabrica/B1R/B1_08).
+            if (PosReposoB1()) {
+              const auto& loc=actual[ev.slot]->m.esq->local;
+              for (size_t i=0;i<clip.ps.pos.size() && i<loc.size();++i)
+                for (auto& k:clip.ps.pos[i]) { k[1]+=loc[i].m[3]; k[2]+=loc[i].m[7]; k[3]+=loc[i].m[11]; }
+            }
             clip.cuadros=clip.ps.cuadros;
             it=p->clips.emplace(k,std::move(clip)).first;
           }
@@ -950,6 +1270,17 @@ std::shared_ptr<Player> Cargar(const std::filesystem::path& dir, const std::file
         } else {
           ev.tipo=tipo == "actor_dibujo" ? Dibujo : DibujoB;
           ev.v=I(t,"activo",0,9)!=0;
+        }
+      } else if ((tipo == "texto_color" || tipo == "texto_visible" || tipo == "texto_fundido") && I(t,"sprite",0,1000) != 0) {
+        ev.slot=I(t,"sprite",1,7);
+        if (tipo == "texto_visible") { ev.tipo=CapaVisible; ev.v=I(t,"activo",0,9)!=0; }
+        else {
+          const auto* a=t["rgba"].as_array();
+          Exigir(a && a->size()==4,"rgba de capa");
+          for (int k=0;k<3;++k) ev.rgb[size_t(k)]=float((*a)[size_t(k)].value_or(0.));
+          ev.xy.x=float((*a)[3].value_or(0.));
+          if (tipo == "texto_color") ev.tipo=CapaColor;
+          else { ev.tipo=CapaFundido; ev.v=I(t,"cuadros",1,100000); }
         }
       } else if (tipo == "texto_imagen" || tipo == "texto_visible" || tipo == "texto_posicion") {
         if (I(t,"sprite",0,1000) != 0) continue;
@@ -996,6 +1327,8 @@ std::shared_ptr<Player> Cargar(const std::filesystem::path& dir, const std::file
         const auto it=p->versiones.find({ev.slot,I(t,"ver",0,10000)});
         if (it==p->versiones.end()) continue;   // version sin recurso legible: la ranura queda sin dibujo
         ev.tipo=CambioModelo; ev.modelo=it->second; actual[ev.slot]=it->second;
+      } else if (tipo=="actor_opacidad" && spx==1910 && SombraPalB1() && t["actor"].value_or(-1)==10) {
+        ev.tipo=SombraAlfa; ev.slot=10; ev.xy.x=float(D(t,"valor",0,1));
       } else if (tipo == "objeto_procedural" || tipo == "actor_dibujo_c") {
         if (!t["actor"]) continue;
         ev.slot=I(t,"actor",0,31);
@@ -1003,6 +1336,7 @@ std::shared_ptr<Player> Cargar(const std::filesystem::path& dir, const std::file
           const auto* pa=t["parametros"].as_array();
           if (I(t,"forma",0,100)!=1 || !pa || pa->empty()) continue;   // solo el cono (forma 1)
           ev.tipo=SombraObj; ev.xy={float((*pa)[0].value_or(0.)),0.f};
+          if (pa->size()>1) ev.xy.y=float((*pa)[1].value_or(0.));
         } else { ev.tipo=SombraDib; ev.v=I(t,"activo",0,9)!=0; }
       } else if (tipo == "selector_nodo") {
         ev.tipo=SelectorNodo; ev.slot=I(t,"actor",0,31); ev.v=I(t,"valor",-1000000,1000000); ev.nodo=t["nodo"].value_or(std::string());
@@ -1016,6 +1350,9 @@ std::shared_ptr<Player> Cargar(const std::filesystem::path& dir, const std::file
         ev.tipo=DesplUV; ev.xy={float(D(t,"du",-100,100)),float(D(t,"dv",-100,100))}; ev.v=I(t,"cuadros",0,100000);
       } else if (tipo == "fundido_velo") {
         ev.tipo=FundidoVelo; ev.v=I(t,"cuadros_pal",1,1000); ev.rgb=rgb(t);
+      } else if (tipo == "fundido_entrada") {
+        if (int(t["selector"].value_or(0))!=0) { p->entrada_t=ev.t; p->entrada_delta=float(t["delta_f32"].value_or(0.0)); }
+        continue;
       } else if (tipo == "fin_escena") {
         Exigir(std::abs(ev.t-p->fin) < 0.01,"fin de escena");
         p->fade=I(t,"fundido",1,120); ++fin_eventos;
@@ -1030,6 +1367,7 @@ std::shared_ptr<Player> Cargar(const std::filesystem::path& dir, const std::file
       else if (ev.tipo == DibujoB) { h.actor_b = ev.slot; h.dib_b = ev.v != 0; }
       else if (ev.tipo == Liberar) { h.dib = h.dib_b = false; }
       else if (ev.tipo == SubVisible) { h.sub = ev.v != 0; }
+      else if (ev.tipo == CapaVisible) { h.capa = ev.v ? ev.slot : -1; }
       p->eventos.push_back(ev);
     }
     for (auto& [id, h] : hilos) {
@@ -1039,6 +1377,7 @@ std::shared_ptr<Player> Cargar(const std::filesystem::path& dir, const std::file
       if (h.dib && h.actor >= 0) p->eventos.push_back({h.fin, Dibujo, h.actor, 0});
       if (h.dib_b && h.actor_b >= 0) p->eventos.push_back({h.fin, DibujoB, h.actor_b, 0});
       if (h.sub) p->eventos.push_back({h.fin, SubVisible, 0, 0});
+      if (h.capa > 0) { Evento e{h.fin, CapaVisible, h.capa, 0}; e.hilo = id; p->eventos.push_back(e); }   // el gancho muere con el hilo
     }
     // Contadores derivados de los datos (antes fijos a 1910: 8 lineas, 14 cortes, 40 clips, 3 partes, 7 voces).
     Exigir(fin_eventos==1 && cortes==int(p->tomas.size()) &&
@@ -1050,6 +1389,18 @@ std::shared_ptr<Player> Cargar(const std::filesystem::path& dir, const std::file
     AfsPs2 afs;
     Exigir(afs.Abrir(iso,"ADX_JP.AFS"),"banco ADX_JP.AFS");
     size_t ultimo=0, nvoz=0;
+    // B1-10 (OPUS-B1R 4/12): ventana de cada voz en el original. Un stream ADX se corta cuando el guion SPX vuelve a usar su
+    // canal (0x8a preparar_stream, 0x84 voz, parar_stream; canal -1 = todos) y, al acabar la escena, cuando termina el
+    // fundido de la transicion (limpieza_transicion -> parar_stream_todos; 101 cuadros PAL = 121,2 u, como TR1). Antes se
+    // mezclaba la voz entera: 6/403 se solapaban con la siguiente y 2/403 seguian tras el fundido. dbz3_historia_b1_voz_ventana (OFF).
+    std::vector<std::pair<double,int>> cortes_voz;   // (t, canal)
+    if (VentanaVozB1())
+      for (const auto& n : Lista(doc,"eventos",100000)) {
+        const auto& t=Tabla(n);
+        const std::string tipo=t["tipo"].value_or(std::string());
+        if (tipo=="voz" || tipo=="preparar_stream" || tipo=="parar_stream")
+          cortes_voz.emplace_back(D(t,"t",0,1e6),int(t["canal"].value_or(int64_t(-1))));
+      }
     for (const auto& n : Lista(doc,"voces",voces.size(),voces.size())) {
       const auto& t=Tabla(n);
       const int entrada=I(t,"entry",0,5000); I(t,"sample_rate",int(kHz),int(kHz));
@@ -1065,6 +1416,17 @@ std::shared_ptr<Player> Cargar(const std::filesystem::path& dir, const std::file
       p->eventos.push_back(ev);
       auto samples=LeerVoz1910(afs,entrada,int(kHz),count);
       Exigir(samples.size() == size_t(count),"muestras ADX no coinciden");
+      if (VentanaVozB1()) {
+        double limite=p->fin+101*1.2;
+        const double tv=double(start)*kRate/kHz;
+        for (const auto& [tc,cc] : cortes_voz)
+          if (tc>tv+1e-6 && (cc==ev.slot || cc==-1)) { limite=std::min(limite,tc); break; }
+        const size_t tope=size_t(std::max(0.0,std::floor((limite-tv)*kHz/kRate)));
+        if (tope<samples.size()) {
+          REXLOG_INFO("dbz3 B1 {}: voz {} cortada en {:.1f} (ventana SPX), {} de {} muestras",spx,entrada,limite,tope,samples.size());
+          samples.resize(tope);
+        }
+      }
       // Las voces de los dos canales pueden solaparse en otras escenas: se mezclan (suma saturada) en una pista.
       if (p->pcm.size()<start+samples.size()) p->pcm.resize(start+samples.size());
       for (size_t k=0;k<samples.size();++k)

@@ -443,7 +443,8 @@ def mdd_a_zdd(mdd, pistas_min=0, camaras=(), escala=1.0, visibilidad_b2=False):
             hd, mp = amp_visibilidad(datos), {}
         else:
             try:
-                hd, mp = ps2hd.convert_block(datos), {}
+                # sin perdida: con DXT el cielo y las nubes del Templo de Kami salian a facetas
+                hd, mp = ps2hd.conv_amt(datos, sin_perdida=True) if datos[:4] == b"#AMT" and visibilidad_b2 else ps2hd.convert_block(datos), {}
             except ps2hd.Unsupported:
                 continue
         conv.append((ps2hd.MAGIC.get(datos[:4], datos[:4]), hd, off, mp))
@@ -819,7 +820,7 @@ def conservar_efectos_b2(fuente, grupo, carpeta):
     if banco[:4] == b"#AMB":
         (carpeta / "banco_efectos_b2.bin").write_bytes(banco)
         try:
-            (carpeta / "banco_efectos_b2_hd.amb").write_bytes(ps2hd.convert_block(banco))
+            (carpeta / "banco_efectos_b2_hd.amb").write_bytes(ps2hd.convert_block_sin_perdida(banco))
         except ps2hd.Unsupported:
             pass
     return e
@@ -1036,6 +1037,55 @@ def nieve_g7(fuente, spx, reg):
 ESCENA_ZONA = {7: 2, 8: 2}   # fuera: g0 Base (su guion cambia a los 750 cuadros; clip 0 = 604 y entre medias una camara fija, builtin 0x31, sin decodificar) y g4 Llanura (sus camaras de suceso enseñan huecos negros: el mar y el horizonte de la zona B no se dibujan)
 
 
+EFECTOS_B1 = (b"BBEF00_P1", b"ARASI")   # catalogo de particulas (18-19 mallas: humo, polvo, cascotes) y velo de tormenta
+
+
+def sin_efectos_b1(mdd):
+    """B1: el #MDD del escenario lleva, ademas del decorado, mallas que solo dibuja su motor de efectos (EFECTOS_B1, por
+    el nombre de su primer hueso): el catalogo de particulas como raiz y, en el paramo, ARASI como sub-malla del objeto.
+    B3 dibuja toda raiz y sub-malla como decorado quieto: una bocanada de humo clavada en el centro del ring, cortada por
+    el suelo, y un rectangulo de polvo de 64x44 rodeando a los luchadores (ES1 23/12). Se quitan de las dos listas; los
+    bloques se quedan en el fichero, sin referencia. Devuelve (mdd, n quitadas).
+    El objeto reparte sus sub-mallas en cuatro tandas seguidas (+0x80, +0x84, +0x8C y +0x88, que suman el total): hay que
+    bajar tambien la de la quitada, o la siguiente (el cielo) entra en dos tandas y se dibuja dos veces, a dos ritmos."""
+    out, n = bytearray(mdd), 0
+    listas = [(8, le(mdd, 0x24))]
+    listas += [(ob + 0x90, le(mdd, ob + 0xA8)) for ob in (le(mdd, le(mdd, 0x20) + 4 * i) for i in range(le(mdd, 4)))]
+    for cuenta, lista in listas:
+        entradas = [le(mdd, lista + 4 * i) for i in range(le(mdd, cuenta))]
+        quedan = []
+        tandas = [t for t in (0x80, 0x84, 0x8C, 0x88) for _ in range(le(mdd, cuenta - 0x90 + t))] if cuenta != 8 else []
+        for k, e in enumerate(entradas):
+            amo = le(mdd, e + 8)
+            nombres = amo + le(mdd, amo + 0x24)
+            if mdd[amo:amo + 4] == b"#AMO" and mdd[nombres:nombres + 32].split(b"\0")[0] in EFECTOS_B1:
+                n += 1
+                if tandas:
+                    t = cuenta - 0x90 + tandas[k]
+                    struct.pack_into("<I", out, t, le(out, t) - 1)
+            else:
+                quedan.append(e)
+        struct.pack_into("<%dI" % len(entradas), out, lista, *quedan, *[0] * (len(entradas) - len(quedan)))
+        struct.pack_into("<I", out, cuenta, len(quedan))
+    return bytes(out), n
+
+
+def suelo_con_sombra_b1(mdd):
+    """B3 (y B2) solo proyecta la sombra de los luchadores en las piezas cuyo primer #AMG tiene un hueso que empieza por
+    «X» (US sub_820BDCA8 -> bandera 0x200): XBBGRDA_GJIMENX, XBBBDOA00_SHADOW... B1 no usa esa marca y sus escenarios
+    salian sin sombra (ES1 23/12). Marca la pieza 0 (el suelo) de cada objeto. Devuelve (mdd, n marcadas)."""
+    out, n = bytearray(mdd), 0
+    for i in range(le(mdd, 4)):
+        amo = le(mdd, le(mdd, le(mdd, le(mdd, le(mdd, 0x20) + 4 * i) + 0xA8)) + 8)
+        if mdd[amo:amo + 4] != b"#AMO" or not le(mdd, amo + 0x18):
+            continue
+        amg = amo + le(mdd, amo + le(mdd, amo + 0x1C))
+        if mdd[amg:amg + 4] == b"#AMG" and le(mdd, amg + 0x10):
+            out[amg + le(mdd, amg + 0x1C)] = ord("X")
+            n += 1
+    return bytes(out), n
+
+
 def escenario_b2(fuente, grupo, donante=44, zona=0, escala=1.0):
     """Bin HD de un escenario de B2 (o B1): geometria, grafo, colision y camaras del juego de origen; script
     (#SPX) y registro de efectos (#AMB de 641 casillas) del escenario nativo `donante` de la HD del jugador. El
@@ -1045,6 +1095,10 @@ def escenario_b2(fuente, grupo, donante=44, zona=0, escala=1.0):
     zona=1 (B): la otra zona (objeto de la variante 1 como objeto 0, sus raices quietas) y las camaras de la
     transicion de B2 (las del objeto de la variante 0) en el objeto 0."""
     mdd, mad, mas, _spx = fuente.piezas(grupo)
+    if fuente.juego == JUEGOS["b1"][0]:
+        mdd, efectos = sin_efectos_b1(mdd)
+        mdd, suelos = suelo_con_sombra_b1(mdd)
+        print("arreglos B1: %d mallas de efectos fuera del decorado, %d suelos con sombra" % (efectos, suelos))
     if zona:
         transicion = camaras_transicion(mdd)
         mdd, ok = objetos_zona_b(mdd)
@@ -1230,13 +1284,15 @@ def _modelos_escenario(zdd):
     return out
 
 
-def foto_escenario(zdd, W=1280, H=744, fov=58.0):
+def foto_escenario(zdd, W=1280, H=744, fov=58.0, *, encuadre=None):
     """Foto en perspectiva del escenario (sin GPU): desde el borde del suelo hacia el centro, con las
     texturas y el color de vertice (los escenarios no llevan luz). Sirve para el circulo y la vista."""
     import numpy as np
     from PIL import Image
     ms = _modelos_escenario(zdd)
     if not ms:
+        if encuadre is not None:
+            raise ValueError("El escenario no tiene mallas estáticas reconocibles")
         return Image.new("RGB", (W // 2, H // 2), (90, 120, 170))
     P0, _ = ms[0].posed(None)                      # B2/B3: la primera sub-malla es el suelo
     c = (P0.min(0) + P0.max(0)) / 2
@@ -1248,6 +1304,15 @@ def foto_escenario(zdd, W=1280, H=744, fov=58.0):
         c, d, suelo, cerca = np.zeros(3), 700.0, 0.0, 8.0
     ojo = np.array([c[0], suelo + 0.11 * d, c[2] - d])
     mira = np.array([c[0], suelo + 0.06 * d, c[2]])
+    if rad > 800 and sum(1 for m in ms[1:] if np.ptp(m.posed(None)[0], axis=0).max() < 120) >= 4:
+        # Ring de Cell de B1 (4 columnas pegadas): con la camara generica la foto es un primer plano del acantilado.
+        # Desde una esquina del ring hacia el otro lado: losas, columnas, hierba y acantilados.
+        ojo, mira, cerca = np.array([-150.0, 90.0, -150.0]), np.array([0.0, 62.0, 0.0]), 4.0
+    if encuadre is not None:
+        # Cámara de escaparate: x/z respecto al centro del suelo, y desde su cota superior.
+        origen = np.array([c[0], suelo, c[2]])
+        ojo, mira = (origen + np.array(pt) * rad for pt in encuadre)
+        cerca = max(4.0, rad * 0.02)
     f = (mira - ojo) / np.linalg.norm(mira - ojo)
     r = np.cross(f, [0, 1, 0])
     r /= np.linalg.norm(r)
@@ -1407,6 +1472,13 @@ def instalar(datos, mods, nombre, entrada, juego, id_se=45, tema=16, foto=None, 
                                                           zona_b_linea=ZONA_B_LINEA.format(entrada_a=zona_b) if zona_b else "",
                                                           escena_linea=("zona_escena = %d     # clips de camara (ultimo #ACC de la lista del objeto 0) de la escena del cambio de zona" + chr(10)) % escena if escena else ""),
                                         encoding="utf-8")
+    try:   # CAM-INICIO: camara de presentacion propia del mapa (cvar dbz3_escenarios_cam_inicio); sin ella, la del donante
+        import cam_inicio  # noqa: PLC0415
+        hh = hijos_amb(datos, ">")
+        pt = cam_inicio.generar_en(datos[hh[0][0]:hh[0][0] + hh[0][1]], carpeta)
+        print("camara de inicio propia: %s" % ("puntuacion %.2f" % pt if pt is not None else "no (se queda la del donante)"))
+    except Exception as e:  # noqa: BLE001
+        print("aviso: camara de inicio propia omitida (%s)" % e)
     (carpeta / "manifest.txt").write_text(
         "name=%s\ndescription=Escenario de %s convertido desde tu ISO (casilla nueva, no sustituye nada)\n"
         "type=stage\nversion=1\n" % (nombre, juego), encoding="utf-8")

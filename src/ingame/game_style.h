@@ -31,6 +31,16 @@ struct Imagen {
   ImVec2 Size() const { return ImVec2(p1.x - p0.x, p1.y - p0.y); }
 };
 Imagen GuestImage(const ImGuiIO& io);
+Imagen ImagenFondo(const ImGuiIO& io);   // GuestImage, o todo el ancho en ultrapanoramico
+// Recorta a la imagen del juego lo que se pinte en el fondo mientras viva: en 4:3 los efectos pisaban las bandas negras.
+struct RecorteFondo {
+  explicit RecorteFondo(const ImGuiIO& io) {
+    const Imagen g = ImagenFondo(io);
+    ImGui::GetBackgroundDrawList()->PushClipRect(g.p0, g.p1, true);
+  }
+  ~RecorteFondo() { ImGui::GetBackgroundDrawList()->PopClipRect(); }
+  RecorteFondo(const RecorteFondo&) = delete;
+};
 
 // Imagen <nombre>.png: primero la de un mod activo (mods/*/ui_ingame/), si no la de serie
 // (ingame_ui/). Sin ninguna, w = 0. Hilo de dibujo.
@@ -41,6 +51,9 @@ struct Pic {
 };
 Pic Img(const char* name);
 // Recorte `src` (px de la textura: x0, y0, x1, y1; todo ceros = entera) en p0..p1.
+// Placa azul del juego con los dos extremos redondeados (la nativa esta hecha para salir por el borde de la pantalla:
+// su lado derecho es un corte recto). false = falta la pieza.
+bool PlacaCerrada(ImDrawList* dl, ImVec2 p0, ImVec2 p1, ImU32 tint = IM_COL32_WHITE);
 void DrawPic(ImDrawList* dl, const Pic& p, ImVec2 p0, ImVec2 p1, ImVec4 src = ImVec4(0, 0, 0, 0),
              ImU32 tint = IM_COL32_WHITE, bool mirror = false);
 
@@ -73,9 +86,15 @@ void Backdrop(ImDrawList* dl, const Area& a, const char* image = nullptr);
 void Host(ImDrawList* dl, const Area& a, const char* image, float x, float y, bool mirror);
 // Tiras doradas de los lados del area (las de los menus del juego).
 void Sides(ImDrawList* dl, const Area& a);
-// Boton del mando con el dibujo del juego: "A", "B", "X", "Y", "LB", "LT", "RB", "RT", "BACK"
-// (= SELECT), "START". pos = borde izquierdo, centro vertical. Devuelve el ancho usado.
+// Que iconos tocan, para todo el que pregunte (unica deteccion): "xbox", "playstation", "switch" o
+// "keyboard". IconosMando: lo mismo sin teclado, para lo que solo habla de un mando. Llamar dentro de un cuadro.
+const std::string& JuegoIconos();
+const std::string& IconosMando();
+// Boton del mando con el dibujo del juego (o el de PlayStation/Nintendo): "A", "B", "X", "Y", "LB", "LT", "RB", "RT",
+// "BACK" (= SELECT), "START". pos = borde izquierdo, centro vertical. Devuelve el ancho usado.
 float Glyph(ImDrawList* dl, const char* button, ImVec2 pos, float h);
+// Con el menu F1 abierto, sus botones (dibujados por el motor) pasan a los del mando que toca.
+void TaparBotonesF1();
 // Linea de ayuda centrada: boton + texto, ... (como "BACK : Help" de los menus).
 void HelpLine(ImDrawList* dl, ImVec2 center, float h, const std::vector<std::pair<const char*, const char*>>& items);
 // Flechas izquierda/derecha del juego a los lados de p0..p1 (selector de formato).
@@ -112,6 +131,11 @@ void Help(ImDrawList* dl, const Area& a, const std::vector<std::pair<const char*
 // elegidas con la cara y el nombre. mirror = lado derecho (jugador 2). active = eligiendo.
 void TeamStrip(ImDrawList* dl, ImVec2 p0, float s, bool mirror, int slots, const std::vector<std::string>& names,
                const std::vector<ImTextureID>& faces, bool active, bool done, float t);
+// Hoja de caras del marcador (entrada `fid` de data_cmn, la de un anadido o la del juego): 256x128 por forma, con los
+// ojos en (96,60). Una forma que la hoja no trae sale con la primera. Hilo de dibujo.
+Pic CaraHoja(int fid, int forma);
+// Esa cara en el hueco a..b, centrada y sin estirar, a la escala de las fichas (alto 84 px de la hoja).
+void DibujarCara(ImDrawList* dl, ImTextureID cara, ImVec2 a, ImVec2 b, bool espejo, ImU32 tinte = IM_COL32_WHITE);
 // Ficha de un compaÃ±ero del Tag Team bajo el marcador del juego (estilo FighterZ/Tenkaichi 3):
 // cara (la del marcador del juego; sin ella, la inicial), nombre y barra de vida. mirror = lado del jugador 2 (crece hacia la izquierda).
 // button = boton que lo hace entrar ("BACK" o "BACK+LB") o nullptr; switching = parpadeo del relevo.

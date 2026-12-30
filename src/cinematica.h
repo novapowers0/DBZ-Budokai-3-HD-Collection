@@ -47,7 +47,7 @@ struct Paso {
   // DS16: separacion final de los dos luchadores en este paso (0 = la de la escena). Se interpola en todo el paso desde
   // la separacion de la escena: B1 los lleva al centro del ring antes del READY (30 -> 10 unidades).
   float distancia_final = 0.0f;
-  bool fov_acerca = false;   // A3b: B3 proyecta con su 0,785 fijo (escribir mgr+0x1C4 no cambia nada): el fov de cam_fov se logra acercando el ojo al objetivo en tan(fov/2)/tan(0,3925)
+  bool fov_acerca = false;   // A3b: este camino no toca la lente (la que se dibuja es +0x34 de *(mgr+0x264), no mgr+0x1C4): el fov de cam_fov se logra acercando el ojo al objetivo en tan(fov/2)/tan(0,3925)
   // DS168: usa el mismo camino de camara directa que `fov_acerca` (y publica la camara para los props) pero NO acerca
   // el ojo al objetivo. En la toma del coche de la llegada el sujeto esta al lado de la camara: acercar el ojo 39,5 %
   // (0,491 -> 0,785) lo dejaba detras y, como el objetivo baja bajo el suelo, hundia la camara en el terreno.

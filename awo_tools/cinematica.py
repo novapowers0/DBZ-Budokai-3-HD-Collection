@@ -139,7 +139,7 @@ def aplicar(anm, receta):
     """anm HD (#AMB [#CSK, #ACM x3]) -> anm HD con los codigos de la receta re-animados.
     -> (bin, informe)."""
     import roster_build as rb  # noqa: PLC0415
-    from sb_tecnicas import amb_hd, kids  # noqa: PLC0415
+    from b3_formato import amb_hd, kids  # noqa: PLC0415
     ks = list(kids(anm, ">"))
     ci = next(i for i, (x, _) in enumerate(ks) if x[:4] == b"#CSK")
     ai = next(i for i, (x, t) in enumerate(ks) if t == 3)
@@ -181,7 +181,7 @@ def prueba():
     animacion conserva su duracion y su cadera, y el resto de codigos no cambia."""
     import afs_pair  # noqa: PLC0415
     import roster_build as rb  # noqa: PLC0415
-    from sb_tecnicas import kids  # noqa: PLC0415
+    from b3_formato import kids  # noqa: PLC0415
     anm = afs_pair.decompress(afs_pair.entry(os.path.join(ROOT, "us", "data_cmn.afs"), 399), "hd399")
     out, rep = aplicar(anm, {"0x4a0": [71, 0, 97], "0x4af": [72, 0, 40, "sostener"],
                              "0x4a1": [[71, 0, 20], [72, 10, 30], [73, 0, 5]]})
@@ -216,11 +216,12 @@ def main():
         return prueba()
     import tempfile  # noqa: PLC0415
     import roster_build as rb  # noqa: PLC0415
-    anm = rb.load_bin(a.anm, tempfile.mkdtemp())
-    out, rep = aplicar(anm, json.load(open(a.receta, encoding="utf-8")))
-    open(a.out, "wb").write(out)
-    print("\n".join(rep))
-    return None
+    with tempfile.TemporaryDirectory() as work:
+        anm = rb.load_bin(a.anm, work)
+        out, rep = aplicar(anm, json.load(open(a.receta, encoding="utf-8")))
+        open(a.out, "wb").write(out)
+        print("\n".join(rep))
+        return None
 
 
 if __name__ == "__main__":

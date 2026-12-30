@@ -1,77 +1,84 @@
-# DBZ Budokai 3 HD Collection — Guía del paquete v1.5.7
+# DBZ Budokai 3 HD Collection · Guía de la 1.5.8
 
-Port nativo de *Dragon Ball Z: Budokai 3 HD Collection* (Xbox 360) hecho con ReXGlue SDK. El paquete de Windows contiene `dbz3.exe` con núcleo dual USA/EU, el launcher, el sistema de mods y sus bibliotecas, incluidas `nvngx_dlss.dll` y `NVIDIA_DLSS_LICENSE.txt` para NVIDIA DLSS en equipos compatibles. **No incluye los archivos del juego:** necesitas tu propia copia legal.
+[Instalar](#instalar-en-windows) · [Actualizar](#actualizar) · [Partida completa](#partida-completa) · [Kit](#kit-de-modding) · [English](#english)
 
-**[Descargar v1.5.7 — última versión](https://github.com/novapowers0/DBZ-Budokai-3-HD-Collection/releases/tag/v1.5.7)** · **[Vídeo de lanzamiento / Launch video](https://youtu.be/47XrgFQ8zaQ)**
+Necesitas tu propia copia de *Dragon Ball Z: Budokai 3 HD Collection* para Xbox 360. El port admite las versiones USA y europea.
 
-## Qué descargar
+## Instalar en Windows
 
-Abre **Assets** en la página de la versión. Los archivos **Source code** de GitHub no son el juego ni el Kit.
+1. En **Assets**, elige `DBZ-Budokai-3-HD-Collection-v1.5.8.zip` y extrae el ZIP entero a una carpeta donde puedas guardar archivos. [Descargas](https://github.com/novapowers0/DBZ-Budokai-3-HD-Collection/releases/latest)
+2. Abre `dbz3.exe` y selecciona los datos de tu copia.
 
-| Plataforma o complemento | Archivo |
-|---|---|
-| **Windows x64** | `DBZ-Budokai-3-HD-Collection-v1.5.7.zip` (disponible). |
-| **Kit de Modding para Windows** | `DBZ3HD-1.5.7-Kit-Modding.zip` (disponible y opcional). Instálalo encima del juego. |
-| **Linux amd64 (Vulkan, BETA)** | `DBZ-Budokai-3-HD-Collection-v1.5.7-linux-amd64.tar.gz`, aún sin adjuntar. Si aparece en Assets, extráelo, coloca `default.xex` y `us/` o `eu/` junto a `dbz3` y ejecuta `./dbz3`. Consulta la [guía de Linux](https://github.com/novapowers0/DBZ-Budokai-3-HD-Collection/blob/master/docs/LINUX.md). |
-| **Mac con Apple Silicon (EXPERIMENTAL, SIN PROBAR)** | M1 o posterior. `DBZ-Budokai-3-HD-Collection-v1.5.7-macos-arm64-EXPERIMENTAL.tar.gz`, aún sin adjuntar. Si aparece en Assets, sigue el `README_MAC.txt` incluido. |
+   | Si tienes… | Qué hacer |
+   | --- | --- |
+   | La ISO completa de Xbox 360 | Selecciona la ISO. Puede conservar el menú de la colección. |
+   | Los datos extraídos | Deja juntos el ejecutable de Budokai 3 y su carpeta `us/` o `eu/` de la misma región, junto a `dbz3.exe` o dentro de `assets/`. |
+   | La carpeta `DBZ3/` del disco | Selecciónala con sus archivos y nombres originales. |
 
-## Instalar y jugar en Windows
+3. Pulsa **JUGAR**. Si un modo pide datos de PS2, elige la ISO de tu copia del disco en **Juego → Elegir ISO**. [Archivos compatibles](https://github.com/novapowers0/DBZ-Budokai-3-HD-Collection/blob/master/baserom.md)
 
-1. Descomprime todo el ZIP de Windows en una carpeta escribible, como `C:\Juegos\DBZ3\`.
-2. Abre `dbz3.exe` y selecciona los datos de tu copia legal. Elige una sola de estas disposiciones:
+Consulta **Assets** para Linux amd64 (**beta**, Vulkan) y Mac con Apple Silicon (**experimental**). Los archivos **Source code** sirven para compilar. [Guía de Linux](https://github.com/novapowers0/DBZ-Budokai-3-HD-Collection/blob/master/docs/LINUX.md)
 
-   | Fuente | Dónde colocar los datos |
-   |---|---|
-   | ISO completa de Xbox 360 | Selecciónala en el launcher. Puede conservar el menú de la HD Collection en la raíz; el launcher busca el ejecutable de Budokai 3 dentro. |
-   | Archivos extraídos | `default.xex` junto a la carpeta `us/` o `eu/`: ambos al lado de `dbz3.exe` o ambos dentro de `assets/`. No pongas el `.xex` dentro de `us/` o `eu/`. |
-   | Carpeta `DBZ3/` del disco | Colócala junto a `dbz3.exe` sin cambiar su estructura. El launcher detecta el ejecutable por tamaño y suma de verificación; no hace falta renombrarlo. |
+Durante el juego, **F1** abre los ajustes rápidos y **F3** muestra los FPS.
 
-3. Comprueba que el ejecutable y los datos son de la misma región. Puedes cotejar tamaños y sumas en la [lista de archivos requeridos](https://github.com/novapowers0/DBZ-Budokai-3-HD-Collection/blob/master/baserom.md). Pulsa **JUGAR**.
-4. Para los modos y los importadores que requieran otro disco, selecciona la ISO correspondiente de tu propia copia de PS2 en **Juego → Elegir ISO**.
+## Actualizar
 
-## Actualizar una instalación existente
+1. Cierra el juego y el lanzador. Copia a una carpeta de respaldo `dbz3_user.toml`, `mods/` y la carpeta de datos de usuario que indica el lanzador.
+2. Extrae el ZIP entero sobre el juego instalado. Conserva los datos de tu disco y sustituye juntos el ejecutable, las DLL y los demás archivos del paquete. Si usas el Kit, extrae después el ZIP del Kit de la misma versión.
+3. En el primer arranque, los ajustes incluidos en la migración solo cambian si seguían en su valor de serie antiguo. Los archivos obsoletos de la lista pasan a `_respaldo_actualizacion/`. Guarda también tu copia manual.
 
-1. Cierra el juego y guarda una copia de `dbz3_user.toml`, tus partidas y datos de usuario (`user_data/`, o `Documents/dbz3` si el launcher indica esa ubicación) y `mods/`.
-2. Extrae el ZIP entero encima de tu instalación, conservando los datos de tu copia legal. Sustituye juntos el ejecutable, las DLL y el resto de archivos del paquete. Si utilizas el Kit, extrae después su ZIP de la misma versión.
-3. En el primer arranque tras actualizar, los ajustes del historial que aún coinciden con el valor de serie anterior adoptan el nuevo. Los demás se conservan. El launcher mueve los archivos obsoletos de la lista a una subcarpeta por versión dentro de `_respaldo_actualizacion/`, sin borrarlos. Ese respaldo automático no sustituye tu copia manual.
+## Partida completa
 
-## Modos en v1.5.7
+> [!WARNING]
+> **Usar la partida completa sustituye tu progreso del Budokai 3 original** en USA y Europa. Abre personajes, trajes, cápsulas y modos. El lanzador guarda una copia antes. Se conserva el progreso de Héroe y Tag Team. En Héroe solo se desbloquean los premios de la colección para jugar sin conexión.
 
-- **Dragon HUB:** pasa de la última fila del menú principal. Retos clásicos conserva su entrada y el HUB admite el ratón.
-- **Dragon Budokai Survivors (BETA):** hordas, ataques automáticos, cartas, ocho luchadores, seis escenarios y mejoras permanentes.
-- **Dragon Rogue (BETA):** ocho caminos, cartas de Ki, Cuerpo y Apoyo, guardado y reanudación, entrenamiento de Kami y reto diario de El Abismo.
-- **Modo Héroe y creador (BETA):** Habitación, Técnicas, Evolución y Colección renovadas. Guarda atuendos, compártelos por código y asígnalos a formas compatibles.
-- **Dragon Tactics (EXPERIMENTAL):** tienda, carrusel de luchadores e historial por rival al reanudar.
-- **Dragon World (EXPERIMENTAL)** y **Nave de Babidi (BETA):** mejoras de tablero y diálogo. La transición de **Llanura de Budokai 2** se activa al lanzar al rival contra la pared correspondiente: solo en combate local, con núcleo HD USA y el escenario convertido desde tu copia de Budokai 2.
-- **Infinite World (EXPERIMENTAL):** cambios en el mapa, los minijuegos y la ruta traducida de arranque y dibujo en cursos compatibles.
-- **Leyenda de Mr. Satán (BETA):** voces y música de la escena larga en la primera ronda si están disponibles en tu copia de Budokai 1.
-- **Tag Team (BETA)** y **Online (BETA):** protección del relevo en las formas añadidas más altas, mensajes de error más claros y un informe de conexión.
+1. Abre **Inicio → Partida al 100%**, junto a **JUGAR**. Si el lanzador indica que faltan los datos, pulsa **Ver Nova's Mods** y descarga **Herramientas y datos de conversión** en **Nova's Mods** cuando el paquete esté disponible.
+2. Con el juego y las demás ventanas de `dbz3.exe` cerrados, lee el aviso y pulsa **Sí, usar la partida completa**.
+3. Para volver atrás, abre **Partida al 100% → Restaurar mi partida** y confirma. Vuelves a la partida de Budokai 3 anterior al último desbloqueo, incluso si entonces todavía no tenías guardado. La partida que tenías justo antes de restaurar se guarda aparte.
 
-## Mods y Kit de Modding
+Si se interrumpe el cambio, pulsa **Restaurar mi partida** antes de volver a desbloquear. Ese botón recupera la copia previa al desbloqueo de Budokai 3. La colección de Héroe sigue abierta y las copias manuales se recuperan aparte. [Detalles de los respaldos](https://github.com/novapowers0/DBZ-Budokai-3-HD-Collection/blob/master/docs/09_mods_nativos.md)
 
-- Gestiona tus mods desde la pestaña **Mods** o coloca sus carpetas en `mods/` junto a `dbz3.exe`. Para los mods compatibles en modo ISO, el launcher prepara datos locales sin modificar la imagen original.
-- Extrae el Kit en la carpeta del juego ya instalado. `DBZ3_ModKit.bat`, `mod center hd/`, `awo_tools/` y `python/` deben quedar junto a `dbz3.exe`. Abre `DBZ3_ModKit.bat` y elige **Comprobar instalación**. Usa la carpeta de datos extraídos si la herramienta necesita leer directamente los archivos del juego. El Kit incluye Python portátil y sus bibliotecas; si usas tu propio Python, necesitas 3.11 o posterior con Tkinter y debes ejecutar `instalar_requisitos.bat` para instalar las bibliotecas. Consulta [la guía rápida](https://github.com/novapowers0/DBZ-Budokai-3-HD-Collection/blob/master/docs/02_mods/KIT_GUIA_RAPIDA.md).
-- Las recetas de personajes de Budokai 1 y 2 usan movimientos y cámaras de Budokai 3 HD. Esas recetas no necesitan un disco de Budokai 3 para PS2. Reconstruye los mods afectados de Shin Budokai con el Kit actualizado para aplicar la corrección de Dragon Rush.
-- [Pack opcional de personajes (en desarrollo)](https://drive.google.com/file/d/1jDRwzd_idmeIxwAMN4q4bC89JKFiGXX7/view?usp=sharing): `DBZ3HD-1.4.3-Personajes.zip`, pensado para el núcleo HD USA. Con el juego cerrado, combina su carpeta `mods/` con la de tu instalación y abre **Personajes** en el launcher.
+## Kit de Modding
 
-## Preguntas frecuentes
+- Extrae `DBZ3HD-1.5.8-Kit-Modding.zip` sobre el juego instalado. Abre `DBZ3_ModKit.bat` junto a `dbz3.exe` y elige **Comprobar instalación**. Incluye Python portátil. [Guía rápida](https://github.com/novapowers0/DBZ-Budokai-3-HD-Collection/blob/master/docs/02_mods/KIT_GUIA_RAPIDA.md)
+- Los conversores de Budokai 1 y 2, Shin Budokai e Infinite World van aparte, en **Herramientas y datos de conversión**. Usa datos extraídos si la herramienta necesita leer directamente los archivos de tu disco. Las recetas de Budokai 1 y 2 usan movimientos y cámaras de Budokai 3 HD. Vuelve a crear los mods de Shin Budokai afectados por el fallo de Dragon Rush con el Kit actualizado.
+- Para un mod que ya tienes, abre **Mods → Abrir carpeta de mods**, copia ahí su carpeta y actívalo en la lista. Para los mods compatibles con ISO, el lanzador prepara datos locales y conserva la imagen original. [Guía de mods](MODDING_README.md)
 
-- **¿No arranca?** Comprueba que el launcher apunta a Budokai 3, no al menú de la colección ni al ejecutable de Budokai 1. Si falta una DLL o el launcher avisa de versiones mezcladas, vuelve a extraer el ZIP completo.
-- **¿No puedes entrar a una partida Online?** Prueba con la misma versión y consulta el informe de conexión. No se han confirmado partidas largas entre dos PC ni la compatibilidad Windows/Linux.
-- **¿Dónde aviso de un fallo?** Abre un [issue](https://github.com/novapowers0/DBZ-Budokai-3-HD-Collection/issues) con tu versión, sistema, región, pasos para reproducir y el último archivo de `logs/`.
+**¿No arranca?** Comprueba la región de tu copia y el aviso del lanzador. Si faltan archivos o aparecen versiones mezcladas, vuelve a extraer el ZIP entero. Al informar de un fallo, indica versión, sistema, región y pasos, y adjunta el último registro de `logs/` tras revisarlo. [Incidencias](https://github.com/novapowers0/DBZ-Budokai-3-HD-Collection/issues)
 
-## English summary
+## English
 
-Download the Windows ZIP from **Assets** on the v1.5.7 release page. Extract it, open `dbz3.exe`, select the complete Xbox 360 ISO or the Budokai 3 executable with matching `us/` or `eu/` data from your own legal copy, then press **PLAY**. Use **Game → Choose ISO** for modes and imports that need one of your own PS2 disc images. The Linux amd64 build (Vulkan, BETA) and Apple Silicon Mac build (EXPERIMENTAL, UNTESTED) were not attached at the time of writing; check Assets.
+[Install and update](#install-and-update) · [Complete save](#complete-save) · [Modding Kit](#modding-kit)
 
-When updating, close the game, back up settings, saves and mods, and replace the EXE and DLLs together with the full new ZIP. Only listed settings still on their old defaults change. Listed obsolete files move to `_respaldo_actualizacion/` without being deleted. To use the optional Windows Modding Kit, extract its ZIP into the installed game folder and open `DBZ3_ModKit.bat` using the bundled portable Python.
+### Install and update
 
-Find **Dragon HUB** beyond the last main-menu row. **Dragon Budokai Survivors (BETA)** and **Dragon Rogue (BETA)** debut there. **Hero Mode and character creator (BETA)**, **Dragon Tactics (EXPERIMENTAL)**, **Dragon World (EXPERIMENTAL)**, **Babidi’s Ship (BETA)**, **Infinite World (EXPERIMENTAL)**, **Mr. Satan’s Legend (BETA)**, **Tag Team (BETA)** and **Online (BETA)** receive updates. Budokai 2’s Plains area transition requires a local battle on the US HD core and a stage converted from your own Budokai 2 copy. Long two-PC matches and Windows/Linux compatibility are unconfirmed.
+1. Download `DBZ-Budokai-3-HD-Collection-v1.5.8.zip` under **Assets** and extract the whole ZIP to a writable folder. [Downloads](https://github.com/novapowers0/DBZ-Budokai-3-HD-Collection/releases/latest)
+2. Open `dbz3.exe`. Select the full Xbox 360 ISO from your own copy, its intact `DBZ3/` folder, or the extracted Budokai 3 executable with matching `us/` or `eu/` data. Keep the executable and its region folder together next to `dbz3.exe` or inside `assets/`. Press **PLAY**. For PS2 modes that require disc data, use **Game → Choose ISO**. [Required files](https://github.com/novapowers0/DBZ-Budokai-3-HD-Collection/blob/master/baserom.md)
+3. When updating, close the game and launcher. Back up `dbz3_user.toml`, the user data folder shown in the launcher and `mods/`. Extract the whole new ZIP over your installation to update the executable and DLLs together. Keep your own disc data. Listed settings move to new defaults only if they still match the old defaults. Listed obsolete files move to `_respaldo_actualizacion/`.
 
-## Créditos y apoyo
+Check **Assets** for Linux amd64 (**beta**, Vulkan) and Apple Silicon (**experimental**) builds. [Linux guide](https://github.com/novapowers0/DBZ-Budokai-3-HD-Collection/blob/master/docs/LINUX.md)
 
-- **🇮🇹⚠ 𝐒𝐏𝐈𝐃𝐄𝐑 ⚠🇮🇹** — decompilación de *Infinite World* que sirvió de base para el port de su campaña / *decompilation used to port the Infinite World campaign*.
-- **@ArielPVB**, la comunidad de modding de Budokai, ReXGlue SDK y DBZ Burst Limit Recompiled. Consulta los créditos completos en el [README del repositorio](https://github.com/novapowers0/DBZ-Budokai-3-HD-Collection).
+In game, **F1** opens quick settings and **F3** shows FPS.
+
+### Complete save
+
+> [!WARNING]
+> **Using the complete save replaces your original Budokai 3 progress** for US and EU. It unlocks fighters, costumes, capsules and modes. The launcher backs up your save first. Hero and Tag Team progress is preserved. In Hero Mode this only unlocks Collection rewards for offline play.
+
+1. From **Home**, open **100% save** beside **PLAY**. If the unlock data is missing, select **Open Nova's Mods** and download **Conversion tools and data** when available.
+2. Close the game and any other `dbz3.exe` windows. Read the warning and confirm **Yes, use the complete save**.
+3. To go back, select **100% save → Restore my save** and confirm. It restores the Budokai 3 save from before the last unlock, including the case where you had no save. The save you had just before restoring is backed up separately.
+
+If the operation was interrupted, choose **Restore my save** before trying again. This button restores the backup made before unlocking Budokai 3. The Hero Collection stays unlocked and manual backups are recovered separately. [Backup and recovery details](https://github.com/novapowers0/DBZ-Budokai-3-HD-Collection/blob/master/docs/09_mods_nativos.md)
+
+### Modding Kit
+
+Extract `DBZ3HD-1.5.8-Kit-Modding.zip` over the installed game. Open `DBZ3_ModKit.bat` beside `dbz3.exe` and start with the installation check. The Kit includes portable Python. Converters for other games are in **Conversion tools and data**. Use extracted data with tools that need direct access to your disc files. [Modding Kit quick guide](https://github.com/novapowers0/DBZ-Budokai-3-HD-Collection/blob/master/docs/02_mods/KIT_GUIA_RAPIDA_EN.md)
+
+## Créditos y apoyo / Credits and support
+
+- **🇮🇹⚠ 𝐒𝐏𝐈𝐃𝐄𝐑 ⚠🇮🇹**, por la decompilación de *Infinite World* utilizada para portar la campaña.
+- **@ArielPVB**, la comunidad de modding de Budokai, ReXGlue SDK y DBZ Burst Limit Recompiled. [Créditos completos / Full credits](https://github.com/novapowers0/DBZ-Budokai-3-HD-Collection)
 - [Ko-fi](https://ko-fi.com/novapowers) (opcional / optional).
 
-Copyright (c) 2026 **NovaPowers** · [Licencia MIT](https://github.com/novapowers0/DBZ-Budokai-3-HD-Collection/blob/master/LICENSE). Proyecto no oficial, sin ánimo de lucro, de investigación y preservación. No está afiliado ni avalado por los titulares de Dragon Ball.
+Copyright (c) 2026 **NovaPowers** · [Licencia MIT / MIT License](https://github.com/novapowers0/DBZ-Budokai-3-HD-Collection/blob/master/LICENSE). Proyecto no oficial, sin ánimo de lucro, de investigación y preservación.

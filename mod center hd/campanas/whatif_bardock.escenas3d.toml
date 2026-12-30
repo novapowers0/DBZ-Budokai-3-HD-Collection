@@ -1,0 +1,119 @@
+# Escenas 3D de whatif_bardock (formato: cabecera de campanas/escenas3d.toml). Las claves empiezan por el nombre del mod.
+# La caja del narrador tapa desde el 74 % de la altura: los pies tienen que quedar por encima.
+
+# miniatura del catalogo: Bardock ante Freezer, contra el cielo rojo
+# (la guardia de Freezer en su primera forma es del banco comun, que el motor no admite: `nat` a mano, brazos cruzados)
+[whatif_bardock_mini]
+escenario = 64
+partes = [0, 1, 2]
+gira = 270
+fov = 22
+ojo0 = [0, 4, 54]
+mira0 = [0, 9.6, 0]
+ojo1 = [0, 4, 54]
+mira1 = [0, 9.6, 0]
+tinte = [1.25, 0.75, 0.6]
+tinte_fig = [1.12, 1, 0.96]
+fig = [
+  { nat = [39, 0, 0, 103, 0], fid = 99, pos = [-7, 0, 2], giro = 40, clip = 0 },
+  { nat = [27, 0, 0, 202, 131], fid = 181, pos = [8, 0, -1], giro = -40, clip = 0, cuadro = 119, desde = 95, vaiven = 6 },
+]
+
+# Cada frase del narrador lleva su encuadre (corte seco). Figuras con gestos del juego: `nat`.
+[whatif_bardock_caida]
+escenario = 64
+partes = [0, 1, 2]
+gira = 45
+tinte = [1, 0.62, 0.52]
+tinte_fig = [1, 0.92, 0.88]
+planos = [
+  { ojo0 = [-1.88, 6, 18.84], mira0 = [-6.84, 11.67, 0.3], ojo1 = [-2.12, 6.28, 17.92], mira1 = [-6.84, 11.67, 0.3], fov = 32, habla = -1 },
+  { ojo0 = [-21.4, 15.94, 14.38], mira0 = [6.08, 20.33, -3.77], ojo1 = [-20.3, 16.12, 13.65], mira1 = [6.08, 20.33, -3.77], fov = 22.8, habla = -1 },
+  { ojo0 = [-13.34, 5, 73.31], mira0 = [-0.24, 8.03, -1], ojo1 = [-12.68, 5.15, 69.59], mira1 = [-0.24, 8.03, -1], fov = 32, habla = -1 },
+]
+fig = [
+  { nat = [39, 0, 0, 364, 72], fid = 99, pos = [-9, 0, 0], giro = 99, desde = 21, cuadro = 45, habla = [0, 0] },
+  { nat = [27, 0, 0, 202, 129], fid = 181, pos = [10, 5.5, -3], giro = -81, habla = [0, 0], cuadro = 74, desde = 50, vaiven = 4 },
+]
+
+[whatif_bardock_nino]
+escenario = 52
+partes = [0, 1, 2]
+gira = 0
+planos = [
+  { ojo0 = [-0.4, 8, 42.89], mira0 = [-0.4, 9.38, 0.05], ojo1 = [-0.4, 8.07, 40.75], mira1 = [-0.4, 9.38, 0.05], fov = 32, habla = -1 },
+  { ojo0 = [-14.71, 5, 30.75], mira0 = [-0.4, 11.15, 0.05], ojo1 = [-14, 5.31, 29.22], mira1 = [-0.4, 11.15, 0.05], fov = 32, habla = -1 },
+]
+fig = [
+  { nat = [39, 0, 0, 103, 90], fid = 99, pos = [-5, 0, 0], giro = 44, habla = [0, 0], cuadro = 32, desde = 8, vaiven = 6 },
+  { nat = [1, 0, 0, 256, 118], fid = 252, pos = [22.11, 0, -5.392], giro = -66, desde = 0, cuadro = 3, habla = [0, 0] },
+]
+
+[whatif_bardock_maestro]
+escenario = 46
+partes = [0, 1, 2]
+gira = 0
+planos = [
+  { ojo0 = [9.79, 22.27, 32.55], mira0 = [-1.65, 12.75, -2.47], ojo1 = [9.33, 21.89, 31.15], mira1 = [-1.65, 12.75, -2.47], fov = 26.6, habla = -1 },
+  { ojo0 = [-7.53, 11, 27.34], mira0 = [0.02, 12.4, -0.84], ojo1 = [-7.16, 11.07, 25.93], mira1 = [0.02, 12.4, -0.84], fov = 32, habla = -1 },
+]
+fig = [
+  { nat = [0, 0, 0, 292, 130], fid = 264, pos = [-11, 0, -5], giro = 20, desde = 16, cuadro = 40, habla = [0, 0] },
+  { nat = [39, 0, 0, 103, 91], fid = 99, pos = [-3, 0, 0], giro = 25, desde = 21, cuadro = 45, habla = [0, 0] },
+  { nat = [11, 0, 0, 358, 126], fid = 350, pos = [8, 0, 16], giro = -145, habla = [0, 0], cuadro = 19, desde = 0, vaiven = 6 },
+]
+
+[whatif_bardock_pregunta]
+escenario = 44
+partes = [0, 1, 2]
+gira = 0
+planos = [
+  { ojo0 = [26.21, 15, 27.19], mira0 = [-3.15, 11.47, -10.75], ojo1 = [25.04, 14.86, 25.68], mira1 = [-3.15, 11.47, -10.75], fov = 19.3, habla = -1 },
+  { ojo0 = [5.79, 8, -2.69], mira0 = [-3.62, 13.58, -10.58], ojo1 = [5.32, 8.28, -3.08], mira1 = [-3.62, 13.58, -10.58], fov = 32, habla = -1 },
+]
+fig = [
+  { nat = [27, 0, 0, 202, 133], fid = 181, pos = [4, 0, 10], giro = -159, habla = [0, 0], cuadro = 60, desde = 36, vaiven = 2 },
+  { nat = [7, 3, 0, 435, 115], fid = 427, pos = [-3, 0, -8], giro = 21, desde = 51, cuadro = 75, habla = [0, 0] },
+]
+
+[whatif_bardock_namek]
+escenario = 60
+partes = [0, 1, 2]
+gira = 40
+planos = [
+  { ojo0 = [15.25, 9, 59.42], mira0 = [-0.34, 6.82, 1.25], ojo1 = [14.47, 8.89, 56.51], mira1 = [-0.34, 6.82, 1.25], fov = 32, habla = -1 },
+  { ojo0 = [8.04, 2, -30.01], mira0 = [-0.34, 13.66, 1.25], ojo1 = [7.62, 2.58, -28.45], mira1 = [-0.34, 13.66, 1.25], fov = 32, habla = -1 },
+]
+fig = [
+  { nat = [39, 0, 0, 103, 90], fid = 99, pos = [-6, 0, 0], giro = 180, habla = [0, 0], cuadro = 32, desde = 8, vaiven = 6 },
+  { nat = [0, 0, 0, 292, 130], fid = 264, pos = [6, 0, -2], giro = 180, desde = 16, cuadro = 40, habla = [0, 0] },
+]
+
+[whatif_bardock_victoria]
+escenario = 60
+partes = [0, 1, 2]
+gira = 120
+planos = [
+  { ojo0 = [-10.46, 5, 26.7], mira0 = [0.27, 12.69, -2.79], ojo1 = [-9.93, 5.38, 25.22], mira1 = [0.27, 12.69, -2.79], fov = 32, habla = -1 },
+  { ojo0 = [-17.1, 20.29, -10.95], mira0 = [6.27, 11.49, 19.92], ojo1 = [-16.17, 19.94, -9.71], mira1 = [6.27, 11.49, 19.92], fov = 23.2, habla = -1 },
+  { ojo0 = [51.43, 10, 46.61], mira0 = [1.81, 5.31, 4.98], ojo1 = [48.94, 9.77, 44.53], mira1 = [1.81, 5.31, 4.98], fov = 32, habla = -1 },
+]
+fig = [
+  { nat = [39, 0, 0, 103, 90], fid = 99, pos = [-5, 0, 0], giro = 10, habla = [0, 0], cuadro = 32, desde = 8, vaiven = 6 },
+  { nat = [0, 0, 0, 292, 130], fid = 264, pos = [5, 0, -1], giro = -5, desde = 16, cuadro = 40, habla = [0, 0] },
+  { nat = [7, 3, 0, 435, 115], fid = 427, pos = [4, 0, 18], giro = -153, desde = 51, cuadro = 75, habla = [0, 0] },
+]
+
+[whatif_bardock_casa]
+escenario = 52
+partes = [0, 1, 2]
+gira = 180
+planos = [
+  { ojo0 = [2.18, 9, 61.52], mira0 = [2.18, 6.1, -0.5], ojo1 = [2.18, 8.86, 58.42], mira1 = [2.18, 6.1, -0.5], fov = 32, habla = -1 },
+]
+fig = [
+  { nat = [39, 0, 0, 103, 90], fid = 99, traje = "traje_whatif_bardock", pos = [-9, 0, 0], giro = 30, habla = [0, 0], cuadro = 32, desde = 8, vaiven = 6 },
+  { nat = [0, 0, 0, 292, 136], fid = 264, pos = [14, 0, -3], giro = -25, desde = 36, cuadro = 60, habla = [0, 0] },
+  { nat = [18, 0, 0, 364, 69], fid = 360, pos = [4.686, 0, 4.149], giro = -15, desde = 16, cuadro = 40, habla = [0, 0] },
+  { nat = [2, 0, 0, 251, 75], fid = 246, pos = [-1, 0, 4], giro = 0, habla = [0, 0], cuadro = 113, desde = 89, vaiven = 6 },
+]

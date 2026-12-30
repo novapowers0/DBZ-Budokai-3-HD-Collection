@@ -348,7 +348,7 @@
    "nombre": "Trunks (Futuro armadura)",
    "fid": 394,
    "ok": false,
-   "notas": "25/10 Opus: casi lista; quedan dientes del cuello de Goku sobre el cuello alto por detras (el cuello alto de la prenda queda DENTRO del de Goku, mas grueso: 102 vertices; empujarlo por radios desde el eje del cuello bajaba los dientes de 654 a 51 px pero dejaba el borde de arriba en sierra; descartado, copia en D:/tmp/ropa/vista_heroe_con_envolver.py). No aprobada."
+   "notas": "25/10 Opus: casi lista; quedan dientes del cuello de Goku sobre el cuello alto por detras (el cuello alto de la prenda queda DENTRO del de Goku, mas grueso: 102 vertices; empujarlo por radios desde el eje del cuello bajaba los dientes de 654 a 51 px pero dejaba el borde de arriba en sierra; descartado, copia en _trabajo/ropa/vista_heroe_con_envolver.py). No aprobada."
   },
   {
    "nombre": "Tenshinhan (TSH_BODY)",

@@ -76,7 +76,7 @@ def check(py, slim=False):
     code = ("import sys, numpy, PIL.Image, %s tomllib;"
             "assert sys.prefix.lower().startswith(%r.lower()), sys.prefix;"
             "print('python portatil OK', sys.version.split()[0], numpy.__version__, PIL.__version__)"
-            % ("" if slim else "scipy.signal, scipy.spatial, scipy.optimize, tkinter,", py))
+            % ("" if slim else "scipy.cluster.vq, scipy.signal, scipy.spatial, scipy.optimize, tkinter,", py))
     env = {k: v for k, v in os.environ.items() if not k.startswith("PYTHON")}
     r = subprocess.run([exe, "-B", "-I", "-c", code], capture_output=True, text=True, env=env)
     print(r.stdout.strip() or r.stderr.strip())

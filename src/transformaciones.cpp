@@ -21,6 +21,7 @@
 
 #include "generated/dbz3_init.h"
 #include "eu_map.h"
+#include "forma_cargada.h"
 #include "form_selection.h"
 #include "net/netplay.h"
 #include "roster_ext.h"
@@ -285,6 +286,7 @@ void TestTick(PPCContext& ctx, uint8_t* base) {
   const uint32_t model = REX_LOAD_U32(x + 7608 + 4 * uint32_t(pending));
   const uint32_t anm = REX_LOAD_U32(x + 7672 + 28 * uint32_t(pending) + 20);
   if (++wait < 90 || !model || REX_LOAD_U32(model + 36) || (anm && REX_LOAD_U8(anm + 1)) ||
+      !dbz3::FormaCargada(ctx, base, x, uint32_t(pending)) ||
       REX_LOAD_U16(x + 3244) > 2) {   // X+6048 es nulo en reposo y estas rutinas no lo usan
     if (wait % 300 == 0)
       REXLOG_INFO("dbz3 formas: prueba: espera la forma {}: modelo {:08X} (+36 {:X}) contexto {:08X} accion {}", pending,
@@ -303,6 +305,7 @@ void TestTick(PPCContext& ctx, uint8_t* base) {
 // +72 + 4j cuadros pulsado), con los botones que la configuracion del jugador da a cada uno (mgr + (pad + 4382)
 // * 8 + j = 1 P, 2 K, 4 G), como si se pulsaran los tres a la vez a mano.
 namespace dbz3::formas {
+void PulsarPKG() { g_pkg.store(true); }  // prueba de Another Road (DBZ3_TEST_AR_FORMAS)
 void PruebaMando(uint8_t* base, uint32_t user) {
   if (user != 0 || !g_pkg.exchange(false)) return;
   const uint32_t mgr = REX_LOAD_U32(kMgr);
@@ -332,9 +335,19 @@ DBZ3_HOOK(sub_82112260, dbz3eu_sub_82112360) {
   if (const uint32_t rec = REX_LOAD_U32(x + 7412)) {
     const int n = std::clamp<int>(int16_t(REX_LOAD_U16(rec + 52)), 0, 7);
     const uint32_t count = dbz3::roster::CapsuleCount();
+    // Solo en los 4 registros del combate (copias de 80 B en mgr+1696, sub_820FE8xx): nunca en otra lista.
+    const uint32_t mgr = REX_LOAD_U32(kMgr);
+    const bool copia = mgr && rec >= mgr + 1696 && rec < mgr + 1696 + 4 * 80;
     int kept = 0;
     for (int k = 0; k < n; ++k) {
-      const uint16_t cap = REX_LOAD_U16(rec + 54 + 2 * uint32_t(k));
+      uint16_t cap = REX_LOAD_U16(rec + 54 + 2 * uint32_t(k));
+      if (const uint16_t g = copia ? dbz3::roster::CapsulaGemela(cap) : cap; g != cap) {
+        bool esta = false;
+        for (int j = 0; j < n; ++j) esta |= REX_LOAD_U16(rec + 54 + 2 * uint32_t(j)) == g;
+        REXLOG_INFO("dbz3 formas: capsula {} -> {} en este combate{}", cap, g, esta ? " (ya puesta)" : "");
+        if (esta) continue;
+        cap = g;
+      }
       if (cap >= count) {
         REXLOG_INFO("dbz3 formas: capsula {} fuera del catalogo ({}): no entra en el combate", cap, count);
         continue;
@@ -460,7 +473,7 @@ const std::map<std::string, Texts> kTexts = {
 // Nombre propio de la ultima fila del menu de deseos del Heroe: textura 1983 del banco general 2684 (justo antes de las capsulas unicas)
 const std::map<std::string, const char*> kFilaDeseo = {
     {"en", "Change race and body"}, {"es", "Cambiar raza y cuerpo"}, {"fr", "Changer de race et de corps"},
-    {"de", "Rasse und KÃ¶rper Ã¤ndern"}, {"it", "Cambia razza e corpo"},
+    {"de", "Rasse und Körper ändern"}, {"it", "Cambia razza e corpo"},
 };
 
 uint32_t Be32(const uint8_t* p) { return uint32_t(p[0]) << 24 | uint32_t(p[1]) << 16 | uint32_t(p[2]) << 8 | p[3]; }

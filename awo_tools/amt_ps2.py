@@ -82,9 +82,18 @@ def dds_dxt3_header(w, h):
             struct.pack("<I", 0x1000) + bytes(16))
 
 
-def to_azt(amt, images=None, extra=()):
+def dds_bgra8(img):
+    """DDS A8R8G8B8 como los nativos de la HD (los mismos campos que src/escenarios_b2_atlas.inl)."""
+    h, w = img.shape[:2]
+    c = [0x20534444, 124, 0x1007, h, w, w * 4] + [0] * 26
+    c[19], c[20], c[22:28] = 32, 0x41, (32, 0xFF0000, 0xFF00, 0xFF, 0xFF000000, 0x1000)
+    return struct.pack("<32I", *c) + img[:, :, [2, 1, 0, 3]].astype(np.uint8).tobytes()
+
+
+def to_azt(amt, images=None, extra=(), sin_perdida=False):
     """#AMT PS2 -> #AZT HD. images: {idx: ndarray RGBA} para sustituir texturas. extra: otros #AMT
-    cuyas texturas van detras (indices n, n+1...: las pelucas de Budokai 2 pegadas al cuerpo)."""
+    cuyas texturas van detras (indices n, n+1...: las pelucas de Budokai 2 pegadas al cuerpo).
+    sin_perdida: BGRA8 en vez de DXT3 (degradados de cielo, nubes, agua y humo exactos a PS2)."""
     sys.path.insert(0, os.path.join(HERE, "..", "mod center hd"))
     from texture_b3 import encode_dxt3
     n, idx = struct.unpack("<II", amt[0x10:0x18])
@@ -109,7 +118,10 @@ def to_azt(amt, images=None, extra=()):
         from texture_b3 import pad4  # noqa: PLC0415
         img = pad4(img)
         w, h = img.shape[1], img.shape[0]
-        blob = dds_dxt3_header(w, h) + encode_dxt3(img)
+        if sin_perdida:
+            blob = dds_bgra8(img)
+        else:
+            blob = dds_dxt3_header(w, h) + encode_dxt3(img)
         lw, lh = (w - 1).bit_length(), (h - 1).bit_length()
         index += struct.pack(">I", first + len(ent))
         ent += struct.pack(">3I2H2H7I", t["idx"], t["flags"], (w << 16) | h, lw, lh, w, h,

@@ -631,7 +631,7 @@ def _uv_region(tex, region):
     rgb = np.asarray(tex[..., :3], float)
     # Las bases B3 guardan la luz en la textura y restan su rampa toon propia.
     # Se prioriza un parche liso opaco para no llevar líneas/ojos a las antenas.
-    # En B3 el alfa elige la banda de la rampa; NO indica transparencia.
+    # En B3 el alfa 15 marca sin sombrear (0..14 son iguales); NO indica transparencia.
     # La piel majin es una base casi blanca coloreada por su rampa rosa.
     # Buscar un rosa opaco llevaba al interior de la boca (y, en Piccolo con
     # turbante, al negro de las líneas) en lugar de a la superficie de piel.

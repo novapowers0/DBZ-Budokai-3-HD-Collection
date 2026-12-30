@@ -46,6 +46,7 @@ def catalogo():
 
 
 def catalogo_b3():
+    return []   # RETIRADO (modelo deforme): el namekiano del CaC usa solo piezas nativas de B3 HD
     zones = {'cabeza': 'torso', 'orejas': 'piernas', 'parches': 'guantes', 'ropa': 'botas'}
     return [dict(p, tipo='original_'+zones[p['tipo']], idx_afs=-1,
                  archivo='nmc:'+str(p['id']), cuerpos=[11])
@@ -53,6 +54,7 @@ def catalogo_b3():
 
 
 def seleccion(ficha):
+    return {}   # RETIRADO: nunca se dibuja el namekiano deforme; ids 3600-3719 se ignoran
     active = any(3600 <= int(ficha.get('b3_'+z, -1)) < 3720
                  for z in ('torso', 'piernas', 'guantes', 'botas'))
     if not active:
@@ -456,7 +458,7 @@ def aplicar_b3(amb,ficha,juego=None):
     if not hosts:raise ValueError('Sin draw compatible NMC')
     host=max(hosts,key=lambda i:model.table.draws[i]['B'][1])
     material=model.table.draws[host]['material'];tex=model.mats[material]['tex']
-    # El alfa B3 selecciona sombreado, NO transparencia. Pillow/LANCZOS en RGBA
+    # El alfa B3 solo marca sin sombrear (15), NO transparencia. Pillow/LANCZOS en RGBA
     # premultiplica y borra el RGB con alfa 0: redimensionar las celdas sin mezcla.
     height,width=model.tex[tex].shape[:2]
     atlas=data['rgba'];ah,aw=atlas.shape[:2]

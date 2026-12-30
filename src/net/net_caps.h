@@ -16,7 +16,7 @@ namespace dbz3::net::caps {
 // Online mode is always BETA; capability compatibility never clears BETA status.
 inline constexpr bool kOnlineAlwaysBeta = true;
 
-// Base v7 HELLO is 100 bytes. When dbz3_net_compat_caps is enabled, a 28-byte
+// Base v7 HELLO is 100 bytes. When a capability needs negotiation, a 28-byte
 // versioned capability trailer is appended at offset 100 (total 128 bytes).
 inline constexpr size_t kHelloBaseSize = 100;
 inline constexpr size_t kTrailerSize = 28;
@@ -32,7 +32,7 @@ inline constexpr uint8_t kProtoMax = 8;
 
 // Bump kCurrentSimAbi whenever deterministic online simulation behavior changes
 // (guest recompilation, tick/input order, RNG formula, CombatRules, Tag Team relay timing, roster pin order).
-inline constexpr uint16_t kCurrentSimAbi = 1;
+inline constexpr uint16_t kCurrentSimAbi = 3;  // Tag online: vida del relevo como sin red (2 = #89)
 // Bump kCurrentContentSchema whenever ModFingerprints() inclusion/exclusion rules change.
 inline constexpr uint32_t kCurrentContentSchema = 1;
 
@@ -109,9 +109,31 @@ inline constexpr uint32_t kCapCombatRulesV1 = 1u << 3;     // kRoom CombatRules 
 inline constexpr uint32_t kCapVanillaNegotiate = 1u << 4;  // kVanillaOffer mutual vanilla relaunch
 inline constexpr uint32_t kCapRollbackUsV1 = 1u << 5;      // Experimental rollback (same-exe US only; forced off cross-build)
 inline constexpr uint32_t kCapF10StrictVal = 1u << 6;      // F10 strict validation guards
+inline constexpr uint32_t kCapCrossRegionLockstepV1 = 1u << 7;
+inline constexpr uint32_t kCapSaveEstadoV1 = 1u << 8;
+inline constexpr uint32_t kCapTagRollbackV1 = 1u << 9;
+inline constexpr uint32_t kCapEuRollbackV1 = 1u << 10;
+inline constexpr uint32_t kUniversalCaps = kCapCrossRegionLockstepV1 | kCapSaveEstadoV1 |
+                                           kCapTagRollbackV1 | kCapEuRollbackV1;
 inline constexpr uint32_t kKnownCapsMask =
     kCapLockstepV1 | kCapTagTeam2v2 | kCapTeamIdV8 | kCapCombatRulesV1 |
-    kCapVanillaNegotiate | kCapRollbackUsV1 | kCapF10StrictVal;
+    kCapVanillaNegotiate | kCapRollbackUsV1 | kCapF10StrictVal | kUniversalCaps;
+
+// La extension HELLO no da permiso para cruzar builds. En US/EU exigimos
+// exactamente el mismo ejecutable, DLL y mods, incluso con compat_caps.
+constexpr bool RegionAllowed(bool eu, uint8_t peer_region, uint32_t agreed, bool same_build, bool same_mods) {
+  return peer_region <= 1 && (peer_region == uint8_t(eu) ||
+         ((agreed & kCapCrossRegionLockstepV1) && same_build && same_mods));
+}
+constexpr bool RegionRollback(bool eu, bool opt_in, bool eu_stores) {
+  return !eu || (opt_in && eu_stores);
+}
+constexpr bool RollbackAgreed(bool both, bool cross_build, bool cross_region, bool eu, uint32_t agreed) {
+  return both && !cross_build && !cross_region && (!eu || (agreed & kCapEuRollbackV1));
+}
+constexpr bool TagRollback(bool opt_in, uint32_t agreed, bool sync_fx) {
+  return opt_in && sync_fx && (agreed & kCapTagRollbackV1);
+}
 
 // Compile-time FNV-1a fingerprint of the core lockstep simulation constants.
 constexpr uint32_t Mix32(uint32_t h, uint32_t v) {
@@ -202,7 +224,8 @@ inline bool IsHex32(const std::string& s) {
 
 inline Descriptor MakeLocalDescriptor(bool allow_cross_build, bool safe_tagteam, bool wide_team_offer,
                                       const std::vector<int>& local_team, bool f10_strict,
-                                      bool rollback_requested) {
+                                      bool rollback_requested, bool cross_region = false, bool save_estado = false,
+                                      bool tag_rollback = false, bool eu = false) {
   Descriptor d{};
   d.schema = kSchemaVersion;
   d.proto_min = kProtoMin;
@@ -213,7 +236,10 @@ inline Descriptor MakeLocalDescriptor(bool allow_cross_build, bool safe_tagteam,
   d.supported_caps = kCapLockstepV1 | kCapCombatRulesV1 | kCapVanillaNegotiate;
   if (safe_tagteam) d.supported_caps |= kCapTagTeam2v2;
   if (wide_team_offer) d.supported_caps |= kCapTeamIdV8;
-  if (rollback_requested) d.supported_caps |= kCapRollbackUsV1;
+  if (rollback_requested) d.supported_caps |= eu ? kCapEuRollbackV1 : kCapRollbackUsV1;
+  if (cross_region) d.supported_caps |= kCapCrossRegionLockstepV1;
+  if (save_estado) d.supported_caps |= kCapSaveEstadoV1;
+  if (tag_rollback && rollback_requested && safe_tagteam && !eu) d.supported_caps |= kCapTagRollbackV1;
   if (f10_strict) d.supported_caps |= kCapF10StrictVal;
   d.required_caps = kCapLockstepV1;
   if (local_team.size() >= 2 && safe_tagteam) d.required_caps |= kCapTagTeam2v2;
@@ -432,7 +458,7 @@ inline Admission EvaluateAdmission(const Descriptor& local_desc, bool local_allo
     out.agreed_caps = agreed;
     out.team_wire = (agreed & kCapTeamIdV8) ? team_wire::Version::kWide : team_wire::Version::kLegacy;
     out.negotiated_proto = hi;
-    out.rollback_allowed = (agreed & kCapRollbackUsV1) != 0;
+    out.rollback_allowed = (agreed & (kCapRollbackUsV1 | kCapEuRollbackV1)) != 0;
     out.admitted = true;
     return out;
   }
@@ -481,7 +507,7 @@ inline Admission EvaluateAdmission(const Descriptor& local_desc, bool local_allo
   // Unknown optional bits are cleared; any required bit absent from intersection fails cleanly.
   // Cross-executable sessions force deterministic lockstep (experimental rollback disabled).
   const uint32_t raw_agreed = (local_desc.supported_caps & peer_desc.supported_caps) & kKnownCapsMask;
-  const uint32_t agreed = raw_agreed & ~kCapRollbackUsV1;
+  const uint32_t agreed = raw_agreed & ~(kCapRollbackUsV1 | kCapEuRollbackV1 | kCapTagRollbackV1);
   const uint32_t missing = (local_desc.required_caps & ~agreed) | (peer_desc.required_caps & ~agreed);
   if (missing != 0) {
     out.reject_code = RejectCode::kMissingCaps;

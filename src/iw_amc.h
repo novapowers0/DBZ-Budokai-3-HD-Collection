@@ -19,6 +19,7 @@
 #pragma once
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstdint>
 #include <cstring>
 #include <vector>
@@ -43,7 +44,7 @@ struct Pose {
 
 inline uint32_t U32(const std::vector<uint8_t>& b, size_t o) {
   uint32_t v = 0;
-  if (o + 4 <= b.size()) std::memcpy(&v, b.data() + o, 4);
+  if (o <= b.size() && b.size()-o>=4) std::memcpy(&v, b.data() + o, 4);
   return v;
 }
 inline float F32(const std::vector<uint8_t>& b, size_t o) {
@@ -62,19 +63,25 @@ inline uint32_t NumClips(const std::vector<uint8_t>& amc) {
 // Lee el clip `id`. false si no existe / esta vacio (sin cuadros o sin pistas de ojo y objetivo).
 inline bool Leer(const std::vector<uint8_t>& amc, int id, Clip& c) {
   const uint32_t n = NumClips(amc), tab = U32(amc, 0x14);
-  if (id < 0 || uint32_t(id) >= n) return false;
+  if (id < 0 || uint32_t(id) >= n || tab<32 || tab+16ull*n>amc.size()) return false;
   const size_t e = size_t(tab) + 16 * size_t(id);
   c = Clip{};
   c.flags = U32(amc, e);
   c.nf = int(U32(amc, e + 8));
   const size_t off = U32(amc, e + 12);
-  if (c.nf <= 0 || off + 16 > amc.size()) return false;
+  if (c.nf <= 0 || off<32 || off + 16 > amc.size()) return false;
   for (int k = 0; k < 4; ++k) {
     const size_t t = U32(amc, off + 4 * size_t(k));
-    if (t + 12 > amc.size()) continue;
+    if (!t) continue;
+    if (t + 12 > amc.size()) return false;
     const uint32_t nk = U32(amc, t + 8);
-    if (nk == 0 || nk > 5000) continue;
+    if (!nk) continue;
+    const size_t paso=k<2 ? 16 : 8;
+    if (nk > 5000 || t+12+paso*nk>amc.size()) return false;
     for (uint32_t i = 0; i < nk; ++i) {
+      const size_t clave=t+12+paso*i;
+      if (i && U32(amc,clave)<U32(amc,clave-paso)) return false;
+      for (size_t j=4;j<paso;j+=4) if (!std::isfinite(F32(amc,clave+j))) return false;
       if (k < 2) {
         const size_t o = t + 12 + 16 * size_t(i);
         if (o + 16 > amc.size()) break;
@@ -113,6 +120,7 @@ inline float RecortaFov(float v) { return std::min(std::max(v, kFovMin), kFovMax
 // FUN_00127280: la camara del clip en el cuadro f.
 inline Pose Muestrea(const Clip& c, float f) {
   Pose p;
+  if (!std::isfinite(f)) f=0;
   const bool fin = f >= float(c.nf - 1);
   if (fin) {
     Ultima(c.ojo, p.ojo);
@@ -135,8 +143,9 @@ inline Pose Muestrea(const Clip& c, float f) {
 
 // Cuadro que el original usa con un contador t: en bucle vuelve a 0 al acabar, si no sujeta el ultimo cuadro.
 inline float CuadroDe(const Clip& c, float t, bool bucle) {
+  if (!std::isfinite(t)) return 0;
   if (bucle && c.nf > 1) {
-    float m = t - float(c.nf) * float(int(t / float(c.nf)));
+    const float m = std::fmod(t,float(c.nf));
     return m < 0 ? m + float(c.nf) : m;
   }
   return std::min(t, float(std::max(c.nf - 1, 0)));

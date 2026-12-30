@@ -639,6 +639,53 @@ def anim_locals(skel, acm, e, anim, f):
     return loc
 
 
+def preparar_anim_locals(skel, acm, e, anim):
+    """Prepara las pistas y la pose de reposo una vez para evaluar un clip seguido."""
+    import numpy as np  # noqa: PLC0415
+    import altura  # noqa: PLC0415
+    from awg_vertex_buffer import qmat  # noqa: PLC0415
+
+    _, tbl, nb, names = struct.unpack_from(e + "4I", acm, 0x10)
+    flags, _, nf, off = struct.unpack_from(e + "4I", acm, tbl + 16 * anim)
+    per = 3 if flags & 0x10 else 2
+    frames = max(1, nf)
+    reposo = [np.array(qmat(*q, *p), float) for _nm, q, p, _par in skel]
+    por_nombre = {altura.suffix(nm): i for i, (nm, *_r) in enumerate(skel)}
+    pistas = {}
+    if off:
+        for j in range(nb):
+            nombre = acm[names + 32 * j:names + 32 * j + 32].split(b"\0")[0].decode("latin1")
+            i = por_nombre.get(altura.suffix(nombre))
+            if i is None:
+                continue
+            giro, pos, *_ = struct.unpack_from(e + "%dI" % per, acm, off + 4 * per * j)
+            if not giro and not pos:
+                pistas.pop(i, None)
+                continue
+            claves_giro = None
+            claves_pos = None
+            if giro:
+                nk = struct.unpack_from(e + "I", acm, giro + 8)[0]
+                claves_giro = list(struct.iter_unpack(e + "4H", acm[giro + 12:giro + 12 + 8 * nk]))
+            if pos:
+                nk = struct.unpack_from(e + "I", acm, pos + 8)[0]
+                claves_pos = list(struct.iter_unpack(e + "I3f", acm[pos + 12:pos + 12 + 16 * nk]))
+            pistas[i] = skel[i][1], np.array(skel[i][2]), claves_giro, claves_pos
+
+    def pose(f):
+        f %= frames
+        loc = [m.copy() for m in reposo]
+        for i, (q, p, giros, posiciones) in pistas.items():
+            if giros is not None:
+                q = altura.euler(_euler_lerp(giros, f))
+            if posiciones is not None:
+                p = p + sample(posiciones, f)
+            loc[i] = np.array(qmat(*q, *p), float)
+        return loc
+
+    return pose
+
+
 def _euler_lerp(keys, f):
     if f <= keys[0][0]:
         return keys[0][1:]
@@ -1048,7 +1095,9 @@ def save_native(cam, mods, nombre, fid, project, us=None):
     atomic_write(geom, comp + bytes(reserve - len(comp)))
     with open(geom, "rb") as fh:                  # comprobacion: lo escrito descomprime al bin
         got = fh.read()
-    if unlzx(got[:len(comp)], "studio_chk_%s" % when) != data:
+    back = unlzx(got[:len(comp)], "studio_chk_%s" % when)
+    # sin XDK el override va crudo y relleno con ceros (igual que biblioteca_anim)
+    if back[:len(data)] != data or back[len(data):].strip(b"\0"):
         raise RuntimeError("la comprobacion del override fallo (LZX)")
     project = dict(project, tipo="studio", personaje=nombre, fid_cam=int(fid), reservado=reserve,
                    slot_original=slot, guardado=when)

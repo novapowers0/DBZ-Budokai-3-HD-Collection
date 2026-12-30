@@ -1,0 +1,6587 @@
+{
+  "version": 3,
+  "proyecto": "Dragon Survivors",
+  "formato": "PNG RGBA; alfa recto",
+  "unidad": "px",
+  "origen": "arriba izquierda",
+  "alpha": "recto / no premultiplicado",
+  "coordenadas_rectangulos": "xywh salvo claves que indiquen xyxy; extremos xyxy derechos e inferiores exclusivos",
+  "margen_exterior_minimo_px": 4,
+  "excepciones_margen": {
+    "suelos": "Opacos a sangre en XY para repetir sin huecos.",
+    "aviso_franja_carga": "A sangre en X; margen transparente de 4 px en Y."
+  },
+  "camara_objetos_grados": 55,
+  "orden_margenes": [
+    "izquierda",
+    "arriba",
+    "derecha",
+    "abajo"
+  ],
+  "barras": {
+    "ui_jefe_vida": {
+      "canvas": [
+        1024,
+        64
+      ],
+      "frame": "04_interfaz/ui_jefe_vida_marco.png",
+      "fill": "04_interfaz/ui_jefe_vida_relleno.png",
+      "fill_rect_xywh": [
+        12,
+        35,
+        1000,
+        20
+      ],
+      "fill_rect_xyxy_exclusive": [
+        12,
+        35,
+        1012,
+        55
+      ],
+      "nombre_rect_xywh": [
+        258,
+        8,
+        508,
+        16
+      ],
+      "componentes": [
+        {
+          "name": "name_plate",
+          "source_rect": [
+            252,
+            4,
+            520,
+            24
+          ],
+          "margins_ltrb": [
+            6,
+            4,
+            6,
+            4
+          ],
+          "sections": {
+            "top_left": [
+              252,
+              4,
+              6,
+              4
+            ],
+            "top": [
+              258,
+              4,
+              508,
+              4
+            ],
+            "top_right": [
+              766,
+              4,
+              6,
+              4
+            ],
+            "left": [
+              252,
+              8,
+              6,
+              16
+            ],
+            "center": [
+              258,
+              8,
+              508,
+              16
+            ],
+            "right": [
+              766,
+              8,
+              6,
+              16
+            ],
+            "bottom_left": [
+              252,
+              24,
+              6,
+              4
+            ],
+            "bottom": [
+              258,
+              24,
+              508,
+              4
+            ],
+            "bottom_right": [
+              766,
+              24,
+              6,
+              4
+            ]
+          }
+        },
+        {
+          "name": "health_frame",
+          "source_rect": [
+            4,
+            30,
+            1016,
+            30
+          ],
+          "margins_ltrb": [
+            10,
+            6,
+            10,
+            6
+          ],
+          "sections": {
+            "top_left": [
+              4,
+              30,
+              10,
+              6
+            ],
+            "top": [
+              14,
+              30,
+              996,
+              6
+            ],
+            "top_right": [
+              1010,
+              30,
+              10,
+              6
+            ],
+            "left": [
+              4,
+              36,
+              10,
+              18
+            ],
+            "center": [
+              14,
+              36,
+              996,
+              18
+            ],
+            "right": [
+              1010,
+              36,
+              10,
+              18
+            ],
+            "bottom_left": [
+              4,
+              54,
+              10,
+              6
+            ],
+            "bottom": [
+              14,
+              54,
+              996,
+              6
+            ],
+            "bottom_right": [
+              1010,
+              54,
+              10,
+              6
+            ]
+          }
+        }
+      ],
+      "nine_slice_por_componente": {
+        "health_frame": [
+          10,
+          6,
+          10,
+          6
+        ],
+        "name_plate": [
+          6,
+          4,
+          6,
+          4
+        ]
+      },
+      "relleno_debajo_del_marco": true,
+      "alineacion": "Mismo origen (0,0); recortar el relleno por porcentaje en su rectángulo, dibujar el marco encima.",
+      "escalado": "Para conservar el nombre centrado, escalar por separado el componente de barra y la placa de nombre."
+    }
+  },
+  "paneles_nueve_secciones": {
+    "ui_aviso_oleada": [
+      36,
+      32,
+      36,
+      32
+    ],
+    "ui_rotulo_derrota": [
+      100,
+      44,
+      100,
+      52
+    ],
+    "ui_rotulo_victoria": [
+      148,
+      44,
+      148,
+      44
+    ]
+  },
+  "piezas": {
+    "recogible_gema_exp_azul.png": {
+      "archivo": "01_recogibles/recogible_gema_exp_azul.png",
+      "tamano_px": [
+        128,
+        128
+      ],
+      "bbox_alpha_xyxy_exclusive": [
+        31,
+        48,
+        97,
+        124
+      ],
+      "ancla_xy": [
+        64,
+        124
+      ],
+      "margen_minimo_px": 4
+    },
+    "recogible_gema_exp_verde.png": {
+      "archivo": "01_recogibles/recogible_gema_exp_verde.png",
+      "tamano_px": [
+        128,
+        128
+      ],
+      "bbox_alpha_xyxy_exclusive": [
+        21,
+        26,
+        106,
+        124
+      ],
+      "ancla_xy": [
+        64,
+        124
+      ],
+      "margen_minimo_px": 4
+    },
+    "recogible_gema_exp_roja.png": {
+      "archivo": "01_recogibles/recogible_gema_exp_roja.png",
+      "tamano_px": [
+        128,
+        128
+      ],
+      "bbox_alpha_xyxy_exclusive": [
+        13,
+        4,
+        115,
+        124
+      ],
+      "ancla_xy": [
+        64,
+        124
+      ],
+      "margen_minimo_px": 4
+    },
+    "recogible_capsula_vida.png": {
+      "archivo": "01_recogibles/recogible_capsula_vida.png",
+      "tamano_px": [
+        128,
+        128
+      ],
+      "bbox_alpha_xyxy_exclusive": [
+        32,
+        4,
+        95,
+        124
+      ],
+      "ancla_xy": [
+        64,
+        124
+      ],
+      "margen_minimo_px": 4
+    },
+    "recogible_iman.png": {
+      "archivo": "01_recogibles/recogible_iman.png",
+      "tamano_px": [
+        128,
+        128
+      ],
+      "bbox_alpha_xyxy_exclusive": [
+        8,
+        4,
+        120,
+        124
+      ],
+      "ancla_xy": [
+        64,
+        124
+      ],
+      "margen_minimo_px": 4
+    },
+    "recogible_bomba_energia.png": {
+      "archivo": "01_recogibles/recogible_bomba_energia.png",
+      "tamano_px": [
+        128,
+        128
+      ],
+      "bbox_alpha_xyxy_exclusive": [
+        9,
+        4,
+        119,
+        124
+      ],
+      "ancla_xy": [
+        64,
+        124
+      ],
+      "margen_minimo_px": 4
+    },
+    "recogible_cofre_cerrado.png": {
+      "archivo": "01_recogibles/recogible_cofre_cerrado.png",
+      "tamano_px": [
+        128,
+        128
+      ],
+      "bbox_alpha_xyxy_exclusive": [
+        21,
+        35,
+        107,
+        124
+      ],
+      "ancla_xy": [
+        64,
+        124
+      ],
+      "margen_minimo_px": 4
+    },
+    "recogible_cofre_abierto.png": {
+      "archivo": "01_recogibles/recogible_cofre_abierto.png",
+      "tamano_px": [
+        128,
+        128
+      ],
+      "bbox_alpha_xyxy_exclusive": [
+        23,
+        5,
+        115,
+        124
+      ],
+      "ancla_xy": [
+        64,
+        124
+      ],
+      "margen_minimo_px": 4
+    },
+    "recogible_moneda_zeni.png": {
+      "archivo": "01_recogibles/recogible_moneda_zeni.png",
+      "tamano_px": [
+        128,
+        128
+      ],
+      "bbox_alpha_xyxy_exclusive": [
+        4,
+        30,
+        124,
+        124
+      ],
+      "ancla_xy": [
+        64,
+        124
+      ],
+      "margen_minimo_px": 4
+    },
+    "recogible_reloj.png": {
+      "archivo": "01_recogibles/recogible_reloj.png",
+      "tamano_px": [
+        128,
+        128
+      ],
+      "bbox_alpha_xyxy_exclusive": [
+        4,
+        9,
+        124,
+        124
+      ],
+      "ancla_xy": [
+        64,
+        124
+      ],
+      "margen_minimo_px": 4
+    },
+    "fx_impacto.png": {
+      "archivo": "02_efectos/fx_impacto.png",
+      "tamano_px": [
+        768,
+        128
+      ],
+      "bbox_alpha_xyxy_exclusive": [
+        56,
+        12,
+        723,
+        107
+      ],
+      "ancla_xy": [
+        64,
+        64
+      ],
+      "margen_minimo_px": 12,
+      "cuadros_detalle": [
+        {
+          "indice": 0,
+          "rect_xywh": [
+            0,
+            0,
+            128,
+            128
+          ],
+          "bbox_contenido_xyxy": [
+            56,
+            54,
+            73,
+            73
+          ],
+          "source_rect_xyxy": [
+            0,
+            0,
+            512,
+            512
+          ],
+          "opacidad_exportacion": 180
+        },
+        {
+          "indice": 1,
+          "rect_xywh": [
+            128,
+            0,
+            128,
+            128
+          ],
+          "bbox_contenido_xyxy": [
+            34,
+            34,
+            94,
+            94
+          ],
+          "source_rect_xyxy": [
+            512,
+            0,
+            1024,
+            512
+          ],
+          "opacidad_exportacion": 245
+        },
+        {
+          "indice": 2,
+          "rect_xywh": [
+            256,
+            0,
+            128,
+            128
+          ],
+          "bbox_contenido_xyxy": [
+            14,
+            13,
+            117,
+            107
+          ],
+          "source_rect_xyxy": [
+            1024,
+            0,
+            1536,
+            512
+          ],
+          "opacidad_exportacion": 255
+        },
+        {
+          "indice": 3,
+          "rect_xywh": [
+            384,
+            0,
+            128,
+            128
+          ],
+          "bbox_contenido_xyxy": [
+            21,
+            12,
+            115,
+            99
+          ],
+          "source_rect_xyxy": [
+            0,
+            512,
+            512,
+            1024
+          ],
+          "opacidad_exportacion": 230
+        },
+        {
+          "indice": 4,
+          "rect_xywh": [
+            512,
+            0,
+            128,
+            128
+          ],
+          "bbox_contenido_xyxy": [
+            24,
+            20,
+            94,
+            91
+          ],
+          "source_rect_xyxy": [
+            512,
+            512,
+            1024,
+            1024
+          ],
+          "opacidad_exportacion": 150
+        },
+        {
+          "indice": 5,
+          "rect_xywh": [
+            640,
+            0,
+            128,
+            128
+          ],
+          "bbox_contenido_xyxy": [
+            31,
+            33,
+            83,
+            85
+          ],
+          "source_rect_xyxy": [
+            1024,
+            512,
+            1536,
+            1024
+          ],
+          "opacidad_exportacion": 40
+        }
+      ]
+    },
+    "fx_humo_derrota.png": {
+      "archivo": "02_efectos/fx_humo_derrota.png",
+      "tamano_px": [
+        1024,
+        128
+      ],
+      "bbox_alpha_xyxy_exclusive": [
+        47,
+        28,
+        983,
+        115
+      ],
+      "ancla_xy": [
+        64,
+        104
+      ],
+      "margen_minimo_px": 13,
+      "cuadros_detalle": [
+        {
+          "indice": 0,
+          "rect_xywh": [
+            0,
+            0,
+            128,
+            128
+          ],
+          "bbox_contenido_xyxy": [
+            47,
+            88,
+            81,
+            115
+          ],
+          "source_rect_xyxy": [
+            0,
+            0,
+            444,
+            444
+          ],
+          "opacidad_exportacion": 170
+        },
+        {
+          "indice": 1,
+          "rect_xywh": [
+            128,
+            0,
+            128,
+            128
+          ],
+          "bbox_contenido_xyxy": [
+            35,
+            72,
+            92,
+            115
+          ],
+          "source_rect_xyxy": [
+            444,
+            0,
+            887,
+            444
+          ],
+          "opacidad_exportacion": 235
+        },
+        {
+          "indice": 2,
+          "rect_xywh": [
+            256,
+            0,
+            128,
+            128
+          ],
+          "bbox_contenido_xyxy": [
+            25,
+            54,
+            105,
+            115
+          ],
+          "source_rect_xyxy": [
+            887,
+            0,
+            1330,
+            444
+          ],
+          "opacidad_exportacion": 255
+        },
+        {
+          "indice": 3,
+          "rect_xywh": [
+            384,
+            0,
+            128,
+            128
+          ],
+          "bbox_contenido_xyxy": [
+            13,
+            33,
+            115,
+            115
+          ],
+          "source_rect_xyxy": [
+            1330,
+            0,
+            1774,
+            444
+          ],
+          "opacidad_exportacion": 230
+        },
+        {
+          "indice": 4,
+          "rect_xywh": [
+            512,
+            0,
+            128,
+            128
+          ],
+          "bbox_contenido_xyxy": [
+            16,
+            28,
+            117,
+            112
+          ],
+          "source_rect_xyxy": [
+            0,
+            444,
+            444,
+            887
+          ],
+          "opacidad_exportacion": 190
+        },
+        {
+          "indice": 5,
+          "rect_xywh": [
+            640,
+            0,
+            128,
+            128
+          ],
+          "bbox_contenido_xyxy": [
+            27,
+            32,
+            109,
+            109
+          ],
+          "source_rect_xyxy": [
+            444,
+            444,
+            887,
+            887
+          ],
+          "opacidad_exportacion": 130
+        },
+        {
+          "indice": 6,
+          "rect_xywh": [
+            768,
+            0,
+            128,
+            128
+          ],
+          "bbox_contenido_xyxy": [
+            25,
+            43,
+            101,
+            109
+          ],
+          "source_rect_xyxy": [
+            887,
+            444,
+            1330,
+            887
+          ],
+          "opacidad_exportacion": 75
+        },
+        {
+          "indice": 7,
+          "rect_xywh": [
+            896,
+            0,
+            128,
+            128
+          ],
+          "bbox_contenido_xyxy": [
+            35,
+            57,
+            87,
+            104
+          ],
+          "source_rect_xyxy": [
+            1330,
+            444,
+            1774,
+            887
+          ],
+          "opacidad_exportacion": 25
+        }
+      ]
+    },
+    "fx_recoger_gema.png": {
+      "archivo": "02_efectos/fx_recoger_gema.png",
+      "tamano_px": [
+        576,
+        96
+      ],
+      "bbox_alpha_xyxy_exclusive": [
+        42,
+        14,
+        558,
+        74
+      ],
+      "ancla_xy": [
+        48,
+        48
+      ],
+      "margen_minimo_px": 14,
+      "cuadros_detalle": [
+        {
+          "indice": 0,
+          "rect_xywh": [
+            0,
+            0,
+            96,
+            96
+          ],
+          "bbox_contenido_xyxy": [
+            42,
+            41,
+            54,
+            52
+          ],
+          "source_rect_xyxy": [
+            0,
+            0,
+            512,
+            512
+          ],
+          "opacidad_exportacion": 150
+        },
+        {
+          "indice": 1,
+          "rect_xywh": [
+            96,
+            0,
+            96,
+            96
+          ],
+          "bbox_contenido_xyxy": [
+            33,
+            32,
+            65,
+            61
+          ],
+          "source_rect_xyxy": [
+            512,
+            0,
+            1024,
+            512
+          ],
+          "opacidad_exportacion": 240
+        },
+        {
+          "indice": 2,
+          "rect_xywh": [
+            192,
+            0,
+            96,
+            96
+          ],
+          "bbox_contenido_xyxy": [
+            20,
+            19,
+            74,
+            73
+          ],
+          "source_rect_xyxy": [
+            1024,
+            0,
+            1536,
+            512
+          ],
+          "opacidad_exportacion": 255
+        },
+        {
+          "indice": 3,
+          "rect_xywh": [
+            288,
+            0,
+            96,
+            96
+          ],
+          "bbox_contenido_xyxy": [
+            21,
+            18,
+            74,
+            71
+          ],
+          "source_rect_xyxy": [
+            0,
+            512,
+            512,
+            1024
+          ],
+          "opacidad_exportacion": 210
+        },
+        {
+          "indice": 4,
+          "rect_xywh": [
+            384,
+            0,
+            96,
+            96
+          ],
+          "bbox_contenido_xyxy": [
+            19,
+            14,
+            79,
+            73
+          ],
+          "source_rect_xyxy": [
+            512,
+            512,
+            1024,
+            1024
+          ],
+          "opacidad_exportacion": 125
+        },
+        {
+          "indice": 5,
+          "rect_xywh": [
+            480,
+            0,
+            96,
+            96
+          ],
+          "bbox_contenido_xyxy": [
+            18,
+            15,
+            78,
+            74
+          ],
+          "source_rect_xyxy": [
+            1024,
+            512,
+            1536,
+            1024
+          ],
+          "opacidad_exportacion": 30
+        }
+      ]
+    },
+    "fx_subida_nivel.png": {
+      "archivo": "02_efectos/fx_subida_nivel.png",
+      "tamano_px": [
+        2048,
+        256
+      ],
+      "bbox_alpha_xyxy_exclusive": [
+        108,
+        71,
+        2029,
+        191
+      ],
+      "ancla_xy": [
+        128,
+        128
+      ],
+      "margen_minimo_px": 19,
+      "cuadros_detalle": [
+        {
+          "indice": 0,
+          "rect_xywh": [
+            0,
+            0,
+            256,
+            256
+          ],
+          "bbox_contenido_xyxy": [
+            108,
+            119,
+            149,
+            142
+          ],
+          "source_rect_xyxy": [
+            0,
+            0,
+            444,
+            444
+          ],
+          "opacidad_exportacion": 220
+        },
+        {
+          "indice": 1,
+          "rect_xywh": [
+            256,
+            0,
+            256,
+            256
+          ],
+          "bbox_contenido_xyxy": [
+            87,
+            106,
+            169,
+            154
+          ],
+          "source_rect_xyxy": [
+            444,
+            0,
+            887,
+            444
+          ],
+          "opacidad_exportacion": 255
+        },
+        {
+          "indice": 2,
+          "rect_xywh": [
+            512,
+            0,
+            256,
+            256
+          ],
+          "bbox_contenido_xyxy": [
+            58,
+            94,
+            198,
+            171
+          ],
+          "source_rect_xyxy": [
+            887,
+            0,
+            1330,
+            444
+          ],
+          "opacidad_exportacion": 255
+        },
+        {
+          "indice": 3,
+          "rect_xywh": [
+            768,
+            0,
+            256,
+            256
+          ],
+          "bbox_contenido_xyxy": [
+            36,
+            83,
+            220,
+            183
+          ],
+          "source_rect_xyxy": [
+            1330,
+            0,
+            1774,
+            444
+          ],
+          "opacidad_exportacion": 235
+        },
+        {
+          "indice": 4,
+          "rect_xywh": [
+            1024,
+            0,
+            256,
+            256
+          ],
+          "bbox_contenido_xyxy": [
+            21,
+            77,
+            234,
+            190
+          ],
+          "source_rect_xyxy": [
+            0,
+            444,
+            444,
+            887
+          ],
+          "opacidad_exportacion": 195
+        },
+        {
+          "indice": 5,
+          "rect_xywh": [
+            1280,
+            0,
+            256,
+            256
+          ],
+          "bbox_contenido_xyxy": [
+            15,
+            72,
+            240,
+            191
+          ],
+          "source_rect_xyxy": [
+            444,
+            444,
+            887,
+            887
+          ],
+          "opacidad_exportacion": 145
+        },
+        {
+          "indice": 6,
+          "rect_xywh": [
+            1536,
+            0,
+            256,
+            256
+          ],
+          "bbox_contenido_xyxy": [
+            14,
+            71,
+            241,
+            190
+          ],
+          "source_rect_xyxy": [
+            887,
+            444,
+            1330,
+            887
+          ],
+          "opacidad_exportacion": 85
+        },
+        {
+          "indice": 7,
+          "rect_xywh": [
+            1792,
+            0,
+            256,
+            256
+          ],
+          "bbox_contenido_xyxy": [
+            19,
+            73,
+            237,
+            189
+          ],
+          "source_rect_xyxy": [
+            1330,
+            444,
+            1774,
+            887
+          ],
+          "opacidad_exportacion": 25
+        }
+      ]
+    },
+    "fx_explosion_grande.png": {
+      "archivo": "02_efectos/fx_explosion_grande.png",
+      "tamano_px": [
+        3840,
+        384
+      ],
+      "bbox_alpha_xyxy_exclusive": [
+        153,
+        40,
+        3732,
+        350
+      ],
+      "ancla_xy": [
+        192,
+        276
+      ],
+      "margen_minimo_px": 34,
+      "cuadros_detalle": [
+        {
+          "indice": 0,
+          "rect_xywh": [
+            0,
+            0,
+            384,
+            384
+          ],
+          "bbox_contenido_xyxy": [
+            153,
+            272,
+            251,
+            341
+          ],
+          "source_rect_xyxy": [
+            0,
+            0,
+            397,
+            396
+          ],
+          "opacidad_exportacion": 210
+        },
+        {
+          "indice": 1,
+          "rect_xywh": [
+            384,
+            0,
+            384,
+            384
+          ],
+          "bbox_contenido_xyxy": [
+            122,
+            182,
+            286,
+            341
+          ],
+          "source_rect_xyxy": [
+            397,
+            0,
+            793,
+            396
+          ],
+          "opacidad_exportacion": 255
+        },
+        {
+          "indice": 2,
+          "rect_xywh": [
+            768,
+            0,
+            384,
+            384
+          ],
+          "bbox_contenido_xyxy": [
+            71,
+            144,
+            308,
+            347
+          ],
+          "source_rect_xyxy": [
+            793,
+            0,
+            1190,
+            396
+          ],
+          "opacidad_exportacion": 255
+        },
+        {
+          "indice": 3,
+          "rect_xywh": [
+            1152,
+            0,
+            384,
+            384
+          ],
+          "bbox_contenido_xyxy": [
+            15,
+            40,
+            356,
+            350
+          ],
+          "source_rect_xyxy": [
+            1190,
+            0,
+            1586,
+            396
+          ],
+          "opacidad_exportacion": 255
+        },
+        {
+          "indice": 4,
+          "rect_xywh": [
+            1536,
+            0,
+            384,
+            384
+          ],
+          "bbox_contenido_xyxy": [
+            22,
+            45,
+            356,
+            350
+          ],
+          "source_rect_xyxy": [
+            1586,
+            0,
+            1983,
+            396
+          ],
+          "opacidad_exportacion": 245
+        },
+        {
+          "indice": 5,
+          "rect_xywh": [
+            1920,
+            0,
+            384,
+            384
+          ],
+          "bbox_contenido_xyxy": [
+            32,
+            44,
+            368,
+            348
+          ],
+          "source_rect_xyxy": [
+            0,
+            396,
+            397,
+            793
+          ],
+          "opacidad_exportacion": 225
+        },
+        {
+          "indice": 6,
+          "rect_xywh": [
+            2304,
+            0,
+            384,
+            384
+          ],
+          "bbox_contenido_xyxy": [
+            56,
+            66,
+            352,
+            341
+          ],
+          "source_rect_xyxy": [
+            397,
+            396,
+            793,
+            793
+          ],
+          "opacidad_exportacion": 190
+        },
+        {
+          "indice": 7,
+          "rect_xywh": [
+            2688,
+            0,
+            384,
+            384
+          ],
+          "bbox_contenido_xyxy": [
+            59,
+            93,
+            332,
+            328
+          ],
+          "source_rect_xyxy": [
+            793,
+            396,
+            1190,
+            793
+          ],
+          "opacidad_exportacion": 135
+        },
+        {
+          "indice": 8,
+          "rect_xywh": [
+            3072,
+            0,
+            384,
+            384
+          ],
+          "bbox_contenido_xyxy": [
+            83,
+            132,
+            309,
+            324
+          ],
+          "source_rect_xyxy": [
+            1190,
+            396,
+            1586,
+            793
+          ],
+          "opacidad_exportacion": 75
+        },
+        {
+          "indice": 9,
+          "rect_xywh": [
+            3456,
+            0,
+            384,
+            384
+          ],
+          "bbox_contenido_xyxy": [
+            119,
+            186,
+            276,
+            308
+          ],
+          "source_rect_xyxy": [
+            1586,
+            396,
+            1983,
+            793
+          ],
+          "opacidad_exportacion": 20
+        }
+      ]
+    },
+    "fx_grieta_suelo.png": {
+      "archivo": "02_efectos/fx_grieta_suelo.png",
+      "tamano_px": [
+        1024,
+        256
+      ],
+      "bbox_alpha_xyxy_exclusive": [
+        27,
+        66,
+        997,
+        206
+      ],
+      "ancla_xy": [
+        128,
+        148
+      ],
+      "margen_minimo_px": 27,
+      "cuadros_detalle": [
+        {
+          "indice": 0,
+          "rect_xywh": [
+            0,
+            0,
+            256,
+            256
+          ],
+          "bbox_contenido_xyxy": [
+            27,
+            66,
+            229,
+            206
+          ],
+          "source_rect_xyxy": [
+            0,
+            0,
+            1512,
+            1040
+          ],
+          "opacidad_exportacion": 255
+        },
+        {
+          "indice": 1,
+          "rect_xywh": [
+            256,
+            0,
+            256,
+            256
+          ],
+          "bbox_contenido_xyxy": [
+            27,
+            66,
+            229,
+            206
+          ],
+          "source_rect_xyxy": [
+            0,
+            0,
+            1512,
+            1040
+          ],
+          "opacidad_exportacion": 180
+        },
+        {
+          "indice": 2,
+          "rect_xywh": [
+            512,
+            0,
+            256,
+            256
+          ],
+          "bbox_contenido_xyxy": [
+            27,
+            66,
+            229,
+            206
+          ],
+          "source_rect_xyxy": [
+            0,
+            0,
+            1512,
+            1040
+          ],
+          "opacidad_exportacion": 90
+        },
+        {
+          "indice": 3,
+          "rect_xywh": [
+            768,
+            0,
+            256,
+            256
+          ],
+          "bbox_contenido_xyxy": [
+            27,
+            66,
+            229,
+            206
+          ],
+          "source_rect_xyxy": [
+            0,
+            0,
+            1512,
+            1040
+          ],
+          "opacidad_exportacion": 20
+        }
+      ]
+    },
+    "fx_polvo_carrera.png": {
+      "archivo": "02_efectos/fx_polvo_carrera.png",
+      "tamano_px": [
+        576,
+        96
+      ],
+      "bbox_alpha_xyxy_exclusive": [
+        49,
+        54,
+        525,
+        82
+      ],
+      "ancla_xy": [
+        48,
+        72
+      ],
+      "margen_minimo_px": 14,
+      "cuadros_detalle": [
+        {
+          "indice": 0,
+          "rect_xywh": [
+            0,
+            0,
+            96,
+            96
+          ],
+          "bbox_contenido_xyxy": [
+            49,
+            66,
+            69,
+            81
+          ],
+          "source_rect_xyxy": [
+            0,
+            0,
+            512,
+            512
+          ],
+          "opacidad_exportacion": 170
+        },
+        {
+          "indice": 1,
+          "rect_xywh": [
+            96,
+            0,
+            96,
+            96
+          ],
+          "bbox_contenido_xyxy": [
+            37,
+            61,
+            69,
+            81
+          ],
+          "source_rect_xyxy": [
+            512,
+            0,
+            1024,
+            512
+          ],
+          "opacidad_exportacion": 230
+        },
+        {
+          "indice": 2,
+          "rect_xywh": [
+            192,
+            0,
+            96,
+            96
+          ],
+          "bbox_contenido_xyxy": [
+            31,
+            55,
+            72,
+            82
+          ],
+          "source_rect_xyxy": [
+            1024,
+            0,
+            1536,
+            512
+          ],
+          "opacidad_exportacion": 255
+        },
+        {
+          "indice": 3,
+          "rect_xywh": [
+            288,
+            0,
+            96,
+            96
+          ],
+          "bbox_contenido_xyxy": [
+            20,
+            54,
+            71,
+            78
+          ],
+          "source_rect_xyxy": [
+            0,
+            512,
+            512,
+            1024
+          ],
+          "opacidad_exportacion": 195
+        },
+        {
+          "indice": 4,
+          "rect_xywh": [
+            384,
+            0,
+            96,
+            96
+          ],
+          "bbox_contenido_xyxy": [
+            12,
+            59,
+            60,
+            77
+          ],
+          "source_rect_xyxy": [
+            512,
+            512,
+            1024,
+            1024
+          ],
+          "opacidad_exportacion": 105
+        },
+        {
+          "indice": 5,
+          "rect_xywh": [
+            480,
+            0,
+            96,
+            96
+          ],
+          "bbox_contenido_xyxy": [
+            12,
+            65,
+            45,
+            74
+          ],
+          "source_rect_xyxy": [
+            1024,
+            512,
+            1536,
+            1024
+          ],
+          "opacidad_exportacion": 25
+        }
+      ]
+    },
+    "aviso_anillo_peligro_octavo.png": {
+      "archivo": "03_avisos_jefe/aviso_anillo_peligro_octavo.png",
+      "tamano_px": [
+        256,
+        256
+      ],
+      "bbox_alpha_xyxy_exclusive": [
+        128,
+        4,
+        215,
+        57
+      ],
+      "ancla_xy": [
+        128,
+        128
+      ],
+      "margen_minimo_px": 4
+    },
+    "aviso_franja_carga.png": {
+      "archivo": "03_avisos_jefe/aviso_franja_carga.png",
+      "tamano_px": [
+        256,
+        64
+      ],
+      "bbox_alpha_xyxy_exclusive": [
+        0,
+        4,
+        256,
+        60
+      ],
+      "ancla_xy": [
+        128,
+        32
+      ],
+      "margen_minimo_px": 0,
+      "repeticion": "X"
+    },
+    "aviso_impacto_suelo.png": {
+      "archivo": "03_avisos_jefe/aviso_impacto_suelo.png",
+      "tamano_px": [
+        256,
+        256
+      ],
+      "bbox_alpha_xyxy_exclusive": [
+        4,
+        67,
+        252,
+        189
+      ],
+      "ancla_xy": [
+        128,
+        128
+      ],
+      "margen_minimo_px": 4
+    },
+    "aviso_flecha_jefe.png": {
+      "archivo": "03_avisos_jefe/aviso_flecha_jefe.png",
+      "tamano_px": [
+        128,
+        128
+      ],
+      "bbox_alpha_xyxy_exclusive": [
+        13,
+        4,
+        115,
+        124
+      ],
+      "ancla_xy": [
+        64,
+        64
+      ],
+      "margen_minimo_px": 4
+    },
+    "aviso_flecha_cofre.png": {
+      "archivo": "03_avisos_jefe/aviso_flecha_cofre.png",
+      "tamano_px": [
+        128,
+        128
+      ],
+      "bbox_alpha_xyxy_exclusive": [
+        13,
+        4,
+        115,
+        124
+      ],
+      "ancla_xy": [
+        64,
+        64
+      ],
+      "margen_minimo_px": 4
+    },
+    "ui_jefe_vida_marco.png": {
+      "archivo": "04_interfaz/ui_jefe_vida_marco.png",
+      "tamano_px": [
+        1024,
+        64
+      ],
+      "bbox_alpha_xyxy_exclusive": [
+        4,
+        4,
+        1020,
+        60
+      ],
+      "ancla_xy": [
+        512,
+        32
+      ],
+      "margen_minimo_px": 4,
+      "nine_slice": {
+        "health_frame": [
+          10,
+          6,
+          10,
+          6
+        ],
+        "name_plate": [
+          6,
+          4,
+          6,
+          4
+        ]
+      },
+      "zonas_texto_xywh": {
+        "boss_name": [
+          258,
+          8,
+          508,
+          16
+        ]
+      }
+    },
+    "ui_jefe_vida_relleno.png": {
+      "archivo": "04_interfaz/ui_jefe_vida_relleno.png",
+      "tamano_px": [
+        1024,
+        64
+      ],
+      "bbox_alpha_xyxy_exclusive": [
+        12,
+        35,
+        1012,
+        55
+      ],
+      "ancla_xy": [
+        512,
+        32
+      ],
+      "margen_minimo_px": 9
+    },
+    "ui_tecnica_punto_vacio.png": {
+      "archivo": "04_interfaz/ui_tecnica_punto_vacio.png",
+      "tamano_px": [
+        32,
+        32
+      ],
+      "bbox_alpha_xyxy_exclusive": [
+        4,
+        4,
+        28,
+        28
+      ],
+      "ancla_xy": [
+        16,
+        16
+      ],
+      "margen_minimo_px": 4
+    },
+    "ui_tecnica_punto_lleno.png": {
+      "archivo": "04_interfaz/ui_tecnica_punto_lleno.png",
+      "tamano_px": [
+        32,
+        32
+      ],
+      "bbox_alpha_xyxy_exclusive": [
+        4,
+        4,
+        28,
+        28
+      ],
+      "ancla_xy": [
+        16,
+        16
+      ],
+      "margen_minimo_px": 4
+    },
+    "ui_tecnica_punto_maximo.png": {
+      "archivo": "04_interfaz/ui_tecnica_punto_maximo.png",
+      "tamano_px": [
+        32,
+        32
+      ],
+      "bbox_alpha_xyxy_exclusive": [
+        4,
+        4,
+        28,
+        28
+      ],
+      "ancla_xy": [
+        16,
+        16
+      ],
+      "margen_minimo_px": 4
+    },
+    "ui_tecnica_velo_recarga.png": {
+      "archivo": "04_interfaz/ui_tecnica_velo_recarga.png",
+      "tamano_px": [
+        128,
+        128
+      ],
+      "bbox_alpha_xyxy_exclusive": [
+        12,
+        12,
+        116,
+        116
+      ],
+      "ancla_xy": [
+        64,
+        64
+      ],
+      "margen_minimo_px": 12
+    },
+    "ui_dano_cifras_blancas.png": {
+      "archivo": "04_interfaz/ui_dano_cifras_blancas.png",
+      "tamano_px": [
+        640,
+        64
+      ],
+      "bbox_alpha_xyxy_exclusive": [
+        8,
+        4,
+        631,
+        60
+      ],
+      "ancla_xy": [
+        320,
+        32
+      ],
+      "margen_minimo_px": 4,
+      "orden": [
+        "0",
+        "1",
+        "2",
+        "3",
+        "4",
+        "5",
+        "6",
+        "7",
+        "8",
+        "9"
+      ],
+      "celda_px": [
+        64,
+        64
+      ],
+      "baseline_y": 60,
+      "alto_maximo_glifo_px": 56,
+      "rectangulos_xywh": [
+        [
+          0,
+          0,
+          64,
+          64
+        ],
+        [
+          64,
+          0,
+          64,
+          64
+        ],
+        [
+          128,
+          0,
+          64,
+          64
+        ],
+        [
+          192,
+          0,
+          64,
+          64
+        ],
+        [
+          256,
+          0,
+          64,
+          64
+        ],
+        [
+          320,
+          0,
+          64,
+          64
+        ],
+        [
+          384,
+          0,
+          64,
+          64
+        ],
+        [
+          448,
+          0,
+          64,
+          64
+        ],
+        [
+          512,
+          0,
+          64,
+          64
+        ],
+        [
+          576,
+          0,
+          64,
+          64
+        ]
+      ],
+      "glifos": [
+        {
+          "digit": "0",
+          "cell_rect": [
+            0,
+            0,
+            64,
+            64
+          ],
+          "glyph_rect": [
+            8,
+            4,
+            47,
+            56
+          ],
+          "baseline": 60
+        },
+        {
+          "digit": "1",
+          "cell_rect": [
+            64,
+            0,
+            64,
+            64
+          ],
+          "glyph_rect": [
+            81,
+            4,
+            30,
+            56
+          ],
+          "baseline": 60
+        },
+        {
+          "digit": "2",
+          "cell_rect": [
+            128,
+            0,
+            64,
+            64
+          ],
+          "glyph_rect": [
+            137,
+            4,
+            45,
+            56
+          ],
+          "baseline": 60
+        },
+        {
+          "digit": "3",
+          "cell_rect": [
+            192,
+            0,
+            64,
+            64
+          ],
+          "glyph_rect": [
+            201,
+            4,
+            45,
+            56
+          ],
+          "baseline": 60
+        },
+        {
+          "digit": "4",
+          "cell_rect": [
+            256,
+            0,
+            64,
+            64
+          ],
+          "glyph_rect": [
+            263,
+            4,
+            50,
+            56
+          ],
+          "baseline": 60
+        },
+        {
+          "digit": "5",
+          "cell_rect": [
+            320,
+            0,
+            64,
+            64
+          ],
+          "glyph_rect": [
+            329,
+            4,
+            46,
+            56
+          ],
+          "baseline": 60
+        },
+        {
+          "digit": "6",
+          "cell_rect": [
+            384,
+            0,
+            64,
+            64
+          ],
+          "glyph_rect": [
+            393,
+            4,
+            45,
+            56
+          ],
+          "baseline": 60
+        },
+        {
+          "digit": "7",
+          "cell_rect": [
+            448,
+            0,
+            64,
+            64
+          ],
+          "glyph_rect": [
+            457,
+            4,
+            45,
+            56
+          ],
+          "baseline": 60
+        },
+        {
+          "digit": "8",
+          "cell_rect": [
+            512,
+            0,
+            64,
+            64
+          ],
+          "glyph_rect": [
+            520,
+            4,
+            47,
+            56
+          ],
+          "baseline": 60
+        },
+        {
+          "digit": "9",
+          "cell_rect": [
+            576,
+            0,
+            64,
+            64
+          ],
+          "glyph_rect": [
+            585,
+            4,
+            46,
+            56
+          ],
+          "baseline": 60
+        }
+      ]
+    },
+    "ui_dano_cifras_amarillas.png": {
+      "archivo": "04_interfaz/ui_dano_cifras_amarillas.png",
+      "tamano_px": [
+        640,
+        64
+      ],
+      "bbox_alpha_xyxy_exclusive": [
+        8,
+        4,
+        631,
+        60
+      ],
+      "ancla_xy": [
+        320,
+        32
+      ],
+      "margen_minimo_px": 4,
+      "orden": [
+        "0",
+        "1",
+        "2",
+        "3",
+        "4",
+        "5",
+        "6",
+        "7",
+        "8",
+        "9"
+      ],
+      "celda_px": [
+        64,
+        64
+      ],
+      "baseline_y": 60,
+      "alto_maximo_glifo_px": 56,
+      "rectangulos_xywh": [
+        [
+          0,
+          0,
+          64,
+          64
+        ],
+        [
+          64,
+          0,
+          64,
+          64
+        ],
+        [
+          128,
+          0,
+          64,
+          64
+        ],
+        [
+          192,
+          0,
+          64,
+          64
+        ],
+        [
+          256,
+          0,
+          64,
+          64
+        ],
+        [
+          320,
+          0,
+          64,
+          64
+        ],
+        [
+          384,
+          0,
+          64,
+          64
+        ],
+        [
+          448,
+          0,
+          64,
+          64
+        ],
+        [
+          512,
+          0,
+          64,
+          64
+        ],
+        [
+          576,
+          0,
+          64,
+          64
+        ]
+      ],
+      "glifos": [
+        {
+          "digit": "0",
+          "cell_rect": [
+            0,
+            0,
+            64,
+            64
+          ],
+          "glyph_rect": [
+            8,
+            4,
+            48,
+            56
+          ],
+          "baseline": 60
+        },
+        {
+          "digit": "1",
+          "cell_rect": [
+            64,
+            0,
+            64,
+            64
+          ],
+          "glyph_rect": [
+            81,
+            4,
+            30,
+            56
+          ],
+          "baseline": 60
+        },
+        {
+          "digit": "2",
+          "cell_rect": [
+            128,
+            0,
+            64,
+            64
+          ],
+          "glyph_rect": [
+            137,
+            4,
+            45,
+            56
+          ],
+          "baseline": 60
+        },
+        {
+          "digit": "3",
+          "cell_rect": [
+            192,
+            0,
+            64,
+            64
+          ],
+          "glyph_rect": [
+            202,
+            4,
+            44,
+            56
+          ],
+          "baseline": 60
+        },
+        {
+          "digit": "4",
+          "cell_rect": [
+            256,
+            0,
+            64,
+            64
+          ],
+          "glyph_rect": [
+            263,
+            4,
+            49,
+            56
+          ],
+          "baseline": 60
+        },
+        {
+          "digit": "5",
+          "cell_rect": [
+            320,
+            0,
+            64,
+            64
+          ],
+          "glyph_rect": [
+            329,
+            4,
+            45,
+            56
+          ],
+          "baseline": 60
+        },
+        {
+          "digit": "6",
+          "cell_rect": [
+            384,
+            0,
+            64,
+            64
+          ],
+          "glyph_rect": [
+            393,
+            4,
+            45,
+            56
+          ],
+          "baseline": 60
+        },
+        {
+          "digit": "7",
+          "cell_rect": [
+            448,
+            0,
+            64,
+            64
+          ],
+          "glyph_rect": [
+            457,
+            4,
+            45,
+            56
+          ],
+          "baseline": 60
+        },
+        {
+          "digit": "8",
+          "cell_rect": [
+            512,
+            0,
+            64,
+            64
+          ],
+          "glyph_rect": [
+            520,
+            4,
+            47,
+            56
+          ],
+          "baseline": 60
+        },
+        {
+          "digit": "9",
+          "cell_rect": [
+            576,
+            0,
+            64,
+            64
+          ],
+          "glyph_rect": [
+            585,
+            4,
+            46,
+            56
+          ],
+          "baseline": 60
+        }
+      ]
+    },
+    "ui_aviso_oleada.png": {
+      "archivo": "04_interfaz/ui_aviso_oleada.png",
+      "tamano_px": [
+        1024,
+        160
+      ],
+      "bbox_alpha_xyxy_exclusive": [
+        4,
+        4,
+        1020,
+        156
+      ],
+      "ancla_xy": [
+        512,
+        80
+      ],
+      "margen_minimo_px": 4,
+      "nine_slice": {
+        "source_rect": [
+          4,
+          4,
+          1016,
+          152
+        ],
+        "margins_ltrb": [
+          32,
+          28,
+          32,
+          28
+        ],
+        "sections": {
+          "top_left": [
+            4,
+            4,
+            32,
+            28
+          ],
+          "top": [
+            36,
+            4,
+            952,
+            28
+          ],
+          "top_right": [
+            988,
+            4,
+            32,
+            28
+          ],
+          "left": [
+            4,
+            32,
+            32,
+            96
+          ],
+          "center": [
+            36,
+            32,
+            952,
+            96
+          ],
+          "right": [
+            988,
+            32,
+            32,
+            96
+          ],
+          "bottom_left": [
+            4,
+            128,
+            32,
+            28
+          ],
+          "bottom": [
+            36,
+            128,
+            952,
+            28
+          ],
+          "bottom_right": [
+            988,
+            128,
+            32,
+            28
+          ]
+        }
+      },
+      "zonas_texto_xywh": {
+        "wave_message": [
+          40,
+          32,
+          944,
+          96
+        ]
+      }
+    },
+    "ui_rotulo_victoria.png": {
+      "archivo": "04_interfaz/ui_rotulo_victoria.png",
+      "tamano_px": [
+        1024,
+        256
+      ],
+      "bbox_alpha_xyxy_exclusive": [
+        4,
+        4,
+        1020,
+        252
+      ],
+      "ancla_xy": [
+        512,
+        128
+      ],
+      "margen_minimo_px": 4,
+      "nine_slice": {
+        "source_rect": [
+          4,
+          4,
+          1016,
+          248
+        ],
+        "margins_ltrb": [
+          144,
+          40,
+          144,
+          40
+        ],
+        "sections": {
+          "top_left": [
+            4,
+            4,
+            144,
+            40
+          ],
+          "top": [
+            148,
+            4,
+            728,
+            40
+          ],
+          "top_right": [
+            876,
+            4,
+            144,
+            40
+          ],
+          "left": [
+            4,
+            44,
+            144,
+            168
+          ],
+          "center": [
+            148,
+            44,
+            728,
+            168
+          ],
+          "right": [
+            876,
+            44,
+            144,
+            168
+          ],
+          "bottom_left": [
+            4,
+            212,
+            144,
+            40
+          ],
+          "bottom": [
+            148,
+            212,
+            728,
+            40
+          ],
+          "bottom_right": [
+            876,
+            212,
+            144,
+            40
+          ]
+        }
+      },
+      "zonas_texto_xywh": {
+        "result_title": [
+          144,
+          48,
+          736,
+          160
+        ]
+      }
+    },
+    "ui_rotulo_derrota.png": {
+      "archivo": "04_interfaz/ui_rotulo_derrota.png",
+      "tamano_px": [
+        1024,
+        256
+      ],
+      "bbox_alpha_xyxy_exclusive": [
+        4,
+        4,
+        1020,
+        252
+      ],
+      "ancla_xy": [
+        512,
+        128
+      ],
+      "margen_minimo_px": 4,
+      "nine_slice": {
+        "source_rect": [
+          4,
+          4,
+          1016,
+          248
+        ],
+        "margins_ltrb": [
+          96,
+          40,
+          96,
+          48
+        ],
+        "sections": {
+          "top_left": [
+            4,
+            4,
+            96,
+            40
+          ],
+          "top": [
+            100,
+            4,
+            824,
+            40
+          ],
+          "top_right": [
+            924,
+            4,
+            96,
+            40
+          ],
+          "left": [
+            4,
+            44,
+            96,
+            160
+          ],
+          "center": [
+            100,
+            44,
+            824,
+            160
+          ],
+          "right": [
+            924,
+            44,
+            96,
+            160
+          ],
+          "bottom_left": [
+            4,
+            204,
+            96,
+            48
+          ],
+          "bottom": [
+            100,
+            204,
+            824,
+            48
+          ],
+          "bottom_right": [
+            924,
+            204,
+            96,
+            48
+          ]
+        }
+      },
+      "zonas_texto_xywh": {
+        "result_title": [
+          100,
+          48,
+          824,
+          152
+        ]
+      }
+    },
+    "logo_dragon_survivors.png": {
+      "archivo": "04_interfaz/logo_dragon_survivors.png",
+      "tamano_px": [
+        1024,
+        384
+      ],
+      "bbox_alpha_xyxy_exclusive": [
+        4,
+        105,
+        1020,
+        278
+      ],
+      "ancla_xy": [
+        512,
+        192
+      ],
+      "margen_minimo_px": 4
+    },
+    "hub_ficha_survivors.png": {
+      "archivo": "04_interfaz/hub_ficha_survivors.png",
+      "tamano_px": [
+        512,
+        512
+      ],
+      "bbox_alpha_xyxy_exclusive": [
+        3,
+        11,
+        497,
+        505
+      ],
+      "ancla_xy": [
+        256,
+        256
+      ],
+      "margen_minimo_px": 3
+    },
+    "ui_estadistica_vida.png": {
+      "archivo": "04_interfaz/ui_estadistica_vida.png",
+      "tamano_px": [
+        64,
+        64
+      ],
+      "bbox_alpha_xyxy_exclusive": [
+        4,
+        8,
+        60,
+        56
+      ],
+      "ancla_xy": [
+        32,
+        32
+      ],
+      "margen_minimo_px": 4
+    },
+    "ui_estadistica_velocidad.png": {
+      "archivo": "04_interfaz/ui_estadistica_velocidad.png",
+      "tamano_px": [
+        64,
+        64
+      ],
+      "bbox_alpha_xyxy_exclusive": [
+        4,
+        18,
+        60,
+        46
+      ],
+      "ancla_xy": [
+        32,
+        32
+      ],
+      "margen_minimo_px": 4
+    },
+    "ui_estadistica_dano.png": {
+      "archivo": "04_interfaz/ui_estadistica_dano.png",
+      "tamano_px": [
+        64,
+        64
+      ],
+      "bbox_alpha_xyxy_exclusive": [
+        8,
+        4,
+        55,
+        60
+      ],
+      "ancla_xy": [
+        32,
+        32
+      ],
+      "margen_minimo_px": 4
+    },
+    "ui_estadistica_alcance.png": {
+      "archivo": "04_interfaz/ui_estadistica_alcance.png",
+      "tamano_px": [
+        64,
+        64
+      ],
+      "bbox_alpha_xyxy_exclusive": [
+        4,
+        10,
+        60,
+        54
+      ],
+      "ancla_xy": [
+        32,
+        32
+      ],
+      "margen_minimo_px": 4
+    },
+    "llanura_roca_01.png": {
+      "archivo": "05_llanura/adornos/llanura_roca_01.png",
+      "tamano_px": [
+        256,
+        256
+      ],
+      "bbox_alpha_xyxy_exclusive": [
+        4,
+        48,
+        252,
+        207
+      ],
+      "ancla_xy": [
+        128,
+        206
+      ],
+      "margen_minimo_px": 4
+    },
+    "llanura_roca_02.png": {
+      "archivo": "05_llanura/adornos/llanura_roca_02.png",
+      "tamano_px": [
+        256,
+        256
+      ],
+      "bbox_alpha_xyxy_exclusive": [
+        56,
+        4,
+        199,
+        252
+      ],
+      "ancla_xy": [
+        128,
+        251
+      ],
+      "margen_minimo_px": 4
+    },
+    "llanura_roca_03.png": {
+      "archivo": "05_llanura/adornos/llanura_roca_03.png",
+      "tamano_px": [
+        256,
+        256
+      ],
+      "bbox_alpha_xyxy_exclusive": [
+        4,
+        12,
+        252,
+        243
+      ],
+      "ancla_xy": [
+        128,
+        242
+      ],
+      "margen_minimo_px": 4
+    },
+    "llanura_roca_04.png": {
+      "archivo": "05_llanura/adornos/llanura_roca_04.png",
+      "tamano_px": [
+        256,
+        256
+      ],
+      "bbox_alpha_xyxy_exclusive": [
+        4,
+        54,
+        252,
+        202
+      ],
+      "ancla_xy": [
+        128,
+        201
+      ],
+      "margen_minimo_px": 4
+    },
+    "llanura_arbusto_01.png": {
+      "archivo": "05_llanura/adornos/llanura_arbusto_01.png",
+      "tamano_px": [
+        256,
+        256
+      ],
+      "bbox_alpha_xyxy_exclusive": [
+        4,
+        33,
+        252,
+        222
+      ],
+      "ancla_xy": [
+        128,
+        221
+      ],
+      "margen_minimo_px": 4
+    },
+    "llanura_arbusto_02.png": {
+      "archivo": "05_llanura/adornos/llanura_arbusto_02.png",
+      "tamano_px": [
+        256,
+        256
+      ],
+      "bbox_alpha_xyxy_exclusive": [
+        4,
+        17,
+        252,
+        239
+      ],
+      "ancla_xy": [
+        128,
+        238
+      ],
+      "margen_minimo_px": 4
+    },
+    "llanura_arbusto_03.png": {
+      "archivo": "05_llanura/adornos/llanura_arbusto_03.png",
+      "tamano_px": [
+        256,
+        256
+      ],
+      "bbox_alpha_xyxy_exclusive": [
+        4,
+        34,
+        252,
+        222
+      ],
+      "ancla_xy": [
+        128,
+        221
+      ],
+      "margen_minimo_px": 4
+    },
+    "llanura_crater_01.png": {
+      "archivo": "05_llanura/adornos/llanura_crater_01.png",
+      "tamano_px": [
+        256,
+        256
+      ],
+      "bbox_alpha_xyxy_exclusive": [
+        4,
+        33,
+        252,
+        222
+      ],
+      "ancla_xy": [
+        128,
+        221
+      ],
+      "margen_minimo_px": 4
+    },
+    "llanura_crater_02.png": {
+      "archivo": "05_llanura/adornos/llanura_crater_02.png",
+      "tamano_px": [
+        256,
+        256
+      ],
+      "bbox_alpha_xyxy_exclusive": [
+        4,
+        43,
+        252,
+        213
+      ],
+      "ancla_xy": [
+        128,
+        212
+      ],
+      "margen_minimo_px": 4
+    },
+    "llanura_crater_03.png": {
+      "archivo": "05_llanura/adornos/llanura_crater_03.png",
+      "tamano_px": [
+        256,
+        256
+      ],
+      "bbox_alpha_xyxy_exclusive": [
+        4,
+        26,
+        252,
+        230
+      ],
+      "ancla_xy": [
+        128,
+        229
+      ],
+      "margen_minimo_px": 4
+    },
+    "llanura_tronco_01.png": {
+      "archivo": "05_llanura/adornos/llanura_tronco_01.png",
+      "tamano_px": [
+        256,
+        256
+      ],
+      "bbox_alpha_xyxy_exclusive": [
+        4,
+        39,
+        252,
+        217
+      ],
+      "ancla_xy": [
+        128,
+        216
+      ],
+      "margen_minimo_px": 4
+    },
+    "llanura_tronco_02.png": {
+      "archivo": "05_llanura/adornos/llanura_tronco_02.png",
+      "tamano_px": [
+        256,
+        256
+      ],
+      "bbox_alpha_xyxy_exclusive": [
+        4,
+        11,
+        252,
+        244
+      ],
+      "ancla_xy": [
+        128,
+        243
+      ],
+      "margen_minimo_px": 4
+    },
+    "llanura_tronco_03.png": {
+      "archivo": "05_llanura/adornos/llanura_tronco_03.png",
+      "tamano_px": [
+        256,
+        256
+      ],
+      "bbox_alpha_xyxy_exclusive": [
+        35,
+        4,
+        221,
+        252
+      ],
+      "ancla_xy": [
+        128,
+        251
+      ],
+      "margen_minimo_px": 4
+    },
+    "llanura_restos_01.png": {
+      "archivo": "05_llanura/adornos/llanura_restos_01.png",
+      "tamano_px": [
+        256,
+        256
+      ],
+      "bbox_alpha_xyxy_exclusive": [
+        4,
+        16,
+        252,
+        240
+      ],
+      "ancla_xy": [
+        128,
+        239
+      ],
+      "margen_minimo_px": 4
+    },
+    "llanura_restos_02.png": {
+      "archivo": "05_llanura/adornos/llanura_restos_02.png",
+      "tamano_px": [
+        256,
+        256
+      ],
+      "bbox_alpha_xyxy_exclusive": [
+        4,
+        35,
+        252,
+        220
+      ],
+      "ancla_xy": [
+        128,
+        219
+      ],
+      "margen_minimo_px": 4
+    },
+    "llanura_restos_03.png": {
+      "archivo": "05_llanura/adornos/llanura_restos_03.png",
+      "tamano_px": [
+        256,
+        256
+      ],
+      "bbox_alpha_xyxy_exclusive": [
+        4,
+        15,
+        252,
+        240
+      ],
+      "ancla_xy": [
+        128,
+        239
+      ],
+      "margen_minimo_px": 4
+    },
+    "fondo_llanura_suelo_02.png": {
+      "archivo": "05_llanura/suelos/fondo_llanura_suelo_02.png",
+      "tamano_px": [
+        1024,
+        1024
+      ],
+      "bbox_alpha_xyxy_exclusive": [
+        0,
+        0,
+        1024,
+        1024
+      ],
+      "ancla_xy": [
+        512,
+        512
+      ],
+      "margen_minimo_px": 0,
+      "repeticion": "XY",
+      "opaco": true,
+      "plano": "UV de suelo"
+    },
+    "fondo_llanura_suelo_03.png": {
+      "archivo": "05_llanura/suelos/fondo_llanura_suelo_03.png",
+      "tamano_px": [
+        1024,
+        1024
+      ],
+      "bbox_alpha_xyxy_exclusive": [
+        0,
+        0,
+        1024,
+        1024
+      ],
+      "ancla_xy": [
+        512,
+        512
+      ],
+      "margen_minimo_px": 0,
+      "repeticion": "XY",
+      "opaco": true,
+      "plano": "UV de suelo"
+    },
+    "fondo_llanura_suelo_04.png": {
+      "archivo": "05_llanura/suelos/fondo_llanura_suelo_04.png",
+      "tamano_px": [
+        1024,
+        1024
+      ],
+      "bbox_alpha_xyxy_exclusive": [
+        0,
+        0,
+        1024,
+        1024
+      ],
+      "ancla_xy": [
+        512,
+        512
+      ],
+      "margen_minimo_px": 0,
+      "repeticion": "XY",
+      "opaco": true,
+      "plano": "UV de suelo"
+    },
+    "llanura_transicion_tierra.png": {
+      "archivo": "05_llanura/transiciones/llanura_transicion_tierra.png",
+      "tamano_px": [
+        512,
+        512
+      ],
+      "bbox_alpha_xyxy_exclusive": [
+        4,
+        44,
+        508,
+        468
+      ],
+      "ancla_xy": [
+        256,
+        256
+      ],
+      "margen_minimo_px": 4
+    },
+    "llanura_transicion_hierba_seca.png": {
+      "archivo": "05_llanura/transiciones/llanura_transicion_hierba_seca.png",
+      "tamano_px": [
+        512,
+        512
+      ],
+      "bbox_alpha_xyxy_exclusive": [
+        4,
+        65,
+        508,
+        447
+      ],
+      "ancla_xy": [
+        256,
+        256
+      ],
+      "margen_minimo_px": 4
+    },
+    "llanura_transicion_charco.png": {
+      "archivo": "05_llanura/transiciones/llanura_transicion_charco.png",
+      "tamano_px": [
+        512,
+        512
+      ],
+      "bbox_alpha_xyxy_exclusive": [
+        4,
+        145,
+        508,
+        366
+      ],
+      "ancla_xy": [
+        256,
+        256
+      ],
+      "margen_minimo_px": 4
+    },
+    "llanura_transicion_ceniza.png": {
+      "archivo": "05_llanura/transiciones/llanura_transicion_ceniza.png",
+      "tamano_px": [
+        512,
+        512
+      ],
+      "bbox_alpha_xyxy_exclusive": [
+        4,
+        74,
+        508,
+        437
+      ],
+      "ancla_xy": [
+        256,
+        256
+      ],
+      "margen_minimo_px": 4
+    }
+  },
+  "animaciones": {
+    "fx_explosion_grande": {
+      "archivo": "02_efectos/fx_explosion_grande.png",
+      "tamano_px": [
+        3840,
+        384
+      ],
+      "cuadro_px": [
+        384,
+        384
+      ],
+      "cuadros": 10,
+      "fps_sugerido": 16,
+      "loop": false,
+      "ancla_xy": [
+        192,
+        276
+      ],
+      "margen_por_celda_px": 4,
+      "orden": "fila horizontal de izquierda a derecha",
+      "rectangulos": [
+        [
+          0,
+          0,
+          384,
+          384
+        ],
+        [
+          384,
+          0,
+          384,
+          384
+        ],
+        [
+          768,
+          0,
+          384,
+          384
+        ],
+        [
+          1152,
+          0,
+          384,
+          384
+        ],
+        [
+          1536,
+          0,
+          384,
+          384
+        ],
+        [
+          1920,
+          0,
+          384,
+          384
+        ],
+        [
+          2304,
+          0,
+          384,
+          384
+        ],
+        [
+          2688,
+          0,
+          384,
+          384
+        ],
+        [
+          3072,
+          0,
+          384,
+          384
+        ],
+        [
+          3456,
+          0,
+          384,
+          384
+        ]
+      ],
+      "duracion_sugerida_ms": 625
+    },
+    "fx_grieta_suelo": {
+      "archivo": "02_efectos/fx_grieta_suelo.png",
+      "tamano_px": [
+        1024,
+        256
+      ],
+      "cuadro_px": [
+        256,
+        256
+      ],
+      "cuadros": 4,
+      "fps_sugerido": 6,
+      "loop": false,
+      "ancla_xy": [
+        128,
+        148
+      ],
+      "margen_por_celda_px": 4,
+      "orden": "fila horizontal de izquierda a derecha",
+      "rectangulos": [
+        [
+          0,
+          0,
+          256,
+          256
+        ],
+        [
+          256,
+          0,
+          256,
+          256
+        ],
+        [
+          512,
+          0,
+          256,
+          256
+        ],
+        [
+          768,
+          0,
+          256,
+          256
+        ]
+      ],
+      "duracion_sugerida_ms": 667
+    },
+    "fx_humo_derrota": {
+      "archivo": "02_efectos/fx_humo_derrota.png",
+      "tamano_px": [
+        1024,
+        128
+      ],
+      "cuadro_px": [
+        128,
+        128
+      ],
+      "cuadros": 8,
+      "fps_sugerido": 14,
+      "loop": false,
+      "ancla_xy": [
+        64,
+        104
+      ],
+      "margen_por_celda_px": 4,
+      "orden": "fila horizontal de izquierda a derecha",
+      "rectangulos": [
+        [
+          0,
+          0,
+          128,
+          128
+        ],
+        [
+          128,
+          0,
+          128,
+          128
+        ],
+        [
+          256,
+          0,
+          128,
+          128
+        ],
+        [
+          384,
+          0,
+          128,
+          128
+        ],
+        [
+          512,
+          0,
+          128,
+          128
+        ],
+        [
+          640,
+          0,
+          128,
+          128
+        ],
+        [
+          768,
+          0,
+          128,
+          128
+        ],
+        [
+          896,
+          0,
+          128,
+          128
+        ]
+      ],
+      "duracion_sugerida_ms": 571
+    },
+    "fx_impacto": {
+      "archivo": "02_efectos/fx_impacto.png",
+      "tamano_px": [
+        768,
+        128
+      ],
+      "cuadro_px": [
+        128,
+        128
+      ],
+      "cuadros": 6,
+      "fps_sugerido": 18,
+      "loop": false,
+      "ancla_xy": [
+        64,
+        64
+      ],
+      "margen_por_celda_px": 4,
+      "orden": "fila horizontal de izquierda a derecha",
+      "rectangulos": [
+        [
+          0,
+          0,
+          128,
+          128
+        ],
+        [
+          128,
+          0,
+          128,
+          128
+        ],
+        [
+          256,
+          0,
+          128,
+          128
+        ],
+        [
+          384,
+          0,
+          128,
+          128
+        ],
+        [
+          512,
+          0,
+          128,
+          128
+        ],
+        [
+          640,
+          0,
+          128,
+          128
+        ]
+      ],
+      "duracion_sugerida_ms": 333
+    },
+    "fx_polvo_carrera": {
+      "archivo": "02_efectos/fx_polvo_carrera.png",
+      "tamano_px": [
+        576,
+        96
+      ],
+      "cuadro_px": [
+        96,
+        96
+      ],
+      "cuadros": 6,
+      "fps_sugerido": 16,
+      "loop": false,
+      "ancla_xy": [
+        48,
+        72
+      ],
+      "margen_por_celda_px": 4,
+      "orden": "fila horizontal de izquierda a derecha",
+      "rectangulos": [
+        [
+          0,
+          0,
+          96,
+          96
+        ],
+        [
+          96,
+          0,
+          96,
+          96
+        ],
+        [
+          192,
+          0,
+          96,
+          96
+        ],
+        [
+          288,
+          0,
+          96,
+          96
+        ],
+        [
+          384,
+          0,
+          96,
+          96
+        ],
+        [
+          480,
+          0,
+          96,
+          96
+        ]
+      ],
+      "duracion_sugerida_ms": 375
+    },
+    "fx_recoger_gema": {
+      "archivo": "02_efectos/fx_recoger_gema.png",
+      "tamano_px": [
+        576,
+        96
+      ],
+      "cuadro_px": [
+        96,
+        96
+      ],
+      "cuadros": 6,
+      "fps_sugerido": 18,
+      "loop": false,
+      "ancla_xy": [
+        48,
+        48
+      ],
+      "margen_por_celda_px": 4,
+      "orden": "fila horizontal de izquierda a derecha",
+      "rectangulos": [
+        [
+          0,
+          0,
+          96,
+          96
+        ],
+        [
+          96,
+          0,
+          96,
+          96
+        ],
+        [
+          192,
+          0,
+          96,
+          96
+        ],
+        [
+          288,
+          0,
+          96,
+          96
+        ],
+        [
+          384,
+          0,
+          96,
+          96
+        ],
+        [
+          480,
+          0,
+          96,
+          96
+        ]
+      ],
+      "duracion_sugerida_ms": 333
+    },
+    "fx_subida_nivel": {
+      "archivo": "02_efectos/fx_subida_nivel.png",
+      "tamano_px": [
+        2048,
+        256
+      ],
+      "cuadro_px": [
+        256,
+        256
+      ],
+      "cuadros": 8,
+      "fps_sugerido": 12,
+      "loop": false,
+      "ancla_xy": [
+        128,
+        128
+      ],
+      "margen_por_celda_px": 4,
+      "orden": "fila horizontal de izquierda a derecha",
+      "rectangulos": [
+        [
+          0,
+          0,
+          256,
+          256
+        ],
+        [
+          256,
+          0,
+          256,
+          256
+        ],
+        [
+          512,
+          0,
+          256,
+          256
+        ],
+        [
+          768,
+          0,
+          256,
+          256
+        ],
+        [
+          1024,
+          0,
+          256,
+          256
+        ],
+        [
+          1280,
+          0,
+          256,
+          256
+        ],
+        [
+          1536,
+          0,
+          256,
+          256
+        ],
+        [
+          1792,
+          0,
+          256,
+          256
+        ]
+      ],
+      "duracion_sugerida_ms": 667
+    }
+  },
+  "interfaz": {
+    "project": "Dragon Survivors",
+    "batch": 3,
+    "category": "04_interfaz",
+    "expected_count": 17,
+    "actual_count": 17,
+    "coordinates": "Pixels, top-left origin; all rects x,y,width,height; right/bottom exclusive.",
+    "style": "Exact approved Tanda2: thin orange double frame, square hollow rivets, dark teal panels, rounded warm-brown outlined type and softly painted PS2 anime objects.",
+    "import": {
+      "format": "PNG RGBA8",
+      "alpha": "straight (not premultiplied)",
+      "color_space": "sRGB",
+      "exterior": "transparent",
+      "minimum_margin_px": 4
+    },
+    "assets": {
+      "ui_aviso_oleada": {
+        "file": "04_interfaz/ui_aviso_oleada.png",
+        "size": [
+          1024,
+          160
+        ],
+        "format": "PNG RGBA8",
+        "alpha": "straight",
+        "alpha_bbox_xywh": [
+          4,
+          4,
+          1016,
+          152
+        ],
+        "pivot": [
+          512,
+          80
+        ],
+        "min_margin": 4,
+        "alpha_range": [
+          0,
+          255
+        ],
+        "interior_alpha": {
+          "target": 224,
+          "center": 224,
+          "body_rect": [
+            18,
+            25,
+            988,
+            111
+          ],
+          "selected_pixels": 109322,
+          "method": "Dark teal RGB family within bounds of main connected panel interior; clamp alpha to224. Preserve RGB and all warm frame/rivet/ornament pixels; lower-alpha boundary pixels stay unchanged."
+        },
+        "text_zones": {
+          "wave_message": [
+            40,
+            32,
+            944,
+            96
+          ]
+        },
+        "nine_slice": {
+          "source_rect": [
+            4,
+            4,
+            1016,
+            152
+          ],
+          "margins_ltrb": [
+            32,
+            28,
+            32,
+            28
+          ],
+          "sections": {
+            "top_left": [
+              4,
+              4,
+              32,
+              28
+            ],
+            "top": [
+              36,
+              4,
+              952,
+              28
+            ],
+            "top_right": [
+              988,
+              4,
+              32,
+              28
+            ],
+            "left": [
+              4,
+              32,
+              32,
+              96
+            ],
+            "center": [
+              36,
+              32,
+              952,
+              96
+            ],
+            "right": [
+              988,
+              32,
+              32,
+              96
+            ],
+            "bottom_left": [
+              4,
+              128,
+              32,
+              28
+            ],
+            "bottom": [
+              36,
+              128,
+              952,
+              28
+            ],
+            "bottom_right": [
+              988,
+              128,
+              32,
+              28
+            ]
+          }
+        }
+      },
+      "ui_dano_cifras_amarillas": {
+        "file": "04_interfaz/ui_dano_cifras_amarillas.png",
+        "size": [
+          640,
+          64
+        ],
+        "format": "PNG RGBA8",
+        "alpha": "straight",
+        "alpha_bbox_xywh": [
+          8,
+          4,
+          623,
+          56
+        ],
+        "pivot": [
+          320,
+          32
+        ],
+        "min_margin": 4,
+        "alpha_range": [
+          0,
+          255
+        ],
+        "digits": {
+          "order": "0123456789",
+          "cell_size": [
+            64,
+            64
+          ],
+          "columns": 10,
+          "rows": 1,
+          "baseline": 60,
+          "glyph_height_max": 56,
+          "glyphs": [
+            {
+              "digit": "0",
+              "cell_rect": [
+                0,
+                0,
+                64,
+                64
+              ],
+              "glyph_rect": [
+                8,
+                4,
+                48,
+                56
+              ],
+              "baseline": 60
+            },
+            {
+              "digit": "1",
+              "cell_rect": [
+                64,
+                0,
+                64,
+                64
+              ],
+              "glyph_rect": [
+                81,
+                4,
+                30,
+                56
+              ],
+              "baseline": 60
+            },
+            {
+              "digit": "2",
+              "cell_rect": [
+                128,
+                0,
+                64,
+                64
+              ],
+              "glyph_rect": [
+                137,
+                4,
+                45,
+                56
+              ],
+              "baseline": 60
+            },
+            {
+              "digit": "3",
+              "cell_rect": [
+                192,
+                0,
+                64,
+                64
+              ],
+              "glyph_rect": [
+                202,
+                4,
+                44,
+                56
+              ],
+              "baseline": 60
+            },
+            {
+              "digit": "4",
+              "cell_rect": [
+                256,
+                0,
+                64,
+                64
+              ],
+              "glyph_rect": [
+                263,
+                4,
+                49,
+                56
+              ],
+              "baseline": 60
+            },
+            {
+              "digit": "5",
+              "cell_rect": [
+                320,
+                0,
+                64,
+                64
+              ],
+              "glyph_rect": [
+                329,
+                4,
+                45,
+                56
+              ],
+              "baseline": 60
+            },
+            {
+              "digit": "6",
+              "cell_rect": [
+                384,
+                0,
+                64,
+                64
+              ],
+              "glyph_rect": [
+                393,
+                4,
+                45,
+                56
+              ],
+              "baseline": 60
+            },
+            {
+              "digit": "7",
+              "cell_rect": [
+                448,
+                0,
+                64,
+                64
+              ],
+              "glyph_rect": [
+                457,
+                4,
+                45,
+                56
+              ],
+              "baseline": 60
+            },
+            {
+              "digit": "8",
+              "cell_rect": [
+                512,
+                0,
+                64,
+                64
+              ],
+              "glyph_rect": [
+                520,
+                4,
+                47,
+                56
+              ],
+              "baseline": 60
+            },
+            {
+              "digit": "9",
+              "cell_rect": [
+                576,
+                0,
+                64,
+                64
+              ],
+              "glyph_rect": [
+                585,
+                4,
+                46,
+                56
+              ],
+              "baseline": 60
+            }
+          ]
+        },
+        "sampling": "bilinear; no mipmaps for native64px HUD"
+      },
+      "ui_dano_cifras_blancas": {
+        "file": "04_interfaz/ui_dano_cifras_blancas.png",
+        "size": [
+          640,
+          64
+        ],
+        "format": "PNG RGBA8",
+        "alpha": "straight",
+        "alpha_bbox_xywh": [
+          8,
+          4,
+          623,
+          56
+        ],
+        "pivot": [
+          320,
+          32
+        ],
+        "min_margin": 4,
+        "alpha_range": [
+          0,
+          255
+        ],
+        "digits": {
+          "order": "0123456789",
+          "cell_size": [
+            64,
+            64
+          ],
+          "columns": 10,
+          "rows": 1,
+          "baseline": 60,
+          "glyph_height_max": 56,
+          "glyphs": [
+            {
+              "digit": "0",
+              "cell_rect": [
+                0,
+                0,
+                64,
+                64
+              ],
+              "glyph_rect": [
+                8,
+                4,
+                47,
+                56
+              ],
+              "baseline": 60
+            },
+            {
+              "digit": "1",
+              "cell_rect": [
+                64,
+                0,
+                64,
+                64
+              ],
+              "glyph_rect": [
+                81,
+                4,
+                30,
+                56
+              ],
+              "baseline": 60
+            },
+            {
+              "digit": "2",
+              "cell_rect": [
+                128,
+                0,
+                64,
+                64
+              ],
+              "glyph_rect": [
+                137,
+                4,
+                45,
+                56
+              ],
+              "baseline": 60
+            },
+            {
+              "digit": "3",
+              "cell_rect": [
+                192,
+                0,
+                64,
+                64
+              ],
+              "glyph_rect": [
+                201,
+                4,
+                45,
+                56
+              ],
+              "baseline": 60
+            },
+            {
+              "digit": "4",
+              "cell_rect": [
+                256,
+                0,
+                64,
+                64
+              ],
+              "glyph_rect": [
+                263,
+                4,
+                50,
+                56
+              ],
+              "baseline": 60
+            },
+            {
+              "digit": "5",
+              "cell_rect": [
+                320,
+                0,
+                64,
+                64
+              ],
+              "glyph_rect": [
+                329,
+                4,
+                46,
+                56
+              ],
+              "baseline": 60
+            },
+            {
+              "digit": "6",
+              "cell_rect": [
+                384,
+                0,
+                64,
+                64
+              ],
+              "glyph_rect": [
+                393,
+                4,
+                45,
+                56
+              ],
+              "baseline": 60
+            },
+            {
+              "digit": "7",
+              "cell_rect": [
+                448,
+                0,
+                64,
+                64
+              ],
+              "glyph_rect": [
+                457,
+                4,
+                45,
+                56
+              ],
+              "baseline": 60
+            },
+            {
+              "digit": "8",
+              "cell_rect": [
+                512,
+                0,
+                64,
+                64
+              ],
+              "glyph_rect": [
+                520,
+                4,
+                47,
+                56
+              ],
+              "baseline": 60
+            },
+            {
+              "digit": "9",
+              "cell_rect": [
+                576,
+                0,
+                64,
+                64
+              ],
+              "glyph_rect": [
+                585,
+                4,
+                46,
+                56
+              ],
+              "baseline": 60
+            }
+          ]
+        },
+        "sampling": "bilinear; no mipmaps for native64px HUD"
+      },
+      "ui_estadistica_alcance": {
+        "file": "04_interfaz/ui_estadistica_alcance.png",
+        "size": [
+          64,
+          64
+        ],
+        "format": "PNG RGBA8",
+        "alpha": "straight",
+        "alpha_bbox_xywh": [
+          4,
+          10,
+          56,
+          44
+        ],
+        "pivot": [
+          32,
+          32
+        ],
+        "min_margin": 4,
+        "alpha_range": [
+          0,
+          255
+        ],
+        "scale_mode": "uniform, preserve aspect"
+      },
+      "ui_estadistica_dano": {
+        "file": "04_interfaz/ui_estadistica_dano.png",
+        "size": [
+          64,
+          64
+        ],
+        "format": "PNG RGBA8",
+        "alpha": "straight",
+        "alpha_bbox_xywh": [
+          8,
+          4,
+          47,
+          56
+        ],
+        "pivot": [
+          32,
+          32
+        ],
+        "min_margin": 4,
+        "alpha_range": [
+          0,
+          255
+        ],
+        "scale_mode": "uniform, preserve aspect"
+      },
+      "ui_estadistica_velocidad": {
+        "file": "04_interfaz/ui_estadistica_velocidad.png",
+        "size": [
+          64,
+          64
+        ],
+        "format": "PNG RGBA8",
+        "alpha": "straight",
+        "alpha_bbox_xywh": [
+          4,
+          18,
+          56,
+          28
+        ],
+        "pivot": [
+          32,
+          32
+        ],
+        "min_margin": 4,
+        "alpha_range": [
+          0,
+          255
+        ],
+        "scale_mode": "uniform, preserve aspect"
+      },
+      "ui_estadistica_vida": {
+        "file": "04_interfaz/ui_estadistica_vida.png",
+        "size": [
+          64,
+          64
+        ],
+        "format": "PNG RGBA8",
+        "alpha": "straight",
+        "alpha_bbox_xywh": [
+          4,
+          8,
+          56,
+          48
+        ],
+        "pivot": [
+          32,
+          32
+        ],
+        "min_margin": 4,
+        "alpha_range": [
+          0,
+          255
+        ],
+        "scale_mode": "uniform, preserve aspect"
+      },
+      "ui_jefe_vida_marco": {
+        "file": "04_interfaz/ui_jefe_vida_marco.png",
+        "size": [
+          1024,
+          64
+        ],
+        "format": "PNG RGBA8",
+        "alpha": "straight",
+        "alpha_bbox_xywh": [
+          4,
+          4,
+          1016,
+          56
+        ],
+        "pivot": [
+          512,
+          32
+        ],
+        "min_margin": 4,
+        "alpha_range": [
+          0,
+          255
+        ],
+        "name_rect": [
+          258,
+          8,
+          508,
+          16
+        ],
+        "fill_rect": [
+          12,
+          35,
+          1000,
+          20
+        ],
+        "nine_slice": {
+          "mode": "compound",
+          "components": [
+            {
+              "name": "name_plate",
+              "source_rect": [
+                252,
+                4,
+                520,
+                24
+              ],
+              "margins_ltrb": [
+                6,
+                4,
+                6,
+                4
+              ],
+              "sections": {
+                "top_left": [
+                  252,
+                  4,
+                  6,
+                  4
+                ],
+                "top": [
+                  258,
+                  4,
+                  508,
+                  4
+                ],
+                "top_right": [
+                  766,
+                  4,
+                  6,
+                  4
+                ],
+                "left": [
+                  252,
+                  8,
+                  6,
+                  16
+                ],
+                "center": [
+                  258,
+                  8,
+                  508,
+                  16
+                ],
+                "right": [
+                  766,
+                  8,
+                  6,
+                  16
+                ],
+                "bottom_left": [
+                  252,
+                  24,
+                  6,
+                  4
+                ],
+                "bottom": [
+                  258,
+                  24,
+                  508,
+                  4
+                ],
+                "bottom_right": [
+                  766,
+                  24,
+                  6,
+                  4
+                ]
+              }
+            },
+            {
+              "name": "health_frame",
+              "source_rect": [
+                4,
+                30,
+                1016,
+                30
+              ],
+              "margins_ltrb": [
+                10,
+                6,
+                10,
+                6
+              ],
+              "sections": {
+                "top_left": [
+                  4,
+                  30,
+                  10,
+                  6
+                ],
+                "top": [
+                  14,
+                  30,
+                  996,
+                  6
+                ],
+                "top_right": [
+                  1010,
+                  30,
+                  10,
+                  6
+                ],
+                "left": [
+                  4,
+                  36,
+                  10,
+                  18
+                ],
+                "center": [
+                  14,
+                  36,
+                  996,
+                  18
+                ],
+                "right": [
+                  1010,
+                  36,
+                  10,
+                  18
+                ],
+                "bottom_left": [
+                  4,
+                  54,
+                  10,
+                  6
+                ],
+                "bottom": [
+                  14,
+                  54,
+                  996,
+                  6
+                ],
+                "bottom_right": [
+                  1010,
+                  54,
+                  10,
+                  6
+                ]
+              }
+            }
+          ]
+        },
+        "resize_note": "Extract each component by source_rect if resizing independently. Keep full1024x64 canvas for direct overlay with the fill. Do not apply a single nine-slice across both stacked components.",
+        "text_zones": {
+          "boss_name": [
+            258,
+            8,
+            508,
+            16
+          ]
+        }
+      },
+      "ui_jefe_vida_relleno": {
+        "file": "04_interfaz/ui_jefe_vida_relleno.png",
+        "size": [
+          1024,
+          64
+        ],
+        "format": "PNG RGBA8",
+        "alpha": "straight",
+        "alpha_bbox_xywh": [
+          12,
+          35,
+          1000,
+          20
+        ],
+        "pivot": [
+          512,
+          32
+        ],
+        "min_margin": 9,
+        "alpha_range": [
+          0,
+          255
+        ],
+        "fill_rect": [
+          12,
+          35,
+          1000,
+          20
+        ],
+        "name_rect": [
+          258,
+          8,
+          508,
+          16
+        ],
+        "fill_direction": "left_to_right",
+        "clip_formula": "clip x=12,y=35,width=round(1000*health_fraction),height=20; keep sprite canvas aligned1:1 with frame.",
+        "render_order": "fill first, frame above it"
+      },
+      "ui_rotulo_derrota": {
+        "file": "04_interfaz/ui_rotulo_derrota.png",
+        "size": [
+          1024,
+          256
+        ],
+        "format": "PNG RGBA8",
+        "alpha": "straight",
+        "alpha_bbox_xywh": [
+          4,
+          4,
+          1016,
+          248
+        ],
+        "pivot": [
+          512,
+          128
+        ],
+        "min_margin": 4,
+        "alpha_range": [
+          0,
+          255
+        ],
+        "interior_alpha": {
+          "target": 224,
+          "center": 224,
+          "body_rect": [
+            52,
+            34,
+            920,
+            170
+          ],
+          "selected_pixels": 155287,
+          "method": "Dark teal RGB family within bounds of main connected panel interior; clamp alpha to224. Preserve RGB and all warm frame/rivet/ornament pixels; lower-alpha boundary pixels stay unchanged."
+        },
+        "text_zones": {
+          "result_title": [
+            100,
+            48,
+            824,
+            152
+          ]
+        },
+        "nine_slice": {
+          "source_rect": [
+            4,
+            4,
+            1016,
+            248
+          ],
+          "margins_ltrb": [
+            96,
+            40,
+            96,
+            48
+          ],
+          "sections": {
+            "top_left": [
+              4,
+              4,
+              96,
+              40
+            ],
+            "top": [
+              100,
+              4,
+              824,
+              40
+            ],
+            "top_right": [
+              924,
+              4,
+              96,
+              40
+            ],
+            "left": [
+              4,
+              44,
+              96,
+              160
+            ],
+            "center": [
+              100,
+              44,
+              824,
+              160
+            ],
+            "right": [
+              924,
+              44,
+              96,
+              160
+            ],
+            "bottom_left": [
+              4,
+              204,
+              96,
+              48
+            ],
+            "bottom": [
+              100,
+              204,
+              824,
+              48
+            ],
+            "bottom_right": [
+              924,
+              204,
+              96,
+              48
+            ]
+          }
+        },
+        "resize_note": "Prefer horizontal resize at256px height, or uniform scale, to retain ribbon proportions."
+      },
+      "ui_rotulo_victoria": {
+        "file": "04_interfaz/ui_rotulo_victoria.png",
+        "size": [
+          1024,
+          256
+        ],
+        "format": "PNG RGBA8",
+        "alpha": "straight",
+        "alpha_bbox_xywh": [
+          4,
+          4,
+          1016,
+          248
+        ],
+        "pivot": [
+          512,
+          128
+        ],
+        "min_margin": 4,
+        "alpha_range": [
+          0,
+          255
+        ],
+        "interior_alpha": {
+          "target": 224,
+          "center": 224,
+          "body_rect": [
+            24,
+            31,
+            976,
+            194
+          ],
+          "selected_pixels": 178485,
+          "method": "Dark teal RGB family within bounds of main connected panel interior; clamp alpha to224. Preserve RGB and all warm frame/rivet/ornament pixels; lower-alpha boundary pixels stay unchanged."
+        },
+        "text_zones": {
+          "result_title": [
+            144,
+            48,
+            736,
+            160
+          ]
+        },
+        "nine_slice": {
+          "source_rect": [
+            4,
+            4,
+            1016,
+            248
+          ],
+          "margins_ltrb": [
+            144,
+            40,
+            144,
+            40
+          ],
+          "sections": {
+            "top_left": [
+              4,
+              4,
+              144,
+              40
+            ],
+            "top": [
+              148,
+              4,
+              728,
+              40
+            ],
+            "top_right": [
+              876,
+              4,
+              144,
+              40
+            ],
+            "left": [
+              4,
+              44,
+              144,
+              168
+            ],
+            "center": [
+              148,
+              44,
+              728,
+              168
+            ],
+            "right": [
+              876,
+              44,
+              144,
+              168
+            ],
+            "bottom_left": [
+              4,
+              212,
+              144,
+              40
+            ],
+            "bottom": [
+              148,
+              212,
+              728,
+              40
+            ],
+            "bottom_right": [
+              876,
+              212,
+              144,
+              40
+            ]
+          }
+        },
+        "resize_note": "Prefer horizontal resize at256px height, or uniform scale, to retain laurel proportions."
+      },
+      "ui_tecnica_punto_lleno": {
+        "file": "04_interfaz/ui_tecnica_punto_lleno.png",
+        "size": [
+          32,
+          32
+        ],
+        "format": "PNG RGBA8",
+        "alpha": "straight",
+        "alpha_bbox_xywh": [
+          4,
+          4,
+          24,
+          24
+        ],
+        "pivot": [
+          16,
+          16
+        ],
+        "min_margin": 4,
+        "alpha_range": [
+          0,
+          255
+        ],
+        "content_rect": [
+          4,
+          4,
+          24,
+          24
+        ],
+        "state": "lleno"
+      },
+      "ui_tecnica_punto_maximo": {
+        "file": "04_interfaz/ui_tecnica_punto_maximo.png",
+        "size": [
+          32,
+          32
+        ],
+        "format": "PNG RGBA8",
+        "alpha": "straight",
+        "alpha_bbox_xywh": [
+          4,
+          4,
+          24,
+          24
+        ],
+        "pivot": [
+          16,
+          16
+        ],
+        "min_margin": 4,
+        "alpha_range": [
+          0,
+          255
+        ],
+        "content_rect": [
+          4,
+          4,
+          24,
+          24
+        ],
+        "state": "maximo"
+      },
+      "ui_tecnica_punto_vacio": {
+        "file": "04_interfaz/ui_tecnica_punto_vacio.png",
+        "size": [
+          32,
+          32
+        ],
+        "format": "PNG RGBA8",
+        "alpha": "straight",
+        "alpha_bbox_xywh": [
+          4,
+          4,
+          24,
+          24
+        ],
+        "pivot": [
+          16,
+          16
+        ],
+        "min_margin": 4,
+        "alpha_range": [
+          0,
+          255
+        ],
+        "content_rect": [
+          4,
+          4,
+          24,
+          24
+        ],
+        "state": "vacio"
+      },
+      "ui_tecnica_velo_recarga": {
+        "file": "04_interfaz/ui_tecnica_velo_recarga.png",
+        "size": [
+          128,
+          128
+        ],
+        "format": "PNG RGBA8",
+        "alpha": "straight",
+        "alpha_bbox_xywh": [
+          12,
+          12,
+          104,
+          104
+        ],
+        "pivot": [
+          64,
+          64
+        ],
+        "min_margin": 12,
+        "alpha_range": [
+          0,
+          146
+        ],
+        "content_rect": [
+          12,
+          12,
+          104,
+          104
+        ],
+        "alpha_nominal": 140,
+        "alpha_median_content": 140.0,
+        "overlay_note": "Align with128x128 approved technique slot. The12px transparent gutter leaves the orange frame visible."
+      },
+      "logo_dragon_survivors": {
+        "file": "04_interfaz/logo_dragon_survivors.png",
+        "size": [
+          1024,
+          384
+        ],
+        "format": "PNG RGBA8",
+        "alpha": "straight",
+        "alpha_bbox_xywh": [
+          4,
+          105,
+          1016,
+          173
+        ],
+        "pivot": [
+          512,
+          192
+        ],
+        "min_margin": 4,
+        "alpha_range": [
+          0,
+          255
+        ],
+        "text": "Dragon Survivors",
+        "scale_mode": "uniform, preserve aspect"
+      },
+      "hub_ficha_survivors": {
+        "file": "04_interfaz/hub_ficha_survivors.png",
+        "size": [
+          512,
+          512
+        ],
+        "format": "PNG RGBA8",
+        "alpha": "straight",
+        "alpha_bbox_xywh": [
+          3,
+          11,
+          494,
+          494
+        ],
+        "pivot": [
+          256,
+          256
+        ],
+        "min_margin": 3,
+        "alpha_range": [
+          0,
+          255
+        ],
+        "scale_mode": "uniform, preserve aspect"
+      }
+    }
+  },
+  "avisos_jefe": {
+    "version": 1,
+    "project": "Dragon Survivors",
+    "batch": 3,
+    "format": "PNG RGBA straight alpha",
+    "coordinate_origin": "top-left",
+    "dimensions_units": "pixels",
+    "avisos": [
+      {
+        "id": "aviso_anillo_peligro_octavo",
+        "archivo": "03_avisos_jefe/aviso_anillo_peligro_octavo.png",
+        "size": [
+          256,
+          256
+        ],
+        "pivot": [
+          128,
+          128
+        ],
+        "alpha_bbox": [
+          128,
+          4,
+          215,
+          57
+        ],
+        "projection": "top-down UV; project onto ground in runtime after rotation/repetition",
+        "sector_degrees": [
+          0,
+          45
+        ],
+        "angular_bounds": "Both boundaries included; exact45-degree endpoint pixel prevents raster cracks when rotating neighboring sectors.",
+        "orientation": "0=up, clockwise",
+        "repeat_count": 8,
+        "rotation_step": 45,
+        "ring_radii_px": {
+          "inner_50_percent_alpha": 103,
+          "outer_50_percent_alpha": 123,
+          "outer_limit": 124
+        },
+        "radial_normalization": "Geometric polar remapping of generated ring to constant radial bounds; half-sector mirrored to give identical start/end paint profiles."
+      },
+      {
+        "id": "aviso_flecha_cofre",
+        "archivo": "03_avisos_jefe/aviso_flecha_cofre.png",
+        "size": [
+          128,
+          128
+        ],
+        "pivot": [
+          64,
+          64
+        ],
+        "alpha_bbox": [
+          13,
+          4,
+          115,
+          124
+        ],
+        "projection": "screen-space",
+        "direction": [
+          0,
+          -1
+        ]
+      },
+      {
+        "id": "aviso_flecha_jefe",
+        "archivo": "03_avisos_jefe/aviso_flecha_jefe.png",
+        "size": [
+          128,
+          128
+        ],
+        "pivot": [
+          64,
+          64
+        ],
+        "alpha_bbox": [
+          13,
+          4,
+          115,
+          124
+        ],
+        "projection": "screen-space",
+        "direction": [
+          0,
+          -1
+        ]
+      },
+      {
+        "id": "aviso_franja_carga",
+        "archivo": "03_avisos_jefe/aviso_franja_carga.png",
+        "size": [
+          256,
+          64
+        ],
+        "pivot": [
+          128,
+          32
+        ],
+        "alpha_bbox": [
+          0,
+          4,
+          256,
+          60
+        ],
+        "projection": "top-down UV; project onto ground in runtime after rotation/repetition",
+        "repeat_axis": "x",
+        "transparent_margin": [
+          0,
+          4,
+          0,
+          4
+        ],
+        "seam_processing": "Mirrored half-tile from generated painted stripe; first and last RGBA columns are identical."
+      },
+      {
+        "id": "aviso_impacto_suelo",
+        "archivo": "03_avisos_jefe/aviso_impacto_suelo.png",
+        "size": [
+          256,
+          256
+        ],
+        "pivot": [
+          128,
+          128
+        ],
+        "alpha_bbox": [
+          4,
+          67,
+          252,
+          189
+        ],
+        "projection": "painted elevated55degree camera"
+      }
+    ],
+    "integration_notes": [
+      "El octavo ocupa un sector exacto de 0 a 45 grados, desde arriba y en sentido horario. Usar siempre su lienzo de 256×256 y pivote [128,128]; no recortar ni centrar por la caja alfa.",
+      "Componer 8 copias a 0,45,90,135,180,225,270 y 315 grados. Se incluyen los píxeles de la frontera de 45 grados para impedir grietas de rasterización. La geometría es circular en UV; proyectar al terreno después de girar.",
+      "La franja de 256×64 se repite a sangre en X: no añadir margen transparente lateral. Conserva 4 px de transparencia arriba y abajo. Las columnas RGBA primera y última son idénticas.",
+      "La diana de impacto ya tiene la perspectiva de 55 grados pintada; no aplicarle una segunda compresión vertical.",
+      "Las dos flechas miran hacia arriba con vector [0,-1] y pivote [64,64]. Girar siempre desde el lienzo completo."
+    ],
+    "recogibles": {
+      "count": 10,
+      "size": [
+        128,
+        128
+      ],
+      "ground_pivot": [
+        64,
+        124
+      ],
+      "gem_art_max_extent": {
+        "blue": 76,
+        "green": 98,
+        "red": 120
+      },
+      "gem_note": "No normalizar las tres gemas al mismo tamaño al importarlas; su escala visual representa el valor.",
+      "chest_note": "Estados cerrado y abierto del mismo diseño. Se ajustó la escala por la caja inferior y el apoyo común en y=124, permitiendo mayor altura de la tapa abierta. No normalizar sus cajas alfa por separado.",
+      "assets": [
+        {
+          "id": "recogible_bomba_energia",
+          "archivo": "01_recogibles/recogible_bomba_energia.png",
+          "pivot": [
+            64,
+            124
+          ],
+          "size": [
+            128,
+            128
+          ],
+          "alpha_bbox": [
+            9,
+            4,
+            119,
+            124
+          ]
+        },
+        {
+          "id": "recogible_capsula_vida",
+          "archivo": "01_recogibles/recogible_capsula_vida.png",
+          "pivot": [
+            64,
+            124
+          ],
+          "size": [
+            128,
+            128
+          ],
+          "alpha_bbox": [
+            32,
+            4,
+            95,
+            124
+          ]
+        },
+        {
+          "id": "recogible_cofre_abierto",
+          "archivo": "01_recogibles/recogible_cofre_abierto.png",
+          "pivot": [
+            64,
+            124
+          ],
+          "size": [
+            128,
+            128
+          ],
+          "alpha_bbox": [
+            23,
+            5,
+            115,
+            124
+          ]
+        },
+        {
+          "id": "recogible_cofre_cerrado",
+          "archivo": "01_recogibles/recogible_cofre_cerrado.png",
+          "pivot": [
+            64,
+            124
+          ],
+          "size": [
+            128,
+            128
+          ],
+          "alpha_bbox": [
+            21,
+            35,
+            107,
+            124
+          ]
+        },
+        {
+          "id": "recogible_gema_exp_azul",
+          "archivo": "01_recogibles/recogible_gema_exp_azul.png",
+          "pivot": [
+            64,
+            124
+          ],
+          "size": [
+            128,
+            128
+          ],
+          "alpha_bbox": [
+            31,
+            48,
+            97,
+            124
+          ]
+        },
+        {
+          "id": "recogible_gema_exp_roja",
+          "archivo": "01_recogibles/recogible_gema_exp_roja.png",
+          "pivot": [
+            64,
+            124
+          ],
+          "size": [
+            128,
+            128
+          ],
+          "alpha_bbox": [
+            13,
+            4,
+            115,
+            124
+          ]
+        },
+        {
+          "id": "recogible_gema_exp_verde",
+          "archivo": "01_recogibles/recogible_gema_exp_verde.png",
+          "pivot": [
+            64,
+            124
+          ],
+          "size": [
+            128,
+            128
+          ],
+          "alpha_bbox": [
+            21,
+            26,
+            106,
+            124
+          ]
+        },
+        {
+          "id": "recogible_iman",
+          "archivo": "01_recogibles/recogible_iman.png",
+          "pivot": [
+            64,
+            124
+          ],
+          "size": [
+            128,
+            128
+          ],
+          "alpha_bbox": [
+            8,
+            4,
+            120,
+            124
+          ]
+        },
+        {
+          "id": "recogible_moneda_zeni",
+          "archivo": "01_recogibles/recogible_moneda_zeni.png",
+          "pivot": [
+            64,
+            124
+          ],
+          "size": [
+            128,
+            128
+          ],
+          "alpha_bbox": [
+            4,
+            30,
+            124,
+            124
+          ]
+        },
+        {
+          "id": "recogible_reloj",
+          "archivo": "01_recogibles/recogible_reloj.png",
+          "pivot": [
+            64,
+            124
+          ],
+          "size": [
+            128,
+            128
+          ],
+          "alpha_bbox": [
+            4,
+            9,
+            124,
+            124
+          ]
+        }
+      ]
+    }
+  },
+  "decorado": {
+    "schema_version": "1.0",
+    "titulo": "Dragon Survivors · Llanura · Tanda 3",
+    "cantidad": 23,
+    "coordenadas": "Origen superior izquierdo, x hacia derecha, y hacia abajo. Pivotes normalizados respecto a ancho y alto del PNG.",
+    "procedencia": "Arte original generado con ImageGen integrado, usando el suelo y la ficha Rogue aprobados como referencia de estilo.",
+    "postproceso": "Exportacion proporcional, recorte de alfa y limpieza de motas transparentes; sin sustitucion del arte por dibujo o texturas procedurales.",
+    "assets": [
+      {
+        "id": "fondo_llanura_suelo_02",
+        "archivo": "05_llanura/suelos/fondo_llanura_suelo_02.png",
+        "nombre": "Suelo de llanura con hierba",
+        "tipo": "suelo",
+        "dimensiones_px": [
+          1024,
+          1024
+        ],
+        "ancla_px": [
+          512,
+          512
+        ],
+        "pivote_normalizado": [
+          0.5,
+          0.5
+        ],
+        "caja_alfa_px": [
+          0,
+          0,
+          1024,
+          1024
+        ],
+        "alfa": false,
+        "opaco": true,
+        "repeticion_x": true,
+        "repeticion_y": true,
+        "decal": false,
+        "camara_grados_sobre_horizontal": 55,
+        "uso_ancla": "centro del suelo",
+        "margen_transparente_minimo_px": 0,
+        "sombra": "sin sombra proyectada adicional; volumen y contacto integrados en la ilustracion",
+        "qa": {
+          "id": "fondo_llanura_suelo_02",
+          "size": [
+            1024,
+            1024
+          ],
+          "RGBA": true,
+          "correct_size": true,
+          "alpha_min": 255,
+          "alpha_max": 255,
+          "bbox": [
+            0,
+            0,
+            1024,
+            1024
+          ],
+          "anchor_px": [
+            512,
+            512
+          ],
+          "edge_lr_mae": 1.66,
+          "edge_tb_mae": 1.526,
+          "edge_lr_p95": 5.0,
+          "edge_tb_p95": 4.0,
+          "interior_adjacent_mae": 1.294,
+          "opaque": true
+        },
+        "repeticion_revision_visual": "Mosaico 2x2 inspeccionado: sin corte abrupto de color o linea en la union. Patron de distribucion reconocible al repetir.",
+        "igualdad_exacta_bordes": false,
+        "procesamiento_bordes": "Sin igualado, reflejo ni mezcla artificial de bordes.",
+        "excepcion_margen": "Suelo opaco a sangre: margen exterior de 0 px requerido para repeticion.",
+        "mezcla_variantes": "Las variantes comparten paleta y escala. Para mezclar variantes distintas, usar transiciones con alfa; no se garantiza identidad entre bordes de archivos distintos."
+      },
+      {
+        "id": "fondo_llanura_suelo_03",
+        "archivo": "05_llanura/suelos/fondo_llanura_suelo_03.png",
+        "nombre": "Suelo de llanura seco",
+        "tipo": "suelo",
+        "dimensiones_px": [
+          1024,
+          1024
+        ],
+        "ancla_px": [
+          512,
+          512
+        ],
+        "pivote_normalizado": [
+          0.5,
+          0.5
+        ],
+        "caja_alfa_px": [
+          0,
+          0,
+          1024,
+          1024
+        ],
+        "alfa": false,
+        "opaco": true,
+        "repeticion_x": true,
+        "repeticion_y": true,
+        "decal": false,
+        "camara_grados_sobre_horizontal": 55,
+        "uso_ancla": "centro del suelo",
+        "margen_transparente_minimo_px": 0,
+        "sombra": "sin sombra proyectada adicional; volumen y contacto integrados en la ilustracion",
+        "qa": {
+          "id": "fondo_llanura_suelo_03",
+          "size": [
+            1024,
+            1024
+          ],
+          "RGBA": true,
+          "correct_size": true,
+          "alpha_min": 255,
+          "alpha_max": 255,
+          "bbox": [
+            0,
+            0,
+            1024,
+            1024
+          ],
+          "anchor_px": [
+            512,
+            512
+          ],
+          "edge_lr_mae": 1.359,
+          "edge_tb_mae": 1.224,
+          "edge_lr_p95": 3.0,
+          "edge_tb_p95": 3.0,
+          "interior_adjacent_mae": 1.095,
+          "opaque": true
+        },
+        "repeticion_revision_visual": "Mosaico 2x2 inspeccionado: sin corte abrupto de color o linea en la union. Patron de distribucion reconocible al repetir.",
+        "igualdad_exacta_bordes": false,
+        "procesamiento_bordes": "Sin igualado, reflejo ni mezcla artificial de bordes.",
+        "excepcion_margen": "Suelo opaco a sangre: margen exterior de 0 px requerido para repeticion.",
+        "mezcla_variantes": "Las variantes comparten paleta y escala. Para mezclar variantes distintas, usar transiciones con alfa; no se garantiza identidad entre bordes de archivos distintos."
+      },
+      {
+        "id": "fondo_llanura_suelo_04",
+        "archivo": "05_llanura/suelos/fondo_llanura_suelo_04.png",
+        "nombre": "Suelo de llanura pedregoso",
+        "tipo": "suelo",
+        "dimensiones_px": [
+          1024,
+          1024
+        ],
+        "ancla_px": [
+          512,
+          512
+        ],
+        "pivote_normalizado": [
+          0.5,
+          0.5
+        ],
+        "caja_alfa_px": [
+          0,
+          0,
+          1024,
+          1024
+        ],
+        "alfa": false,
+        "opaco": true,
+        "repeticion_x": true,
+        "repeticion_y": true,
+        "decal": false,
+        "camara_grados_sobre_horizontal": 55,
+        "uso_ancla": "centro del suelo",
+        "margen_transparente_minimo_px": 0,
+        "sombra": "sin sombra proyectada adicional; volumen y contacto integrados en la ilustracion",
+        "qa": {
+          "id": "fondo_llanura_suelo_04",
+          "size": [
+            1024,
+            1024
+          ],
+          "RGBA": true,
+          "correct_size": true,
+          "alpha_min": 255,
+          "alpha_max": 255,
+          "bbox": [
+            0,
+            0,
+            1024,
+            1024
+          ],
+          "anchor_px": [
+            512,
+            512
+          ],
+          "edge_lr_mae": 1.482,
+          "edge_tb_mae": 1.185,
+          "edge_lr_p95": 4.0,
+          "edge_tb_p95": 3.0,
+          "interior_adjacent_mae": 1.3,
+          "opaque": true
+        },
+        "repeticion_revision_visual": "Mosaico 2x2 inspeccionado: sin corte abrupto de color o linea en la union. Patron de distribucion reconocible al repetir.",
+        "igualdad_exacta_bordes": false,
+        "procesamiento_bordes": "Sin igualado, reflejo ni mezcla artificial de bordes.",
+        "excepcion_margen": "Suelo opaco a sangre: margen exterior de 0 px requerido para repeticion.",
+        "mezcla_variantes": "Las variantes comparten paleta y escala. Para mezclar variantes distintas, usar transiciones con alfa; no se garantiza identidad entre bordes de archivos distintos."
+      },
+      {
+        "id": "llanura_arbusto_01",
+        "archivo": "05_llanura/adornos/llanura_arbusto_01.png",
+        "nombre": "Arbusto redondo verde",
+        "tipo": "adorno",
+        "dimensiones_px": [
+          256,
+          256
+        ],
+        "ancla_px": [
+          128,
+          221
+        ],
+        "pivote_normalizado": [
+          0.5,
+          0.863281
+        ],
+        "caja_alfa_px": [
+          4,
+          33,
+          252,
+          222
+        ],
+        "alfa": true,
+        "opaco": false,
+        "repeticion_x": false,
+        "repeticion_y": false,
+        "decal": false,
+        "camara_grados_sobre_horizontal": 55,
+        "uso_ancla": "centro horizontal de la base visual",
+        "margen_transparente_minimo_px": 4,
+        "sombra": "sin sombra proyectada adicional; volumen y contacto integrados en la ilustracion",
+        "qa": {
+          "id": "llanura_arbusto_01",
+          "size": [
+            256,
+            256
+          ],
+          "RGBA": true,
+          "correct_size": true,
+          "alpha_min": 0,
+          "alpha_max": 255,
+          "bbox": [
+            4,
+            33,
+            252,
+            222
+          ],
+          "anchor_px": [
+            128,
+            221
+          ],
+          "margin_min": 4,
+          "margin_ok": true,
+          "exterior_alpha_zero": true
+        }
+      },
+      {
+        "id": "llanura_arbusto_02",
+        "archivo": "05_llanura/adornos/llanura_arbusto_02.png",
+        "nombre": "Arbusto de tres grupos",
+        "tipo": "adorno",
+        "dimensiones_px": [
+          256,
+          256
+        ],
+        "ancla_px": [
+          128,
+          238
+        ],
+        "pivote_normalizado": [
+          0.5,
+          0.929688
+        ],
+        "caja_alfa_px": [
+          4,
+          17,
+          252,
+          239
+        ],
+        "alfa": true,
+        "opaco": false,
+        "repeticion_x": false,
+        "repeticion_y": false,
+        "decal": false,
+        "camara_grados_sobre_horizontal": 55,
+        "uso_ancla": "centro horizontal de la base visual",
+        "margen_transparente_minimo_px": 4,
+        "sombra": "sin sombra proyectada adicional; volumen y contacto integrados en la ilustracion",
+        "qa": {
+          "id": "llanura_arbusto_02",
+          "size": [
+            256,
+            256
+          ],
+          "RGBA": true,
+          "correct_size": true,
+          "alpha_min": 0,
+          "alpha_max": 255,
+          "bbox": [
+            4,
+            17,
+            252,
+            239
+          ],
+          "anchor_px": [
+            128,
+            238
+          ],
+          "margin_min": 4,
+          "margin_ok": true,
+          "exterior_alpha_zero": true
+        }
+      },
+      {
+        "id": "llanura_arbusto_03",
+        "archivo": "05_llanura/adornos/llanura_arbusto_03.png",
+        "nombre": "Arbusto seco",
+        "tipo": "adorno",
+        "dimensiones_px": [
+          256,
+          256
+        ],
+        "ancla_px": [
+          128,
+          221
+        ],
+        "pivote_normalizado": [
+          0.5,
+          0.863281
+        ],
+        "caja_alfa_px": [
+          4,
+          34,
+          252,
+          222
+        ],
+        "alfa": true,
+        "opaco": false,
+        "repeticion_x": false,
+        "repeticion_y": false,
+        "decal": false,
+        "camara_grados_sobre_horizontal": 55,
+        "uso_ancla": "centro horizontal de la base visual",
+        "margen_transparente_minimo_px": 4,
+        "sombra": "sin sombra proyectada adicional; volumen y contacto integrados en la ilustracion",
+        "qa": {
+          "id": "llanura_arbusto_03",
+          "size": [
+            256,
+            256
+          ],
+          "RGBA": true,
+          "correct_size": true,
+          "alpha_min": 0,
+          "alpha_max": 255,
+          "bbox": [
+            4,
+            34,
+            252,
+            222
+          ],
+          "anchor_px": [
+            128,
+            221
+          ],
+          "margin_min": 4,
+          "margin_ok": true,
+          "exterior_alpha_zero": true
+        }
+      },
+      {
+        "id": "llanura_crater_01",
+        "archivo": "05_llanura/adornos/llanura_crater_01.png",
+        "nombre": "Cráter poco profundo",
+        "tipo": "adorno",
+        "dimensiones_px": [
+          256,
+          256
+        ],
+        "ancla_px": [
+          128,
+          221
+        ],
+        "pivote_normalizado": [
+          0.5,
+          0.863281
+        ],
+        "caja_alfa_px": [
+          4,
+          33,
+          252,
+          222
+        ],
+        "alfa": true,
+        "opaco": false,
+        "repeticion_x": false,
+        "repeticion_y": false,
+        "decal": false,
+        "camara_grados_sobre_horizontal": 55,
+        "uso_ancla": "centro horizontal de la base visual",
+        "margen_transparente_minimo_px": 4,
+        "sombra": "sin sombra proyectada adicional; volumen y contacto integrados en la ilustracion",
+        "qa": {
+          "id": "llanura_crater_01",
+          "size": [
+            256,
+            256
+          ],
+          "RGBA": true,
+          "correct_size": true,
+          "alpha_min": 0,
+          "alpha_max": 255,
+          "bbox": [
+            4,
+            33,
+            252,
+            222
+          ],
+          "anchor_px": [
+            128,
+            221
+          ],
+          "margin_min": 4,
+          "margin_ok": true,
+          "exterior_alpha_zero": true
+        }
+      },
+      {
+        "id": "llanura_crater_02",
+        "archivo": "05_llanura/adornos/llanura_crater_02.png",
+        "nombre": "Cráter ancho",
+        "tipo": "adorno",
+        "dimensiones_px": [
+          256,
+          256
+        ],
+        "ancla_px": [
+          128,
+          212
+        ],
+        "pivote_normalizado": [
+          0.5,
+          0.828125
+        ],
+        "caja_alfa_px": [
+          4,
+          43,
+          252,
+          213
+        ],
+        "alfa": true,
+        "opaco": false,
+        "repeticion_x": false,
+        "repeticion_y": false,
+        "decal": false,
+        "camara_grados_sobre_horizontal": 55,
+        "uso_ancla": "centro horizontal de la base visual",
+        "margen_transparente_minimo_px": 4,
+        "sombra": "sin sombra proyectada adicional; volumen y contacto integrados en la ilustracion",
+        "qa": {
+          "id": "llanura_crater_02",
+          "size": [
+            256,
+            256
+          ],
+          "RGBA": true,
+          "correct_size": true,
+          "alpha_min": 0,
+          "alpha_max": 255,
+          "bbox": [
+            4,
+            43,
+            252,
+            213
+          ],
+          "anchor_px": [
+            128,
+            212
+          ],
+          "margin_min": 4,
+          "margin_ok": true,
+          "exterior_alpha_zero": true
+        }
+      },
+      {
+        "id": "llanura_crater_03",
+        "archivo": "05_llanura/adornos/llanura_crater_03.png",
+        "nombre": "Cráter agrietado",
+        "tipo": "adorno",
+        "dimensiones_px": [
+          256,
+          256
+        ],
+        "ancla_px": [
+          128,
+          229
+        ],
+        "pivote_normalizado": [
+          0.5,
+          0.894531
+        ],
+        "caja_alfa_px": [
+          4,
+          26,
+          252,
+          230
+        ],
+        "alfa": true,
+        "opaco": false,
+        "repeticion_x": false,
+        "repeticion_y": false,
+        "decal": false,
+        "camara_grados_sobre_horizontal": 55,
+        "uso_ancla": "centro horizontal de la base visual",
+        "margen_transparente_minimo_px": 4,
+        "sombra": "sin sombra proyectada adicional; volumen y contacto integrados en la ilustracion",
+        "qa": {
+          "id": "llanura_crater_03",
+          "size": [
+            256,
+            256
+          ],
+          "RGBA": true,
+          "correct_size": true,
+          "alpha_min": 0,
+          "alpha_max": 255,
+          "bbox": [
+            4,
+            26,
+            252,
+            230
+          ],
+          "anchor_px": [
+            128,
+            229
+          ],
+          "margin_min": 4,
+          "margin_ok": true,
+          "exterior_alpha_zero": true
+        }
+      },
+      {
+        "id": "llanura_restos_01",
+        "archivo": "05_llanura/adornos/llanura_restos_01.png",
+        "nombre": "Restos de costillas",
+        "tipo": "adorno",
+        "dimensiones_px": [
+          256,
+          256
+        ],
+        "ancla_px": [
+          128,
+          239
+        ],
+        "pivote_normalizado": [
+          0.5,
+          0.933594
+        ],
+        "caja_alfa_px": [
+          4,
+          16,
+          252,
+          240
+        ],
+        "alfa": true,
+        "opaco": false,
+        "repeticion_x": false,
+        "repeticion_y": false,
+        "decal": false,
+        "camara_grados_sobre_horizontal": 55,
+        "uso_ancla": "centro horizontal de la base visual",
+        "margen_transparente_minimo_px": 4,
+        "sombra": "sin sombra proyectada adicional; volumen y contacto integrados en la ilustracion",
+        "qa": {
+          "id": "llanura_restos_01",
+          "size": [
+            256,
+            256
+          ],
+          "RGBA": true,
+          "correct_size": true,
+          "alpha_min": 0,
+          "alpha_max": 255,
+          "bbox": [
+            4,
+            16,
+            252,
+            240
+          ],
+          "anchor_px": [
+            128,
+            239
+          ],
+          "margin_min": 4,
+          "margin_ok": true,
+          "exterior_alpha_zero": true
+        }
+      },
+      {
+        "id": "llanura_restos_02",
+        "archivo": "05_llanura/adornos/llanura_restos_02.png",
+        "nombre": "Huesos dispersos",
+        "tipo": "adorno",
+        "dimensiones_px": [
+          256,
+          256
+        ],
+        "ancla_px": [
+          128,
+          219
+        ],
+        "pivote_normalizado": [
+          0.5,
+          0.855469
+        ],
+        "caja_alfa_px": [
+          4,
+          35,
+          252,
+          220
+        ],
+        "alfa": true,
+        "opaco": false,
+        "repeticion_x": false,
+        "repeticion_y": false,
+        "decal": false,
+        "camara_grados_sobre_horizontal": 55,
+        "uso_ancla": "centro horizontal de la base visual",
+        "margen_transparente_minimo_px": 4,
+        "sombra": "sin sombra proyectada adicional; volumen y contacto integrados en la ilustracion",
+        "qa": {
+          "id": "llanura_restos_02",
+          "size": [
+            256,
+            256
+          ],
+          "RGBA": true,
+          "correct_size": true,
+          "alpha_min": 0,
+          "alpha_max": 255,
+          "bbox": [
+            4,
+            35,
+            252,
+            220
+          ],
+          "anchor_px": [
+            128,
+            219
+          ],
+          "margin_min": 4,
+          "margin_ok": true,
+          "exterior_alpha_zero": true
+        }
+      },
+      {
+        "id": "llanura_restos_03",
+        "archivo": "05_llanura/adornos/llanura_restos_03.png",
+        "nombre": "Restos de piedra",
+        "tipo": "adorno",
+        "dimensiones_px": [
+          256,
+          256
+        ],
+        "ancla_px": [
+          128,
+          239
+        ],
+        "pivote_normalizado": [
+          0.5,
+          0.933594
+        ],
+        "caja_alfa_px": [
+          4,
+          15,
+          252,
+          240
+        ],
+        "alfa": true,
+        "opaco": false,
+        "repeticion_x": false,
+        "repeticion_y": false,
+        "decal": false,
+        "camara_grados_sobre_horizontal": 55,
+        "uso_ancla": "centro horizontal de la base visual",
+        "margen_transparente_minimo_px": 4,
+        "sombra": "sin sombra proyectada adicional; volumen y contacto integrados en la ilustracion",
+        "qa": {
+          "id": "llanura_restos_03",
+          "size": [
+            256,
+            256
+          ],
+          "RGBA": true,
+          "correct_size": true,
+          "alpha_min": 0,
+          "alpha_max": 255,
+          "bbox": [
+            4,
+            15,
+            252,
+            240
+          ],
+          "anchor_px": [
+            128,
+            239
+          ],
+          "margin_min": 4,
+          "margin_ok": true,
+          "exterior_alpha_zero": true
+        }
+      },
+      {
+        "id": "llanura_roca_01",
+        "archivo": "05_llanura/adornos/llanura_roca_01.png",
+        "nombre": "Roca ancha",
+        "tipo": "adorno",
+        "dimensiones_px": [
+          256,
+          256
+        ],
+        "ancla_px": [
+          128,
+          206
+        ],
+        "pivote_normalizado": [
+          0.5,
+          0.804688
+        ],
+        "caja_alfa_px": [
+          4,
+          48,
+          252,
+          207
+        ],
+        "alfa": true,
+        "opaco": false,
+        "repeticion_x": false,
+        "repeticion_y": false,
+        "decal": false,
+        "camara_grados_sobre_horizontal": 55,
+        "uso_ancla": "centro horizontal de la base visual",
+        "margen_transparente_minimo_px": 4,
+        "sombra": "sin sombra proyectada adicional; volumen y contacto integrados en la ilustracion",
+        "qa": {
+          "id": "llanura_roca_01",
+          "size": [
+            256,
+            256
+          ],
+          "RGBA": true,
+          "correct_size": true,
+          "alpha_min": 0,
+          "alpha_max": 255,
+          "bbox": [
+            4,
+            48,
+            252,
+            207
+          ],
+          "anchor_px": [
+            128,
+            206
+          ],
+          "margin_min": 4,
+          "margin_ok": true,
+          "exterior_alpha_zero": true
+        }
+      },
+      {
+        "id": "llanura_roca_02",
+        "archivo": "05_llanura/adornos/llanura_roca_02.png",
+        "nombre": "Roca alta",
+        "tipo": "adorno",
+        "dimensiones_px": [
+          256,
+          256
+        ],
+        "ancla_px": [
+          128,
+          251
+        ],
+        "pivote_normalizado": [
+          0.5,
+          0.980469
+        ],
+        "caja_alfa_px": [
+          56,
+          4,
+          199,
+          252
+        ],
+        "alfa": true,
+        "opaco": false,
+        "repeticion_x": false,
+        "repeticion_y": false,
+        "decal": false,
+        "camara_grados_sobre_horizontal": 55,
+        "uso_ancla": "centro horizontal de la base visual",
+        "margen_transparente_minimo_px": 4,
+        "sombra": "sin sombra proyectada adicional; volumen y contacto integrados en la ilustracion",
+        "qa": {
+          "id": "llanura_roca_02",
+          "size": [
+            256,
+            256
+          ],
+          "RGBA": true,
+          "correct_size": true,
+          "alpha_min": 0,
+          "alpha_max": 255,
+          "bbox": [
+            56,
+            4,
+            199,
+            252
+          ],
+          "anchor_px": [
+            128,
+            251
+          ],
+          "margin_min": 4,
+          "margin_ok": true,
+          "exterior_alpha_zero": true
+        }
+      },
+      {
+        "id": "llanura_roca_03",
+        "archivo": "05_llanura/adornos/llanura_roca_03.png",
+        "nombre": "Grupo de rocas",
+        "tipo": "adorno",
+        "dimensiones_px": [
+          256,
+          256
+        ],
+        "ancla_px": [
+          128,
+          242
+        ],
+        "pivote_normalizado": [
+          0.5,
+          0.945312
+        ],
+        "caja_alfa_px": [
+          4,
+          12,
+          252,
+          243
+        ],
+        "alfa": true,
+        "opaco": false,
+        "repeticion_x": false,
+        "repeticion_y": false,
+        "decal": false,
+        "camara_grados_sobre_horizontal": 55,
+        "uso_ancla": "centro horizontal de la base visual",
+        "margen_transparente_minimo_px": 4,
+        "sombra": "sin sombra proyectada adicional; volumen y contacto integrados en la ilustracion",
+        "qa": {
+          "id": "llanura_roca_03",
+          "size": [
+            256,
+            256
+          ],
+          "RGBA": true,
+          "correct_size": true,
+          "alpha_min": 0,
+          "alpha_max": 255,
+          "bbox": [
+            4,
+            12,
+            252,
+            243
+          ],
+          "anchor_px": [
+            128,
+            242
+          ],
+          "margin_min": 4,
+          "margin_ok": true,
+          "exterior_alpha_zero": true
+        }
+      },
+      {
+        "id": "llanura_roca_04",
+        "archivo": "05_llanura/adornos/llanura_roca_04.png",
+        "nombre": "Losa natural",
+        "tipo": "adorno",
+        "dimensiones_px": [
+          256,
+          256
+        ],
+        "ancla_px": [
+          128,
+          201
+        ],
+        "pivote_normalizado": [
+          0.5,
+          0.785156
+        ],
+        "caja_alfa_px": [
+          4,
+          54,
+          252,
+          202
+        ],
+        "alfa": true,
+        "opaco": false,
+        "repeticion_x": false,
+        "repeticion_y": false,
+        "decal": false,
+        "camara_grados_sobre_horizontal": 55,
+        "uso_ancla": "centro horizontal de la base visual",
+        "margen_transparente_minimo_px": 4,
+        "sombra": "sin sombra proyectada adicional; volumen y contacto integrados en la ilustracion",
+        "qa": {
+          "id": "llanura_roca_04",
+          "size": [
+            256,
+            256
+          ],
+          "RGBA": true,
+          "correct_size": true,
+          "alpha_min": 0,
+          "alpha_max": 255,
+          "bbox": [
+            4,
+            54,
+            252,
+            202
+          ],
+          "anchor_px": [
+            128,
+            201
+          ],
+          "margin_min": 4,
+          "margin_ok": true,
+          "exterior_alpha_zero": true
+        }
+      },
+      {
+        "id": "llanura_transicion_ceniza",
+        "archivo": "05_llanura/transiciones/llanura_transicion_ceniza.png",
+        "nombre": "Mancha de ceniza",
+        "tipo": "transicion",
+        "dimensiones_px": [
+          512,
+          512
+        ],
+        "ancla_px": [
+          256,
+          256
+        ],
+        "pivote_normalizado": [
+          0.5,
+          0.5
+        ],
+        "caja_alfa_px": [
+          4,
+          74,
+          508,
+          437
+        ],
+        "alfa": true,
+        "opaco": false,
+        "repeticion_x": false,
+        "repeticion_y": false,
+        "decal": true,
+        "camara_grados_sobre_horizontal": 55,
+        "uso_ancla": "centro del suelo",
+        "margen_transparente_minimo_px": 4,
+        "sombra": "sin sombra proyectada adicional; volumen y contacto integrados en la ilustracion",
+        "qa": {
+          "id": "llanura_transicion_ceniza",
+          "size": [
+            512,
+            512
+          ],
+          "RGBA": true,
+          "correct_size": true,
+          "alpha_min": 0,
+          "alpha_max": 254,
+          "bbox": [
+            4,
+            74,
+            508,
+            437
+          ],
+          "anchor_px": [
+            256,
+            256
+          ],
+          "margin_min": 4,
+          "margin_ok": true,
+          "exterior_alpha_zero": true,
+          "partial_alpha_pixels": 32878
+        },
+        "modo_mezcla": "Alpha blend normal, sobre la capa de suelo y bajo personajes/props.",
+        "borde": "Silueta irregular con caida gradual del alfa. Exterior de 4 px transparente."
+      },
+      {
+        "id": "llanura_transicion_charco",
+        "archivo": "05_llanura/transiciones/llanura_transicion_charco.png",
+        "nombre": "Charco",
+        "tipo": "transicion",
+        "dimensiones_px": [
+          512,
+          512
+        ],
+        "ancla_px": [
+          256,
+          256
+        ],
+        "pivote_normalizado": [
+          0.5,
+          0.5
+        ],
+        "caja_alfa_px": [
+          4,
+          145,
+          508,
+          366
+        ],
+        "alfa": true,
+        "opaco": false,
+        "repeticion_x": false,
+        "repeticion_y": false,
+        "decal": true,
+        "camara_grados_sobre_horizontal": 55,
+        "uso_ancla": "centro del suelo",
+        "margen_transparente_minimo_px": 4,
+        "sombra": "sin sombra proyectada adicional; volumen y contacto integrados en la ilustracion",
+        "qa": {
+          "id": "llanura_transicion_charco",
+          "size": [
+            512,
+            512
+          ],
+          "RGBA": true,
+          "correct_size": true,
+          "alpha_min": 0,
+          "alpha_max": 253,
+          "bbox": [
+            4,
+            145,
+            508,
+            366
+          ],
+          "anchor_px": [
+            256,
+            256
+          ],
+          "margin_min": 4,
+          "margin_ok": true,
+          "exterior_alpha_zero": true,
+          "partial_alpha_pixels": 29347
+        },
+        "modo_mezcla": "Alpha blend normal, sobre la capa de suelo y bajo personajes/props.",
+        "borde": "Silueta irregular con caida gradual del alfa. Exterior de 4 px transparente."
+      },
+      {
+        "id": "llanura_transicion_hierba_seca",
+        "archivo": "05_llanura/transiciones/llanura_transicion_hierba_seca.png",
+        "nombre": "Mancha de hierba seca",
+        "tipo": "transicion",
+        "dimensiones_px": [
+          512,
+          512
+        ],
+        "ancla_px": [
+          256,
+          256
+        ],
+        "pivote_normalizado": [
+          0.5,
+          0.5
+        ],
+        "caja_alfa_px": [
+          4,
+          65,
+          508,
+          447
+        ],
+        "alfa": true,
+        "opaco": false,
+        "repeticion_x": false,
+        "repeticion_y": false,
+        "decal": true,
+        "camara_grados_sobre_horizontal": 55,
+        "uso_ancla": "centro del suelo",
+        "margen_transparente_minimo_px": 4,
+        "sombra": "sin sombra proyectada adicional; volumen y contacto integrados en la ilustracion",
+        "qa": {
+          "id": "llanura_transicion_hierba_seca",
+          "size": [
+            512,
+            512
+          ],
+          "RGBA": true,
+          "correct_size": true,
+          "alpha_min": 0,
+          "alpha_max": 254,
+          "bbox": [
+            4,
+            65,
+            508,
+            447
+          ],
+          "anchor_px": [
+            256,
+            256
+          ],
+          "margin_min": 4,
+          "margin_ok": true,
+          "exterior_alpha_zero": true,
+          "partial_alpha_pixels": 41095
+        },
+        "modo_mezcla": "Alpha blend normal, sobre la capa de suelo y bajo personajes/props.",
+        "borde": "Silueta irregular con caida gradual del alfa. Exterior de 4 px transparente."
+      },
+      {
+        "id": "llanura_transicion_tierra",
+        "archivo": "05_llanura/transiciones/llanura_transicion_tierra.png",
+        "nombre": "Mancha de tierra",
+        "tipo": "transicion",
+        "dimensiones_px": [
+          512,
+          512
+        ],
+        "ancla_px": [
+          256,
+          256
+        ],
+        "pivote_normalizado": [
+          0.5,
+          0.5
+        ],
+        "caja_alfa_px": [
+          4,
+          44,
+          508,
+          468
+        ],
+        "alfa": true,
+        "opaco": false,
+        "repeticion_x": false,
+        "repeticion_y": false,
+        "decal": true,
+        "camara_grados_sobre_horizontal": 55,
+        "uso_ancla": "centro del suelo",
+        "margen_transparente_minimo_px": 4,
+        "sombra": "sin sombra proyectada adicional; volumen y contacto integrados en la ilustracion",
+        "qa": {
+          "id": "llanura_transicion_tierra",
+          "size": [
+            512,
+            512
+          ],
+          "RGBA": true,
+          "correct_size": true,
+          "alpha_min": 0,
+          "alpha_max": 253,
+          "bbox": [
+            4,
+            44,
+            508,
+            468
+          ],
+          "anchor_px": [
+            256,
+            256
+          ],
+          "margin_min": 4,
+          "margin_ok": true,
+          "exterior_alpha_zero": true,
+          "partial_alpha_pixels": 45876
+        },
+        "modo_mezcla": "Alpha blend normal, sobre la capa de suelo y bajo personajes/props.",
+        "borde": "Silueta irregular con caida gradual del alfa. Exterior de 4 px transparente."
+      },
+      {
+        "id": "llanura_tronco_01",
+        "archivo": "05_llanura/adornos/llanura_tronco_01.png",
+        "nombre": "Tronco caído",
+        "tipo": "adorno",
+        "dimensiones_px": [
+          256,
+          256
+        ],
+        "ancla_px": [
+          128,
+          216
+        ],
+        "pivote_normalizado": [
+          0.5,
+          0.84375
+        ],
+        "caja_alfa_px": [
+          4,
+          39,
+          252,
+          217
+        ],
+        "alfa": true,
+        "opaco": false,
+        "repeticion_x": false,
+        "repeticion_y": false,
+        "decal": false,
+        "camara_grados_sobre_horizontal": 55,
+        "uso_ancla": "centro horizontal de la base visual",
+        "margen_transparente_minimo_px": 4,
+        "sombra": "sin sombra proyectada adicional; volumen y contacto integrados en la ilustracion",
+        "qa": {
+          "id": "llanura_tronco_01",
+          "size": [
+            256,
+            256
+          ],
+          "RGBA": true,
+          "correct_size": true,
+          "alpha_min": 0,
+          "alpha_max": 255,
+          "bbox": [
+            4,
+            39,
+            252,
+            217
+          ],
+          "anchor_px": [
+            128,
+            216
+          ],
+          "margin_min": 4,
+          "margin_ok": true,
+          "exterior_alpha_zero": true
+        }
+      },
+      {
+        "id": "llanura_tronco_02",
+        "archivo": "05_llanura/adornos/llanura_tronco_02.png",
+        "nombre": "Tocón roto",
+        "tipo": "adorno",
+        "dimensiones_px": [
+          256,
+          256
+        ],
+        "ancla_px": [
+          128,
+          243
+        ],
+        "pivote_normalizado": [
+          0.5,
+          0.949219
+        ],
+        "caja_alfa_px": [
+          4,
+          11,
+          252,
+          244
+        ],
+        "alfa": true,
+        "opaco": false,
+        "repeticion_x": false,
+        "repeticion_y": false,
+        "decal": false,
+        "camara_grados_sobre_horizontal": 55,
+        "uso_ancla": "centro horizontal de la base visual",
+        "margen_transparente_minimo_px": 4,
+        "sombra": "sin sombra proyectada adicional; volumen y contacto integrados en la ilustracion",
+        "qa": {
+          "id": "llanura_tronco_02",
+          "size": [
+            256,
+            256
+          ],
+          "RGBA": true,
+          "correct_size": true,
+          "alpha_min": 0,
+          "alpha_max": 255,
+          "bbox": [
+            4,
+            11,
+            252,
+            244
+          ],
+          "anchor_px": [
+            128,
+            243
+          ],
+          "margin_min": 4,
+          "margin_ok": true,
+          "exterior_alpha_zero": true
+        }
+      },
+      {
+        "id": "llanura_tronco_03",
+        "archivo": "05_llanura/adornos/llanura_tronco_03.png",
+        "nombre": "Árbol roto",
+        "tipo": "adorno",
+        "dimensiones_px": [
+          256,
+          256
+        ],
+        "ancla_px": [
+          128,
+          251
+        ],
+        "pivote_normalizado": [
+          0.5,
+          0.980469
+        ],
+        "caja_alfa_px": [
+          35,
+          4,
+          221,
+          252
+        ],
+        "alfa": true,
+        "opaco": false,
+        "repeticion_x": false,
+        "repeticion_y": false,
+        "decal": false,
+        "camara_grados_sobre_horizontal": 55,
+        "uso_ancla": "centro horizontal de la base visual",
+        "margen_transparente_minimo_px": 4,
+        "sombra": "sin sombra proyectada adicional; volumen y contacto integrados en la ilustracion",
+        "qa": {
+          "id": "llanura_tronco_03",
+          "size": [
+            256,
+            256
+          ],
+          "RGBA": true,
+          "correct_size": true,
+          "alpha_min": 0,
+          "alpha_max": 255,
+          "bbox": [
+            35,
+            4,
+            221,
+            252
+          ],
+          "anchor_px": [
+            128,
+            251
+          ],
+          "margin_min": 4,
+          "margin_ok": true,
+          "exterior_alpha_zero": true
+        }
+      }
+    ]
+  },
+  "animaciones_instrucciones": "Las siete hojas tienen una sola fila. Mantener la celda y el ancla fijas; no ajustar cada cuadro a su silueta. Los FPS son una propuesta editable. Las vistas GIF llevan una pausa de inspección que no forma parte de la hoja.",
+  "nueve_secciones_instrucciones": "paneles_nueve_secciones expresa márgenes desde los bordes del PNG completo, incluidos los 4 px transparentes. En interfaz.assets y piezas, nine_slice.margins_ltrb se mide desde su source_rect recortado; utilizar una de las dos representaciones de forma consistente. La barra del jefe se divide por componentes.",
+  "suelo_instrucciones": "Repetir cada textura en XY sobre el plano del suelo. Proyectar a la cámara del juego; no volver a inclinar los objetos ya dibujados a 55°. Mezclar zonas con las manchas de transición."
+}

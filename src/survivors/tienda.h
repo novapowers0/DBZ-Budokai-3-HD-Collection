@@ -27,8 +27,8 @@ struct Progreso {
   uint64_t logros = 0;                       // bit por logro de logros.toml (hasta 64)
   uint32_t luchadores = 0;                   // bit por personaje desbloqueado por un logro (los que no tienen regla estan abiertos)
   int cofres = 0, total_derrotados = 0, total_zeni = 0, evoluciones = 0, mejor_pts = 0;
-  int record[kMaxEscenarios][2] = {};        // mejor puntuacion (formula del ranking) por escenario y dificultad
-  int opc_volumen = 100, opc_zoom10 = 15, opc_sacudida = 1, opc_autoapunte = 1;   // Opciones del menu v2: volumen del modo (0..100), zoom de serie x10, sacudida de pantalla
+  int record[kMaxEscenarios][3] = {};        // mejor puntuacion (formula del ranking) por escenario y dificultad (0 normal, 1 dificil, 2 extremo)
+  int opc_volumen = 100, opc_zoom10 = 15, opc_sacudida = 1, opc_autoapunte = 0;   // Opciones del menu v2: volumen del modo (0..100), zoom de serie x10, sacudida de pantalla
   bool ultimo_record = false;                // (no se guarda) la ultima partida anotada batio el record de su escenario y dificultad
   bool Desbloqueado(int e) const { return e == 0 || (e >= 0 && e < 32 && (desbloqueados >> e) & 1u); }
 };
@@ -65,6 +65,8 @@ Config ConfigDe(const Progreso& g, int escenario, int dificultad);   // lo que e
 // Al acabar una partida: suma sus zeni, la medalla del escenario y los desbloqueos (el siguiente al ganar o al llegar al minuto
 // 10). Devuelve el indice del escenario recien desbloqueado (-1 = ninguno nuevo).
 Medalla MedallaDe(bool victoria, float minuto, int dificultad);
-int Anotar(const Juego& j, int n_escenarios, Progreso* g);
+// abandono (S3-06): conserva zeni, jefes y derrotados, pero no es una partida: ni la cuenta, ni da medalla o record.
+// El escenario siguiente si se abre si paso del minuto 10: el consejo de la pantalla de carga lo promete.
+int Anotar(const Juego& j, int n_escenarios, Progreso* g, bool abandono = false);
 
 }  // namespace dbz3::survivors

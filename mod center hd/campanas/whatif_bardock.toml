@@ -1,0 +1,370 @@
+# What-If: Bardock sobrevive. Receta en WHATIF.md. En cada charla habla primero la cara de la izquierda.
+[campana]
+nombre = "What-If: Bardock sobrevive"
+mod = "whatif_bardock"
+descripcion = "What-If de Universo Dragon: La rebelion saiyana."
+
+[whatif]
+capsulas = [137, 348]
+personajes = [39]
+jugador = 39
+retrato = "bardock_serio"
+busto_catalogo = "bardock_serio"
+busto_premio = "bardock_premio"
+orden = 2
+dificultad = 3
+escena = "whatif_bardock_mini"
+titulo_es = "Bardock sobrevive"
+titulo_en = "Bardock Survives"
+titulo_fr = "Bardock a survécu"
+titulo_de = "Bardock überlebt"
+titulo_it = "Bardock sopravvive"
+titulo_pt = "Bardock sobrevive"
+titulo_ja = "バーダック生存"
+subtitulo_es = "La rebelión saiyana"
+subtitulo_en = "The Saiyan Rebellion"
+subtitulo_fr = "La rébellion saiyenne"
+subtitulo_de = "Die Rebellion der Saiyajins"
+subtitulo_it = "La ribellione Saiyan"
+subtitulo_pt = "A rebelião saiyajin"
+subtitulo_ja = "サイヤ人の反乱"
+descripcion_es = "¿Y si una segunda cápsula hubiera salido del planeta Vegeta, con el padre de Goku dentro?"
+descripcion_en = "What if a second pod had left Planet Vegeta, with Goku's father inside?"
+descripcion_fr = "Et si une seconde capsule avait quitté la planète Vegeta, avec le père de Goku à bord ?"
+descripcion_de = "Was, wenn eine zweite Kapsel den Planeten Vegeta verlassen hätte, mit Gokus Vater an Bord?"
+descripcion_it = "E se una seconda capsula avesse lasciato il pianeta Vegeta, con dentro il padre di Goku?"
+descripcion_pt = "E se uma segunda cápsula tivesse saído do planeta Vegeta, com o pai de Goku dentro?"
+descripcion_ja = "惑星ベジータからもう一つのポッドが飛び立っていたら？乗っていたのは悟空の父だった。"
+recompensa_es = "Traje: Bardock con el gi de Goku"
+recompensa_en = "Costume: Bardock in Goku's gi"
+recompensa_fr = "Tenue : Bardock en gi de Goku"
+recompensa_de = "Kostüm: Bardock in Gokus Gi"
+recompensa_it = "Costume: Bardock con il gi di Goku"
+recompensa_pt = "Traje: Bardock com o gi de Goku"
+recompensa_ja = "コスチューム：悟空の道着のバーダック"
+
+# Dibujos propios, en 2D y con el estilo de los del juego. nativo = el retrato del juego mientras falte (solo con --bustos-nativos).
+[bustos]
+bardock_serio = { png = "bustos/bardock_serio.png", nativo = 1488 }
+bardock_premio = { png = "bustos/bardock_premio.png", nativo = 1488 }
+bardock_furioso = { png = "bustos/bardock_furioso.png", nativo = 1488 }
+bardock_sonriente = { png = "bustos/bardock_sonriente.png", nativo = 1488 }
+
+# --- Saga 1: la caida. El primer combate es su recuerdo de aquel dia.
+[[capitulo]]
+musica_narracion = 4200
+musica_dialogo = 135266
+premio = 294
+rival = 27
+retratos_dialogo = [1463, "bardock_furioso"]
+fondo_mapa = 1529
+escenario = 14
+fondo_dialogo = 1555
+nivel = 1
+dialogo_es = ["¿Un saiyano solo? No veo a nadie. Adiós, mono.", "Conmigo vienen los que mandaste matar. ¡Cambiaré este destino!"]
+dialogo_en = ["One Saiyan, alone? I see no one else. Farewell, monkey.", "Everyone you had killed is with me. I'll change this fate!"]
+dialogo_fr = ["Un Saiyen seul ? Je ne vois personne. Adieu, singe.", "Ceux que tu as fait tuer sont avec moi. Je changerai ce destin !"]
+dialogo_de = ["Ein Saiyajin allein? Ich sehe niemanden. Leb wohl, Affe.", "Alle, die du töten ließest, sind bei mir. Ich ändere dieses Schicksal!"]
+dialogo_it = ["Un Saiyan da solo? Non vedo nessuno. Addio, scimmia.", "Con me ci sono quelli che hai fatto uccidere. Cambierò il destino!"]
+dialogo_pt = ["Um saiyajin sozinho? Não vejo ninguém. Adeus, macaco.", "Comigo vêm todos os que você mandou matar. Mudo este destino!"]
+dialogo_ja = ["たった一人？他に誰も見えませんね。さようなら、お猿さん。", "てめえに殺された仲間も一緒だ。この運命を変えてやる！"]
+victoria_es = ["¿Huyes en una cápsula? Nadie sabrá ni tu nombre.", "Lo sabrá mi hijo. Con eso me basta."]
+victoria_en = ["Fleeing in a pod? No one will even know your name.", "My son will. That's enough for me."]
+victoria_fr = ["Tu fuis en capsule ? Personne ne saura ton nom.", "Mon fils le saura. Ça me suffit."]
+victoria_de = ["Du fliehst in einer Kapsel? Keiner wird deinen Namen kennen.", "Mein Sohn schon. Das reicht mir."]
+victoria_it = ["Scappi in una capsula? Nessuno saprà il tuo nome.", "Lo saprà mio figlio. Mi basta."]
+victoria_pt = ["Fugindo numa cápsula? Ninguém saberá nem seu nome.", "Meu filho saberá. Isso me basta."]
+victoria_ja = ["ポッドで逃げるのですか？名も残りませんよ。", "息子が覚えていりゃ、それで十分だ。"]
+imagen_escena = "whatif_bardock_caida"
+es = ["Bardock vio en sueños el fin de su planeta. Nadie quiso creerle.", "Así que subió solo a plantarle cara a Freezer.", "En nuestra historia murió ese día. En esta, queda una cápsula."]
+fr = ["Bardock a vu en rêve la fin de sa planète. Personne n'a voulu le croire.", "Alors il est monté seul, pour affronter Freezer.", "Dans notre histoire, il est mort ce jour-là. Dans celle-ci, il reste une capsule."]
+de = ["Bardock sah im Traum das Ende seines Planeten. Niemand wollte ihm glauben.", "Also stieg er allein hinauf, um Freezer die Stirn zu bieten.", "In unserer Geschichte starb er an diesem Tag. In dieser bleibt eine Kapsel."]
+it = ["Bardock vide in sogno la fine del suo pianeta. Nessuno gli credette.", "Così salì da solo ad affrontare Freezer.", "Nella nostra storia morì quel giorno. In questa resta una capsula."]
+pt = ["Bardock viu em sonhos o fim do seu planeta. Ninguém quis acreditar nele.", "Então subiu sozinho para encarar o Freeza.", "Na nossa história, ele morreu naquele dia. Nesta, sobra uma cápsula."]
+ja = ["バーダックは夢で故郷の滅びを見た。誰も信じなかった。", "だから一人でフリーザに挑みに行った。", "私たちの知る歴史ではその日死んだ。この歴史ではポッドが一つ残る。"]
+en = ["Bardock saw the end of his planet in a vision. No one would believe him.", "So he went up alone to face Frieza.", "In our story, he died that day. In this one, there is one pod left."]
+llegada_es = ["Mi equipo ya no está. Queda uno que se acuerda de todos: yo."]
+llegada_fr = ["Mon équipe est morte. Un seul se souvient d'eux : moi."]
+llegada_de = ["Meine Truppe ist fort. Einer erinnert sich an alle: ich."]
+llegada_it = ["La squadra non c'è più. Uno li ricorda tutti: io."]
+llegada_pt = ["Minha equipe se foi. Resta um que lembra de todos: eu."]
+llegada_ja = ["仲間はもういない。皆を覚えているのはオレ一人だ。"]
+llegada_en = ["My crew is gone. There's one left who remembers them all: me."]
+mapa_es = ["Dormí años, rumbo a la Tierra. Y aquí, un niño con mi cara."]
+mapa_fr = ["Des années de sommeil vers la Terre. Et un enfant à mon image."]
+mapa_de = ["Jahre geschlafen, Kurs Erde. Ein Junge mit meinem Gesicht."]
+mapa_it = ["Anni di sonno verso la Terra. E un bimbo con la mia faccia."]
+mapa_pt = ["Dormi anos rumo à Terra. E aqui, um menino com a minha cara."]
+mapa_ja = ["何年も眠って地球へ。ここに俺と同じ顔の少年がいる。"]
+mapa_en = ["I slept for years, bound for Earth. And here, a boy with my face."]
+
+[[capitulo]]
+musica_dialogo = 135267
+premio = 138
+rival = 1
+retratos = [1432, "bardock_sonriente"]
+escenario = 6
+nivel = 0
+dialogo_es = ["¡Hola! ¿Por qué tienes el pelo como yo? ¡Me enseñó mi abuelito!", "Así que un terrícola cuidó de ti... Enséñame cómo peleas."]
+dialogo_en = ["Hi! Why is your hair like mine? My grandpa taught me!", "So an Earthling took care of you... Show me how you fight."]
+dialogo_fr = ["Salut ! Pourquoi t'as mes cheveux ? C'est papi qui m'a appris !", "Un Terrien s'est occupé de toi... Montre-moi comment tu te bats."]
+dialogo_de = ["Hallo! Warum hast du Haare wie ich? Mein Opa hat's mir beigebracht!", "Ein Erdling hat also für dich gesorgt... Zeig mir, wie du kämpfst."]
+dialogo_it = ["Ciao! Perché hai i miei capelli? Me l'ha insegnato il nonno!", "Un terrestre si è preso cura di te... Fammi vedere come combatti."]
+dialogo_pt = ["Oi! Por que tem meu cabelo? Foi meu vovô que ensinou!", "Então um terráqueo cuidou de você... Mostre como luta."]
+dialogo_ja = ["オッス！なんでオラと同じ髪なんだ？じっちゃんに習ったぞ！", "そうか…地球人が育ててくれたのか。戦い方を見せてみろ。"]
+victoria_es = ["¡Qué fuerte eres! ¿Me enseñas a hacer eso?", "Me llamo Bardock. Mañana, al amanecer. No te duermas."]
+victoria_en = ["You're so strong! Will you teach me that?", "The name's Bardock. Tomorrow at dawn. Don't oversleep."]
+victoria_fr = ["T'es super fort ! Tu m'apprends à faire ça ?", "Je m'appelle Bardock. Demain, à l'aube. Sois debout."]
+victoria_de = ["Du bist stark! Bringst du mir das bei?", "Ich heiße Bardock. Morgen früh. Verschlaf nicht."]
+victoria_it = ["Sei fortissimo! Mi insegni a farlo?", "Mi chiamo Bardock. Domani all'alba. Non dormire troppo."]
+victoria_pt = ["Você é muito forte! Me ensina a fazer isso?", "Eu me chamo Bardock. Amanhã, ao amanhecer. Não durma."]
+victoria_ja = ["おめえ強えなあ！オラにも教えてくれよ！", "バーダックだ。明日の夜明けに来い。寝坊するなよ。"]
+fondo_dialogo = 1541
+
+# --- Saga 2: los anos en la Tierra
+[[capitulo]]
+llegada_musica = 4210
+saga = true
+rival = 11
+fondo_mapa = 1541
+escenario = 0
+fondo_dialogo = 1543
+nivel = 1
+dialogo_es = ["Aparta, viejo. Vengo a por tu hijo. ¡Este mundo será mío!", "¿Viejo? Un saiyano es joven hasta los ochenta. Aquí hay quien lo cuide."]
+dialogo_en = ["Move, old man. I'm here for your son. This world will be mine!", "Old? A Saiyan's young till eighty. This world already has a guardian."]
+dialogo_fr = ["Pousse-toi, le vieux. Je viens pour ton fils. Ce monde sera à moi !", "Vieux ? Un Saiyen reste jeune à 80 ans. Ce monde a déjà un gardien."]
+dialogo_de = ["Aus dem Weg, Alter. Ich will deinen Sohn. Diese Welt wird mein!", "Alt? Ein Saiyajin ist bis achtzig jung. Diese Welt hat schon einen Hüter."]
+dialogo_it = ["Spostati, vecchio. Sono qui per tuo figlio. Questo mondo è mio!", "Vecchio? Un Saiyan è giovane a ottanta. Qui c'è già chi lo protegge."]
+dialogo_pt = ["Saia da frente, velho. Vim pelo seu filho. Este mundo será meu!", "Velho? Saiyajin é jovem aos oitenta. Este mundo já tem quem cuide dele."]
+dialogo_ja = ["どけ、じじい。貴様の息子に用がある。この世界はオレがもらう！", "じじいだと？サイヤ人は八十まで若い。ここにはもう守るやつがいる。"]
+victoria_es = ["¿Por qué no acabas conmigo?", "Mi hijo te quiere de rival. Cosas suyas."]
+victoria_en = ["Why don't you finish me off?", "My son wants you as a rival. That's just him."]
+victoria_fr = ["Pourquoi tu ne m'achèves pas ?", "Mon fils te veut comme rival. Il est comme ça."]
+victoria_de = ["Warum machst du mich nicht fertig?", "Mein Sohn will dich als Rivalen. So ist er eben."]
+victoria_it = ["Perché non mi finisci?", "Mio figlio ti vuole come rivale. È fatto così."]
+victoria_pt = ["Por que não acaba comigo?", "Meu filho te quer como rival. Coisas dele."]
+victoria_ja = ["なぜとどめを刺さん？", "息子がライバルに欲しがってるんでな。"]
+imagenes = [{ imagen = "whatif_bardock_nino", paginas = 2, musica = 4194 }, { imagen = "whatif_bardock_maestro", musica = 4201 }]
+es = ["Lo entrena durante años. No le habla de conquistar. Le habla de proteger.", "Un día, el niño lo llama «papá». Bardock mira para otro lado un buen rato.", "Goku crece. En el torneo lo espera Piccolo, y no viene a por el premio.", "Bardock se cruza en su camino. Antes tendrá que hablar con el padre."]
+fr = ["Il l'entraîne pendant des années. Il ne parle pas de conquête. Il parle de protéger.", "Un jour, l'enfant l'appelle « papa ». Bardock regarde ailleurs un long moment.", "Goku grandit. Au tournoi l'attend Piccolo, et pas pour le prix.", "Bardock lui barre la route. Il faudra d'abord parler au père."]
+de = ["Er trainiert ihn jahrelang. Er spricht nicht vom Erobern. Er spricht vom Schützen.", "Eines Tages nennt der Junge ihn „Papa“. Bardock schaut lange zur Seite.", "Goku wächst heran. Im Turnier wartet Piccolo, und nicht wegen des Preisgelds.", "Bardock stellt sich ihm in den Weg. Erst muss er mit dem Vater reden."]
+it = ["Lo allena per anni. Non gli parla di conquiste. Gli parla di proteggere.", "Un giorno il bambino lo chiama «papà». Bardock guarda altrove a lungo.", "Goku cresce. Al torneo lo attende Piccolo, e non per il premio.", "Bardock gli sbarra la strada. Prima dovrà parlare con il padre."]
+pt = ["Treina o menino por anos. Não fala de conquistar. Fala de proteger.", "Um dia, o menino o chama de “pai”. Bardock olha para o lado por um bom tempo.", "Goku cresce. No torneio, Piccolo o espera, e não é pelo prêmio.", "Bardock entra no caminho dele. Antes, terá que conversar com o pai."]
+ja = ["何年もかけて鍛える。征服ではなく、守ることを教えた。", "ある日、子供が「父ちゃん」と呼んだ。バーダックはしばらく目をそらす。", "悟空は成長する。天下一武道会でピッコロが待つ。賞金目当てではない。", "バーダックが立ちはだかる。まずは父親と話をつけねばならぬ。"]
+en = ["He trains him for years. He never speaks of conquest. He speaks of protecting.", "One day the boy calls him \"Dad\". Bardock looks away for quite a while.", "Goku grows up. Piccolo awaits at the tournament, and not for the prize money.", "Bardock steps in his way. He'll have to deal with the father first."]
+llegada_es = ["¡Papá, que es mi combate! Bueno... Vale. Pero el siguiente es mío."]
+llegada_fr = ["Papa, c'est mon combat ! Bon... D'accord. Le prochain est à moi."]
+llegada_de = ["Papa, das ist mein Kampf! Na ja... Gut. Der nächste ist meiner."]
+llegada_it = ["Papà, è il mio scontro! Va bene... Ok. Ma il prossimo è mio."]
+llegada_pt = ["Pai, essa luta é minha! Bom... Tá. Mas a próxima é minha."]
+llegada_ja = ["父ちゃん、それはオラの試合だ！…まあいいや。次はオラの番だ！"]
+llegada_en = ["Dad, that's my fight! Well... Fine. But the next one's mine."]
+retrato_llegada = 1416
+mapa_es = ["Cinco años de paz. Hasta soy abuelo. Y ahora, una cápsula... ¿Raditz?"]
+mapa_fr = ["Cinq ans de paix. Déjà grand-père. Et une capsule... Raditz ?"]
+mapa_de = ["Fünf Jahre Frieden. Ich bin Opa. Und jetzt eine Kapsel... Raditz?"]
+mapa_it = ["Cinque anni di pace. Sono già nonno. E ora una capsula... Raditz?"]
+mapa_pt = ["Cinco anos de paz. Até já sou avô. E agora, uma cápsula... Raditz?"]
+mapa_ja = ["五年の平和。孫までできた。なのに今、ポッドが…ラディッツ？"]
+mapa_en = ["Five years of peace. I'm even a grandfather. And now, a pod... Raditz?"]
+
+[[capitulo]]
+rival = 18
+escenario = 5
+fondo_dialogo = 1526
+nivel = 1
+dialogo_es = ["¿Padre? ¡Te daban por muerto! Sirvo a Freezer. ¡Y tú, con esta chusma!", "Os dijeron muchas cosas. Esa chusma es tu familia."]
+dialogo_en = ["Father? We thought you dead! I obey Frieza, and you hide with this rabble!", "They told you many things. That rabble is your family."]
+dialogo_fr = ["Père ? On te disait mort ! Je sers Freezer. Et tu vis avec cette racaille !", "On t'a dit bien des choses. Cette racaille, c'est ta famille."]
+dialogo_de = ["Vater? Du sollst tot sein! Ich diene Freezer, und du bist bei dem Pack!", "Man sagte euch vieles. Dieses Pack ist deine Familie."]
+dialogo_it = ["Padre? Ti davano morto! Obbedisco a Freezer. E tu con questa gentaglia!", "Vi dissero tante cose. Quella gentaglia è la tua famiglia."]
+dialogo_pt = ["Pai? Disseram que você morreu! Sirvo ao Freeza. E você com essa ralé!", "Disseram muita coisa. Essa ralé é a sua família."]
+dialogo_ja = ["親父！？死んだと聞いていたぞ！フリーザ様に従い、こんな連中とか！", "いろいろ聞かされたようだな。こんな連中がお前の家族だ。"]
+victoria_es = ["¿Y ahora qué? ¿Me rematas?", "Ahora eliges tú. A mí nadie me dejó hacerlo."]
+victoria_en = ["What now? You finish me?", "Now you choose. No one ever let me."]
+victoria_fr = ["Et maintenant ? Tu m'achèves ?", "Maintenant, tu choisis. Moi, je n'ai pas pu."]
+victoria_de = ["Und jetzt? Gibst du mir den Rest?", "Jetzt entscheidest du. Mich ließ man nie."]
+victoria_it = ["E adesso? Mi finisci?", "Adesso scegli tu. A me non l'hanno mai permesso."]
+victoria_pt = ["E agora? Vai acabar comigo?", "Agora você escolhe. A mim nunca deixaram."]
+victoria_ja = ["それで？とどめを刺すのか？", "お前が選べ。オレには選ばせてもらえなかった。"]
+mapa_es = ["Me quedo, padre. Pero en un año vendrán Nappa y Vegeta."]
+mapa_fr = ["Je reste, père. Mais dans un an viendront Nappa et Vegeta."]
+mapa_de = ["Ich bleibe, Vater. Aber in einem Jahr kommen Nappa und Vegeta."]
+mapa_it = ["Resto, padre. Ma tra un anno arriveranno Nappa e Vegeta."]
+mapa_pt = ["Eu fico, pai. Mas em um ano virão Nappa e Vegeta."]
+mapa_ja = ["残るよ、親父。でも一年後、ナッパとベジータが来る。"]
+mapa_en = ["I'm staying, Father. But in a year, Nappa and Prince Vegeta will come."]
+retrato_mapa = 1459
+
+[[capitulo]]
+musica_dialogo = 135279
+premio = 415
+rival = 7
+traje_rival = 3
+escenario = 4
+fondo_dialogo = 1528
+nivel = 2
+companero = 0
+victoria_es = ["¡Mientes! Freezer no... ¡Mientes!", "Pregúntaselo. Y míralo a los ojos."]
+victoria_en = ["You're lying! Frieza didn't... You're lying!", "Ask him. And look him in the eye."]
+victoria_fr = ["Tu mens ! Freezer n'a pas... Tu mens !", "Demande-lui. Et regarde-le dans les yeux."]
+victoria_de = ["Du lügst! Freezer hat nicht... Du lügst!", "Frag ihn. Und sieh ihm dabei in die Augen."]
+victoria_it = ["Menti! Freezer non... Menti!", "Chiediglielo. E guardalo negli occhi."]
+victoria_pt = ["Mentira! O Freeza não... Mentira!", "Pergunte a ele. E olhe nos olhos dele."]
+victoria_ja = ["うそだ！フリーザが…そんなはずは！", "本人に聞け。目をそらすなよ。"]
+dialogo_es = ["Raditz frena a Nappa. ¿Un muerto? ¡A mi padre lo mató un meteorito!", "Príncipe, ¿quién mató a tu padre? Tiene nombre y le haces reverencias."]
+dialogo_fr = ["Raditz occupe Nappa. Un mort ? Mon père est mort par une météorite !", "Prince, sais-tu qui a tué ton père ? Il a un nom, et tu t'inclines."]
+dialogo_de = ["Raditz hält Nappa auf. Ein Toter? Vater starb durch einen Meteoriten!", "Prinz, wer tötete deinen Vater? Er hat einen Namen, du dienst ihm."]
+dialogo_it = ["Raditz intrattiene Nappa. Un morto? Mio padre è morto per un meteorite!", "Principe, sai chi ha ucciso tuo padre? Ha un nome, e tu gli fai inchini."]
+dialogo_pt = ["Raditz entretém o Nappa. Um morto? Meu pai morreu por um meteoro!", "Príncipe, sabe quem matou seu pai? Ele tem nome, e você se curva."]
+dialogo_ja = ["ラディッツがナッパを相手してる。オレには死人？父上は隕石で死んだ！", "王子、お前の父を殺したのは誰か？名前がある。そいつに頭を下げてるな。"]
+dialogo_en = ["Raditz keeps Nappa busy. A dead man? My father died by a meteor!", "Prince, do you know who killed your father? He has a name, and you bow."]
+
+[[maestro_marca]]
+musica_dialogo = 135268
+saga = 1
+rival = 10
+retratos_victoria = [1446, "bardock_sonriente"]
+escenario = 2
+fondo_dialogo = 1525
+nivel = 0
+dialogo_es = ["¿Usted es el padre de Goku? ¡Se nota! ¡Y he entrenado mucho!", "Y tú, el que siempre sale volando. Pues enséñamelo. Sin miedo."]
+dialogo_en = ["You're Goku's dad? It shows! And I've trained hard!", "And you always get thrown around. Show me. Don't hold back."]
+dialogo_fr = ["Vous êtes le père de Goku ? Ça se voit ! Et j'ai bien travaillé !", "Toi, tu finis toujours en l'air. Montre-moi. N'aie pas peur."]
+dialogo_de = ["Sie sind Gokus Vater? Das sieht man! Ich habe hart trainiert!", "Du fliegst immer durch die Luft. Zeig es mir. Nur keine Angst."]
+dialogo_it = ["Lei è il padre di Goku? Si vede! E mi sono allenato tanto!", "E tu sei quello che finisce per aria. Fammi vedere. Senza paura."]
+dialogo_pt = ["O senhor é o pai do Goku? Dá para ver! E eu treinei muito!", "E você é o que sempre sai voando. Então me mostre. Sem medo."]
+dialogo_ja = ["悟空の親父さんですか？そっくりだ！オレも修行したんですよ！", "いつも吹っ飛ばされてるやつか。なら見せてみろ。遠慮はいらん。"]
+victoria_es = ["¿Qué tal? ¡Sigo de una pieza!", "Mi hijo sabe elegir amigos."]
+victoria_en = ["How was that? I'm still in one piece!", "My son knows how to pick his friends."]
+victoria_fr = ["Alors ? Je suis encore entier !", "Mon fils sait choisir ses amis."]
+victoria_de = ["Na? Ich bin noch ganz!", "Mein Sohn hat ein Händchen für Freunde."]
+victoria_it = ["Com'è andata? Sono ancora intero!", "Mio figlio sa scegliersi gli amici."]
+victoria_pt = ["Que tal? Ainda estou inteiro!", "Meu filho sabe escolher os amigos."]
+victoria_ja = ["どうです？まだ立ってますよ！", "息子はいい友を選んだな。"]
+mapa_es = ["Ese bajito tiene más agallas que muchos saiyanos."]
+mapa_en = ["That little guy has more guts than most Saiyans."]
+mapa_fr = ["Ce petit a plus de cran que bien des Saiyens."]
+mapa_de = ["Der Kleine hat mehr Mut als viele Saiyajins."]
+mapa_it = ["Quel piccoletto ha più fegato di molti Saiyan."]
+mapa_pt = ["Aquele baixinho tem mais coragem que muito saiyajin."]
+mapa_ja = ["あのチビ、並のサイヤ人より度胸がある。"]
+
+# --- Saga 3: Namek
+[[capitulo]]
+musica_dialogo = 135273
+mapa_musica = 4209
+saga = true
+planeta = 1
+rival = 20
+escenario = 7
+nivel = 2
+companero = 0
+llegada_es = ["Ahí está su nave. Kakarot, pégate a mí."]
+llegada_en = ["There's his ship. Kakarot, stay close to me."]
+llegada_fr = ["Voilà son vaisseau. Kakarot, reste près de moi."]
+llegada_de = ["Da ist sein Schiff. Kakarott, bleib dicht bei mir."]
+llegada_it = ["Ecco la sua nave. Kakaroth, stammi vicino."]
+llegada_pt = ["Lá está a nave dele. Kakarotto, fique perto de mim."]
+llegada_ja = ["やつの船だ。カカロット、そばを離れるな。"]
+dialogo_es = ["¿Bardock? ¡Estabas muerto! ¡Serás un buen cuerpo de repuesto!", "Me lo dicen mucho. Kakarot, ponte detrás. Que no te apunte."]
+dialogo_en = ["Bardock? But you were dead! You'll make a fine spare body!", "I hear that a lot. Kakarot, get behind me. Don't let him aim at you."]
+dialogo_fr = ["Bardock ? Mais tu étais mort ! Tu feras un bon corps de rechange !", "On me le dit souvent. Kakarot, passe derrière lui. Qu'il ne te vise pas."]
+dialogo_de = ["Bardock? Du warst doch tot! Du gibst einen guten Ersatzkörper ab!", "Das höre ich oft. Kakarott, hinter ihn. Er darf nicht auf dich zielen."]
+dialogo_it = ["Bardock? Ma tu eri morto! Sarai un ottimo corpo di ricambio!", "Me lo dicono spesso. Kakaroth, dietro di lui. Non farti puntare."]
+dialogo_pt = ["Bardock? Mas você estava morto! Vai dar um belo corpo reserva!", "Ouço muito isso. Kakarotto, fique atrás dele. Não o deixe mirar."]
+dialogo_ja = ["バーダック！？死んだはずでは！予備の体にちょうどいい！", "よく言われる。カカロット、背後に回れ。狙わせるな。"]
+victoria_es = ["Freezer te aplastará... como aquel día.", "Aquel día no estaba mi hijo."]
+victoria_en = ["Frieza will crush you... just like that day.", "My son wasn't with me that day."]
+victoria_fr = ["Freezer va t'écraser... comme ce jour-là.", "Ce jour-là, mon fils n'était pas là."]
+victoria_de = ["Freezer wird dich zermalmen... wie damals.", "Damals war mein Sohn nicht dabei."]
+victoria_it = ["Freezer ti schiaccerà... come quel giorno.", "Quel giorno non c'era mio figlio."]
+victoria_pt = ["Freeza vai te esmagar... como naquele dia.", "Naquele dia meu filho não estava."]
+victoria_ja = ["フリーザ様に潰されるぞ…あの日のようにな。", "あの日は、息子がいなかった。"]
+imagenes = [{ imagen = "whatif_bardock_pregunta", paginas = 2, musica = 4206 }, { imagen = "whatif_bardock_namek", musica = 4201 }]
+es = ["Vegeta se lo preguntó a Freezer. Freezer se echó a reír.", "Salió vivo de milagro. Y juró que iba a quitarle Namek y sus Bolas de Dragón.", "Raditz venció a Nappa y lo oyó por su rastreador. Él y Piccolo guardan la Tierra.", "Aquel día, Bardock escapó. Hoy va a buscarlo con su hijo, en la nave de Bulma."]
+fr = ["Vegeta posa la question à Freezer. Freezer éclata de rire.", "Il en sortit par miracle. Et jura d'arracher à Freezer Namek et ses Boules de Dragon.", "Raditz a vaincu Nappa et l'a entendu au scouter. Lui et Piccolo gardent la Terre.", "Ce jour-là, Bardock s'échappa. Il le traque avec son fils, dans le vaisseau de Bulma."]
+de = ["Vegeta fragte Freezer. Freezer brach in Gelächter aus.", "Er kam mit knapper Not davon. Und schwor, ihm Namek und die Dragon Balls zu nehmen.", "Raditz besiegte Nappa und hörte es über seinen Scouter. Er und Piccolo hüten die Erde.", "Damals entkam Bardock. Heute sucht er ihn mit seinem Sohn, in Bulmas Schiff."]
+it = ["Vegeta lo chiese a Freezer. Freezer scoppiò a ridere.", "Ne uscì vivo per miracolo. E giurò di togliergli Namecc e le sue Sfere del Drago.", "Raditz ha battuto Nappa e l'ha saputo dallo scouter. Con Piccolo protegge la Terra.", "Quel giorno Bardock scappò. Oggi va a cercarlo con suo figlio, sulla nave di Bulma."]
+pt = ["Vegeta perguntou ao Freeza. Freeza caiu na risada.", "Saiu vivo por milagre. E jurou tirar dele Namek e as Esferas do Dragão.", "Raditz venceu Nappa e ouviu pelo seu rastreador. Ele e Piccolo guardam a Terra.", "Naquele dia, Bardock escapou. Hoje vai procurá-lo com o filho, na nave de Bulma."]
+ja = ["ベジータはフリーザに問いただした。フリーザは笑い飛ばした。", "奇跡的に生き延びた。そしてナメック星とドラゴンボールを奪うと誓った。", "ラディッツはナッパを倒し、スカウターで聞いた。彼とピッコロが地球を守る。", "あの日、バーダックは逃げた。今、息子と共にブルマの船で彼を追う。"]
+en = ["Vegeta asked Frieza. Frieza burst out laughing.", "He barely got out alive. And swore to take Namek and its Dragon Balls from him.", "Raditz beat Nappa and heard it on his scouter. He and Piccolo guard Earth.", "That day, Bardock got away. Now he goes after him with his son, in Bulma's ship."]
+mapa_es = ["¡Soy Dende! ¡Freezer se ha transformado! ¡Vegeta no puede con él!"]
+mapa_fr = ["Je suis Dende ! Freezer s'est transformé ! Vegeta n'y arrive plus !"]
+mapa_de = ["Dende hier! Freezer hat sich verwandelt! Vegeta schafft ihn nicht!"]
+mapa_it = ["Sono Dende! Freezer si è trasformato! Vegeta non ce la fa più!"]
+mapa_pt = ["Sou o Dende! O Freeza se transformou! Vegeta não dá conta dele!"]
+mapa_ja = ["デンデです！フリーザが変身しました！ベジータが勝てません！"]
+mapa_en = ["I'm Dende! Frieza has transformed! Vegeta can't stop him!"]
+retrato_mapa = 1520
+
+[[capitulo]]
+musica_dialogo = 131218
+obligadas = [139]
+rival = 27
+retratos_dialogo = [1466, "bardock_furioso"]
+forma_rival = 3
+escenario = 7
+nivel = 4
+companero = 0
+retratos = [1466, "bardock_serio"]
+retratos_victoria = [1466, 1416]
+dialogo_es = ["Yo te conozco... El mono de la cinta roja. ¿Vienes a morir otra vez?", "Te acuerdas. Mejor así. Vengo a acabar lo de aquel día. Y no voy solo."]
+dialogo_en = ["I know you... The monkey with the red headband. Come to die again?", "You remember. Good. I'm here to finish that day. And I'm not alone."]
+dialogo_fr = ["Je te connais... Le singe au bandeau rouge. Tu viens mourir encore ?", "Tu t'en souviens. Tant mieux. Je finis ce jour-là. Et pas seul."]
+dialogo_de = ["Dich kenne ich... Der Affe mit dem roten Stirnband. Wieder sterben?", "Du erinnerst dich. Gut. Ich beende jenen Tag. Und nicht allein."]
+dialogo_it = ["Ti conosco... La scimmia con la fascia rossa. Vieni a morire ancora?", "Te lo ricordi. Bene. Finisco quel giorno. E non da solo."]
+dialogo_pt = ["Te conheço... O macaco da faixa vermelha. Vem morrer de novo?", "Você lembra. Melhor assim. Acabo o daquele dia. E não venho só."]
+dialogo_ja = ["見覚えがありますね…赤いバンダナの猿。また死にに来たのですか？", "覚えていたか。話が早い。あの日の続きだ。今度は一人じゃねえ。"]
+victoria_es = ["¡Os borré a todos! ¡A todos! ¡No pueden vencerme... dos monos!", "Te dejaste a mi padre. Y él me encontró. ¡Ahora, papá! ¡Termínalo!"]
+victoria_en = ["I wiped you all out! All of you! I can't lose... to two monkeys!", "You missed my dad. And he found me. Now, Dad! Finish it!"]
+victoria_fr = ["Je vous ai tous effacés ! Tous ! Je ne perds pas contre deux singes !", "Tu as raté mon père. Et lui m'a trouvé. Papa, finis-en !"]
+victoria_de = ["Ich löschte euch alle aus! Alle! Ich verliere nicht gegen zwei Affen!", "Meinen Vater nicht. Und er hat mich gefunden. Papa, mach es zu Ende!"]
+victoria_it = ["Vi avevo cancellati tutti! Tutti! Non posso perdere contro due scimmie!", "Ti è sfuggito mio padre. E lui ha trovato me. Papà, finiscilo!"]
+victoria_pt = ["Eu apaguei todos vocês! Todos! Não posso perder para dois macacos!", "Meu pai escapou. E ele me encontrou. Pai, acabe com isso!"]
+victoria_ja = ["お前たちは全員消したはずだ！全員！この私が…猿二匹に負けるなど！", "父ちゃんは生きてた。そしてオラを見つけた。父ちゃん、今だ！決めてくれ！"]
+
+[[maestro_marca]]
+saga = 2
+rival = 7
+traje_rival = 3
+escenario = 7
+nivel = 2
+dialogo_es = ["Se lo pregunté. Se rio en mi cara. ¡Lo mataré con mis manos! ¡Quita!", "¿Y qué vas a hacer? Primero demuestra que puedes conmigo."]
+dialogo_en = ["I asked him. He laughed in my face. I'll kill him myself! Move!", "So what will you do? First, show me you can beat me."]
+dialogo_fr = ["Je lui ai demandé. Il m'a ri au nez. Je le tuerai ! Écarte-toi !", "Et que vas-tu faire ? Montre d'abord que tu peux me battre."]
+dialogo_de = ["Ich fragte ihn. Er lachte mir ins Gesicht. Ich töte ihn! Aus dem Weg!", "Und was wirst du tun? Zeig erst, dass du mich schlagen kannst."]
+dialogo_it = ["Gliel'ho chiesto. Mi ha riso in faccia. Lo ucciderò io! Levati!", "E cosa farai? Prima dimostra di potermi battere."]
+dialogo_pt = ["Eu perguntei. Ele riu na minha cara. Vou matá-lo! Saia da frente!", "E o que vai fazer? Primeiro prove que pode comigo."]
+dialogo_ja = ["やつに聞いた。オレの前で笑いやがった。この手で殺す！どけ！", "それで、どうする？まずオレに勝てると証明してみろ。"]
+victoria_es = ["¡Aún puedo seguir!", "Guárdalo para él, príncipe."]
+victoria_en = ["I can still go on!", "Save it for him, Prince."]
+victoria_fr = ["Je peux encore continuer !", "Garde ça pour lui, prince."]
+victoria_de = ["Ich kann noch weiter!", "Heb dir das für ihn auf, Prinz."]
+victoria_it = ["Posso ancora continuare!", "Tienilo per lui, principe."]
+victoria_pt = ["Ainda posso continuar!", "Guarde isso para ele, príncipe."]
+victoria_ja = ["まだ戦える！", "その力はやつに取っておけ、王子。"]
+mapa_es = ["Su padre también era así de terco. Buena señal."]
+mapa_en = ["His father was just as stubborn. That's a good sign."]
+mapa_fr = ["Son père était aussi têtu. C'est bon signe."]
+mapa_de = ["Sein Vater war genauso stur. Ein gutes Zeichen."]
+mapa_it = ["Anche suo padre era così testardo. Buon segno."]
+mapa_pt = ["O pai dele também era teimoso assim. Bom sinal."]
+mapa_ja = ["親父の王もあれくらい頑固だった。悪くない。"]
+
+[[capitulo]]
+cierre_imagenes = [{ imagen = "whatif_bardock_victoria", paginas = 3, musica = 4215 }, { imagen = "whatif_bardock_casa", musica = 4195 }]
+cierre_es = ["Freezer borró un planeta entero. Se le escaparon un padre y un hijo.", "Vegeta se acercó. Y el príncipe inclinó la cabeza ante un soldado raso.", "Dende pidió al dragón que curase las heridas de Namek. Nadie pidió ser inmortal.", "Ahora hay tres generaciones en la montaña. La comida nunca llega."]
+cierre_fr = ["Freezer a effacé une planète entière. Un père et son fils lui ont échappé.", "Vegeta s'approcha. Et le prince inclina la tête devant un simple soldat.", "Dende demanda au dragon de panser Namek. Personne ne demanda l'immortalité.", "Trois générations vivent à la montagne. Il n'y a jamais assez à manger."]
+cierre_de = ["Freezer löschte einen ganzen Planeten aus. Ein Vater und ein Sohn entkamen ihm.", "Vegeta kam näher. Und der Prinz senkte den Kopf vor einem einfachen Soldaten.", "Dende bat den Drachen, Nameks Wunden zu heilen. Niemand bat um Unsterblichkeit.", "Jetzt leben drei Generationen auf dem Berg. Das Essen reicht nie."]
+cierre_it = ["Freezer cancellò un intero pianeta. Gli sfuggirono un padre e un figlio.", "Vegeta si avvicinò. E il principe chinò il capo davanti a un semplice soldato.", "Dende chiese al drago di curare le ferite di Namecc. Nessuno chiese l'immortalità.", "Ora ci sono tre generazioni sulla montagna. Il cibo non basta mai."]
+cierre_pt = ["Freeza apagou um planeta inteiro. Escaparam dele um pai e um filho.", "Vegeta se aproximou. E o príncipe inclinou a cabeça diante de um soldado raso.", "Dende pediu ao dragão que curasse as feridas de Namek. Ninguém pediu imortalidade.", "Agora há três gerações na montanha. A comida nunca é suficiente."]
+cierre_ja = ["フリーザは惑星一つを消した。だが父と子を取り逃した。", "ベジータが近づいた。そして王子は一兵士に頭を下げた。", "デンデはポルンガにナメック星の傷を癒やしてくれと願った。誰も不死を願わなかった。", "今や山には三世代が暮らす。食事はいつも足りない。"]
+cierre_en = ["Frieza wiped out a whole planet. He missed one father and one son.", "Vegeta came closer. And the prince bowed his head to a common soldier.", "Dende asked the dragon to heal Namek's wounds. No one asked to live forever.", "Now three generations live on the mountain. There's never enough food."]
+es = ["Freezer ha caído. Bardock ya no sueña con aquel día.", "Ahora enseña a pelear a su nieto. Goku jura que a veces sonríe."]
+fr = ["Freezer est tombé. Bardock ne rêve plus de ce jour-là.", "Il apprend à son petit-fils à se battre. Goku jure qu'il sourit parfois."]
+de = ["Freezer ist gefallen. Bardock träumt nicht mehr von jenem Tag.", "Er lehrt seinen Enkel das Kämpfen. Goku schwört, er lächelt manchmal."]
+it = ["Freezer è caduto. Bardock non sogna più quel giorno.", "Ora insegna a combattere a suo nipote. Goku giura che a volte sorride."]
+pt = ["Freeza caiu. Bardock não sonha mais com aquele dia.", "Agora ensina o neto a lutar. Goku jura que às vezes ele sorri."]
+ja = ["フリーザは倒れた。バーダックはもうあの日の夢を見ない。", "今は孫に戦いを教えている。悟空が言うには、時々笑うらしい。"]
+en = ["Frieza has fallen. Bardock no longer dreams of that day.", "Now he trains his grandson. Goku swears he smiles sometimes."]

@@ -681,15 +681,22 @@ class Instancia {
     Exigir(host_.paso && host_.pausado && host_.entrada_b && host_.valor_b_relativo && host_.avanzar_b,
            "Host de animacion incompleto");
   }
+  float PasoAnim() {
+    const float v=host_.paso();
+    Exigir(std::isfinite(v) && v>=0.f,"paso de animacion invalido");
+    return v;
+  }
   uint32_t AnimTemporizada(Hilo& h) {
     // EU1C11A0/1C1100, 159881..159935 y159839..159877.
     ExigirAnim();
     h.anim.slot = int(int8_t(uint8_t(Arg(h, 2))));
-    h.anim.tiempo = -host_.paso(); h.anim.limite = float(Signo(Arg(h, 0)));
+    h.anim.tiempo = -PasoAnim(); h.anim.limite = float(Signo(Arg(h, 0)));
     h.sondeo = [](Instancia& m, Hilo& t) {
       if (m.host_.pausado()) return 3u;
       if (t.anim.limite != -1.f) {
-        t.anim.tiempo += m.host_.paso();
+        const float siguiente=t.anim.tiempo+m.PasoAnim();
+        m.Exigir(std::isfinite(siguiente),"desbordamiento del reloj de animacion");
+        t.anim.tiempo=siguiente;
         if (t.anim.limite <= t.anim.tiempo) { t.sondeo = {}; return 1u; }
       }
       m.host_.avanzar_b(t.anim.slot, true);

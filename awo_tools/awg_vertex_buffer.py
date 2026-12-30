@@ -60,8 +60,26 @@ API:
 import struct
 import sys
 
+try:
+    import numpy as _np
+except Exception:      # herramientas sueltas sin numpy: quedan los bucles de siempre
+    _np = None
+
 WINDOW = 44
 GROW_ALIGN = 0x1000   # grow() desplaza el resto del bin en multiplos de esto
+
+# Ventana de 44 B empaquetada (sin relleno): mismos offsets que pack_window/vertices.
+_WINDOW_DTYPE = None
+if _np is not None:
+    _WINDOW_DTYPE = _np.dtype([
+        ("pos", ">f4", (3,)),
+        ("w", ">f4"),
+        ("bone", ">u4"),
+        ("nrm", ">f4", (3,)),
+        ("marker", ">u4"),
+        ("uv", ">f4", (2,)),
+    ])
+    assert _WINDOW_DTYPE.itemsize == WINDOW
 
 
 def be32(b, o): return struct.unpack(">I", b[o:o + 4])[0]
@@ -142,7 +160,10 @@ class AwgVertexBuffer:
         ib_abs = awg0 + ib_rel
         end_abs = awg0 + end_rel
         n_ib = (end_abs - ib_abs) // 2
-        ib = [be16(b, ib_abs + k * 2) for k in range(n_ib)]
+        # No recorrer el IB si la cabecera ya da N. Un IB truncado
+        # sigue siendo un error incluso cuando no se necesitan sus indices.
+        if n_ib > 0 and ib_abs + n_ib * 2 > len(b):
+            raise struct.error("IB truncado")
         # g(0x2C) = TAMANO del buffer de ventanas en bytes (NO un offset). El
         # guest fija el fetch con ese tamano -> es la fuente fiable de n. (El
         # maximo indice del IB solo vale si el IB usa todas las ventanas; en un
@@ -150,6 +171,11 @@ class AwgVertexBuffer:
         # y el loader antiguo calculaba mal vb0.)
         n = vb2_rel // WINDOW
         if n <= 0:
+            if (_np is not None and ib_abs >= 0 and n_ib >= 0
+                    and ib_abs + n_ib * 2 <= len(b)):
+                ib = _np.frombuffer(b, dtype=">u2", count=n_ib, offset=ib_abs).tolist()
+            else:
+                ib = [be16(b, ib_abs + k * 2) for k in range(n_ib)]
             maxv = max((v for v in ib if v != 0xFFFF), default=-1)
             n = maxv + 1
         vb0 = ib_abs - n * WINDOW
@@ -167,7 +193,27 @@ class AwgVertexBuffer:
         o = self.vb0 + w * WINDOW
         return bytes(self.data[o:o + WINDOW])
 
+    def window_struct(self):
+        """Array estructurado (big-endian) de las N ventanas de 44 B."""
+        if _np is None:
+            raise RuntimeError("numpy no disponible")
+        return _np.frombuffer(self.data, dtype=_WINDOW_DTYPE, count=self.n, offset=self.vb0)
+
     def vertices(self):
+        if _np is not None:
+            try:
+                a = self.window_struct()
+                pos = a["pos"].tolist()
+                ww = a["w"].tolist()
+                bone = a["bone"].tolist()
+                nrm = a["nrm"].tolist()
+                marker = a["marker"].tolist()
+                uv = a["uv"].tolist()
+                return [{"pos": tuple(p), "w": w, "bone": b, "nrm": tuple(n),
+                         "marker": m, "uv": tuple(u)}
+                        for p, w, b, n, m, u in zip(pos, ww, bone, nrm, marker, uv)]
+            except (ValueError, TypeError):
+                pass
         out = []
         for w in range(self.n):
             r = self.data[self.vb0 + w * WINDOW:self.vb0 + w * WINDOW + WINDOW]
@@ -182,6 +228,10 @@ class AwgVertexBuffer:
         return out
 
     def indices(self):
+        if (_np is not None and self.n_ib >= 0 and self.ib_abs >= 0
+                and self.ib_abs + self.n_ib * 2 <= len(self.data)):
+            return _np.frombuffer(self.data, dtype=">u2", count=self.n_ib,
+                                  offset=self.ib_abs).tolist()
         return [be16(self.data, self.ib_abs + k * 2) for k in range(self.n_ib)]
 
     def layout(self):

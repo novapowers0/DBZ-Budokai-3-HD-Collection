@@ -2,6 +2,7 @@
 // misiones de B2) y lectura de la ISO de Budokai 1 del jugador (src/pasarela_b1.cpp).
 // Nada del juego de origen va en la version: todo se lee en tiempo de ejecucion de la copia del jugador.
 #pragma once
+#include <functional>
 
 #include <atomic>
 #include <cstdint>
@@ -81,6 +82,7 @@ struct DatosB1 {
   std::vector<CombateB1> historia;   // combates del modo historia (los registros de antes de la tabla del modo)
   std::string idioma;             // "es", "en"... de las imagenes
   std::vector<Imagen> charlas;    // banco de charlas: 2 por combate desde el 2.o (charla de Mr. Satan, aviso)
+  std::vector<Imagen> subtitulos; // 45 lineas de subtitulo originales (las #AMT justo antes del banco: PAL 616-660); vacias si no se leen
   Imagen logo, fondo, satan;      // pantalla del modo: logo, fondo azul y dibujo de Mr. Satan
   ResultadoB1 res;
 };
@@ -120,7 +122,9 @@ uint64_t MezclarAdxPs2(const std::filesystem::path& juego, const std::string& af
 void PausarVocesNB006(bool pausa);
 void SonarEventoMapaIW(const std::filesystem::path& juego, uint32_t clave, int id, int extra);
 // Musica (ADX estereo en bucle) de los modos de PS2: una a la vez; la nueva corta la anterior.
-void OirMusicaPs2(const std::filesystem::path& juego, const std::string& afs, int entrada, float volumen, float desde_s = 0);
+using ObservadorPcm = std::function<void(const std::vector<int16_t>&, int)>;
+void OirMusicaPs2(const std::filesystem::path& juego, const std::string& afs, int entrada, float volumen, float desde_s = 0,
+                 ObservadorPcm observar = {});
 void CallarMusicaPs2();
 // Tarea BGM de B2 PAL (WinMM): actualizar cada cuadro del tablero, fuera de su candado.
 // -1 pide silencio diferido; CallarMusicaPs2 cancela la tarea y corta inmediatamente.
@@ -172,6 +176,7 @@ bool Busy();
 
 // Datos de la ISO de B1 ya leidos (nullptr = sin ISO o sin leer); pide la lectura si hace falta.
 std::shared_ptr<const DatosB1> DatosLeidos();
+bool LeyendoDatosB1();   // lectura de la ISO en curso
 
 // Avance: user_data/dbz3/pasarela/progreso.toml (una clave por modo; se reescribe entero conservando las demas).
 int LeerProgreso(const std::string& clave, int defecto = 0);

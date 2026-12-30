@@ -1,0 +1,112 @@
+[whatif_uub_mini]
+escenario = 64
+partes = [0,1,2]
+gira = 270
+fov = 23
+ojo0 = [0,4,59]
+mira0 = [0,9.3,0]
+ojo1 = [0,4,59]
+mira1 = [0,9.3,0]
+fig = [
+  { fid = 405, nat = [17,0,0,409,0], pos = [-6,0,3], giro = 38, clip = 0, habla = [0,0] },
+  { fid = 184, nat = [27,0,3,202,129], pos = [6,0,-3], giro = -40, clip = 1, habla = [0,0], cuadro = 20, desde = 0, vaiven = 0.1 },
+]
+
+[whatif_uub_aviso]
+escenario = 62
+partes = [0,1,2]
+gira = 66
+planos = [
+  { ojo0 = [8,10,57], mira0 = [0,5.9,0], ojo1 = [7,10,55], mira1 = [0,5.9,0], fov = 34, habla = -1 },
+  { ojo0 = [-4,7,44], mira0 = [0,4.3,0], ojo1 = [-3,7,42], mira1 = [0,4.3,0], fov = 34, habla = -1 },
+]
+fig = [
+  { fid = 405, nat = [17,0,0,409,88], pos = [0,0,0], giro = 21, clip = 1, habla = [0,0], cuadro = 89, desde = 65, vaiven = 6 },
+]
+
+[whatif_uub_antes]
+escenario = 62
+partes = [0,1,2]
+gira = 94
+planos = [
+  { ojo0 = [4,11,71], mira0 = [0,7,0], ojo1 = [3,11,69], mira1 = [0,7,0], fov = 34, habla = -1 },
+  { ojo0 = [-3,9,59], mira0 = [7,6.2,0], ojo1 = [-2,9,57], mira1 = [7,6.2,0], fov = 34, habla = -1 },
+]
+fig = [
+  { fid = 405, nat = [17,0,0,409,0], pos = [-8,0,2], giro = 47, clip = 0, habla = [0,0] },
+  { fid = 128, nat = [34,0,0,132,91], pos = [8,0,-2], giro = -42, clip = 1, habla = [0,0], cuadro = 20, desde = 0, vaiven = 0.1 },
+]
+
+[whatif_uub_viaje]
+escenario = 60
+partes = [0,1,2]
+gira = 105
+planos = [
+  { ojo0 = [12,14,73], mira0 = [0,7,0], ojo1 = [11,14,71], mira1 = [0,7,0], fov = 34, habla = -1 },
+]
+fig = [
+  { fid = 405, nat = [17,0,0,409,88], pos = [-8,0,1], giro = 45, clip = 1, habla = [0,0], cuadro = 89, desde = 65, vaiven = 6 },
+  { fid = 350, nat = [11,0,0,358,126], pos = [8,0,-1], giro = -15, clip = 1, habla = [0,0], cuadro = 19, desde = 0, vaiven = 6 },
+]
+
+[whatif_uub_orilla]
+escenario = 60
+partes = [0,1,2]
+gira = 89
+planos = [
+  { ojo0 = [1,11,68], mira0 = [0,7,0], ojo1 = [0,11,66], mira1 = [0,7,0], fov = 34, habla = -1 },
+  { ojo0 = [-3,7,57], mira0 = [7,5.9,1], ojo1 = [-2,7,55], mira1 = [7,5.9,1], fov = 34, habla = 1 },
+]
+fig = [
+  { fid = 405, nat = [17,0,0,409,0], pos = [-9,0,-2], giro = 49, clip = 0, habla = [0,0] },
+  { fid = 350, nat = [11,0,0,358,0], pos = [7,0,2], giro = -45, clip = 0, habla = [0,0] },
+]
+
+[whatif_uub_regreso]
+escenario = 62
+partes = [0,1,2]
+gira = 105
+planos = [
+  { ojo0 = [4,10,64], mira0 = [0,6.2,0], ojo1 = [3,10,62], mira1 = [0,6.2,0], fov = 34, habla = -1 },
+  { ojo0 = [2,11,80], mira0 = [1,7,0], ojo1 = [1,11,78], mira1 = [1,7,0], fov = 34, habla = -1 },
+]
+fig = [
+  { fid = 405, nat = [17,0,0,409,88], pos = [-9,0,2], giro = 23, clip = 1, habla = [0,0], cuadro = 89, desde = 65, vaiven = 6 },
+  { fid = 128, nat = [34,0,0,132,91], pos = [1,0,-6], giro = 12, clip = 1, habla = [0,0], cuadro = 20, desde = 0, vaiven = 0.1 },
+  { fid = 350, nat = [11,0,0,358,126], pos = [10,0,-4], giro = -10, clip = 1, habla = [0,0], cuadro = 19, desde = 0, vaiven = 6 },
+]
+
+[whatif_uub_dedos]
+escenario = 62
+partes = [0,1,2]
+gira = 63
+planos = [
+  { ojo0 = [6,8,56], mira0 = [1,5.8,0], ojo1 = [5,8,54], mira1 = [1,5.8,0], fov = 34, habla = -1 },
+]
+fig = [
+  { fid = 184, nat = [27,0,3,202,129], pos = [1,0,1], giro = -25, clip = 1, habla = [0,0], cuadro = 20, desde = 0, vaiven = 0.1 },
+]
+
+[whatif_uub_libre]
+escenario = 62
+partes = [0,1,2]
+gira = 116
+planos = [
+  { ojo0 = [4,5,55], mira0 = [0,5.7,0], ojo1 = [3,5,53], mira1 = [0,5.7,0], fov = 34, habla = -1 },
+]
+fig = [
+  { fid = 405, nat = [17,0,0,409,0], pos = [0,0,0], giro = 25, clip = 0, habla = [0,0] },
+]
+
+[whatif_uub_leccion]
+escenario = 62
+partes = [0,1,2]
+gira = 65
+planos = [
+  { ojo0 = [1,12,70], mira0 = [0,7,0], ojo1 = [0,12,68], mira1 = [0,7,0], fov = 34, habla = -1 },
+  { ojo0 = [-3,7,54], mira0 = [7,5.7,1], ojo1 = [-2,7,52], mira1 = [7,5.7,1], fov = 34, habla = 1 },
+]
+fig = [
+  { fid = 128, nat = [34,0,0,132,93], pos = [-8,0,-2], giro = 51, clip = 1, habla = [0,0], cuadro = 15, desde = 0, vaiven = 6 },
+  { fid = 405, nat = [17,0,0,409,88], pos = [8,0,2], giro = -45, clip = 1, habla = [0,0], cuadro = 89, desde = 65, vaiven = 6 },
+]

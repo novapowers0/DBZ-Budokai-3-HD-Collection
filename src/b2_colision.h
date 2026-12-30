@@ -46,6 +46,7 @@ struct Impacto {
 inline Impacto Rayo(const Recurso& r,uint32_t variante,const std::array<float,3>& a,
                     const std::array<float,3>& z,const std::function<bool(uint32_t)>& seleccionada={}) {
   Impacto mejor;
+  for(unsigned j=0;j<3;++j)if(!std::isfinite(a[j])||!std::isfinite(z[j]))return mejor;
   const Vista m=r.Bloque(3),mad=r.Bloque(5),mas=r.Bloque(6);
   if(!m.Rango(0,40)||variante>=m.U(4))return mejor;
   auto fv=[&](size_t p){const uint32_t u=m.U(p);float f;std::memcpy(&f,&u,4);return f;};
@@ -83,13 +84,13 @@ inline Impacto Rayo(const Recurso& r,uint32_t variante,const std::array<float,3>
     }
     if(!bien)continue;
     const auto normal=vec(geo);const float den=dot(delta,normal);
-    if(std::fabs(den)<.001f)continue;
+    if(!std::isfinite(den)||std::fabs(den)<.001f)continue;
     const float t=dot(sub(v[0],a),normal)/den;
-    if(t<0||t>1||t>=mejor.t)continue;
+    if(!std::isfinite(t)||t<0||t>1||t>=mejor.t)continue;
     std::array<float,3> p;for(unsigned j=0;j<3;++j)p[j]=a[j]+t*delta[j];
     const float area=norm(cross(sub(v[1],v[0]),sub(v[2],v[1])));
     float partes=0;for(unsigned j=0;j<3;++j)partes+=norm(cross(sub(v[j],p),sub(v[(j+1)%3],p)));
-    if(partes>area+.01f)continue;
+    if(!std::isfinite(area)||area<=0||!std::isfinite(partes)||partes>area+.01f)continue;
     const uint32_t atributo=m.U(geo+16);
     // Un atributo >=0 exige al menos una propiedad activa (&1), igual que
     // 1B5340. Un grupo inválido no se transforma en una superficie de suceso.
@@ -168,16 +169,24 @@ inline float AlturaSuelo(const Recurso& r,uint32_t variante,float x,float z,
         if(!m.Rango(size_t(p),12)){bien=false;break;}
         v[j]={fv(size_t(p)),fv(size_t(p)+4),fv(size_t(p)+8)};
       }
+      for(const auto& vertice:v) {
+        if(!bien)break;
+        for(float valor:vertice)if(!std::isfinite(valor))bien=false;
+      }
       const float nx=fv(geo),ny=fv(geo+4),nz=fv(geo+8);
       if(!bien||ny==0)continue;
       const float y=((v[0][0]*nx+v[0][1]*ny+v[0][2]*nz)-(nx*x+nz*z))/ny;
       if(!std::isfinite(y))continue;
-      std::array<bool,3> signo;
+      // Una arista compartida pertenece a ambos triangulos, tambien si
+      // estan orientados en sentido horario. Cero no decide el lado.
+      bool positivo=false,negativo=false;
       for(unsigned j=0;j<3;++j) {
         const auto& a=v[j];const auto& b=v[(j+1)%3];
-        signo[j]=(a[2]-z)*(b[0]-x)-(a[0]-x)*(b[2]-z)<0;
+        const float lado=(a[2]-z)*(b[0]-x)-(a[0]-x)*(b[2]-z);
+        if(!std::isfinite(lado)){bien=false;break;}
+        positivo|=lado>0;negativo|=lado<0;
       }
-      if(signo[0]==signo[1]&&signo[1]==signo[2])return y;
+      if(bien&&positivo!=negativo)return y;
     }
     if(izquierda){if(izq)izq=nodo=m.U(izq+0x40);else if(der)der=nodo=m.U(der+0x44);++ni;}
     else {if(der)der=nodo=m.U(der+0x44);else if(izq)izq=nodo=m.U(izq+0x40);++nd;}

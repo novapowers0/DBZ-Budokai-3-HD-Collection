@@ -41,6 +41,12 @@
 #include "launcher/i18n.h"
 #include "launcher/ui_kit.h"
 #include "launcher/launcher_state.h"
+namespace dbz3::cinematica {
+namespace {
+bool CentroDefinitiva(uint8_t* base, uint32_t x, float centro[3], int ancla=-1, float* longitud=nullptr);
+}
+}
+#include "sdbh.inl"
 
 namespace dbz3::net {
 void InyectarPad(uint32_t usuario, int32_t botones);   // net/netplay_hooks.cpp
@@ -69,7 +75,7 @@ REXCVAR_DEFINE_BOOL(dbz3_satan_camara_ganador, false, "DBZ3/Mods",
 // RESTO-10/SAT02: en la toma del coche de la llegada (G 2030..2430) B1 tiene a Satan de espaldas, quieto (pose
 // estatica #AMM STN anim 0). El paso ya la aplica (cinematica.cpp::AplicaPoseSatanB1); faltaba activarla.
 // Apagado = identico al original del port.
-REXCVAR_DEFINE_BOOL(dbz3_satan_pose_espaldas, false, "DBZ3/Mods",
+REXCVAR_DEFINE_BOOL(dbz3_satan_pose_espaldas, true, "DBZ3/Mods",
                     "Leyenda de Satan: pose de espaldas junto al coche en la toma de la llegada (apagado = como antes)");
 
 namespace dbz3::cinematica {
@@ -79,6 +85,7 @@ namespace S = dbz3::ingame::style;
 constexpr dbz3::GA kMgrPtr = 0x823D6CF4;
 constexpr uint32_t kX0 = 2096, kXPaso = 8240, kPos = 48, kMandoIdx = 5028;
 float g_dir[7] = {};            // A3b: camara deseada (ojo, objetivo, giro) del cuadro; la aplica AplicarCamaraDirecta
+float g_prop[7] = {};           // OC1: camara que ven los props (coche/humo de B1). = g_dir salvo en la toma del coche, donde la figura de B3 usa otra (ver el ajuste de la figura en la toma del coche)
 std::atomic<float> g_ancla_d[3] = {};   // DS145: desplazamiento del ancla de camara del cuadro (0 si no hay)
 std::atomic<bool> g_ancla_ok{false};
 std::atomic<bool> g_dir_ok{false};
@@ -176,6 +183,37 @@ bool PuntoCuerpo(uint8_t* base, uint32_t x, int i, V3& p) {
        r2.x * v.x + r2.y * v.y + r2.z * v.z + t.z};
   return std::isfinite(p.x) && std::isfinite(p.y) && std::isfinite(p.z) &&
          std::fabs(p.x) + std::fabs(p.y) + std::fabs(p.z) > 1e-3f;
+}
+// FOC2: la trayectoria WAIST de la reaccion puede alejarse de la raiz de
+// combate. Seguir el torso tambien en caida, sin presuponer una altura fija.
+bool CentroDefinitiva(uint8_t* base, uint32_t x, float centro[3], int ancla, float* longitud) {
+  const uint32_t mi = REX_LOAD_U32(x + 2952), anc = REX_LOAD_U32(x + 2956);
+  if (mi < 0x40000000u || mi > 0xA0000000u-1036 || anc < 0x40000000u || anc > 0xA0000000u-6) return false;
+  const uint32_t tb = REX_LOAD_U32(mi + 1032);
+  const uint32_t c = REX_LOAD_U16(anc), n = REX_LOAD_U16(anc + 4);
+  if (c > 255 || n > 255 || tb < 0x40000000u || tb > 0xA0000000u-64*(1+std::max(c,n))) return false;
+  const V3 cintura = LeeV(base, tb + 64*c + 48), cuello = LeeV(base, tb + 64*n + 48);
+  const float largo = std::hypot(cintura.x-cuello.x, cintura.y-cuello.y, cintura.z-cuello.z);
+  if (!(largo > .25f && largo < 40.f)) return false;
+  if (longitud) *longitud=largo;
+  // Vector fila, igual que la conversion de la camara en sdbh::Actualizar.
+  V3 v{(cintura.x+cuello.x)*.5f, (cintura.y+cuello.y)*.5f, (cintura.z+cuello.z)*.5f};
+  // La onda sale de la mano derecha (11) y llega al estomago (1).
+  // Ante una tabla incompleta conservar el torso, igual que para el foco.
+  // FOC3 resuelve NRA/NLA en el esqueleto de cada forma al importar.
+  const bool marcador=ancla>256 && ancla<384;
+  if (marcador || ((ancla==11 || ancla==1) && anc<=0xA0000000u-24)) {
+    const uint32_t h=marcador ? uint32_t(ancla-256) : REX_LOAD_U16(anc+2u*uint32_t(ancla));
+    if (h>0 && h<=255 && tb<=0xA0000000u-64*(1+h)) {
+      const V3 q=LeeV(base,tb+64*h+48);
+      if (std::hypot(q.x-v.x,q.y-v.y,q.z-v.z)<40.f) v=q;
+    }
+  }
+  const V3 a = LeeV(base, x), b = LeeV(base, x+16), d = LeeV(base, x+32), p = LeeV(base, x+48);
+  centro[0] = p.x + a.x*v.x + b.x*v.y + d.x*v.z;
+  centro[1] = p.y + a.y*v.x + b.y*v.y + d.y*v.z;
+  centro[2] = p.z + a.z*v.x + b.z*v.y + d.z*v.z;
+  return true;
 }
 // DS186: la misma regla de DS185, para las tomas cuya camara no va anclada a una trayectoria del mundo: objetivo de B1
 // -> MISMA fraccion de la recta cintura->cabeza del cuerpo DIBUJADO (esqueleto animado de la escena). `cadera_b1` es
@@ -530,6 +568,7 @@ class Panel : public rex::ui::ImGuiDialog {
  protected:
   void OnDraw(ImGuiIO& io) override {
     if (!g_en_curso.load()) {
+      sdbh::Dibujar(io);
       a_antes_ = start_antes_ = true;
       return;
     }
@@ -584,9 +623,9 @@ class Panel : public rex::ui::ImGuiDialog {
                   {{"A", dbz3::i18n::T("Siguiente", "Next")}, {"START", dbz3::i18n::T("Saltar", "Skip")}});
     if (abre < 0.99f || !e || paso < 0 || paso >= int(e->pasos.size())) return;
     const Paso& p = e->pasos[size_t(paso)];
+    ImFont* fuente = dbz3::launcher::ui::GetFonts().menu ? dbz3::launcher::ui::GetFonts().menu : ImGui::GetFont();   // la fuente de los menus del juego (la de sus textos de historia)
     if (estilo_b1) {
       if (!p.linea.empty()) {
-        ImFont* fuente = dbz3::launcher::ui::GetFonts().menu ? dbz3::launcher::ui::GetFonts().menu : ImGui::GetFont();   // la fuente de los menus del juego (la de sus textos de historia)
         const S::Imagen gi = S::GuestImage(io);
         float tam = gi.Size().y * 0.052f;   // B1: letra de ~5 % del alto de la imagen, centrada, a ~86 % del alto
         {
@@ -619,7 +658,12 @@ class Panel : public rex::ui::ImGuiDialog {
                         claro_ ? IM_COL32(8, 30, 48, 230) : IM_COL32(236, 232, 220, 235), 10 * a.s);
       dl->AddImage(reinterpret_cast<ImTextureID>(texto_.t.get()), q0, q1);
     } else if (!p.linea.empty()) {
-      dl->AddText(nullptr, S::mode::kRow * a.s, ImVec2(x, y0 + alto * 0.3f), IM_COL32(255, 255, 255, 255), p.linea.c_str());
+      // parte la linea al ancho que queda tras el retrato (y encoge si aun asi no cabe en la banda), centrada en alto
+      const float ancho = std::min(a.At(S::mode::kX1 + 220, 0).x, w - S::mode::kPad * a.s) - x;
+      float tam = S::mode::kRow * a.s;
+      ImVec2 sz = fuente->CalcTextSizeA(tam, 1e9f, ancho, p.linea.c_str());
+      while (sz.y > alto && tam > 8.0f) sz = fuente->CalcTextSizeA(tam *= 0.92f, 1e9f, ancho, p.linea.c_str());
+      dl->AddText(fuente, tam, ImVec2(x, y0 + (alto - sz.y) * 0.5f), IM_COL32(255, 255, 255, 255), p.linea.c_str(), nullptr, ancho);
     }
   }
 
@@ -1210,6 +1254,8 @@ void SondaCaraFotograma(uint8_t* base, uint32_t estado) {
 
 void Fotograma(uint8_t* base, uint32_t estado) {
   g_conectada = true;
+  // Si la definitiva mata, la pelea pasa a 5 en el mismo golpe: la escena sigue hasta su final, como las nativas.
+  if (sdbh::Cuadro(base, (estado == 4 || (estado == 5 && sdbh::corteSPX)) && !g_en_curso.load())) CrearPanel();
   SondaCaraFotograma(base, estado);   // S1: sonda de la cara en combates nativos (sin escena)
   const uint32_t mgr = REX_LOAD_U32(kMgrPtr);
   // SONDA (DBZ3_CINE_TRAZA=1): estado del combate, accion (X+3244) y codigo de animacion (X+2928) de cada luchador al
@@ -1386,11 +1432,14 @@ void Fotograma(uint8_t* base, uint32_t estado) {
   }
   // DS143: camara de B1 anclada a un luchador (escenas de la ronda 1): desplazamiento por cuadro entre su posicion en
   // B1 y la que tiene en el escenario de B3. Con esto las tomas de B1 encuadran al luchador de B3 sin moverlo del ring.
+  bool hay_pivote = false;   // OC1: pies de la figura de B3 anclada (para el ajuste de la figura del coche)
+  V3 pies_b3{};
   if (p.cam_ancla_lado >= 0) {
     const float fa = float(AhoraMs() - g_t0_paso) / 1000.0f * 60.0f;
     float a[3];
     if (MuestraCam(p.cam_ancla, fa, a)) {
       const V3 b3 = p.cam_ancla_lado == 0 ? p1 : p2;
+      hay_pivote = true, pies_b3 = b3;
       if (p.cam_ancla_giro == 0.0f) {   // DS145: el desplazamiento tambien vale para los props del mundo de B1
         g_ancla_d[0] = b3.x - a[0], g_ancla_d[1] = b3.y - a[1], g_ancla_d[2] = b3.z - a[2];
         g_ancla_ok = true;
@@ -1457,12 +1506,76 @@ void Fotograma(uint8_t* base, uint32_t estado) {
     ojo = Mezcla(ojo, V3{oj[0], oj[1], oj[2]}, v);
     obj = Mezcla(obj, V3{ob[0], ob[1], ob[2]}, v);
   }
+  float po[3] = {ojo.x, ojo.y, ojo.z}, pb[3] = {obj.x, obj.y, obj.z};   // OC1: camara de B1 tal cual (props)
+  // OC1 (SAT-01): en la toma del coche el juego proyecta la figura de B3 con su 0,785 fijo y B1 con otra proyeccion (mas
+  // cerrada en x, tv ~0,51 en y, medido en el original con la camara de RAM): a la misma camara Satan salia mas pequeno y
+  // mas bajo y a la derecha. Se calcula DONDE cae en B1 (pies = F de alto, pelo = TOP, x = XF; B1 sin tocar: po/pb) y se
+  // coloca la camara DEL JUEGO para que la figura de B3 (alto HB) caiga en el mismo sitio: profundidad Z = HB/(bajo+alto),
+  // eje a h_a sobre los pies, giro para la x. El coche y el humo siguen con la camara de B1 (po/pb -> g_prop).
+  if (p.fov_acerca_sin_mover && hay_pivote && !std::getenv("DBZ3_SAT_SIN_AJUSTE_FIGURA")) {
+    auto ev = [](const char* n, float d) { const char* v = std::getenv(n); return v ? float(std::atof(v)) : d; };
+    static const float tv_b1 = ev("DBZ3_TEST_SAT_TV", 0.594f), tx_b1 = ev("DBZ3_TEST_SAT_TX", 0.265f);
+    static const float top = ev("DBZ3_TEST_SAT_TOP", 0.128f), hb = ev("DBZ3_TEST_SAT_HB", 19.3f);
+    // Valores medidos en juego (G 2209/2317 contra 1841/1931): TV, TX y TOP absorben ademas el desfase entre el modelo de B3
+    // (pies y pelo reales algo mas fuera que HB) y la camara de B1 del port.
+    constexpr float kTvG = 0.41421f, kTxG = 0.5523f;   // semialto de B3 (0,785 rad) y semiancho del 4:3 central
+    const V3 ob1{po[0], po[1], po[2]}, fb1 = Unit(V3{pb[0] - po[0], pb[1] - po[1], pb[2] - po[2]});
+    const V3 rb1 = Unit(V3{-fb1.z, 0.0f, fb1.x});
+    const V3 ub1{rb1.y * fb1.z - rb1.z * fb1.y, rb1.z * fb1.x - rb1.x * fb1.z, rb1.x * fb1.y - rb1.y * fb1.x};
+    // pies de B1: y = 0 en el mundo de B1 = la y del ancla + el desplazamiento y de la figura de B3 (g_ancla_d[1])
+    const V3 dn = V3{pies_b3.x, pies_b3.y + g_ancla_d[1].load(), pies_b3.z} - ob1;
+    const float prof = dn.x * fb1.x + dn.y * fb1.y + dn.z * fb1.z;
+    const float dist = std::sqrt((obj.x - ojo.x) * (obj.x - ojo.x) + (obj.y - ojo.y) * (obj.y - ojo.y) + (obj.z - ojo.z) * (obj.z - ojo.z));
+    if (prof > 1.0f && dist > 1.0f) {
+      const float tfx = (dn.x * rb1.x + dn.z * rb1.z) / prof, tfy = (dn.x * ub1.x + dn.y * ub1.y + dn.z * ub1.z) / prof;
+      const float xf = std::clamp(0.5f + tfx / (2.0f * tx_b1), 0.05f, 0.95f);       // donde cae la figura en B1
+      const float pf = std::clamp(0.5f - tfy / (2.0f * tv_b1), 0.55f, 0.95f);       // pies
+      // camara del juego: pivote a h_a sobre los pies, a profundidad z, girado para la x; el eje mira al pivote
+      V3 eye_b3{}, obj_b3{};
+      auto monta = [&](float z, float ha, float tg) {
+        const V3 piv{pies_b3.x, pies_b3.y + ha, pies_b3.z};
+        const V3 dp = ojo - piv;
+        const float d3 = std::max(1.0f, std::sqrt(dp.x * dp.x + dp.y * dp.y + dp.z * dp.z));
+        eye_b3 = piv + dp * (z * std::sqrt(1.0f + tg * tg) / d3);
+        const float ang = std::atan2(piv.z - eye_b3.z, piv.x - eye_b3.x) - std::atan(tg);
+        const V3 hu{std::cos(ang), 0.0f, std::sin(ang)};
+        const float dh = std::max(1.0f, (piv.x - eye_b3.x) * hu.x + (piv.z - eye_b3.z) * hu.z);
+        const float cab = std::atan2(piv.y - eye_b3.y, dh);
+        obj_b3 = eye_b3 + V3{hu.x * std::cos(cab), std::sin(cab), hu.z * std::cos(cab)} * dist;
+      };
+      auto proyecta = [&](const V3& P, float& px, float& py) {   // fraccion del 4:3 central del juego
+        const V3 f = Unit(obj_b3 - eye_b3), r = Unit(V3{-f.z, 0.0f, f.x});
+        const V3 u{r.y * f.z - r.z * f.y, r.z * f.x - r.x * f.z, r.x * f.y - r.y * f.x};
+        const V3 d = P - eye_b3;
+        const float zz = std::max(0.5f, d.x * f.x + d.y * f.y + d.z * f.z);
+        px = 0.5f + (d.x * r.x + d.z * r.z) / zz / (2.0f * kTxG);
+        py = 0.5f - (d.x * u.x + d.y * u.y + d.z * u.z) / zz / (2.0f * kTvG);
+      };
+      const float bajo = (pf - 0.5f) * 2.0f * kTvG, alto = (0.5f - top) * 2.0f * kTvG;
+      float tg = (xf - 0.5f) * 2.0f * kTxG, z = hb / (bajo + alto), ha = bajo * z;
+      for (int it = 0; it < 6; ++it) {   // la formula inicial no cuenta la inclinacion: se corrige con la proyeccion exacta
+        monta(z, ha, tg);
+        float px, pyf, pyt, kx;
+        proyecta(V3{pies_b3.x, pies_b3.y, pies_b3.z}, px, pyf);
+        proyecta(V3{pies_b3.x, pies_b3.y + hb, pies_b3.z}, kx, pyt);
+        if (pyf - pyt < 0.05f) break;
+        z = std::clamp(z * (pyf - pyt) / (pf - top), 10.0f, 120.0f);
+        ha = std::clamp(ha + ((pf + top) * 0.5f - (pyf + pyt) * 0.5f) * 2.0f * kTvG * z, 1.0f, hb);
+        tg = std::clamp(tg + (xf - px) * 2.0f * kTxG, -0.6f, 0.6f);
+      }
+      monta(z, ha, tg);
+      ojo = eye_b3;
+      obj = obj_b3;
+    }
+  }
   float eo[3] = {ojo.x, ojo.y, ojo.z}, eb[3] = {obj.x, obj.y, obj.z};
   if (p.fov_acerca) {   // A3b: B3 dibuja 0,8 x lo puesto + 0,2 x su camara de guion (objetivo = mgr+0x160, medido); se pone TAMBIEN esa camara (ojo mgr+0x150, objetivo +0x160) igual a la deseada: la mezcla da la deseada, sin lazo
     static const bool lazo = std::getenv("DBZ3_TEST_LAZO") != nullptr;   // el lazo cerrado filtrado (ganancia 0,3) en vez de la camara directa
     if (!lazo) {   // camara DIRECTA: se guarda y la pone el gancho de la funcion de camara del juego (sub_820F47E0) justo despues de que ella la calcule
       for (int i = 0; i < 3; ++i) g_dir[i] = eo[i], g_dir[3 + i] = eb[i];
       g_dir[6] = roll;
+      for (int i = 0; i < 3; ++i) g_prop[i] = po[i], g_prop[3 + i] = pb[i];
+      g_prop[6] = roll;
       g_dir_ok = true;
     } else {
       g_dir_ok = false;   // DS30: con el lazo no hay camara exacta que ofrecer a los props (CamaraEscena)
@@ -1533,10 +1646,10 @@ bool AnclaDelta(float d[3]) {
 bool CamaraEscena(float ojo[3], float objetivo[3], float* giro) {
   if (!g_dir_ok.load() || !g_en_curso.load()) return false;
   for (int i = 0; i < 3; ++i) {
-    if (ojo) ojo[i] = g_dir[i];
-    if (objetivo) objetivo[i] = g_dir[3 + i];
+    if (ojo) ojo[i] = g_prop[i];
+    if (objetivo) objetivo[i] = g_prop[3 + i];
   }
-  if (giro) *giro = g_dir[6];
+  if (giro) *giro = g_prop[6];
   return true;
 }
 // S1: la camara de la sonda de la cara (combate nativo, sin escena en curso). DS141: mientras la sonda esta activa
@@ -1689,6 +1802,8 @@ void SaltarResultadoEscena(PPCContext& ctx, uint8_t* base) {
 DBZ3_HOOK_EU(sub_820F47E0) {   // A3b: despues de la camara del juego
   orig(ctx, base);
   dbz3::cinematica::AplicarCamaraDirecta(base);
+  // El SPX de Heroes comparte el reloj de la ranura 0 con las dos pistas.
+  dbz3::sdbh::Camara(base);
   dbz3::cinematica::AplicarCamaraSonda(base);   // S1: primer plano de la cara en un combate nativo (sonda)
   dbz3::cinematica::AplicarCamaraGanador(base);   // S6: camara WINNER de B1 (Leyenda; cvar apagada por defecto)
   dbz3::freecam::AplicarCamara(base);   // DS162: camara libre (no hace nada si esta apagada)

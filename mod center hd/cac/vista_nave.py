@@ -7,7 +7,7 @@ El modelo REAL (entrada fid de data_cmn.afs del jugador; nada de arte en el repo
 (codigo = ID -> bloque, u16 = animacion) sobre el banco #ACM 3881, primer cuadro, rotacion local sustituida por la de la clave
 (angulos 16 bits Rz*Ry*Rx, como las animaciones de B2). Sin pose propia (ID fuera de la tabla o sin pistas): la de los retratos.
 El juego pasa el fid (tabla char96 de su memoria: fid = lista[modelo de la forma 0]).
-Uso: python vista_nave.py --juego D:\DBZ3HD\copia --id 38 --fid 166 [--us <carpeta us>]
+Uso: python vista_nave.py --juego <juegos>\copia --id 38 --fid 166 [--us <carpeta us>]
 """
 import argparse
 import math
@@ -85,15 +85,16 @@ def main():
     a = ap.parse_args()
     salida = os.path.join(a.juego, "ingame_ui", "nave_vista")
     os.makedirs(salida, exist_ok=True)
-    afs = vh.rb.Afs(os.path.join(vh.rb.us_dir(a.us), "data_cmn.afs"), tempfile.mkdtemp(prefix="vista_nave_"))
-    m = vh.mr.Model(afs.entry(a.fid))
-    pose = pose_select(afs, m, a.id)
-    nativa = pose is not None
-    if not nativa:
-        pose = vh.pose_de(m)
-    nt, ntex = vh.exportar_malla(m, pose, os.path.join(salida, "%d.malla" % a.id))
-    print("vista_nave: id %d fid %d -> %d triangulos, %d texturas, pose %s" % (a.id, a.fid, nt, ntex, "del select" if nativa else "de retrato"))
-    return 0
+    with tempfile.TemporaryDirectory(prefix="vista_nave_") as work:
+        afs = vh.rb.Afs(os.path.join(vh.rb.us_dir(a.us), "data_cmn.afs"), work)
+        m = vh.mr.Model(afs.entry(a.fid))
+        pose = pose_select(afs, m, a.id)
+        nativa = pose is not None
+        if not nativa:
+            pose = vh.pose_de(m)
+        nt, ntex = vh.exportar_malla(m, pose, os.path.join(salida, "%d.malla" % a.id))
+        print("vista_nave: id %d fid %d -> %d triangulos, %d texturas, pose %s" % (a.id, a.fid, nt, ntex, "del select" if nativa else "de retrato"))
+        return 0
 
 
 if __name__ == "__main__":

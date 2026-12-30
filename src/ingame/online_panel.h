@@ -56,6 +56,8 @@ class OnlinePanel : public rex::ui::ImGuiDialog {
 // Hilo del guest, una vez por iteracion (sondeo de mandos): pantalla del juego y SELECT en el menu
 // de Duelo -> abre el panel (lo dibuja el hilo de la interfaz).
 void OnlineTick(uint8_t* base, uint16_t p1_buttons);
+// Hilo del guest con sesion online (ahi no corre OnlineTick): mantiene al dia la pantalla y el "hay combate".
+void NoteSessionScreen(int screen);
 bool OnlinePanelWanted();
 // Abre el panel ONLINE en cuanto se llegue al menu del Duelo (entrada Online del HUB). Cualquier hilo.
 void OnlineOpen();

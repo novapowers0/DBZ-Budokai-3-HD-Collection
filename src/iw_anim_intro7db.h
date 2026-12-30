@@ -1,6 +1,7 @@
 #pragma once
 #include <algorithm>
 #include <atomic>
+#include <cmath>
 #include <cstdint>
 #include <cstdlib>
 #include <cstring>
@@ -36,8 +37,8 @@ struct Reloj {
   }
   float Muestra(int campo, float paso, bool traducido, float original, float ultimo) const {
     if (tramo == Fuera || tramo == Juego) return -1.f;
-    const float f = traducido ? original : tramo == Corte ? 0.f : (campo - inicio) * paso;
-    return f >= 0.f ? std::min(f, ultimo) : -1.f;
+    const float f = traducido ? original : tramo == Corte ? 0.f : float(int64_t(campo)-inicio)*paso;
+    return std::isfinite(f) && std::isfinite(ultimo) && f>=0.f && ultimo>=0.f ? std::min(f, ultimo) : -1.f;
   }
 };
 inline int Cara(int rol, int linea) {

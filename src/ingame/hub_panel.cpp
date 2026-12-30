@@ -50,8 +50,11 @@ bool DuCover();   // campaigns.cpp: el Heroe entra en DU: pantalla en negro hast
 #include "../modos.h"
 #include "../mods_opcionales.h"
 #include "../pasarela.h"
+#include "../radio.h"
 #include "../survivors/entrada.h"   // Dragon Budokai Survivors: fila del HUB con el ajuste dbz3_survivors
+#include "../another_road/entrada.h"   // Another Road: historia tactica en tiempo real (MIT)
 #include "game_style.h"
+#include "escenario_alt.h"
 
 namespace dbz3 {
 bool GameDimmed();
@@ -69,6 +72,7 @@ namespace {
 
 namespace T = dbz3::i18n;
 namespace S = dbz3::ingame::style;
+namespace escenario_alt = dbz3::ingame::escenario_alt;
 
 // textos propios del panel, en los idiomas del juego (Tr)
 constexpr Texts kSoon = {"Muy pronto.", "Coming soon.", "Bientôt disponible.", "Bald verfügbar.", "Prossimamente."};
@@ -130,7 +134,7 @@ constexpr float kIconX = 120, kLabelX = 180, kLabelK = 0.6f, kLabelMax = 372;
 // (sus esquinas la pisan) y su linea de abajo antes del bocadillo del juego (y 650). Entre el marco (~600) y el
 // bocadillo no cabe entera: antes 606..650 pisaba el bocadillo (captura 20261016-021719_combate_test_iw_minijuego)
 constexpr float kBoxX0 = 160, kBoxY0 = 596, kBoxX1 = 520, kBoxY1 = 636;
-constexpr float kLogoX = 962, kLogoY = 94, kLogoW = 400;   // logo sobre el papel de la cinta
+constexpr float kLogoX = 934, kLogoY = 92, kLogoW = 372;   // logo sobre el papel de la cinta
 constexpr ImU32 kDim = IM_COL32(148, 148, 148, 255), kOff = IM_COL32(90, 90, 110, 200);
 constexpr int kMaxFlyers = 8;                              // hub/vuelo_1..8 del pack
 // Aviso de guardado, medido en el del juego (Opciones > Guardar partida, 2026-10-15, capturas
@@ -196,11 +200,11 @@ void FadeVerts(ImDrawList* dl, int from, float a) {
 // con el borde izquierdo en x y centrada en y; sin ella, la fuente. Si pasa de max_w (px del area), se
 // encoge. Devuelve el borde derecho.
 float Label(ImDrawList* dl, const S::Area& a, const char* key, const char* name, float x, float y, float k,
-            ImU32 tint, bool selected, float max_w = 1e9f) {
+            ImU32 tint, bool selected, float max_w = 1e9f, bool oro = false) {   // oro: letra dorada del juego en vez de la pieza
   std::string pic = std::string("etq_") + T::LangCode() + "_" + key;
   S::Pic p = S::Img(pic.c_str());
   if (!p) p = S::Img((std::string("etq_en_") + key).c_str());
-  if (p) {
+  if (p && !oro) {
     const float kk = std::min(k, max_w / p.w);
     // alineadas por arriba (las piezas con g/p son mas altas: centradas bailaban); encogida, centrada
     const float h = p.h * kk * a.s, w = p.w * kk * a.s;
@@ -375,6 +379,7 @@ class HubPanel : public rex::ui::ImGuiDialog {
 
  protected:
   void OnDraw(ImGuiIO& io) override {
+    if (dbz3::radio::Dibujar(io)) return;
     // El aviso de guardado va encima de las pantallas de los modos (dialogos creados despues, p. ej. la del
     // Laboratorio): al empezar uno, este dialogo pasa al final de la lista y el dibujante lo vuelve a llamar en
     // este mismo fotograma, el ultimo.
@@ -432,7 +437,7 @@ class HubPanel : public rex::ui::ImGuiDialog {
     if (const int aviso = dbz3::musica::AvisoOnline()) {
       const S::Area ga = S::GameArea(io);
       S::MenuText(ImGui::GetForegroundDrawList(), ga.At(250, 150), 22 * ga.s,
-                  aviso == 1 ? T::T("Musica: solo la oyes tu; tu rival oye la suya", "Music: only you hear it; your opponent hears their own")
+                  aviso == 1 ? T::T("Música: solo la oyes tú; tu rival oye la suya", "Music: only you hear it; your opponent hears their own")
                              : T::T("Musica: no tienes esa pista instalada; suena la del juego", "Music: you do not have that track; game music plays"),
                   false, false, 700 * ga.s);
     }
@@ -471,7 +476,49 @@ class HubPanel : public rex::ui::ImGuiDialog {
     S::Arrows(dl, ImVec2(p0.x + 70 * a.s, p0.y), ImVec2(p1.x - 70 * a.s, p1.y), 26 * a.s, t);
     // juego de origen del escenario del cursor (B3, B2, IW...) y, si hay mas escenarios de los que caben, una barra fina con
     // la posicion en la lista (el carrusel se desplaza sin fin; sin texto de pagina)
-    if (const std::string org = dbz3::escenarios::Origen(dbz3::escenarios::RegistroSelector()); !org.empty()) {
+    if (escenario_alt::Activa()) {
+      escenario_alt::Franja f;
+      {
+        std::lock_guard lock(escenario_alt::buzon);
+        f = escenario_alt::franja;
+      }
+      using escenario_alt::Texto;
+      const int l = dbz3::settings::UiLanguage();
+      std::string motivo;
+      if (f.bloqueada) {
+        motivo = Texto(l, "Faltan datos del escenario", "Stage data missing", "ステージデータがありません",
+                        "Leveldaten fehlen", "Données du décor manquantes", "Dati dello scenario mancanti",
+                        "Faltam dados do cenário");
+        if (f.entrada_bloqueada) motivo += " (#" + std::to_string(f.entrada_bloqueada) + ")";
+      } else if (f.sin_miniatura) {
+        motivo = Texto(l, "Sin miniatura", "No thumbnail", "サムネイルなし", "Keine Vorschau", "Sans miniature",
+                        "Senza miniatura", "Sem miniatura");
+      }
+      if (!f.titulo.empty()) {
+        S::Frame(dl, a.At(250, motivo.empty() ? 724 : 695), a.At(770,764), a.s);
+        S::MenuTextB3(dl, a.At(510, motivo.empty() ? 744 : 718), 25*a.s, f.titulo.c_str(), true, false, 486*a.s);
+        if (!motivo.empty()) S::MenuTextB3(dl, a.At(510,741), 19*a.s, motivo.c_str(), true, false, 486*a.s);
+      }
+      std::string linea = f.origen + "   " + (f.posicion ? std::to_string(f.posicion) : "?") + " / " + std::to_string(f.total);
+      if (f.varios) {
+        linea += "    ";
+        linea += f.filtro.empty() ? Texto(l, "Todos", "All", "すべて", "Alle", "Tous", "Tutti", "Todos") : f.filtro;
+      }
+      if (f.repetidas) {
+        linea += "    ";
+        linea += Texto(l,"Repetidos ocultos","Duplicates hidden","重複非表示","Duplikate ausg.","Doublons masqués",
+                       "Duplicati nascosti","Repetidos ocultos");
+        linea += " " + std::to_string(f.repetidas);
+      }
+      const float ancho = f.repetidas ? 520.f : f.varios ? 350.f : 208.f;
+      const bool salto = f.total > 20;
+      S::Frame(dl,a.At(510-ancho/2,768),a.At(510+ancho/2,806),a.s);
+      if (salto) {
+        S::Glyph(dl,"LT",a.At(522-ancho/2,787),26*a.s);
+        S::Glyph(dl,"RT",a.At(468+ancho/2,787),26*a.s);
+      }
+      S::MenuTextB3(dl,a.At(510,787),24*a.s,linea.c_str(),true,false,(ancho-(salto?96:24))*a.s);
+    } else if (const std::string org = dbz3::escenarios::Origen(dbz3::escenarios::RegistroSelector()); !org.empty()) {
       const ImVec2 q0 = a.At(450, 768), q1 = a.At(570, 806);
       S::Frame(dl, q0, q1, a.s);
       S::MenuTextB3(dl, ImVec2((q0.x + q1.x) * 0.5f, (q0.y + q1.y) * 0.5f), 26 * a.s, org.c_str(), true, false, 100 * a.s);
@@ -489,13 +536,27 @@ class HubPanel : public rex::ui::ImGuiDialog {
   // elegida y la etiqueta con la letra del menu. En la pantalla HUB con varias paginas: LB < 1/2 > RB.
   void DrawRow(ImDrawList* dl, const S::Area& a, const View& v, float t) {
     const int v0 = dl->VtxBuffer.Size;
+    // Las entradas también registran cuándo su modo oculta el menú, incluso al entrar por atajo.
+    dbz3::survivors::RegistrarEntrada();   // solo con el ajuste encendido (una vez)
+    dbz3::another_road::RegistrarEntrada();
     const bool lit = v.row_focus || v.open;
+    if (!v.open && (v.rows == 6 || v.rows == 7)) {
+      // Con seis o siete entradas nativas el HUB cabe en la última fila del marco.
+      constexpr float y = 565;
+      if (lit) S::Highlight(dl, a.At(110, y - 28), a.At(561, y + 28), t);
+      Label(dl, a, "hub", "HUB", 130, y, 0.60f, lit ? IM_COL32_WHITE : kDim, lit);
+      if (lit && screen_a_ == 0.0f)
+        S::HelpLine(dl, a.At(980, 822), 34 * a.s, {{"A", T::T("Elegir", "Select")}, {"B", T::T("Volver", "Back")}});
+      else if (!lit && screen_a_ == 0.0f)
+        S::HelpLine(dl, a.At(980, 822), 40 * a.s, {{"BACK", T::T("Ayuda", "Help")}});
+      FadeVerts(dl, v0, row_a_);
+      return;
+    }
     const ImVec2 r0 = a.At(kBoxX0, kBoxY0), r1 = a.At(kBoxX1, kBoxY1);
     // sin el parche de online_panel su recuadro TAG TEAM sigue debajo: se tapa entero
     dl->AddRectFilled(r0, r1, IM_COL32(8, 40, 56, 235));
     S::Frame(dl, r0, r1, a.s);
     if (lit) S::Highlight(dl, r0, r1, t);
-    dbz3::survivors::RegistrarEntrada();   // solo con el ajuste encendido (una vez)
     int vis[kMaxEntries];
     const int n = VisibleEntries(vis);
     const int pages = (n + kPerPage - 1) / kPerPage;
@@ -629,26 +690,47 @@ class HubPanel : public rex::ui::ImGuiDialog {
       marks = marks.empty() ? rango : marks + " - " + rango;
       if (ascenso > 0 && t < aviso_hasta)
         title = std::string(dbz3::i18n::T("¡Ascenso! ", "Promotion! ")) + Pa::RangoNombre(ascenso - 1) + " - " + title;
-      // placa del rango (pack Dragon HUB: hub/rango_01..11, 512x128) encima del bocadillo, a la derecha; al ascender,
-      // grande en el centro con un golpe de escala. "Maestro" lleva el texto dibujado: otro idioma = la placa vacia
-      // con el nombre encima
+      // Placa del rango con piezas del juego del jugador (native_ui; un mod puede cambiarlas): placa azul oscura (Kyu) o
+      // clara (Dan y Maestro, este en amarillo), el nombre y cinco bolas de 1 estrella con las del tramo encendidas.
+      // Sin las piezas, lo mismo con formas. Encima del bocadillo, a la derecha; al ascender, grande en el centro.
       auto placa = [&](int nivel, ImVec2 c, float w, float k_alpha) {
         const bool texto = nivel == 10 && std::string(dbz3::i18n::LangCode()) != "es";
         char nombre[32];
         std::snprintf(nombre, sizeof(nombre), texto ? "hub/rango_%02d_vacia" : "hub/rango_%02d", nivel + 1);
         const S::Pic pl = S::Img(nombre);
-        if (!pl) return;
-        const float h = pl.h * w / pl.w;
+        if (pl) {
+          const float h = pl.h * w / pl.w;
+          const int v1 = dl->VtxBuffer.Size;
+          S::DrawPic(dl, pl, ImVec2(c.x - w * 0.5f, c.y - h * 0.5f), ImVec2(c.x + w * 0.5f, c.y + h * 0.5f));
+          if (texto) {
+            const char* tx = Pa::RangoNombre(nivel);
+            const float fs = h * 0.42f, tw = ImGui::GetFont()->CalcTextSizeA(fs, FLT_MAX, 0, tx).x;
+            dl->AddText(ImGui::GetFont(), fs, ImVec2(c.x + w * 0.12f - tw * 0.5f, c.y - fs * 0.5f), IM_COL32_WHITE, tx);
+          }
+          FadeVerts(dl, v1, alpha * k_alpha);
+          return;
+        }
+        const float h = w * 0.25f;
+        const ImVec2 p0(c.x - w * 0.5f, c.y - h * 0.5f), p1(c.x + w * 0.5f, c.y + h * 0.5f);
+        const bool kyu = nivel < 5, maestro = nivel >= 10;
         const int v1 = dl->VtxBuffer.Size;
-        S::DrawPic(dl, pl, ImVec2(c.x - w * 0.5f, c.y - h * 0.5f), ImVec2(c.x + w * 0.5f, c.y + h * 0.5f));
-        if (texto) {
-          const char* tx = Pa::RangoNombre(nivel);
-          const float fs = h * 0.42f, tw = ImGui::GetFont()->CalcTextSizeA(fs, FLT_MAX, 0, tx).x;
-          dl->AddText(ImGui::GetFont(), fs, ImVec2(c.x + w * 0.12f - tw * 0.5f, c.y - fs * 0.5f), IM_COL32_WHITE, tx);
+        if (const S::Pic pl = kyu ? S::Img("heroe_placa_du") : S::Pic{})
+          S::DrawPic(dl, pl, p0, p1, ImVec4(1, 7, 442, 67));
+        else if (kyu || !S::PlacaCerrada(dl, p0, p1))
+          dl->AddRectFilled(p0, p1, kyu ? IM_COL32(32, 94, 128, 240) : IM_COL32(78, 130, 208, 240), h * 0.2f);
+        S::MenuTextB3(dl, ImVec2(c.x, p0.y + h * 0.33f), h * 0.48f, Pa::RangoNombre(nivel), maestro, false, w * 0.86f);
+        const S::Pic bola = S::Img("bola_estrella");
+        const int bolas = maestro ? 5 : nivel % 5 + 1;
+        const float d = h * 0.34f, paso = d * 1.1f, y = p0.y + h * 0.75f;
+        for (int i = 0; i < 5; ++i) {
+          const float x = c.x + (float(i) - 2.0f) * paso;
+          const ImU32 tinte = i < bolas ? IM_COL32_WHITE : IM_COL32(40, 40, 40, 160);
+          if (bola) S::DrawPic(dl, bola, ImVec2(x - d * 0.5f, y - d * 0.5f), ImVec2(x + d * 0.5f, y + d * 0.5f), ImVec4(0, 0, 0, 0), tinte);
+          else dl->AddCircleFilled(ImVec2(x, y), d * 0.45f, i < bolas ? IM_COL32(247, 147, 22, 255) : tinte);
         }
         FadeVerts(dl, v1, alpha * k_alpha);
       };
-      placa(Pa::RangoNivel(pe), a.At(662, 624), 256 * a.s, 1.0f);   // y 624: su borde (656) queda sobre el 1er renglon de 4 (664)
+      placa(Pa::RangoNivel(pe), a.At(say == kSayRow ? 726 : 642, 615), 224 * a.s, 1.0f);   // y 624: su borde (656) queda sobre el 1er renglon de 4 (664)
       if (ascenso > 0 && t < aviso_hasta) {
         const float u = Clamp01(float(t - (aviso_hasta - 6.0)) / 0.35f), fuera = Clamp01(float(aviso_hasta - t) / 0.5f);
         placa(ascenso - 1, a.At(600, 330), 640 * a.s * (1.0f + 0.35f * (1.0f - Ease(u))), Ease(u) * fuera);
@@ -744,7 +826,8 @@ class HubPanel : public rex::ui::ImGuiDialog {
       const bool satan_ancha = key == "satan" && dbz3::modos::ModoPulido();
       const float right = Label(dl, a, EntryKey(e), EntryName(e), kLabelX + dx, y, kLabelK, tint, sel,
                                 satan_ancha ? kInX1 - kLabelX - 10.0f
-                                            : kLabelMax - (estado == 1 ? 70.0f : estado == 2 ? 150.0f : 0.0f));
+                                            : kLabelMax - (estado == 1 ? 70.0f : estado == 2 ? 150.0f : 0.0f),
+                                sel);   // la elegida, en dorado y blanco como en el resto de pantallas
       if (estado == 1 && !satan_ancha) {
         if (const S::Pic b = S::Img("beta")) {
           const float h = 26 * a.s, w = b.w * h / b.h;
@@ -753,22 +836,21 @@ class HubPanel : public rex::ui::ImGuiDialog {
         } else if (key == "tagteam" || key == "online") {
           S::MenuText(dl, a.At(right + 36, y), 19 * a.s, "BETA", sel, !ready);
         }
-      } else if (estado == 2) {   // pegatina de texto (sin pieza propia): ambar, como un aviso de obras
+      } else if (estado == 2) {   // rotulo con la letra del menu, como el BETA de texto
         static const char* const kExp[5] = {"EXPERIMENTAL", "EXPERIMENTAL", "EXPÉRIMENTAL", "EXPERIMENTELL",
                                             "SPERIMENTALE"};
         const char* tx = T::Otro("EXPERIMENTAL") ? T::Otro("EXPERIMENTAL") : kExp[std::clamp(T::LangCode()[0] == 'e' && T::LangCode()[1] == 's' ? 0
                                          : T::LangCode()[0] == 'f' ? 2 : T::LangCode()[0] == 'd' ? 3
                                          : T::LangCode()[0] == 'i' ? 4 : 1, 0, 4)];
-        const float fs = 17 * a.s, tw = ImGui::GetFont()->CalcTextSizeA(fs, FLT_MAX, 0, tx).x;
-        const ImVec2 p0 = a.At(right + 6, y - 21), p1(p0.x + tw + 14 * a.s, p0.y + 24 * a.s);
-        const int alpha_i = sel ? 255 : 190;
-        dl->AddRectFilled(p0, p1, IM_COL32(232, 150, 20, alpha_i), 6 * a.s);
-        dl->AddRect(p0, p1, IM_COL32(90, 40, 0, alpha_i), 6 * a.s, 0, 1.5f * a.s);
-        dl->AddText(ImGui::GetFont(), fs, ImVec2(p0.x + 7 * a.s, p0.y + (p1.y - p0.y - fs) * 0.5f),
-                    IM_COL32(40, 20, 0, alpha_i), tx);
+        ImFont* mf = dbz3::launcher::ui::GetFonts().menu ? dbz3::launcher::ui::GetFonts().menu : ImGui::GetFont();  // la que usa MenuText
+        const float fs = 17 * a.s, tw = mf->CalcTextSizeA(fs, FLT_MAX, 0, tx).x;
+        S::MenuText(dl, ImVec2(a.At(right + 6, y).x + tw * 0.5f, a.At(right, y - 9).y), fs, tx, sel, !ready);
       }
       FadeVerts(dl, e0, in);
     }
+    // pie en el sitio del "BACK : Ayuda" del juego, que aqui no hace nada (hub_menu.cpp lo quita)
+    S::HelpLine(dl, a.At(980, 822), 34 * a.s,
+                {{"A", dbz3::i18n::T("Elegir", "Select")}, {"B", dbz3::i18n::T("Volver", "Back")}});
     FadeVerts(dl, v0, screen_a_);
   }
 

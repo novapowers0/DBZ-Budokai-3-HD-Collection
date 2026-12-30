@@ -143,7 +143,8 @@
     // la foto daba ojo (0,0,0) y fov 0: se mide la camara HD aplicada (el mismo registro que
     // AplicarCamaraB2AntesDelDibujo y la traza "aplicada"), marcada con camara_hd=1.
     std::array<float,3> ojo=escena->ojo,obj=escena->objetivo;float fov=escena->fov;
-    const bool camara_hd=escena->camara<0;
+    const bool camara_hd=escena->camara<0&&!fija;
+    if(fija&&escena->camara<0) {ojo=fija_ojo;obj=fija_obj;fov=g_esc_fov;}
     if(camara_hd) {
       uint32_t p=REX_LOAD_U32(mgr+0x264);
       if(p<0x82000000u||p>=0x83000000u)p=REX_LOAD_U32(mgr+0x260);
@@ -169,7 +170,41 @@
       out<<"{\"id\":"<<i<<",\"tiempo\":"<<(a.control?LeeFl(a.control+4):0)
          <<",\"modo\":"<<(a.control?REX_LOAD_U32(a.control+24):0)<<'}';
     }
-    out<<"]}";foto_pendiente=true;
+    out<<']';
+    if(std::getenv("DBZ3_TEST_B2_FOTO_FX")) {
+      out<<",\"fx\":[";
+      bool primero=true;
+      for(const auto& [t,e]:fondo.tareas_fx) {
+        if(REX_LOAD_U32(t+56)!=e.fx||!e.anclado)continue;
+        if(!primero)out<<',';primero=false;
+        out<<"{\"raiz\":"<<e.raiz<<",\"hueso\":"<<e.hueso<<",\"recurso\":"<<e.recurso
+           <<",\"seguir\":"<<(e.seguir?1:0)<<",\"edad\":"<<LeeFl(t+132)
+           <<",\"flags\":"<<REX_LOAD_U32(e.fx+8)<<",\"estado\":"<<int32_t(REX_LOAD_U32(e.fx+56))
+           <<",\"pos\":["<<LeeFl(t+112)<<','<<LeeFl(t+116)<<','<<LeeFl(t+120)<<"]";
+        // Partículas vivas por nodo (mismo recorrido que PAL 218060: p+0x3C..p+0x44,
+        // pos +0x10, tamaño +0x50); para comparar su profundidad con el estado PS2.
+        out<<",\"nodos\":[";
+        uint32_t n=REX_LOAD_U32(e.fx+48);
+        for(unsigned i=0;i<24&&n>=0x10000u&&n<=0xefffff00u;++i,n=REX_LOAD_U32(n)) {
+          const uint32_t p=REX_LOAD_U32(n+8);
+          if(p<0x10000u||p>0xefffff00u)break;
+          const uint32_t d=REX_LOAD_U32(p+20);
+          if(d<0x10000u||d>0xefffff00u)break;
+          if(i)out<<',';
+          out<<"{\"tipo\":"<<REX_LOAD_U32(d+4)<<",\"flags\":"<<REX_LOAD_U32(d+8)<<",\"p\":[";
+          unsigned k=0,vueltas=0;
+          for(uint32_t q=REX_LOAD_U32(p+0x3C);q!=p+0x44&&q>=0x10000u&&q<=0xefffff00u&&k<64&&vueltas++<2048;q=REX_LOAD_U32(q)) {
+            if(REX_LOAD_U32(q+12)&1)continue;
+            if(k++)out<<',';
+            out<<'['<<LeeFl(q+16)<<','<<LeeFl(q+20)<<','<<LeeFl(q+24)<<','<<LeeFl(q+80)<<','<<LeeFl(q+84)<<']';
+          }
+          out<<"]}";
+        }
+        out<<"]}";
+      }
+      out<<']';
+    }
+    out<<'}';foto_pendiente=true;
   }
   void EsperarFoto() {
 #ifdef _WIN32

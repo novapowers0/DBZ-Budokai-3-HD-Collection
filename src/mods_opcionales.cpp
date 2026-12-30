@@ -1,6 +1,8 @@
 // dbz3 - Mods opcionales: lector comun (ver mods_opcionales.h). Solo lee ficheros del jugador (mods/ y su ISO).
 #include "mods_opcionales.h"
 
+#include "heroe_api.h"   // HER-06 v2: pistas premio
+#include "launcher/i18n.h"
 #include "launcher/settings.h"
 #include "mods.h"
 #include "net/netplay.h"
@@ -8,8 +10,12 @@
 #include "region.h"
 
 #if defined(_WIN32)
+#ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
+#endif
+#ifndef NOMINMAX
 #define NOMINMAX
+#endif
 #include <cmath>
 #include <windows.h>
 #endif
@@ -18,6 +24,7 @@
 #include <rex/logging.h>
 
 #include <algorithm>
+#include <atomic>
 #include <cctype>
 #include <chrono>
 #include <cstdint>
@@ -26,6 +33,7 @@
 #include <cstring>
 #include <fstream>
 #include <mutex>
+#include <optional>
 #include <set>
 #include <sstream>
 
@@ -77,13 +85,17 @@ std::string CarpetasManifest(const std::filesystem::path& dir, const std::string
   return {};
 }
 
-// Mod con ese id logico (o nombre de carpeta); `keep` mantiene vivo el vector de la cache mientras se usa.
-const Mod* Encontrar(const std::string& id, std::shared_ptr<const std::vector<Mod>>& keep) {
-  keep = Listar();
-  for (const Mod& m : *keep) {
+// Conserva la prioridad del primer id o nombre de carpeta coincidente.
+const Mod* Encontrar(const std::vector<Mod>& lista, const std::string& id) {
+  for (const Mod& m : lista) {
     if (m.id == id || m.carpeta == id) return &m;
   }
   return nullptr;
+}
+
+const Mod* Encontrar(const std::string& id, std::shared_ptr<const std::vector<Mod>>& keep) {
+  keep = Listar();
+  return Encontrar(*keep, id);
 }
 
 // Nodo del opcional.toml: `clave` (admite puntos) en la raiz y, si no esta, dentro de [opcional].
@@ -105,6 +117,30 @@ const toml::node* Nodo(const Mod& m, const std::string& clave) {
   if (const toml::node* n = navegar(m.datos)) return n;
   if (const toml::table* op = m.datos.get("opcional") ? m.datos.get("opcional")->as_table() : nullptr) return navegar(*op);
   return nullptr;
+}
+
+long long EnteroDe(const Mod* m, const std::string& clave, long long defecto) {
+  const toml::node* n = m ? Nodo(*m, clave) : nullptr;
+  if (const toml::value<int64_t>* v = n ? n->as_integer() : nullptr) return v->get();
+  return defecto;
+}
+
+std::string TextoDe(const Mod* m, const std::string& clave, const std::string& defecto) {
+  const toml::node* n = m ? Nodo(*m, clave) : nullptr;
+  if (const toml::value<std::string>* v = n ? n->as_string() : nullptr) return v->get();
+  return defecto;
+}
+
+std::vector<std::string> ClavesDe(const Mod* m, const std::string& tabla) {
+  std::vector<std::string> out;
+  const toml::node* n = m ? Nodo(*m, tabla) : nullptr;
+  const toml::table* t = n ? n->as_table() : nullptr;
+  if (!t) return out;
+  for (auto&& [k, v] : *t) {
+    (void)v;
+    out.push_back(std::string(k.str()));
+  }
+  return out;
 }
 
 // ---- ISO9660 de solo lectura (extraer un fichero de la copia del jugador; nada se reparte) ----
@@ -199,11 +235,9 @@ bool Forzado(const std::string& id) {
 }  // namespace
 
 std::shared_ptr<const std::vector<Mod>> Listar() {
+  std::lock_guard<std::mutex> lk(g_mu);
   const double ms = AhoraMs();
-  {
-    std::lock_guard<std::mutex> lk(g_mu);
-    if (g_cache && ms - g_cache_ms < 2000) return g_cache;
-  }
+  if (g_cache && ms - g_cache_ms < 2000) return g_cache;
   auto out = std::make_shared<std::vector<Mod>>();
   std::error_code ec;
   for (auto [it, iec] = std::pair{std::filesystem::directory_iterator(ModsRoot(), ec), std::error_code{}};
@@ -224,17 +258,17 @@ std::shared_ptr<const std::vector<Mod>> Listar() {
     out->push_back(std::move(m));
   }
   std::sort(out->begin(), out->end(), [](const Mod& a, const Mod& b) { return a.carpeta < b.carpeta; });
-  {
-    std::lock_guard<std::mutex> lk(g_mu);
-    g_cache = out;
-    g_cache_ms = ms;
-  }
+  g_cache = out;
+  g_cache_ms = ms;
   return out;
 }
 
 void Refrescar() {
-  std::lock_guard<std::mutex> lk(g_mu);
-  g_cache_ms = -1e18;
+  {
+    std::lock_guard<std::mutex> lk(g_mu);
+    g_cache_ms = -1e18;
+  }
+  musica::RefrescarPistas();
 }
 
 bool Activo(const std::string& id) {
@@ -253,18 +287,12 @@ bool Desactivado(const std::string& id) {
 
 long long Entero(const std::string& id, const std::string& clave, long long defecto) {
   std::shared_ptr<const std::vector<Mod>> keep;
-  const Mod* m = Encontrar(id, keep);
-  const toml::node* n = m ? Nodo(*m, clave) : nullptr;
-  if (const toml::value<int64_t>* v = n ? n->as_integer() : nullptr) return v->get();
-  return defecto;
+  return EnteroDe(Encontrar(id, keep), clave, defecto);
 }
 
 std::string Texto(const std::string& id, const std::string& clave, const std::string& defecto) {
   std::shared_ptr<const std::vector<Mod>> keep;
-  const Mod* m = Encontrar(id, keep);
-  const toml::node* n = m ? Nodo(*m, clave) : nullptr;
-  if (const toml::value<std::string>* v = n ? n->as_string() : nullptr) return v->get();
-  return defecto;
+  return TextoDe(Encontrar(id, keep), clave, defecto);
 }
 
 std::vector<int> Lista(const std::string& id, const std::string& clave) {
@@ -280,17 +308,8 @@ std::vector<int> Lista(const std::string& id, const std::string& clave) {
 }
 
 std::vector<std::string> Claves(const std::string& id, const std::string& tabla) {
-  std::vector<std::string> out;
   std::shared_ptr<const std::vector<Mod>> keep;
-  const Mod* m = Encontrar(id, keep);
-  const toml::node* n = m ? Nodo(*m, tabla) : nullptr;
-  const toml::table* t = n ? n->as_table() : nullptr;
-  if (!t) return out;
-  for (auto&& [k, v] : *t) {
-    (void)v;
-    out.push_back(std::string(k.str()));
-  }
-  return out;
+  return ClavesDe(Encontrar(id, keep), tabla);
 }
 
 std::string Nombre(const Mod& m, const std::string& idioma) {
@@ -377,18 +396,27 @@ std::string NombreFuente(const std::string& juego) {
   if (juego == "iw") return "Infinite World";
   if (juego == "b1") return "Budokai 1";
   if (juego == "t3") return "Tenkaichi 3";
-  if (juego == "propia") return "Mi musica";
+  if (juego == "propia") return i18n::T("Mi música", "My music");
   return juego;
 }
 
-std::mutex g_pistas_mu;
-std::shared_ptr<const std::vector<Pista>> g_pistas;
-std::chrono::steady_clock::time_point g_pistas_at;
+struct CatalogoPistas {
+  std::vector<Pista> todas;
+  std::optional<std::vector<Pista>> filtradas;
+  std::chrono::steady_clock::time_point hora;
+  int32_t idioma;
+  uint64_t revision;
+};
 
-// Peticion b (8/11): titulo oficial en ingles (solo texto; el audio sigue saliendo de la copia del jugador). Solo las pistas
-// asignadas con datos medidos: la duracion del ADX coincide (<= 1,5 s) con la del album oficial y es la UNICA a +-8 s en los
-// dos sentidos (E:/DBZ3HD_trabajo/escenarios_musica/medidas.txt frente a tracklists.md, kanzenshuu). La duracion tambien
-// guarda contra otra region con otro orden en el AFS. Las demas siguen como "#N": no se adivina.
+std::mutex g_pistas_mu;
+std::optional<CatalogoPistas> g_pistas;
+std::atomic<uint64_t> g_pistas_revision{0};
+
+// Índice y duración del ADX del jugador (medidas.txt / medidas_b3ps2.txt).
+// Para identificar temas repetidos se cotejaron también inicio y fin del bucle
+// y el orden de los bloques del juego. Los rips suelen incluir dos vueltas
+// y un fundido. Cuando sólo consta el uso en el menú, se etiqueta por función.
+// T3: orden del BGM Test, zs3_00..19_US.adx de PZS3US2, 24 kHz estéreo.
 struct TituloOficial {
   const char* juego;
   int entrada;
@@ -396,10 +424,199 @@ struct TituloOficial {
   const char* titulo;
 };
 constexpr TituloOficial kTitulos[] = {
-    {"b3", 132, 286.48, "The Greatest Tactics In the Universe ~Great Tactics~"},   // album 4:48
-    {"b3", 146, 205.62, "24-7 Crazy"},                                             // album 3:26
-    {"b2", 272, 265.90, "Full of Tears: In the Depths of Sadness"},                // album 4:25
+    {"b1", 70, 104.45, "Move Forward Fearlessly"},
+    {"b1", 71, 90.80, "The Challengers"},
+    {"b1", 72, 247.58, "The Battle with All My Force"},
+    {"b1", 73, 98.42, "Spark of Fighting"},
+    {"b1", 74, 102.62, "A Lot of 'Qi'"},
+    {"b1", 75, 95.01, "Go Beyond Your Limits ~The Limit of Ki~"},
+    {"b1", 76, 108.78, "Encounter"},
+    {"b1", 77, 99.99, "Warrior from a Mysterious Land"},
+    {"b1", 78, 137.50, "The Man Called 'C'"},
+    {"b1", 79, 96.86, "World Tournament"},
+    {"b1", 80, 90.01, "BUDO ~Asian Spirit~"},
+    {"b1", 81, 85.27, "World Tournament Adept Final Round"},
+    {"b1", 82, 77.20, "Battle of the Best"},
+    {"b1", 83, 242.46, "The Sprint Towards Victory"},
+    {"b1", 113, 84.10, "Running to Victory"},
+    {"b1", 1137, 133.02, "Story Prologue"},
+    {"b1", 1139, 123.40, "Time of Shudders"},
+    {"b1", 1140, 120.22, "Full of Tears: In the Depths of Sadness"},
+    {"b1", 1141, 142.27, "Like the Warm Winds"},
+    {"b1", 1142, 116.28, "Anxiety Event"},
+    {"b1", 1143, 184.95, "Anguish Event"},
+    {"b1", 1145, 103.95, "Glory Event"},
+    {"b1", 1146, 87.46, "Story Recap"},
+    {"b1", 1147, 61.70, "Goodbye, Friends"},
+    {"b1", 1149, 80.76, "Countdown to the Deciding Battle!"},
+    {"b1", 1150, 157.41, "Budokai's Cha-La Head-Cha-La"},
+    {"b1", 1151, 49.23, "Ginyu Force"},
+    {"b1", 1232, 120.83, "Farewell, Friends"},
+    {"b1", 1244, 25.60, "Tournament Won"},
+    {"b1", 1250, 75.94, "Character Select (Edit)"},
+    {"b2", 68, 105.42, "Move Forward Fearlessly"},
+    {"b2", 69, 88.60, "The Challengers"},
+    {"b2", 70, 248.46, "The Battle with All My Force"},
+    {"b2", 71, 94.27, "Spark of Fighting"},
+    {"b2", 72, 103.45, "A Lot of 'Qi'"},
+    {"b2", 73, 85.47, "Go Beyond Your Limits ~The Limit of Ki~"},
+    {"b2", 74, 102.84, "Encounter"},
+    {"b2", 75, 98.39, "Warrior from a Mysterious Land"},
+    {"b2", 76, 138.91, "The Man Called 'C'"},
+    {"b2", 77, 142.80, "Fortitude ~Indomitable Spirit~"},
+    {"b2", 78, 172.98, "Big Opportunity"},
+    {"b2", 79, 136.64, "Wild-Natured Spirit ~Wild Soul~"},
+    {"b2", 80, 135.43, "Impulse to Victory"},
+    {"b2", 81, 129.19, "Do It at All Risks"},
+    {"b2", 82, 125.89, "I'm Gonna Get Over ~The Other Side of the Horizon~"},
+    {"b2", 83, 97.85, "World Tournament"},
+    {"b2", 84, 93.93, "BUDO ~Asian Spirit~"},
+    {"b2", 85, 84.93, "World Tournament Adept Final Round"},
+    {"b2", 86, 81.15, "Battle of the Best"},
+    {"b2", 87, 237.13, "The Sprint Towards Victory"},
+    {"b2", 263, 35.00, "Goodbye, Friends"},
+    {"b2", 264, 111.64, "Story Recap"},
+    {"b2", 265, 150.96, "Soul With a Capital 'S'"},
+    {"b2", 266, 137.31, "Only So Much Oil in the Ground"},
+    {"b2", 267, 145.80, "Muscle Tower"},
+    {"b2", 268, 137.52, "Under the Gibbous Moon"},
+    {"b2", 269, 166.28, "Soul Vaccination"},
+    {"b2", 270, 94.61, "Vegeta's Epic Bout"},
+    {"b2", 271, 127.65, "We Go Nuts! ~Restless Night~"},
+    {"b2", 272, 265.94, "Full of Tears: In the Depths of Sadness"},
+    {"b2", 273, 142.99, "Hand-in-Hand Fight"},
+    {"b2", 274, 40.83, "Like a Hot Wind"},
+    {"b2", 276, 254.32, "Go For It! (Credits)"},
+    {"b2", 1133, 63.54, "Breaking Free"},
+    {"b2", 1134, 72.67, "Skill Shop"},
+    {"b2", 1148, 90.95, "Babidi's Spaceship"},
+    {"b2", 1155, 91.51, "Expectation"},
+    {"b2", 1156, 85.08, "Options"},
+    {"b2", 1158, 20.11, "Main Menu"},
+    {"b2", 1159, 43.51, "Expectation (Load / Save)"},
+    {"b2", 1160, 101.48, "World Tournament Select Screen"},
+    {"b3", 122, 105.42, "Move Forward Fearlessly"},
+    {"b3", 123, 88.60, "The Challengers"},
+    {"b3", 124, 247.58, "The Battle with All My Force"},
+    {"b3", 125, 98.83, "Warrior from a Mysterious Land"},
+    {"b3", 126, 137.50, "The Man Called 'C'"},
+    {"b3", 127, 140.44, "Fortitude ~Indomitable Spirit~"},
+    {"b3", 128, 136.87, "Wild-Natured Spirit ~Wild Soul~"},
+    {"b3", 129, 131.52, "Impulse to Victory"},
+    {"b3", 130, 136.09, "Do It at All Risks"},
+    {"b3", 131, 129.24, "I'm Gonna Get Over ~The Other Side of the Horizon~"},
+    {"b3", 132, 286.48, "The Greatest Tactics In the Universe ~Great Tactics~"},
+    {"b3", 133, 136.75, "MISSION ~Make a New Legend~"},
+    {"b3", 134, 107.23, "Archipelago"},
+    {"b3", 135, 133.86, "Sky Battle for Justice"},
+    {"b3", 136, 111.70, "Ultimatum ~Surrender or Perish~"},
+    {"b3", 137, 111.06, "ouT oF CoNTRoL"},
+    {"b3", 138, 113.33, "Night of Tempest"},
+    {"b3", 139, 122.96, "Evil Power"},
+    {"b3", 140, 118.04, "Powerful Man from the Darkness"},
+    {"b3", 141, 142.52, "Twist of Fate"},
+    {"b3", 142, 95.46, "World Tournament"},
+    {"b3", 143, 87.32, "BUDO ~Asian Spirit~"},
+    {"b3", 144, 77.20, "Battle of the Best"},
+    {"b3", 145, 242.46, "The Sprint Towards Victory"},
+    {"b3", 146, 205.62, "24-7 Crazy"},
+    {"b3", 4187, 105.28, "Over the Galaxy"},
+    {"b3", 4188, 161.25, "Frieza Saga"},
+    {"b3", 4189, 123.51, "Embrace the Blue Sky"},
+    {"b3", 4190, 116.56, "Hurricane Challenger"},
+    {"b3", 4191, 116.45, "Blazing Outsiders"},
+    {"b3", 4192, 98.82, "Flight in the Dark Side"},
+    {"b3", 4193, 149.28, "Daybreak Battle"},
+    {"b3", 4194, 117.23, "Vegeta's Sacrifice"},
+    {"b3", 4195, 80.20, "Joy Event"},
+    {"b3", 4196, 74.20, "Cordiality Event"},
+    {"b3", 4197, 133.02, "Story Prologue"},
+    {"b3", 4198, 123.40, "Time of Shudders"},
+    {"b3", 4199, 120.22, "Full of Tears: In the Depths of Sadness"},
+    {"b3", 4200, 142.27, "Like the Warm Winds"},
+    {"b3", 4203, 116.28, "Anxiety Event"},
+    {"b3", 4204, 184.81, "Anguish Event"},
+    {"b3", 4206, 62.74, "Mystery Event"},
+    {"b3", 4207, 105.92, "Hesitation Event"},
+    {"b3", 4208, 103.95, "Glory Event"},
+    {"b3", 4209, 60.25, "Mistrust Event"},
+    {"b3", 4210, 79.19, "Celebration Event"},
+    {"b3", 4211, 122.05, "Story Ending"},
+    {"b3", 4213, 80.76, "Countdown to the Deciding Battle!"},
+    {"b3", 4214, 44.69, "Merriment Event"},
+    {"b3", 4215, 34.72, "Dragon Universe Menu"},
+    {"b3", 4267, 188.35, "Main Menu"},
+    {"b3", 4268, 24.83, "Select Game Menu"},
+    {"b3", 4269, 113.88, "Dueling Character Selection"},
+    {"b3", 4270, 136.65, "Can You Hear My Heartbeat?"},
+    {"b3", 4271, 115.64, "Tip-Top Shape"},
+    {"b3", 4272, 183.27, "12AM Shuffle Time"},
+    {"b3", 4273, 115.84, "Ultra dAnce in Battlefield"},
+    {"b3", 4274, 108.44, "Options / Level Up"},
+    {"b3", 4275, 228.83, "The Ultimate Energy!!"},
+    {"b3", 4276, 24.19, "Title Screen"},
+    {"iw", 28, 247.52, "The Battle with All My Force"},
+    {"iw", 29, 98.16, "Warrior from a Mysterious Land"},
+    {"iw", 30, 137.23, "The Man Called 'C'"},
+    {"iw", 31, 136.33, "Wild-Natured Spirit ~Wild Soul~"},
+    {"iw", 32, 130.13, "Impulse to Victory"},
+    {"iw", 33, 135.80, "Do It at All Risks"},
+    {"iw", 34, 270.99, "The Greatest Tactics In the Universe ~Great Tactics~"},
+    {"iw", 35, 136.35, "MISSION ~Make a New Legend~"},
+    {"iw", 36, 106.75, "Archipelago"},
+    {"iw", 37, 133.26, "Sky Battle for Justice"},
+    {"iw", 38, 111.02, "Ultimatum ~Surrender or Perish~"},
+    {"iw", 39, 110.48, "ouT oF CoNTRoL"},
+    {"iw", 40, 112.50, "Night of Tempest"},
+    {"iw", 41, 122.64, "Evil Power"},
+    {"iw", 42, 117.52, "Powerful Man from the Darkness"},
+    {"iw", 43, 141.70, "Twist of Fate"},
+    {"iw", 49, 95.02, "World Tournament"},
+    {"iw", 50, 86.76, "BUDO ~Asian Spirit~"},
+    {"iw", 51, 82.77, "World Tournament Adept Final Round"},
+    {"iw", 52, 76.35, "Battle of the Best"},
+    {"iw", 53, 242.37, "The Sprint Towards Victory"},
+    {"iw", 59, 160.86, "Frieza Saga"},
+    {"iw", 60, 123.06, "Embrace the Blue Sky"},
+    {"iw", 61, 148.84, "Daybreak Battle"},
+    {"iw", 62, 115.70, "Vegeta's Sacrifice"},
+    // Entradas de vuelo identificadas por el juego (iw_mini_vuelo y PistaMinijuegoIW).
+    {"iw", 63, 105.99, "Race with Goten!"},
+    {"iw", 65, 97.21, "Go to Guru's House!"},
+    {"iw", 66, 94.65, "Flight Mini-Game"},
+    {"iw", 72, 67.59, "Catch Mini-Game"},
+    {"iw", 73, 188.35, "Main Menu"},
+    {"iw", 75, 136.65, "Can You Hear My Heartbeat?"},
+    {"iw", 76, 115.64, "Tip-Top Shape"},
+    {"iw", 77, 108.44, "Options / Level Up"},
+    {"iw", 78, 228.83, "The Ultimate Energy!!"},
+    {"iw", 79, 204.15, "24-7 Crazy"},
+    {"iw", 81, 24.74, "Title Screen"},
+    {"t3", 64974, 134.71, "The Meteor"},
+    {"t3", 64975, 127.08, "Vital Burner"},
+    {"t3", 64976, 156.17, "Innocent World"},
+    {"t3", 64977, 134.57, "After the Fire"},
+    {"t3", 64978, 122.64, "Sweet Vibration"},
+    {"t3", 64979, 140.74, "Survive"},
+    {"t3", 64980, 142.20, "Heat Capacity"},
+    {"t3", 64981, 125.54, "Overture"},
+    {"t3", 64982, 168.61, "Shine"},
+    {"t3", 64983, 131.27, "Power Scale"},
+    {"t3", 64984, 138.55, "Edge of Spirit"},
+    {"t3", 64985, 124.48, "Caution!"},
+    {"t3", 64986, 127.56, "Menace"},
+    {"t3", 64987, 134.46, "Hot Soul"},
+    {"t3", 64988, 133.29, "High and Scream"},
+    {"t3", 64989, 136.64, "Shootout in Meteor"},
+    {"t3", 64990, 129.46, "Dynamite Battle"},
+    {"t3", 64991, 124.09, "Burnin' Up"},
+    {"t3", 64992, 138.51, "Wild Rush"},
+    {"t3", 64993, 141.41, "Evolution"},
 };
+
+bool MenuRadio(const Pista& p) {
+  return p.afs == "adx_usa.afs" && p.entrada >= 4267 && p.entrada <= 4276 && p.hz == 48000 && p.canales == 2;
+}
 
 std::string TituloDe(const std::string& juego, int entrada, double segundos) {
   for (const TituloOficial& t : kTitulos)
@@ -411,7 +628,7 @@ std::string TituloDe(const std::string& juego, int entrada, double segundos) {
 }
 
 void AgregarJuego(std::vector<Pista>& out, std::set<std::string>& vistos, const std::string& juego,
-                  const std::string& afs_nombre, double minimo_segundos) {
+                  const std::string& afs_nombre, double minimo_segundos, bool radio = false) {
   const std::filesystem::path base = BaseDeJuego(juego);
   if (base.empty()) return;
   // otras regiones: mismos AFS con otro sufijo (no se reparte nada; solo se lee la copia del jugador).
@@ -427,6 +644,7 @@ void AgregarJuego(std::vector<Pista>& out, std::set<std::string>& vistos, const 
     }
   }
   if (usado.empty()) return;
+  int ordinal_b3 = 0;
   for (size_t k = 0; k < afs.Cuantas(); ++k) {
     int hz = 0, canales = 1;
     double segundos = 0.0;
@@ -442,8 +660,22 @@ void AgregarJuego(std::vector<Pista>& out, std::set<std::string>& vistos, const 
     p.hz = hz;
     p.canales = canales;
     p.segundos = segundos;
-    const std::string titulo = TituloDe(juego, int(k), segundos);
-    p.nombre = NombreFuente(juego) + (titulo.empty() ? " #" + std::to_string(k) : " - " + titulo);
+    const std::string titulo = canales == 2 ? TituloDe(juego, int(k), segundos) : std::string{};
+    // En B3 el banco ADX mezcla voces y efectos largos con el BGM.
+    // El selector solo ofrece identificaciones verificadas por indice y duracion.
+    if (!radio && juego == "b3") {
+      p.ordinal_b3 = ordinal_b3++;
+      if (titulo.empty()) continue;
+    }
+    if (radio) {
+      // Solo el uso contrastado en el registro del juego (escenarios_selector.inl).
+      // El resto conserva su número sin inventar un título o asignarle un combate.
+      p.nombre = titulo.empty() || MenuRadio(p) ? std::string(i18n::T("Pista ", "Track ")) + std::to_string(k) +
+                                      (MenuRadio(p) ? i18n::T(" · Menú", " · Menu") : "") : titulo;
+      if (MenuRadio(p) && !titulo.empty()) p.nombre += " · " + titulo;
+    } else {
+      p.nombre = NombreFuente(juego) + " - " + (titulo.empty() ? std::string(canales == 1 ? i18n::T("Audio mono ", "Mono audio ") : i18n::T("Pista ", "Track ")) + std::to_string(k) : titulo);
+    }
     out.push_back(std::move(p));
   }
 }
@@ -476,9 +708,8 @@ void AgregarT3(std::vector<Pista>& out, std::set<std::string>& vistos) {
     p.hz = hz;
     p.canales = canales;
     p.segundos = segundos;
-    char num[8];
-    std::snprintf(num, sizeof num, "%02d", n);
-    p.nombre = std::string("Tenkaichi 3 - Pista ") + num;
+    const auto titulo = hz == 24000 && canales == 2 ? TituloDe("t3", p.entrada, segundos) : std::string{};
+    p.nombre = NombreFuente("t3") + " - " + (titulo.empty() ? std::string(i18n::T("Pista ", "Track ")) + std::to_string(n) : titulo);
     out.push_back(std::move(p));
   }
 }
@@ -487,12 +718,13 @@ void AgregarT3(std::vector<Pista>& out, std::set<std::string>& vistos) {
 // del Kit: un AFS con el ADX ya convertido) aporta sus pistas a la fuente "propia". Se lee con el mismo AfsPs2 y se reproduce con
 // OirMusicaPs2 que las demas: no se toca la musica nativa. La carpeta desactivada (.disabled) no cuenta. Nombre = pistas.txt
 // (una linea por entrada) o el de la carpeta.
-void AgregarPropias(std::vector<Pista>& out, std::set<std::string>& vistos) {
+void AgregarPropias(std::vector<Pista>& out, std::set<std::string>& vistos, bool solo_kit = false) {
   std::error_code ec;
   std::vector<std::filesystem::path> dirs;
   for (auto [it, iec] = std::pair{std::filesystem::directory_iterator(ModsRoot(), ec), std::error_code{}};
        !iec && it != std::filesystem::directory_iterator(); it.increment(iec)) {
     const std::string carpeta = rex::path_to_utf8(it->path().filename());
+    if (solo_kit && !carpeta.starts_with("musica_")) continue;
     if (carpeta.empty() || carpeta[0] == '.' || !it->is_directory(ec) || carpeta.ends_with(".disabled")) continue;
     if (std::filesystem::exists(it->path() / ".disabled", ec) || !std::filesystem::exists(it->path() / "musica.afs", ec)) continue;
     dirs.push_back(it->path());
@@ -505,6 +737,8 @@ void AgregarPropias(std::vector<Pista>& out, std::set<std::string>& vistos) {
     std::ifstream in(dir / "pistas.txt");
     for (std::string ln; std::getline(in, ln);) {
       while (!ln.empty() && (ln.back() == '\r' || ln.back() == ' ')) ln.pop_back();
+      if (nombres.empty() && ln.starts_with("\xEF\xBB\xBF")) ln.erase(0, 3);
+      ln.erase(0, ln.find_first_not_of(" \t"));
       nombres.push_back(ln);
     }
     const std::string carpeta = rex::path_to_utf8(dir.filename());
@@ -521,7 +755,8 @@ void AgregarPropias(std::vector<Pista>& out, std::set<std::string>& vistos) {
       p.hz = hz;
       p.canales = canales;
       p.segundos = segundos;
-      p.nombre = k < nombres.size() && !nombres[k].empty() ? nombres[k] : carpeta;
+      p.nombre = k < nombres.size() && !nombres[k].empty() ? nombres[k] :
+          carpeta + (afs.Cuantas() > 1 ? " #" + std::to_string(k) : "");
       out.push_back(std::move(p));
     }
   }
@@ -568,6 +803,7 @@ void LeerArchivo(const std::filesystem::path& path, Opcion& o) {
     if (const auto v = t["fuente"].value<std::string>()) o.fuente = *v;
     if (const auto v = t["entrada"].value<int64_t>()) o.entrada = int(*v);
     if (const auto v = t["partida"].value<std::string>()) o.partida = *v;
+    o.carpeta = t["carpeta"].value_or(std::string{});
   } catch (const std::exception& ex) {
     REXLOG_WARN("dbz3 musica: {} no se pudo leer: {}", rex::path_to_utf8(path), ex.what());
   }
@@ -584,6 +820,7 @@ bool EscribirArchivo(const std::filesystem::path& path, const Opcion& o) {
     out << "# dbz3: musica de combate elegida por el jugador (G05)\n";
     out << "modo = \"" << ModoName(o.modo) << "\"\n";
     out << "fuente = \"" << Escapa(o.fuente) << "\"\n";
+    if (!o.carpeta.empty()) out << "carpeta = \"" << Escapa(o.carpeta) << "\"\n";
     out << "entrada = " << o.entrada << "\n";
     out << "partida = \"" << Escapa(o.partida) << "\"\n";
     if (!out.good()) return false;
@@ -598,28 +835,49 @@ bool EscribirArchivo(const std::filesystem::path& path, const Opcion& o) {
 
 }  // namespace
 
-std::vector<Pista> Pistas() {
-  {
-    std::lock_guard<std::mutex> lock(g_pistas_mu);
-    const auto now = std::chrono::steady_clock::now();
-    if (g_pistas && std::chrono::duration_cast<std::chrono::seconds>(now - g_pistas_at).count() < 5) return *g_pistas;
-  }
-  auto out = std::make_shared<std::vector<Pista>>();
+std::vector<Pista> PistasRadio() {
+  std::vector<Pista> out;
   std::set<std::string> vistos;
-  AgregarJuego(*out, vistos, "b3", "adx_usa.afs", 20.0);
-  AgregarJuego(*out, vistos, "b2", "ADX_US.AFS", 20.0);
-  AgregarJuego(*out, vistos, "iw", "ADX_CMN.AFS", 20.0);
-  AgregarJuego(*out, vistos, "b1", "ADX_JP.AFS", 20.0);
-  AgregarT3(*out, vistos);
-  AgregarPropias(*out, vistos);
+  AgregarJuego(out, vistos, "b3", "adx_usa.afs", 20.0, true);
+  // Primero las melodías identificadas y las del menú; luego las demás, en su orden AFS.
+  std::stable_sort(out.begin(), out.end(), [](const Pista& a, const Pista& b) {
+    const auto orden = [](const Pista& p) {
+      // Conservar los dos accesos históricos de Radio aunque haya más títulos.
+      if (p.entrada == 132 || p.entrada == 146)
+        for (const auto& t : kTitulos)
+          if (p.fuente == t.juego && p.entrada == t.entrada && std::abs(p.segundos - t.segundos) < 0.5) return 0;
+      if (MenuRadio(p)) return 1;
+      return 2;
+    };
+    return orden(a) < orden(b);
+  });
+  AgregarPropias(out, vistos, true);
+  return out;
+}
+
+namespace {
+
+std::vector<Pista> LeerCatalogoPistas() {
+  std::vector<Pista> out;
+  std::set<std::string> vistos;
+  AgregarJuego(out, vistos, "b3", "adx_usa.afs", 20.0);
+  REXLOG_INFO("dbz3 musica: selector B3 con {} temas identificados", out.size());
+  AgregarJuego(out, vistos, "b2", "ADX_US.AFS", 20.0);
+  AgregarJuego(out, vistos, "iw", "ADX_CMN.AFS", 20.0);
+  AgregarJuego(out, vistos, "b1", "ADX_JP.AFS", 20.0);
+  AgregarT3(out, vistos);
+  AgregarPropias(out, vistos);
   // Mods opcionales: [pistas] nombre = entrada, con [opcional] juego/afs (o el prefijo del id: b2.xxx).
-  for (const opcional::Mod& m : *opcional::Listar()) {
+  const auto mods = opcional::Listar();
+  for (const opcional::Mod& m : *mods) {
     if (!m.activo) continue;
-    const std::vector<std::string> claves = opcional::Claves(m.id, "pistas");
+    // Mantiene la prioridad de los IDs duplicados y usa la misma lectura de TOML en todo el recorrido.
+    const auto* datos = opcional::Encontrar(*mods, m.id);
+    const std::vector<std::string> claves = opcional::ClavesDe(datos, "pistas");
     if (claves.empty()) continue;
-    std::string juego = opcional::Texto(m.id, "juego", "");
+    std::string juego = opcional::TextoDe(datos, "juego", "");
     if (juego.empty()) juego = m.id.substr(0, std::min<size_t>(2, m.id.size()));
-    const std::string afs_nombre = opcional::Texto(m.id, "afs", juego == "b2" ? "ADX_US.AFS"
+    const std::string afs_nombre = opcional::TextoDe(datos, "afs", juego == "b2" ? "ADX_US.AFS"
                                                                  : juego == "iw" ? "ADX_CMN.AFS"
                                                                  : juego == "b1" ? "ADX_JP.AFS" : "adx_usa.afs");
     const std::filesystem::path base = BaseDeJuego(juego);
@@ -627,7 +885,7 @@ std::vector<Pista> Pistas() {
     pasarela::AfsPs2 afs;
     if (!afs.Abrir(base, afs_nombre)) continue;
     for (const std::string& clave : claves) {
-      const int entrada = int(opcional::Entero(m.id, "pistas." + clave, -1));
+      const int entrada = int(opcional::EnteroDe(datos, "pistas." + clave, -1));
       int hz = 0, canales = 1;
       double segundos = 0.0;
       if (!CabeceraAdx(afs, entrada, hz, canales, segundos)) continue;
@@ -642,24 +900,68 @@ std::vector<Pista> Pistas() {
       p.canales = canales;
       p.segundos = segundos;
       p.nombre = clave + " (" + m.carpeta + ")";
-      out->push_back(std::move(p));
+      out.push_back(std::move(p));
     }
   }
-  std::sort(out->begin(), out->end(), [](const Pista& a, const Pista& b) {
+  std::stable_sort(out.begin(), out.end(), [](const Pista& a, const Pista& b) {
     if (a.fuente != b.fuente) return a.fuente < b.fuente;
     return a.entrada < b.entrada;
   });
-  {
-    std::lock_guard<std::mutex> lock(g_pistas_mu);
-    g_pistas = out;
-    g_pistas_at = std::chrono::steady_clock::now();
-  }
-  return *out;
+  return out;
 }
 
-void RefrescarPistas() {
+// Se llama con g_pistas_mu. El testigo se registra cuando cambia la disponibilidad.
+void RegistrarPistas(const std::vector<Pista>& pistas) {
+  static int visto = -1;
+  int hay = 0;
+  size_t nb1 = 0, nb2 = 0, nb3 = 0;
+  for (const Pista& p : pistas) {
+    hay |= (p.fuente == "b2" && p.entrada == 272);
+    nb1 += p.fuente == "b1";
+    nb2 += p.fuente == "b2";
+    nb3 += p.fuente == "b3";
+  }
+  if (hay != visto) {
+    visto = hay;
+    REXLOG_INFO("dbz3 musica: pistas {} (b1 {}, b2 {}, b3 {}); premio b2:272 {}", pistas.size(), nb1, nb2, nb3,
+                hay ? "presente" : "ausente");
+  }
+}
+
+std::vector<Pista> PistasDisponibles(bool actualizar_premios) {
   std::lock_guard<std::mutex> lock(g_pistas_mu);
-  g_pistas_at = std::chrono::steady_clock::time_point{};
+  const auto revision = g_pistas_revision.load();
+  const auto idioma = settings::UiLanguage();
+  const bool renovar = !g_pistas || g_pistas->revision != revision || g_pistas->idioma != idioma ||
+                       std::chrono::steady_clock::now() - g_pistas->hora >= std::chrono::seconds(5);
+  if (renovar) {
+    auto todas = LeerCatalogoPistas();
+    g_pistas = CatalogoPistas{std::move(todas), std::nullopt, std::chrono::steady_clock::now(), idioma, revision};
+  }
+  auto& catalogo = *g_pistas;
+  if (!heroe::PremiosConsumoOn() || net::Session::Get().active()) {
+    if (renovar || catalogo.filtradas) RegistrarPistas(catalogo.todas);
+    catalogo.filtradas.reset();
+    return catalogo.todas;
+  }
+  if (actualizar_premios || !catalogo.filtradas) {
+    auto filtradas = catalogo.todas;
+    std::erase_if(filtradas, [](const Pista& p) { return !heroe::PistaPremiadaDisponible(p.fuente, p.entrada); });
+    RegistrarPistas(filtradas);
+    catalogo.filtradas = std::move(filtradas);
+  }
+  return *catalogo.filtradas;
+}
+
+}  // namespace
+
+std::vector<Pista> Pistas() { return PistasDisponibles(false); }
+
+std::vector<Pista> PistasParaMenu() { return PistasDisponibles(true); }
+
+void RefrescarPistas() {
+  // Una lectura en curso puede terminar; su catalogo queda invalidado para la siguiente peticion.
+  ++g_pistas_revision;
 }
 
 std::filesystem::path RutaRegistro(const std::string& partida) {
@@ -689,7 +991,9 @@ Pista Elegir(const Opcion& opcion, uint32_t semilla) {
   if (lista.empty()) return {};
   if (opcion.modo == Modo::kFija) {
     for (const Pista& p : lista)
-      if (p.entrada == opcion.entrada) return p;
+      if (p.entrada == opcion.entrada && (opcion.carpeta.empty() ||
+          rex::path_to_utf8(p.juego.filename()) == opcion.carpeta)) return p;
+    if (!opcion.carpeta.empty()) return {};
     return lista.front();
   }
   uint32_t x = semilla + 0x9E3779B9u;
@@ -725,8 +1029,8 @@ Eleccion ParseCvar(const std::string& v) {
     e.modo = Modo::kAleatoria;
     if (v.size() > 10 && v[9] == ':') e.fuente = v.substr(10);
   } else if (v.rfind("fija:", 0) == 0) {
-    const size_t c = v.find(':', 5);
-    if (c != std::string::npos) {
+    const size_t c = v.rfind(':');
+    if (c > 5 && c < v.size() - 1) {
       e.modo = Modo::kFija;
       e.fuente = v.substr(5, c - 5);
       e.ordinal = std::atoi(v.c_str() + c + 1);
@@ -739,57 +1043,112 @@ Eleccion ParseCvar(const std::string& v) {
 Pista PistaDe(const std::string& fuente, int ordinal) {
   std::vector<Pista> lista = Pistas();
   std::erase_if(lista, [&](const Pista& p) { return p.fuente != fuente; });
-  return ordinal >= 0 && size_t(ordinal) < lista.size() ? lista[size_t(ordinal)] : Pista{};
+  for (size_t i = 0; i < lista.size(); ++i)
+    if (lista[i].Ordinal(int(i)) == ordinal) return lista[i];
+  return {};
 }
 
-// Fase 4: musica.toml refleja siempre el cvar (lo escribe el selector y el menu F1) y, al arrancar con el cvar en "original",
-// restaura la eleccion guardada. Solo local: nada de esto entra en el estado compartido del online.
-void SincronizarRegistro() {
-  static bool inicio = true;
-  static std::string ultimo;
-  const std::string v = rex::cvar::GetFlagByName("dbz3_musica_combate");
-  if (inicio) {
-    inicio = false;
-    ultimo = v;
-    if (v == "original") {
-      const Opcion o = Leer();
-      std::string nuevo;
-      if (o.modo == Modo::kFija && !o.fuente.empty() && o.entrada >= 0) {
-        std::vector<Pista> lista = Pistas();
-        std::erase_if(lista, [&](const Pista& p) { return p.fuente != o.fuente; });
-        for (size_t k = 0; k < lista.size(); ++k)
-          if (lista[k].entrada == o.entrada) nuevo = "fija:" + o.fuente + ":" + std::to_string(k);
-      } else if (o.modo == Modo::kAleatoria) {
-        nuevo = o.fuente.empty() ? "aleatoria" : "aleatoria:" + o.fuente;
-      }
-      if (!nuevo.empty()) {
-        ultimo = nuevo;
-        rex::cvar::SetFlagByName("dbz3_musica_combate", nuevo);
-        REXLOG_INFO("dbz3 musica: eleccion recuperada de musica.toml: {}", nuevo);
-      }
-    } else {   // el cvar ya trae una eleccion (config o linea de comandos): musica.toml la refleja
-      const Eleccion e = ParseCvar(v);
-      Opcion o;
-      o.modo = e.modo;
-      o.fuente = e.fuente;
-      if (e.modo == Modo::kFija) o.entrada = PistaDe(e.fuente, e.ordinal).entrada;
-      Guardar(o);
-      REXLOG_INFO("dbz3 musica: eleccion guardada en musica.toml: {}", v);
-    }
-    return;
-  }
-  if (v == ultimo) return;
-  ultimo = v;
-  const Eleccion e = ParseCvar(v);
+std::string Carpeta(const Pista& p) {
+  return p.fuente == "propia" ? rex::path_to_utf8(p.juego.filename()) : std::string{};
+}
+
+Opcion DesdeCvar(const Eleccion& e) {
   Opcion o;
   o.modo = e.modo;
   o.fuente = e.fuente;
-  if (e.modo == Modo::kFija) o.entrada = PistaDe(e.fuente, e.ordinal).entrada;
-  Guardar(o);
-  REXLOG_INFO("dbz3 musica: eleccion guardada en musica.toml: {}", v);
+  if (e.modo == Modo::kFija) {
+    const auto p = PistaDe(e.fuente, e.ordinal);
+    o.entrada = p.entrada;
+    o.carpeta = Carpeta(p);
+  }
+  return o;
+}
+
+std::string ValorFijo(const std::string& fuente, int entrada, const std::string& carpeta) {
+  int ordinal = 0;
+  for (const auto& p : Pistas()) {
+    if (p.fuente != fuente) continue;
+    if (p.entrada == entrada && (carpeta.empty() || Carpeta(p) == carpeta))
+      return "fija:" + fuente + ":" + std::to_string(p.Ordinal(ordinal));
+    ++ordinal;
+  }
+  return {};
+}
+
+// Un único escritor para F1, el selector clásico (guest) y la rejilla (UI).
+void SincronizarRegistro(const std::string& seleccion = {}) {
+  static std::mutex escritura;
+  std::lock_guard lock(escritura);
+  static bool inicio = true;
+  static std::string ultimo;
+  const auto valor = rex::cvar::GetFlagByName("dbz3_musica_combate");
+  if (inicio && seleccion.empty()) {
+    inicio = false;
+    const auto o = Leer();
+    // El ordinal de una carpeta del Kit puede variar al instalar otra.
+    const auto e = ParseCvar(valor);
+    if (valor == "original" || (e.fuente == "propia" && e.modo == Modo::kFija && !o.carpeta.empty())) {
+      std::string nuevo;
+      if (o.modo == Modo::kFija && !o.fuente.empty() && o.entrada >= 0)
+        nuevo = ValorFijo(o.fuente, o.entrada, o.carpeta);
+      else if (o.modo == Modo::kAleatoria)
+        nuevo = o.fuente.empty() ? "aleatoria" : "aleatoria:" + o.fuente;
+      ultimo = nuevo.empty() ? "original" : nuevo;
+      if (valor != ultimo) rex::cvar::SetFlagByName("dbz3_musica_combate", ultimo);
+      return;
+    }
+  } else if (seleccion.empty() && valor == ultimo) return;
+  inicio = false;
+  ultimo = seleccion.empty() ? valor : seleccion;
+  if (!seleccion.empty()) {
+    rex::cvar::SetFlagByName("dbz3_musica_combate", ultimo);
+    dbz3::settings::SaveUserSettings();
+  }
+  Guardar(DesdeCvar(ParseCvar(ultimo)));
+  REXLOG_INFO("dbz3 musica: eleccion guardada en musica.toml: {}", ultimo);
 }
 
 }  // namespace
+
+void SeleccionarOriginal() { SincronizarRegistro("original"); }
+
+bool SeleccionarAleatoria(const std::string& fuente) {
+  if (!fuente.empty() && std::ranges::none_of(Pistas(), [&](const Pista& p) { return p.fuente == fuente; }))
+    return false;
+  SincronizarRegistro(fuente.empty() ? "aleatoria" : "aleatoria:" + fuente);
+  return true;
+}
+
+bool SeleccionarPista(const Pista& pista) {
+  auto valor = ValorFijo(pista.fuente, pista.entrada, Carpeta(pista));
+  if (valor.empty()) return false;
+  SincronizarRegistro(valor);
+  return true;
+}
+
+bool SeleccionarPista(const std::string& fuente, int entrada) {
+  Pista p;
+  p.fuente = fuente;
+  p.entrada = entrada;
+  return SeleccionarPista(p);
+}
+
+Opcion OpcionActual() {
+  SincronizarRegistro();
+  return DesdeCvar(ParseCvar(rex::cvar::GetFlagByName("dbz3_musica_combate")));
+}
+
+int IndiceActual() {
+  SincronizarRegistro();
+  const auto e = ParseCvar(rex::cvar::GetFlagByName("dbz3_musica_combate"));
+  if (e.modo != Modo::kFija) return -1;
+  int i = 0, ordinal = 0;
+  for (const auto& p : Pistas()) {
+    if (p.fuente == e.fuente && p.Ordinal(ordinal++) == e.ordinal) return i;
+    ++i;
+  }
+  return -1;
+}
 
 int DeltaTeclado() {
 #if defined(_WIN32)
@@ -827,7 +1186,10 @@ Pista ElegidaAhora() {
 std::string TextoEleccion() {
   const Eleccion e = ParseCvar(rex::cvar::GetFlagByName("dbz3_musica_combate"));
   if (e.modo == Modo::kOriginal) return "Original";
-  if (e.modo == Modo::kAleatoria) return e.fuente.empty() ? "Aleatoria" : "Aleatoria: " + NombreFuente(e.fuente);
+  if (e.modo == Modo::kAleatoria) {
+    const std::string nombre = i18n::T("Aleatoria", "Random");
+    return e.fuente.empty() ? nombre : nombre + " · " + NombreFuente(e.fuente);
+  }
   const Pista p = PistaDe(e.fuente, e.ordinal);
   return p.entrada < 0 ? "Original" : p.nombre;
 }
@@ -844,7 +1206,7 @@ void CambiarEleccion(int delta) {
     int ord = 0;
     for (size_t k = 0; k < todas.size(); ++k) {
       if (todas[k].fuente != e.fuente) continue;
-      if (ord++ == e.ordinal) pos = int(k) + 1;
+      if (todas[k].Ordinal(ord++) == e.ordinal) pos = int(k) + 1;
     }
   }
   pos = ((pos + delta) % n + n) % n;
@@ -854,14 +1216,13 @@ void CambiarEleccion(int delta) {
     int ord = 0;
     for (int k = 0; k < pos - 1; ++k)
       if (todas[size_t(k)].fuente == p.fuente) ++ord;
+    ord = p.Ordinal(ord);
     nuevo = "fija:" + p.fuente + ":" + std::to_string(ord);
     REXLOG_INFO("dbz3 musica: eleccion musical: {} #{} ({})", p.fuente, ord, p.nombre);
   } else {
     REXLOG_INFO("dbz3 musica: eleccion musical: original");
   }
-  rex::cvar::SetFlagByName("dbz3_musica_combate", nuevo);
-  dbz3::settings::SaveUserSettings();
-  SincronizarRegistro();   // escribe musica.toml ya, sin esperar al siguiente fotograma
+  SincronizarRegistro(nuevo);
 }
 
 namespace {

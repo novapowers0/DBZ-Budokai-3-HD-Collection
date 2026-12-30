@@ -1,0 +1,196 @@
+# Escenas 3D de whatif_gohan_futuro. Solo escenas del motor (sin dibujos generados).
+# Figuras de GHF: `traje = "GHF"` (mods/GHF, casilla 51) con `nat` explícito:
+#   nat = [4, 0, <forma GHF 0..3>, 234, <animacion>]  (banco 234 = gestos de Gohan adulto, donante 4)
+#   El motor sustituye luchador/traje por 51/0 y conserva la forma (nat[2]) y el gesto (nat[3], nat[4]).
+#   Animaciones del banco 234: 0 espera, 102 andar, 103 ataque, 104 tecnica, 10 levantarse.
+#   # CODIGO: traje = "<carpeta del traje>" cuando TRAJES entregue armadura / ropa de Piccolo / ropa de Kaioshin.
+# Camaras: sin ver en juego; encuadres anchos (z 46-68) para que la caja del narrador no tape pies ni cabezas.
+
+[whatif_gohan_futuro_mini]
+escenario = 66
+partes = [0, 1, 2]
+gira = 270
+fov = 23
+ojo0 = [0, 4, 59]
+mira0 = [0, 9.3, 0]
+ojo1 = [0, 4, 59]
+mira1 = [0, 9.3, 0]
+fig = [
+  { nat = [4, 0, 0, 234, 0], fid = 225, traje = "GHF", pos = [-7, 0, 2], giro = 40, clip = 0, habla = [0, 0] },
+  { nat = [8, 0, 0, 399, 0], fid = 390, pos = [8, 0, -1], giro = -40, clip = 0, habla = [0, 0] },
+]
+
+[whatif_gohan_futuro_mano]
+escenario = 66
+partes = [0, 1, 2]
+gira = 66
+planos = [
+  { ojo0 = [4, 12.5, 68], mira0 = [0, 7, 0], ojo1 = [2, 12.5, 65], mira1 = [0, 7, 0], fov = 34, habla = -1 },
+  { ojo0 = [-6, 12, 60], mira0 = [-1, 7.2, 0], ojo1 = [-4, 12, 57], mira1 = [-1, 7.2, 0], fov = 34, habla = -1 },
+]
+fig = [
+  { nat = [4, 0, 0, 234, 104], fid = 225, traje = "GHF", pos = [-6, 0, 1], giro = 42, clip = 0, habla = [0, 0], cuadro = 119, desde = 95, vaiven = 6 },
+  { nat = [8, 0, 0, 399, 0], fid = 390, pos = [7, 0, -1], giro = -42, clip = 0, habla = [0, 0] },
+]
+
+[whatif_gohan_futuro_mano2]
+escenario = 66
+partes = [0, 1, 2]
+gira = 101
+planos = [
+  { ojo0 = [2, 12, 64], mira0 = [0, 7.2, 0], ojo1 = [1, 12, 62], mira1 = [0, 7.2, 0], fov = 34, habla = -1 },
+  { ojo0 = [-8, 11.5, 54], mira0 = [-4, 7.4, 0], ojo1 = [-6, 11.5, 51], mira1 = [-4, 7.4, 0], fov = 34, habla = -1 },
+]
+fig = [
+  { nat = [4, 0, 0, 234, 0], fid = 225, traje = "GHF", pos = [-6, 0, 1], giro = 42, clip = 0, habla = [0, 0] },
+  { nat = [8, 0, 0, 399, 0], fid = 390, pos = [7, 0, -1], giro = -42, clip = 0, habla = [0, 0] },
+]
+
+# C2: interludio C1->C2 (Trunks cae; Gohan alcanza el Super Saiyano 2)
+[whatif_gohan_futuro_trunks_cae]
+escenario = 66
+partes = [0, 1, 2]
+gira = 96
+planos = [
+  { ojo0 = [-4, 7.5, 52], mira0 = [0, 4.8, 0], ojo1 = [-3, 7.5, 50], mira1 = [0, 4.8, 0], fov = 34, habla = -1 },
+  { ojo0 = [-9, 9.5, 47], mira0 = [-7, 6.5, 1], ojo1 = [-8, 9.5, 45], mira1 = [-7, 6.5, 1], fov = 34, habla = -1 },
+]
+fig = [
+  { nat = [4, 0, 2, 234, 104], fid = 226, traje = "GHF", pos = [-7, 0, 1], giro = 40, clip = 0, habla = [0, 0], cuadro = 119, desde = 95, vaiven = 6 },
+  { nat = [8, 0, 0, 399, 65], fid = 390, pos = [4, 0, 0], giro = -30, clip = 5, habla = [0, 0], cuadro = 65, desde = 41, vaiven = 6 },
+]
+
+# C3: narracion de apertura de la saga 2 (El pasado)
+[whatif_gohan_futuro_pasado]
+escenario = 66
+partes = [0, 1, 2]
+gira = 103
+planos = [
+  { ojo0 = [2, 10, 56], mira0 = [0, 5.5, 0], ojo1 = [1, 10, 54], mira1 = [0, 5.5, 0], fov = 34, habla = -1 },
+  { ojo0 = [-8, 10, 46], mira0 = [-6, 6.5, 0], ojo1 = [-7, 10, 44], mira1 = [-6, 6.5, 0], fov = 34, habla = -1 },
+]
+fig = [
+  { nat = [4, 0, 0, 234, 0], fid = 225, traje = "GHF", pos = [-6, 0, 0], giro = 40, clip = 0, habla = [0, 0] },
+  { nat = [8, 0, 0, 399, 65], fid = 390, pos = [5, 0, 1], giro = -30, clip = 5, habla = [0, 0], cuadro = 65, desde = 41, vaiven = 6 },
+]
+
+# C4: interludio C3->C4 (la medicina para el corazon; Goku sonrie)
+[whatif_gohan_futuro_medicina]
+escenario = 64
+partes = [0, 1, 2]
+gira = 270
+planos = [
+  { ojo0 = [2, 12, 60], mira0 = [0, 7, 0], ojo1 = [1, 12, 58], mira1 = [0, 7, 0], fov = 34, habla = -1 },
+  { ojo0 = [0, 11, 50], mira0 = [0, 7.0, 0], ojo1 = [0, 11, 48], mira1 = [0, 7.0, 0], fov = 34, habla = -1 },
+]
+fig = [
+  { nat = [4, 0, 0, 234, 0], fid = 225, traje = "GHF", pos = [-6, 0, 0], giro = 40, clip = 0, habla = [0, 0] },
+  { nat = [0, 0, 0, 292, 0], fid = 264, pos = [6, 0, -1], giro = -40, clip = 0, habla = [0, 0] },
+]
+
+# C6: interludio C5->C6 (Piccolo le pone la mano en el hombro; ropa morada) + llegada a la Arena de Cell
+[whatif_gohan_futuro_armadura]
+escenario = 62
+partes = [0, 1, 2]
+gira = 101
+planos = [
+  { ojo0 = [2, 12, 60], mira0 = [0, 7, 0], ojo1 = [1, 12, 57], mira1 = [0, 7, 0], fov = 34, habla = -1 },
+  { ojo0 = [-2, 11.5, 54], mira0 = [0, 7, 0], ojo1 = [-1, 11.5, 52], mira1 = [0, 7, 0], fov = 34, habla = -1 },
+]
+fig = [
+  { nat = [4, 0, 0, 234, 0], fid = 225, traje = "traje_ghf_01_rit", pos = [-6, 0, 0], giro = 40, clip = 0, habla = [0, 0] },
+  { nat = [11, 0, 0, 358, 0], fid = 350, pos = [6, 0, -1], giro = -40, clip = 0, habla = [0, 0] },
+]
+
+[whatif_gohan_futuro_ring]
+escenario = 50
+partes = [0, 1, 2]
+gira = 73
+planos = [
+  { ojo0 = [0, 12, 64], mira0 = [0, 7, 0], ojo1 = [-1, 12, 61], mira1 = [0, 7, 0], fov = 34, habla = -1 },
+  { ojo0 = [3, 11, 48], mira0 = [3, 6.8, 0], ojo1 = [2, 11, 46], mira1 = [3, 6.8, 0], fov = 34, habla = -1 },
+]
+fig = [
+  { nat = [4, 0, 0, 234, 0], fid = 225, traje = "traje_ghf_02_piccolo", pos = [0, 0, 1], giro = 10, clip = 0, habla = [0, 0] },
+  { nat = [3, 0, 0, 245, 0], fid = 235, pos = [8, 0, -1], giro = -25, clip = 0, habla = [0, 0] },
+  { nat = [0, 0, 0, 292, 0], fid = 264, pos = [-10, 0, -2], giro = 35, clip = 0, habla = [0, 0] },
+]
+
+# C7: narracion de apertura de la saga 3 (El regreso)
+[whatif_gohan_futuro_regreso]
+escenario = 68
+partes = [0, 1, 2]
+gira = 96
+planos = [
+  { ojo0 = [2, 12, 62], mira0 = [0, 6.5, 0], ojo1 = [1, 12, 59], mira1 = [0, 6.5, 0], fov = 34, habla = -1 },
+  { ojo0 = [-4, 10, 62], mira0 = [5, 8, 2], ojo1 = [-3, 10.5, 59], mira1 = [5, 8, 2], fov = 36, habla = -1 },
+]
+fig = [
+  { nat = [4, 0, 0, 234, 0], fid = 225, traje = "GHF", pos = [-7, 0, 0], giro = 40, clip = 0, habla = [0, 0] },
+  { nat = [8, 0, 0, 399, 0], fid = 390, pos = [6, 0, -1], giro = -40, clip = 0, habla = [0, 0] },
+  { nat = [16, 0, 0, 343, 0], fid = 339, pos = [12, 5, -5], giro = -60, clip = 0, habla = [0, 0] },
+]
+
+[whatif_gohan_futuro_babidi]
+escenario = 68
+partes = [0, 1, 2]
+gira = 69
+planos = [
+  { ojo0 = [1, 12, 56], mira0 = [0, 7, 0], ojo1 = [0, 12, 54], mira1 = [0, 7, 0], fov = 34, habla = -1 },
+]
+fig = [
+  { nat = [4, 0, 0, 234, 0], fid = 225, traje = "GHF", pos = [-6, 0, 0], giro = 40, clip = 0, habla = [0, 0] },
+  { nat = [16, 0, 0, 343, 0], fid = 339, pos = [6, 0, -1], giro = -40, clip = 0, habla = [0, 0] },
+]
+
+# C8: interludio C7->C8 (la Espada Z se parte; el anciano; Trunks se duerme; potencial liberado)
+[whatif_gohan_futuro_espada]
+escenario = 54
+partes = [0, 1, 2]
+gira = 73
+planos = [
+  { ojo0 = [2, 12, 58], mira0 = [0, 7, 0], ojo1 = [1, 12, 56], mira1 = [0, 7, 0], fov = 34, habla = -1 },
+  { ojo0 = [-2, 11.5, 54], mira0 = [0, 6.8, 0], ojo1 = [-1, 11.5, 52], mira1 = [0, 6.8, 0], fov = 34, habla = -1 },
+]
+fig = [
+  { nat = [4, 0, 0, 234, 0], fid = 225, traje = "traje_ghf_03_kaioshin", pos = [-6, 0, 0], giro = 40, clip = 0, habla = [0, 0] },
+  { nat = [8, 0, 0, 399, 0], fid = 390, pos = [6, 0, -1], giro = -40, clip = 0, habla = [0, 0] },
+]
+
+[whatif_gohan_futuro_potencial]
+escenario = 54
+partes = [0, 1, 2]
+gira = 96
+planos = [
+  { ojo0 = [-2, 10, 46], mira0 = [1, 6.5, 0], ojo1 = [-1, 10, 44], mira1 = [1, 6.5, 0], fov = 34, habla = -1 },
+]
+fig = [
+  { nat = [4, 0, 3, 234, 0], fid = 227, traje = "traje_ghf_03_kaioshin", pos = [0, 0, 0], giro = 10, clip = 0, habla = [0, 0] },
+  { nat = [8, 0, 0, 399, 65], fid = 390, pos = [9, 0, -2], giro = -50, clip = 5, habla = [0, 0], cuadro = 65, desde = 41, vaiven = 6 },
+]
+
+# Epilogo
+[whatif_gohan_futuro_escuela]
+escenario = 68
+partes = [0, 1, 2]
+gira = 66
+planos = [
+  { ojo0 = [3, 12, 62], mira0 = [0, 7, 0], ojo1 = [2, 12, 60], mira1 = [0, 7, 0], fov = 34, habla = -1 },
+]
+fig = [
+  { nat = [4, 0, 0, 234, 0], fid = 225, traje = "GHF", pos = [-6, 0, 0], giro = 40, clip = 0, habla = [0, 0] },
+  { nat = [8, 0, 0, 399, 0], fid = 390, pos = [6, 0, -1], giro = -40, clip = 0, habla = [0, 0] },
+]
+
+[whatif_gohan_futuro_epilogo]
+escenario = 68
+partes = [0, 1, 2]
+gira = 101
+planos = [
+  { ojo0 = [2, 11.5, 58], mira0 = [2, 7, 0], ojo1 = [1, 11.5, 56], mira1 = [2, 7, 0], fov = 34, habla = -1 },
+  { ojo0 = [4, 11, 50], mira0 = [2, 7.2, 0], ojo1 = [3, 11, 48], mira1 = [2, 7.2, 0], fov = 34, habla = -1 },
+]
+fig = [
+  { nat = [4, 0, 0, 234, 104], fid = 225, traje = "GHF", pos = [-2, 0, 1], giro = 60, clip = 0, habla = [0, 0], cuadro = 119, desde = 95, vaiven = 6 },
+  { nat = [8, 0, 0, 399, 0], fid = 390, pos = [6, 0, -1], giro = -35, clip = 0, habla = [0, 0] },
+]

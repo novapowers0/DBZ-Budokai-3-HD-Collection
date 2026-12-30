@@ -2,7 +2,9 @@
 
 #include "ui_kit.h"
 #include "settings.h"
+#include "i18n.h"
 #include "../mods.h"
+#include "src/another_road/cartas_texto.h"
 
 #include <algorithm>
 #include <cfloat>
@@ -31,7 +33,7 @@ std::vector<ImWchar> g_jp_ranges;
 
 // Latin (Spanish/French/German/Italian accents), punctuation and arrows. The
 // SDK's ImGui backend bakes the whole atlas up front, so the ranges stay small.
-const ImWchar kTextRanges[] = {0x0020, 0x017F, 0x2010, 0x2027, 0x2190, 0x2193, 0};
+const ImWchar kTextRanges[] = {0x0020, 0x017F, 0x2010, 0x2027, 0x2190, 0x2193, 0x2248, 0x2248, 0};
 // Only the icons ui_kit.h defines (the icon font has thousands; baking them all
 // made an atlas the GPU could not create and the launcher stayed black).
 const ImWchar kIconRanges[] = {0xE721, 0xE721, 0xE72C, 0xE72C, 0xE735, 0xE735, 0xE73E, 0xE73E, 0xE740, 0xE740,
@@ -142,22 +144,36 @@ void LoadFonts(ImFontAtlas* atlas) {
   g_jp_path = FirstExisting({"C:\\Windows\\Fonts\\YuGothM.ttc", "C:\\Windows\\Fonts\\meiryo.ttc",
                              "C:\\Windows\\Fonts\\msgothic.ttc", "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc"});
   {
-    std::set<uint32_t> cps = {0x65E5, 0x672C, 0x8A9E};
+    std::set<uint32_t> cps = {0x25A1, 0x25B3, 0x25CB, 0x65E5, 0x672C, 0x8A9E};   // y los simbolos de PlayStation
     if (dbz3::settings::Language() == 2) {
       std::ifstream in(dbz3::ModsRoot().parent_path() / "ingame_ui" / "i18n_modos.toml", std::ios::binary);
-      const std::string t((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-      for (size_t k = 0; k < t.size();) {   // UTF-8 -> puntos de codigo >= U+3000 (kana, kanji, signos japoneses)
+      std::string t((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+      t += another_road::cartas_ui::TextosJa();
+      t += i18n::TextosJa() + "\u5B6B";   // y los de las tablas C++ (U+5B6B: la casa del abuelo, escenarios.cpp)
+      for (size_t k = 0; k < t.size();) {   // UTF-8 -> puntos de codigo >= U+2000 (kana, kanji, signos como U+25CB)
         const unsigned char c = t[k];
         const int n = c >= 0xF0 ? 4 : c >= 0xE0 ? 3 : c >= 0xC0 ? 2 : 1;
         uint32_t cp = n == 1 ? c : c & (0xFF >> (n + 1));
         for (int m = 1; m < n && k + m < t.size(); ++m) cp = (cp << 6) | (t[k + m] & 0x3F);
-        if (cp >= 0x3000 && cp <= 0xFFEF) cps.insert(cp);
+        if (cp >= 0x2000 && cp <= 0xFFEF) cps.insert(cp);
         k += n;
       }
     }
     g_jp_ranges.clear();
     for (uint32_t cp : cps) g_jp_ranges.insert(g_jp_ranges.end(), {ImWchar(cp), ImWchar(cp)});
     g_jp_ranges.push_back(0);
+  }
+  // El menu F1 lo pinta el SDK (overlay_text) con fuentes que solo traen Latin-1: se les suman □ △ ○.
+  // Aqui el atlas solo tiene las del SDK; las suyas son las de 36 px o mas.
+  if (!g_jp_path.empty()) {
+    static const ImWchar kSimbolos[] = {0x25A1, 0x25A1, 0x25B3, 0x25B3, 0x25CB, 0x25CB, 0};
+    for (ImFont* f : atlas->Fonts) {
+      if (f->LegacySize < 36.0f) continue;
+      ImFontConfig c;
+      c.MergeMode = true;
+      c.DstFont = f;
+      atlas->AddFontFromFileTTF(g_jp_path.c_str(), f->LegacySize, &c, kSimbolos);
+    }
   }
   const float density = SystemDpiScale();
   g_fonts.body = AddFont(atlas, regular, 16.0f, icons, density);
@@ -182,7 +198,7 @@ void BeginCard(const char* id, const char* icon, const char* title, const char* 
   ImGui::PushStyleColor(ImGuiCol_ChildBg, kCard);
   ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, 10.0f);
   ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(16.0f, 12.0f));
-  ImGuiChildFlags flags = ImGuiChildFlags_AlwaysUseWindowPadding;
+  ImGuiChildFlags flags = ImGuiChildFlags_AlwaysUseWindowPadding | ImGuiChildFlags_NavFlattened;
   if (height == 0.0f) flags |= ImGuiChildFlags_AutoResizeY;
   ImGui::BeginChild(id, ImVec2(0.0f, height), flags);
   ImGui::PopStyleVar(2);

@@ -1,75 +1,52 @@
-# DBZ Budokai 3 HD Collection — Mods y toolkit
+# DBZ Budokai 3 HD Collection: mods y Kit de Modding
 
-Este paquete incluye el **toolkit de modding** (`mod center hd/`) junto al
-ejecutable, de modo que **Model Swap** y **Texturas** del launcher funcionan
-directamente, sin pasos extra.
+## Qué trae cada descarga
 
-## Qué incluye
+- **El juego** (`DBZ-Budokai-3-HD-Collection-v1.5.8.zip`): el lanzador, con las pestañas **Mods**, **Modelos**
+  y **Texturas**, y Python portátil.
+- **El Kit de Modding** (`DBZ3HD-1.5.8-Kit-Modding.zip`, aparte): asistentes para crear personajes, trajes, golpes,
+  cápsulas, voces y escenarios. Extráelo sobre la carpeta del juego ya instalado y abre `DBZ3_ModKit.bat` (o el botón
+  **Kit de Modding** de la pestaña Mods). También trae su Python. Empieza por **Comprobar instalación**.
+- **Herramientas y datos de conversión** (paquete opcional, desde el lanzador): los conversores para importar de
+  Budokai 1 y 2, Infinite World, Shin Budokai y Xenoverse 2 desde tus propias copias. Este paquete también
+  incluye los datos para usar la partida completa. [Partida completa y restauración](RELEASE_README.md#partida-completa)
 
-- `mod center hd/swap_b3.py` — swap de modelo nativo B3 HD -> B3 HD.
-- `mod center hd/texture_b3.py` — extracción/reconstrucción de texturas (PNG).
-- `mod center hd/catalog_b3.cat` — catálogo de 183 personajes del B3.
-- `mod center hd/tools/` — xbcompress/xbdecompress (compresión LZX del juego)
-  y sus DLLs (MSVCR71/MSVCP71/xbdm).
+Solo necesitas Python propio (3.11 o posterior, con Tkinter) si no quieres usar el que viene incluido; en ese caso
+ejecuta una vez `instalar_requisitos.bat`.
 
-Estos scripts requieren **Python** instalado en el sistema (`python` en el PATH,
-o la variable `DBZ3_PYTHON` apuntando al ejecutable). El mod de texturas además
-requiere las librerías `Pillow` y `numpy` (`pip install pillow numpy`).
+## Modelos y Texturas desde el lanzador
 
-## Model Swap / Texturas desde el launcher
+1. Ejecuta `dbz3.exe` y ve a la pestaña **Modelos** o **Texturas**.
+2. Elige el personaje de origen y la casilla de destino.
+3. Pulsa el botón. El mod se crea en `mods/` y se activa solo.
 
-1. Ejecuta `dbz3.exe` y ve a la pestaña **Model Swap** o **Texturas**.
-2. Elige el personaje origen y el slot destino.
-3. Pulsa el botón. El mod se genera en `mods/` y se activa solo.
+## Instalar un mod descargado
 
-## Cómo instalar un mod descargado
-
-Los mods son carpetas dentro de `mods/` (junto a `dbz3.exe`), cada uno con su
-`manifest.txt`:
+Cada mod es una carpeta dentro de `mods/`, junto a `dbz3.exe`, con su `manifest.txt`:
 
 ```
 mods/
 └── mi_mod/
-    ├── manifest.txt          # metadatos (name, description, author...)
+    ├── manifest.txt          # nombre, descripción, autor...
     ├── .disabled             # si existe, el mod está desactivado
     └── us/
         └── data_cmn.afs/
             └── 327/
-                └── geom.bin  # override de una entrada del AFS
+                └── geom.bin  # sustituye una entrada del AFS
 ```
 
-Para instalar un mod:
-1. Abre la pestaña **Mods** del launcher y pulsa **"Abrir carpeta de mods"**
-   (crea `mods/` si no existe y la abre en el Explorador).
-2. Copia ahí la carpeta de tu mod (o descomprime su ZIP).
-3. El launcher lo lista automáticamente; actívalo con su casilla.
+1. En la pestaña **Mods**, pulsa **Abrir carpeta de mods**.
+2. Copia ahí la carpeta del mod, o descomprime su ZIP.
+3. El lanzador lo muestra en la lista; actívalo con su casilla.
 
-> Los mods de música (og_music) reemplazan archivos completos:
-> `mods/<mod>/us/adx_usa.afs`, `us/opening.sfd`, etc.
+Los mods de música sustituyen archivos completos: `mods/<mod>/us/adx_usa.afs`, `us/opening.sfd`, etc.
 
-## Personajes nuevos (v1.4.0)
+## Personajes nuevos
 
-La pestaña **Personajes nuevos** del launcher añade personajes en casillas
-propias del select, sin sustituir a nadie (experimental; versión USA y datos en
-carpeta). Hay dos descargas opcionales:
+El lanzador pone los personajes nuevos en casillas propias. Puedes crearlos o importarlos con el Kit.
+Para desactivar uno, desmárcalo en la lista de instalados.
 
-- **`DBZ3HD-1.4.3-Personajes.zip`** ([Google Drive](https://drive.google.com/file/d/1jDRwzd_idmeIxwAMN4q4bC89JKFiGXX7/view?usp=sharing)) — Janemba, Androide 19, Zarbon, Dodoria,
-  Guldo, Jeice y Burter, listos para jugar (las definitivas de la 1.4.3 son WIP:
-  pueden tener fallos). Copia la carpeta `mods` del ZIP
-  junto a `dbz3.exe` (acepta combinar carpetas), abre el launcher y pulsa
-  **JUGAR**. Para quitar uno, desmárcalo en **Personajes nuevos → Instalados**.
-- **`DBZ3HD-1.4.3-Kit-Modding.zip`** — las herramientas para crear e
-  **importar** personajes (Budokai 1, Budokai 2, Infinite World y modelos de la
-  comunidad), cápsulas, voces y gritos. Copia todo su contenido junto a
-  `dbz3.exe`, instala Python 3.11+ y ejecuta `instalar_requisitos.bat` una vez
-  (instala numpy, Pillow y scipy). Luego: **Personajes nuevos → Importar
-  personaje de otro juego**.
+## Guías
 
-Tus partidas guardadas no se tocan en ningún caso.
-
-## Nota sobre las herramientas
-
-El toolkit del paquete es el subconjunto **necesario para el runtime** (swap y
-texturas). Las herramientas de personajes nuevos van en el **Kit de modding**
-(descarga aparte). El repositorio de GitHub contiene el resto de herramientas de
-investigación/RE de `mod center hd` y `awo_tools`, por si quieres profundizar.
+- [Guía rápida del Kit](https://github.com/novapowers0/DBZ-Budokai-3-HD-Collection/blob/master/docs/02_mods/KIT_GUIA_RAPIDA.md)
+- [Alcance y límites del Kit](https://github.com/novapowers0/DBZ-Budokai-3-HD-Collection/blob/master/docs/jugador/KIT_DE_MODDING.md)

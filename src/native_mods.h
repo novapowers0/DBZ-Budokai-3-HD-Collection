@@ -49,5 +49,7 @@ bool Save100Available();
 bool ApplySave100(std::string& message, bool in_game = false);
 // Puts back the most recent backup made by ApplySave100.
 bool RestoreLastSaveBackup(std::string& message, bool in_game = false);
+// S7-08: copia de la partida nativa al empezar la sesion, si cambio, en respaldos_partida/auto (las 3 ultimas).
+void AutoBackupSave();
 
 }  // namespace dbz3

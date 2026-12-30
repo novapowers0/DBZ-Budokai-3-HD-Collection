@@ -1,9 +1,11 @@
 // dbz3 - Misiones del Dragon de Infinite World (ronda 3, frentes F y P1): la tabla de misiones del ELF de la copia del
 // jugador (rival, escenario, tiempo y condicion de cada mision) y la pantalla de Dragon Mission con los graficos del
 // juego (mapa del mundo, insignias, ficha y resultado), leidos en marcha; nada del juego va en la version. Docs:
-// docs/16_pasarela_modos/03_infinite_world.md Â§2.
+// docs/16_pasarela_modos/03_infinite_world.md §2.
 #include "iw_gs_traductor.h"
+#include "iw_iop.h"
 #include "pasarela_iw.h"
+#include "tableros_hd.h"
 #include "generated/dbz3_init.h"
 #include "anim_iw.h"
 #include "guest_region.h"
@@ -15,6 +17,7 @@
 #include "ps2_modelo.h"
 #include "video_sfd.h"
 
+#include <optional>
 #include <rex/cvar.h>
 #include <rex/logging.h>
 #include <rex/ui/immediate_drawer.h>
@@ -23,6 +26,9 @@
 // S3 (IW-D01): la sexta dificultad (Z) de la ficha solo con el ajuste del resultado original. La define
 // pasarela_misiones.cpp (misma unidad: dbz3.exe).
 REXCVAR_DECLARE(bool, dbz3_iw_resultado_original);
+REXCVAR_DECLARE(bool, dbz3_tablero_hd);
+REXCVAR_DEFINE_BOOL(dbz3_iw_mapa_infinito, false, "DBZ3/IW",
+                    "IW: cruzar los cuatro bordes en el mapa libre (mejora; requiere tablero HD y mapa original)");
 REXCVAR_DEFINE_BOOL(dbz3_iw_reloj_vuelta_original, true, "DBZ3/IW",
                     "IW: reloj de vuelta en dos fases tras un combate ganado de Dragon Mission");
 REXCVAR_DEFINE_BOOL(dbz3_iw_reloj_vuelta_suma_ee, true, "DBZ3/IW",
@@ -38,6 +44,18 @@ REXCVAR_DEFINE_BOOL(dbz3_iw_mapa_inicio_original, true, "DBZ3/IW",
                     "IW mapa: en partida nueva Goku empieza en la posicion por defecto del area, como el original (requiere dbz3_iw_mapa_original)");
 REXCVAR_DEFINE_BOOL(dbz3_iw_mapa_intro_limite_original, true, "DBZ3/IW",
                     "IW mapa: la entrada espera al llegar justo a 1,0; false restaura el paso inmediato al scroll");
+REXCVAR_DEFINE_BOOL(dbz3_iw_mapa_lienzo, true, "DBZ3/IW",
+                    "IW mapa: conservar la camara y el HUD 4:3 al ampliar el fondo");
+REXCVAR_DEFINE_BOOL(dbz3_iw_mapa_menu_verificado, false, "DBZ3/IW",
+                    "IW mapa: rotulos del menu en el idioma elegido y guardado del registro en un bloque verificado");
+REXCVAR_DEFINE_BOOL(dbz3_iw_mapa_bolas_posicion, true, "DBZ3/IW", "IW mapa: conservar el hueco de cada Bola ausente");
+REXCVAR_DEFINE_BOOL(dbz3_iw_mapa_guia_ama, true, "DBZ3/IW", "IW mapa: globo y vehiculo en sus posiciones de reposo");
+REXCVAR_DEFINE_BOOL(dbz3_iw_mapa_bandera_ama, true, "DBZ3/IW", "IW mapa: cinta y titulo de saga del atlas del mapa");
+REXCVAR_DEFINE_BOOL(dbz3_iw_mapa_flechas_ama, true, "DBZ3/IW", "IW mapa: tamano y recorte originales de las flechas");
+REXCVAR_DEFINE_BOOL(dbz3_iw_ficha_paneles, true, "DBZ3/IW", "IW combate: marco de opciones izquierdo y detalles a la derecha");
+REXCVAR_DEFINE_BOOL(dbz3_iw_ficha_texto_unico, true, "DBZ3/IW", "IW combate: titulo solo en cabecera, regla solo si falta el objetivo");
+REXCVAR_DEFINE_BOOL(dbz3_iw_ficha_paginas, true, "DBZ3/IW", "IW: paginas originales de DETAILS en entrenamiento, izquierda y derecha");
+REXCVAR_DEFINE_BOOL(dbz3_iw_mapa_movimiento, true, "DBZ3/IW", "IW: pistas de entrada de cinta, guia, barra y Bolas del mapa");
 
 #include <algorithm>
 #include <array>
@@ -63,6 +81,7 @@ REXCVAR_DEFINE_BOOL(dbz3_iw_mapa_intro_limite_original, true, "DBZ3/IW",
 #include "launcher/launcher_state.h"
 #include "launcher/settings.h"
 
+#include "iw_mini_reglas.h"
 #include <rex/input/input_system.h>
 #include <rex/runtime.h>
 #include <atomic>
@@ -112,7 +131,8 @@ struct MapaOrig {
   int lx = 0, ly = 0;
   bool cambio = false;                // L1/R1: el original empujo el cambio de saga
   bool cambio_iniciado = false;       // Mapa() ya arranco ese cambio (hasta FinCambioSaga)
-  int cambio_dir = 0, cambio_area = -1;
+  int cambio_dir = 0, cambio_area = -1, cambio_boton = 0;
+  int regreso_manual = -1;             // origen de L1, solo para el primer paso libre tras el fundido
   float pos_defecto[2]{};
   float cara[2]{0, 1};                // hacia donde mira Goku (su ultimo paso)
   float fijo[2]{};                    // Goku fijado al cambiar de saga
@@ -151,7 +171,7 @@ struct CapsulaSCD {
 };
 std::vector<CapsulaSCD> g_caps_iw;
 
-// CatÃ¡logo distinto de Capsules_SCDindexes: DATA_CMN 1127, #SCD. Lo carga
+// Catálogo distinto de Capsules_SCDindexes: DATA_CMN 1127, #SCD. Lo carga
 // READ_GameFolders (EU 0x2ADE30) y Capsule_LoadAndInitData (EU 0x2AB8E0).
 struct PropiedadCapsulaIW {
   int id = 0, tipo = 0, excluida = 0, propietario = -1, sustituta = -1;
@@ -162,8 +182,8 @@ struct PropiedadCapsulaIW {
 std::vector<PropiedadCapsulaIW> g_catalogo_iw;
 std::vector<int> g_deseos_iw;   // CMN967: 127 u32, imagen correspondiente en DATA_USA/ENG62
 std::map<int, int> g_estado_iw;
-// ConservaciÃ³n del formato provisional antiguo. El DM original NO recupera
-// perfiles por misiÃ³n: estos registros se preservan, pero no se aplican.
+// Conservación del formato provisional antiguo. El DM original NO recupera
+// perfiles por misión: estos registros se preservan, pero no se aplican.
 std::map<int, std::array<int, 8>> g_equipos_iw;
 std::array<int, 8> g_tipos_ranura_iw = {2, 3, 3, 1, 0, 0, 0, 0};
 std::array<std::array<int, 57>, 2> g_verdes_iw{};
@@ -184,7 +204,7 @@ bool g_habilidades_validas = true;
 std::string g_error_habilidades;
 struct EquipoCombateIW {
   bool armado = false;
-  int mision = 0, jugador = -1, rival = -1, cantidad = 0;
+  int cantidad = 0;
   std::array<uint16_t, 7> capsulas{};
 };
 std::mutex g_equipo_combate_mu;
@@ -202,7 +222,7 @@ void CancelarEquipoIW() {
 }
 
 // Mismas equivalencias de efecto documentadas en pasarela_misiones.cpp
-// (CapsulaIWAB3). Una cÃ¡psula sin port NO se reemplaza por una aproximaciÃ³n.
+// (CapsulaIWAB3). Una cápsula sin port NO se reemplaza por una aproximación.
 int EquivalenteCapsulaIW(int id) {
   static constexpr std::pair<int, int> tabla[] = {
     {1,6},{13,6},{34,20},{43,26},{61,33},{106,54},{133,66},{232,117},{415,28},{418,28},
@@ -210,51 +230,76 @@ int EquivalenteCapsulaIW(int id) {
     {121,60},{136,67},{145,74},{148,75},{202,103},{208,105},{211,106},{220,109},{244,118},
     {247,120},{250,121},{292,137},{295,138},{376,10},{397,10},{430,43},{445,43},{451,49},
     {466,62},{469,61},{475,68},{481,76},{508,104},{511,107},{526,122},{550,400},{885,254},
-    {384,175},{387,187},{426,150},{529,123},{559,146},{857,407}};
+    {384,175},{387,187},{426,150},{529,123},{559,146},{857,407},
+    // CIERRE34 lote E: capsulas de IW que faltaban (APOYO34/B equivalencias.tsv); 808 y 811 (Vegeta y Vegeta GT) van a
+    // la unica "Super Saiyan (Vegeta)" de B3.
+    {16,64},{28,17},{124,63},{151,74},{154,75},{205,103},{394,28},{793,1},{794,2},{795,3},{796,4},{800,5},{801,16},
+    {802,18},{803,19},{805,24},{806,25},{808,35},{809,36},{811,35},{813,45},{817,57},{818,58},{825,115},{97,49},
+    {130,64}};
   for (const auto& [iw, b3] : tabla) if (iw == id) return b3;
   return 0;
 }
 
-bool PrepararEquipoIW(const MisionTablaIW& m, const std::array<int, 8>* equipo) {
-  CancelarEquipoIW();
-  {
-    std::lock_guard<std::mutex> lock(g_equipo_combate_mu);
-    g_premio_equipo = {};
-  }
-  if (!g_habilidades_validas) return true;   // fichero conservado: permite jugar con el equipo de serie
-  if (!equipo) return true;
-  EquipoCombateIW q;
-  PremioEquipoIW premio{m.numero, 0};
-  q.mision = m.numero; q.jugador = IWaB3(m.jugador); q.rival = IWaB3(m.rival);
-  for (size_t k = 0; k < 8; ++k) {
-    int id = (*equipo)[k];
+struct CargaEquipoIW {
+  EquipoCombateIW equipo;
+  PremioEquipoIW premio;
+  std::array<int, 8> omitidas{};
+};
+
+CargaEquipoIW ResolverEquipoIW(const MisionTablaIW& m, const std::array<int, 8>& equipo) {
+  CargaEquipoIW carga;
+  auto& q = carga.equipo;
+  auto& premio = carga.premio;
+  premio.mision = m.numero;
+  for (size_t k = 0; k < equipo.size(); ++k) {
+    int id = equipo[k];
     if (m.habilidades[k] >= 0) {
       id = 0;
       const int activacion = ActivacionFijaIW(m.habilidades[k], k);
-      if (activacion > 0)
-        for (const auto& c : g_caps_iw) if (c.activacion == activacion) { id = c.id; break; }
+      if (activacion > 0) {
+        for (const auto& c : g_caps_iw) {
+          if (c.activacion != activacion) continue;
+          id = c.id;
+          break;
+        }
+        if (!id) {
+          // Un valor negativo identifica una activación fija sin cápsula en el catálogo.
+          carga.omitidas[k] = -activacion;
+          continue;
+        }
+      }
     }
     if (!id) continue;
-    // IW-F14: la capsula de Zeni solo actua en el premio (LoadWaitBattleMainExitEnd EU 0x208EA0 -> Char_ComputeScaledStat
-    // EU 0x2ABB80); en el combate no hace nada, asi que no necesita equivalente de B3 ni ocupa hueco en el de B3.
+    // Las cápsulas de Zeni actúan solo sobre el premio y no ocupan hueco de combate.
     if (const int z = ZeniCapsulaIW(id)) {
-      if (!premio.zeni) premio.zeni = z;   // la primera de la lista equipada, como el original
+      if (!premio.zeni) premio.zeni = z;
       continue;
     }
     const int b3 = EquivalenteCapsulaIW(id);
-    if (!b3 || q.cantidad == 7) {
-      REXLOG_WARN("dbz3 iw capsulas: mision {} no lanzada: capsula {} sin equivalente o mas de siete; no se trunca el equipo",
-                  m.numero, id);
-      return false;
+    if (!b3 || q.cantidad == std::size(q.capsulas)) {
+      carga.omitidas[k] = id;
+      continue;
     }
     q.capsulas[size_t(q.cantidad++)] = uint16_t(b3);
   }
-  q.armado = true;
+  return carga;
+}
+
+void PrepararEquipoIW(const MisionTablaIW& m, const std::array<int, 8>* equipo) {
+  CargaEquipoIW carga;
+  if (g_habilidades_validas && equipo) {
+    carga = ResolverEquipoIW(m, *equipo);
+    carga.equipo.armado = true;
+    for (size_t k = 0; k < carga.omitidas.size(); ++k)
+      if (carga.omitidas[k])
+        REXLOG_WARN("dbz3 iw capsulas: mision {}, hueco {} sin efecto (id {}; negativo: activacion fija)",
+                    m.numero, k + 1, carga.omitidas[k]);
+    if (carga.premio.zeni)
+      REXLOG_INFO("dbz3 iw capsulas: mision {}: capsula de Zeni nivel {} en el equipo lanzado", m.numero, carga.premio.zeni);
+  }
   std::lock_guard<std::mutex> lock(g_equipo_combate_mu);
-  g_equipo_combate = q;
-  g_premio_equipo = premio;
-  if (premio.zeni) REXLOG_INFO("dbz3 iw capsulas: mision {}: capsula de Zeni nivel {} en el equipo lanzado", m.numero, premio.zeni);
-  return true;
+  g_equipo_combate = carga.equipo;
+  g_premio_equipo = carga.premio;
 }
 
 std::filesystem::path RutaHabilidadesIW() {
@@ -338,9 +383,9 @@ int EstadoCapsulaIW(int id) {
   return it == g_estado_iw.end() ? 0 : it->second;
 }
 
-// EU 0x2ABEC0 + 0x2AC810/0x2AC8D0: la cÃ¡psula fija conserva su nivel
-// exigido o usa la variante superior POSEÃDA de la misma familia. La cuarta
-// posiciÃ³n evita expresamente esta sustituciÃ³n en DragonMissionSkillEditScreen.
+// EU 0x2ABEC0 + 0x2AC810/0x2AC8D0: la cápsula fija conserva su nivel
+// exigido o usa la variante superior POSEÍDA de la misma familia. La cuarta
+// posición evita expresamente esta sustitución en DragonMissionSkillEditScreen.
 int ActivacionFijaIW(int activacion, size_t posicion) {
   if (activacion <= 0 || posicion == 3) return activacion;
   size_t p = 0;
@@ -360,17 +405,17 @@ int ActivacionFijaIW(int activacion, size_t posicion) {
 }
 
 void ActualizarInventarioIW() {
-  // Solo los resultados acreditan haber completado una misiÃ³n. iw_hecho puede
-  // ser el mÃ¡ximo abierto y los iw_cap_* antiguos eran EQUIPO, no posesiÃ³n.
+  // Solo los resultados acreditan haber completado una misión. iw_hecho puede
+  // ser el máximo abierto y los iw_cap_* antiguos eran EQUIPO, no posesión.
   for (int n = 1; n <= kMisiones; ++n)
     if (LeerProgreso("iw_rango_" + std::to_string(n), 0) > 0 && g_estado_iw.count(0x7E1 + n))
       g_estado_iw[0x7E1 + n] |= 0xE0;
   // rango_iw_mini_* (sin el prefijo iw_rango) solo mejora al SUPERAR el
-  // minijuego. iw_rango_mini_* tambiÃ©n existe tras una derrota: no sirve aquÃ­.
+  // minijuego. iw_rango_mini_* también existe tras una derrota: no sirve aquí.
   for (int clave = 0x7D0; clave <= 0x7E1; ++clave)
     if (LeerProgreso("rango_iw_mini_" + std::to_string(clave), 0) > 0 && g_estado_iw.count(clave))
       g_estado_iw[clave] |= 0xE0;
-  // EU 0x2AB590: tipo 6 = cualquiera; el resto todos, y al menos uno vÃ¡lido.
+  // EU 0x2AB590: tipo 6 = cualquiera; el resto todos, y al menos uno válido.
   for (const auto& c : g_catalogo_iw) {
     if (EstadoCapsulaIW(c.id)) continue;
     int total = 0, hechos = 0;
@@ -417,7 +462,7 @@ bool GuardarHabilidadesIW() {
   }
   try { (void)toml::parse_file(temporal); }
   catch (const toml::parse_error&) { return false; }
-  // No se borra ni se sobrescribe la revisiÃ³n anterior; tampoco progreso.toml.
+  // No se borra ni se sobrescribe la revisión anterior; tampoco progreso.toml.
   const bool anterior = std::filesystem::exists(ruta, ec);
   const auto respaldo = ruta.string() + ".anterior." + sello;
   if (anterior) {
@@ -745,6 +790,31 @@ int TecnicasMisionIW(int mision, int* salida, int max) {
 // usa su +5 como param_3 (1..5 -> x1,1/x1,2/x1,3/x1,5/x2). En el port la lista que pelea es la del registro de mision
 // (TecnicasMisionIW); g_equipos_iw es el perfil antiguo, que no se aplica al combate.
 // IW-F14: si la mision se lanzo con un equipo editado, manda ese (PrepararEquipoIW); si no, el fijo del registro.
+int SaldoPrevistoIW(int ganado) {
+  const int saldo = std::clamp(LeerProgreso("iw_zeni", 0), 0, 999900);
+  return saldo + dbz3::iw::Abono(saldo, ganado);
+}
+
+int AbonarPremioIW(int ganado) {
+  const int antes = LeerProgreso("iw_zeni", 0);
+  if (antes < 0 || antes > 999900) {
+    REXLOG_WARN("dbz3 iw premio: saldo fuera de rango {}", antes);
+    return -1;
+  }
+  const int abono = dbz3::iw::Abono(antes, ganado);
+  const int saldo = antes + abono;
+  if (abono) {
+    GuardarProgreso("iw_zeni", saldo);
+    if (LeerProgreso("iw_zeni", -1) != saldo) {
+      REXLOG_WARN("dbz3 iw premio: saldo no confirmado, sin abono al monedero comun");
+      return -1;
+    }
+    dbz3::rpg::Premio(abono);
+  }
+  REXLOG_INFO("dbz3 iw premio: saldo {} ganado {} abono {} confirmado {}", antes, ganado, abono, saldo);
+  return saldo;
+}
+
 int PropiedadZeniCapsulaIW(int mision) {
   {
     std::lock_guard<std::mutex> lock(g_equipo_combate_mu);
@@ -763,7 +833,7 @@ int PropiedadZeniCapsulaIW(int mision) {
 // (0x3d0000; 14 huecos de 6 B en +0x10) que mezcla transformaciones y trajes. Los trajes son los otros campos
 // (+0x18/+0x1A jugador, +0x3E/+0x40 rival): DragonMissionBattleCharacterDataBlocks (EU 0x229F20) los usa como indice
 // de la tabla de 8 trajes (+0x78, {id, forma, color}). Prueba de que +0x16/+0x3C es la variante de modelo: la mision
-// 30 (Â«Goku con scouterÂ») trae rival 0 Goku forma 3 y traje 0, y el modelo 4 de Goku en All_Character_Slots es
+// 30 («Goku con scouter») trae rival 0 Goku forma 3 y traje 0, y el modelo 4 de Goku en All_Character_Slots es
 // "Goku Scouter (4)". Las 21 misiones con rival forma != 0 son 1,2,3,4,23,24,26,27,28,30,31,32,50,51,55,64,88,89,
 // 90,93,96 (45 misiones contando las del jugador). Copiar el valor a `forma` de B3 es imposible: alli 0..nf son solo
 // transformaciones de char372 y el numero no significa lo mismo (Piccolo 2 = Fusion con Kami, Goku 4 = SSJ3, A18 1 =
@@ -781,6 +851,15 @@ namespace {
 namespace T = dbz3::i18n;
 namespace S = dbz3::ingame::style;
 
+// El tablero se compone entero en el host. GuestImage describe la salida de B3
+// (puede ser 16:9 aun en una ventana 4:3), no el lienzo de Dragon Mission.
+S::Area AreaMapa(const ImGuiIO& io) {
+  if (!REXCVAR_GET(dbz3_iw_mapa_lienzo)) return S::GameArea(io);
+  const float s = std::min(io.DisplaySize.x / 1200.0f, io.DisplaySize.y / 900.0f);
+  const ImVec2 c(io.DisplaySize.x * 0.5f, io.DisplaySize.y * 0.5f);
+  return {{c.x - 600 * s, c.y - 450 * s}, {c.x + 600 * s, c.y + 450 * s}, s};
+}
+
 // I03 (studies 4): el vuelo 0x7D6/0x7E0 ya esta validado con el xex europeo y la ISO europea (0x7D6 y 0x7E0
 // PASS en EU). Ya no hay motivo especial para EU; solo queda el aviso generico de los modulos sin portar.
 const char* MotivoMinijuegoIW(int clave) {
@@ -792,7 +871,7 @@ constexpr uint16_t kUp = 0x0001, kDown = 0x0002, kLeft = 0x0004, kRight = 0x0008
                    kLB = 0x0100, kRB = 0x0200, kA = 0x1000, kB = 0x2000;
 // Texturas por indice (hojas de E:/DBZ3HD_trabajo/estudio_ports/iw_assets/png): 334/5 iconos, 334/1 interfaz, 333/0.
 constexpr int kNew = 16, kAro = 89, kGokuMapa = 90;
-constexpr int kPanel = 0, kMarco = 3, kFlecha = 8, kDifCar = 13, kMissionStart = 14, kBestScore = 15, kDificultades = 16,
+constexpr int kPanel = 0, kSelloRegistro = 1, kMarco = 3, kFlecha = 8, kDifCar = 13, kMissionStart = 14, kBestScore = 15, kDificultades = 16,
               kEtiquetas = 17, kCifrasG = 19, kCifrasB = 22, kRangos = 24, kEstrella = 31;
 constexpr int kZeniTxt = 7, kGlobo = 18, kEarned = 19, kTotal = 20;   // 333/0: EARNED!, ZENI y TOTAL
 constexpr int kInterrogante = 0, kEsfera = 6;   // 334/5: "?" en su peana (minijuego), esfera de cristal
@@ -808,12 +887,8 @@ constexpr int kSalaFondo = 0, kSalaDragon = 1, kSalaTitulo = 2, kSalaDialogo = 3
               kSalaFlecha = 21, kSalaMarco2 = 22, kSalaPanel2 = 23, kSalaSiNo = 24, kSalaPergamino = 25,
               kSalaZeni = 26, kSalaCifras2 = 27, kSalaShenron = 28, kSalaAros = 29, kSalaShenronGrande = 30,
               kSalaSkillEdit = 31;
-// DATA_USA 370 (#AMT de 55 texturas, 600x450): menu de opciones del original. El rotulo de t23 (184x192) lleva seis
-// lineas de 32 px; la cuarta (y 96..128) es "Brightness". t27 (336x120) es el deslizador con su marco.
-constexpr int kOptFondo = 19, kOptEtiquetas = 23, kOptDeslizador = 27, kOptMarco = 14, kOptMando = 11,
-              kOptTitulo = 47;
-constexpr float kOptLineaAlto = 32.0f;   // alto de cada linea del rotulo t23 (184x192 / 6)
-constexpr int kOptLineaBrillo = 3;       // "Brightness" es la cuarta linea (0 Speaker, 1 Music, 2 Voice/SFX, 3 Brightness)
+// DATA_ENG 370/t21: vista previa de la pantalla de brillo, leída de la ISO al ejecutar.
+constexpr int kOptVistaBrillo = 21;
 // Bulma de la guia en cada saga: textos 13/30/38/39/41/44 de 334/3 (el atlas del mapa). RE 2026-10-25:
 // BulmaSprite_SagaTitleNames (EU 0x2FF7C0) pinta DOS objetos de 334/2 por saga, el primero con la animacion de Bulma y el
 // segundo con el titulo: 0xC/0x38, 0x44/0x48, 0x50/0x54, 0x58/0x5C, 0x60/0x64 y 0x68/0x6C. El segundo de cada par da en
@@ -892,7 +967,7 @@ struct TextoSaga {
   const char *es, *en;
 };
 constexpr TextoSaga kSagas[6] = {{"Saga de los Saiyans", "Saiyan Saga"}, {"Saga de Freezer", "Frieza Saga"},
-                                 {"Saga de Cell", "Cell Saga"},          {"Saga de Bu", "Buu Saga"},
+                                 {"Saga de Cell", "Cell Saga"},          {"Saga de Buu", "Buu Saga"},
                                  {"Saga de GT", "GT Saga"},              {"Otra historia", "Another Story"}};
 
 const Imagen& De(const std::vector<Imagen>& v, int k) {
@@ -907,6 +982,14 @@ const Imagen& De(const std::vector<Imagen>& v, int k) {
 struct AmaMapaEstado {
   ama::Obra obra;
   ama::Pool pool;
+  std::map<int, std::vector<ama::Entrada>> reposo;
+  struct Pista {
+    ama::Arbol arbol;
+    uint32_t duracion = 0;
+    float tiempo = -1;
+    std::vector<ama::Entrada> entradas;
+  };
+  std::map<int, Pista> pistas;
   bool obra_ok = false;
   bool creado = false;
   int saga = -1;
@@ -930,10 +1013,52 @@ bool CargarAma() {
   g_ama_cargada = true;
   if (!g_ama_mapa_datos.empty()) g_ama_mapa.obra_ok = g_ama_mapa.obra.Cargar(g_ama_mapa_datos);
   if (!g_ama_historia_datos.empty()) g_ama_hist.obra_ok = g_ama_hist.obra.Cargar(g_ama_historia_datos);
+  g_ama_mapa.reposo.clear();
+  g_ama_mapa.pistas.clear();
   REXLOG_INFO("dbz3 iw mapa: #AMA 334/2 {} ({} objetos, {} nodos) / #AMA 334/4 {} ({} objetos, {} nodos) para ama::Pool",
               g_ama_mapa.obra_ok ? "OK" : "no", g_ama_mapa.obra.NumObjetos(), g_ama_mapa.obra.NumNodos(),
               g_ama_hist.obra_ok ? "OK" : "no", g_ama_hist.obra.NumObjetos(), g_ama_hist.obra.NumNodos());
   return g_ama_mapa.obra_ok;
+}
+
+// Primer cuadro de la salida = pose tras la entrada, sin adelantar el reloj del Pool.
+// La geometria se resuelve una vez por obra y grupo, nunca en pixeles de la ventana.
+const std::vector<ama::Entrada>& ReposoMapa(int grupo) {
+  auto [it, nuevo] = g_ama_mapa.reposo.try_emplace(grupo);
+  const auto& obra = g_ama_mapa.obra;
+  if (nuevo && g_ama_mapa.obra_ok && uint32_t(grupo) < obra.NumObjetos()) {
+    auto arbol = ama::CrearArbol(obra, obra.Objeto(uint32_t(grupo)));
+    ama::MarcarArbol(arbol, 0);
+    ama::Contexto ctx;
+    if (arbol.raiz >= 0) ama::ActualizarNodo(arbol, arbol.raiz, ctx, it->second);
+  }
+  return it->second;
+}
+
+// 334/2. Un arbol por pista; el HUD puede repetir un campo PAL. No avanzar
+// dos veces ni crear un arbol por imagen. Entradas y reposos usan el mismo atlas.
+const std::vector<ama::Entrada>& PistaMapa(int grupo, float tiempo, int reposo, bool bucle = false) {
+  const auto& obra = g_ama_mapa.obra;
+  if (!g_ama_mapa.obra_ok || uint32_t(grupo) >= obra.NumObjetos()) return ReposoMapa(reposo);
+  auto [it, nuevo] = g_ama_mapa.pistas.try_emplace(grupo);
+  auto& pista = it->second;
+  if (nuevo) {
+    pista.arbol = ama::CrearArbol(obra, obra.Objeto(uint32_t(grupo)));
+    pista.duracion = ama::MaxCuadros(pista.arbol);
+  }
+  if (!pista.duracion || pista.arbol.raiz < 0) return ReposoMapa(reposo);
+  if (tiempo >= float(pista.duracion)) {
+    if (!bucle) return ReposoMapa(reposo);
+    tiempo = std::fmod(tiempo, float(pista.duracion));
+  }
+  if (pista.tiempo != tiempo) {
+    pista.entradas.clear();
+    ama::MarcarArbol(pista.arbol, tiempo);
+    ama::Contexto ctx;
+    ama::ActualizarNodo(pista.arbol, pista.arbol.raiz, ctx, pista.entradas);
+    pista.tiempo = tiempo;
+  }
+  return pista.entradas;
 }
 
 // Crea una raiz del Pool para el objeto `objeto` del #AMA. t0 = cuadro inicial (para que una insignia que ya deberia
@@ -952,7 +1077,7 @@ bool AsegurarAmaMapa(int m) {
   if (!CargarAma() || !g_ama_mapa.obra_ok) return false;
   m = std::clamp(m, 0, 3);
   if (g_ama_mapa.creado && g_ama_mapa.saga == m) return true;
-  static constexpr int kMapa[4] = {1, 61, 113, 76};     // Tierra, Namek, GT sepia, espacio
+  static constexpr int kMapa[4] = {1, 61, 113, 76};     // Tierra, Namek, Tierra sepia, espacio
   static constexpr int kNubes[4] = {0, 60, 112, 120};   // el mismo juego de 6 nubes en cada mapa
   g_ama_mapa.pool = ama::Pool{};
   g_ama_mapa.saga = m;
@@ -1051,7 +1176,7 @@ int FiltroSonidoMinijuego(int clave) {
   }
 }
 int MapaDeSaga(int saga) {
-  constexpr int k[6] = {0, 1, 0, 0, 2, 3};   // Tierra, Namek, Tierra, Tierra, GT sepia, Otra historia (espacio)
+  constexpr int k[6] = {0, 1, 0, 2, 0, 3};   // Tierra, Namek, Tierra, Buu sepia, Tierra (GT), espacio
   return saga >= 0 && saga < 6 ? k[saga] : 0;
 }
 
@@ -1526,7 +1651,7 @@ bool LeerDragonMission(const std::filesystem::path& iw, DragonMissionIW& out, st
     for (size_t i = 0; i < 127; ++i) g_deseos_iw.push_back(int(U32(deseos, i * 4)));
   REXLOG_INFO("dbz3 iw habilidades: lista de deseos CMN967: {} IDs", g_deseos_iw.size());
   // Tabla del ejecutable del jugador, reconocida por los primeros siete IDs.
-  // No se reparte una copia ni se confunde el Ã­ndice del menÃº con el ID.
+  // No se reparte una copia ni se confunde el índice del menú con el ID.
   for (size_t p = 0; p + 29 * 4 <= elf.size(); p += 4) {
     if (U32(elf, p) || U32(elf, p + 4) != 44 || U32(elf, p + 8) != 2 ||
         U32(elf, p + 12) != 3 || U32(elf, p + 16) != 4 || U32(elf, p + 20) != 6 || U32(elf, p + 24) != 7) continue;
@@ -1597,14 +1722,37 @@ bool LeerDragonMission(const std::filesystem::path& iw, DragonMissionIW& out, st
   out.goku = Escala2x(Escala2x(De(out.iconos, kGokuMapa)));
   out.frases = todas(HijoAmb(b334, 6));
   out.ui = todas(HijoAmb(b334, 1));
+  for (auto& paginas : out.detalles_extra) paginas.clear();
+  if (REXCVAR_GET(dbz3_iw_ficha_paginas)) {
+    // Mismo AFS localizado que la ficha. Descarta la serie incompleta antes
+    // que desplazar indices mostrando la pagina de otra instruccion.
+    int total = 0;
+    for (size_t i = 0; i < out.detalles_extra.size(); ++i) {
+      auto& paginas = out.detalles_extra[i];
+      const auto desc = HijoAmb(usa.Entrada(132 + i), 0);
+      const int hojas = CuantasAmt(desc);
+      if (hojas < 2 || hojas > 16) continue;
+      for (int j = 1; j < hojas; ++j) {
+        auto pagina = TexturaAmt(desc, j);
+        if (!pagina) { paginas.clear(); break; }
+        paginas.push_back(std::move(pagina));
+      }
+      total += int(paginas.size());
+    }
+    REXLOG_INFO("dbz3 iw ficha: {} paginas adicionales de entrenamiento", total);
+  }
   out.previo_raditz = TexturaAmt(HijoAmb(cmn.Entrada(1094), 0), 0);
   g_ficha_reposo.clear();
   if (g_ficha_obra.Cargar(HijoAmb(b334, 0))) {
     ActivarFxHeredadosIW(g_ficha_obra);
-    for (const int grupo : {19, 21, 24, 27, 30, 33, 36, 39, 42, 45, 50, 81, 84, 87, 117}) {
+    for (const int grupo : {3, 7, 9, 10, 11, 19, 21, 24, 27, 30, 33, 36, 39, 42, 45, 50, 54, 57, 60, 63, 69, 71, 73, 81, 84, 87, 111, 117}) {
+      if (grupo >= 54 && grupo <= 63 && !REXCVAR_GET(dbz3_iw_ficha_paginas)) continue;
+      const bool combate = grupo < 19 || grupo == 69 || grupo == 71 || grupo == 73 || grupo == 111;
+      if (combate && !REXCVAR_GET(dbz3_iw_ficha_paneles)) continue;
       if (uint32_t(grupo) >= g_ficha_obra.NumObjetos()) continue;
       auto arbol = ama::CrearArbol(g_ficha_obra, g_ficha_obra.Objeto(uint32_t(grupo)));
-      ama::MarcarArbol(arbol, 0);
+      // 3 y 7 ya son los paneles en reposo; 10 (caja de la marca) entra desde la izquierda.
+      ama::MarcarArbol(arbol, grupo == 10 ? float(std::max(1u, ama::MaxCuadros(arbol)) - 1) : 0.f);
       ama::Contexto ctx;
       if (arbol.raiz >= 0) ama::ActualizarNodo(arbol, arbol.raiz, ctx, g_ficha_reposo[grupo]);
     }
@@ -1823,6 +1971,8 @@ struct PantallaDM::Cache {
     float w = 0, h = 0;
   };
   std::map<int, Tx> m;
+  std::unique_ptr<rex::ui::ImmediateTexture> terreno[4];
+  bool intento[4]{};
 };
 
 ImTextureID PantallaDM::Tex(int clave, const Imagen& img, ImVec2* tam) {
@@ -1941,8 +2091,8 @@ int IdActivacionIW(int activacion) {
   for (const auto& c : g_caps_iw) if (c.activacion == activacion) return c.id;
   return 0;
 }
-// EU 0x2ABAE0: el editor usa el propietario base, tambiÃ©n para fusiones y
-// absorciones; el registro de COMBATE conserva el ID original de la misiÃ³n.
+// EU 0x2ABAE0: el editor usa el propietario base, también para fusiones y
+// absorciones; el registro de COMBATE conserva el ID original de la misión.
 int PersonaCapsulasIW(int id) {
   switch (id) {
     case 84: case 79: case 78: return 36;
@@ -1959,8 +2109,8 @@ int FamiliaCapsulaIW(int id) {
   return -id;
 }
 bool EntreIW(int v, int a, int b) { return v >= a && v <= b; }
-// EU 0x2E1030 + 0x2E29C0: categorÃ­a, propietario, posesiÃ³n, sustituciÃ³n y
-// exclusiones de fusiÃ³n. Son IDs de cÃ¡psula, no Ã­ndices SCD ni slots B3.
+// EU 0x2E1030 + 0x2E29C0: categoría, propietario, posesión, sustitución y
+// exclusiones de fusión. Son IDs de cápsula, no índices SCD ni slots B3.
 bool AdmiteCapsulaIW(const PropiedadCapsulaIW& c, int personaje, int ranura, const std::array<int, 8>& equipo) {
   const int categoria = g_tipos_ranura_iw[size_t(ranura)];
   if (c.tipo != categoria || c.excluida == 4 || (c.propietario != personaje && c.propietario != 255) ||
@@ -2055,8 +2205,8 @@ void PantallaDM::AbrirShenron(const InfoDM& in) {
     return;
   }
   ActualizarInventarioIW();
-  // EU 0x280990: Ã­ndices 1..126 de CMN967, no las tÃ©cnicas de las misiones
-  // ni todas las fichas del #SCD. Los huecos a cero son 100000 zenÃ­.
+  // EU 0x280990: índices 1..126 de CMN967, no las técnicas de las misiones
+  // ni todas las fichas del #SCD. Los huecos a cero son 100000 zení.
   std::vector<CapsulaIW> libres;
   for (size_t i = 1; i < g_deseos_iw.size(); ++i) {
     const int id = g_deseos_iw[i];
@@ -2084,13 +2234,13 @@ void PantallaDM::AbrirShenron(const InfoDM& in) {
               elegidas, ids, libres.size() + elegidas);
 }
 
-// Skill Edit: ocho posiciones con mÃ¡scara fija del registro de misiÃ³n y selecciÃ³n
-// del inventario #SCD real. El guardado aÃ±adido no reinterpreta iw_cap_* como posesiÃ³n.
+// Skill Edit: ocho posiciones con máscara fija del registro de misión y selección
+// del inventario #SCD real. El guardado añadido no reinterpreta iw_cap_* como posesión.
 PantallaDM::Accion PantallaDM::PantallaCapsulas(ImDrawList* dl, const ImGuiIO& io, float t, uint16_t pulsado,
                                                 const InfoDM& in) {
-  const auto a = S::GameArea(io);
-  // La bandeja de misiÃ³n NO es Warrior's Room65: usa AMA371 y AMT372
-  // sobre la ficha. El motor AMA compartido resuelve posiciÃ³n, escala y giro.
+  const auto a = AreaMapa(io);
+  // La bandeja de misión NO es Warrior's Room65: usa AMA371 y AMT372
+  // sobre la ficha. El motor AMA compartido resuelve posición, escala y giro.
   FichaMinijuego(dl, io, t, 0, in);
   if (edit_tab_ == 0) {
     if (pulsado & (kUp | kDown)) {
@@ -2208,12 +2358,12 @@ PantallaDM::Accion PantallaDM::PantallaCapsulas(ImDrawList* dl, const ImGuiIO& i
 
 // EU 0x381A30 LoadWaitShenronWishMainMenuFunc
 // Deseos de Shenron (EU 0x2B1220 / 0x2B1210 / 0x381A30). Arte: DATA_USA 65 (ventana, Shenron, dialogos, aros y
-// capsulas) y los nombres del banco 62, indexados por la lista CMN967. La concesiÃ³n
+// capsulas) y los nombres del banco 62, indexados por la lista CMN967. La concesión
 // de EU 0x280D00 conserva los bits bajos del estado, recalcula desbloqueos y dispersa las Bolas.
 PantallaDM::Accion PantallaDM::PantallaShenron(ImDrawList* dl, const ImGuiIO& io, float t, uint16_t pulsado,
                                                const InfoDM& in) {
   (void)t;
-  const auto a = S::GameArea(io);
+  const auto a = AreaMapa(io);
   const auto& sala = in.dm->sala;
   shenron_t_ += std::clamp(io.DeltaTime, 0.0f, 0.1f);
   dl->AddRectFilled(ImVec2(0, 0), io.DisplaySize, IM_COL32(0, 0, 0, 255));
@@ -2239,10 +2389,18 @@ PantallaDM::Accion PantallaDM::PantallaShenron(ImDrawList* dl, const ImGuiIO& io
     Imagen2(dl, 12000 + kSalaEtiquetas, De(sala, kSalaEtiquetas), a.At(840, 760), a.At(1080, 808),
             ImVec4(0, 64, 192, 96));
     const CapsulaIW& c = shenron_3_[size_t(std::clamp(shenron_sel_, 0, int(shenron_3_.size()) - 1))];
-    char linea[128];
-    if (c.id) std::snprintf(linea, sizeof(linea), T::T("CÃ¡psula %d conseguida", "Capsule %d obtained"), c.id);
-    else std::snprintf(linea, sizeof(linea), "100000 ZENI");
-    S::MenuText(dl, a.At(760, 800), S::mode::kRow * a.s, linea, true, false, 700 * a.s);
+    const auto& nombre = De(in.dm->deseos, c.ranura);
+    if (c.id && nombre) {
+      ImVec2 p0, p1;
+      const auto r = Recorte(nombre);
+      Encajar(r.z - r.x, r.w - r.y, 600, 784, 460, 90, 2, p0, p1);
+      Imagen2(dl, 27000 + c.ranura, nombre, a.At(p0.x, p0.y), a.At(p1.x, p1.y), r);
+    } else {
+      char linea[128];
+      if (c.id) std::snprintf(linea, sizeof(linea), T::T("Cápsula %d conseguida", "Capsule %d obtained"), c.id);
+      else std::snprintf(linea, sizeof(linea), "100000 ZENI");
+      S::MenuText(dl, a.At(760, 800), S::mode::kRow * a.s, linea, true, false, 700 * a.s);
+    }
     if (shenron_t_ > 1.4f || (pulsado & (kA | kB))) shenron_fase_ = -1;
     return kNada;
   }
@@ -2250,7 +2408,8 @@ PantallaDM::Accion PantallaDM::PantallaShenron(ImDrawList* dl, const ImGuiIO& io
   // el original muestra igualmente la pantalla (CapsuleSelect_PickRandomThree_ EU 0x280990): aqui se avisa y se cierra.
   if (shenron_3_.empty()) {
     S::MenuText(dl, a.At(760, 800), S::mode::kRow * a.s,
-                T::T("No quedan cÃ¡psulas que desear.", "No capsules left to wish for."), true, false, 700 * a.s);
+                REXCVAR_GET(dbz3_iw_mapa_menu_verificado) ? T::T("No quedan cápsulas que desear.", "No capsules left to wish for.")
+                  : T::T("No quedan cápsulas que desear.", "No capsules left to wish for."), true, false, 700 * a.s);
     S::mode::Help(dl, a, {{"A", T::T("Cerrar", "Close")}, {"B", T::T("Luego", "Later")}});
     if (pulsado & (kA | kB)) {
       deseo_postpuesto_ = true;
@@ -2268,14 +2427,22 @@ PantallaDM::Accion PantallaDM::PantallaShenron(ImDrawList* dl, const ImGuiIO& io
       aviso_ = std::string(T::T("no se pudo guardar ", "could not save ")) + "iw_habilidades.toml";
       return kNada;
     }
-    if (!c.id) {
-      const int saldo = std::clamp(LeerProgreso("iw_zeni", 0), 0, 999900);
-      const int premio = std::min(100000, 999900 - saldo);
-      GuardarProgreso("iw_zeni", saldo + premio);
-      dbz3::rpg::Premio(premio);
+    // Publicar el consumo y el saldo en el mismo fichero antes de pagar
+    // al monedero comun. Si falla la escritura, el reintento no duplica zeni.
+    const int saldo = std::clamp(LeerProgreso("iw_zeni", 0), 0, 999900);
+    const int premio = c.id ? 0 : dbz3::iw::Abono(saldo, 100000);
+    const int deseo = std::clamp(LeerProgreso("iw_deseo", 0), 0, 0x7FFFFFFE) + 1;
+    std::vector<std::pair<std::string, int>> cambios{{"iw_bolas", 0}, {"iw_deseo", deseo}};
+    if (premio) cambios.emplace_back("iw_zeni", saldo + premio);
+    GuardarProgresoBatch(cambios);
+    for (const auto& [clave, valor] : cambios) {
+      if (LeerProgreso(clave, -1) != valor) {
+        aviso_ = T::T("No se pudo guardar el deseo", "Could not save wish");
+        REXLOG_WARN("dbz3 iw shenron: guardado sin confirmar {}", clave);
+        return kNada;
+      }
     }
-    GuardarProgreso("iw_bolas", 0);
-    GuardarProgreso("iw_deseo", LeerProgreso("iw_deseo", 0) + 1);
+    if (premio) dbz3::rpg::Premio(premio);
     deseo_postpuesto_ = false;
     deseo_bolas_ = 0;
     t_deseo_ = -1;
@@ -2304,7 +2471,7 @@ PantallaDM::Accion PantallaDM::PantallaShenron(ImDrawList* dl, const ImGuiIO& io
   S::mode::Help(dl, a, {{shenron_fase_ == 3 ? "START" : "A", T::T("Elegir", "Select")}, {"B", T::T("Luego", "Later")}});
   if (!aviso_.empty()) S::MenuText(dl, a.At(750, 730), S::mode::kSmall * a.s, aviso_.c_str(), false, true, 760 * a.s);
   if (shenron_fase_ == 1 && (pulsado & kA)) {
-    shenron_fase_ = 3;   // informaciÃ³n: aÃºn no concede (0x281400 -> 0x280D00)
+    shenron_fase_ = 3;   // información: aún no concede (0x281400 -> 0x280D00)
     shenron_t_ = 0;
     REXLOG_INFO("dbz3 iw shenron: opcion {} (capsula {}): informacion, aun sin conceder; START o 960 cuadros",
                 shenron_sel_, shenron_3_[size_t(shenron_sel_)].id);
@@ -2316,35 +2483,79 @@ PantallaDM::Accion PantallaDM::PantallaShenron(ImDrawList* dl, const ImGuiIO& io
   return kNada;
 }
 
-// Brillo (EU 0x143920 GameBrightnessFunc; valores y rango de 0x2CEF20 Options_BrightnessInput_: 0..0x80, defecto 0x1A).
-// El original escribe tres globales del GS; el present del port no expone ese registro, asi que el valor se guarda
-// (`iw_brillo`) y la pantalla lo muestra con el deslizador del juego. [H] la aplicacion al frame.
-PantallaDM::Accion PantallaDM::PantallaBrillo(ImDrawList* dl, const ImGuiIO& io, float t, uint16_t pulsado,
+// Brillo (EU 0x143920): 0..128, valor de fábrica 26. La vista previa recibe el ajuste en esta pantalla.
+PantallaDM::Accion PantallaDM::PantallaBrillo(ImDrawList* dl, const ImGuiIO& io, float, uint16_t pulsado,
                                               const InfoDM& in) {
-  (void)t;
-  (void)in;
-  const auto a = S::GameArea(io);
-  const auto& op = in.dm->opciones;
-  dl->AddRectFilled(ImVec2(0, 0), io.DisplaySize, IM_COL32(0, 0, 0, 255));
-  Imagen2(dl, 13000 + kOptFondo, De(op, kOptFondo), a.At(0, 0), a.At(1200, 900));
-  Imagen2(dl, 13000 + kOptTitulo, De(op, kOptTitulo), a.At(60, 30), a.At(300, 160));
-  Imagen2(dl, 13000 + kOptMarco, De(op, kOptMarco), a.At(340, 130), a.At(620, 626), ImVec4(0, 0, 280, 248));
-  Imagen2(dl, 13000 + kOptEtiquetas, De(op, kOptEtiquetas), a.At(380, 260), a.At(564, 304),
-          ImVec4(0, kOptLineaAlto * float(kOptLineaBrillo), 184, kOptLineaAlto * float(kOptLineaBrillo + 1)));
-  // deslizador t27 (336x120) y valor
-  Imagen2(dl, 13000 + kOptDeslizador, De(op, kOptDeslizador), a.At(580, 250), a.At(916, 370));
-  const float frac = std::clamp(float(brillo_) / 128.0f, 0.0f, 1.0f);
-  dl->AddRectFilled(a.At(610, 344), a.At(610 + 276 * frac, 356), IM_COL32(180, 220, 40, 220), 4 * a.s);
-  char valor[32];
-  std::snprintf(valor, sizeof(valor), "%d/128", brillo_);
-  S::MenuText(dl, a.At(750, 410), S::mode::kHead * a.s, valor, true, false, 300 * a.s);
-  Imagen2(dl, 13000 + kOptMando, De(op, kOptMando), a.At(880, 500), a.At(1160, 760));
-  S::mode::Help(dl, a, {{"â†/â†’", T::T("Ajustar", "Adjust")}, {"Y", T::T("Defecto (26)", "Default (26)")},
-                        {"B", T::T("Guardar", "Save")}});
-  if (pulsado & kLeft) brillo_ = std::max(0, brillo_ - (pulsado & kLB ? 10 : 1));
-  if (pulsado & kRight) brillo_ = std::min(128, brillo_ + (pulsado & kRB ? 10 : 1));
-  constexpr uint16_t kY = 0x8000;   // triangulo: 0x1A del original (0x2CEF20, uVar1 & 8)
-  if (pulsado & kY) brillo_ = 26;
+  constexpr int defecto = 26, maximo = 128;
+  constexpr uint16_t kY = 0x8000;
+  if (pulsado & (kLeft | kDown)) brillo_ = std::max(0, brillo_ - (pulsado & kLB ? 10 : 1));
+  if (pulsado & (kRight | kUp)) brillo_ = std::min(maximo, brillo_ + (pulsado & kRB ? 10 : 1));
+  if (pulsado & (kY | kStart)) brillo_ = defecto;
+
+  const ImVec2 pantalla = io.DisplaySize;
+  const auto a = AreaMapa(io);
+  const auto& vista = De(in.dm->opciones, kOptVistaBrillo);
+  // Control del original, leido de la ISO del usuario (DATA_<idioma> 370): t34 panel, cuña y bola; t44 rotulo;
+  // t45 marco; t54 START. Si falta una pieza o no mide lo del disco PAL, se dibuja el control propio.
+  const auto pieza = [&](int k, int w, int h) {
+    const Imagen& t = De(in.dm->opciones, k);
+    return t && t.w == w && t.h == h ? &t : nullptr;
+  };
+  const Imagen *panel = pieza(34, 240, 312), *rotulo = pieza(44, 128, 56), *marco = pieza(45, 280, 64),
+               *start = pieza(54, 56, 32);
+  const bool original = panel && rotulo && marco && start;
+  dl->AddRectFilled(ImVec2(0, 0), pantalla, IM_COL32_BLACK);
+  if (vista && pantalla.x > 0 && pantalla.y > 0) {
+    const float escala = std::max(pantalla.x / vista.w, pantalla.y / vista.h);
+    const float w = pantalla.x / escala, h = pantalla.y / escala;
+    // en 16:9 se recorta mas por arriba: los pies de los luchadores quedan libres del marco
+    const float x = (vista.w - w) * 0.5f, y = (vista.h - h) * (original ? 0.8f : 0.5f);
+    Imagen2(dl, 13000 + kOptVistaBrillo, vista, ImVec2(0, 0), pantalla, ImVec4(x, y, x + w, y + h));
+    const int delta = brillo_ - defecto;
+    if (delta < 0) dl->AddRectFilled(ImVec2(0, 0), pantalla, IM_COL32(0, 0, 0, -delta * 184 / defecto));
+    if (delta > 0) dl->AddRectFilled(ImVec2(0, 0), pantalla, IM_COL32(255, 255, 255, delta * 145 / (maximo - defecto)));
+  }
+
+  const std::vector<std::pair<const char*, const char*>> ayuda = {{"PAD", T::T("Ajustar", "Adjust")},
+                                                                   {"B", T::T("Guardar", "Save")}};
+  if (original) {
+    // Medidas del PAL en 600x450 (el area es 1200x900). El panel va pegado al borde izquierdo; en 16:9 con menos
+    // margen para no tocar a Goku.
+    const float dx = a.At(0, 0).x > 1.f ? -19.f : 0.f;
+    const auto izq = [&](float x, float y) { return ImVec2((x + dx) * 2.f * a.s, a.At(0, y * 2.f).y); };
+    const auto en = [&](float x, float y) { return a.At(x * 2.f, y * 2.f); };
+    const float bola = 381.f - 230.f * float(brillo_) / maximo;   // mismo sentido que el control propio
+    Imagen2(dl, 13034, *panel, izq(27, 114), izq(136, 417), ImVec4(7, 3, 116, 306));
+    Imagen2(dl, 13034, *panel, izq(57, bola - 21), izq(117, bola + 21), ImVec4(123, 2, 183, 44));
+    Imagen2(dl, 13045, *marco, en(316, 383), en(596, 447));
+    Imagen2(dl, 13044, *rotulo, en(455, 397), en(583, 453));
+    if (S::JuegoIconos() == "playstation") {
+      Imagen2(dl, 13054, *start, en(369, 396), en(425, 428));
+    } else {
+      const float alto = 44.f * a.s;
+      const ImVec2 c = en(397, 415);
+      S::Glyph(dl, "START", ImVec2(c.x - S::Glyph(nullptr, "START", ImVec2(), alto) * 0.5f, c.y), alto);
+    }
+    S::HelpLine(dl, ImVec2(300.f * a.s, a.At(0, 872).y), 38.f * a.s, ayuda);   // abajo a la izquierda, como "Guide"
+  } else {
+    const auto barra = [&](float x, float y) { return ImVec2(x * a.s, a.At(0, y).y); };
+    constexpr float arriba = 195.f, abajo = 638.f, centro = 83.f;
+    const float nivel = abajo - (abajo - arriba) * float(brillo_) / maximo;
+    dl->AddRectFilled(barra(24, 146), barra(142, 686), IM_COL32(19, 77, 67, 159), 25.f * a.s);
+    for (int marca = 0; marca <= 8; ++marca) {
+      const float y = arriba + (abajo - arriba) * marca / 8.f;
+      dl->AddLine(barra(45, y), barra(121, y), IM_COL32(219, 245, 227, 83), a.s);
+    }
+    dl->AddRectFilled(barra(76, arriba), barra(90, abajo), IM_COL32(237, 247, 241, 220), 7.f * a.s);
+    dl->AddRectFilled(barra(76, nivel), barra(90, abajo), IM_COL32(250, 169, 79, 255), 7.f * a.s);
+    dl->AddQuadFilled(barra(centro, nivel - 13), barra(centro + 13, nivel), barra(centro, nivel + 13),
+                      barra(centro - 13, nivel), IM_COL32(254, 184, 96, 255));
+    dl->AddQuad(barra(centro, nivel - 13), barra(centro + 13, nivel), barra(centro, nivel + 13),
+                barra(centro - 13, nivel), IM_COL32(76, 44, 21, 255), 2.f * a.s);
+    dl->AddRectFilled(a.At(862, 790), a.At(1140, 854), IM_COL32(24, 76, 125, 232), 18.f * a.s);
+    S::HelpLine(dl, a.At(1001, 822), 38.f * a.s, {{"START", T::T("Restaurar", "Default")}});
+    S::mode::Help(dl, a, ayuda);
+  }
   if (pulsado & (kA | kB)) {
     GuardarProgreso("iw_brillo", brillo_);
     brillo_abierto_ = false;
@@ -2363,14 +2574,14 @@ namespace {
 // 0x1B65D0, posicion spline 0x1B5F40, cuadro/textura 0x1B5440) y el recorrido de SprAnim_UpdateAndDrawNode los
 // ejecuta ahora el motor ama::Pool de anim_iw.cpp. Lo unico que queda aqui es elegir el objeto segun el mapa
 // (AsegurarAmaMapa) y pintar las Entradas que devuelve Pool::Pases. El objeto 0 sigue siendo el unico sin
-// StoryMg_PositionAdjust: sus posiciones son pantalla (600x450), no mapa (DS36 Â§5).
+// StoryMg_PositionAdjust: sus posiciones son pantalla (600x450), no mapa (DS36 §5).
 }  // namespace
 
 // ---- tanda4 iw-mapa: pegamento con el espejo del interprete (src/iw_mips_mapa.inl) ----
 namespace {
 // Botones de XInput (los que ve el port) -> botones de PS2 que lee el ELF: cruz 0x4000 confirma, triangulo 0x1000 sale, cuadrado
 // 0x8000 corre, L1/R1 0x400/0x800, SELECT 0x1, START 0x8, cruceta 0x10 arriba / 0x20 derecha / 0x40 abajo / 0x80 izquierda.
-uint16_t Ps2DeXinput(uint16_t x) {
+constexpr uint16_t Ps2DeXinput(uint16_t x) {
   uint16_t b = 0;
   if (x & 0x0001) b |= 0x10;
   if (x & 0x0008) b |= 0x20;
@@ -2384,6 +2595,21 @@ uint16_t Ps2DeXinput(uint16_t x) {
   if (x & 0x0020) b |= 0x1;
   if (x & 0x0010) b |= 0x8;
   return b;
+}
+
+// Al retroceder desde una partida ya avanzada puede faltar la marca de la
+// primera visita. El ELF la consume y pide volver al origen sin pulsar R1.
+// Conservar la marca, pero no deshacer el viaje que acaba de pedir el jugador.
+constexpr bool ReboteDeSaga(int origen, int destino, uint16_t pulsa, uint32_t nuevos) {
+  return origen >= 0 && destino == origen && !(pulsa & 0xC00) && nuevos != 0;
+}
+
+constexpr bool EntrenoDeConsulta(const InfoDM& in, int n) {
+  return !in.road && n >= 1 && n <= 10 && n < int(in.motivo.size()) && !in.motivo[size_t(n)].empty();
+}
+
+constexpr int PaginaDetalle(int actual, int ultima, uint16_t pulsado) {
+  return dbz3::iw::Pagina(actual, ultima, pulsado & kLeft, pulsado & kRight);
 }
 // Mando 1 (mantenidos y palanca izquierda). Se lee AQUI, en el hilo de la interfaz (Mapa se dibuja en el), sin pasar por
 // DeferUi: con el diferido, si el hilo de la interfaz se retrasa (varias ventanas de prueba a la vez) el ultimo valor de
@@ -2477,6 +2703,12 @@ bool PantallaDM::EnIntroMapa() const {
 }
 
 void PantallaDM::ReiniciarMapa() {
+  hud_saga_ = -1;
+  g_mo.regreso_manual = -1;
+  g_mo.cambio_boton = 0;
+  g_mo.cambio = g_mo.cambio_iniciado = false;
+  g_mo.pulsa_pend = 0;
+  detalle_mision_ = detalle_pagina_ = 0;
   g_mo.reiniciar = true, g_mo.de_golpe = false, g_mo.conservar = false, g_mo.apagado = false;   // iw-mapa: entrada nueva
   ReiniciarAmaMapa();   // sprites del mapa recreados; el Pool vuelve al cuadro 0 (Sprite_DisplayHudSetByMode)
   bloqueo_scroll_ = false;
@@ -2741,38 +2973,36 @@ void PantallaDM::DespacharOrden(const InfoDM& in) {
   }
 }
 
-void PantallaDM::CambiarSaga(int dir, const InfoDM& in) {
+void PantallaDM::CambiarSaga(int dir, const InfoDM&) {
   // EU 0x2FDF80 DragonMissionScenarioChange_L1/R1: quita la instancia de la entrada de saga (ctx+0x90), pone a Goku
-  // la animacion 10 de la tabla 0x498A70 (la de salida) y, segun el lado: L1 (arg 1) 180 cuadros y sonido 0x0F; R1
+  // la animacion 10 de la tabla 0x498A70 (salida). Segun el trayecto: arg 1, 180 cuadros y sonido 0x0F;
   // (arg 2) 240 y sonido 0x11; sin lado (arg 0) 20 y sonido 0x13. Al acabar, s_Start_Stage_Out
   // (0x002FDD30 / 0x002FDE00 / 0x002FDED0) hace Transition_SetSpeed(0,02) y Transition_StartWithCallback(
   // 10, Story_MapExitWithFade 0x2FDC80), que es el fundido y la recarga de iconos (comando 3 -> FinCambioSaga).
   cambio_fase_ = 1;
   cambio_dir_ = dir;
   cambio_t_ = 0;
+  cambio_campos_ = cambio_negro_ = 0;
   bloqueo_scroll_ = true;
   // [H] sonidos 0x0F/0x11/0x13 de la salida (CambiarSaga): son del banco del IOP, que no esta en el AFS de la copia.
   REXLOG_INFO("dbz3 iw mapa: comando 2: cambio de saga {} ({} cuadros de salida, sonido {} [H] banco IOP) hacia la saga {}",
-              dir == 1 ? "L1" : dir == 2 ? "R1" : "sin lado", dir == 1 ? 180 : dir == 2 ? 240 : 20,
+              g_mo.cambio_boton == 1 ? "L1" : g_mo.cambio_boton == 2 ? "R1" : "automatico",
+              dir == 1 ? 180 : dir == 2 ? 240 : 20,
               dir == 1 ? "0x0F" : dir == 2 ? "0x11" : "0x13", cambio_saga_);
 }
 
 void PantallaDM::FinCambioSaga(const InfoDM& in) {
   // EU 0x2FDC30 DragonMissionScenarioChangeLoadWaitEnd: Transition_SetSpeed(fRam0049c7dc * 0,02),
   // MenuScripts(10, 0x2FDC10, 0) y estado 0 (vuelta al despachador).
-  if (cambio_saga_ >= 0 && cambio_mision_ >= 0) {
-    const auto& cas = Cas(in);
-    if (cambio_mision_ < int(cas.size())) {
-      sel_ = cambio_mision_;
-      mx_ = -1;   // paseo hasta la casilla nueva
-      if (g_mo.vivo && g_mo.cambio) {   // iw-mapa: Goku aparece en la posicion por defecto del area (cmd 0xE, tabla 0x47DB60)
-        mx_ = cx_ = g_mo.pos_defecto[0], my_ = cy_ = g_mo.pos_defecto[1];
-        g_mo.reiniciar = true, g_mo.de_golpe = true, g_mo.conservar = true;   // comando 10 con arg 1: casillas de golpe
-      }
-    }
-    ev_saga_ = cambio_saga_;
-  }
+  // PasoCambioSaga ya aplico el destino en negro. Al aclarar el espejo
+  // nuevo ha limpiado g_mo.cambio: repetir mx_=-1 saltaba a otra casilla.
+  if (cambio_saga_ >= 0 && cambio_mision_ >= 0 && cambio_mision_ < int(Cas(in).size()))
+    saga_actual_ = ev_saga_ = cambio_saga_;
   g_mo.cambio = g_mo.cambio_iniciado = false;
+  REXLOG_INFO("dbz3 iw mapa: llegada {} saga {} animacion {} reloj {} Hz",
+              g_mo.cambio_boton == 1 ? "L1" : g_mo.cambio_boton == 2 ? "R1" : "automatico",
+              saga_actual_, cambio_dir_, in.dm->pal50 ? 50 : 60);
+  g_mo.cambio_boton = 0;
   ap_t_ = 0;    // iconos de la saga nueva (LoadWaitMapIcons)
   tcam_ = 0;
   cambio_fase_ = 0;
@@ -2785,16 +3015,26 @@ void PantallaDM::PasoCambioSaga(float dt, const InfoDM& in) {
   // Salida de Goku (180/240/20 cuadros), fundido a negro a 0,02 por cuadro (Transition_SetSpeed, 50 cuadros) y
   // vuelta del fundido. `g_salida_saga` hace que el Goku del mapa use la animacion 10 durante la fase 1.
   if (cambio_fase_ == 0) return;
-  cambio_t_ += dt * 60.0f;
-  if (cambio_fase_ == 1) {
-    g_salida_saga = true;
-    const float dur = cambio_dir_ == 1 ? 180.0f : cambio_dir_ == 2 ? 240.0f : 20.0f;
-    if (cambio_t_ > dur) {
-      cambio_fase_ = 2;
-      cambio_t_ = 0;
-    }
-  } else if (cambio_fase_ == 2) {
-    if (cambio_t_ > 50.0f) {   // 1 / 0,02
+  const bool lienzo = REXCVAR_GET(dbz3_iw_mapa_lienzo);
+  // 2FDD30/2FDE00/2FDED0 comparan >= tras sumar el delta. 2FDC30 repone
+  // la misma velocidad a la vuelta. 27D700/27D610 acumulan y saturan el alfa.
+  const bool pal = lienzo && in.dm->pal50;
+  const float paso = lienzo ? (pal ? 1.2f : 1.f) : dt * 60.f;
+  cambio_campos_ = lienzo ? cambio_campos_ + dt * (pal ? 50.f : 60.f) : 1.f;
+  while (cambio_campos_ >= 1.f && cambio_fase_ != 0) {
+    cambio_campos_ -= 1.f;
+    cambio_t_ += paso;
+    if (cambio_fase_ == 1) {
+      g_salida_saga = true;
+      const float dur = cambio_dir_ == 1 ? 180.0f : cambio_dir_ == 2 ? 240.0f : 20.0f;
+      if (lienzo ? cambio_t_ >= dur : cambio_t_ > dur) {
+        cambio_fase_ = 2;
+        cambio_t_ = 0;
+        if (lienzo) REXLOG_INFO("dbz3 iw mapa: lienzo salida dir={} paso={:.1f}", cambio_dir_, paso);
+      }
+    } else if (cambio_fase_ == 2) {
+      if (lienzo) cambio_negro_ = std::min(1.f, cambio_negro_ + paso * .02f);
+      if (lienzo ? cambio_negro_ < 1.f : cambio_t_ <= 50.f) continue;
       cambio_fase_ = 3;
       cambio_t_ = 0;
       g_salida_saga = false;
@@ -2808,9 +3048,13 @@ void PantallaDM::PasoCambioSaga(float dt, const InfoDM& in) {
         }
       }
       if (cambio_saga_ >= 0) ev_saga_ = cambio_saga_;
-    }
-  } else if (cambio_fase_ == 3) {
-    if (cambio_t_ > 50.0f) {
+      if (lienzo) {
+        REXLOG_INFO("dbz3 iw mapa: lienzo negro saga={}", cambio_saga_);
+        break;   // presentar el negro completo; conservar los campos pendientes
+      }
+    } else if (cambio_fase_ == 3) {
+      if (lienzo) cambio_negro_ = std::max(0.f, cambio_negro_ - paso * .02f);
+      if (lienzo ? cambio_negro_ > 0.f : cambio_t_ <= 50.f) continue;
       cambio_fase_ = 0;
       cambio_t_ = 0;
       FinCambioSaga(in);
@@ -2848,7 +3092,7 @@ void DesbloquearCapsulasAt0xC4(const std::vector<PrerrequisitoCapsula>& tabla, c
 }
 }  // namespace
 
-void PantallaDM::ActualizarRegistro(const InfoDM& in, bool forzar) {
+bool PantallaDM::ActualizarRegistro(const InfoDM& in, bool forzar, bool guardar_menu) {
   // EU 0x2B81D0 Save_UpdateRecordIfChanged: compara el registro guardado con los contadores y, si CUALQUIERA cambio,
   // reescribe el bloque entero (no campo a campo); si no, no toca nada. Los contadores del original son los globals
   // 0x5C1510..0x5C1530 y el bloque 0x5C1AD4 (0x2A2 B) con la posesion de capsulas 0x5C1554 (0x580 B); en el port el
@@ -2875,9 +3119,36 @@ void PantallaDM::ActualizarRegistro(const InfoDM& in, bool forzar) {
     existe = existe || (i == 0 ? v != 0 : v >= 0);
     if (v != campos[i]) igual = false;
   }
-  if (igual && existe && !forzar) return;   // ningun campo cambio: no se escribe (salvo guardado explicito)
+  if (!forzar && REXCVAR_GET(dbz3_iw_mapa_menu_verificado) && LeerProgreso("iw_guardado", 0) == 1) {
+    // Antes del refresco automatico: que el mismo proceso pueda reescribir los contadores
+    // no demuestra que al reabrir el mapa se hayan recuperado los del guardado anterior.
+    REXLOG_INFO("dbz3 iw mapa: registro previo igual={} actual={} turno={}", int(igual), nuevo,
+                LeerProgreso("iw_reg_turno", -1));
+  }
+  if (igual && existe && !forzar) return true;   // ningun campo cambio: no se escribe (salvo guardado explicito)
   const bool primera = !existe;
-  for (int i = 0; i < 8; ++i) GuardarProgreso(kClaves[i], campos[i]);   // el bloque entero, como el original
+  if (REXCVAR_GET(dbz3_iw_mapa_menu_verificado)) {
+    // Un unico rename para el bloque y la marca del menu. PublicarProgreso
+    // no devuelve resultado: alternar un testigo permite detectar un fallo
+    // incluso al guardar dos veces sin cambiar de casilla ni de puntuacion.
+    std::vector<std::pair<std::string, int>> bloque;
+    for (int i = 0; i < 8; ++i) bloque.emplace_back(kClaves[i], campos[i]);
+    if (guardar_menu) {
+      bloque.emplace_back("iw_guardado", 1);
+      bloque.emplace_back("iw_reg_turno", LeerProgreso("iw_reg_turno", 0) == 0 ? 1 : 0);
+    }
+    GuardarProgresoBatch(bloque);
+    for (const auto& [clave, valor] : bloque) {
+      if (LeerProgreso(clave, valor == 0 ? 1 : 0) != valor) {
+        REXLOG_WARN("dbz3 iw mapa: registro no confirmado al releer {}", clave);
+        return false;
+      }
+    }
+    if (guardar_menu) REXLOG_INFO("dbz3 iw mapa: guardado verificado: {} turno {}", nuevo, bloque.back().second);
+  } else {
+    for (int i = 0; i < 8; ++i) GuardarProgreso(kClaves[i], campos[i]);
+    if (guardar_menu) GuardarProgreso("iw_guardado", 1);
+  }
   if (primera) {
     // EU 0x2ADA10 DragonMissionCapsules_: al no haber partida guardada, el original copia el estado de las capsulas de
     // las misiones (0x7D0..0x866 y 0x8D0..0x8DC) a +0xC4 del registro, recalcula los desbloqueos
@@ -2894,6 +3165,7 @@ void PantallaDM::ActualizarRegistro(const InfoDM& in, bool forzar) {
   } else {
     REXLOG_INFO("dbz3 iw mapa: Save_UpdateRecordIfChanged (EU 0x2B81D0): registro reescrito: {}", nuevo);
   }
+  return true;
 }
 
 // EU 0x2AB070 ExtraCostumes_CapsulesModeration: si el personaje `id` (0..0x38) tiene el traje extra `traje` (2..9).
@@ -3277,6 +3549,22 @@ void PantallaDM::DibujarFondo(ImDrawList* dl, const ImGuiIO& io, float t, const 
       orig = true;
     }
   }
+  const int m = MapaDeSaga(c.saga);
+  ImTextureID atlas{};
+  if (REXCVAR_GET(dbz3_tablero_hd) && m >= 0 && m < 4) {
+    if (!tex_) tex_ = std::make_shared<Cache>();
+    if (!tex_->intento[m]) {
+      if (auto* dr = dbz3::launcher::PreviewDrawer()) {
+        const auto img = tableros::TerrenoIW(in.dm->piezas[m], m);
+        if (img) tex_->terreno[m] = dr->CreateTexture(img.w, img.h, rex::ui::ImmediateTextureFilter::kLinear,
+                                                      true, img.rgba.data());
+        tex_->intento[m] = true;
+        if (!tex_->terreno[m]) REXLOG_WARN("dbz3 iw mapa: falta atlas HD {}, se usa la vista anterior", m);
+      }
+    }
+    atlas = reinterpret_cast<ImTextureID>(tex_->terreno[m].get());
+  }
+  const bool infinito = atlas && orig && REXCVAR_GET(dbz3_iw_mapa_infinito);
   const bool libre_cuadro = orig && g_mo.libre_cuadro && listo && estado_ == 7 && !bloqueo_scroll_ && !volviendo_ &&
                             cambio_fase_ == 0 && ev_ < 0 && ordenes_.empty() && !g_mo.cambio;
   g_mo.libre_cuadro = false;
@@ -3289,11 +3577,13 @@ void PantallaDM::DibujarFondo(ImDrawList* dl, const ImGuiIO& io, float t, const 
     for (; pasos > 0; --pasos) {
       MI::Entrada e;
       e.libre = true;
+      e.infinito = infinito;
       e.road = in.road;
       e.saga = c.saga;
       e.paso = in.dm->pal50 ? 1.2f : 1.0f;
       e.mant = g_mo_mant.load();
       e.pulsa = g_mo.pulsa_pend;
+      if ((e.pulsa & 0xC00) == 0xC00) e.pulsa &= ~0xC00;
       e.lx = g_mo_lx.load(), e.ly = g_mo_ly.load();
       e.t = uint64_t(t * hz);
       g_mo.pulsa_pend = 0;
@@ -3301,28 +3591,67 @@ void PantallaDM::DibujarFondo(ImDrawList* dl, const ImGuiIO& io, float t, const 
         g_mo.apagado = true, g_mo.vivo = false, orig = false;
         break;
       }
+      if (!g_mo.libre_ult && std::getenv("DBZ3_TEST_IW_DIAG"))
+        REXLOG_INFO("dbz3 iw mapa: mandos libres saga {} reloj {} Hz", c.saga, int(hz));
       g_mo.libre_ult = true;
-      if (std::hypot(g_mo.out.goku[0] - mx_, g_mo.out.goku[1] - my_) > 1.0e-3f)
-        g_mo.cara[0] = g_mo.out.goku[0] - mx_, g_mo.cara[1] = g_mo.out.goku[1] - my_;
+      float dx = g_mo.out.goku[0] - mx_, dy = g_mo.out.goku[1] - my_;
+      if (infinito) {
+        dx = tableros_iw::Delta(dx, 1280);
+        dy = tableros_iw::Delta(dy, 960);
+      }
+      if (std::hypot(dx, dy) > 1.0e-3f) g_mo.cara[0] = dx, g_mo.cara[1] = dy;
       mx_ = g_mo.out.goku[0], my_ = g_mo.out.goku[1];
       const int f = g_mo.out.sel;
       g_mo.sobre = f >= 0 && f < MI::kFilas && g_mo.fila_j[size_t(f)] >= 0;
       if (g_mo.sobre) sel_ = g_mo.fila_j[size_t(f)];
+      {   // diagnostico (EQ1): donde esta Goku y la casilla del cursor cuando cambia "sobre"/fila
+        static const bool diag_iw = std::getenv("DBZ3_TEST_IW_DIAG") != nullptr;   // solo pruebas: no ensucia el log de serie
+        static int ult_f = -2; static bool ult_s = false;
+        static float ult_x = 0, ult_y = 0;
+        if (diag_iw && (f != ult_f || g_mo.sobre != ult_s || std::hypot(mx_ - ult_x, my_ - ult_y) > 8.0f)) {
+          ult_f = f, ult_s = g_mo.sobre, ult_x = mx_, ult_y = my_;
+          REXLOG_INFO("dbz3 iw mapa original: goku en {:.0f},{:.0f}, fila {} sobre {}, cursor casilla {} en {:.0f},{:.0f} (mision {})", mx_, my_, f, g_mo.sobre, sel_,
+                      cas[size_t(sel_)].x, cas[size_t(sel_)].y, cas[size_t(sel_)].mision);
+        }
+      }
+      const int regreso = g_mo.regreso_manual;
+      g_mo.regreso_manual = -1;
       for (int i = 0; i < g_mo.out.n_ord; ++i) {
         const MI::Orden& o = g_mo.out.ord[i];
         if (o.cmd == 2) {   // L1/R1: cambio de saga (el original encadena 2, 5, 0xE, 10, 3, 1, 8; el port lleva el 2)
           g_mo.cambio = true, g_mo.cambio_dir = o.arg, g_mo.cambio_area = g_mo.out.area_destino;
+          g_mo.cambio_boton = dbz3::iw::BotonSaga(c.saga, g_mo.cambio_area, e.pulsa);
+          if (!in.road && g_mo.cambio_boton == 1)
+            g_mo.regreso_manual = c.saga;
           g_mo.pos_defecto[0] = g_mo.out.pos_defecto[0], g_mo.pos_defecto[1] = g_mo.out.pos_defecto[1];
         }
-        if (o.cmd == 9 || (g_mo.out.transicion && o.cmd == 0x10)) g_mo.conf = true, g_mo.conf_fila = g_mo.out.conf_fila;
+        if (o.cmd == 9 || (g_mo.out.transicion && o.cmd == 0x10)) {
+          // La fila confirmada por el ELF tiene precedencia sobre el cursor
+          // del ultimo paso de movimiento, tambien al salir del fundido.
+          g_mo.conf_fila = g_mo.out.conf_fila;
+          if (g_mo.conf_fila >= 0 && g_mo.conf_fila < MI::kFilas) {
+            const int j = g_mo.fila_j[size_t(g_mo.conf_fila)];
+            if (j >= 0 && cas[size_t(j)].saga == c.saga) sel_ = j;
+          }
+          g_mo.conf = true;
+        }
       }
       if (g_mo.out.cerrojos && !in.road) {   // avance automatico de saga: el cerrojo del area queda gastado (0xE1)
         const int antes = LeerProgreso("iw_cerrojos", 0), ahora = antes | int(g_mo.out.cerrojos);
         if (ahora != antes) {
           GuardarProgreso("iw_cerrojos", ahora);
           REXLOG_INFO("dbz3 iw mapa: cerrojos de area {:#x} gastados (EU 0x2FE270 |= 0xE1)", ahora);
+          if (g_mo.cambio && ReboteDeSaga(regreso, g_mo.cambio_area, e.pulsa, ahora & ~antes)) {
+            g_mo.cambio = false;
+            g_mo.reiniciar = g_mo.de_golpe = g_mo.conservar = true;
+            REXLOG_INFO("dbz3 iw mapa: L1 conserva saga {} tras consumir el avance pendiente a {}", c.saga, regreso);
+            break;
+          }
         }
       }
+      // Un cuadro lento puede abarcar hasta cuatro pasos. No ejecutar mas
+      // mandos del area saliente ni sobrescribir la orden de confirmacion.
+      if (g_mo.cambio || g_mo.conf) break;
     }
   } else if (orig) {
     g_mo.libre_ult = false;
@@ -3410,30 +3739,59 @@ void PantallaDM::DibujarFondo(ImDrawList* dl, const ImGuiIO& io, float t, const 
         ev_temblor_ = false, ev_off_x_ = ev_off_y_ = 0;   // = el memset(M+0x2B0, 0, 0x30) del original
     }
   }
-  const S::Imagen gi = S::GuestImage(io);   // L05: la imagen del juego (21:9/16:10/4:3), no la ventana
+  const bool lienzo = REXCVAR_GET(dbz3_iw_mapa_lienzo);
+  const auto area = AreaMapa(io);
+  const S::Imagen gi = atlas ? S::Imagen{{0, 0}, io.DisplaySize} :
+                       lienzo ? S::Imagen{area.p0, area.p1} : S::GuestImage(io);
   const ImVec2 D = gi.Size();
+  if (D.x <= 0 || D.y <= 0) return;
   // I03 (studies 4): 1:1 con la pantalla de 640x480 del original (640 px de mapa a lo alto).
   // Antes kZoom = 1,7: se veian 282 px de mapa de alto (1,7x mas cerca) y los iconos salian
   // un 70 % mas grandes que en el original. Con 1,0 el alto visible es 480 y el ancho 853
   // (16:9 muestra mas mapa a los lados; el alto coincide con el original).
   constexpr float kZoom = 1.0f;
-  const float s = D.y / 480.0f * kZoom, vw = D.x / s, vh = 480.0f / kZoom;
-  // IW pone la camara en el punto (300, 225) de su pantalla de 640 x 480 (Story_WorldToScreenX/Y): el centro es +20, +15.
+  // El atlas mide 1280x960, pero no se presenta una loseta entera. El EE
+  // guarda 600x450 en 0x49C84C/50 (kImPantallaM); WorldToScreen suma
+  // 300/225 y el scroll satura en 980/735. 640x480 es la via anterior.
+  const float vh = (atlas || lienzo ? 450.0f : 480.0f) / kZoom;
+  // Ancho visible real: 600 en 4:3 (original); en pantallas anchas el tope evita la franja negra tras el borde.
+  const float s = D.y / vh, vw = lienzo ? std::max(600.0f, io.DisplaySize.x / s) : D.x / s;
   // Pantallas muy anchas: ademas, sin salirse del mapa de 1280 x 960.
-  const float vx = cx_ + 20, vy = cy_ + 15;
-  const float camx = vw >= 1280 ? 640.0f : std::clamp(vx, vw * 0.5f, 1280 - vw * 0.5f);
-  const float camy = vh >= 960 ? 480.0f : std::clamp(vy, vh * 0.5f, 960 - vh * 0.5f);
+  const float vx = lienzo ? cx_ : cx_ + 20, vy = lienzo ? cy_ : cy_ + 15;
+  // La camara de los eventos sigue siendo la del guion. En libre y al abrir
+  // la ficha conservar el centro periodico aunque no se lea el mando ese campo.
+  const bool vuelta = infinito && orig && ev_ < 0 && !bloqueo_scroll_ && listo;
+  const float camx = vuelta ? mx_ : atlas ? cx_ : vw >= 1280 ? 640.0f : std::clamp(vx, vw * 0.5f, 1280 - vw * 0.5f);
+  const float camy = vuelta ? my_ : atlas ? cy_ : vh >= 960 ? 480.0f : std::clamp(vy, vh * 0.5f, 960 - vh * 0.5f);
   flechas_[0] = listo && cy_ > 225.0f + 1;
   flechas_[1] = listo && cy_ < 735.0f - 1;
   flechas_[2] = listo && cx_ > 300.0f + 1;
   flechas_[3] = listo && cx_ < 980.0f - 1;
+  if (vuelta) flechas_[0] = flechas_[1] = flechas_[2] = flechas_[3] = true;
   // EU 0x2F8370 Story_WorldToScreenX
   // EU 0x2F8350 Story_WorldToScreenY
   // EU 0x31B5A0 Story_SpriteApplyWorldScreenPos (mundo -> pantalla: se resta la camara y se suma la mitad del lienzo)
   // P0 = Goku 3D (matriz de vista, sin temblor); P = sprites del mapa, con el temblor +0xB8/+0xB9
   auto P0 = [&](float x, float y) { return ImVec2(gi.p0.x + D.x * 0.5f + (x - camx) * s, gi.p0.y + D.y * 0.5f + (y - camy) * s); };
   auto P = [&](float x, float y) { return P0(x + ev_off_x_, y + ev_off_y_); };
-  dl->AddRectFilled(gi.p0, gi.p1, IM_COL32(0, 0, 0, 255));
+  // EU 0x2F8350/70: el ancho de la ventana no interviene en WorldToScreen.
+  // Solo el recorte de las losetas puede crecer; en los extremos no hay
+  // terreno mas alla de [0,1280]: el tope de camx usa el ancho visible.
+  // Cada borde depende de su propia loseta, incluido el desplazamiento del temblor.
+  const ImVec2 fondo0(lienzo && !atlas ? std::max(0.f, P(0, 0).x) : gi.p0.x, gi.p0.y);
+  const ImVec2 fondo1(lienzo && !atlas ? std::min(io.DisplaySize.x, P(1280, 0).x) : gi.p1.x, gi.p1.y);
+  // Una misma traslacion para todo el sprite, nunca aplicar modulo por vertice.
+  auto proyectar = [&](const CasillaDM& nodo) {
+    const float dx = vuelta ? tableros_iw::Delta(nodo.x - camx, 1280) - (nodo.x - camx) : 0;
+    const float dy = vuelta ? tableros_iw::Delta(nodo.y - camy, 960) - (nodo.y - camy) : 0;
+    return [&, dx, dy](float x, float y) { return P(x + dx, y + dy); };
+  };
+  if (lienzo) {
+    dl->AddRectFilled(ImVec2(0, 0), io.DisplaySize, IM_COL32(0, 0, 0, 255));
+    dl->PushClipRect(fondo0, fondo1, true);
+  } else {
+    dl->AddRectFilled(gi.p0, gi.p1, IM_COL32(0, 0, 0, 255));
+  }
   // Pinta las Entradas que devuelve ama::Pool: se respeta la ventana de textura en texeles (e.uv), el tinte y el
   // alfa que salen de las pistas del #AMA (el tinte[3] de la pista de color es el alfa de la entrada original).
   auto PintarAma = [&](const std::vector<ama::Entrada>& es, auto T, auto IMG, auto CLAVE, int alfa = 255,
@@ -3466,9 +3824,13 @@ void PantallaDM::DibujarFondo(ImDrawList* dl, const ImGuiIO& io, float t, const 
       }
     }
   };
-  const int m = MapaDeSaga(c.saga);
   const bool ama_ok = AsegurarAmaMapa(m);
-  if (ama_ok) {
+  if (atlas) {
+    // Cuatro piezas planas, una sola textura con muestreo periodico en ambos ejes.
+    const auto origen = P(0, 0);
+    auto uv = [&](ImVec2 p) { return ImVec2((p.x - origen.x) / (1280 * s), (p.y - origen.y) / (960 * s)); };
+    dl->AddImage(atlas, fondo0, fondo1, uv(fondo0), uv(fondo1));
+  } else if (ama_ok) {
     // EU 0x2F95A0 Story_MapRender: pasada de mascara 1 (las cuatro losetas del mapa). Los objetos 1/61/113/76 del
     // #AMA 334/2 son exactamente las cuatro piezas de 640x480 en (0,0), (640,0), (0,480), (640,480).
     static constexpr int kPiezasTex[4][4] = {{9, 10, 11, 12}, {22, 23, 24, 25}, {48, 49, 50, 51}, {32, 33, 34, 35}};
@@ -3494,9 +3856,10 @@ void PantallaDM::DibujarFondo(ImDrawList* dl, const ImGuiIO& io, float t, const 
   // Nubes del mapa: mascara 2 de Story_MapRender (EU 0x2F95A0, jal 0x1B1A00 con a1=2 en 0x2F97E0). El objeto 0 del
   // #AMA 334/2 (60/112/120 en los otros mapas) lo anima ama::Pool; la posicion es de PANTALLA (600x450), no mapa.
   if (ama_ok) {
-    const float nux = D.x / 600.0f, nuy = D.y / 450.0f;
-    auto SP = [&](float x, float y) { return ImVec2(gi.p0.x + x * nux, gi.p0.y + y * nuy); };
-    dl->PushClipRect(gi.p0, gi.p1, true);   // el original las recorta en el borde de la pantalla
+    // Son adornos de los bordes de la pantalla: repartir a lo ancho o quedan cortados en el limite 4:3.
+    const float nuy = D.y / 450.0f, nx0 = lienzo ? 0 : gi.p0.x, nux = (lienzo ? io.DisplaySize.x : D.x) / 600.0f;
+    auto SP = [&](float x, float y) { return ImVec2(nx0 + x * nux, gi.p0.y + y * nuy); };
+    dl->PushClipRect(fondo0, fondo1, true);   // la escala de las nubes sigue siendo la de 600x450
     std::vector<ama::Entrada> es;
     ama::Contexto ctx;
     g_ama_mapa.pool.Pases(0, 2, dt * 60.0f, ctx, es);
@@ -3561,7 +3924,7 @@ void PantallaDM::DibujarFondo(ImDrawList* dl, const ImGuiIO& io, float t, const 
       bc.pos[1] = e.y;
       std::vector<ama::Entrada> es;
       ama::Fondo(se.arbol, 1.0f, dt * 60.0f, bc, es);
-      PintarAma(es, P, [&](int tex) -> const Imagen& { return De(in.dm->iconos, tex); },
+      PintarAma(es, proyectar(e), [&](int tex) -> const Imagen& { return De(in.dm->iconos, tex); },
                 [](int tex) { return 1000 + tex; });
     }
   }
@@ -3582,10 +3945,11 @@ void PantallaDM::DibujarFondo(ImDrawList* dl, const ImGuiIO& io, float t, const 
     if (alfa <= 0.0f) continue;                            // aun no ha aparecido
     const int al = int(255.0f * alfa + 0.5f);
     const Imagen& im = De(in.dm->iconos, q.icono);
+    const auto Q = proyectar(q);
     float w = float(im.w), h = float(im.h);
     if (int(j) == sel_ && (!orig || g_mo.sobre)) {   // aro verde (t89) bajo la elegida, que late
       const float r = 40.0f + 5.0f * std::sin(t * 5.0f);
-      Imagen2(dl, 1000 + kAro, De(in.dm->iconos, kAro), P(q.x - r, q.y - r), P(q.x + r, q.y + r), {},
+      Imagen2(dl, 1000 + kAro, De(in.dm->iconos, kAro), Q(q.x - r, q.y - r), Q(q.x + r, q.y + r), {},
               IM_COL32(255, 255, 255, al));
       w *= 1.15f;
       h *= 1.15f;
@@ -3635,28 +3999,28 @@ void PantallaDM::DibujarFondo(ImDrawList* dl, const ImGuiIO& io, float t, const 
         bc.pos[1] = q.y;
         std::vector<ama::Entrada> es;
         ama::Fondo(se.arbol, 1.0f, dt * 60.0f, bc, es);
-        PintarAma(es, P, [&](int tex) -> const Imagen& { return De(in.dm->iconos, tex); }, [](int tex) { return 1000 + tex; },
+        PintarAma(es, Q, [&](int tex) -> const Imagen& { return De(in.dm->iconos, tex); }, [](int tex) { return 1000 + tex; },
                   255, no_b3, REXCVAR_GET(dbz3_iw_mapa_new_original), REXCVAR_GET(dbz3_iw_mapa_new_original) && superada ? kNew : -1);
       }
     } else {
       const ImU32 tint = no_b3 ? IM_COL32(110, 110, 110, al) : IM_COL32(255, 255, 255, al);
-      Imagen2(dl, 1000 + q.icono, im, P(q.x - w * 0.5f, q.y - h * 0.5f), P(q.x + w * 0.5f, q.y + h * 0.5f), {}, tint);
+      Imagen2(dl, 1000 + q.icono, im, Q(q.x - w * 0.5f, q.y - h * 0.5f), Q(q.x + w * 0.5f, q.y + h * 0.5f), {}, tint);
     }
     if (oculta || mision_ama || insignia) {   // el #AMA de reposo ya trae su «New!» (t16): no duplicarlo
     } else if (superada && !no_b3) {   // superada: estrella de 334/1 t31 (solo el rotulo del port; ver dbz3_iw_mapa_new_original)
-      Imagen2(dl, 3000 + kEstrella, De(in.dm->ui, kEstrella), P(q.x + w * 0.5f - 22, q.y - h * 0.5f - 6),
-              P(q.x + w * 0.5f + 2, q.y - h * 0.5f + 18), {}, IM_COL32(255, 255, 255, al));
+      Imagen2(dl, 3000 + kEstrella, De(in.dm->ui, kEstrella), Q(q.x + w * 0.5f - 22, q.y - h * 0.5f - 6),
+              Q(q.x + w * 0.5f + 2, q.y - h * 0.5f + 18), {}, IM_COL32(255, 255, 255, al));
     } else if (q.mision > 0 && !no_b3) {   // abierta y sin hacer: "New!" (t16)
       // FLECOS_IW_B2_DS §1: el original no lo balancea (destello blanco de 81 cuadros, no un seno).
       // ponytail: sin destello; Imagen2 solo multiplica color, falta un pase aditivo para el blanco.
       const float b = 0.0f;
-      Imagen2(dl, 1000 + kNew, De(in.dm->iconos, kNew), P(q.x - 26, q.y - h * 0.5f - 34 + b), P(q.x + 26, q.y - h * 0.5f + 4 + b),
+      Imagen2(dl, 1000 + kNew, De(in.dm->iconos, kNew), Q(q.x - 26, q.y - h * 0.5f - 34 + b), Q(q.x + 26, q.y - h * 0.5f + 4 + b),
               {}, IM_COL32(255, 255, 255, al));
     }
   }
   // Goku del mapa, de pie junto a la casilla: ~21 % del alto de la pantalla, como el original. En 3D (su modelo de
   // DATA_CMN 1093, andando mientras va a la casilla); sin el, el dibujo t90 a 4x con Scale2x
-  const float gh = 0.21f * 480.0f / kZoom, gw = gh * 0.8f, gx = mx_ - 48, gy = my_ + 34;
+  const float gh = 0.21f * vh, gw = gh * 0.8f, gx = mx_ - 48, gy = my_ + 34;
   const bool anda_port = std::hypot(c.x - mx_, c.y - my_) > 2.0f;
   const bool anda = orig && g_mo.libre_ult ? (g_mo.out.anim == 2 || g_mo.out.anim == 3) : anda_port;
   // R23 IW-7: con el mapa original manda su entrada (M+0x220); fuera del mapa libre (entrada, eventos) el original no
@@ -3673,11 +4037,12 @@ void PantallaDM::DibujarFondo(ImDrawList* dl, const ImGuiIO& io, float t, const 
   }
   // Fundido del cambio de saga (EU 0x2FDF80 -> s_Start_Stage_Out -> Transition_StartWithCallback(10,
   // Story_MapExitWithFade 0x2FDC80), a Transition_SetSpeed(fRam0049c7dc * 0,02) = 0,02 por cuadro (50 cuadros).
-  if (cambio_fase_ >= 2) {
+  if (!lienzo && cambio_fase_ >= 2) {
     // EU 0x27DAB0 Transition_SetSpeed (0,02 por cuadro)
     const float f = cambio_fase_ == 2 ? std::min(cambio_t_ / 50.0f, 1.0f) : std::max(1.0f - cambio_t_ / 50.0f, 0.0f);
-    dl->AddRectFilled(gi.p0, gi.p1, IM_COL32(0, 0, 0, int(255.0f * f)));
+    dl->AddRectFilled(fondo0, fondo1, IM_COL32(0, 0, 0, int(255.0f * f)));
   }
+  if (lienzo) dl->PopClipRect();
 }
 
 // EU 0x2FE270 GeneralMapScripts_MissionDots_Locations_Icons_BulmaTextScripts
@@ -3700,9 +4065,10 @@ static std::vector<const PropiedadCapsulaIW*> OfertaTiendaIW(int tab) {
 }
 
 void PantallaDM::Tienda(ImDrawList* dl, const ImGuiIO& io, uint16_t pulsado, const InfoDM& in) {
-  const auto a = S::GameArea(io);
+  const auto a = AreaMapa(io);
   const auto& sala = in.dm->sala;
   int saldo = LeerProgreso("iw_zeni", 0);
+  const bool compra_bloqueada = !g_habilidades_validas || g_catalogo_iw.empty();
   if ((pulsado & kB) && !tienda_confirmar_) {
     tienda_abierta_ = false;
     return;
@@ -3723,7 +4089,7 @@ void PantallaDM::Tienda(ImDrawList* dl, const ImGuiIO& io, uint16_t pulsado, con
       tienda_confirmar_ = 0;
       if ((pulsado & kA) && !tienda_no_ && !(pulsado & kB)) {
         const auto fila = std::find_if(oferta.begin(), oferta.end(), [id](const auto* c) { return c->id == id; });
-        if (fila != oferta.end() && saldo >= (*fila)->precio && g_habilidades_validas) {
+        if (fila != oferta.end() && saldo >= (*fila)->precio && !compra_bloqueada) {
           const int coste = (*fila)->precio;
           GuardarProgresoBatch({{"iw_zeni", saldo - coste}, {ClaveCompraIW(id), 1}});
           if (LeerProgreso(ClaveCompraIW(id), 0) == 1 && LeerProgreso("iw_zeni", -1) == saldo - coste) {
@@ -3746,7 +4112,7 @@ void PantallaDM::Tienda(ImDrawList* dl, const ImGuiIO& io, uint16_t pulsado, con
     const auto* c = oferta[size_t(tienda_sel_)];
     if (previo != tienda_sel_ || (pulsado & (kLeft | kRight)))
       REXLOG_INFO("dbz3 iw tienda: pestaña {}, id {:#x}, precio {}", tienda_tab_, c->id, c->precio);
-    if (pulsado & kA) {
+    if ((pulsado & kA) && !compra_bloqueada) {
       if (saldo < c->precio) {
         tienda_dialogo_ = 2;
         REXLOG_INFO("dbz3 iw tienda: saldo insuficiente id {:#x}, precio {}, saldo {}", c->id, c->precio, saldo);
@@ -3775,9 +4141,12 @@ void PantallaDM::Tienda(ImDrawList* dl, const ImGuiIO& io, uint16_t pulsado, con
   sprite(kSalaMarco, 48, 136, 744, 591);
   sprite(kSalaPanelOscuro, 84, 169, 672, 518);
   const auto& tabs = De(sala, kSalaCategorias);
+  // DATA_ENG 65/t16: cinco filas de 32 píxeles. Move e Item rebasan el antiguo recorte de 80 por 24.
   if (tabs) for (int i = 0; i < 5; ++i) {
-    const float x = 98.f + i * 127.f, y = 24.f * i;
-    Imagen2(dl, 12000 + kSalaCategorias, tabs, a.At(x,201), a.At(x+116,242), ImVec4(0,y,80,y+24),
+    constexpr float alto = 32.f;
+    const float x = 98.f + i * 127.f, y = alto * i;
+    Imagen2(dl, 12000 + kSalaCategorias, tabs, a.At(x,201), a.At(x+116,242),
+            ImVec4(0, y, float(tabs.w), y + alto),
             tienda_tab_ == i ? IM_COL32_WHITE : IM_COL32(255,255,255,135));
   }
   sprite(kSalaZeni, 1035, 132, 120, 50);
@@ -3803,29 +4172,68 @@ void PantallaDM::Tienda(ImDrawList* dl, const ImGuiIO& io, uint16_t pulsado, con
               tienda_no_ == (i != 0) ? IM_COL32_WHITE : IM_COL32(255,255,255,128));
     }
   }
-  if (!aviso_.empty()) S::MenuText(dl, a.At(600,756), S::mode::kSmall * a.s, aviso_.c_str(), false, true, 860 * a.s);
-  S::mode::Help(dl, a, {{"A", tienda_confirmar_ ? T::T("Confirmar", "Confirm") : T::T("Comprar", "Buy")},
-                        {"B", T::T("Volver", "Back")}});
+  if (compra_bloqueada) {
+    const std::string_view idioma = T::LangCode();
+    const char* motivo = idioma == "es" ? "Compras bloqueadas: datos de habilidades inválidos o ausentes."
+        : idioma == "fr" ? "Achats bloqués : données de compétences absentes ou invalides."
+        : idioma == "de" ? "Käufe gesperrt: Trickdaten fehlen oder sind ungültig."
+        : idioma == "it" ? "Acquisti bloccati: dati abilità mancanti o non validi."
+        : idioma == "pt" ? "Compras bloqueadas: dados de habilidades ausentes ou inválidos."
+        : idioma == "ja" ? "スキルデータがないか無効なため、購入できません。"
+        : "Purchases blocked: skill data is missing or invalid.";
+    S::MenuText(dl, a.At(600,756), S::mode::kSmall * a.s, motivo, false, true, 860 * a.s);
+    S::mode::Help(dl, a, {{"B", T::T("Volver", "Back")}});
+  } else {
+    if (!aviso_.empty()) S::MenuText(dl, a.At(600,756), S::mode::kSmall * a.s, aviso_.c_str(), false, true, 860 * a.s);
+    S::mode::Help(dl, a, {{"A", tienda_confirmar_ ? T::T("Confirmar", "Confirm") : T::T("Comprar", "Buy")},
+                          {"B", T::T("Volver", "Back")}});
+  }
 }
 
 PantallaDM::Accion PantallaDM::MenuMapa(ImDrawList* dl, const ImGuiIO& io, float t, uint16_t pulsado,
                                         const InfoDM& in) {
   if (tienda_abierta_) { Tienda(dl, io, pulsado, in); return kNada; }
   DibujarFondo(dl, io, t, in);
-  if (menu_mapa_ == 4) {
-    // EU 0x365900 MemCard_StorySaveTick (opcion 1): FUN_00100260(..., 30.0) = 30 cuadros antes de la transicion
-    // al mapa (Transition_SetupWithParams(0xF,...)); durante la espera se ve el mapa, sin el panel del menu.
-    if (t - t_menu_t0_ > 30.0f / 60.0f) menu_mapa_ = 0;
+  const bool menu_verificado = REXCVAR_GET(dbz3_iw_mapa_menu_verificado);
+  auto guardar = [&] {
+    if (!g_catalogo_iw.empty()) {
+      ActualizarInventarioIW();
+      if (!GuardarHabilidadesIW()) {
+        aviso_ = std::string(T::T("no se pudo guardar ", "could not save ")) + "iw_habilidades.toml";
+        REXLOG_WARN("dbz3 iw habilidades: guardado del menu rechazado; fichero anterior conservado");
+        return false;
+      }
+    }
+    if (!ActualizarRegistro(in, true, true)) {
+      aviso_ = T::T("No se pudo guardar la partida.", "Could not save the game.");
+      return false;
+    }
+    if (menu_verificado) aviso_.clear();
+    REXLOG_INFO("dbz3 iw mapa: cRam005c1d88 = 1 (menu START con 2 opciones a partir de ahora)");
+    REXLOG_INFO("dbz3 iw mapa: menu START: partida guardada (MemCardDlg_Start EU 0x2D75F0)");
+    menu_mapa_ = 2;
+    t_menu_t0_ = t;
+    return true;
+  };
+  if (menu_mapa_ == 4 || menu_mapa_ == 5) {
+    // EU 365900: el contador supera 30 ANTES de bifurcar en volver (4) o guardar (5).
+    // Consumir la confirmacion una vez y no reintentar una escritura fallida cada cuadro.
+    if (t - t_menu_t0_ <= 30.f / 60.f) return kNada;
+    if (menu_mapa_ == 4) {
+      menu_mapa_ = 0;
+      if (menu_verificado) REXLOG_INFO("dbz3 iw mapa: menu START: vuelta completada");
+    } else if (!guardar()) {
+      menu_mapa_ = 1;
+    }
     return kNada;
   }
   dl->AddRectFilled(ImVec2(0, 0), io.DisplaySize, IM_COL32(0, 0, 0, 176));
-  const auto a = S::GameArea(io);
+  const auto a = AreaMapa(io);
   const auto& ui = in.dm->ui;
-  ImVec2 p0, p1;
-  dl->AddRectFilled(a.At(360, 120), a.At(920, 760), IM_COL32(6, 22, 40, 255), 14 * a.s);
-  Imagen2(dl, 3000 + kPanel, De(ui, kPanel), a.At(360, 120), a.At(920, 760));
-  S::MenuText(dl, a.At(640, 190), S::mode::kHead * a.s, T::T("PAUSA", "PAUSE"), true, false, 500 * a.s);
-  constexpr uint16_t kY = 0x8000;   // triangulo: el port mantiene aqui el brillo de DS55 (EU 0x2CEF20); no es del menu original
+  dl->AddRectFilled(a.At(320, 120), a.At(880, 760), IM_COL32(6, 22, 40, 255), 14 * a.s);
+  Imagen2(dl, 3000 + kPanel, De(ui, kPanel), a.At(320, 120), a.At(880, 760));
+  S::MenuText(dl, a.At(600, 190), S::mode::kHead * a.s, T::T("PAUSA", "PAUSE"), true, false, 500 * a.s);
+  constexpr uint16_t kY = 0x8000;   // Acceso directo al brillo desde la pausa.
   if (menu_mapa_ == 1) {
     // EU 0x365BC0 MemCard_StorySaveMenuTick: el NUMERO de opciones depende de cRam005c1d88 (1 si aun no se ha
     // guardado, 2 despues). El orden del C: opcion 0 -> guardar (rows 0xB/0xE), opcion 1 -> volver al mapa
@@ -3833,29 +4241,27 @@ PantallaDM::Accion PantallaDM::MenuMapa(ImDrawList* dl, const ImGuiIO& io, float
     // ofrecia tres opciones con BRILLO en medio; el brillo pasa a Y para no perderlo (pantalla de Opciones no portada).
     const bool ya_guardado = LeerProgreso("iw_guardado", 0) > 0;
     const int n_ant = ya_guardado ? 2 : 1;
-    const bool con_tienda = !in.road && g_habilidades_validas && !g_catalogo_iw.empty() &&
+    const bool con_tienda = !in.road &&
                            bool(De(in.dm->sala, kSalaTienda)) && !in.dm->tienda_nombres.empty() &&
                            bool(De(in.dm->tienda_dialogos, 0));
-    const int n_op = n_ant + (con_tienda ? 1 : 0);
-    if (pulsado & (kUp | kDown))
+    const int opcion_brillo = n_ant + (con_tienda ? 1 : 0);
+    const int n_op = opcion_brillo + 1;
+    // 365BC0 comprueba arriba y abajo por separado: juntos se anulan.
+    if ((pulsado & (kUp | kDown)) && (!menu_verificado || (pulsado & (kUp | kDown)) != (kUp | kDown)))
       sel_mapa_ = (sel_mapa_ + ((pulsado & kUp) ? n_op - 1 : 1)) % n_op;
     sel_mapa_ = std::clamp(sel_mapa_, 0, n_op - 1);
     for (int i = 0; i < n_op; ++i) {
       const float y = 360.0f + 96.0f * float(i);
-      Imagen2(dl, 3000 + 11, De(ui, 11), a.At(500, y - 26), a.At(780, y + 26),
-              ImVec4(0, 40.0f * float(i), 208, 40.0f * float(i + 1)),
-              sel_mapa_ == i ? IM_COL32_WHITE : IM_COL32(255, 255, 255, 120));
       if (sel_mapa_ == i)
-        Imagen2(dl, 3000 + kFlecha, De(ui, kFlecha), a.At(466, y - 14), a.At(494, y + 14), ImVec4(24, 0, 0, 24));
-      if (con_tienda && i == n_ant) {
-        Imagen2(dl, 12000 + kSalaTienda, De(in.dm->sala, kSalaTienda), a.At(546,y-32), a.At(734,y+35));
-      } else {
-        S::MenuText(dl, a.At(640, y), S::mode::kHead * a.s,
-                    i ? T::T("VOLVER AL MAPA", "BACK TO MAP") : T::T("GUARDAR", "SAVE"), true, false, 280 * a.s);
-      }
+        Imagen2(dl, 3000 + kFlecha, De(ui, kFlecha), a.At(426, y - 14), a.At(454, y + 14), ImVec4(24, 0, 0, 24));
+      const char* texto = T::T("GUARDAR", "SAVE");
+      if (i == opcion_brillo) texto = T::T("BRILLO", "BRIGHTNESS");
+      else if (i >= n_ant) texto = T::T("TIENDA", "SHOP");
+      else if (i == 1) texto = T::T("VOLVER AL MAPA", "BACK TO MAP");
+      S::MenuText(dl, a.At(600, y), S::mode::kHead * a.s, texto, true, false, 280 * a.s);
     }
-    S::mode::Help(dl, a, {{"A", T::T("Elegir", "Select")}, {"B", T::T("MenÃº principal", "Main menu")},
-                          {"START", T::T("Volver al mapa", "Back to map")}, {"Y", T::T("Brillo", "Brightness")}});
+    S::mode::Help(dl, a, {{"A", T::T("Elegir", "Select")}, {"B", T::T("Menú principal", "Main menu")},
+                          {"START", T::T("Volver al mapa", "Back to map")}});
     // EU 0x365090 Story_MapHandleStartButton: con el menu abierto cierra el estado (Story_PopMapStateAndReload) y,
     // si el scroll sigue pendiente (ctx+0x4A0 < 1), asigna el tick de scroll. El fundido de texto (0x400) es cosmetico.
     if (pulsado & kStart) {
@@ -3867,7 +4273,7 @@ PantallaDM::Accion PantallaDM::MenuMapa(ImDrawList* dl, const ImGuiIO& io, float
       REXLOG_INFO("dbz3 iw mapa: START en el menu: Story_PopMapStateAndReload (EU 0x365090)");
       return kNada;
     }
-    if (pulsado & kY) {   // port: la pantalla de Opciones de IW no existe; DS55 deja el brillo aqui (EU 0x2CEF20)
+    if ((pulsado & kY) || ((pulsado & kA) && sel_mapa_ == opcion_brillo)) {
       brillo_ = LeerProgreso("iw_brillo", 26);
       brillo_abierto_ = true;
       REXLOG_INFO("dbz3 iw brillo: abrir (valor {})", brillo_);
@@ -3881,32 +4287,28 @@ PantallaDM::Accion PantallaDM::MenuMapa(ImDrawList* dl, const ImGuiIO& io, float
         tienda_nombres_.clear();
         aviso_.clear();
         REXLOG_INFO("dbz3 iw tienda: abierta, {} ofertas #SCD, saldo {}", OfertaTiendaIW(0).size(), LeerProgreso("iw_zeni", 0));
+        if (!g_habilidades_validas || g_catalogo_iw.empty())
+          REXLOG_WARN("dbz3 iw tienda: compras bloqueadas por datos de habilidades");
         return kNada;
       }
       if (sel_mapa_ == 0) {
         // EU 0x2D75F0 MemCardDlg_Start: el original abre el dialogo de tarjeta en modo guardado; el port escribe el
         // bloque del registro en su fichero de progreso (GuardarProgreso) y muestra el aviso.
         guardado_antes_ = ya_guardado;
-        if (!g_catalogo_iw.empty()) {
-          ActualizarInventarioIW();
-          if (!GuardarHabilidadesIW()) {
-            aviso_ = std::string(T::T("no se pudo guardar ", "could not save ")) + "iw_habilidades.toml";
-            REXLOG_WARN("dbz3 iw habilidades: guardado del menu rechazado; fichero anterior conservado");
-            return kNada;
-          }
+        if (menu_verificado) {
+          menu_mapa_ = 5;
+          t_menu_t0_ = t;
+          REXLOG_INFO("dbz3 iw mapa: menu START: espera de guardado modo={}", ya_guardado ? 8 : 5);
+          return kNada;
         }
-        ActualizarRegistro(in, true);
-        GuardarProgreso("iw_guardado", 1);   // cRam005c1d88 = 1: a partir de aqui el menu ofrece 2 opciones
-        REXLOG_INFO("dbz3 iw mapa: cRam005c1d88 = 1 (menu START con 2 opciones a partir de ahora)");   // PAQ_MUNDO/5.B
-        REXLOG_INFO("dbz3 iw mapa: menu START: partida guardada (MemCardDlg_Start EU 0x2D75F0)");
-        menu_mapa_ = 2;
-        t_menu_t0_ = t;
+        if (!guardar()) return kNada;
       } else {
         // EU 0x365900 MemCard_StorySaveTick (opcion 1): ScreenTransition_PushCommands + Transition a la escena 0xF
         // (el mapa) tras esperar 30 cuadros; el port vuelve al mapa tras esa espera.
         menu_mapa_ = 4;
         t_menu_t0_ = t;
         REXLOG_INFO("dbz3 iw mapa: menu START: volver al mapa (Transition_SetupWithParams(0xF), EU 0x365900)");
+        if (menu_verificado) return kNada;  // 365BC0: B solo se consulta si no se ha pulsado A
       }
     }
     if (pulsado & kB) {   // 0x1000: Transition_SetupWithParams(5,0,10,0) = menu principal
@@ -3914,21 +4316,22 @@ PantallaDM::Accion PantallaDM::MenuMapa(ImDrawList* dl, const ImGuiIO& io, float
       return kSalir;
     }
   } else if (menu_mapa_ == 2) {
-    S::MenuText(dl, a.At(640, 430), S::mode::kHead * a.s, T::T("GUARDANDO...", "SAVING..."), true, false, 400 * a.s);
+    S::MenuText(dl, a.At(600, 430), S::mode::kHead * a.s, T::T("GUARDANDO...", "SAVING..."), true, false, 400 * a.s);
     if (t - t_menu_t0_ > 0.35f) {
       menu_mapa_ = 3;
       t_menu_t0_ = t;
     }
   } else {
-    S::MenuText(dl, a.At(640, 430), S::mode::kHead * a.s, T::T("PARTIDA GUARDADA", "GAME SAVED"), true, false, 400 * a.s);
+    S::MenuText(dl, a.At(600, 430), S::mode::kHead * a.s, T::T("PARTIDA GUARDADA", "GAME SAVED"), true, false, 400 * a.s);
     if (t - t_menu_t0_ > 0.9f) {
       // MemCard_StorySaveWaitResult (1.a vez) vuelve al mapa (transicion 0xF); MemCard_StorySaveHandleResult
       // (siguientes) vuelve a este menu.
       menu_mapa_ = guardado_antes_ ? 1 : 0;
       sel_mapa_ = 0;
+      if (menu_verificado) REXLOG_INFO("dbz3 iw mapa: menu START: tras guardar destino={}", guardado_antes_ ? "menu" : "mapa");
     }
   }
-  if (!aviso_.empty()) S::MenuText(dl, a.At(640, 690), S::mode::kSmall * a.s, aviso_.c_str(), false, true, 500 * a.s);
+  if (!aviso_.empty()) S::MenuText(dl, a.At(600, 690), S::mode::kSmall * a.s, aviso_.c_str(), false, true, 500 * a.s);
   return kNada;
 }
 
@@ -4026,36 +4429,53 @@ void PantallaDM::SeleccionarDificultad(int id, uint16_t pulsado) {
   }
 }
 
+static bool g_mini_guia = false;   // SELECT en la ficha: la frase de Bulma de este minijuego
+
 PantallaDM::Accion PantallaDM::FichaMinijuego(ImDrawList* dl, const ImGuiIO& io, float t, uint16_t pulsado,
                                             const InfoDM& in) {
-  DibujarFondo(dl, io, t, in);
   if (sel_ < 0 || sel_ >= int(Cas(in).size())) { mini_ficha_ = false; return kNada; }
   const auto& q = Cas(in)[size_t(sel_)];
-  const auto a = S::GameArea(io);
-  const auto& ui = in.dm->ui;
-  dl->AddRectFilled(ImVec2(0, 0), io.DisplaySize, IM_COL32(0, 0, 0, 215));
-  // Lienzo original 600x450 -> GameArea 1200x900. Medido en la captura
-  // PCSX2 original_ficha.png: monitor a la izquierda; ajustes a la derecha.
-  auto at = [&](float x, float y) { return a.At(x * 2, y * 2); };
-  const Imagen* titulo = q.clave >= 0x7D0 && q.clave <= 0x7E1 ? &De(in.dm->titulos_mini, q.clave - 0x7D0) :
-      in.textos && q.mision > 0 && q.mision <= int(in.textos->misiones.size())
-      ? &in.textos->misiones[size_t(q.mision - 1)].titulo : nullptr;
-  if (titulo && *titulo) {
-    const auto& ti = *titulo;
-    const auto r = Recorte(ti);
-    ImVec2 p0, p1;
-    Encajar(r.z - r.x, r.w - r.y, 600, 55, 1000, 80, 1.5f, p0, p1);
-    Imagen2(dl, q.tipo == 0 ? 40000 + q.clave : 41000 + q.mision, ti, a.At(p0.x, p0.y), a.At(p1.x, p1.y), r);
-  }
-  Imagen2(dl, 3000 + kMarco, De(ui, kMarco), at(0, 48), at(296, 304));
+  if (const auto accion = AccionarFichaMinijuego(in, q, t, pulsado)) return *accion;
+  DibujarFichaMinijuego(dl, io, t, in, q);
+  return kNada;
+}
+
+std::optional<PantallaDM::Accion> PantallaDM::AccionarFichaMinijuego(
+    const InfoDM& in, const CasillaDM& q, float t, uint16_t pulsado) {
+  constexpr uint16_t kBack = 0x0020;
+  if (pulsado & kBack) g_mini_guia = !g_mini_guia;
+  else if (g_mini_guia && (pulsado & kB)) g_mini_guia = false, pulsado &= ~kB;
   if (pulsado & kB) {
+    if (!mini_ajustes_) {
+      mini_ajustes_ = true;
+      mini_opcion_ = 0;
+      return kNada;
+    }
     mini_ficha_ = false;
     return kNada;
+  }
+  constexpr uint16_t kY = 0x8000;
+  if (pulsado & kY) {
+    mini_ajustes_ = !mini_ajustes_;
+    mini_opcion_ = 0;
+    pulsado &= ~kY;
+  }
+  if (!mini_ajustes_) {
+    const int anterior = mini_opcion_;
+    if (pulsado & kUp) mini_opcion_ = (mini_opcion_ + 2) % 3;
+    if (pulsado & kDown) mini_opcion_ = (mini_opcion_ + 1) % 3;
+    if (mini_opcion_ != anterior)
+      REXLOG_INFO("dbz3 iw ficha minijuego: clave {:#x} fila {}", q.clave, mini_opcion_);
+    if ((pulsado & kA) && mini_opcion_ == 0) mini_ajustes_ = true, pulsado &= ~kA;
   }
   if (mini_ajustes_) {
     if (pulsado & kUp) mini_campo_ = (mini_campo_ + 2) % 3;
     if (pulsado & kDown) mini_campo_ = (mini_campo_ + 1) % 3;
     SeleccionarDificultad(q.clave, mini_campo_ == 0 ? pulsado : 0);
+    if (q.tipo == 0 && mini_campo_ == 0 && (pulsado & (kLeft | kRight))) {
+      const auto [score, rango] = LeerMarcaMiniIW(q.clave, dificultad_);
+      REXLOG_INFO("dbz3 iw ficha: mini {:#x}, dificultad {}, score {}, rango {}", q.clave, dificultad_, score, rango);
+    }
     if (pulsado & (kLeft | kRight)) {
       const int dir = pulsado & kLeft ? -1 : 1;
       if (mini_campo_ == 1) {
@@ -4073,7 +4493,31 @@ PantallaDM::Accion PantallaDM::FichaMinijuego(ImDrawList* dl, const ImGuiIO& io,
     }
     if ((pulsado & kA) && mini_campo_ == 2) return EmpezarMinijuego(in, q, t);
   }
-  // GeometrÃ­a REAL de 334/0. Los callbacks originales solo cambian UV,
+  return std::nullopt;
+}
+
+void PantallaDM::DibujarFichaMinijuego(ImDrawList* dl, const ImGuiIO& io, float t,
+                                      const InfoDM& in, const CasillaDM& q) {
+  DibujarFondo(dl, io, t, in);
+  const auto a = AreaMapa(io);
+  const auto& ui = in.dm->ui;
+  const bool ver_lectura = !mini_ajustes_ && mini_opcion_ != 0;
+  dl->AddRectFilled(ImVec2(0, 0), io.DisplaySize, IM_COL32(0, 0, 0, 215));
+  // Lienzo original 600x450 -> GameArea 1200x900. Medido en la captura
+  // PCSX2 original_ficha.png: monitor a la izquierda; ajustes a la derecha.
+  auto at = [&](float x, float y) { return a.At(x * 2, y * 2); };
+  const Imagen* titulo = q.clave >= 0x7D0 && q.clave <= 0x7E1 ? &De(in.dm->titulos_mini, q.clave - 0x7D0) :
+      in.textos && q.mision > 0 && q.mision <= int(in.textos->misiones.size())
+      ? &in.textos->misiones[size_t(q.mision - 1)].titulo : nullptr;
+  if (titulo && *titulo) {
+    const auto& ti = *titulo;
+    const auto r = Recorte(ti);
+    ImVec2 p0, p1;
+    Encajar(r.z - r.x, r.w - r.y, 600, 55, 1000, 80, 1.5f, p0, p1);
+    Imagen2(dl, q.tipo == 0 ? 40000 + q.clave : 41000 + q.mision, ti, a.At(p0.x, p0.y), a.At(p1.x, p1.y), r);
+  }
+  Imagen2(dl, 3000 + kMarco, De(ui, kMarco), at(0, 48), at(296, 304));
+  // Geometría REAL de 334/0. Los callbacks originales solo cambian UV,
   // desplazamiento de flechas y luz; no se vuelve a maquetar la ficha.
   auto pintar = [&](const ama::Entrada& e) {
     if (e.SinTextura()) return;
@@ -4092,45 +4536,52 @@ PantallaDM::Accion PantallaDM::FichaMinijuego(ImDrawList* dl, const ImGuiIO& io,
         std::clamp(int(std::clamp(e.tinte[3], 0.f, 1.f) * 255 + e.rgba[3]), 0, 255));
     if (tex) dl->AddImageQuad(tex, p[0], p[1], p[2], p[3], uv[0], uv[1], uv[2], uv[3], color);
   };
-  for (const int g : {19, 21, 27}) for (const auto& e : g_ficha_reposo[g]) pintar(e);
-  const int azules[] = {24, 30, 33};
-  for (const auto& e : g_ficha_reposo[azules[std::clamp(mini_campo_, 0, 2)]]) pintar(e);
-  for (auto e : g_ficha_reposo[81]) {
-    e.pos[0] = 444; e.pos[1] = mini_campo_ == 0 ? 113.0f : mini_campo_ == 1 ? 187.0f : 242.0f;
-    pintar(e);
-  }
-  for (const int g : {50, 117}) for (const auto& e : g_ficha_reposo[g]) pintar(e);
-  for (auto e : g_ficha_reposo[84]) {
-    e.textura = 20; e.uv[0] = 0; e.uv[1] = float(dificultad_ * 40); e.uv[2] = 152; e.uv[3] = float((dificultad_ + 1) * 40);
-    pintar(e);
-  }
-  int idx = std::clamp(mini_personaje_, 0, 28);
-  if (q.mision > 0 && in.tabla && q.mision <= int(in.tabla->size())) {
-    const int id = (*in.tabla)[size_t(q.mision - 1)].jugador;
-    for (size_t i = 0; i < 29; ++i) if (in.dm->ids_mini[i] == id) { idx = int(i); break; }
-  }
-  for (auto e : g_ficha_reposo[87]) {
-    e.textura = uint16_t(idx < 8 ? 26 : idx < 16 ? 28 : idx < 24 ? 29 : 30);
-    e.uv[0] = 0; e.uv[1] = float((idx % 8) * 40); e.uv[2] = 232; e.uv[3] = float((idx % 8 + 1) * 40);
-    pintar(e);
-  }
-  const bool libre = g_habilidades_validas && (EstadoCapsulaIW(2126) & 0x80);
-  for (int campo = 0; campo < 2; ++campo) {
-    if (campo && (q.tipo != 0 || std::count_if(q.personajes.begin(), q.personajes.end(),
-        [&](uint8_t p) { return libre ? p != 0 : p == 1; }) <= 1)) continue;
-    const bool activa = mini_campo_ == campo;
-    for (int lado = 0; lado < 2; ++lado) for (auto e : g_ficha_reposo[lado ? activa ? 45 : 42 : activa ? 39 : 36]) {
-      e.pos[0] += lado ? 558.0f : 305.0f;
-      e.pos[1] += campo ? 175.0f : 101.0f;
+  if (!ver_lectura) {
+    for (const int g : {19, 21, 27}) for (const auto& e : g_ficha_reposo[g]) pintar(e);
+    const int azules[] = {24, 30, 33};
+    for (const auto& e : g_ficha_reposo[azules[std::clamp(mini_campo_, 0, 2)]]) pintar(e);
+    for (auto e : g_ficha_reposo[81]) {
+      e.pos[0] = 444; e.pos[1] = mini_campo_ == 0 ? 113.0f : mini_campo_ == 1 ? 187.0f : 242.0f;
       pintar(e);
     }
+    for (const int g : {50, 117}) for (const auto& e : g_ficha_reposo[g]) pintar(e);
+    for (auto e : g_ficha_reposo[84]) {
+      e.textura = 20; e.uv[0] = 0; e.uv[1] = float(dificultad_ * 40); e.uv[2] = 152; e.uv[3] = float((dificultad_ + 1) * 40);
+      pintar(e);
+    }
+    int idx = std::clamp(mini_personaje_, 0, 28);
+    if (q.mision > 0 && in.tabla && q.mision <= int(in.tabla->size())) {
+      const int id = (*in.tabla)[size_t(q.mision - 1)].jugador;
+      for (size_t i = 0; i < 29; ++i) if (in.dm->ids_mini[i] == id) { idx = int(i); break; }
+    }
+    for (auto e : g_ficha_reposo[87]) {
+      e.textura = uint16_t(idx < 8 ? 26 : idx < 16 ? 28 : idx < 24 ? 29 : 30);
+      e.uv[0] = 0; e.uv[1] = float((idx % 8) * 40); e.uv[2] = 232; e.uv[3] = float((idx % 8 + 1) * 40);
+      pintar(e);
+    }
+    const bool libre = g_habilidades_validas && (EstadoCapsulaIW(2126) & 0x80);
+    for (int campo = 0; campo < 2; ++campo) {
+      if (campo && (q.tipo != 0 || std::count_if(q.personajes.begin(), q.personajes.end(),
+          [&](uint8_t p) { return libre ? p != 0 : p == 1; }) <= 1)) continue;
+      const bool activa = mini_campo_ == campo;
+      for (int lado = 0; lado < 2; ++lado) for (auto e : g_ficha_reposo[lado ? activa ? 45 : 42 : activa ? 39 : 36]) {
+        e.pos[0] += lado ? 558.0f : 305.0f;
+        e.pos[1] += campo ? 175.0f : 101.0f;
+        pintar(e);
+      }
+    }
   }
+  const int seleccion_menu = mini_ajustes_ ? 0 : mini_opcion_;
   for (int i = 0; i < 3; ++i) {
     const float y = 100 + 50.0f * i;
-    if (i == (edit_abierto_ ? 1 : 0))
-      Imagen2(dl, 3009, De(ui, 9), at(30, y), at(254, y + 40));
+    if (i == seleccion_menu)
+    {
+      dl->PushClipRect(at(34, y + 2), at(240, y + 38), true);
+      S::Highlight(dl, at(34, y + 2), at(240, y + 38), float(ImGui::GetTime()));
+      dl->PopClipRect();
+    }
     Imagen2(dl, 3011, De(ui, 11), at(30, y), at(238, y + 40), ImVec4(0, 40.0f * i, 208, 40.0f * (i + 1)),
-            i == (edit_abierto_ ? 1 : 0) ? IM_COL32_WHITE : IM_COL32(255, 255, 255, 120));
+            i == seleccion_menu ? IM_COL32_WHITE : IM_COL32(255, 255, 255, 220));
   }
   if (q.tipo == 0) {
     // EU 0x2FC330 / 0x2FC970: BEST SCORE por dificultad y dos guiones si no hay marca.
@@ -4138,10 +4589,8 @@ PantallaDM::Accion PantallaDM::FichaMinijuego(ImDrawList* dl, const ImGuiIO& io,
     const int dif = dificultad_;
     const auto [score, rango] = LeerMarcaMiniIW(q.clave, dif);
     const int rank = rango - 1;
-    if ((pulsado & (kLeft | kRight)) && mini_campo_ == 0)
-      REXLOG_INFO("dbz3 iw ficha: mini {:#x}, dificultad {}, score {}, rango {}", q.clave, dif, score, rango);
-    dl->AddRectFilled(at(0, 306), at(279, 438), IM_COL32(9, 17, 7, 195), 18 * a.s);
-    dl->AddRect(at(0, 306), at(279, 438), IM_COL32(4, 112, 156, 230), 18 * a.s, 0, 3 * a.s);
+    dl->AddRectFilled(at(0, 302), at(279, 414), IM_COL32(9, 17, 7, 210), 18 * a.s);   // deja libre «Tab : AYUDA» (420)
+    dl->AddRect(at(0, 302), at(279, 414), IM_COL32(4, 112, 156, 230), 18 * a.s, 0, 3 * a.s);
     Imagen2(dl, 3000 + kBestScore, De(ui, kBestScore), at(116, 291), at(232, 320));
     Imagen2(dl, 3000 + kDificultades, De(ui, kDificultades), at(24, 291), at(95, 319),
             ImVec4(0, 40.0f * dif, 192, 40.0f * (dif + 1)));
@@ -4157,22 +4606,105 @@ PantallaDM::Accion PantallaDM::FichaMinijuego(ImDrawList* dl, const ImGuiIO& io,
               ImVec4(32.0f * col, 40.0f * fila, 32.0f * (col + 1), 40.0f * (fila + 1)));
     };
     const bool tiempo = MarcaCronometradaIW(q.clave);
-    renglon(tiempo ? 0 : 3, 328);
+    renglon(tiempo ? 0 : 3, 322);
     if (score > 0 && tiempo) {
       char txt[24];
       std::snprintf(txt, sizeof(txt), "%d'%02d\"%02d", score / 6000, score / 100 % 60, score % 100);
-      Cifras(dl, true, txt, at(225, 343), 46 * a.s, in);
-    } else if (score > 0) Cifras(dl, true, std::to_string(score % 10000), at(191, 343), 52 * a.s, in);
-    else glifo(-1, 326);
-    renglon(1, 374);
-    glifo(score > 0 ? rank : -1, 371);
+      Cifras(dl, true, txt, at(225, 337), 46 * a.s, in);
+    } else if (score > 0) Cifras(dl, true, std::to_string(score % 10000), at(191, 337), 52 * a.s, in);
+    else glifo(-1, 320);
+    renglon(1, 366);
+    glifo(score > 0 ? rank : -1, 363);
     // Miniatura de la copia del jugador, no una captura ni el grafico generico del atlas 334/1.
-    if (q.clave == 0x7D0 && in.dm->previo_raditz)
+    if (!ver_lectura && q.clave == 0x7D0 && in.dm->previo_raditz)
       Imagen2(dl, 5900, in.dm->previo_raditz, at(350, 279), at(542, 423));
   }
-  Imagen2(dl, 3012, De(ui, 12), at(24, 420), at(150, 444));
+  const std::string_view idioma = T::LangCode();
+  auto l = [idioma](const char* es, const char* en, const char* fr, const char* de,
+                    const char* it, const char* pt, const char* ja) {
+    return idioma == "es" ? es : idioma == "fr" ? fr : idioma == "de" ? de :
+           idioma == "it" ? it : idioma == "pt" ? pt : idioma == "ja" ? ja : en;
+  };
+  if (ver_lectura) {
+    const ImVec2 p0_panel = at(309, 134), p1_panel = at(588, 347);
+    if (mini_opcion_ == 2) {
+      const auto& detalle = De(in.dm->frases, q.fila);
+      // Las frases del disco llevan tinta oscura sobre alfa. Usar la misma
+      // superficie clara que en Controles también cuando hay que mostrar la textura.
+      dl->AddRectFilled(p0_panel, p1_panel, IM_COL32(250,248,232,255), 9 * a.s);
+      dl->AddRect(p0_panel, p1_panel, IM_COL32(80,144,167,255), 9 * a.s, 0, 2 * a.s);
+      if (detalle.w > 16) {
+        ImVec2 p0, p1;
+        Encajar(float(detalle.w), float(detalle.h), 448.5f, 240.5f, 243, 181, 1, p0, p1);
+        Imagen2(dl, 2000 + q.fila, detalle, at(p0.x,p0.y), at(p1.x,p1.y));
+      } else {
+        const char* sin_detalle = l("Detalles ausentes", "Details unavailable", "Détails indisponibles",
+            "Details fehlen", "Dettagli assenti", "Detalhes indisponíveis", "詳細情報がありません");
+        S::Speech(dl, p0_panel, p1_panel, a.s, sin_detalle, -1);
+      }
+    } else {
+      std::string texto;
+      // El prefijo de acción pasa por el mismo traductor de teclas que el pie.
+      const std::string accion = T::T("B: ", "B: ");
+      switch (q.clave) {
+        case 0x7D3: case 0x7D7: case 0x7D8: case 0x7DE:
+          texto = l("Apunta con la palanca derecha.", "Aim with the right stick.", "Visez avec le stick droit.",
+                    "Mit dem rechten Stick zielen.", "Mira con la levetta destra.", "Mire com o analógico direito.",
+                    "右スティックで狙います。") + std::string("\n") + accion +
+                  l("Disparar", "Shoot", "Tirer", "Schießen", "Spara", "Atirar", "撃つ");
+          break;
+        case 0x7D6: case 0x7E0:
+          texto = l("Mueve la palanca arriba o abajo para cambiar la velocidad.",
+                    "Move the stick up or down to change speed.",
+                    "Montez ou baissez le stick pour régler la vitesse.",
+                    "Stick nach oben oder unten bewegt das Tempo.",
+                    "Sposta la levetta su o giù per cambiare velocità.",
+                    "Mova o analógico para cima ou baixo para mudar a velocidade.",
+                    "スティックの上下で速度を変えます。");
+          break;
+        case 0x7D4: case 0x7D5: case 0x7DA: case 0x7DB: case 0x7DC: case 0x7E1:
+          texto = l("Pulsa el botón indicado cuando el icono llegue a la línea.",
+                    "Press the indicated button when its icon reaches the line.",
+                    "Appuyez sur la touche indiquée quand l’icône atteint la ligne.",
+                    "Drücke die angezeigte Taste, sobald das Symbol die Linie erreicht.",
+                    "Premi il tasto indicato quando l’icona raggiunge la linea.",
+                    "Pressione o botão indicado quando o ícone chegar à linha.",
+                    "アイコンがラインに届いたら、表示されたボタンを押します。");
+          break;
+        default:
+          texto = l("Muévete con la palanca izquierda.", "Move with the left stick.", "Déplacez-vous avec le stick gauche.",
+                    "Mit dem linken Stick bewegen.", "Muoviti con la levetta sinistra.", "Mova-se com o analógico esquerdo.",
+                    "左スティックで移動。") + std::string("\n") + accion +
+                  l("Mantén para correr mientras quede barra amarilla.", "Hold to sprint while the yellow bar lasts.",
+                    "Maintenez pour courir tant que la jauge jaune le permet.",
+                    "Zum Sprinten halten, solange die gelbe Leiste reicht.",
+                    "Tieni premuto per correre finché dura la barra gialla.",
+                    "Segure para correr enquanto houver barra amarela.", "黄色いゲージがある間、長押しで走ります。");
+          break;
+      }
+      S::Speech(dl, p0_panel, p1_panel, a.s, texto.c_str(), -1);
+      S::Frame(dl, p0_panel, p1_panel, a.s, false);
+    }
+  }
+  if (g_mini_guia) {   // Bulma, su globo y la frase de la casilla, donde los pone el mapa (lienzo 600x450)
+    const int k = kBulma[std::clamp(q.saga, 0, 5)];
+    const Imagen& bu = De(in.dm->hud, k);
+    const float bh = 180.f, bw = float(bu.w) * bh / float(std::max(bu.h, 1));
+    Imagen2(dl, 7000 + k, bu, at(596 - bw, 450 - bh * 0.94f), at(596, 450 + bh * 0.06f));
+    Imagen2(dl, 7000 + kGloboMapa, De(in.dm->hud, kGloboMapa), at(1, 290), at(425, 410), ImVec4(0, 0, 0, 0),
+            IM_COL32(255, 255, 255, 230));
+    const Imagen& fr = De(in.dm->frases, q.fila);
+    if (fr.w > 16) {
+      ImVec2 p0, p1;
+      Encajar(float(fr.w), float(fr.h), 193, 350, 386, 120, 1, p0, p1);
+      Imagen2(dl, 2000 + q.fila, fr, at(p0.x, p0.y), at(p1.x, p1.y));
+    }
+  }
+  S::mode::Help(dl, a, {{"BACK", T::T("Ayuda", "Help")},
+                        {"Y", mini_ajustes_ ? l("Opciones", "Options", "Options", "Optionen", "Opzioni", "Opções", "オプション")
+                                            : l("Ajustes", "Settings", "Réglages", "Einstellungen", "Impostazioni", "Ajustes", "設定")},
+                        {"B", l("Volver", "Back", "Retour", "Zurück", "Indietro", "Voltar", "戻る")}});
   if (!aviso_.empty()) S::MenuText(dl, a.At(890, 580), S::mode::kSmall * a.s, aviso_.c_str(), false, true, 570 * a.s);
-  return kNada;
 }
 
 // solIWV: ruta aislada de CapsulePick. Solo DBZ3_IW_SPX_PRUEBA=993 o994,
@@ -4539,16 +5071,16 @@ PantallaDM::Accion PantallaDM::Mapa(ImDrawList* dl, const ImGuiIO& io, float t, 
   // EU 0x2B13B0 DragonMissionCutscenesFuncLink: la transicion a Historia usa el reproductor del port.
   if (!in.dm) return kNada;
   if (PruebaCapsulasSpxActiva(dl,io,t,pulsado,*in.dm)) return kNada;
-  CancelarEquipoIW();   // vuelta o cancelaciÃ³n: nunca heredar equipo en un combate ajeno
-  // ArnÃ©s N1: una instancia recorre toda la tabla sin reiniciar el juego.
-  // La peticiÃ³n solo se acepta ya en el mapa y acabados sus vÃ­deos; nunca
+  CancelarEquipoIW();   // vuelta o cancelación: nunca heredar equipo en un combate ajeno
+  // Arnés N1: una instancia recorre toda la tabla sin reiniciar el juego.
+  // La petición solo se acepta ya en el mapa y acabados sus vídeos; nunca
   // altera una batalla ni los datos de la copia real del jugador.
   if (!in.road && video_ < 0 && !dbz3::video::Activo() && std::getenv("DBZ3_TEST_IW_CADENA")) {
     std::ifstream f(dbz3::settings::UserSettingsPath().parent_path() / "dbz3_iw_mision.req");
     int n = 0;
     if ((f >> n) && n >= 1 && n <= kMisiones && n != test_solicitud_mision_) {
       test_solicitud_mision_ = n;
-      GuardarProgreso("iw_bolas", 0);   // misma preparaciÃ³n aislada que TEST_MISIONES=reset
+      GuardarProgreso("iw_bolas", 0);   // misma preparación aislada que TEST_MISIONES=reset
       deseo_bolas_ = 0; t_deseo_ = -1;
       Elegir(in, n);
       REXLOG_INFO("dbz3 iw cadena: solicitud mision {} aceptada en el mapa", n);
@@ -4617,8 +5149,17 @@ PantallaDM::Accion PantallaDM::Mapa(ImDrawList* dl, const ImGuiIO& io, float t, 
   if (menu_mapa_ != 0) return MenuMapa(dl, io, t, pulsado, in);   // el menu pinta el mapa de fondo
   const float dt = std::clamp(t - t_ultimo_, 0.0f, 0.1f);   // para el globo (ama::Pool); DibujarFondo actualiza t_ultimo_
   g_mo.libre_cuadro = true;   // iw-mapa: este dibujo es el del mapa libre (los mandos del original corren dentro de DibujarFondo)
-  g_mo.pulsa_pend |= Ps2DeXinput(pulsado);
+  const uint16_t botones = Ps2DeXinput(pulsado);
+  // En dos renderizados sin paso PAL conservar el ultimo sentido. No mezclar
+  // L1 y R1 ni convertir una pulsacion durante el fundido en otro viaje.
+  if (botones & 0xC00) g_mo.pulsa_pend &= ~0xC00;
+  if (!cambio_fase_) g_mo.pulsa_pend |= botones;
   DibujarFondo(dl, io, t, in);
+  // La transicion 10 cubre tambien la interfaz y las franjas de mapa ampliadas.
+  auto fundir = [&] {
+    if (REXCVAR_GET(dbz3_iw_mapa_lienzo) && cambio_fase_ >= 2)
+      dl->AddRectFilled(ImVec2(), io.DisplaySize, IM_COL32(0, 0, 0, int(255.f * cambio_negro_)));
+  };
   const bool orig = g_mo.vivo && !g_mo.apagado && g_mo.dueno == this && MI::g_activa && MI::g_activa();
   if (sel_ < 0) return pulsado & kB ? kSalir : kNada;
   // Story_MapIntroDelayTick: el original no carga los mandos del mapa hasta acabar la espera (101 cuadros, > 1,0) y el
@@ -4629,6 +5170,8 @@ PantallaDM::Accion PantallaDM::Mapa(ImDrawList* dl, const ImGuiIO& io, float t, 
   // Story_MapScrollToTargetTick; en el port eso es dar la entrada por terminada y recargar los mandos. Con el mapa
   // libre, START abre el menu (Story_MapSetupScreen/Story_MapDrawMenu, comandos 0xB/0xC de la cola).
   if (EnIntroMapa() || bloqueo_scroll_) {
+    fundir();
+    if (REXCVAR_GET(dbz3_iw_mapa_lienzo) && cambio_fase_ != 0) return kNada;
     if (pulsado & kStart) {
       t_intro_ = REXCVAR_GET(dbz3_iw_mapa_intro_limite_original) ? 1.001f : 1.0f;
       bloqueo_scroll_ = false;
@@ -4672,7 +5215,8 @@ PantallaDM::Accion PantallaDM::Mapa(ImDrawList* dl, const ImGuiIO& io, float t, 
     int mejor = -1;
     float md = 1.0e9f;
     for (size_t j = 0; j < cas.size(); ++j) {
-      if (cas[j].saga != g_mo.cambio_area) continue;
+      if (g_mo.cambio_area < 0 || g_mo.cambio_area >= (in.road ? 4 : 6) ||
+          g_mo.cambio_area == c.saga || cas[j].saga != g_mo.cambio_area) continue;
       const float d = std::hypot(cas[j].x - g_mo.pos_defecto[0], cas[j].y - g_mo.pos_defecto[1]);
       if (d < md) md = d, mejor = int(j);
     }
@@ -4688,13 +5232,15 @@ PantallaDM::Accion PantallaDM::Mapa(ImDrawList* dl, const ImGuiIO& io, float t, 
     }
     pulsado = 0;
   }
-  if (!orig && (pulsado & (kLB | kRB))) {   // otra saga: su mision abierta mas alta
-    // EU 0x2FDF80 DragonMissionScenarioChange_L1/R1: L1 empuja la orden 2 con argumento 1 (180 cuadros de salida) y
-    // R1 con 2 (240); el cambio de saga lo aplica el fundido, no el cursor. El destino es la mision abierta mas alta
+  if (!orig && (bool(pulsado & kLB) != bool(pulsado & kRB))) {   // otra saga: su mision abierta mas alta
+    // Sin ELF no conocemos la tabla de animaciones. Se conserva la salida de respaldo,
+    // respetando los extremos sin vuelta de 2FE270. El destino es la mision abierta mas alta
     // de la saga siguiente (el original mueve el area con DAT_0049C348/50, 6 areas en Dragon Mission).
     const int dir = (pulsado & kRB) ? 2 : 1;
-    for (int paso = 1; paso <= 6; ++paso) {
-      const int saga = ((c.saga + ((pulsado & kRB) ? paso : -paso)) % 6 + 6) % 6;
+    const int areas = in.road ? 4 : 6;
+    for (int paso = 1; paso < areas; ++paso) {
+      const int saga = c.saga + (dir == 2 ? paso : -paso);
+      if (saga < 0 || saga >= areas) break;
       int mejor = -1;
       for (size_t j = 0; j < cas.size(); ++j) {
         if (cas[j].saga == saga && cas[j].tipo == 1 && abierta(cas[j]) &&
@@ -4703,6 +5249,7 @@ PantallaDM::Accion PantallaDM::Mapa(ImDrawList* dl, const ImGuiIO& io, float t, 
       }
       if (mejor >= 0) {
         cambio_saga_ = saga;
+        g_mo.cambio_boton = dir;
         cambio_mision_ = mejor;
         EmpujarOrden(2, dir);
         DespacharOrden(in);   // arranca ya el estado del cambio (como el despachador del original)
@@ -4729,46 +5276,100 @@ PantallaDM::Accion PantallaDM::Mapa(ImDrawList* dl, const ImGuiIO& io, float t, 
   constexpr uint16_t kBack = 0x0020;   // SELECT: la guia
   // IWFIN/HUECOS-09: EU 0x2FE270: con nodo bajo Goku (M+0x330) el reloj M+0x334 = 60 y nace el globo (M+0x33C); al salir
   // baja delta por cuadro y, por debajo de 0, el globo se cierra. Bulma (0x2FF480) esta siempre; SELECT abre la ayuda.
-  const bool globo_orig = orig && REXCVAR_GET(dbz3_iw_mapa_globo_original);
+  const bool globo_orig = orig && !in.road && REXCVAR_GET(dbz3_iw_mapa_globo_original);   // Road: Bulma solo con SELECT
   if (!globo_orig && (pulsado & kBack)) guia_ = !guia_;
   const bool frase_orig = globo_orig && REXCVAR_GET(dbz3_iw_mapa_frase_original);
-  const bool ver_bulma = globo_orig || guia_;
+  // CIERRE34 lote E: en el Road Bulma no sale de serie. ponytail: guia_ es un solo interruptor, invertido en el Road.
+  const bool con_guia = guia_ != in.road;
+  const bool ver_bulma = globo_orig || con_guia;
   const bool ver_globo = globo_orig
       ? g_mo.out.globo_t >= 0.0f && (!frase_orig || g_mo.out.globo_fila >= 0)
-      : guia_;
+      : con_guia;
   if (globo_orig && ver_globo != globo_visto_) {
     globo_visto_ = ver_globo;
     REXLOG_INFO("dbz3 iw mapa: globo de Bulma {} (reloj {:.1f}, casilla {})", ver_globo ? "abierto" : "cerrado", g_mo.out.globo_t, g_mo.out.sel);
   }
   const CasillaDM& q = cas[size_t(sel_)];
   // HUD del mapa con las piezas de 334/3, en px de la ventana (u = 1 px de la pantalla de 448 de la PS2)
-  const S::Imagen gi = S::GuestImage(io);   // L05: HUD sobre la imagen del juego
+  const bool lienzo = REXCVAR_GET(dbz3_iw_mapa_lienzo);
+  const auto area = AreaMapa(io);
+  const bool hd = (lienzo || REXCVAR_GET(dbz3_tablero_hd)) && io.DisplaySize.x > io.DisplaySize.y * (4.f / 3.f);
+  const S::Imagen gi = hd ? S::Imagen{{0, 0}, io.DisplaySize} :
+                       lienzo ? S::Imagen{area.p0, area.p1} : S::GuestImage(io);
+  if (lienzo) dl->PushClipRect(gi.p0, gi.p1, true);
   const ImVec2 D = gi.Size();
   const float u = D.y / 448.0f;
   auto H = [&](int k) -> const Imagen& { return De(in.dm->hud, k); };
   auto pon = [&](int k, ImVec2 p0, ImVec2 p1, ImVec4 src = ImVec4(0, 0, 0, 0)) { Imagen2(dl, 7000 + k, H(k), ImVec2(gi.p0.x + p0.x, gi.p0.y + p0.y), ImVec2(gi.p0.x + p1.x, gi.p0.y + p1.y), src); };
+  // El atlas define posiciones en 600x450. Medir a partir del alto de 448 y
+  // anclar cada lado al borde del monitor separaba las piezas del mismo grupo.
+  const float sy = D.y / 450.f, sx = hd ? sy : D.x / 600.f;
+  const float extra = hd ? D.x - 600 * sx : 0;
+  const int saga = std::clamp(q.saga, 0, 5);
+  const bool guia_ama = !in.road && REXCVAR_GET(dbz3_iw_mapa_guia_ama);
+  const bool bandera = !in.road && REXCVAR_GET(dbz3_iw_mapa_bandera_ama);
+  const bool flechas_ama = REXCVAR_GET(dbz3_iw_mapa_flechas_ama);
+  const bool fijas = !in.road && REXCVAR_GET(dbz3_iw_mapa_bolas_posicion);
+  const bool movimiento = !in.road && REXCVAR_GET(dbz3_iw_mapa_movimiento);
+  if (movimiento) {
+    if (hud_saga_ != saga) hud_campos_ = 0;
+    else hud_campos_ += dt * (in.dm->pal50 ? 50.f : 60.f);
+    hud_saga_ = saga;
+  }
+  const float cuadro_hud = std::floor(hud_campos_) * (in.dm->pal50 ? 1.2f : 1.f);
+  if ((guia_ama || bandera || flechas_ama || fijas) && !g_ama_cargada) CargarAma();
+  auto dibujar_hud = [&](const ama::Entrada& e, float despl = 0.f) {
+    ama::Quad quad;
+    ama::DibujarEntrada(e, quad);
+    // Grupos rectangulares, incluidos los reflejos de 21 y 23.
+    const int alfa = movimiento ? int(255 * std::clamp(e.tinte[3], 0.f, 1.f)) : 255;
+    Imagen2(dl, 7000 + e.textura, H(e.textura), ImVec2(gi.p0.x + despl + quad.xy[0][0]*sx, gi.p0.y + quad.xy[0][1]*sy),
+            ImVec2(gi.p0.x + despl + quad.xy[2][0]*sx, gi.p0.y + quad.xy[2][1]*sy),
+            ImVec4(quad.uv[0][0], quad.uv[0][1], quad.uv[2][0], quad.uv[2][1]), IM_COL32(255,255,255,alfa));
+  };
+  auto pieza = [&](int grupo, int textura) {
+    // 2FF480/2FF7C0: primeras pistas 8, 12, 56... y pose de salida +2.
+    // 2FFAB0(0) pide 49+i, no 35+i (reservado a una Bola recien ganada).
+    const bool flecha = grupo >= 20 && grupo <= 23;
+    const int pista = flecha ? grupo : grupo >= 42 && grupo <= 48 ? grupo + 7 : grupo - 2;
+    const auto& piezas = movimiento && grupo != 24 ? PistaMapa(pista, cuadro_hud, grupo, flecha) : ReposoMapa(grupo);
+    for (const auto& e : piezas) {
+      if (e.textura != textura || !H(textura)) continue;
+      // Vehiculo y flecha derecha al borde, flechas verticales al centro.
+      dibujar_hud(e, grupo == 20 || grupo == 21 ? extra / 2 :
+                     grupo == 22 || textura == kBulma[saga] ? extra : 0);
+      return true;
+    }
+    return false;
+  };
   // flechas azules en los bordes hacia donde se puede desplazar (t17: arriba x 4-60 y 28-59; derecha x 69-101 y 7-63)
   const float lat = 3.0f * u * (0.5f + 0.5f * std::sin(t * 5.0f)), al = 46 * u, an = 26 * u;
-  if (flechas_[0]) pon(kFlechas, ImVec2(D.x * 0.5f - al * 0.5f, 6 * u - lat), ImVec2(D.x * 0.5f + al * 0.5f, 6 * u + an - lat), ImVec4(4, 28, 61, 60));
-  if (flechas_[1]) pon(kFlechas, ImVec2(D.x * 0.5f - al * 0.5f, D.y - 6 * u - an + lat), ImVec2(D.x * 0.5f + al * 0.5f, D.y - 6 * u + lat), ImVec4(4, 60, 61, 28));
-  if (flechas_[2]) pon(kFlechas, ImVec2(6 * u - lat, D.y * 0.5f - al * 0.5f), ImVec2(6 * u + an - lat, D.y * 0.5f + al * 0.5f), ImVec4(102, 7, 69, 64));
-  if (flechas_[3]) pon(kFlechas, ImVec2(D.x - 6 * u - an + lat, D.y * 0.5f - al * 0.5f), ImVec2(D.x - 6 * u + lat, D.y * 0.5f + al * 0.5f), ImVec4(69, 7, 102, 64));
+  auto directa = [&](int lado, int grupo) { return flechas_[lado] && !(flechas_ama && pieza(grupo, kFlechas)); };
+  if (directa(0, 20)) pon(kFlechas, ImVec2(D.x * 0.5f - al * 0.5f, 6 * u - lat), ImVec2(D.x * 0.5f + al * 0.5f, 6 * u + an - lat), ImVec4(4, 28, 61, 60));
+  if (directa(1, 21)) pon(kFlechas, ImVec2(D.x * 0.5f - al * 0.5f, D.y - 6 * u - an + lat), ImVec2(D.x * 0.5f + al * 0.5f, D.y - 6 * u + lat), ImVec4(4, 60, 61, 28));
+  if (directa(2, 23)) pon(kFlechas, ImVec2(6 * u - lat, D.y * 0.5f - al * 0.5f), ImVec2(6 * u + an - lat, D.y * 0.5f + al * 0.5f), ImVec4(102, 7, 69, 64));
+  if (directa(3, 22)) pon(kFlechas, ImVec2(D.x - 6 * u - an + lat, D.y * 0.5f - al * 0.5f), ImVec2(D.x - 6 * u + lat, D.y * 0.5f + al * 0.5f), ImVec4(69, 7, 102, 64));
   // EU 0x2FFD30 Sprite_DisplayHudSetByMode
   // arriba a la izquierda: el robot con la cinta (t00) y el nombre de la saga en letras rojas
   const ImVec2 r0(8 * u, 8 * u);
-  pon(kRobot, r0, ImVec2(r0.x + 304 * u, r0.y + 88 * u));
-  {
+  // EU 0x2FF480 y 0x2FF7C0: primera pose de salida, antes de desplazar la cinta y el coche.
+  constexpr int nombres[] = {58, 74, 86, 94, 102, 110};
+  constexpr int vehiculos[] = {14, 70, 82, 90, 98, 106};
+  if (!(bandera && pieza(10, kRobot))) pon(kRobot, r0, ImVec2(r0.x + 304 * u, r0.y + 88 * u));
+  if (!(bandera && pieza(nombres[saga], kNombreSaga[saga]))) {
     const int k = kNombreSaga[std::clamp(q.saga, 0, 5)];
     const Imagen& nombre = in.road ? De(in.dm->road, 0) : H(k);   // Fighter's Road: su logo (333/0 t00)
     const float w = float(nombre.w) * 0.85f * u, h = float(nombre.h) * 0.85f * u, x = r0.x + 196 * u, y = r0.y + 42 * u;
-    if (in.road) Imagen2(dl, 4000, nombre, ImVec2(x - w * 0.5f, y - h * 0.5f), ImVec2(x + w * 0.5f, y + h * 0.5f));
+    if (in.road) {
+      const ImVec2 origen = lienzo ? gi.p0 : ImVec2(0, 0);
+      Imagen2(dl, 4000, nombre, ImVec2(origen.x + x - w * 0.5f, origen.y + y - h * 0.5f),
+              ImVec2(origen.x + x + w * 0.5f, origen.y + y + h * 0.5f));
+    }
     else pon(k, ImVec2(x - w * 0.5f, y - h * 0.5f), ImVec2(x + w * 0.5f, y + h * 0.5f));
   }
   // (Gemini/OPUS iw_mision_1: el mapa de IW no muestra el indicador "L2 R2 Saga"; el cambio de saga sigue en LB/RB
   // pero sin el cartel encima del mapa. El resto del HUD es el del original: mapa 334/3, robot/globo, Bulma y Bolas.)
   // EU 0x2FF7C0 BulmaSprite_SagaTitleNames
-  // [H] el original pinta DOS objetos animados del #AMA 334/2 (Bulma y el titulo); el port dibuja las texturas estaticas
-  // de 334/3 (kBulma/kNombreSaga): el fotograma es el mismo, pero no se muestrea su pista de animacion.
   // abajo a la derecha: Bulma (la guia) asomada en su vehiculo
   float bw = 0;
   // EU 0x2FF480 DragonMissionBulmaSpriteVisible
@@ -4776,7 +5377,11 @@ PantallaDM::Accion PantallaDM::Mapa(ImDrawList* dl, const ImGuiIO& io, float t, 
     const Imagen& bu = H(kBulma[std::clamp(q.saga, 0, 5)]);
     const float bh = 0.40f * D.y;
     bw = float(bu.w) * bh / float(std::max(bu.h, 1));
-    pon(kBulma[std::clamp(q.saga, 0, 5)], ImVec2(D.x - bw - 4 * u, D.y - bh * 0.94f), ImVec2(D.x - 4 * u, D.y + bh * 0.06f));
+    // El vehiculo sale deliberadamente del lienzo. Nunca debe invadir la franja lateral.
+    if (guia_ama && !lienzo) dl->PushClipRect(gi.p0, gi.p1, true);
+    if (!(guia_ama && pieza(vehiculos[saga], kBulma[saga])))
+      pon(kBulma[saga], ImVec2(D.x - bw - 4 * u, D.y - bh * 0.94f), ImVec2(D.x - 4 * u, D.y + bh * 0.06f));
+    if (guia_ama && !lienzo) dl->PopClipRect();
   }
   // abajo a la izquierda: barra con las 7 Bolas (t19, huecos cada 40 px desde x 32), CLEAR (t69) y hechas/total
   int total = 0, hechas = 0;
@@ -4795,33 +5400,72 @@ PantallaDM::Accion PantallaDM::Mapa(ImDrawList* dl, const ImGuiIO& io, float t, 
   // progreso abre el fichero y esto se dibuja cada cuadro.
   static int bolas_mask = 0;
   static float t_bolas = -1.0e9f;
-  if (t - t_bolas > 0.25f) {
+  if (t - t_bolas > 0.25f || (fijas && t < t_bolas)) {
     t_bolas = t;
     bolas_mask = in.road ? 0 : LeerProgreso("iw_bolas", 0) & 0x7F;
   }
   const float k = 0.9f * u;
   const ImVec2 b0(8 * u, D.y - 8 * u - 56 * k);
-  pon(kBarraBolas, b0, ImVec2(b0.x + 304 * k, b0.y + 56 * k));
+  const bool barra_ama = !in.road && fijas && pieza(27, kBarraBolas);
+  if (!in.road) {   // Fighter's Road: sin barra de Bolas ni CLEAR
+  if (!barra_ama) pon(kBarraBolas, b0, ImVec2(b0.x + 304 * k, b0.y + 56 * k));
   // Un sprite por bit encendido y con SU fotograma (el bit i = la Bola i+1 del atlas, 40 px cada una): si solo se
   // tienen la 1 y la 3, el original pinta esas dos, no las dos primeras.
   int bolas = 0;
   for (int i = 0; i < 7; ++i) {
     if (!((bolas_mask >> i) & 1)) continue;
-    const float cx = b0.x + (32 + 40 * float(bolas)) * k, cy = b0.y + 28 * k;
+    // EU 0x2FFAB0: los tres punteros avanzan aun con el bit apagado. 49+i entra,
+    // 42+i empieza en reposo. Si falta la obra, mantener el hueco tambien en t20.
+    if (barra_ama && pieza(42 + i, kBolas)) continue;
+    const float cx = barra_ama ? (27 + 28*i)*sx : b0.x + (32 + 40 * float(fijas ? i : bolas)) * k;
+    const float cy = barra_ama ? 422*sy : b0.y + 28 * k;
+    if (barra_ama) {
+      pon(kBolas, ImVec2(cx - 14*sx, cy - 14*sy), ImVec2(cx + 14*sx, cy + 14*sy), ImVec4(40.f*i, 0, 40.f*(i+1), 40));
+      continue;
+    }
     pon(kBolas, ImVec2(cx - 22 * k, cy - 20 * k), ImVec2(cx + 18 * k, cy + 20 * k),
         ImVec4(40.0f * float(i), 0, 40.0f * float(i) + 40, 40));
     ++bolas;
   }
   const float cx0 = b0.x + 304 * k + 6 * u, cy = b0.y + 28 * k;
-  pon(kClear, ImVec2(cx0, cy - 20 * k), ImVec2(cx0 + 88 * k, cy + 20 * k));
+  if (!(barra_ama && pieza(24, kClear))) pon(kClear, ImVec2(cx0, cy - 20 * k), ImVec2(cx0 + 88 * k, cy + 20 * k));
   char cuenta[16];
   FormatearTextoIW(cuenta, sizeof(cuenta), "%02d/%02d", hechas, total);
-  Cifras(dl, false, cuenta, ImVec2(gi.p0.x + cx0 + 88 * k + 6 * u + 5 * 0.9f * 24 * k, gi.p0.y + cy), 24 * k, in, true);
+  const auto* contador = barra_ama ? &ReposoMapa(24) : nullptr;
+  if (contador && contador->size() == 6 && (*contador)[0].textura == kClear && cuenta[2] == '/') {
+    // Callback 0x328D60: cuatro digitos y el separador en sus propios rectangulos.
+    for (int i = 0; i < 5; ++i) {
+      auto e = (*contador)[i + 1];
+      if (i != 2) {
+        const int d = cuenta[i] - '0';
+        e.uv[0] = 24.f * (d % 5); e.uv[1] = 24.f * (d / 5);
+        e.uv[2] = e.uv[0] + 24; e.uv[3] = e.uv[1] + 24;
+      }
+      dibujar_hud(e);
+    }
+  } else Cifras(dl, false, cuenta, ImVec2(gi.p0.x + cx0 + 88 * k + 6 * u + 5 * 0.9f * 24 * k, gi.p0.y + cy), 24 * k, in, true);
+  }
   // globo de la guia (334/3 t01) a lo ancho, encima de la barra, con la frase original de la casilla (334/6)
   const bool no_b3 = q.mision > 0 && q.mision < int(in.motivo.size()) && !in.motivo[size_t(q.mision)].empty();
-  const float gx0 = 8 * u, gx1 = std::max(D.x * 0.5f, D.x - std::max(bw * 0.7f, 60 * u)), gy1 = b0.y - 4 * u, gy0 = gy1 - 104 * u;
+  // 334/2 grupos 16..19: el mismo globo (1,290)-(425,410) durante toda la entrada.
+  const float gx0 = guia_ama ? sx : 8 * u;
+  const float gx1 = guia_ama ? 425*sx + extra : std::max(D.x * 0.5f, D.x - std::max(bw * 0.7f, 60 * u));
+  const float gy1 = guia_ama ? 410*sy : b0.y - 4*u, gy0 = guia_ama ? 290*sy : gy1 - 104*u;
   // EU 0x2FF600 Story_SetupSagaTitleAndPop
   if (ver_globo) {
+    // t01: el interior es uniforme. Ampliar solo el centro; el pico y las
+    // esquinas conservan su tamano incluso si falla la lectura del #AMA.
+    auto globo = [&](int id, const Imagen& im, ImVec4 uv) {
+      auto tramo = [&](float x0, float x1, ImVec4 src) {
+        Imagen2(dl, 7000 + id, im, ImVec2(gi.p0.x + x0, gi.p0.y + gy0),
+                ImVec2(gi.p0.x + x1, gi.p0.y + gy1), src, IM_COL32(255, 255, 255, 160));
+      };
+      if (hd && guia_ama && id == kGloboMapa && im.w == 424 && im.h == 120) {
+        tramo(gx0, gx0 + 32*sx, {0, 0, 32, 120});
+        tramo(gx0 + 32*sx, gx1 - 64*sx, {32, 0, 360, 120});
+        tramo(gx1 - 64*sx, gx1, {360, 0, 424, 120});
+      } else tramo(gx0, gx1, uv);
+    };
     // DS62: el globo es el objeto 16 del #AMA 334/2 (rect -424..0 x 0..120, textura 1). Lo muestrea ama::Pool
     // (mascara 4) y se pinta en la caja del HUD del port; si el #AMA no esta, queda la textura directa de 334/3.
     // 25/10 (medido en el video original, Aq0WlA3UZiU 46 s: dentro del globo RGB 200/209/206 sobre un mapa de
@@ -4838,27 +5482,34 @@ PantallaDM::Accion PantallaDM::Mapa(ImDrawList* dl, const ImGuiIO& io, float t, 
         if (e.SinTextura()) continue;
         const Imagen& im = De(in.dm->hud, e.textura);
         if (!im) continue;
-        Imagen2(dl, 7000 + int(e.textura), im, ImVec2(gi.p0.x + gx0, gi.p0.y + gy0),
-                ImVec2(gi.p0.x + gx1, gi.p0.y + gy1), ImVec4(e.uv[0], e.uv[1], e.uv[2], e.uv[3]),
-                IM_COL32(255, 255, 255, 160));
+        globo(int(e.textura), im, {e.uv[0], e.uv[1], e.uv[2], e.uv[3]});
         pintado = true;
       }
     }
-    if (!pintado)
-      Imagen2(dl, 7000 + kGloboMapa, H(kGloboMapa), ImVec2(gi.p0.x + gx0, gi.p0.y + gy0),
-              ImVec2(gi.p0.x + gx1, gi.p0.y + gy1), ImVec4(0, 0, 0, 0), IM_COL32(255, 255, 255, 160));
+    if (!pintado) globo(kGloboMapa, H(kGloboMapa), {});
     // EU 0x328F40 toma el texto de M+0x338, no de la casilla seleccionada por el port.
     const int fila_frase = frase_orig ? g_mo.out.globo_fila : q.fila;
     const Imagen& fr = De(in.road ? in.dm->frases_road : in.dm->frases, fila_frase);
     if (fr.w > 16) {
       ImVec2 p0, p1;
-      Encajar(float(fr.w), float(fr.h), gi.p0.x + (gx0 + gx1) * 0.5f - 14 * u, gi.p0.y + (gy0 + gy1) * 0.5f, gx1 - gx0 - 90 * u, 80 * u,
-              1.4f * u, p0, p1);
+      if (guia_ama) {
+        // 0x328F40 centra la textura entera. Excluir el pico y el coche a partir de x=386.
+        Encajar(float(fr.w), float(fr.h), 193, 350, 386, 120, 1, p0, p1);
+        p0 = ImVec2(gi.p0.x + extra/2 + p0.x*sx, gi.p0.y + p0.y*sy);
+        p1 = ImVec2(gi.p0.x + extra/2 + p1.x*sx, gi.p0.y + p1.y*sy);
+      } else Encajar(float(fr.w), float(fr.h), gi.p0.x + (gx0 + gx1) * 0.5f - 14 * u, gi.p0.y + (gy0 + gy1) * 0.5f, gx1 - gx0 - 90 * u, 80 * u,
+                     1.4f * u, p0, p1);
       Imagen2(dl, 2000 + fila_frase, fr, p0, p1);
     }
   }
-  const std::string nota = !aviso_.empty() ? aviso_ : no_b3 ? in.motivo[size_t(q.mision)] : std::string();
+  // Los motivos de entrenamiento incluyen diagnosticos del adaptador.
+  // Conservar los avisos localizados de personajes que faltan.
+  std::string nota = aviso_;
+  if (nota.empty() && no_b3 && (!orig || g_mo.sobre))
+    nota = EntrenoDeConsulta(in, q.mision) ? T::T("Ver instrucciones", "View instructions")
+                                          : in.motivo[size_t(q.mision)];
   if (!nota.empty()) S::MenuText(dl, ImVec2(gi.p0.x + (gx0 + gx1) * 0.5f, gi.p0.y + gy0 - 14 * u), 22 * u, nota.c_str(), false, true, gx1 - gx0);
+  if (lienzo) dl->PopClipRect();
   constexpr uint16_t kY = 0x8000;   // Y: Fighter's Road (o de vuelta a Dragon Mission)
   if (pulsado & kY) {
     if (in.road) return kSalir;
@@ -4872,8 +5523,18 @@ PantallaDM::Accion PantallaDM::Mapa(ImDrawList* dl, const ImGuiIO& io, float t, 
   // Gemini/OPUS iw_mision_1: en el mapa de IW no hay acceso ni cartel de "Fighter's Road" (es un modo del menu
   // principal); la linea de ayuda del original solo lleva guia/elegir/salir. La tecla Y sigue disponible para no
   // cerrar el acceso al modo en el port, pero ya no se anuncia.
-  S::mode::Help(dl, S::GameArea(io), {{"BACK", T::T("GuÃ­a", "Guide")}, {"A", T::T("Elegir", "Select")},
-                                                             {"B", in.road ? T::T("Volver", "Back") : T::T("Salir", "Quit")}});
+  const char* guia = REXCVAR_GET(dbz3_iw_mapa_menu_verificado) ? T::T("Guía", "Guide") : T::T("Guía", "Guide");
+  if (barra_ama) {
+    // El contador llega hasta x=388, no centrar la ayuda encima de CLEAR.
+    // Como en la referencia de mapa libre, solo SELECT/Guia sobre el coche.
+    auto ayuda = area;
+    ayuda.p0.x += (388.f / 2) * sx;
+    S::mode::Help(dl, ayuda, {{"BACK", guia}});
+  } else {
+    S::mode::Help(dl, area, {{"BACK", guia}, {"A", T::T("Elegir", "Select")},
+                            {"B", in.road ? T::T("Volver", "Back") : T::T("Salir", "Quit")}});
+  }
+  fundir();
   if (pulsado & kB) return kSalir;
   // START del mapa libre: abre el menu de pausa/guardado (EU 0x365090 -> comandos 0xB/0xC de la cola).
   if (pulsado & kStart) {
@@ -4883,6 +5544,8 @@ PantallaDM::Accion PantallaDM::Mapa(ImDrawList* dl, const ImGuiIO& io, float t, 
       menu_mapa_ = 1;
       sel_mapa_ = 0;
       REXLOG_INFO("dbz3 iw mapa: menu START: Story_MapSetupScreen (EU 0x3655C0), sonido 0x17 del banco IOP [H]");
+      if (REXCVAR_GET(dbz3_iw_mapa_menu_verificado))
+        REXLOG_INFO("dbz3 iw mapa: menu START: guardado previo {} turno {}", LeerProgreso("iw_guardado", 0), LeerProgreso("iw_reg_turno", 0));
     }
     return kNada;
   }
@@ -4897,7 +5560,7 @@ PantallaDM::Accion PantallaDM::Mapa(ImDrawList* dl, const ImGuiIO& io, float t, 
       // de los 22 nombres (0x481960 + i*0x100): la marca reproduce el SFD de su indice. El port guarda la mascara de
       // 22 bits en `iw_esferas`, pero primero reproduce ese SFD (Historia) y marca la esfera al acabar.
       if (q.indice < 0 || q.indice >= 22) {
-        aviso_ = T::T("Esfera sin indice de escena.", "Crystal ball without a scene index.");
+        aviso_ = T::T("Esfera sin índice de escena.", "Crystal ball without a scene index.");
       } else if (EsferaRecogidaIW(q.indice, t)) {
         aviso_ = T::T("Esfera ya recogida.", "Crystal ball already collected.");
       } else if (const int v = VideoEscenaIW(*in.dm, q.indice); v >= 0) {
@@ -4924,15 +5587,21 @@ PantallaDM::Accion PantallaDM::Mapa(ImDrawList* dl, const ImGuiIO& io, float t, 
       dbz3::iwtrad::PonerSeleccion(uint32_t(q.clave), dificultad_, in.dm->ids_mini[size_t(mini_personaje_)]);
       dbz3::iwtrad::Precalentar();
       mini_opcion_ = 0; mini_campo_ = 0;
+      g_mini_guia = false;
       mini_ficha_ = true; mini_ajustes_ = true;
       aviso_.clear();
       REXLOG_INFO("dbz3 iw seleccion: ficha minijuego {:#x}, personaje {} (EU 0x2FC330)",
                   q.clave, in.dm->ids_mini[size_t(mini_personaje_)]);
-    } else if (q.mision > 0 && (orig || q.mision <= in.abiertas) && !no_b3) {   // iw-mapa: la casilla elegida ya paso Story_MapObjectVisibility
+    } else if (q.mision > 0 && (orig || q.mision <= in.abiertas) && (!no_b3 || EntrenoDeConsulta(in, q.mision))) {
+      // La visibilidad la decide Story_MapObjectVisibility. Un entrenamiento
+      // sin equivalente en combate conserva su ficha e instrucciones.
+      aviso_.clear();
+      const bool inicio_entreno = (q.mision == 3 || q.mision == 7 || q.mision == 10) && !EntrenoDeConsulta(in, q.mision);
+      menu_ = inicio_entreno ? 4 : 0;
+      detalle_pagina_ = 0;
       return kElegir;
-    } else if (q.mision > 0 && no_b3) {   // bloqueada: el motivo (p. ej. "Necesita a Super 17...") en el globo
-      aviso_ = in.motivo[size_t(q.mision)];
-      REXLOG_INFO("dbz3 misiones: iw: mision {} no jugable en B3: {}", q.mision, aviso_);
+    } else if (q.mision > 0 && no_b3) {
+      REXLOG_INFO("dbz3 misiones: iw: mision {} no jugable en B3: {}", q.mision, in.motivo[size_t(q.mision)]);
     }
   }
   return kNada;
@@ -5006,7 +5675,9 @@ PantallaDM::Accion PantallaDM::Historia(ImDrawList* dl, const ImGuiIO& io, float
     return kNada;
   }
   DibujarFondo(dl, io, t, in);
-  const S::Imagen gi = S::GuestImage(io);   // L05: bandas y video sobre la imagen del juego
+  const auto area = AreaMapa(io);
+  const S::Imagen gi = REXCVAR_GET(dbz3_tablero_hd) || REXCVAR_GET(dbz3_iw_mapa_lienzo)
+                           ? S::Imagen{{0, 0}, io.DisplaySize} : S::GuestImage(io);
   const ImVec2 D = gi.Size();
   const float banda = D.y * 0.13f;
   dl->AddRectFilled(gi.p0, gi.p1, IM_COL32(0, 0, 0, 110));
@@ -5016,7 +5687,7 @@ PantallaDM::Accion PantallaDM::Historia(ImDrawList* dl, const ImGuiIO& io, float
   ImVec2 p0, p1;   // a la escala de la PS2 (448 lineas), centrada en la banda de abajo
   Encajar(float(l.w), float(l.h), gi.p0.x + D.x * 0.5f, gi.p0.y + D.y - banda * 0.95f, D.x * 0.9f, banda * 1.3f, D.y / 448.0f, p0, p1);
   Imagen2(dl, 20000 + video_ * 256 + linea_, l, p0, p1);
-  S::mode::Help(dl, S::GameArea(io), {{"A", T::T("Siguiente", "Next")}, {"B", T::T("Saltar", "Skip")},
+  S::mode::Help(dl, area, {{"A", T::T("Siguiente", "Next")}, {"B", T::T("Saltar", "Skip")},
                                      {"SELECT", pausado_ ? T::T("Reanudar", "Resume") : T::T("Pausa", "Pause")}});
   return kNada;
 }
@@ -5031,7 +5702,8 @@ PantallaDM::Accion PantallaDM::Ficha(ImDrawList* dl, const ImGuiIO& io, float t,
   dl->AddRectFilled(ImVec2(0, 0), io.DisplaySize, IM_COL32(0, 0, 0, 215));
   const int n = Mision(in);
   if (n <= 0) return kVolver;
-  // EU 0x2FE888/0x2FE89C: cambiar de misiÃ³n limpia las posiciones libres;
+  const bool consulta = EntrenoDeConsulta(in, n);
+  // EU 0x2FE888/0x2FE89C: cambiar de misión limpia las posiciones libres;
   // cerrar/reabrir el editor de la misma conserva el contexto, no un archivo.
   if (edit_mision_ != n) {
     edit_mision_ = n;
@@ -5041,19 +5713,55 @@ PantallaDM::Accion PantallaDM::Ficha(ImDrawList* dl, const ImGuiIO& io, float t,
     edit_recuperar_ultima_ = false;
   }
   const CasillaDM& q = Cas(in)[size_t(sel_)];
-  const auto a = S::GameArea(io);
+  const auto lienzo = AreaMapa(io);
   const auto& ui = in.dm->ui;
   ImVec2 p0, p1;
-  auto en = [&](ImVec2 x) { return a.At(x.x, x.y); };
   const MisionTablaIW* mt = in.tabla && n - 1 < int(in.tabla->size()) ? &(*in.tabla)[size_t(n - 1)] : nullptr;
+  // Solo pruebas (tools/pruebas.py / iw_campana.py): DBZ3_TEST_IW_EQUIPO = "id,id,..." (8 huecos) hace de equipo
+  // editado, como si saliera del Skill Edit (IW-F14: capsula de Zeni 767..771 en el equipo lanzado).
+  if (const char* e = std::getenv("DBZ3_TEST_IW_EQUIPO"); e && *e && !edit_preparado_) {
+    std::array<int, 8> q{};
+    size_t k = 0;
+    for (const char* s = e; *s && k < 8; ++k) {
+      q[k] = std::atoi(s);
+      s = std::strchr(s, ',');
+      if (!s) break;
+      ++s;
+    }
+    edit_equipo_ = q;
+    edit_preparado_ = true;
+    REXLOG_INFO("dbz3 iw capsulas: prueba: equipo {}", e);
+  }
+  // EU 0x2FC330: 334/0 grupos 3 y 7, y el 111 (entrenamientos) o 9
+  // (combates). Sin la obra completa se conserva integra la ficha anterior.
+  const int opciones = n <= 10 ? 111 : 9;
+  const bool paneles = !in.road && REXCVAR_GET(dbz3_iw_ficha_paneles) &&
+      !g_ficha_reposo[3].empty() && !g_ficha_reposo[7].empty() && !g_ficha_reposo[opciones].empty() &&
+      De(ui, kMarco) && De(ui, kPanel) && De(ui, 2) && De(ui, 11);
+  // Deja el borde inferior de los paneles por encima del pie estándar de 38 px.
+  constexpr float escala_ficha = 0.94f;
+  constexpr float margen_ficha = 600 * (1 - escala_ficha);
+  const S::Area a = paneles
+      ? S::Area{lienzo.At(margen_ficha, 0), lienzo.At(1200 - margen_ficha, 900 * escala_ficha),
+                lienzo.s * escala_ficha}
+      : lienzo;
+  auto en = [&](ImVec2 x) { return a.At(x.x, x.y); };
+  const bool unico = REXCVAR_GET(dbz3_iw_ficha_texto_unico);
+  auto at = [&](float x, float y) { return a.At(2*x, 2*y); };
   // Titulo de la mision en la banda superior, como la ficha original ("Go after Raditz!"): es la primera textura de
   // DATA_USA 132 + n - 1 (la misma que ya usa DETAILS), centrada sobre el mapa. El original lo pinta siempre.
   if (in.textos && n - 1 < int(in.textos->misiones.size())) {
     const Imagen& ti = in.textos->misiones[size_t(n - 1)].titulo;
     if (ti) {
       const ImVec4 rt = Recorte(ti);
-      Encajar(rt.z - rt.x, rt.w - rt.y, 600, 38, 1000, 64, 3.0f, p0, p1);
-      Imagen2(dl, 5000 + n, ti, en(p0), en(p1), rt);
+      if (paneles) {
+        // 0x329310, centro en 0x47DE00: el callback centra la imagen completa, no sus pixeles opacos.
+        Encajar(float(ti.w), float(ti.h), 600, 58, 1200, 100, 2.f, p0, p1);
+        Imagen2(dl, 5000 + n, ti, en(p0), en(p1));
+      } else {
+        Encajar(rt.z - rt.x, rt.w - rt.y, 600, 38, 1000, 64, 3.0f, p0, p1);
+        Imagen2(dl, 5000 + n, ti, en(p0), en(p1), rt);
+      }
     }
   }
   // Menu de la mision de IW (334/1 t11, filas de 40 px: MISSION SETTINGS, CONTROLS, DETAILS, SKILL EDIT; luego
@@ -5063,10 +5771,26 @@ PantallaDM::Accion PantallaDM::Ficha(ImDrawList* dl, const ImGuiIO& io, float t,
   // entrada pasa a la ultima y abajo en la ultima a la primera, y cada movimiento suena (MenuPopUpSound(0,0,2,0)).
   // MISSION START es la fila ctx[0x35C] == iVar9, que vale 4 con las cuatro entradas de serie, 5 y 6 si la mision ya
   // esta hecha (los rotulos de esas dos filas extra no estan en el C: [H], no se dibujan).
-  if (pulsado & kUp) menu_ = menu_ == 0 ? 4 : menu_ - 1;
-  if (pulsado & kDown) menu_ = menu_ == 4 ? 0 : menu_ + 1;
+  if (consulta) {
+    menu_ = 2;  // DETAILS: ni ajustes de combate ni MISSION START
+  } else if (paneles) {
+    // Respetar el orden visual de t11, conservando los dos accesos del port
+    // (CONTROLS y START) y el acceso al editor en los entrenamientos.
+    constexpr int orden[] = {0, 3, 2, 1, 4};
+    int fila = 0;
+    while (fila < 4 && orden[fila] != menu_) ++fila;
+    if (pulsado & kUp) fila = (fila + 4) % 5;
+    if (pulsado & kDown) fila = (fila + 1) % 5;
+    menu_ = orden[fila];
+    if (pulsado & (kUp | kDown)) REXLOG_INFO("dbz3 iw ficha: paneles M{} cursor {}", n, menu_);
+  } else {
+    if (pulsado & kUp) menu_ = menu_ == 0 ? 4 : menu_ - 1;
+    if (pulsado & kDown) menu_ = menu_ == 4 ? 0 : menu_ + 1;
+  }
   SeleccionarDificultad(n, menu_ == 0 ? pulsado : 0);
   const int vista = menu_ == 4 ? 2 : menu_;
+  if (detalle_mision_ != n || vista != 2) detalle_pagina_ = 0;
+  detalle_mision_ = n;
   auto dificultad = [&](float x, float y) {   // DIFFICULTY (t13 fila 0) < Very Easy .. Very Hard (t16) >
     Imagen2(dl, 3000 + kDifCar, De(ui, kDifCar), a.At(x, y - 26), a.At(x + 208, y + 26), ImVec4(0, 0, 160, 40));
     Imagen2(dl, 3000 + kFlecha, De(ui, kFlecha), a.At(x + 218, y - 14), a.At(x + 246, y + 14));
@@ -5074,16 +5798,84 @@ PantallaDM::Accion PantallaDM::Ficha(ImDrawList* dl, const ImGuiIO& io, float t,
             ImVec4(0, 40.0f * float(dificultad_), 192, 40.0f * float(dificultad_ + 1)));
     Imagen2(dl, 3000 + kFlecha, De(ui, kFlecha), a.At(x + 455, y - 14), a.At(x + 483, y + 14), ImVec4(24, 0, 0, 24));
   };
-  // izquierda: panel de la computadora (t00) con la entrada del menu
-  dl->AddRectFilled(a.At(70, 100), a.At(570, 668), IM_COL32(6, 22, 40, 255));
-  Imagen2(dl, 3000 + kPanel, De(ui, kPanel), a.At(70, 100), a.At(570, 668));
+  auto pintar = [&](const ama::Entrada& e, ImU32 color = IM_COL32_WHITE) {
+    if (e.SinTextura()) return;
+    ama::Quad quad;
+    ama::DibujarEntrada(e, quad);
+    Imagen2(dl, 3000 + e.textura, De(ui, e.textura), at(quad.xy[0][0], quad.xy[0][1]),
+            at(quad.xy[2][0], quad.xy[2][1]), ImVec4(e.uv[0], e.uv[1], e.uv[2], e.uv[3]), color);
+  };
+  if (paneles) {
+    // Los fondos rebasan la ficha; el recorte lateral corresponde al borde visible.
+    const S::Imagen visible = REXCVAR_GET(dbz3_iw_mapa_lienzo)
+                                 ? S::Imagen{{0, 0}, io.DisplaySize} : S::GuestImage(io);
+    dl->PushClipRect({visible.p0.x, a.p0.y}, {visible.p1.x, a.p1.y}, true);
+    for (int grupo : {3, 7, 10, 11}) {
+      for (const auto& e : g_ficha_reposo[grupo]) {
+        const int alfa = grupo == 11 ? 255 : int(255 * std::clamp(e.tinte[3], 0.f, 1.f));
+        const ImU32 color = IM_COL32(255, 255, 255, alfa);
+        if (grupo == 10 && e.textura == kSelloRegistro) {
+          const Imagen& sello = De(ui, kSelloRegistro);
+          if (sello) {
+            // El AMA del registro recorta este sello ya en su rectangulo de textura.
+            Encajar(float(sello.w), float(sello.h), 59, 374, 108, 108, 1.f, p0, p1);
+            Imagen2(dl, 3000 + kSelloRegistro, sello, at(p0.x, p0.y), at(p1.x, p1.y), {}, color);
+          }
+        } else {
+          pintar(e, color);
+        }
+      }
+    }
+    for (const auto& e : g_ficha_reposo[opciones]) {
+      if (e.textura != 11) continue;
+      if (int(e.uv[1] / 40) == menu_ && !g_ficha_reposo[69].empty()) {
+        auto cursor = g_ficha_reposo[69].front();
+        cursor.pos[1] += e.pos[1] - g_ficha_reposo[opciones].front().pos[1];
+        pintar(cursor);
+      }
+      pintar(e);
+    }
+    for (auto e : g_ficha_reposo[71]) {
+      e.uv[1] = 40.f*dificultad_; e.uv[3] = e.uv[1] + 40;
+      pintar(e);
+    }
+    const int rango = std::clamp(LeerProgreso(ClaveRegistroIW("iw_rango_", n, dificultad_), 0), 0, 5) - 1;
+    for (auto e : g_ficha_reposo[73]) {
+      if (e.textura == kRangos) {
+        e.uv[0] = 32.f * (rango < 0 ? 2 : rango % 3); e.uv[2] = e.uv[0] + 32;
+        e.uv[1] = rango < 0 || rango >= 3 ? 40.f : 0.f; e.uv[3] = e.uv[1] + 40;
+      }
+      pintar(e);
+    }
+    if (menu_ == 0 && (pulsado & (kLeft | kRight)))
+      REXLOG_INFO("dbz3 iw ficha: mision {}, dificultad {}, rango {}", n, dificultad_, rango + 1);
+    const int sc = n < int(in.puntaje.size()) ? in.puntaje[size_t(n)] : 0;
+    if (sc > 0) {
+      Imagen2(dl, 3000 + kEtiquetas, De(ui, kEtiquetas), at(12, 327), at(164, 359), ImVec4(0, 96, 152, 128));
+      Cifras(dl, true, std::to_string(sc), at(260, 343), 38 * a.s, in);
+    }
+    // Las entradas adicionales del port no deben tapar el objetivo de DETAILS.
+    if (menu_ == 4) for (const auto& e : g_ficha_reposo[50]) if (e.textura == kMissionStart) {
+      auto inicio = e;
+      inicio.pos[1] += 400 - 242;  // bajo el texto, alineado con el separador del registro
+      pintar(inicio);
+    }
+    if (menu_ == 1 || (menu_ == 3 && n <= 10)) {
+      const float v = menu_*40.f;
+      Imagen2(dl, 3011, De(ui, 11), at(340, 59), at(548, 99), ImVec4(0, v, 208, v + 40));
+    }
+  } else {
+    dl->AddRectFilled(a.At(70, 100), a.At(570, 668), IM_COL32(6, 22, 40, 255));
+    Imagen2(dl, 3000 + kPanel, De(ui, kPanel), a.At(70, 100), a.At(570, 668));
+  }
   const float lin = S::mode::kHead * a.s;
+  const float centro = paneles ? 888.f : 320.f;   // eje de 334/0 objeto 50
   // parrafo centrado en el panel (x 320): parte en lineas de `cols` letras por palabras
   auto parrafo = [&](const char* txt, float y, float tam, size_t cols) {
     std::string linea, palabra;
     auto sacar = [&] {
       if (linea.empty()) return;
-      S::MenuText(dl, a.At(320, y), tam, linea.c_str(), false, false, 440 * a.s);
+      S::MenuText(dl, a.At(centro, y), tam, linea.c_str(), false, false, 440 * a.s);
       y += tam / a.s * 1.3f;
       linea.clear();
     };
@@ -5100,26 +5892,53 @@ PantallaDM::Accion PantallaDM::Ficha(ImDrawList* dl, const ImGuiIO& io, float t,
     sacar();
   };
   if (vista == 2) {   // DETAILS: titulo y texto de la mision (DATA_USA 131 + n) y la condicion
+    bool objetivo = false;
     if (in.textos && n - 1 < int(in.textos->misiones.size())) {
       const MisionIW& mi = in.textos->misiones[size_t(n - 1)];
-      const ImVec4 rt = Recorte(mi.titulo);
-      Encajar(rt.z - rt.x, rt.w - rt.y, 320, 160, 460, 64, 3.0f, p0, p1);
-      Imagen2(dl, 5000 + n, mi.titulo, en(p0), en(p1), rt);
-      Encajar(float(mi.texto.w), float(mi.texto.h), 320, 380, 440, 340, 2.0f, p0, p1);
-      Imagen2(dl, 6000 + n, mi.texto, en(p0), en(p1));
+      if (!unico && mi.titulo) {
+        const ImVec4 rt = Recorte(mi.titulo);
+        Encajar(rt.z - rt.x, rt.w - rt.y, centro, 160, 460, 64, 3.0f, p0, p1);
+        Imagen2(dl, 5000 + n, mi.titulo, en(p0), en(p1), rt);
+      }
+      if (mi.texto && mi.texto.w > 1 && mi.texto.h > 1) {
+        const auto* extra = REXCVAR_GET(dbz3_iw_ficha_paginas) && n <= 10 && mi.numero == n - 1
+            ? &in.dm->detalles_extra[size_t(n - 1)] : nullptr;
+        const int ultima = extra ? int(extra->size()) : 0;
+        detalle_pagina_ = PaginaDetalle(detalle_pagina_, ultima, pulsado);
+        const Imagen& hoja = detalle_pagina_ ? (*extra)[size_t(detalle_pagina_ - 1)] : mi.texto;
+        const int clave = detalle_pagina_ ? 50000 + 16 * n + detalle_pagina_ : 6000 + n;
+        Encajar(float(hoja.w), float(hoja.h), centro, 380, paneles ? 496.f : 440.f, 340, 2.0f, p0, p1);
+        Imagen2(dl, clave, hoja, en(p0), en(p1));
+        if (ultima) {
+          // 2FBC10: ambos extremos tienen estado propio; no hay vuelta circular.
+          if (paneles) {
+            for (int grupo : {detalle_pagina_ ? 60 : 54, detalle_pagina_ < ultima ? 63 : 57})
+              for (const auto& e : g_ficha_reposo[grupo]) pintar(e, IM_COL32(255,255,255,int(255*std::clamp(e.tinte[3],0.f,1.f))));
+          }
+          const auto cuenta = std::to_string(detalle_pagina_ + 1) + "/" + std::to_string(ultima + 1);
+          S::MenuText(dl, a.At(centro, paneles ? 608.f : 640.f), lin * .75f, cuenta.c_str(), false, false, 150 * a.s);
+          if (pulsado & (kLeft | kRight)) REXLOG_INFO("dbz3 iw ficha: M{} pagina {}", n, cuenta);
+        }
+        objetivo = true;
+      }
     }
-    if (!in.regla.empty()) parrafo(in.regla.c_str(), 572, lin * 0.75f, 34);
+    // PasoIW asigna la regla de M1 por defecto a entrenamientos sin combate.
+    if (consulta) {
+      if (!objetivo) parrafo(T::T("Instrucciones no disponibles", "Instructions unavailable"), 380, lin * .75f, 34);
+    } else if ((!unico || !objetivo) && !in.regla.empty()) parrafo(in.regla.c_str(), unico ? 380 : 572, lin * 0.75f, 34);
   } else if (vista == 0) {   // MISSION SETTINGS: DIFFICULTY y CHARACTER (t13 filas 0 y 1)
-    dificultad(86, 220);
-    Imagen2(dl, 3000 + kDifCar, De(ui, kDifCar), a.At(86, 314), a.At(294, 366), ImVec4(0, 40, 160, 80));
+    const float x = centro - 234;
+    dificultad(x, 220);
+    Imagen2(dl, 3000 + kDifCar, De(ui, kDifCar), a.At(x, 314), a.At(x + 208, 366), ImVec4(0, 40, 160, 80));
     const int jug = mt ? IWaB3(mt->jugador) : -1;
-    if (jug >= 0) S::MenuText(dl, a.At(320, 420), lin, NombreDe(jug).c_str(), true, false, 440 * a.s);
+    const float nombre_x = paneles ? x + 350.f : centro;
+    if (jug >= 0) S::MenuText(dl, a.At(nombre_x, 420), lin, NombreDe(jug).c_str(), true, false, 440 * a.s);
     // RE 2026-10-25: la mision fija el personaje en +0x14; la lista de 0x1D IDs de DragonMissionMenusCharacterNames...
     // (TitleScripts EU 0x2FC330) es para los minijuegos, no se recorre para la ficha.
   } else if (vista == 1) {   // CONTROLS: los del modo (combate de B3) y lo que pide la mision
     const char* l[] = {T::T("Combate con los controles de Budokai 3.", "Battle with the Budokai 3 controls."),
                        T::T("START: pausa.", "START: pause."), in.regla.c_str()};
-    float y = 180;
+    float y = paneles ? 260 : 180;
     for (const char* s : l) {
       if (*s) parrafo(s, y, lin, 24);
       y += 130;
@@ -5127,9 +5946,11 @@ PantallaDM::Accion PantallaDM::Ficha(ImDrawList* dl, const ImGuiIO& io, float t,
   } else {   // SKILL EDIT: pantalla de capsulas (EU 0x2E3F40 SkillEditFunc1; DS55)
     parrafo(T::T("Pulsa A para abrir SKILL EDIT", "Press A to open SKILL EDIT"),
             280, lin, 24);
-    S::MenuText(dl, a.At(320, 520), S::mode::kHead * a.s, T::T("Pulsa A para abrir SKILL EDIT", "Press A to open SKILL EDIT"),
+    if (!paneles) S::MenuText(dl, a.At(320, 520), S::mode::kHead * a.s, T::T("Pulsa A para abrir SKILL EDIT", "Press A to open SKILL EDIT"),
                 true, false, 440 * a.s);
   }
+  if (paneles) dl->PopClipRect();
+  auto ficha_clasica = [&] {
   // DIFFICULTY en las vistas que no son MISSION SETTINGS: un poco mas arriba (700 en vez de 712) para dejar libre el
   // panel BEST SCORE de abajo a la izquierda, que en el original va justo debajo (su cabecera es la misma fila).
   if (vista != 0) dificultad(70, 700);
@@ -5143,7 +5964,7 @@ PantallaDM::Accion PantallaDM::Ficha(ImDrawList* dl, const ImGuiIO& io, float t,
     const int rival = IWaB3(mt->rival);
     if (rival >= 0) S::MenuText(dl, a.At(875, 375), lin, NombreDe(rival).c_str(), true, false, 420 * a.s);
   }
-  // Panel Â«Normal â€” BEST SCOREÂ» de la ficha original (captura original_ficha_mision1.png de DS19): cabecera BEST SCORE
+  // Panel «Normal — BEST SCORE» de la ficha original (captura original_ficha_mision1.png de DS19): cabecera BEST SCORE
   // (334/1 t15) y debajo las filas SCORE (t17 fila 3) y RANK (t17 fila 1), con el guion de "sin marca" (t24 fila 1,
   // columna 2). RE 2026-10-25: DragonMissionMainMenu_TitleScripts (EU 0x2FC330) pinta la cabecera con los elementos 5/7
   // y 6 de la hoja 0xF (MiscellaneousGameProperties_Display_(1,5,7,0xF,0x20080) y (1,6,-1,0xF,0x40080)); las filas son
@@ -5179,44 +6000,48 @@ PantallaDM::Accion PantallaDM::Ficha(ImDrawList* dl, const ImGuiIO& io, float t,
             ImVec4(0, 40.0f * float(i), 208, 40.0f * float(i + 1)), menu_ == i ? IM_COL32_WHITE : IM_COL32(255, 255, 255, 120));
     if (menu_ == i) Imagen2(dl, 3000 + kFlecha, De(ui, kFlecha), a.At(646, y - 14), a.At(674, y + 14), ImVec4(24, 0, 0, 24));
   }
+  if (consulta) return;
   // MISSION START (t14), latiendo si es la elegida
   const float pulso = menu_ == 4 ? 0.8f + 0.2f * std::sin(t * 6.0f) : 0.8f;
   Imagen2(dl, 3000 + kMissionStart, De(ui, kMissionStart), a.At(875 - 185 * pulso, 760 - 44 * pulso),
           a.At(875 + 185 * pulso, 760 + 44 * pulso), ImVec4(0, 0, 0, 0),
           menu_ == 4 ? IM_COL32_WHITE : IM_COL32(255, 255, 255, 120));
-  S::mode::Help(dl, a, {{"A", menu_ == 4 ? T::T("Empezar", "Start") : T::T("Elegir", "Select")},
-                        {"B", T::T("Volver", "Back")}});
-  if (!aviso_.empty()) S::MenuText(dl, a.At(600, 870), S::mode::kSmall * a.s, aviso_.c_str(), false, true, 1050 * a.s);
+  };
+  if (!paneles) ficha_clasica();
+  if (consulta) S::mode::Help(dl, lienzo, {{"B", T::T("Volver", "Back")}});
+  else S::mode::Help(dl, lienzo, {{"A", menu_ == 4 ? T::T("Empezar", "Start") : T::T("Elegir", "Select")},
+                                   {"B", T::T("Volver", "Back")}});
+  std::string aviso = aviso_;
+  if (aviso.empty() && mt && edit_preparado_ && g_habilidades_validas && !consulta) {
+    const auto carga = ResolverEquipoIW(*mt, edit_equipo_);
+    std::string huecos;
+    for (size_t k = 0; k < carga.omitidas.size(); ++k) {
+      if (!carga.omitidas[k]) continue;
+      if (!huecos.empty()) huecos += ", ";
+      huecos += std::to_string(k + 1);
+    }
+    if (!huecos.empty())
+      aviso = T::T("Cápsulas sin efecto en los huecos ", "Capsules without effect in slots ") + huecos;
+  }
+  if (!aviso.empty()) S::MenuText(dl, lienzo.At(600, paneles ? 835 : 845),
+                                 S::mode::kSmall * lienzo.s, aviso.c_str(), false, true, 1050 * lienzo.s);
   if (pulsado & kB) {
+    detalle_pagina_ = 0;
     menu_ = 4;
     return kVolver;
   }
+  if (consulta) return kNada;  // A y START tampoco pueden lanzar la regla de otro entrenamiento
   if ((pulsado & kStart) || ((pulsado & kA) && menu_ == 4)) {
-    // Solo pruebas (tools/pruebas.py / iw_campana.py): DBZ3_TEST_IW_EQUIPO = "id,id,..." (8 huecos) hace de equipo
-    // editado, como si saliera del Skill Edit (IW-F14: capsula de Zeni 767..771 en el equipo lanzado).
-    if (const char* e = std::getenv("DBZ3_TEST_IW_EQUIPO"); e && *e && !edit_preparado_) {
-      std::array<int, 8> q{};
-      size_t k = 0;
-      for (const char* s = e; *s && k < 8; ++k) {
-        q[k] = std::atoi(s);
-        s = std::strchr(s, ',');
-        if (!s) break;
-        ++s;
-      }
-      edit_equipo_ = q;
-      edit_preparado_ = true;
-      REXLOG_INFO("dbz3 iw capsulas: prueba: equipo {}", e);
-    }
-    if (mt && !PrepararEquipoIW(*mt, edit_preparado_ ? &edit_equipo_ : nullptr)) {
-      aviso_ = T::T("Falta una cÃ¡psula", "Missing capsule");
-      return kNada;
-    }
-    if (mt) {   // EU 0x2FA200: Ãºltima selecciÃ³n global, NO forma parte del archivo de guardado
+    if (mt) {
+      // M10 necesita también la Senzu de la cuarta ranura fija aunque se pulse START directamente.
+      const std::array<int, 8> vacio{};
+      PrepararEquipoIW(*mt, edit_preparado_ ? &edit_equipo_ : n == 10 ? &vacio : nullptr);
       edit_ultima_mision_ = n;
       edit_ultimo_equipo_ = edit_equipo_;
       for (size_t k = 0; k < 8; ++k)
         if (mt->habilidades[k] >= 0) edit_ultimo_equipo_[k] = IdActivacionIW(ActivacionFijaIW(mt->habilidades[k], k));
     }
+    detalle_pagina_ = 0;
     menu_ = 4;
     // EU 0x20E860 LoadWaitEndDragonMissionSelectionBattleFunc -> EU 0x20E630 LoadWaitVsStageBattleFunc:
     // Audio_PickRandomVoiceVariant (EU 0x1FC660) elige la variante de voz al montar el combate de la mision; en
@@ -5232,25 +6057,51 @@ PantallaDM::Accion PantallaDM::Ficha(ImDrawList* dl, const ImGuiIO& io, float t,
   return kNada;
 }
 
-// Sonidos del resultado (F5): ADX de la copia del jugador (pasarela::OirAdxPs2). kSonidos[evento] = {AFS, entrada};
-// entrada -1 = sin localizar (no suena).
 void PantallaDM::SonidoResultado(const InfoDM& in, int evento) {
-  struct Son {
-    const char* afs;
-    int entrada;
-  };
-  static constexpr Son kSonidos[3] = {{"ADX_CMN.AFS", -1}, {"ADX_CMN.AFS", -1}, {"ADX_CMN.AFS", -1}};
-  const Son& x = kSonidos[std::clamp(evento, 0, 2)];
-  REXLOG_INFO("dbz3 misiones: iw: resultado, sonido {} ({} {})", evento, x.afs, x.entrada);
-  if (x.entrada < 0 || in.dm->raiz.empty()) return;
-  OirAdxPs2(in.dm->raiz, x.afs, x.entrada,
-            dbz3::settings::AudioMute() ? 0.0f : float(dbz3::settings::MasterVolume()));
+  constexpr std::array<int, 3> secuencias = {0x15, 0x0E, 0x0F};
+  static std::filesystem::path ultima;
+  static std::array<dbz3::iwiop::Voz, 3> sonidos;
+  static std::array<bool, 3> del_disco{};
+  static bool preparados = false;
+  const auto ruta = in.dm ? in.dm->raiz : std::filesystem::path{};
+  if (!preparados || ruta != ultima) {
+    ultima = ruta;
+    preparados = true;
+    sonidos = {};
+    AfsPs2 afs;
+    if (!ruta.empty() && afs.Abrir(ruta, "DATA_CMN.AFS") && afs.Cuantas() > 1131) {
+      const auto cuerpo = afs.Entrada(1129), indice = afs.Entrada(1130), sec = afs.Entrada(1131);
+      for (size_t i = 0; i < sonidos.size(); ++i)
+        sonidos[i] = dbz3::iwiop::LeerBanco(cuerpo, indice, sec, secuencias[i]);
+    }
+    for (size_t i = 0; i < sonidos.size(); ++i) {
+      del_disco[i] = !sonidos[i].pcm.empty();
+      if (del_disco[i]) continue;
+      auto& voz = sonidos[i];
+      voz.rutas = 3;
+      constexpr int cuadros = 4320;
+      constexpr std::array<float, 3> frecuencias = {520.0f, 740.0f, 440.0f};
+      voz.pcm.reserve(cuadros * 2);
+      for (int j = 0; j < cuadros; ++j) {
+        const float k = float(j) / cuadros;
+        const float nivel = std::min(k * 35.0f, 1.0f) * (1.0f-k) * (1.0f-k);
+        const auto pulso = int16_t(4600.0f * nivel * std::sin(6.2831853f * frecuencias[i] * float(j) / 48000.0f));
+        voz.pcm.push_back(pulso);
+        voz.pcm.push_back(pulso);
+      }
+    }
+  }
+  if (res_sonido_) dbz3::iwsonido::Salida().Mezcla().Parar(res_sonido_);
+  const auto& voz = sonidos[size_t(evento)];
+  res_sonido_ = dbz3::iwiop::Oir(voz);
+  REXLOG_INFO("dbz3 iw resultado combate: sonido {:#x} {} (muestra {}) voz {}",
+              secuencias[size_t(evento)], del_disco[size_t(evento)] ? "disco" : "propio", voz.muestra, res_sonido_);
 }
 
 bool PantallaDM::Resultado(ImDrawList* dl, const ImGuiIO& io, float t, uint16_t pulsado, const InfoDM& in,
                           const ResultadoDM& r, bool vuelta_pendiente) {
-  if (!in.dm) return true;
-  if (r.mision <= 0) {   // DS153: resultado de un minijuego (0x7D0-0x7E1)
+  if (r.mision <= 0) {
+    if (!in.dm) return true;   // DS153: resultado de un minijuego (0x7D0-0x7E1)
     // Si su modulo ya pinto su propia pantalla (iw_mini_disparo.cpp / iw_mini_botones.cpp), el original ensena UN solo
     // panel: el mapa no repite otro; solo consume el resultado y sigue (escena/video de despues, como siempre).
     if (iwmini::ClaveConPanelPropioIW(r.clave_mini)) {
@@ -5292,159 +6143,157 @@ bool PantallaDM::Resultado(ImDrawList* dl, const ImGuiIO& io, float t, uint16_t 
     S::mode::Help(dl, a, {{"A", completo ? T::T("Al mapa", "To the map") : T::T("Saltar", "Skip")}});
     return false;
   }
-  DibujarFondo(dl, io, t, in, vuelta_pendiente);
-  dl->AddRectFilled(ImVec2(0, 0), io.DisplaySize, IM_COL32(0, 0, 0, 215));
-  const auto a = S::GameArea(io);
-  const auto& ui = in.dm->ui;
-  ImVec2 p0, p1;
-  dl->AddRectFilled(a.At(330, 80), a.At(870, 820), IM_COL32(6, 22, 40, 255));
-  Imagen2(dl, 3000 + kPanel, De(ui, kPanel), a.At(330, 80), a.At(870, 820));
-  if (in.textos && r.mision >= 1 && r.mision - 1 < int(in.textos->misiones.size())) {
-    const Imagen& ti = in.textos->misiones[size_t(r.mision - 1)].titulo;
-    const ImVec4 rt = Recorte(ti);
-    Encajar(rt.z - rt.x, rt.w - rt.y, 600, 145, 500, 64, 3.0f, p0, p1);
-    Imagen2(dl, 5000 + r.mision, ti, a.At(p0.x, p0.y), a.At(p1.x, p1.y), rt);
-  } else if (const int im = r.clave_mini - 0x7D0; r.mision <= 0 && im >= 0 && im < int(in.dm->titulos_mini.size()) &&
-                                                  in.dm->titulos_mini[size_t(im)]) {   // s1 F04.3: titulo del minijuego
-    const Imagen& ti = in.dm->titulos_mini[size_t(im)];
-    const ImVec4 rt = Recorte(ti);
-    Encajar(rt.z - rt.x, rt.w - rt.y, 600, 145, 500, 64, 3.0f, p0, p1);
-    Imagen2(dl, 5600 + im, ti, a.At(p0.x, p0.y), a.At(p1.x, p1.y), rt);
+  if (in.dm) DibujarFondo(dl, io, t, in, vuelta_pendiente);
+  if (res_t0_ < 0) {
+    res_t0_ = t;
+    res_sonadas_ = 0;
+    SonidoResultado(in, 0);
   }
-  // Filas en el orden de la hoja 334/1 t17 (filas de 32 px: 0 TIME, 1 RANK, 2 BRICKS DESTROYED, 3 SCORE, 4 TOTAL
-  // SCORE). Combate: TIME y RANK (con New!), sin puntos, como IW. Minijuego: TIME, RANK, objetos (solo cuando la
-  // pantalla del minijuego los da), SCORE y TOTAL SCORE. DS108: SCORE/TOTAL SCORE salen de `score` (fila TOTAL SCORE
-  // de Results_ComputeTotalsAndRewards, EU 0x2E9AF0: +0x0C/+0x0D del bloque de resultados), EARNED de `zeni` (+0x13)
-  // y TOTAL ZENI de `saldo` (iRam005c154c, el monedero que ya sumo Battle_ApplyResultRewards, EU 0x28A020).
-  const bool mini = r.mision <= 0;
-  const int score = r.score >= 0 ? r.score : r.puntos;
-  const int zeni = r.zeni;
-  const int saldo = r.saldo >= 0 ? r.saldo : LeerProgreso("iw_zeni", 0) + zeni;
-  std::vector<int> filas;
-  if (r.con_tiempo) filas.push_back(0);   // MSN019 (0x7E1) no lleva TIME en su resultado
-  filas.push_back(1);
-  if (mini) {
-    if (r.ladrillos >= 0 || r.objetos >= 0) filas.push_back(2);
-    filas.push_back(3);
-    filas.push_back(4);
-  }
-  // Ritmo de IW (60 fps): Results_StateBeginRoll espera 100 cuadros antes de la primera fila y Results_UpdateTally
-  // pasa de fila cada 60; al acabar, el premio (Results_BeginOutcome). A salta el conteo.
-  constexpr float kAntes = 100.0f / 60.0f, kFila = 60.0f / 60.0f;
-  if (res_t0_ < 0) res_t0_ = t, res_sonadas_ = 0;
-  const int n = int(filas.size());
-  // LoadWaitRewardScreen EU 0x285F30 lee el premio y el monedero en filas distintas.
-  const bool con_total = r.saldo >= 0;   // solo saldo confirmado, nunca sumar el premio otra vez
-  const int extra = con_total ? 2 : 1;
+  const int filas = int(std::count_if(r.notas.begin(), r.notas.end(), [](int nota) { return nota >= 0; }));
+  constexpr float kEntrada = 0.30f, kSeparacion = 0.46f, kCuenta = 0.85f;
+  const float inicio_premio = kEntrada + filas * kSeparacion;
+  const float fin_premio = inicio_premio + kCuenta;
+  float transcurrido = t - res_t0_;
   if (pulsado & (kA | kStart | kB)) {
-    if (res_sonadas_ >= n + extra) {
+    if (transcurrido >= fin_premio) {
       res_t0_ = -1;
-      CallarAdxPs2();
+      if (res_sonido_) dbz3::iwsonido::Salida().Mezcla().Parar(res_sonido_);
+      res_sonido_ = 0;
       return true;
     }
-    res_t0_ = t - kAntes - kFila * float(n + extra) - 0.01f;   // todo a la vista
+    res_t0_ = t - fin_premio - 0.01f;
+    transcurrido = fin_premio + 0.01f;
   }
-  const float el = t - res_t0_;
-  const int vistas = el < kAntes ? 0 : std::min(n + extra, 1 + int((el - kAntes) / kFila));
-  const float frac = el < kAntes ? 0.0f : std::fmod(el - kAntes, kFila) / kFila;          // de la fila que entra
-  while (res_sonadas_ < vistas) SonidoResultado(in, res_sonadas_++ < n ? 0 : zeni > 0 ? 1 : 2);
-  const float paso = n > 4 ? 56.0f : n > 3 ? 64.0f : 80.0f;
-  const float ez = mini ? (n > 4 ? 530.0f : 520.0f) : 600.0f;
-  const float tz = ez + 60.0f;
-  auto etiqueta = [&](int fila, float y) {
-    Imagen2(dl, 3000 + kEtiquetas, De(ui, kEtiquetas), a.At(370, y - 24), a.At(598, y + 24),
-            ImVec4(0, 32.0f * float(fila), 152, 32.0f * float(fila + 1)));
-  };
-  auto rango = [&](float y) {
-    if (r.rango == -2) return;   // fase 1 (7/11): fallo sin rango (vuelo, EU 0x33C420)
-    const int rg = r.rango >= 0 ? std::min(r.rango, 4) : Rango(mini ? score : r.puntos), col = rg >= 3 ? rg - 3 : rg,
-              fila = rg >= 3 ? 1 : 0;
-    Imagen2(dl, 3000 + kRangos, De(ui, kRangos), a.At(778, y - 34), a.At(830, y + 34),
-            ImVec4(32.0f * float(col), 40.0f * float(fila), 32.0f * float(col + 1), 40.0f * float(fila + 1)));
-  };
-  auto nuevo = [&](float x1, float y) {   // New! a la izquierda de x1 (px de pantalla)
-    const float b = 3.0f * std::sin(t * 5.0f);
-    Imagen2(dl, 1000 + kNew, De(in.dm->iconos, kNew), ImVec2(x1 - 88 * a.s, a.At(0, y - 32 + b).y),
-            ImVec2(x1, a.At(0, y + 32 + b).y));
-  };
-  // EU 0x2E9D40 Results_UpdateTally
-  for (int i = 0; i < std::min(vistas, n); ++i) {
-    const float y = 235.0f + paso * float(i);
-    // La cifra de la fila que entra sube de 0 a su valor en media fila. RE 2026-10-25: Results_UpdateTally (EU
-    // 0x2E9D40) suma la fila al total al acabar su espera de 60 cuadros (iRam0049cd68+0x70 += +0x74) y
-    // Results_ComputeTotalsAndRewards (0x2E9AF0) vuelca la suma en el bloque de resultado (+0x0C/+0x0D).
-    const float k = i + 1 < vistas ? 1.0f : std::min(1.0f, frac * 2.0f);
-    etiqueta(filas[size_t(i)], y);
-    switch (filas[size_t(i)]) {
-      case 0: {   // TIME con centesimas (M'SS"CC), como +0x74 del bloque y Results_UpdateTally 0x2E9D40
-        const int cs = int(float(r.centesimas >= 0 ? r.centesimas : r.segundos * 100) * k);
-        char tiempo[24];
-        FormatearTextoIW(tiempo, sizeof(tiempo), "%d'%02d\"%02d", cs / 6000, (cs / 100) % 60, cs % 100);
-        Cifras(dl, true, tiempo, a.At(830, y), 54 * a.s, in);
-        break;
-      }
-      case 1:
-        rango(y);
-        if (r.mision > 0 && r.nuevo_record) nuevo(a.At(770, 0).x, y);
-        break;
-      case 2: {   // objetos: en 0x7D3 es BRICKS DESTROYED (334/1 t17 fila 2); en los demas, [H] la etiqueta
-        const int obj = r.ladrillos >= 0 ? r.ladrillos : r.objetos;
-        Cifras(dl, true, std::to_string(int(float(obj) * k)), a.At(830, y), 54 * a.s, in);
-        break;
-      }
-      case 3: {
-        const float izq = Cifras(dl, true, std::to_string(int(float(score) * k)), a.At(830, y), 54 * a.s, in);
-        if (r.nuevo_record) nuevo(izq - 4 * a.s, y);
-        break;
-      }
-      default:
-        Cifras(dl, true, std::to_string(int(float(score) * k)), a.At(830, y), 54 * a.s, in);
-    }
+  const int fase = transcurrido >= fin_premio ? 2 : transcurrido >= inicio_premio ? 1 : 0;
+  if (fase != res_sonadas_) {
+    res_sonadas_ = fase;
+    SonidoResultado(in, fase);
   }
-  if (vistas > n) {   // EARNED! ... ZENI (333/0 t19 y t07): premio del bloque de resultados (+0x13)
-    Imagen2(dl, 4000 + kEarned, De(in.dm->road, kEarned), a.At(370, ez - 32), a.At(575, ez + 32));
-    Cifras(dl, true, std::to_string(zeni), a.At(735, ez), 54 * a.s, in);
-    Imagen2(dl, 4000 + kZeniTxt, De(in.dm->road, kZeniTxt), a.At(742, ez - 10), a.At(832, ez + 28));
-  }
-  // TOTAL ... ZENI (333/0 t20 y t07): monedero de IW ya sumado (iRam005c154c), como pinta LoadWaitRewardScreen.
-  // EU 0x285F30 LoadWaitRewardScreen
-  if (con_total && vistas > n + 1) {
-    Imagen2(dl, 4000 + kTotal, De(in.dm->road, kTotal), a.At(370, tz - 32), a.At(575, tz + 32));
-    Cifras(dl, true, std::to_string(std::max(saldo, 0)), a.At(735, tz), 54 * a.s, in);
-    Imagen2(dl, 4000 + kZeniTxt, De(in.dm->road, kZeniTxt), a.At(742, tz - 10), a.At(832, tz + 28));
-  }
-  S::mode::Help(dl, a, {{"A", vistas >= n + extra ? T::T("Al mapa", "To the map") : T::T("Saltar", "Skip")}});
+  DibujarResultadoCombate(dl, io, in, r, transcurrido, inicio_premio, kCuenta, fase == 2);
   return false;
 }
 
-// US 0x82109BA0 / EU 0x82109CA0: entrada de los dos registros de selecciÃ³n,
-// ANTES de que sub_82112260 los lea. Se consume una sola peticiÃ³n explÃ­cita de
-// MISSION START; no se escribe la partida B3 ni la tabla por defecto de luchadores.
-void AplicarEquipoCombateIW(uint8_t* base, uint32_t seleccion) {
-  EquipoCombateIW q;
-  {
-    std::lock_guard<std::mutex> lock(g_equipo_combate_mu);
-    if (!g_equipo_combate.armado) return;
-    q = g_equipo_combate;
-    g_equipo_combate = {};
+void PantallaDM::DibujarResultadoCombate(ImDrawList* dl, const ImGuiIO& io, const InfoDM& in,
+                                         const ResultadoDM& r, float transcurrido, float inicio_premio,
+                                         float duracion_premio, bool completo) {
+  const auto a = AreaMapa(io);
+  constexpr float kEntrada = 0.30f, kSeparacion = 0.46f;
+  const std::string_view idioma = T::LangCode();
+  auto l = [idioma](const char* es, const char* en, const char* fr, const char* de,
+                    const char* it, const char* pt, const char* ja) {
+    return idioma == "es" ? es : idioma == "fr" ? fr : idioma == "de" ? de :
+           idioma == "it" ? it : idioma == "pt" ? pt : idioma == "ja" ? ja : en;
+  };
+  auto texto = [&](float x, float y, float tam, const char* valor, bool dorado, float ancho) {
+    S::MenuText(dl, a.At(x, y), tam * a.s, valor, dorado, false, ancho * a.s);
+  };
+  dl->AddRectFilled(ImVec2(), io.DisplaySize, IM_COL32(0, 0, 0, 192));
+  S::Frame(dl, a.At(200, 125), a.At(1000, 758), a.s);
+  texto(495, 179, 47, l("Misión superada", "Mission cleared", "Mission réussie", "Mission geschafft",
+                        "Missione completata", "Missão concluída", "ミッションクリア"), true, 490);
+  texto(869, 156, 23, l("Rango", "Rank", "Rang", "Rang", "Grado", "Classe", "ランク"), false, 135);
+  constexpr const char* rangos[] = {"C", "B", "A", "S", "Z"};
+  const int rango = r.rango >= 0 ? std::min(r.rango, 4) : Rango(r.score >= 0 ? r.score : r.puntos);
+  texto(869, 208, 72, rangos[rango], true, 120);
+  if (r.nuevo_record)
+    texto(869, 251, 20, l("Nuevo récord", "New record", "Nouveau record", "Neuer Rekord",
+                          "Nuovo record", "Novo recorde", "新記録"), true, 181);
+  if (in.textos && r.mision > 0 && r.mision - 1 < int(in.textos->misiones.size())) {
+    const Imagen& titulo = in.textos->misiones[size_t(r.mision - 1)].titulo;
+    if (titulo) {
+      const ImVec4 recorte = Recorte(titulo);
+      ImVec2 p0, p1;
+      Encajar(recorte.z - recorte.x, recorte.w - recorte.y, 495, 241, 485, 44, 3.0f, p0, p1);
+      Imagen2(dl, 5000 + r.mision, titulo, a.At(p0.x,p0.y), a.At(p1.x,p1.y), recorte);
+    }
   }
-  if (!misiones::Busy() || seleccion < 0x80000000u || seleccion > 0xFFFFFF00u) return;
-  const uint32_t rec = seleccion + 16;
-  if (int(REX_LOAD_U16(rec + 16)) != q.jugador || int(REX_LOAD_U16(rec + 96)) != q.rival) {
-    REXLOG_WARN("dbz3 iw capsulas: peticion de mision {} descartada: seleccion ajena", q.mision);
-    return;
+  const char* tiempo = l("Tiempo", "Time", "Temps", "Zeit", "Tempo", "Tempo", "タイム");
+  char tiempo_fila[64];
+  const int segundos = std::max(0, r.segundos);
+  if (r.con_tiempo)
+    FormatearTextoIW(tiempo_fila, sizeof(tiempo_fila), "%s  %d:%02d", tiempo, segundos / 60, segundos % 60);
+  else
+    FormatearTextoIW(tiempo_fila, sizeof(tiempo_fila), "%s", tiempo);
+  const char* etiquetas[] = {
+    l("Vida", "Health", "Vie", "Leben", "Salute", "Vida", "体力"),
+    r.tipo_notas == 2 ? l("Daño infligido", "Damage dealt", "Dégâts infligés", "Verursachter Schaden",
+                           "Danni inflitti", "Dano causado", "与えたダメージ")
+        : r.tipo_notas == 3 ? l("Vida del rival", "Opponent's health", "Vie de l’adversaire", "Leben des Gegners",
+                                 "Salute dell’avversario", "Vida do adversário", "相手の体力")
+        : tiempo_fila,
+    l("Técnica", "Technique", "Technique", "Technik", "Tecnica", "Técnica", "テクニック"),
+  };
+  auto estrella = [&](float x, float y, float radio, ImU32 color) {
+    const ImVec2 centro = a.At(x,y);
+    std::array<ImVec2, 10> puntas;
+    for (int i = 0; i < int(puntas.size()); ++i) {
+      const float angulo = -1.5707963f + i * 0.6283185f;
+      const float r = radio * (i % 2 ? 0.44f : 1.0f) * a.s;
+      puntas[size_t(i)] = ImVec2(centro.x + r * std::cos(angulo), centro.y + r * std::sin(angulo));
+    }
+    for (size_t i = 0; i < puntas.size(); ++i)
+      dl->AddTriangleFilled(centro, puntas[i], puntas[(i+1) % puntas.size()], color);
+  };
+  int fila = 0;
+  for (size_t i = 0; i < r.notas.size(); ++i) {
+    if (r.notas[i] < 0) continue;
+    const float y = 316.0f + 70.0f * fila;
+    const float edad = transcurrido - kEntrada - kSeparacion * fila++;
+    dl->AddRectFilled(a.At(236, y-28), a.At(962, y+28), IM_COL32(41, 79, 104, 140), 9 * a.s);
+    texto(435, y, 28, etiquetas[i], false, 363);
+    const int visibles = std::clamp(int(1.0f + edad * 19.0f), 0, std::min(7, r.notas[i]));
+    for (int j = 0; j < 7; ++j)
+      estrella(675.0f + 40.0f*j, y, 15, j < visibles ? IM_COL32(255,215,95,255) : IM_COL32(75,111,135,255));
   }
-  REX_STORE_U16(rec + 52, uint16_t(q.cantidad));
-  for (uint32_t i = 0; i < 7; ++i) REX_STORE_U16(rec + 54 + 2 * i, q.capsulas[i]);
-  REXLOG_INFO("dbz3 iw capsulas: mision {}, jugador {}: {} capsulas aplicadas antes del lector ({} {} {})",
-              q.mision, q.jugador, q.cantidad, q.capsulas[0], q.capsulas[1], q.capsulas[2]);
+  const float fraccion = std::clamp((transcurrido - inicio_premio) / duracion_premio, 0.0f, 1.0f);
+  dl->AddLine(a.At(235, 594), a.At(965, 594), IM_COL32(109, 176, 200, 195), a.s);
+  const auto zeni = [idioma](int cantidad) {
+    std::string cifra = std::to_string(cantidad);
+    if (cifra.size() > 3) {
+      const std::string_view separador = idioma == "en" || idioma == "ja" ? "," :
+                                         idioma == "fr" ? " " : ".";
+      for (size_t i = cifra.size(); i > 3; ) {
+        i -= 3;
+        cifra.insert(i, separador);
+      }
+    }
+    return cifra + (idioma == "ja" ? " ゼニー" : " ZENI");
+  };
+  const int contado = int(std::max(0, r.zeni) * fraccion);
+  const bool tiene_saldo = r.saldo >= 0;
+  const float x_premio = tiene_saldo ? 421.0f : 600.0f;
+  texto(x_premio, 628, 25, l("Premio de la misión", "Mission reward", "Récompense de mission",
+                            "Missionsbelohnung", "Premio missione", "Prêmio da missão",
+                            "ミッション報酬"), false, 310);
+  const std::string premio = (contado > 0 ? "+" : "") + zeni(contado);
+  texto(x_premio, 677, 45, premio.c_str(), true, 310);
+  if (tiene_saldo) {
+    dl->AddLine(a.At(600, 615), a.At(600, 721), IM_COL32(109, 176, 200, 125), a.s);
+    texto(779, 628, 25, l("Saldo total", "Total balance", "Solde total", "Gesamtguthaben",
+                          "Saldo totale", "Saldo total", "合計残高"), false, 310);
+    const int anterior = std::max(0, r.saldo - r.zeni);
+    const std::string total = zeni(anterior + int((r.saldo - anterior) * fraccion));
+    texto(779, 677, 45, total.c_str(), false, 310);
+    if (anterior > 0) {
+      const char* rotulo = l("Saldo anterior", "Previous balance", "Solde précédent", "Vorheriges Guthaben",
+                             "Saldo precedente", "Saldo anterior", "前の残高");
+      const std::string previo = std::string(rotulo) + "  " + zeni(anterior);
+      texto(779, 722, 19, previo.c_str(), false, 310);
+    }
+  }
+  S::mode::Help(dl, a, {{"A", completo ? l("Continuar", "Continue", "Continuer", "Weiter",
+                                            "Continua", "Continuar", "続ける")
+                                       : l("Saltar", "Skip", "Passer", "Überspringen",
+                                            "Salta", "Pular", "スキップ")}});
+}
+
+std::optional<std::vector<int>> TomarEquipoIW() {
+  std::lock_guard<std::mutex> lock(g_equipo_combate_mu);
+  if (!g_equipo_combate.armado) return std::nullopt;
+  std::vector<int> caps(g_equipo_combate.capsulas.begin(),
+                        g_equipo_combate.capsulas.begin() + g_equipo_combate.cantidad);
+  g_equipo_combate = {};
+  return caps;
 }
 
 }  // namespace dbz3::pasarela
-
-REX_EXTERN(sub_82109BA0);
-REX_EXTERN(__imp__sub_82109BA0);
-DBZ3_HOOK(sub_82109BA0, dbz3eu_sub_82109CA0) {
-  dbz3::pasarela::AplicarEquipoCombateIW(base, ctx.r3.u32);
-  orig(ctx, base);
-}

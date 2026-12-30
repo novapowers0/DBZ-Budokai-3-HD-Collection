@@ -1,0 +1,30 @@
+# Rollback universal (EU). Lo incluye CMakeLists.txt en la build dual de Windows cuando existen
+# generated_eu/sources.cmake; no hace falta pasar -DCMAKE_PROJECT_dbz3_INCLUDE a mano.
+# Mantener juntos rollback_eu.cmake y rb_eu_store.h en esta carpeta (src/net): rb_eu_store.h es
+# la cabecera forzada de las unidades EU; rb_store.h no cambia.
+function(dbz3_instrumentar_rollback_eu)
+    if(NOT WIN32 OR NOT DBZ3_DUAL_REGION OR NOT TARGET dbz3)
+        message(FATAL_ERROR "El registro EU necesita el objetivo dbz3 dual de Windows")
+    endif()
+    get_target_property(fuentes dbz3 SOURCES)
+    set(unidades "")
+    foreach(f IN LISTS fuentes)
+        if(f MATCHES "(^|/)dbz3_eu_recomp\\.[0-9]+\\.cpp$")
+            list(APPEND unidades "${f}")
+        endif()
+    endforeach()
+    file(GLOB originales "${CMAKE_CURRENT_SOURCE_DIR}/generated_eu/dbz3_eu_recomp.*.cpp")
+    list(LENGTH originales esperadas)
+    list(LENGTH unidades n)
+    if(n EQUAL 0 OR NOT n EQUAL esperadas)
+        message(FATAL_ERROR "Cobertura del registro EU incompleta (${n}/${esperadas})")
+    endif()
+    foreach(f IN LISTS unidades)
+        set_property(SOURCE "${f}" APPEND PROPERTY COMPILE_DEFINITIONS DBZ3_RBW_TU=1)
+        set_property(SOURCE "${f}" APPEND PROPERTY COMPILE_OPTIONS
+                     "-include" "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/rb_eu_store.h")
+    endforeach()
+    set_property(SOURCE src/net/netplay.cpp APPEND PROPERTY COMPILE_DEFINITIONS DBZ3_RBW_EU=1)
+    message(STATUS "Rollback EU: ${n} unidades PPC instrumentadas, incluidas las de fusion_ki")
+endfunction()
+cmake_language(DEFER CALL dbz3_instrumentar_rollback_eu)

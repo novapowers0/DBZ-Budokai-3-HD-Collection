@@ -1,0 +1,310 @@
+# Dragon Rogue rework: eventos con decision y consecuencia. Generado por R1/rework/generar_datos.py.
+version = 3
+
+[[evento]]
+id = "kaio_entreno"
+pj = 16
+tit = ["Entrenamiento del Kaio-shin", "Supreme Kai's Training", "Entraînement du Kaio-shin", "Training des Kaioshin", "Allenamento del Kaio-shin", "Treino do Kaio-shin", "界王神の修行"]
+tex = ["El Kaio-shin del Este te reta a superar tus límites.", "The East Supreme Kai challenges you to break your limits.", "Le Kaio-shin de l'Est te défie de dépasser tes limites.", "Der Ober-Kaioshin des Ostens fordert dich heraus, deine Grenzen zu sprengen.", "Il Kaio-shin dell'Est ti sfida a superare i tuoi limiti.", "O Kaio-shin do Leste te desafia a superar seus limites.", "東の界王神が限界突破の特訓を申し込む。"]
+[[evento.op]]
+txt = ["Aceptar: +300 de vida máxima", "Accept: +300 max health", "Accepter : +300 de vie max", "Annehmen: +300 max. Leben", "Accetta: +300 vita max", "Aceitar: +300 de vida máx", "受ける：最大HP+300"]
+efe = "vida_max"
+val = 300
+[[evento.op]]
+txt = ["Retarle: carta aleatoria", "Challenge him: random card", "Le défier : carte aléatoire", "Ihn fordern: Zufallskarte", "Sfidarlo: carta casuale", "Desafiá-lo: carta aleatória", "挑戦：ランダムなカード"]
+efe = "carta"
+val = 0
+
+[[evento]]
+id = "gero_lab"
+pj = 32
+tit = ["El laboratorio del Dr. Gero", "Dr. Gero's Lab", "Laboratoire du Dr Gero", "Dr.-Geros Labor", "Laboratorio del Dr. Gero", "Laboratório do Dr. Gero", "ゲロ博士の研究室"]
+tex = ["Entre probetas, el Dr. Gero te ofrece un suero sin etiqueta.", "Among beakers, Dr. Gero offers an unlabeled serum.", "Parmi les éprouvettes, le Dr Gero propose un sérum sans étiquette.", "Zwischen Bechern bietet Dr. Gero ein Serum ohne Etikett.", "Tra le provette, il Dr. Gero offre un siero senza etichetta.", "Entre tubos, Dr. Gero oferece um soro sem rótulo.", "ゲロ博士がラベルのない血清を差し出す。"]
+[[evento.op]]
+txt = ["Beberlo: carta aleatoria", "Drink it: random card", "Le boire : carte aléatoire", "Trinken: Zufallskarte", "Berlo: carta casuale", "Beber: carta aleatória", "飲む：ランダムなカード"]
+efe = "carta"
+val = 0
+[[evento.op]]
+txt = ["Vender chatarra: +60 Zenie", "Sell scrap: +60 Zeni", "Vendre la ferraille : +60 Zenie", "Schrott verkaufen: +60 Zeni", "Vendere rottami: +60 Zenie", "Vender sucata: +60 Zenie", "売る：ゼニー+60"]
+efe = "zeni"
+val = 60
+
+[[evento]]
+id = "satan_apuesta"
+pj = 14
+tit = ["La apuesta de Mr. Satán", "Mr. Satan's Bet", "Pari de M. Satan", "Mr. Satans Wette", "Scommessa di Mr. Satan", "Aposta do Mr. Satan", "ミスター・サタンの賭け"]
+tex = ["Mr. Satán presume de ser campeón del mundo.", "Mr. Satan brags about being world champion.", "M. Satan se vante d'être champion du monde.", "Mr. Satan prahlt, Weltmeister zu sein.", "Mr. Satan si vanta di essere campione del mondo.", "Mr. Satan se gaba de ser campeão mundial.", "ミスター・サタンが世界王者を名乗る。"]
+[[evento.op]]
+txt = ["Pedir un autógrafo: carta aleatoria", "Ask for an autograph: random card", "Demander un autographe : carte aléatoire", "Um ein Autogramm bitten: Zufallskarte", "Chiedere un autografo: carta casuale", "Pedir um autógrafo: carta aleatória", "サインをもらう：ランダムなカード"]
+efe = "carta"
+val = 0
+[[evento.op]]
+txt = ["Pedir entrenamiento: mejora una carta", "Ask for training: upgrade a card", "Demander un entraînement : améliorer une carte", "Training erbitten: Karte verbessern", "Chiedere allenamento: migliora una carta", "Pedir treino: melhora uma carta", "特訓：カード強化"]
+efe = "mejorar"
+val = 0
+
+[[evento]]
+id = "videl_rescate"
+pj = 15
+tit = ["Rescate de Videl", "Rescuing Videl", "Sauvetage de Videl", "Videls Rettung", "Salvataggio di Videl", "Resgate de Videl", "ビーデルの救出"]
+tex = ["Videl está rodeada de secuaces; puedes ayudarla.", "Videl is surrounded by thugs; you can help her.", "Videl est entourée de voyous ; tu peux l'aider.", "Videl ist von Schlägern umringt; du kannst helfen.", "Videl è circondata da sgherri; puoi aiutarla.", "Videl está cercada por capangas; você pode ajudá-la.", "ビーデルが悪党に囲まれている。"]
+[[evento.op]]
+txt = ["Ayudarla: cura 800", "Help her: heal 800", "L'aider : soigner 800", "Helfen: 800 heilen", "Aiutarla: cura 800", "Ajudá-la: cura 800", "助ける：HP800回復"]
+efe = "curar"
+val = 800
+[[evento.op]]
+txt = ["Aceptar su cinta de campeona: reliquia aleatoria", "Accept her champion's ribbon: random relic", "Accepter son ruban de championne : relique aléatoire", "Ihr Meisterband annehmen: zufällige Reliquie", "Accetta la sua fascia di campionessa: reliquia casuale", "Aceitar a faixa de campeã dela: relíquia aleatória", "彼女の王者の鉢巻を受け取る：ランダムな遺物"]
+efe = "reliquia"
+val = 0
+
+[[evento]]
+id = "goku_banquete"
+pj = 0
+tit = ["El banquete de Goku", "Goku's Feast", "Banquet de Goku", "Gokus Festmahl", "Banchetto di Goku", "Banquete de Goku", "悟空のごちそう"]
+tex = ["Goku te invita a una montaña de comida recién cocinada.", "Goku invites you to a mountain of fresh food.", "Goku t'invite devant une montagne de plats frais.", "Goku lädt dich zu einem Berg frischen Essens ein.", "Goku ti invita a una montagna di cibo appena cucinato.", "Goku te convida para uma montanha de comida fresca.", "悟空が出来たての料理の山に招待する。"]
+[[evento.op]]
+txt = ["Comer: cura 1200", "Eat: heal 1200", "Manger : soigner 1200", "Essen: 1200 heilen", "Mangiare: cura 1200", "Comer: cura 1200", "食べる：HP1200回復"]
+efe = "curar"
+val = 1200
+[[evento.op]]
+txt = ["Entrenar: mejora una carta", "Train: upgrade a card", "S'entraîner : améliorer une carte", "Trainieren: Karte verbessern", "Allenarsi: migliora una carta", "Treinar: melhora uma carta", "修行：カード強化"]
+efe = "mejorar"
+val = 0
+
+[[evento]]
+id = "vegeta_orgullo"
+pj = 7
+tit = ["El orgullo de Vegeta", "Vegeta's Pride", "Fierté de Vegeta", "Vegetas Stolz", "Orgoglio di Vegeta", "Orgulho de Vegeta", "ベジータの誇り"]
+tex = ["Vegeta quiere saber si eres un rival digno de su orgullo saiyan.", "Vegeta wants to know if you are worthy of his Saiyan pride.", "Vegeta veut savoir si tu es digne de sa fierté saiyan.", "Vegeta will wissen, ob du seines Saiyan-Stolzes würdig bist.", "Vegeta vuole sapere se sei degno del suo orgoglio saiyan.", "Vegeta quer saber se você é digno do orgulho saiyan.", "ベジータはお前がサイヤ人の誇りにふさわしいか知りたがる。"]
+[[evento.op]]
+txt = ["Aceptar el duelo: carta aleatoria", "Accept the duel: random card", "Accepter le duel : carte aléatoire", "Duell annehmen: Zufallskarte", "Accetta il duello: carta casuale", "Aceitar o duelo: carta aleatória", "勝負：ランダムなカード"]
+efe = "carta"
+val = 0
+[[evento.op]]
+txt = ["Marcharte: +40 Zenie", "Leave: +40 Zeni", "Partir : +40 Zenie", "Gehen: +40 Zeni", "Andartene: +40 Zenie", "Sair: +40 Zenie", "去る：ゼニー+40"]
+efe = "zeni"
+val = 40
+
+[[evento]]
+id = "piccolo_meditacion"
+pj = 11
+tit = ["La meditación de Piccolo", "Piccolo's Meditation", "Méditation de Piccolo", "Piccolos Meditation", "Meditazione di Piccolo", "Meditação de Piccolo", "ピッコロの瞑想"]
+tex = ["Piccolo te enseña a concentrar el ki sin mover un músculo.", "Piccolo teaches you to focus your ki without moving.", "Piccolo t'apprend à concentrer ton ki sans bouger.", "Piccolo lehrt dich, dein Ki ohne Bewegung zu bündeln.", "Piccolo ti insegna a concentrare il ki da fermo.", "Piccolo ensina a concentrar o ki sem se mover.", "ピッコロが動かずに気を集中する術を教える。"]
+[[evento.op]]
+txt = ["Meditar: +2 cambios", "Meditate: +2 rerolls", "Méditer : +2 changements", "Meditieren: +2 Wechsel", "Meditare: +2 cambi", "Meditar: +2 trocas", "瞑想：引き直し+2"]
+efe = "cambio"
+val = 2
+[[evento.op]]
+txt = ["Aceptar su reto: reliquia aleatoria", "Accept his challenge: random relic", "Accepter son défi : relique aléatoire", "Seine Herausforderung annehmen: zufällige Reliquie", "Accettare la sfida: reliquia casuale", "Aceitar o desafio: relíquia aleatória", "挑戦を受ける：ランダムな遺物"]
+efe = "reliquia"
+val = 0
+
+[[evento]]
+id = "krilin_senzu"
+pj = 10
+tit = ["El senzu de Krilin", "Krillin's Senzu", "Senzu de Krilin", "Krilins Senzu", "Senzu di Crilin", "Senzu de Kuririn", "クリリンの仙豆"]
+tex = ["Krilin guarda un senzu para emergencias.", "Krillin keeps a senzu for emergencies.", "Krilin garde un senzu pour les urgences.", "Krillin bewahrt einen Senzu für Notfälle auf.", "Crilin tiene un senzu per le emergenze.", "Kuririn guarda um senzu para emergências.", "クリリンが緊急用の仙豆を渡すか迷う。"]
+[[evento.op]]
+txt = ["Tomarlo: cura 1500", "Take it: heal 1500", "Le prendre : soigner 1500", "Nehmen: 1500 heilen", "Prenderlo: cura 1500", "Pegar: cura 1500", "もらう：HP1500回復"]
+efe = "curar"
+val = 1500
+[[evento.op]]
+txt = ["Plantar la semilla: reliquia aleatoria", "Plant the seed: random relic", "Planter la graine : relique aléatoire", "Den Samen pflanzen: zufällige Reliquie", "Piantare il seme: reliquia casuale", "Plantar a semente: relíquia aleatória", "種を植える：ランダムな遺物"]
+efe = "reliquia"
+val = 0
+
+[[evento]]
+id = "yamcha_bandido"
+pj = 13
+tit = ["Yamcha y los bandidos", "Yamcha and the Bandits", "Yamcha et les bandits", "Yamcha und die Banditen", "Yamcha e i banditi", "Yamcha e os bandidos", "ヤムチャと山賊"]
+tex = ["Unos bandidos asaltan a Yamcha junto a un escondite lleno de tesoros.", "Bandits ambush Yamcha next to a treasure hideout.", "Des bandits attaquent Yamcha près d'une cache pleine de trésors.", "Banditen überfallen Yamcha neben einem Schatzversteck.", "Dei banditi assaltano Yamcha vicino a un covo di tesori.", "Bandidos assaltam Yamcha ao lado de um esconderijo cheio de tesouros.", "山賊が財宝の隠れ家のそばでヤムチャを襲う。"]
+[[evento.op]]
+txt = ["Luchar: +50 Zenie", "Fight: +50 Zeni", "Combattre : +50 Zenie", "Kämpfen: +50 Zeni", "Combattere: +50 Zenie", "Lutar: +50 Zenie", "戦う：ゼニー+50"]
+efe = "zeni"
+val = 50
+[[evento.op]]
+txt = ["Saquear: reliquia aleatoria", "Loot: random relic", "Piller : relique aléatoire", "Plündern: zufällige Reliquie", "Saccheggiare: reliquia casuale", "Saquear: relíquia aleatória", "漁る：ランダムな遺物"]
+efe = "reliquia"
+val = 0
+
+[[evento]]
+id = "tenshin_vasija"
+pj = 12
+tit = ["La vasija de Ten Shin Han", "Tien's Vessel", "Vase de Ten Shin Han", "Tenshinhans Gefäß", "Vaso di Ten Shin Han", "Vaso de Ten Shin Han", "天津飯の壺"]
+tex = ["Ten Shin Han ofrece una vasija de entrenamiento muy pesada.", "Tien offers a very heavy training vessel.", "Ten Shin Han propose une vasque d'entraînement très lourde.", "Ten Shin Han bietet ein sehr schweres Trainingsgefäß.", "Ten Shin Han offre un vaso d'allenamento molto pesante.", "Ten Shin Han oferece um vaso de treino muito pesado.", "天津飯がとても重い修行用の壺を差し出す。"]
+[[evento.op]]
+txt = ["Beber: maldición", "Drink: curse", "Boire : malédiction", "Trinken: Fluch", "Bere: maledizione", "Beber: maldição", "飲む：呪い"]
+efe = "maldicion"
+val = 0
+[[evento.op]]
+txt = ["Romperla: +70 Zenie", "Sell it: +70 Zeni", "La vendre : +70 Zenie", "Verkaufen: +70 Zeni", "Venderla: +70 Zenie", "Vender: +70 Zenie", "売る：ゼニー+70"]
+efe = "zeni"
+val = 70
+
+[[evento]]
+id = "freezer_trato"
+pj = 27
+tit = ["El trato de Freezer", "Frieza's Deal", "Marché de Freezer", "Freezers Angebot", "Patto di Freezer", "Acordo de Freezer", "フリーザの取引"]
+tex = ["Freezer te ofrece poder a cambio de un precio que aún no dice.", "Frieza offers you power for a price he has not named.", "Freezer t'offre du pouvoir contre un prix encore inconnu.", "Freezer bietet Macht zu einem noch ungenannten Preis.", "Freezer ti offre potere a un prezzo ancora ignoto.", "Freezer oferece poder por um preço ainda não dito.", "フリーザが代償と引き換えに力を授けると言う。"]
+[[evento.op]]
+txt = ["Aceptar: pacto aleatorio", "Accept: random pact", "Accepter : pacte aléatoire", "Annehmen: zufälliger Pakt", "Accettare: patto casuale", "Aceitar: pacto aleatório", "受ける：ランダムな契約"]
+efe = "pacto"
+val = 0
+[[evento.op]]
+txt = ["Negarte: maldición", "Refuse: curse", "Refuser : malédiction", "Ablehnen: Fluch", "Rifiutare: maledizione", "Recusar: maldição", "断る：呪い"]
+efe = "maldicion"
+val = 0
+
+[[evento]]
+id = "cell_torneo"
+pj = 33
+tit = ["El torneo de Cell", "Cell's Tournament", "Tournoi de Cell", "Cells Turnier", "Torneo di Cell", "Torneio de Cell", "セルの武道会"]
+tex = ["Cell quiere que luches en sus Cell Games para demostrar tu fuerza.", "Cell wants you to fight in his Cell Games.", "Cell veut que tu combattes à ses Cell Games.", "Cell will, dass du in seinen Cell Games kämpfst.", "Cell vuole che tu combatta nei suoi Cell Games.", "Cell quer que você lute nos Jogos de Cell.", "セルがセルゲームに誘う。"]
+[[evento.op]]
+txt = ["Luchar: carta aleatoria", "Fight: random card", "Combattre : carte aléatoire", "Kämpfen: Zufallskarte", "Combattere: carta casuale", "Lutar: carta aleatória", "戦う：ランダムなカード"]
+efe = "carta"
+val = 0
+[[evento.op]]
+txt = ["Huir: -150 de vida", "Run: -150 health", "Fuir : -150 de vie", "Fliehen: -150 Leben", "Fuggire: -150 vita", "Fugir: -150 de vida", "逃げる：HP-150"]
+efe = "vida_menos"
+val = 150
+
+[[evento]]
+id = "kid_buu_juego"
+pj = 36
+tit = ["El juego de Buu niño", "Kid Buu's Game", "Jeu de Kid Buu", "Kid Buus Spiel", "Gioco di Kid Buu", "Jogo de Kid Buu", "魔人ブウ（純粋）の遊び"]
+tex = ["Buu niño te propone un juego peligroso con una recompensa brillante.", "Kid Buu proposes a dangerous game with a shiny reward.", "Kid Buu te propose un jeu dangereux avec une récompense brillante.", "Kid Buu schlägt ein gefährliches Spiel mit glänzender Belohnung vor.", "Kid Buu ti propone un gioco pericoloso con una ricompensa brillante.", "Kid Buu propõe um jogo perigoso com recompensa brilhante.", "魔人ブウ（純粋）が危険な遊びを提案する。"]
+[[evento.op]]
+txt = ["Jugar: reliquia aleatoria", "Play: random relic", "Jouer : relique aléatoire", "Spielen: zufällige Reliquie", "Giocare: reliquia casuale", "Jogar: relíquia aleatória", "遊ぶ：ランダムな遺物"]
+efe = "reliquia"
+val = 0
+[[evento.op]]
+txt = ["Huir: -100 de vida", "Run: -100 health", "Fuir : -100 de vie", "Fliehen: -100 Leben", "Fuggire: -100 vita", "Fugir: -100 de vida", "逃げる：HP-100"]
+efe = "vida_menos"
+val = 100
+
+[[evento]]
+id = "majin_buu_chocolate"
+pj = 34
+tit = ["El chocolate de Majin Buu", "Majin Buu's Chocolate", "Chocolat de Majin Buu", "Majin Buus Schokolade", "Cioccolato di Majin Buu", "Chocolate de Majin Buu", "魔人ブウのチョコレート"]
+tex = ["Majin Buu te ofrece chocolate mágico con un olor irresistible.", "Majin Buu offers magic chocolate with an irresistible smell.", "Majin Buu t'offre du chocolat magique irrésistible.", "Majin Buu bietet magische Schokolade mit unwiderstehlichem Duft.", "Majin Buu ti offre cioccolato magico irresistibile.", "Majin Buu oferece chocolate mágico irresistível.", "魔人ブウが魔法のチョコを差し出す。"]
+[[evento.op]]
+txt = ["Comerlo: cura 1000", "Eat it: heal 1000", "Le manger : soigner 1000", "Essen: 1000 heilen", "Mangiarlo: cura 1000", "Comer: cura 1000", "食べる：HP1000回復"]
+efe = "curar"
+val = 1000
+[[evento.op]]
+txt = ["Guardar el envoltorio: carta aleatoria", "Keep the wrapper: random card", "Garder l'emballage : carte aléatoire", "Die Verpackung behalten: Zufallskarte", "Tenere la carta: carta casuale", "Guardar a embalagem: carta aleatória", "包み紙を取っておく：ランダムなカード"]
+efe = "carta"
+val = 0
+
+[[evento]]
+id = "goten_trunks"
+pj = 6
+tit = ["Goten y Trunks", "Goten and Trunks", "Goten et Trunks", "Goten und Trunks", "Goten e Trunks", "Goten e Trunks", "悟天とトランクス"]
+tex = ["Los niños te retan a una carrera hasta el árbol más alto.", "The kids challenge you to a race to the tallest tree.", "Les enfants te défient à une course jusqu'au plus haut arbre.", "Die Kinder fordern dich zu einem Rennen zum höchsten Baum.", "I bambini ti sfidano a una corsa fino all'albero più alto.", "As crianças te desafiam para uma corrida até a árvore mais alta.", "悟天とトランクスが競争しようと言う。"]
+[[evento.op]]
+txt = ["Ganar la carrera: carta aleatoria", "Win the race: random card", "Gagner la course : carte aléatoire", "Das Rennen gewinnen: Zufallskarte", "Vincere la corsa: carta casuale", "Ganhar a corrida: carta aleatória", "競争に勝つ：ランダムなカード"]
+efe = "carta"
+val = 0
+[[evento.op]]
+txt = ["Hacer trampa: reliquia aleatoria", "Cheat: random relic", "Tricher : relique aléatoire", "Schummeln: zufällige Reliquie", "Barare: reliquia casuale", "Trapacear: relíquia aleatória", "ズル：ランダムな遺物"]
+efe = "reliquia"
+val = 0
+
+[[evento]]
+id = "uub_pueblo"
+pj = 17
+tit = ["El pueblo de Uub", "Uub's Village", "Village d'Uub", "Uubs Dorf", "Villaggio di Uub", "Vila de Uub", "ウーブの村"]
+tex = ["Uub defiende su aldea y te pide ayuda para entrenar a los jóvenes.", "Uub defends his village and asks you to train the youngsters.", "Uub défend son village et te demande d'entraîner les jeunes.", "Uub verteidigt sein Dorf und bittet dich, die Jugend zu trainieren.", "Uub difende il villaggio e ti chiede di allenare i giovani.", "Uub defende sua aldeia e pede ajuda para treinar os jovens.", "ウーブが村を守り、若者の修行を手伝ってほしいと頼む。"]
+[[evento.op]]
+txt = ["Enseñar: mejora una carta", "Teach: upgrade a card", "Apprendre : améliorer une carte", "Lehren: Karte verbessern", "Insegnare: migliora una carta", "Ensinar: melhora uma carta", "教える：カード強化"]
+efe = "mejorar"
+val = 0
+[[evento.op]]
+txt = ["Descansar: cura 700", "Rest: heal 700", "Se reposer : soigner 700", "Ausruhen: 700 heilen", "Riposare: cura 700", "Descansar: cura 700", "休む：HP700回復"]
+efe = "curar"
+val = 700
+
+[[evento]]
+id = "bardock_vision"
+pj = 39
+tit = ["La visión de Bardock", "Bardock's Vision", "Vision de Bardock", "Bardocks Vision", "Visione di Bardock", "Visão de Bardock", "バーダックの幻"]
+tex = ["Bardock te muestra una visión del futuro de un planeta entero.", "Bardock shows you a vision of a planet's future.", "Bardock te montre la vision de l'avenir d'une planète.", "Bardock zeigt dir eine Vision der Zukunft eines Planeten.", "Bardock ti mostra la visione del futuro di un pianeta.", "Bardock mostra uma visão do futuro de um planeta.", "バーダックが惑星の未来の幻を見せる。"]
+[[evento.op]]
+txt = ["Escuchar: quita una carta", "Listen: remove a card", "Écouter : retirer une carte", "Zuhören: Karte entfernen", "Ascoltare: rimuovi una carta", "Ouvir: remove uma carta", "聞く：カード削除"]
+efe = "quitar"
+val = 0
+[[evento.op]]
+txt = ["Escribir su leyenda: reliquia aleatoria", "Write his legend: random relic", "Écrire sa légende : relique aléatoire", "Seine Legende schreiben: zufällige Reliquie", "Scrivere la sua leggenda: reliquia casuale", "Escrever a lenda dele: relíquia aleatória", "伝説を書き残す：ランダムな遺物"]
+efe = "reliquia"
+val = 0
+
+[[evento]]
+id = "cooler_recompensa"
+pj = 38
+tit = ["La recompensa de Cooler", "Cooler's Reward", "Récompense de Cooler", "Coolers Belohnung", "Ricompensa di Cooler", "Recompensa de Cooler", "クウラの報酬"]
+tex = ["Cooler paga bien a quien le sirve y caro a quien le roba.", "Cooler pays well those who serve him and dearly those who steal.", "Cooler paie bien ses serviteurs et cher les voleurs.", "Cooler bezahlt Diener gut und Diebe teuer.", "Cooler paga bene chi lo serve e caro chi lo deruba.", "Cooler paga bem a quem o serve e caro a quem o rouba.", "クウラは従う者に報酬を、盗む者に罰を与える。"]
+[[evento.op]]
+txt = ["Servirle: +90 Zenie", "Serve: +90 Zeni", "Servir : +90 Zenie", "Dienen: +90 Zeni", "Servire: +90 Zenie", "Servir: +90 Zenie", "仕える：ゼニー+90"]
+efe = "zeni"
+val = 90
+[[evento.op]]
+txt = ["Robarle: maldición", "Steal: curse", "Voler : malédiction", "Bestehlen: Fluch", "Rubare: maledizione", "Roubar: maldição", "盗む：呪い"]
+efe = "maldicion"
+val = 0
+
+[[evento]]
+id = "broly_furia"
+pj = 40
+tit = ["La furia de Broly", "Broly's Fury", "Furie de Broly", "Brollys Wut", "Furia di Broly", "Fúria de Broly", "ブロリーの怒り"]
+tex = ["Broly despierta y todo el lugar tiembla a tu alrededor.", "Broly awakens and the whole place shakes around you.", "Broly s'éveille et tout tremble autour de toi.", "Broly erwacht und alles um dich bebt.", "Broly si risveglia e tutto trema intorno a te.", "Broly desperta e tudo treme ao seu redor.", "ブロリーが目覚め、辺り一面が震える。"]
+[[evento.op]]
+txt = ["Calmarlo: -200 de vida", "Calm him: -200 health", "Le calmer : -200 de vie", "Beruhigen: -200 Leben", "Calmarlo: -200 vita", "Acalmá-lo: -200 de vida", "なだめる：HP-200"]
+efe = "vida_menos"
+val = 200
+[[evento.op]]
+txt = ["Desafiarlo: pacto aleatorio", "Challenge him: random pact", "Le défier : pacte aléatoire", "Herausfordern: zufälliger Pakt", "Sfidarlo: patto casuale", "Desafiá-lo: pacto aleatório", "挑戦：ランダムな契約"]
+efe = "pacto"
+val = 0
+
+[[evento]]
+id = "omega_deseo"
+pj = 41
+tit = ["El deseo de Omega", "Omega's Wish", "Vœu d'Omega", "Omegas Wunsch", "Desiderio di Omega", "Desejo de Omega", "オメガの願い"]
+tex = ["Omega Shenron ofrece cumplir un deseo oscuro.", "Omega Shenron offers to grant a dark wish.", "Omega Shenron propose d'exaucer un vœu sombre.", "Omega Shenron erfüllt einen dunklen Wunsch.", "Omega Shenron offre di esaudire un desiderio oscuro.", "Omega Shenron oferece realizar um desejo sombrio.", "オメガシェンロンが暗い願いを叶えると言う。"]
+[[evento.op]]
+txt = ["Pedir poder: pacto aleatorio", "Ask for power: random pact", "Demander la puissance : pacte aléatoire", "Macht wünschen: zufälliger Pakt", "Chiedere potere: patto casuale", "Pedir poder: pacto aleatório", "力を願う：ランダムな契約"]
+efe = "pacto"
+val = 0
+[[evento.op]]
+txt = ["Pedir vida: +500 de vida máxima", "Ask for life: +500 max health", "Demander la vie : +500 de vie max", "Leben wünschen: +500 max. Leben", "Chiedere vita: +500 vita max", "Pedir vida: +500 de vida máx", "命を願う：最大HP+500"]
+efe = "vida_max"
+val = 500
+
+[[evento]]
+id = "nappa_raditz"
+pj = 19
+tit = ["Nappa y Raditz", "Nappa and Raditz", "Nappa et Raditz", "Nappa und Raditz", "Nappa e Raditz", "Nappa e Raditz", "ナッパとラディッツ"]
+tex = ["Dos saiyans saquean un pueblo indefenso.", "Two Saiyans raid a helpless village.", "Deux Saiyans pillent un village sans défense.", "Zwei Saiyajins plündern ein wehrloses Dorf.", "Due saiyan saccheggiano un villaggio indifeso.", "Dois saiyans saqueiam uma vila indefesa.", "二人のサイヤ人が無防備な村を襲う。"]
+[[evento.op]]
+txt = ["Unirte al saqueo: reliquia aleatoria", "Join the raid: random relic", "Rejoindre le pillage : relique aléatoire", "Beim Raub mitmachen: zufällige Reliquie", "Unirti al saccheggio: reliquia casuale", "Juntar-se ao saque: relíquia aleatória", "略奪に加わる：ランダムな遺物"]
+efe = "reliquia"
+val = 0
+[[evento.op]]
+txt = ["Detenerlos: carta aleatoria", "Stop them: random card", "Les arrêter : carte aléatoire", "Stoppen: Zufallskarte", "Fermarli: carta casuale", "Detê-los: carta aleatória", "止める：ランダムなカード"]
+efe = "carta"
+val = 0
+
+[[evento]]
+id = "ginyu_pose"
+pj = 20
+tit = ["El cuerpo de Ginyu", "Ginyu's Body", "Corps de Ginyu", "Ginyus Körper", "Corpo di Ginyu", "Corpo de Ginyu", "ギニューの体"]
+tex = ["El capitán Ginyu admira tu fuerza y quiere cambiarse por ti.", "Captain Ginyu admires your strength and wants to swap with you.", "Le capitaine Ginyu admire ta force et veut échanger.", "Captain Ginyu bewundert deine Kraft und will tauschen.", "Il capitano Ginyu ammira la tua forza e vuole scambiare.", "O capitão Ginyu admira sua força e quer trocar.", "ギニュー隊長がお前の強さを気に入り体を交換したがる。"]
+[[evento.op]]
+txt = ["Hacer su pose: +2 cambios", "Do his pose: +2 rerolls", "Faire sa pose : +2 changements", "Pose machen: +2 Wechsel", "Fare la posa: +2 cambi", "Fazer a pose: +2 trocas", "ポーズを決める：引き直し+2"]
+efe = "cambio"
+val = 2
+[[evento.op]]
+txt = ["Aceptar el cambio: maldición", "Accept the swap: curse", "Accepter l'échange : malédiction", "Tausch annehmen: Fluch", "Accettare lo scambio: maledizione", "Aceitar a troca: maldição", "交換する：呪い"]
+efe = "maldicion"
+val = 0

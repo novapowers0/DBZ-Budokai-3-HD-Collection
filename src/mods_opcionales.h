@@ -74,6 +74,8 @@ struct Pista {
   int hz = 0;
   int canales = 1;
   double segundos = 0.0;
+  int ordinal_b3 = -1;  // Posicion antes de filtrar el AFS, para preferencias guardadas.
+  int Ordinal(int posicion) const { return ordinal_b3 >= 0 ? ordinal_b3 : posicion; }
 };
 
 struct Opcion {
@@ -81,11 +83,16 @@ struct Opcion {
   std::string fuente;              // "" = cualquiera; si no, la de Pista::fuente
   int entrada = -1;                // -1 = la primera de esa fuente
   std::string partida;             // id de partida; "" = ajuste global
+  std::string carpeta;             // Kit: varias carpetas pueden tener una entrada 0
 };
 
 // Pistas ADX validas (musica) de B3 HD, de las copias de PS2 del jugador y de los mods opcionales activos
 // que declaren [pistas]. Cache de 5 s; la UI puede llamarla al abrir su pantalla.
 std::vector<Pista> Pistas();
+// Ajustes r?pidos: aplica los premios vigentes aunque el cat?logo est? en cach?.
+std::vector<Pista> PistasParaMenu();
+// Subconjunto de Radio: solo B3 HD y los musica_* habilitados del Kit.
+std::vector<Pista> PistasRadio();
 void RefrescarPistas();
 
 // Persistencia: user_data/dbz3/musica.toml (global) + musica_partida_<id>.toml (se guarda con la partida).
@@ -110,6 +117,12 @@ int AvisoOnline();
 // La eleccion se guarda en musica.toml y se recupera al arrancar. Solo local (no entra en el estado del online).
 // CambiarEleccion(+1/-1): siguiente/anterior (ciclo Original -> todas las pistas); TextoEleccion: lo que se muestra.
 void CambiarEleccion(int delta);
+void SeleccionarOriginal();
+bool SeleccionarAleatoria(const std::string& fuente = "");
+bool SeleccionarPista(const std::string& fuente, int entrada);
+bool SeleccionarPista(const Pista& pista);  // distingue carpetas del Kit con la misma entrada
+int IndiceActual();  // indice en Pistas(), -1 para Original, Aleatoria o pista ausente
+Opcion OpcionActual();
 std::string TextoEleccion();
 int DeltaTeclado();   // +1 al pulsar ], -1 al pulsar [ (solo con la ventana del juego en primer plano); 0 si nada
 

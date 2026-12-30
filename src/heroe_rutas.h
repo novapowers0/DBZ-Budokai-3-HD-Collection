@@ -1,6 +1,6 @@
 // dbz3 - Modo Heroe: rutas (grafo de tramos, DISENO 12/11 §1, maqueta 1 "cruce"). Regla PURA (sin juego): que tramo se
 // juega despues segun las marcas de la partida y la semilla. La usan heroe.cpp (solo con el ajuste dbz3_heroe_rutas,
-// apagado de serie) y tools/test_heroe_rutas.cpp; heroe_sagas_a_du.py lleva la MISMA regla en Python (ruta_siguiente).
+// activo de serie) y tools/test_heroe_rutas.cpp; heroe_sagas_a_du.py lleva la MISMA regla en Python (ruta_siguiente).
 //
 // Un tramo = una [[saga]] de res/heroe/sagas.toml (las 8 de siempre + las `variante = true`), con:
 //   etapa      orden en la partida (0, 1, 2...); los tramos de una misma etapa compiten
@@ -17,6 +17,8 @@
 #include <vector>
 
 namespace dbz3::heroe::rutas {
+// Saga que toca en Misiones con `cerradas` sagas ya completadas; -1 = era la ultima, no se anuncia otra.
+constexpr int SagaSiguiente(int cerradas, int total) { return cerradas >= 0 && cerradas < total ? cerradas : -1; }
 
 // H02: identidades de la primera busqueda, distintas de las Esferas que se poseen.
 // Un solo registro corto en desbloqueos de cac.toml; gastar no lo reinicia.
@@ -93,6 +95,42 @@ inline Siguiente Elegir(const std::vector<Tramo>& t, int desde, const std::set<s
   }
   return {};
 }
+
+// La tabla permite etapas opcionales en otras historias. En H02 los cinco
+// cierres son obligatorios. Un salto de una ficha antigua no acredita victorias.
+constexpr int PrimerCierrePendiente(int cobrados) {
+  for (int i = 0; i < 5; ++i) if (!(cobrados & (1 << i))) return i;
+  return 5;
+}
+inline void PrepararEtapa(int etapa, const std::string& camino, const std::string& maestro,
+                          std::set<std::string>& marcas) {
+  if (etapa >= 1 && !marcas.count("camino_nave") && !marcas.count("camino_vegeta") && !camino.empty())
+    marcas.insert(camino);
+  if (etapa >= 2 && !marcas.count("maestro_goku") && !marcas.count("maestro_cell") &&
+      !marcas.count("maestro_piccolo") && !marcas.count("maestro_krilin") &&
+      !marcas.count("maestro_vegeta") && !marcas.count("maestro_freezer"))
+    marcas.insert("maestro_" + (maestro.empty() ? std::string("goku") : maestro));
+}
+constexpr int RecuperarEtapa(int etapa, int pendiente, const BusquedaEsferas& b) {
+  if (b.decision || etapa < 0) return -1;
+  const int falta = PrimerCierrePendiente(b.cobrados);
+  return falta < std::max(etapa, pendiente) && falta < 5 ? falta : -1;
+}
+
+// Tras rescatar una partida con huecos no se vuelven a disputar los cierres ya cobrados.
+// Si faltan marcas de vuelo, hay que regresar a su mapa (etapa 4) antes del deseo.
+constexpr int TrasCierre(int etapa, int cobrados) {
+  if (etapa >= 0 && etapa < 5 && PrimerCierrePendiente(cobrados) < etapa)
+    return PrimerCierrePendiente(cobrados);
+  int sig = etapa + 1;
+  while (sig < 5 && sig >= 0 && (cobrados & (1 << sig))) {
+    if (sig == 4 && (cobrados & 96) != 96) break;
+    ++sig;
+  }
+  return sig;
+}
+static_assert(TrasCierre(2, 7) == 3 && TrasCierre(2, 15) == 4 && TrasCierre(2, 31) == 4);
+static_assert(TrasCierre(2, 127) == 5 && TrasCierre(4, 31) == 5 && TrasCierre(5, 127) == 6);
 
 // Mezcla de la semilla con el tramo (la misma en Python: heroe_sagas_a_du.mezcla). 32 bits.
 inline uint32_t Mezcla(uint32_t semilla, uint32_t tramo) {

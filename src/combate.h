@@ -1,7 +1,12 @@
 // dbz3 - Combate (src/combate.cpp): lo que pueden usar otras partes del juego.
 #pragma once
+#include <cstdint>
 
 namespace dbz3::combate {
+#ifdef _WIN32
+// Solo el ensayo US B2-18 sin red, una vez antes de construir el primer actor.
+void InicioPruebaF4(uint8_t* base);
+#endif
 
 // Muñeco del laboratorio (el rival del jugador no decide, no contraataca y se queda quieto o en guardia) sin tocar
 // el ajuste guardado dbz3_combate_prueba_muneco: 0 = no hay muñeco, 1 = quieto, 2 = en guardia, 3 = ataca (patada cada

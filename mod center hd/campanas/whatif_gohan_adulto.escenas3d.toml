@@ -1,0 +1,89 @@
+[whatif_gohan_adulto_mini]
+escenario = 64
+partes = [0,1,2]
+gira = 270
+fov = 23
+ojo0 = [0,4,66]
+mira0 = [0,10.8,0]
+ojo1 = [0,4,66]
+mira1 = [0,10.8,0]
+fig = [
+  { fid = 225, traje = "traje_whatif_gohan_adulto", nat = [4,0,0,234,110], pos = [-6,0,3], giro = 38, clip = 0, desde = 20, cuadro = 30, habla = [0,0] },
+  { fid = 133, nat = [35,0,0,140,94], pos = [8,0,-8], giro = -30, clip = 0, habla = [0,0], cuadro = 89, desde = 65, vaiven = 6 },
+]
+
+[whatif_gohan_adulto_ritual]
+escenario = 54
+partes = [0,1,2]
+gira = 90
+planos = [
+  { ojo0 = [6,12,72], mira0 = [0,7,0], ojo1 = [5,12,70], mira1 = [0,7,0], fov = 34, habla = -1 },
+  { ojo0 = [-5,8,54], mira0 = [-3,6.3,0], ojo1 = [-4,8,52], mira1 = [-3,6.3,0], fov = 34, habla = -1 },
+]
+fig = [
+  { fid = 225, traje = "traje_whatif_gohan_adulto", nat = [4,0,0,234,104], pos = [-7,0,2], giro = 20, clip = 0, desde = 94, cuadro = 106, habla = [0,0] },
+  { fid = 339, nat = [16,0,0,343,94], pos = [8,0,-3], giro = -40, clip = 0, habla = [0,0], cuadro = 89, desde = 65, vaiven = 6 },
+]
+
+[whatif_gohan_adulto_aviso]
+escenario = 54
+partes = [0,1,2]
+gira = 90
+planos = [
+  { ojo0 = [2,8,56], mira0 = [0,6.5,0], ojo1 = [1,8,53], mira1 = [0,6.5,0], fov = 34, habla = -1 },
+  { ojo0 = [-5,11,66], mira0 = [3,7,0], ojo1 = [-4,11,64], mira1 = [3,7,0], fov = 34, habla = -1 },
+]
+fig = [
+  { fid = 225, traje = "traje_whatif_gohan_adulto", nat = [4,0,0,234,102], pos = [-2,0,3], giro = 30, clip = 0, desde = 62, cuadro = 75, habla = [0,0] },
+  { fid = 339, nat = [16,0,0,343,88], pos = [12,0,-3], giro = -45, clip = 0, habla = [0,0], cuadro = 17, desde = 0, vaiven = 6 },
+]
+
+[whatif_gohan_adulto_engulle]
+escenario = 62
+partes = [0,1,2]
+gira = 66
+planos = [
+  { ojo0 = [6,4,58], mira0 = [0,7.5,0], ojo1 = [5,4,55], mira1 = [0,7.5,0], fov = 34, habla = -1 },
+]
+fig = [
+  { fid = 133, nat = [35,0,5,140,84], pos = [0,0,0], giro = 15, clip = 0, habla = [0,0], cuadro = 24, desde = 0, vaiven = 6 },
+]
+
+[whatif_gohan_adulto_secreto]
+escenario = 62
+partes = [0,1,2]
+gira = 94
+planos = [
+  { ojo0 = [4,11,70], mira0 = [0,7,0], ojo1 = [3,11,68], mira1 = [0,7,0], fov = 34, habla = -1 },
+  { ojo0 = [-3,8,60], mira0 = [5,6.8,0], ojo1 = [-2,8,58], mira1 = [5,6.8,0], fov = 34, habla = 1 },
+  { ojo0 = [3,7,48], mira0 = [-6,6.5,0], ojo1 = [2,7,46], mira1 = [-6,6.5,0], fov = 34, habla = -1 },
+]
+fig = [
+  { fid = 225, traje = "traje_whatif_gohan_adulto", nat = [4,0,0,234,102], pos = [-8,0,2], giro = 42, clip = 0, desde = 62, cuadro = 75, habla = [0,0] },
+  { fid = 339, nat = [16,0,0,343,94], pos = [8,0,-2], giro = -40, clip = 0, habla = [0,0], cuadro = 89, desde = 65, vaiven = 6 },
+]
+
+[whatif_gohan_adulto_calma]
+escenario = 62
+partes = [0,1,2]
+gira = 105
+planos = [
+  { ojo0 = [3,10,64], mira0 = [0,6.5,0], ojo1 = [2,10,61], mira1 = [0,6.5,0], fov = 34, habla = -1 },
+]
+fig = [
+  { fid = 225, traje = "traje_whatif_gohan_adulto", nat = [4,0,0,234,104], pos = [-6,0,1], giro = 40, clip = 0, desde = 94, cuadro = 106, habla = [0,0] },
+  { fid = 410, nat = [15,0,0,414,126], pos = [6,0,0], giro = -40, clip = 0, habla = [0,0], cuadro = 89, desde = 65, vaiven = 6 },
+]
+
+[whatif_gohan_adulto_ropa]
+escenario = 54
+partes = [0,1,2]
+gira = 90
+planos = [
+  { ojo0 = [-2,11,70], mira0 = [0,7,0], ojo1 = [-1,11,68], mira1 = [0,7,0], fov = 34, habla = -1 },
+  { ojo0 = [-4,7,50], mira0 = [7,6.3,0], ojo1 = [-3,7,48], mira1 = [7,6.3,0], fov = 34, habla = 1 },
+]
+fig = [
+  { fid = 225, traje = "traje_whatif_gohan_adulto", nat = [4,0,0,234,104], pos = [-8,0,-2], giro = 42, clip = 0, desde = 94, cuadro = 106, habla = [0,0] },
+  { fid = 339, nat = [16,0,0,343,94], pos = [8,0,2], giro = -38, clip = 0, habla = [0,0], cuadro = 89, desde = 65, vaiven = 6 },
+]

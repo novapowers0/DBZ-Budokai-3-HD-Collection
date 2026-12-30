@@ -1,0 +1,479 @@
+{
+  "version": 1,
+  "original": true,
+  "licencia": "CC0-1.0",
+  "generador": "mod center hd/cac/nativas_namek_majin.py",
+  "catalogo": [
+    {
+      "id": 3400,
+      "nombre": "Centinela",
+      "raza": "namek",
+      "tipo": "cabeza",
+      "campo": "b3_torso",
+      "cuerpos": [
+        11
+      ],
+      "archivo": "namek_majin/3400.json"
+    },
+    {
+      "id": 3401,
+      "nombre": "Anciano sereno",
+      "raza": "namek",
+      "tipo": "cabeza",
+      "campo": "b3_torso",
+      "cuerpos": [
+        11
+      ],
+      "archivo": "namek_majin/3401.json"
+    },
+    {
+      "id": 3402,
+      "nombre": "Guardia severo",
+      "raza": "namek",
+      "tipo": "cabeza",
+      "campo": "b3_torso",
+      "cuerpos": [
+        11
+      ],
+      "archivo": "namek_majin/3402.json"
+    },
+    {
+      "id": 3403,
+      "nombre": "Explorador",
+      "raza": "namek",
+      "tipo": "cabeza",
+      "campo": "b3_torso",
+      "cuerpos": [
+        11
+      ],
+      "archivo": "namek_majin/3403.json"
+    },
+    {
+      "id": 3404,
+      "nombre": "Místico del alba",
+      "raza": "namek",
+      "tipo": "cabeza",
+      "campo": "b3_torso",
+      "cuerpos": [
+        11
+      ],
+      "archivo": "namek_majin/3404.json"
+    },
+    {
+      "id": 3405,
+      "nombre": "Veterano",
+      "raza": "namek",
+      "tipo": "cabeza",
+      "campo": "b3_torso",
+      "cuerpos": [
+        11
+      ],
+      "archivo": "namek_majin/3405.json"
+    },
+    {
+      "id": 3406,
+      "nombre": "Oráculo del río",
+      "raza": "namek",
+      "tipo": "cabeza",
+      "campo": "b3_torso",
+      "cuerpos": [
+        11
+      ],
+      "archivo": "namek_majin/3406.json"
+    },
+    {
+      "id": 3407,
+      "nombre": "Guardián de piedra",
+      "raza": "namek",
+      "tipo": "cabeza",
+      "campo": "b3_torso",
+      "cuerpos": [
+        11
+      ],
+      "archivo": "namek_majin/3407.json"
+    },
+    {
+      "id": 3440,
+      "nombre": "Luchador de gi",
+      "raza": "namek",
+      "tipo": "cuerpo",
+      "campo": "b3_guantes",
+      "cuerpos": [
+        11
+      ],
+      "archivo": "namek_majin/3440.json"
+    },
+    {
+      "id": 3441,
+      "nombre": "Viajero de capa partida",
+      "raza": "namek",
+      "tipo": "cuerpo",
+      "campo": "b3_guantes",
+      "cuerpos": [
+        11
+      ],
+      "archivo": "namek_majin/3441.json"
+    },
+    {
+      "id": 3442,
+      "nombre": "Sabio de túnica",
+      "raza": "namek",
+      "tipo": "cuerpo",
+      "campo": "b3_guantes",
+      "cuerpos": [
+        11
+      ],
+      "archivo": "namek_majin/3442.json"
+    },
+    {
+      "id": 3443,
+      "nombre": "Guardián de brazales",
+      "raza": "namek",
+      "tipo": "cuerpo",
+      "campo": "b3_guantes",
+      "cuerpos": [
+        11
+      ],
+      "archivo": "namek_majin/3443.json"
+    },
+    {
+      "id": 3500,
+      "nombre": "Gota serena",
+      "raza": "majin",
+      "tipo": "cabeza",
+      "campo": "b3_torso",
+      "cuerpos": [
+        34,
+        35,
+        36
+      ],
+      "archivo": "namek_majin/3500.json"
+    },
+    {
+      "id": 3501,
+      "nombre": "Llama de ámbar",
+      "raza": "majin",
+      "tipo": "cabeza",
+      "campo": "b3_torso",
+      "cuerpos": [
+        34,
+        35,
+        36
+      ],
+      "archivo": "namek_majin/3501.json"
+    },
+    {
+      "id": 3502,
+      "nombre": "Gancho travieso",
+      "raza": "majin",
+      "tipo": "cabeza",
+      "campo": "b3_torso",
+      "cuerpos": [
+        34,
+        35,
+        36
+      ],
+      "archivo": "namek_majin/3502.json"
+    },
+    {
+      "id": 3503,
+      "nombre": "Lóbulos gemelos",
+      "raza": "majin",
+      "tipo": "cabeza",
+      "campo": "b3_torso",
+      "cuerpos": [
+        34,
+        35,
+        36
+      ],
+      "archivo": "namek_majin/3503.json"
+    },
+    {
+      "id": 3504,
+      "nombre": "Cinta de bruma",
+      "raza": "majin",
+      "tipo": "cabeza",
+      "campo": "b3_torso",
+      "cuerpos": [
+        34,
+        35,
+        36
+      ],
+      "archivo": "namek_majin/3504.json"
+    },
+    {
+      "id": 3505,
+      "nombre": "Espiral abierta",
+      "raza": "majin",
+      "tipo": "cabeza",
+      "campo": "b3_torso",
+      "cuerpos": [
+        34,
+        35,
+        36
+      ],
+      "archivo": "namek_majin/3505.json"
+    },
+    {
+      "id": 3506,
+      "nombre": "Tríada risueña",
+      "raza": "majin",
+      "tipo": "cabeza",
+      "campo": "b3_torso",
+      "cuerpos": [
+        34,
+        35,
+        36
+      ],
+      "archivo": "namek_majin/3506.json"
+    },
+    {
+      "id": 3507,
+      "nombre": "Bifurca firme",
+      "raza": "majin",
+      "tipo": "cabeza",
+      "campo": "b3_torso",
+      "cuerpos": [
+        34,
+        35,
+        36
+      ],
+      "archivo": "namek_majin/3507.json"
+    },
+    {
+      "id": 3540,
+      "nombre": "Veloz de chaleco",
+      "raza": "majin",
+      "tipo": "cuerpo",
+      "campo": "b3_guantes",
+      "cuerpos": [
+        34,
+        35,
+        36
+      ],
+      "archivo": "namek_majin/3540.json"
+    },
+    {
+      "id": 3541,
+      "nombre": "Redondo de faja ancha",
+      "raza": "majin",
+      "tipo": "cuerpo",
+      "campo": "b3_guantes",
+      "cuerpos": [
+        34,
+        35,
+        36
+      ],
+      "archivo": "namek_majin/3541.json"
+    },
+    {
+      "id": 3542,
+      "nombre": "Atlético de dos paños",
+      "raza": "majin",
+      "tipo": "cuerpo",
+      "campo": "b3_guantes",
+      "cuerpos": [
+        34,
+        35,
+        36
+      ],
+      "archivo": "namek_majin/3542.json"
+    },
+    {
+      "id": 3543,
+      "nombre": "Viajero de capa corta",
+      "raza": "majin",
+      "tipo": "cuerpo",
+      "campo": "b3_guantes",
+      "cuerpos": [
+        34,
+        35,
+        36
+      ],
+      "archivo": "namek_majin/3543.json"
+    }
+  ],
+  "archivos": [
+    {
+      "id": 3400,
+      "archivo": "3400.json",
+      "sha256": "d2d31c714211593f9e0511040db1e8b3679594d2d23b173283f7f3766b4697f9",
+      "vertices": 593,
+      "triangulos": 1098
+    },
+    {
+      "id": 3401,
+      "archivo": "3401.json",
+      "sha256": "998ccd53394f5ea5f42ac0bf9c3a56ab4cb7166801daf73dcedea4e6af38621b",
+      "vertices": 621,
+      "triangulos": 1146
+    },
+    {
+      "id": 3402,
+      "archivo": "3402.json",
+      "sha256": "6754bfcf25b37f5896dfd7d0bc77d389d4a3719ad67c8d01b1fb51837222dff8",
+      "vertices": 593,
+      "triangulos": 1098
+    },
+    {
+      "id": 3403,
+      "archivo": "3403.json",
+      "sha256": "5eca3d7a55c64cadea6764e0963245728c6260ef3705e5101a0213a5ea9b6f3c",
+      "vertices": 593,
+      "triangulos": 1098
+    },
+    {
+      "id": 3404,
+      "archivo": "3404.json",
+      "sha256": "1c40855626c3a765a0e7e670856c3a3a969a1c35a881a28faf31f8a2313ae20d",
+      "vertices": 1087,
+      "triangulos": 2078
+    },
+    {
+      "id": 3405,
+      "archivo": "3405.json",
+      "sha256": "63bc8d04e712a35a1ba5745c17f0e7c5caea394400248914ced97c55ab35c970",
+      "vertices": 621,
+      "triangulos": 1146
+    },
+    {
+      "id": 3406,
+      "archivo": "3406.json",
+      "sha256": "2699dd220745d3ea8c4cba51dc080405d6ede887c7b2d92e9925cf0ea2887fd2",
+      "vertices": 593,
+      "triangulos": 1098
+    },
+    {
+      "id": 3407,
+      "archivo": "3407.json",
+      "sha256": "fb16582960ad4b71a65c8e622bf22b9c3e9c0fb87d29dfb68680646b3f8d53a0",
+      "vertices": 621,
+      "triangulos": 1146
+    },
+    {
+      "id": 3440,
+      "archivo": "3440.json",
+      "sha256": "dc15bc42b6c5925d93dbda67ad81a19cb308d96b83d754c8d0a271a238e059a8",
+      "vertices": 1513,
+      "triangulos": 2704
+    },
+    {
+      "id": 3441,
+      "archivo": "3441.json",
+      "sha256": "4ca886fd348dc814acadd487faa342f8ace79f97b089ab48e8de2a5dade0ca12",
+      "vertices": 1633,
+      "triangulos": 2936
+    },
+    {
+      "id": 3442,
+      "archivo": "3442.json",
+      "sha256": "0ea43046f49f99131280dd8fdf1de94033f9d638fa61fd54cf9d0d5c6b9a3307",
+      "vertices": 1709,
+      "triangulos": 3080
+    },
+    {
+      "id": 3443,
+      "archivo": "3443.json",
+      "sha256": "0c0e0e7a43ffc821dec1befa348b5c17764f0db616f71127224cc39076cc1c50",
+      "vertices": 1589,
+      "triangulos": 2848
+    },
+    {
+      "id": 3500,
+      "archivo": "3500.json",
+      "sha256": "c7b64f684eff8a4313bc0d446e00ce7bcacfa3310191b4a6ac80cecef24ad7bd",
+      "vertices": 591,
+      "triangulos": 1082
+    },
+    {
+      "id": 3501,
+      "archivo": "3501.json",
+      "sha256": "9913eca061308516e3ea4e07fca4cb52ce8ee4b5edc4278a52ca38742c61a364",
+      "vertices": 591,
+      "triangulos": 1082
+    },
+    {
+      "id": 3502,
+      "archivo": "3502.json",
+      "sha256": "0d0364ee441e0bd7c48c4c3c0e727313b92bf4695cbe6295ef781ad648fff6c8",
+      "vertices": 591,
+      "triangulos": 1082
+    },
+    {
+      "id": 3503,
+      "archivo": "3503.json",
+      "sha256": "32bdaaa9f3227b852037cb3e46544c7d164a026fea85881c4f449e1cd7c75a00",
+      "vertices": 705,
+      "triangulos": 1306
+    },
+    {
+      "id": 3504,
+      "archivo": "3504.json",
+      "sha256": "98258da9012ab9a7acc1a8e05f3425c9b585561a25e00d494cedbae2f549f41c",
+      "vertices": 591,
+      "triangulos": 1082
+    },
+    {
+      "id": 3505,
+      "archivo": "3505.json",
+      "sha256": "66732a0ade41ce46bfe555d67d25c6397f15afb4f725041debf37a6a15d887cc",
+      "vertices": 591,
+      "triangulos": 1082
+    },
+    {
+      "id": 3506,
+      "archivo": "3506.json",
+      "sha256": "d395546d75eff366dff7588273cf3b324641df841fc9529926ee7693c7ac909a",
+      "vertices": 819,
+      "triangulos": 1530
+    },
+    {
+      "id": 3507,
+      "archivo": "3507.json",
+      "sha256": "8ebaee382d4d4ff812494f55c82fa98d3242154efe217ea1dd4736be7e850b12",
+      "vertices": 705,
+      "triangulos": 1306
+    },
+    {
+      "id": 3540,
+      "archivo": "3540.json",
+      "sha256": "bbf1c67d94ac3bb86328a893e978ac319d7e921f567f188d7602301914c22892",
+      "vertices": 1309,
+      "triangulos": 2344
+    },
+    {
+      "id": 3541,
+      "archivo": "3541.json",
+      "sha256": "03c5323004199f84a142e57dc2ea2bde27b30baa3273d10da6d47092a73022d4",
+      "vertices": 1145,
+      "triangulos": 2096
+    },
+    {
+      "id": 3542,
+      "archivo": "3542.json",
+      "sha256": "376b7df14305f1ef3e8b5a704213cbf6cc80cd35074e9b10f56b5b1f01135122",
+      "vertices": 1145,
+      "triangulos": 2096
+    },
+    {
+      "id": 3543,
+      "archivo": "3543.json",
+      "sha256": "d470c7078000658206e23863059d97886374860217153521f4b4cca560309619",
+      "vertices": 1429,
+      "triangulos": 2576
+    }
+  ],
+  "pruebas_blender": {
+    "namek_HEAD": 577,
+    "namek_LARM2": 289,
+    "namek_LLEG2": 133,
+    "namek_costura_max": 0.0,
+    "namek_combinaciones_poses": 64,
+    "majin_HEAD": 575,
+    "majin_LARM2": 205,
+    "majin_LLEG2": 133,
+    "majin_costura_max": 0.0,
+    "majin_combinaciones_poses": 64
+  },
+  "aprobacion_artistica": "pendiente de comparación real en B3"
+}

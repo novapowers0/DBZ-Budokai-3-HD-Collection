@@ -13,6 +13,8 @@
 #include <atomic>
 #include <cctype>
 #include <chrono>
+#include <cstdlib>
+#include <string>
 #include <utility>
 
 #include <rex/assert.h>
@@ -51,6 +53,12 @@ REXCVAR_DEFINE_INT32(frame_cap, 0, "UI/Presenter",
                      "Maximum host present rate in FPS (0 = uncapped)")
     .range(0, 1000)
     .lifecycle(rex::cvar::Lifecycle::kHotReload);
+REXCVAR_DEFINE_BOOL(dbz3_ritmo_ui, false, "DBZ3/Video",
+                    "Windows: use the host cap alone for UI frames capped at 60 FPS or less");
+REXCVAR_DEFINE_BOOL(dbz3_monitor_actual, false, "DBZ3/Video",
+                    "Windows: ignore stale vertical blanks after changing displays");
+REXCVAR_DEFINE_BOOL(dbz3_perf_ui, false, "DBZ3/Dev",
+                    "Windows: log UI present intervals and process time with dbz3_perf_logging");
 // dbz3 (X0g, tests only, with DBZ3_NO_DIALOGS): hidden mode, the host swap chain is not presented.
 REXCVAR_DEFINE_BOOL(dbz3_test_oculto, false, "DBZ3/Dev",
                     "Tests: hidden mode, the host swap chain is not presented")
@@ -206,6 +214,55 @@ GuestOutputPaintConfig BuildGuestOutputPaintConfigFromCVar() {
 
 namespace rex {
 namespace ui {
+
+#if REX_PLATFORM_WIN32
+namespace {
+// Successful UI paints, independent of the guest swap counter. Keep individual
+// intervals so separate windows can be pooled without averaging percentiles.
+struct UiSample {
+  using Clock = std::chrono::steady_clock;
+  Clock::time_point last{};
+  int64_t cpu = -1, wait_us = 0, paint_us = 0;
+  DWORD_PTR mask = 0;
+  unsigned count = 0;
+  std::string intervals;
+
+  static int64_t CpuUs() {
+    FILETIME start, end, kernel, user;
+    if (!GetProcessTimes(GetCurrentProcess(), &start, &end, &kernel, &user)) return -1;
+    auto ticks = [](FILETIME t) { return (int64_t(t.dwHighDateTime) << 32) | t.dwLowDateTime; };
+    return (ticks(kernel) + ticks(user)) / 10;
+  }
+
+  void Add(Clock::time_point start, Clock::time_point paint, bool paced, int cap) {
+    const auto now = Clock::now();
+    auto us = [](auto d) { return std::chrono::duration_cast<std::chrono::microseconds>(d).count(); };
+    if (last != Clock::time_point{}) {
+      if (count) intervals += ',';
+      intervals += std::to_string(us(now - last));
+      wait_us += us(paint - start);
+      paint_us += us(now - paint);
+      ++count;
+    }
+    last = now;
+    if (count && count < 60) return;
+    DWORD_PTR current = 0, system = 0;
+    if (!GetProcessAffinityMask(GetCurrentProcess(), &current, &system)) current = 0;
+    const int64_t next_cpu = CpuUs();
+    if (count) {
+      REXLOG_INFO("dbz3: perf_ui n={} mask={} cap={} unico={} cpu_us={} espera_us={} pintura_us={} dt_us={}",
+                  count, current == mask ? current : 0, cap, int(paced),
+                  cpu >= 0 && next_cpu >= cpu ? next_cpu - cpu : -1, wait_us, paint_us, intervals);
+    }
+    cpu = next_cpu;
+    mask = current;
+    count = 0;
+    wait_us = paint_us = 0;
+    intervals.clear();
+  }
+};
+}  // namespace
+#endif
 
 void Dbz3PaceHostPresent(int32_t frame_cap) {
   // El pintado esta serializado (un solo dueno a la vez): el estático basta.
@@ -436,9 +493,30 @@ void Presenter::PaintFromUIThread(bool force_paint) {
       // in a way so that the UI won't be stealing all the remaining GPU
       // resources if it's repainted continuously, and the window system itself
       // doesn't limit the frame rate.
+#if REX_PLATFORM_WIN32
+      // Both backends already pace draw_ui in PaintAndPresentImpl. A second
+      // clock before it can cost an extra refresh. Never bypass uncapped UI.
+      const int cap = REXCVAR_GET(frame_cap);
+      const bool paced = draw_ui && cap > 0 && cap <= 60 && REXCVAR_GET(dbz3_ritmo_ui);
+      static thread_local UiSample sample;
+      const char* hidden = REXCVAR_GET(dbz3_perf_ui) ? std::getenv("DBZ3_TEST_OCULTO") : nullptr;
+      const bool measure = REXCVAR_GET(dbz3_perf_ui) && draw_ui && !REXCVAR_GET(dbz3_test_oculto) &&
+                           (!hidden || *hidden != '1') &&
+                           rex::cvar::GetFlagByName("dbz3_perf_logging") == "true";
+      const auto start = measure ? UiSample::Clock::now() : UiSample::Clock::time_point{};
+      if (!paced) WaitForUITickFromUIThread();
+      const auto paint = measure ? UiSample::Clock::now() : UiSample::Clock::time_point{};
+#else
       WaitForUITickFromUIThread();
-
+#endif
       paint_result = PaintAndPresent(draw_ui);
+#if REX_PLATFORM_WIN32
+      if (measure && (paint_result == PaintResult::kPresented || paint_result == PaintResult::kPresentedSuboptimal)) {
+        sample.Add(start, paint, paced, cap);
+      } else if (sample.last != UiSample::Clock::time_point{}) {
+        sample = {};
+      }
+#endif
       if (surface_paint_connection_state_ == SurfacePaintConnectionState::kConnectedOutdated) {
         // Request another PaintFromUIThread which will try to recover from the
         // outdated connection in the next frame (not immediately, so the
@@ -1653,10 +1731,23 @@ void Presenter::DXGIUITickThread() {
     bool wait_succeeded;
     {
       Microsoft::WRL::ComPtr<IDXGIOutput> dxgi_output = dxgi_ui_tick_output_;
+      const bool check_output = REXCVAR_GET(dbz3_monitor_actual);
       dxgi_ui_tick_lock.unlock();
-      wait_succeeded = SUCCEEDED(dxgi_ui_tick_output_->WaitForVBlank());
+      if (check_output) {
+        // A display change may replace or clear the member while unlocked.
+        wait_succeeded = SUCCEEDED(dxgi_output->WaitForVBlank());
+        dxgi_ui_tick_lock.lock();
+        if (dxgi_output.Get() != dxgi_ui_tick_output_.Get()) {
+          dxgi_ui_tick_lock.unlock();
+          dxgi_output.Reset();
+          dxgi_ui_tick_lock.lock();
+          continue;  // Never apply an old failure to the new output.
+        }
+      } else {
+        wait_succeeded = SUCCEEDED(dxgi_ui_tick_output_->WaitForVBlank());
+      }
     }
-    dxgi_ui_tick_lock.lock();
+    if (!dxgi_ui_tick_lock.owns_lock()) dxgi_ui_tick_lock.lock();
     if (wait_succeeded) {
       ++dxgi_ui_tick_last_vblank_;
     } else {

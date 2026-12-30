@@ -18,10 +18,27 @@ REXCVAR_DEFINE_BOOL(dbz3_survivors_sonido_combate, true, "DBZ3/Mods",
                     "Dragon Budokai Survivors: golpes, gritos y KO del juego (pide un combate oculto de fondo, como Dragon Tactics)")
     .lifecycle(rex::cvar::Lifecycle::kHotReload);
 
+REXCVAR_DEFINE_BOOL(dbz3_survivors_traza_piloto, false, "DBZ3/Dev",
+                    "Testigo de solo lectura para el piloto por mando virtual de Survivors (solo con MANDO de pruebas)");
+REXCVAR_DEFINE_BOOL(dbz3_survivors_normal_ajuste, true, "DBZ3/Mods",
+                    "Survivors: Normal usa dano_ajuste del catalogo v2 (0,26: 45-60 % llega al jefe con mando medio)");
+REXCVAR_DEFINE_BOOL(dbz3_survivors_piloto_distancia, false, "DBZ3/Dev",
+                    "Survivors QA: sugerencias de rumbo con distancia, solo para la traza de mando");
+// SUR-05: dos cofres seguidos sin subida de nivel entre ellos dejaban cofre_t y los bits 4/8 del anterior (solo se limpiaban
+// en una eleccion sin cofre): el segundo salia ya abierto, sin animacion ni bloqueo de A, y el piloto esperaba la marca.
+REXCVAR_DEFINE_BOOL(dbz3_survivors_cofre_reinicio, true, "DBZ3/Mods",
+                    "Survivors: cada cofre empieza su animacion de apertura desde cero (aunque venga justo detras de otro)");
+REXCVAR_DEFINE_BOOL(dbz3_survivors_prueba_audio_objetos, false, "DBZ3/Dev",
+                    "Survivors QA: coloca una bomba y un Zenie en instantes separados, solo con MANDO de pruebas y traza");
+
 namespace dbz3::survivors::interno {
+
+// modo_pantallas.cpp comparte las zonas de la pausa con el dibujo.
+void RatonPausa(float W, float H, float k, int& seleccion, uint16_t& pad);
 
 namespace {
 Reloj::time_point g_t_abre = Reloj::now();   // al abrir el modo (Reiniciar): para el registro "carga N ms" (reloj de pared; t_pant_ topa dt a 0,25 s)
+bool TrazaPiloto() { return Pr().mando && !Pr().piloto && REXCVAR_GET(dbz3_survivors_traza_piloto); }
 }  // namespace
 
 void Modo::OnDraw(ImGuiIO& io) {
@@ -42,6 +59,7 @@ void Modo::OnDraw(ImGuiIO& io) {
       dentro_ = false;
       AudioFin();
       Bloquear(false);
+      ArteNativo(false);
       LiberarTexturas();   // los fondos (~25 MB) y la tanda 3 (~30 MB); los atlas de los impostores se quedan para la proxima vez
       std::fill(std::begin(tx_), std::end(tx_), nullptr), std::fill(std::begin(tx_reintento_), std::end(tx_reintento_), 0.0f);
       std::fill(std::begin(deco_tx_), std::end(deco_tx_), nullptr), std::fill(std::begin(deco_rt_), std::end(deco_rt_), 0.0f);   // tanda 4
@@ -54,7 +72,11 @@ void Modo::OnDraw(ImGuiIO& io) {
   if (!dentro_) Reiniciar();
   Bloquear(true);
   const auto t0 = Reloj::now();
-  const float dt = std::min(io.DeltaTime, 0.25f);
+  float dt = std::min(io.DeltaTime, 0.25f);
+  if (foto_firma_ > 0) {
+    foto_firma_ -= dt;
+    dt *= 0.05f;   // cámara lenta para la captura del piloto. La simulación sigue a pasos fijos.
+  }
   t_ += dt, t_pant_ += dt;
   const uint16_t nuevo = Pad();
   if (!soltado_ && g_pad.load() == 0 && t_pant_ > 0.25f) soltado_ = true;   // lo pulsado al abrir (A del HUB) no cuenta
@@ -98,10 +120,28 @@ void Modo::Reiniciar() {
   error_.clear();
   if (!datos_ok_) {
     std::string err;
+    // rework: datos propios; si algo falta, la partida de siempre.
+    rw_ = false;
+    if (REXCVAR_GET(dbz3_survivors_rework)) {
+      datos_ok_ = rw_ = CargarDatos((RutaRecursos() / "survivors_v3.toml").string(), &datos_, &err) &&
+                        CargarRework((RutaRecursos() / "survivors_rework.toml").string(), &datos_, &err);
+      auto& normal = datos_.dificultad[0];
+      if (!rw_) {
+        REXLOG_WARN("dbz3 survivors: rework: {}", err);
+        err.clear(), datos_ = Datos{};
+      } else if (REXCVAR_GET(dbz3_survivors_normal_ajuste) && normal.dano_ajuste > 0) normal.dano = normal.dano_ajuste;
+      if (rw_) REXLOG_INFO("dbz3 survivors: rework cargado");
+    }
     // P3 (contenido_v2): survivors_v2.toml es copia completa con lo nuevo; si no existe o no carga, vuelve al de siempre.
-    if (REXCVAR_GET(dbz3_survivors_contenido_v2)) {
+    if (!datos_ok_ && REXCVAR_GET(dbz3_survivors_contenido_v2)) {
       datos_ok_ = CargarDatos((RutaRecursos() / "survivors_v2.toml").string(), &datos_, &err);
-      if (!datos_ok_) {
+      if (datos_ok_) {
+        auto& normal = datos_.dificultad[0];
+        if (REXCVAR_GET(dbz3_survivors_normal_ajuste) && normal.dano_ajuste > 0) {
+          normal.dano = normal.dano_ajuste;
+          REXLOG_INFO("dbz3 survivors: normal ajuste vida={:.2f} dano={:.2f}", normal.vida, normal.dano);
+        }
+      } else {
         REXLOG_WARN("dbz3 survivors: survivors_v2.toml: {}", err);
         err.clear();
         datos_ = Datos{};
@@ -111,8 +151,9 @@ void Modo::Reiniciar() {
     if (!err.empty()) REXLOG_WARN("dbz3 survivors: survivors.toml: {}", err);
     if (datos_ok_ && datos_.enemigos.size() < size_t(kTiposEnemigo)) datos_ok_ = false;
   }
-  if (!datos_ok_) return Fallo(T::T("No se pudieron leer los datos de Dragon Budokai Survivors (res/survivors/survivors.toml).",
-                                    "Could not read the Dragon Budokai Survivors data (res/survivors/survivors.toml)."));
+  if (!datos_ok_) return Fallo(T::T("No se pudieron leer los datos de Dragon Budokai Survivors.",
+                                    "Could not read the Dragon Budokai Survivors data."));
+  ArteNativo(rw_);
   if (!j_) j_ = new Juego;   // ~0,3 MB: nunca en pila
   sel_ = std::clamp(sel_, 0, int(datos_.personajes.size()) - 1);
   LeerProg();
@@ -123,6 +164,7 @@ void Modo::Ir(Pantalla p) {
   pant_ = p, t_pant_ = 0, sur2_cierre_dicho_ = false;
   if (p == Pantalla::Eleccion) REXLOG_INFO("dbz3 survivors: eleccion de personaje");
   if (p == Pantalla::Mapa) REXLOG_INFO("dbz3 survivors: mapa");
+  if (p == Pantalla::Portada && TrazaPiloto()) REXLOG_INFO("dbz3 survivors: piloto portada");
 }
 
 void Modo::Fallo(const char* texto) {
@@ -195,8 +237,19 @@ std::filesystem::path Modo::RutaProg() const {
 
 void Modo::LeerProg() {
   std::string aviso;
+  static bool sembrado = false;   // pruebas: GUARDADO_DE=ruta (relativa a la carpeta del juego) se copia encima del progreso de prueba, una vez
+  if (const char* de = std::getenv("DBZ3_TEST_SURVIVORS_GUARDADO_DE"); de && *de && !sembrado) {
+    sembrado = true;
+    std::filesystem::path f = de;
+    if (f.is_relative() && rex::Runtime::instance()) f = rex::Runtime::instance()->game_data_root() / f;
+    std::error_code ec;
+    std::filesystem::copy_file(f, RutaProg(), std::filesystem::copy_options::overwrite_existing, ec);
+    REXLOG_INFO("dbz3 survivors: prueba: guardado sembrado {}", ec ? "FALLO " + ec.message() : "ok");
+  }
   const bool ok = LeerProgreso(RutaProg(), &prog_, &aviso);
   if (!aviso.empty()) REXLOG_WARN("dbz3 survivors: progreso: {}", aviso);
+  if (!ok && !aviso.empty())   // S3-05
+    std::snprintf(p2_.sub_msg, sizeof p2_.sub_msg, "%s", T::T("Progreso ilegible: guardado aparte (.roto).", "Unreadable progress: kept aside (.roto).")), p2_.sub_msg_t = t_;
   if (Pr().zeni >= 0) prog_.zeni = Pr().zeni;   // pruebas: zeni para la tienda
   REXLOG_INFO("dbz3 survivors: progreso {} zeni={} desbloqueados={:x} ({})", ok ? "leido" : "de serie", prog_.zeni, prog_.desbloqueados, RutaProg().string());
 }
@@ -210,8 +263,8 @@ void Modo::GuardarProg() {
 }
 
 int Modo::EscenarioPrueba() const {   // DBZ3_TEST_SURVIVORS_ESCENARIO (por nombre); -1 = sin el
-  for (int i = 0; i < int(datos_.escenarios.size()) && !Pr().escenario.empty(); ++i)
-    if (datos_.escenarios[size_t(i)].id == Pr().escenario) return i;
+  for (int i = 0; i < int(datos_.escenarios.size()) && !Pr().escenarios.empty(); ++i)
+    if (datos_.escenarios[size_t(i)].id == Pr().Escenario()) return i;
   return -1;
 }
 
@@ -242,15 +295,22 @@ void Modo::Saliendo(ImDrawList* fondo, ImDrawList* dl, float W, float H, float d
 }
 
 void Modo::Empezar(int pj, int esc, int dif) {
+  if (rw_) {   // solo se espera a los modelos de esta partida (los demas se preparan en los menus)
+    int listos = 0, total = 0;
+    bool falla = false;
+    PrecargaFormas(listos, total, falla, std::clamp(pj, 0, int(datos_.personajes.size()) - 1), std::clamp(esc, 0, int(datos_.escenarios.size()) - 1));
+    if (listos < total) return esp_[0] = pj, esp_[1] = esc, esp_[2] = dif, Ir(Pantalla::Carga);
+  }
   const uint64_t semilla = Pr().semilla ? Pr().semilla : uint64_t(Reloj::now().time_since_epoch().count()) | 1;
-  escn_ = std::clamp(esc, 0, int(datos_.escenarios.size()) - 1), dif_ = std::clamp(dif, 0, 1);
+  escn_ = std::clamp(esc, 0, int(datos_.escenarios.size()) - 1), dif_ = std::clamp(dif, 0, rw_ ? 2 : 1);
   Config cfg = ConfigDe(prog_, escn_, dif_);
   cfg.meta_v2 = MetaV2();
   AjustesP1(&cfg);
-  cfg.autoapuntar = REXCVAR_GET(dbz3_survivors_autoapuntado) && prog_.opc_autoapunte != 0;   // SUR-8: la cvar habilita la opcion; opt-in hasta prueba en juego
+  cfg.autoapuntar = prog_.opc_autoapunte != 0 || REXCVAR_GET(dbz3_survivors_autoapuntado);   // SUR-8: Opciones > Autoapuntado (apagado de serie)
   if (!j_->Iniciar(datos_, pj, semilla, Pr().dura, cfg))
     return Fallo(T::T("Los datos de Dragon Budokai Survivors están incompletos.", "The Dragon Budokai Survivors data is incomplete."));
   sel_ = pj;
+  if (const char* e = std::getenv("DBZ3_TEST_SURVIVORS_ESFERAS"); e && rw_) j_->rw.esferas = std::clamp(std::atoi(e), 0, 6);   // pruebas: ya tiene N Esferas
   // tanda 4: escenario, dificultad y mejoras de la tienda (las pruebas lo leen)
   REXLOG_INFO("dbz3 survivors: escenario={} dificultad={} jefe={}", datos_.escenarios[size_t(escn_)].id, dif_, j_->DJ().id);
   {
@@ -265,7 +325,7 @@ void Modo::Empezar(int pj, int esc, int dif) {
   for (auto& fila : romp_rt_) std::fill(std::begin(fila), std::end(fila), 0.0f);
   pres_t_ = -1, nuevo_esc_ = -1, n_rotos_log_ = n_rayos_log_ = 0, amb_suma_ = mini_suma_ = 0;
   PedirFondo(B3Jugador());   // solo con dbz3_survivors_sonido_combate (y una vez por apertura)
-  acum_ = 0, opc_dicha_ = false, pausa_ = false, aviso_jefe_ = -1, flash_ = 0;
+  foto_firma_ = 0, acum_ = 0, opc_dicha_ = false, pausa_ = false, aviso_jefe_ = -1, flash_ = 0;
   cuadros_ = 0, dt_suma_ = peor_ = cpu_suma_ = sim_suma_ = fx_suma_ = 0, t_estado_ = t_mando_ = 0;
   ta_ = 0, fin_ = false, t_fin_ = 0, pj_ = Anim{}, jefe_ = Anim{}, n_caidos_ = n_chispas_ = 0, t_tecnica_ = -100;
   n_vis_ = 0, min_dicho_ = 0, t_polvo_ = 0, eleccion_cofre_ = false, jefe_prev_ = EstadoJefe::Ausente, deco_suma_ = hojas_suma_ = 0;
@@ -274,13 +334,21 @@ void Modo::Empezar(int pj, int esc, int dif) {
   {   // 12/11: el modelo del jefe se pide aqui (solo el de este escenario; sale a los minutos), no en la pantalla de carga
     const Modelo m = ModeloDe(j_->DJ().fid);
     pasarela::nave::EstadoFiguraB3(m.b3, m.forma, j_->DJ().fid);
+    if (rw_) {   // el jefe final (DJ() al empezar es el de mitad)
+      const DefJefe& f = datos_.jefes[size_t(j_->Escenario().jefe)];
+      const Modelo mf = ModeloDe(f.fid);
+      pasarela::nave::EstadoFiguraB3(mf.b3, mf.forma, f.fid);
+    }
   }
+  esq_ped_ = fir_ped_ = false, obj_msg_ = esf_msg_ = ring_t0_ = -100, ring_vis_ = -1, usos_esq_ = usos_fir_ = 0;
   REXLOG_INFO("dbz3 survivors: partida empezada personaje={} semilla={} dura={:.0f}", datos_.personajes[size_t(j_->personaje)].id, semilla, j_->duracion);
+  if (TrazaPiloto()) REXLOG_INFO("dbz3 survivors: piloto reloj dura={:.3f} override={:.3f}", j_->duracion, Pr().dura);
   Ir(Pantalla::Partida);
 }
 
 void Modo::Partida(ImDrawList* fondo, ImDrawList* dl, ImGuiIO& io, float W, float H, float dt, uint16_t pad, Reloj::time_point t0) {
   Juego& j = *j_;
+  const bool traza = TrazaPiloto();
   // final: la simulacion ya no corre; se ve entera la derrota (o la victoria) del jugador y despues los resultados
   if (fin_) {
     ta_ += dt, t_fin_ += dt;
@@ -293,15 +361,19 @@ void Modo::Partida(ImDrawList* fondo, ImDrawList* dl, ImGuiIO& io, float W, floa
     return;
   }
   if (!pausa_ && (j.estado == Estado::Jugando || (j.estado == Estado::Eligiendo && pj_.fin > ta_))) ta_ += dt;
+  // solo vale lo pulsado jugando: la A que elige una carta o cierra la pausa no esquiva
+  if (rw_ && !pausa_ && j.estado == Estado::Jugando) esq_ped_ |= (pad & kA) != 0, fir_ped_ |= (pad & 0x4000) != 0;
+  else esq_ped_ = fir_ped_ = false;
   // menus encima de la partida
   if (pausa_) {
+    if (soltado_) RatonPausa(W, H, k_, pausa_sel_, pad);
     if (pad & (kArriba | kAbajo)) pausa_sel_ ^= 1;
     if ((pad & (kB | kStart)) || ((pad & kA) && pausa_sel_ == 0)) {
       pausa_ = false;
       REXLOG_INFO("dbz3 survivors: continuar t={:.1f}", j.tiempo);
     } else if ((pad & kA) && pausa_sel_ == 1) {
       REXLOG_INFO("dbz3 survivors: partida abandonada t={:.1f}", j.tiempo);
-      nuevo_esc_ = Anotar(j, int(datos_.escenarios.size()), &prog_);   // tanda 4: los zeni recogidos tambien van a la tienda
+      nuevo_esc_ = Anotar(j, int(datos_.escenarios.size()), &prog_, true);   // tanda 4: los zeni recogidos tambien van a la tienda
       if (MetaV2() && j.config.meta_v2) FinV2(j);   // auditoria #13: cofres y logros de fin tambien al abandonar (guarda)
       else GuardarProg();
       REXLOG_INFO("dbz3 survivors: progreso zeni={} (+{})", prog_.zeni, j.zeni);
@@ -314,12 +386,33 @@ void Modo::Partida(ImDrawList* fondo, ImDrawList* dl, ImGuiIO& io, float W, floa
   } else if (j.estado == Estado::Eligiendo) {
     t_opc_ += dt;
     SubidaMando(pad, dt);
-    if (pad & kIzq) op_sel_ = (op_sel_ + j.nOpciones - 1) % j.nOpciones;
-    if (pad & kDer) op_sel_ = (op_sel_ + 1) % j.nOpciones;
+    // Al saltar o desterrar puede desaparecer la oferta o cambiar el numero de cartas.
+    if (j.nOpciones > 0) {
+      op_sel_ = std::clamp(op_sel_, 0, j.nOpciones - 1);
+      if (pad & kIzq) op_sel_ = (op_sel_ + j.nOpciones - 1) % j.nOpciones;
+      if (pad & kDer) op_sel_ = (op_sel_ + 1) % j.nOpciones;
+    }
     const bool listo = t_opc_ > 0.3f;   // la animacion de entrada no se salta sin querer
-    if (Pr().piloto && t_opc_ > (j.jugador.nivel <= 2 ? 1.5f : 0.35f)) op_sel_ = 0, pad |= kA;
+    if (Pr().piloto && t_opc_ > (rw_ && j.rw.eligiendo ? 2.5f : j.jugador.nivel <= 2 ? 1.5f : 0.35f)) op_sel_ = 0, pad |= kA;
     if (listo && (pad & kA)) {
+      const bool cofre = traza && j.CofreAbierto();
+      const char* carta = traza && !cofre && op_sel_ >= 0 && op_sel_ < j.nOpciones ? IdOpcion(datos_, j.opciones[op_sel_]) : nullptr;
+      const int cual = j.rw.eligiendo;   // rework: el pacto y el deseo dejan dicho que han cambiado
+      const std::string nombre = cual && op_sel_ < j.nOpciones ? Es(j.Texto(j.opciones[op_sel_])) : "";
+      const auto foto = [&j] {
+        std::string s = "vida_max=" + std::to_string(int(j.jugador.vida_max)) + " vidas=" + std::to_string(j.vidas_extra) + " zeni=" + std::to_string(j.zeni) + " purga=" + std::to_string(int(j.rw.purga)) +
+                        " rival=" + std::to_string(int(j.rw.rival * 100)) + " niveles=";
+        int n = 0;
+        for (int i = 0; i < j.nTecnicas; ++i) n += j.tecnicas[i].nivel;
+        s += std::to_string(n);
+        for (int i = 0; i < kNumEfectos; ++i) if (j.rw.perm[i] != 0) s += " e" + std::to_string(i) + "=" + std::to_string(int(std::lround(j.rw.perm[i] * 100)));
+        return s;
+      };
+      const std::string antes = cual ? foto() : "";
       j.Elegir(op_sel_);
+      if (cual) REXLOG_INFO("dbz3 survivors: rework: elegido {} '{}' cambia={} antes=({}) despues=({})", cual == 1 ? "pacto" : "deseo", nombre, antes != foto() ? "si" : "no", antes, foto());
+      if (cofre && !j.CofreAbierto()) REXLOG_INFO("dbz3 survivors: piloto cofre confirmado t={:.2f}", j.tiempo);
+      if (carta) REXLOG_INFO("dbz3 survivors: piloto carta idx={} id={} t={:.2f}", op_sel_, carta, j.tiempo);
       opc_dicha_ = false, eleccion_cofre_ = false;
       Eventos();
     }
@@ -332,11 +425,24 @@ void Modo::Partida(ImDrawList* fondo, ImDrawList* dl, ImGuiIO& io, float W, floa
   if (!pausa_ && j.estado == Estado::Jugando) {
     acum_ += dt;
     int pasos = 0;
-    const Entrada manual = Mando();
+    Entrada manual = Mando();
+    const bool audio_objetos = traza && REXCVAR_GET(dbz3_survivors_prueba_audio_objetos);
     while (acum_ >= Sim::kDt && pasos < 4 && j.estado == Estado::Jugando) {
+      if (audio_objetos && j.nObjetos < kMaxObjetos && (j.pasos == 8 * 60 || j.pasos == 14 * 60)) {
+        const bool bomba = j.pasos == 8 * 60;
+        j.objetos[j.nObjetos++] = {j.jugador.x, j.jugador.y, bomba ? TipoObjeto::Bomba : TipoObjeto::Zeni};
+        REXLOG_INFO("dbz3 survivors: prueba audio objeto={} t={:.2f}", bomba ? "bomba" : "zeni", j.tiempo);
+      }
+      manual.esquive = esq_ped_, manual.firma = fir_ped_, esq_ped_ = fir_ped_ = false;
+      const bool primera = Pr().piloto && rw_ && !j.rw.firmas;
       j.Paso(Pr().piloto ? Piloto() : manual);
       Eventos();
       acum_ -= Sim::kDt, ++pasos;
+      if (primera && j.rw.firmas && std::getenv("DBZ3_TEST_SURVIVORS_FOTO_FIRMA")) {
+        foto_firma_ = 1.8f;
+        acum_ = 0;
+        REXLOG_INFO("dbz3 survivors: prueba: foto de la primera tecnica t={:.2f}", j.tiempo);
+      }
     }
     if (pasos == 4) acum_ = 0;
     if (j.jugador.moviendo) giro_ = std::atan2(j.jugador.dx, -j.jugador.dy);   // giro 0 = de cara a +z = hacia -y
@@ -346,7 +452,7 @@ void Modo::Partida(ImDrawList* fondo, ImDrawList* dl, ImGuiIO& io, float W, floa
     const int mi = int(j.Minuto());
     if (mi > min_dicho_) {
       min_dicho_ = mi;
-      if (mi >= 1 && float(mi) < datos_.minuto_jefe) {
+      if (!rw_ && mi >= 1 && float(mi) < datos_.minuto_jefe) {
         char buf[128];
         std::snprintf(buf, sizeof buf, T::T("Minuto %d: ¡la horda crece!", "Minute %d: the horde grows!"), mi);
         Aviso(buf, false);
@@ -364,10 +470,17 @@ void Modo::Partida(ImDrawList* fondo, ImDrawList* dl, ImGuiIO& io, float W, floa
       std::strncat(ops, IdOpcion(datos_, j.opciones[i]), sizeof ops - std::strlen(ops) - 1);
     }
     REXLOG_INFO("dbz3 survivors: nivel {} opciones={}", j.jugador.nivel, ops);
+    if (traza && !j.CofreAbierto()) {
+      for (int i = 0; i < j.nOpciones; ++i) {
+        const auto& o = j.opciones[i];
+        REXLOG_INFO("dbz3 survivors: piloto opcion idx={} id={} tipo={} nivel={}", i, IdOpcion(datos_, o), int(o.tipo), o.nivel);
+      }
+    }
   }
   if (j.estado == Estado::Jugando && Pr().piloto) {
     static const auto orden = [] { const char* e = std::getenv("DBZ3_TEST_SURVIVORS_CIERRE"); return std::string_view(e ? e : ""); }();
-    const auto forzado = cierre::Forzar(true, j.tiempo, orden);
+    static const float desde = [] { const char* e = std::getenv("DBZ3_TEST_SURVIVORS_CIERRE_S"); return e ? float(std::atof(e)) : 0.0f; }();
+    const auto forzado = cierre::Forzar(true, j.tiempo >= desde ? j.tiempo : 0, orden);
     if (forzado != cierre::FinalPrueba::No) {
       j.estado = forzado == cierre::FinalPrueba::Victoria ? Estado::Victoria : Estado::Derrota;
       if (j.estado == Estado::Derrota) j.jugador.vida = 0;
@@ -400,12 +513,16 @@ void Modo::Partida(ImDrawList* fondo, ImDrawList* dl, ImGuiIO& io, float W, floa
   }
   { medidas::Tramo tramo{medidas::Mundo}; Mundo(fondo, W, H); }
   Marcador(dl, W, H, dt);
+  if (rw_) HudRework(dl, W, H, dt);
   if (j.estado == Estado::Eligiendo) Subida(dl, W, H);
   if (pausa_) Pausa(dl, W, H);
 
   // medidas (cada 10 s) y posicion (prueba de mando, cada segundo)
   ++cuadros_, dt_suma_ += io.DeltaTime, peor_ = std::max(peor_, double(io.DeltaTime)), sim_suma_ += sim_ms;
-  cpu_suma_ += Ms(t0, Reloj::now());
+  const double cpu_ms = Ms(t0, Reloj::now());
+  cpu_suma_ += cpu_ms;
+  if (rw_ && io.DeltaTime > 0.1f) REXLOG_INFO("dbz3 survivors: cuadro lento {:.0f} ms t={:.1f} (modo: antes {:.1f} ms, ahora {:.1f} ms)", io.DeltaTime * 1000.0f, j.tiempo, cpu_ant_, cpu_ms);
+  cpu_ant_ = cpu_ms;
   if ((t_estado_ += dt) >= 10.0f) {
     const double c = std::max(1, cuadros_);
     REXLOG_INFO("dbz3 survivors: estado t={:.1f} enemigos={} efectos={} fps={:.1f} peor_ms={:.1f} cpu_ms={:.2f} sim_ms={:.3f} fx_ms={:.3f} caidos={} "
@@ -414,10 +531,17 @@ void Modo::Partida(ImDrawList* fondo, ImDrawList* dl, ImGuiIO& io, float W, floa
                 deco_suma_ / c, hojas_suma_ / c, j.nObjetos, amb_suma_ / c, mini_suma_ / c, j.nRompibles, j.rotos, j.racha);
     cuadros_ = 0, dt_suma_ = peor_ = cpu_suma_ = sim_suma_ = fx_suma_ = deco_suma_ = hojas_suma_ = amb_suma_ = mini_suma_ = 0, t_estado_ = 0;
   }
-  if (Pr().mando && !Pr().piloto && (t_mando_ += dt) >= 1.0f) {
-    double dano = 0;
-    for (double d : j.dano_tecnica) dano += d;
-    REXLOG_INFO("dbz3 survivors: jugador x={:.2f} y={:.2f} derrotados={} dano={:.0f}", j.jugador.x, j.jugador.y, j.derrotados, dano);
+  if (Pr().mando && !Pr().piloto && (t_mando_ += dt) >= (traza ? 0.25f : 1.0f)) {
+    if (traza) {
+      // Solo aconseja. El estado sigue avanzando exclusivamente por el Mando() del jugador.
+      const Entrada rumbo = !pausa_ && j.estado == Estado::Jugando ? Piloto() : Entrada{};
+      REXLOG_INFO("dbz3 survivors: piloto muestra t={:.2f} x={:.2f} y={:.2f} lx={} ly={} estado={} cofre={} sel={} rumbo={:.3f},{:.3f}",
+                  j.tiempo, j.jugador.x, j.jugador.y, g_lx.load(), g_ly.load(), pausa_ ? -1 : int(j.estado), int(j.CofreAbierto()), op_sel_, rumbo.x, rumbo.y);
+    } else {
+      double dano = 0;
+      for (double d : j.dano_tecnica) dano += d;
+      REXLOG_INFO("dbz3 survivors: jugador x={:.2f} y={:.2f} derrotados={} dano={:.0f}", j.jugador.x, j.jugador.y, j.derrotados, dano);
+    }
     t_mando_ = 0;
   }
 }
@@ -430,7 +554,8 @@ void Modo::Eventos() {
   jefe_prev_ = j.jefe.estado;
   for (int i = 0; i < j.nEventos; ++i) {
     const Evento& e = j.eventos[i];
-    MundoAlEvento(e), PantallasAlEvento(e), AudioAlEvento(e);   // ganchos P0 (P1, P2, P3)
+    MundoAlEvento(e), PantallasAlEvento(e), AudioAlEvento(e);
+    if (rw_) EventoRework(e);   // ganchos P0 (P1, P2, P3)
     switch (e.tipo) {
       case TipoEvento::JefeAparece: {
         if (T3(kRotuloJefe) && T3(kMarcoRetrato)) {   // tanda 4: rotulo de presentacion con su nombre y su retrato 3D
@@ -475,6 +600,7 @@ void Modo::Eventos() {
         REXLOG_INFO("dbz3 survivors: recogido {} t={:.1f}", NombreObjeto(o), j.tiempo);
         if (o == TipoObjeto::Cofre) {
           REXLOG_INFO("dbz3 survivors: cofre abierto");
+          if (REXCVAR_GET(dbz3_survivors_cofre_reinicio)) p2_.cofre_t = 0, p2_.dicho &= ~12u;
           Lanzar(kCofreAbiertoFx, e.x, e.y, 0, 1.0f, false, true);   // se ve abierto detras de las tarjetas
           eleccion_cofre_ = true;
           Sonar("cofre", 3, 0);
@@ -573,11 +699,18 @@ void Modo::Eventos() {
 Entrada Modo::Piloto() {
   const Juego& j = *j_;
   const float px = j.jugador.x, py = j.jugador.y;
+  const bool distancia = TrazaPiloto() && REXCVAR_GET(dbz3_survivors_piloto_distancia);
+  float cerca_enemigo = 100.0f;
   float ax = 0, ay = 0;
   for (int i = 0, n = j.NumEnemigos(); i < n; ++i) {
     const VistaEnemigo v = j.Enemigo(i);
     const float dx = px - v.x, dy = py - v.y, d2 = dx * dx + dy * dy;
-    if (d2 < 30.0f) ax += dx / (d2 + 0.1f), ay += dy / (d2 + 0.1f);
+    cerca_enemigo = std::min(cerca_enemigo, d2);
+    if (d2 < (distancia ? 38.44f : 30.0f)) {
+      const float peso = distancia ? (v.mini ? 2.0f : 1.0f) * (v.aviso > 0.5f ? 2.4f : 1.0f) : 1.0f;
+      ax += peso * dx / (d2 + 0.1f), ay += peso * dy / (d2 + 0.1f);
+      if (distancia) ax -= 0.20f * dy / (d2 + 0.35f), ay += 0.20f * dx / (d2 + 0.35f);
+    }
   }
   if (j.jefe.estado != EstadoJefe::Ausente && j.jefe.estado != EstadoJefe::Muerto) {
     const float dx = px - j.jefe.x, dy = py - j.jefe.y, d2 = dx * dx + dy * dy;
@@ -585,8 +718,12 @@ Entrada Modo::Piloto() {
   }
   for (int k = 0; k < j.nEfectos; ++k) {   // tanda 4: fuera de las marcas del rayo y de las sombras de la lluvia
     const Efecto2D& e = j.efectos[k];
-    if (!e.hostil || (e.forma != Forma::AvisoRayo && e.forma != Forma::Sombra)) continue;
-    const float dx = px - e.x, dy = py - e.y, d2 = dx * dx + dy * dy, r = e.radio + 1.0f;
+    if (!e.hostil) continue;
+    const bool proyectil = distancia && (e.forma == Forma::Bola || e.forma == Forma::Disco);
+    if (!proyectil && e.forma != Forma::AvisoRayo && e.forma != Forma::Sombra &&
+        !(distancia && e.forma == Forma::AvisoAnillo)) continue;
+    const float dx = px - e.x, dy = py - e.y, d2 = dx * dx + dy * dy;
+    const float r = proyectil ? 3.75f : e.radio + (distancia ? 1.8f : 1.0f);
     if (d2 < r * r) ax += 3 * dx / (d2 + 0.1f), ay += 3 * dy / (d2 + 0.1f);
   }
   int g = -1;
@@ -595,15 +732,37 @@ Entrada Modo::Piloto() {
     const float dx = j.gx[i] - px, dy = j.gy[i] - py, d2 = dx * dx + dy * dy;
     if (d2 < gd) gd = d2, g = i;
   }
+  if (TrazaPiloto()) {
+    // Los cofres visibles se buscan como las gemas. No altera el piloto interno de las pruebas comprimidas.
+    const Objeto* cerca = nullptr;
+    float d2_cerca = 100.0f;
+    for (int i = 0; i < j.nObjetos; ++i) {
+      const auto& o = j.objetos[i];
+      const float dx = o.x - px, dy = o.y - py, d2 = dx * dx + dy * dy;
+      const bool cura = distancia && o.tipo == TipoObjeto::Capsula && j.jugador.vida < 0.65f * j.jugador.vida_max;
+      if ((o.tipo == TipoObjeto::Cofre || cura) && d2 < d2_cerca) cerca = &o, d2_cerca = d2;
+    }
+    if (cerca) {
+      const float d = std::sqrt(d2_cerca) + 1e-3f;
+      const float peso = !distancia || cerca_enemigo > 9.0f ? 1.25f : 0.20f;
+      ax += peso * (cerca->x - px) / d, ay += peso * (cerca->y - py) / d;
+    }
+  }
   if (g >= 0) {
     const float d = std::sqrt(gd) + 1e-3f;
-    ax += 0.8f * (j.gx[g] - px) / d, ay += 0.8f * (j.gy[g] - py) / d;
+    const float peso = !distancia ? 0.8f : cerca_enemigo > 9.0f ? 0.55f : 0.15f;
+    ax += peso * (j.gx[g] - px) / d, ay += peso * (j.gy[g] - py) / d;
   } else {
     ax += 0.4f * std::cos(j.tiempo * 0.4f), ay += 0.4f * std::sin(j.tiempo * 0.4f);   // sin gemas: da vueltas
   }
   ax -= px * 0.004f, ay -= py * 0.004f;   // no se aleja sin fin del centro
   const float l = std::sqrt(ax * ax + ay * ay);
-  return l > 1e-3f ? Entrada{ax / l, ay / l} : Entrada{};
+  Entrada e = l > 1e-3f ? Entrada{ax / l, ay / l} : Entrada{};
+  if (rw_) {   // rework: objetivos, reglas del mapa, esquive y firma
+    e = j.BotRework(e);
+    if (const float m = std::hypot(e.x, e.y); m > 1) e.x /= m, e.y /= m;
+  }
+  return e;
 }
 
 const ps2::Tex* Modo::T3(int i) {
@@ -617,6 +776,21 @@ const ps2::Tex* Modo::T3(int i) {
 void Modo::CargaPerezosa() {
   // Una sola salida de Carga: luchadores y atlas completos, nunca cambiar de pantalla desde aqui.
   if (cargado_ && imp_definidos_) imp_.Avanzar();
+  if (rw_ && cargado_ && pant_ != Pantalla::Partida && pant_ != Pantalla::Carga) {   // en los menus: primero lo elegido; cuando esta, el resto
+    int listos = 0, total = 0;
+    bool falla = false;
+    PrecargaFormas(listos, total, falla, std::clamp(sel_, 0, int(datos_.personajes.size()) - 1), pant_ == Pantalla::Mapa ? map_sel_ : EscenarioPrueba());
+    if (listos == total && !resto_listo_) {
+      const int ok = listos;
+      for (const DefPersonaje& p : datos_.personajes) {
+        const Modelo m = ModeloDe(p.fid);
+        listos += pasarela::nave::EstadoFiguraB3(m.b3, m.forma, p.fid) != 1, ++total;
+      }
+      PrecargaFormas(listos, total, falla);
+      if (resto_listo_ = listos == total) REXLOG_INFO("dbz3 survivors: resto de modelos listo ({} modelos)", total - ok);
+    }
+    return;
+  }
   // el modelo del jefe del escenario que se va a jugar (el del mapa, o el de la prueba / el primero) se lee ya en los menus: Empezar lo pedia al
   // arrancar la partida, y leer su esqueleto (~80 ms) en el hilo de dibujo era el tiron de los primeros segundos
   if (cargado_ && (pant_ == Pantalla::Eleccion || pant_ == Pantalla::Mapa || pant_ == Pantalla::Portada)) {

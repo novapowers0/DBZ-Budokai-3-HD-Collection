@@ -27,6 +27,7 @@
 #include "../launcher/launcher_state.h"
 #include "../pasarela.h"
 #include "../ps2_modelo.h"
+#include "../heroe_escena3d.h"
 #include "sim.h"
 
 #if defined(_WIN32)
@@ -40,7 +41,7 @@
 #include <psapi.h>
 #endif
 
-REXCVAR_DEFINE_BOOL(dbz3_survivors_prueba, false, "DBZ3/Mods",
+REXCVAR_DEFINE_BOOL(dbz3_survivors_prueba, false, "DBZ3/Dev",
                     "Dragon Budokai Survivors: prueba tecnica al arrancar (horda de impostores + jugador 3D, medidas en el registro)");
 
 namespace dbz3::pasarela::nave {   // pasarela_nave.cpp
@@ -252,7 +253,7 @@ class Prueba : public rex::ui::ImGuiDialog {
     const auto tj = Reloj::now();
     esc_.Empezar();
     const bool anda = dx != 0 || dy != 0;
-    pasarela::nave::DibujarFiguraB3En(&esc_, cam, kB3Goku, 0, {jx, 0, jy}, kAlto, giro_, anda ? kClipAndar : kClipEspera, t_, kFidGoku);
+    heroe_escena3d::FiguraCampo(&esc_, cam, kB3Goku, 0, {jx, 0, jy}, kAlto, giro_, anda ? kClipAndar : kClipEspera, t_, kFidGoku);
     const size_t tris_j = esc_.Cuantos();
     const auto tf = Reloj::now();
     for (int i = 0; i < k3d; ++i)

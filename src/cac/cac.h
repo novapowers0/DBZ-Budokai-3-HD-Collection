@@ -8,7 +8,9 @@
 #ifndef DBZ3_CAC_H_
 #define DBZ3_CAC_H_
 
+#include <array>
 #include <cstdint>
+#include <map>
 #include <string>
 #include <vector>
 
@@ -36,9 +38,12 @@ constexpr int kNumCapas = 4, kMaxRecetas = 4, kMaxFormasReceta = 8;
 struct Capa { int fid = -1; int parte = 0; int64_t quitar = 0; };   // quitar: bit i = mechon i de la capa quitado (CAC-16)
 struct RecetaGuardada { std::string nombre, ficha; };   // ficha = texto de heroe::ArgsFicha (receta sin arte)
 
+constexpr int kNumRetos = 30;   // dbz3_heroe_retos: cinco por maestro
 constexpr bool FidPeloCac2(int64_t fid) { return fid == 75 || fid == 80; }  // PEL1, anfitrión 264
+struct EstadoTecnicaSdbh { bool vista = false; int victorias = 0; };
 struct Heroe {
   std::string nombre = "Heroe";
+  std::string titulo;   // CAC-12: titulo del guerrero (lista y teclado), opcional
   int raza = 0, cuerpo = 0, traje = 0;
   int cara = 0, pelo = 0, ropa = 0;     // piezas UT (aun no conectadas al juego: frente 02)
   int pelo_fid_cac2 = -1;                // candidato FID validado; no altera los IDs de peinado 0..10
@@ -46,11 +51,22 @@ struct Heroe {
   //   raza: indice en kRazas; cuerpo: ID del cuerpo; estilo: ID del luchador de estilo (kEstilos[].id);
   //   moveset: ID del donante (-1: el del estilo); color 0-31; voz 0-31; aura: indice de kAuras.
   int foto_pose = 0;                     // 0 automatico, 1 brazos bajos, 2 brazos abiertos
+  int pose_espera = 0;                   // pose de pie fuera de combate (0 guardia, 1 relajada, 2 victoria, 3 carga de ki; animaciones nativas de B3)
+  int cola31 = 1;  // Saiyan nuevo: animada. 0 sin cola, -1 conserva la pieza de la ficha antigua.
+  int talla = 0;                         // 0 M, 1 S, 2 L (Ultimate Tenkaichi); una ficha sin la clave queda en M
   int foto_yaw = 22;                     // grados de la camara de retrato (P2 desde el lado opuesto)
+  int giro_pecho = 0;                    // Compatibilidad con fichas antiguas (CHEST Y)
+  std::string postura18;                 // HUESO,eje,grados|...; ejes Euler locales X/Y/Z
   int color = 0;                        // paleta del avatar (heroe::PonerColor)
   int voz = 0;                          // banco de voz (heroe::PonerVoz)
   int aura = 0;                         // aura (heroe::PonerAura)
+  bool marea20 = false;  // selección local, conserva equipo[0] para revertir
+  std::string mod20;  // receta modular v1, vacía conserva el montaje clásico
+  std::string tintes25;  // HSV por zona, ligados a la clave del manifiesto del Taller.
+  std::string taller20;  // "<sha256 del manifiesto>:<receta mod20>"; sólo actúa mientras esa receta siga puesta y sin tintes modulares
+  std::string cac100;  // selección y ajustes locales (JSON UTF-8 en hex), sin arte
   std::string material17, pintura17;   // Ajustes regionales y referencias a lienzos locales, no arte.
+  std::string vestuario;                // Vestuario por zonas: "zona:PIEZA:h,s,v/...+..." (cac/vestuario.h); vacío = como siempre
   std::string texcol;                   // CAC-17: colores por entrada de textura "tex,entrada,h,s,v|..." (vista_heroe texcol_de)
   std::string aura_col, ki_col;         // C4: colores de aura / ki desbloqueados con los maestros ("#RRGGBB"; "" = el normal)
   int estilo = 0;                       // ID del luchador de estilo (0 = Goku)
@@ -81,7 +97,8 @@ struct Heroe {
   int saga = 0;                         // saga siguiente (crece sin tope: vueltas)
   int ph = 0, ph_vida = 0, ph_dano = 0; // puntos de habilidad sin gastar y gastados en vida / dano
   int maestros = 0;                     // bit i = maestro i entrenado
-  int entreno[6] = {0, 0, 0, 0, 0, 0};  // % de entrenamiento con cada maestro (0..100)
+  int entreno[23] = {};                 // % de entrenamiento con cada maestro (0..100); los 6 primeros, los de siempre
+  std::array<int, kNumRetos> retos{-1};  // combates que lleva cada reto de maestro; [0] = -1: ficha anterior a los retos
   int progreso = 0;                     // 2 = el progreso ya vive en la ficha (migracion hecha una vez)
   // studies 5 C2 (cac.toml v2): identidad estable de la ficha, inventario de tecnicas del heroe y las 4 equipadas.
   //  inv: IDs de capsula (#SKC) de las tecnicas que el heroe posee (se llena solo con los donantes que tiene abiertos);
@@ -89,6 +106,9 @@ struct Heroe {
   std::string id;                       // "h" + 6 hex; se crea al guardar si falta y no cambia nunca
   std::vector<int> inv;
   int equipo[4] = {0, 0, 0, 0};
+  // H3: inventario y equipo por identidad del paquete y cápsula, incluso si el paquete falta.
+  std::map<std::string, EstadoTecnicaSdbh> inv_sdbh;
+  std::array<std::string, 4> equipo_sdbh;
   // C3: Esferas del Dragon (bit i = la esfera i+1 recogida en el mapa) y deseos de Shenron pendientes. Cambiar de RAZA o de
   // cuerpo una vez empezada la aventura exige un deseo (7 Esferas); la apariencia (pelo, cara, ropa, colores) es libre.
   int esferas = 0;
@@ -97,7 +117,7 @@ struct Heroe {
   std::vector<std::string> desbloqueos;
 };
 constexpr int kNumTecnicas = 4;
-constexpr int kNumEntreno = 6;
+constexpr int kNumEntreno = 23;
 constexpr int kProgresoFicha = 2;       // marcador `progreso = 2` de cada [[heroe]]
 void RestaurarColoresCac2(Heroe& h);  // solo tintes cosméticos del creador
 void ClampHsv(Hsv& c);                  // h 0..360, s y v -100..100

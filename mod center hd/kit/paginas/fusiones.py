@@ -46,8 +46,8 @@ class FusionesPage(Page):
         _boton(pie, T("Deshacer cambios", "Undo changes"), T("Deja los ajustes como estaban antes de guardar.",
                                                              "Puts the settings back as they were before saving."),
                self.deshacer).pack(side="right", padx=8)
-        cuerpo = tk.Frame(self, bg=C["bg"])
-        cuerpo.pack(fill="both", expand=True, padx=22)
+        cuerpo = tk.Frame(self.scroll_body()[1], bg=C["bg"])      # con barra: a 840 de alto se cortaba «Cómo funciona»
+        cuerpo.pack(fill="both", expand=True, padx=(0, 6))
         cuerpo.columnconfigure(0, weight=1, uniform="fu")
         cuerpo.columnconfigure(1, weight=1, uniform="fu")
         cuerpo.rowconfigure(0, weight=1)
@@ -127,7 +127,7 @@ class FusionesPage(Page):
     def _sueltos(self, b):
         label(b, T("Los eliges en la rueda como a cualquier luchador, sin fusionarte en el combate.",
                    "You pick them on the wheel like any fighter, without fusing in battle."), fg=C["dim"],
-              bg=C["card"]).pack(fill="x", pady=(0, 10))
+              bg=C["card"], wrap=480).pack(fill="x", pady=(0, 10))
         for clave, nombre, ficha, forma, probado in FU.SUELTOS:
             f = tk.Frame(b, bg=C["card_hi"], highlightthickness=1, highlightbackground=C["line"])
             f.pack(fill="x", pady=4)

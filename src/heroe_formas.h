@@ -1,6 +1,6 @@
 // dbz3 - Modo Heroe: Evolucion por raza (maqueta 12, DISENO 7.1). Regla PURA (sin juego, sin ImGui): que formas abre cada
 // raza segun las marcas de la partida. La usan heroe.cpp (ComprobarDesbloqueos, tipo `forma` de res/heroe/desbloqueos.toml)
-// y tools/test_heroe_formas.cpp (assert sin juego). Solo vale con el ajuste dbz3_heroe_evolucion (apagado de serie).
+// y tools/test_heroe_formas.cpp (assert sin juego). Solo vale con el ajuste dbz3_heroe_evolucion (encendido de serie).
 //
 // Una forma = una entrada tipo "forma" de desbloqueos.toml:
 //   raza   0 Saiyan, 1 Humano, 2 Namekiano, 3 Raza de Freezer, 4 Majin, 5 Androide (orden de las pestanas, no de kRazas)

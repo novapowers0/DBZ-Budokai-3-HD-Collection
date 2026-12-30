@@ -1,0 +1,374 @@
+# What-If: Raditz se une a los Guerreros Z. Receta en WHATIF.md. En cada charla habla primero la cara de la izquierda.
+[campana]
+nombre = "What-If: Raditz se une a los Guerreros Z"
+mod = "whatif_raditz"
+descripcion = "What-If de Universo Dragon: La alianza de los hermanos."
+
+[whatif]
+capsulas = [81, 328]
+personajes = [18]
+jugador = 18
+retrato = "raditz_serio"
+busto_catalogo = "raditz_burlon"
+busto_premio = "raditz_premio"
+orden = 1
+dificultad = 2
+escena = "whatif_raditz_mini"
+titulo_es = "Raditz se une a los Guerreros Z"
+titulo_en = "Raditz Joins the Z-Fighters"
+titulo_fr = "Raditz rejoint les Guerriers Z"
+titulo_de = "Raditz schließt sich den Z-Kämpfern an"
+titulo_it = "Raditz si unisce ai Guerrieri Z"
+titulo_pt = "Raditz se une aos Guerreiros Z"
+titulo_ja = "ラディッツ、Z戦士になる"
+subtitulo_es = "La alianza de los hermanos"
+subtitulo_en = "The Brotherly Alliance"
+subtitulo_fr = "L'alliance des frères"
+subtitulo_de = "Der Bund der Brüder"
+subtitulo_it = "L'alleanza dei fratelli"
+subtitulo_pt = "A aliança dos irmãos"
+subtitulo_ja = "兄弟の同盟"
+descripcion_es = "Raditz vino a llevarse a su hermano. ¿Y si fuera él quien se quedara?"
+descripcion_en = "Raditz came to take his brother away. What if he was the one who stayed?"
+descripcion_fr = "Raditz venait chercher son frère. Et si c'était lui qui restait ?"
+descripcion_de = "Raditz wollte seinen Bruder holen. Was, wenn er selbst geblieben wäre?"
+descripcion_it = "Raditz era venuto a prendere suo fratello. E se fosse stato lui a restare?"
+descripcion_pt = "Raditz veio buscar o irmão. E se fosse ele quem ficasse?"
+descripcion_ja = "弟を連れ去りに来たラディッツ。もし、残ったのが彼の方だったら？"
+recompensa_es = "Traje: Raditz con el gi de la Escuela Tortuga"
+recompensa_en = "Costume: Raditz in the Turtle School gi"
+recompensa_fr = "Tenue : Raditz en gi de l'École de la Tortue"
+recompensa_de = "Kostüm: Raditz im Gi der Schildkröten-Schule"
+recompensa_it = "Costume: Raditz con il gi della Scuola della Tartaruga"
+recompensa_pt = "Traje: Raditz com o gi da Escola Tartaruga"
+recompensa_ja = "コスチューム：亀仙流道着のラディッツ"
+
+# Dibujos propios, en 2D y con el estilo de los del juego. nativo = el retrato del juego mientras falte (solo con --bustos-nativos).
+[bustos]
+raditz_serio = { png = "bustos/raditz_serio.png", nativo = 1459 }
+raditz_burlon = { png = "bustos/raditz_burlon.png", nativo = 1459 }
+raditz_premio = { png = "bustos/raditz_premio.png", nativo = 1459 }
+raditz_furioso = { png = "bustos/raditz_furioso.png", nativo = 1459 }
+
+# --- Saga 1: la llegada
+[[capitulo]]
+rival = 11
+escenario = 4
+fondo_dialogo = 1528
+nivel = 0
+llegada_es = ["Esa señal es fuerte. ¡Tienes que ser tú, Kakarot!"]
+llegada_en = ["That's a strong reading. It has to be you, Kakarot!"]
+llegada_fr = ["Quelle puissance ! C'est forcément toi, Kakarot !"]
+llegada_de = ["Ein starkes Signal. Das musst du sein, Kakarott!"]
+llegada_it = ["Che segnale forte. Devi essere tu, Kakaroth!"]
+llegada_pt = ["Que sinal forte. Só pode ser você, Kakarotto!"]
+llegada_ja = ["強い反応だ。カカロットに違いない！"]
+dialogo_es = ["Esa energía no es de este mundo. ¿Quién eres?", "¿No eres Kakarot? Potencia 322. No me hagas reír."]
+dialogo_en = ["That energy is not of this world. Who are you?", "You're not Kakarot? Power level 322. Don't make me laugh."]
+dialogo_fr = ["Cette énergie n'est pas de ce monde. Qui es-tu ?", "Tu n'es pas Kakarot ? Puissance : 322. Laisse-moi rire."]
+dialogo_de = ["Diese Energie ist nicht von dieser Welt. Wer bist du?", "Nicht Kakarott? Kampfkraft 322. Dass ich nicht lache."]
+dialogo_it = ["Questa energia non è di questo mondo. Chi sei?", "Non sei Kakaroth? Potenza 322. Non farmi ridere."]
+dialogo_pt = ["Essa energia não é deste mundo. Quem é você?", "Não é Kakarotto? Poder de 322. Não me faça rir."]
+dialogo_ja = ["この世のものではない気…何者だ？", "カカロットではないのか。戦闘力322か。笑わせるな。"]
+victoria_es = ["Casi te arranco un brazo. Ese trasto tuyo no lo ve todo.", "¿Aquí escondéis la fuerza? Nadie me avisó de eso."]
+victoria_en = ["I nearly took your arm off. That gadget doesn't see everything.", "You people can hide your power? No one warned me."]
+victoria_fr = ["J'ai failli t'arracher un bras. Ton gadget ne voit pas tout.", "Vous cachez votre force ? Personne ne m'a prévenu."]
+victoria_de = ["Fast hätte ich deinen Arm erwischt. Dein Ding da sieht nicht alles.", "Ihr könnt eure Kraft verbergen? Das hat mir keiner gesagt."]
+victoria_it = ["Ti ho quasi staccato un braccio. Quell'aggeggio non vede tutto.", "Qui nascondete la forza? Nessuno mi aveva avvisato."]
+victoria_pt = ["Quase arranquei seu braço. Essa geringonça não vê tudo.", "Vocês escondem a força? Ninguém me avisou disso."]
+victoria_ja = ["腕をもぎ取るところだった。その機械も万能ではないな。", "力を隠せるだと？そんな話は聞いていないぞ。"]
+mapa_es = ["Otra señal. Y a su lado, una pequeña que no para de saltar."]
+mapa_en = ["Another reading. And next to it, a tiny one that keeps jumping."]
+mapa_fr = ["Un autre signal. Et à côté, un tout petit qui s'affole."]
+mapa_de = ["Noch ein Signal. Und daneben ein kleines, das wild ausschlägt."]
+mapa_it = ["Un altro segnale. E accanto uno piccolo che non sta fermo."]
+mapa_pt = ["Outro sinal. E, do lado, um pequeno que não para de pular."]
+mapa_ja = ["もう一つ反応が。隣の小さい反応は…跳ね回っている？"]
+imagenes = [{ imagen = "whatif_raditz_llegada", paginas = 2, musica = 4197 }, { imagen = "whatif_raditz_piccolo", musica = 4197 }]
+es = ["Raditz llega a la Tierra en busca de su hermano. Kakarot debía conquistarla.", "Pero está llena de vida. Y el rastreador señala una fuerza en las montañas.", "Allí entrena un guerrero verde. No es a quien busca. Y no piensa apartarse."]
+fr = ["Raditz arrive sur Terre pour retrouver son frère. Kakarot devait la conquérir.", "Mais elle est pleine de vie. Et le détecteur repère une force dans les montagnes.", "Un guerrier vert s'entraîne là. Ce n'est pas qui il cherche. Et il ne s'écartera pas."]
+de = ["Raditz landet auf der Erde, um seinen Bruder zu suchen. Kakarott sollte sie erobern.", "Doch sie wimmelt vor Leben. Und der Scouter zeigt eine Kraft in den Bergen.", "Dort trainiert ein grüner Krieger. Er ist nicht der Gesuchte. Und er weicht nicht."]
+it = ["Raditz arriva sulla Terra in cerca di suo fratello. Kakaroth doveva conquistarla.", "Ma è piena di vita. E lo scouter segnala una forza tra le montagne.", "Lì si allena un guerriero verde. Non è chi cerca. E non intende spostarsi."]
+pt = ["Raditz chega à Terra em busca do irmão. Kakarotto deveria conquistá-la.", "Mas ela está cheia de vida. E o rastreador aponta uma força nas montanhas.", "Ali treina um guerreiro verde. Não é quem procura. E não sai do caminho."]
+ja = ["ラディッツは弟を探し、地球へ降り立った。カカロットが征服するはずだった。", "だが星は命にあふれている。スカウターが山に一つの気を捉えた。", "そこでは緑の戦士が修行中だ。探す相手ではない。だが退く気はない。"]
+en = ["Raditz lands on Earth to find his brother. Kakarot was meant to conquer it.", "But it is full of life. And his scouter picks up a power in the mountains.", "A green warrior trains there. He's not the one. And he won't step aside."]
+
+[[capitulo]]
+musica_dialogo = 135279
+premio = 82
+rival = 0
+retratos_dialogo = ["raditz_burlon", 1416]
+nivel = 0
+retratos_victoria = [1416, "raditz_serio"]
+dialogo_es = ["Kakarot, soy tu hermano mayor. Ven o me llevo a tu hijo.", "¿Kakarot? Me llamo Goku. ¡A mi hijo no lo tocas!"]
+dialogo_en = ["Kakarot, I'm your big brother. Come, or I'll take your son.", "Kakarot? My name's Goku. You're not touching my son!"]
+dialogo_fr = ["Kakarot, je suis ton grand frère. Viens ou je prends ton fils.", "Kakarot ? Moi, c'est Goku. Tu ne touches pas à mon fils !"]
+dialogo_de = ["Kakarott, dein großer Bruder. Komm mit, oder ich nehme deinen Sohn.", "Kakarott? Ich heiße Goku. Meinen Sohn rührst du nicht an!"]
+dialogo_it = ["Kakaroth, sono tuo fratello maggiore. Vieni, o prendo tuo figlio.", "Kakaroth? Io mi chiamo Goku. A mio figlio non lo tocchi!"]
+dialogo_pt = ["Kakarotto, sou teu irmão mais velho. Vem, ou levo teu filho.", "Kakarotto? Eu me chamo Goku. No meu filho não tocas!"]
+dialogo_ja = ["カカロット、オレは兄だ。来い、さもなくば息子をもらう。", "カカロット？オラは悟空だ。息子には手を出すな！"]
+escenario = 2
+fondo_dialogo = 1525
+victoria_es = ["¡Gohan, no! Es mi hijo. Si eres mi hermano, es tu familia.", "¿Tanta fuerza... en un crío que llora?"]
+victoria_fr = ["Gohan, non ! C'est mon fils. Si tu es mon frère, c'est ta famille.", "Tant de force... dans un gamin qui pleure ?"]
+victoria_de = ["Gohan, nein! Er ist mein Sohn. Bist du mein Bruder, ist er Familie.", "So viel Kraft... bei einem weinenden Kind?"]
+victoria_it = ["Gohan, no! È mio figlio. Se sei mio fratello, è la tua famiglia.", "Tanta forza... in un bambino che piange?"]
+victoria_pt = ["Gohan, não! É meu filho. Se você é meu irmão... é sua família.", "Tanta força... num menino que chora?"]
+victoria_ja = ["悟飯、だめだ！オラの息子だ。兄ちゃんなら…お前の家族だ。", "泣くガキにこれほどの力…だと？"]
+victoria_en = ["Gohan, no! He's my son. If you're my brother, he's family.", "All that power... in a crying kid?"]
+
+# --- Saga 2: un ano despues
+[[capitulo]]
+llegada_musica = 4203
+premio = 400
+saga = true
+rival = 19
+retratos_dialogo = [1460, "raditz_burlon"]
+escenario = 4
+fondo_dialogo = 1528
+nivel = 1
+companero = 11
+dialogo_es = ["¿Raditz? El rastreador marca 5... ¡Este trasto está roto!", "Aquí me enseñaron a esconderla. Eso mismo dije hace un año."]
+dialogo_en = ["Raditz? My scouter says 5... This thing's broken!", "They taught me to hide it here. That's what I said a year ago."]
+dialogo_fr = ["Raditz ? Le détecteur dit 5... Ce machin est cassé !", "Ici, on m'a appris à la cacher. J'ai dit pareil il y a un an."]
+dialogo_de = ["Raditz? Der Scouter zeigt 5... Das Ding ist kaputt!", "Hier lernt man, sie zu verbergen. Das sagte ich letztes Jahr auch."]
+dialogo_it = ["Raditz? Lo scouter segna 5... Questo coso è rotto!", "Qui ho imparato a nasconderla. È quello che dissi io un anno fa."]
+dialogo_pt = ["Raditz? O rastreador marca 5... Este troço quebrou!", "Aqui aprendi a escondê-la. Foi o que eu disse há um ano."]
+dialogo_ja = ["ラディッツか？戦闘力5だと…こいつ、壊れてやがる！", "ここで隠し方を習ったのさ。オレも一年前に同じことを言った。"]
+victoria_es = ["¡Vegeta! ¡Échame una mano!", "No te la dará, Nappa. Yo tardé años en verlo."]
+victoria_en = ["Vegeta! Give me a hand!", "He won't, Nappa. It took me years to see it."]
+victoria_fr = ["Vegeta ! Donne-moi un coup de main !", "Il ne le fera pas, Nappa. J'ai mis des années à le voir."]
+victoria_de = ["Vegeta! Hilf mir!", "Wird er nicht, Nappa. Ich habe Jahre gebraucht, um das zu sehen."]
+victoria_it = ["Vegeta! Dammi una mano!", "Non lo farà, Nappa. Io ci ho messo anni a capirlo."]
+victoria_pt = ["Vegeta! Me dê uma mão!", "Ele não vai dar, Nappa. Levei anos para ver isso."]
+victoria_ja = ["ベジータ！手を貸してくれ！", "無駄だ、ナッパ。オレも気づくのに何年もかかった。"]
+imagenes = [{ imagen = "whatif_raditz_hermanos", paginas = 3, musica = 4194 }, { imagen = "whatif_raditz_entreno", musica = 4201 }]
+es = ["Un cabezazo de Gohan lo ha tumbado. Por el rastreador, Nappa se parte de risa.", "«¿Te frena un crío? Púdrete ahí. No te necesitamos».", "Raditz apaga el aparato. Goku le tiende la mano. Nadie lo había hecho nunca.", "Entrenan un año entero. Raditz aprende a esconder su fuerza.", "Piccolo los vigila cada día. Dice que no se fía. Pero no falta ni uno.", "Vegeta y Nappa vienen a conquistar la Tierra. Goku ha ido a por judías mágicas."]
+fr = ["Un coup de tête de Gohan l'a mis à terre. Au détecteur, Nappa éclate de rire.", "« Un gamin t'arrête ? Pourris là-bas. On n'a pas besoin de toi. »", "Raditz coupe l'appareil. Goku lui tend la main. Personne ne l'avait jamais fait.", "Ils s'entraînent une année entière. Raditz apprend à cacher sa force.", "Piccolo les observe chaque jour. Méfiant, mais il n'en rate pas un.", "Vegeta et Nappa viennent conquérir la Terre. Goku est allé chercher des haricots."]
+de = ["Ein Kopfstoß von Gohan hat ihn umgehauen. Über den Scouter lacht Nappa sich halb tot.", "„Von einem Kind gestoppt? Verrotte dort. Wir brauchen dich nicht.“", "Raditz schaltet es aus. Goku reicht ihm die Hand. Das hatte noch niemand getan.", "Sie trainieren ein ganzes Jahr. Raditz lernt, seine Kraft zu verbergen.", "Piccolo beobachtet sie jeden Tag. Er sagt, er traut ihm nicht. Keinen Tag fehlt er.", "Vegeta und Nappa kommen, die Erde zu erobern. Goku holt magische Bohnen."]
+it = ["Una testata di Gohan lo ha steso. Allo scouter, Nappa si sganascia dalle risate.", "«Ti ferma un bambino? Marcisci lì. Non ci servi.»", "Raditz spegne l'apparecchio. Goku gli tende la mano. Nessuno l'aveva mai fatto.", "Si allenano per un anno intero. Raditz impara a nascondere la sua forza.", "Piccolo li sorveglia ogni giorno. Dice che non si fida. Ma non ne salta uno.", "Vegeta e Nappa vengono a conquistare la Terra. Goku è andato a prendere le fagioline."]
+pt = ["Uma cabeçada de Gohan o derrubou. Pelo rastreador, Nappa racha de rir.", "“Parado por um pirralho? Apodreça aí. Não precisamos de você.”", "Raditz desliga o aparelho. Goku estende a mão. Ninguém nunca tinha feito isso.", "Treinam um ano inteiro. Raditz aprende a esconder a força.", "Piccolo os observa todos os dias. Diz que não confia nele. Mas não falta a nenhum.", "Vegeta e Nappa vêm conquistar a Terra. Goku foi buscar feijões mágicos."]
+ja = ["悟飯の頭突きで倒れた。スカウター越しにナッパが大笑いする。", "「ガキに足止めされるとはな。そこで腐ってろ。要らん」", "ラディッツは機械を切る。悟空が手を差し出した。誰もしたことがない。", "二人は一年間修行する。ラディッツは気を隠す術を学んだ。", "ピッコロは毎日見張る。信用しないと言う。だが一日も欠かさない。", "ベジータとナッパが地球に来る。悟空は仙豆を取りに行った。"]
+en = ["One headbutt from Gohan put him down. Over the scouter, Nappa roars with laughter.", "\"Stopped by a kid? Rot there. We don't need you.\"", "Raditz turns it off. Goku offers him a hand. No one ever had.", "They train for a whole year. Raditz learns to hide his power.", "Piccolo watches them every day. He says he doesn't trust him. He never misses one.", "Vegeta and Nappa come to conquer Earth. Goku has gone to get senzu beans."]
+llegada_es = ["¡Ya están aquí! ¡Yamcha, Ten y yo sacamos a la gente! ¡Os toca!"]
+llegada_fr = ["Les voilà ! Yamcha, Ten et moi, on évacue les gens ! À vous !"]
+llegada_de = ["Sie sind da! Yamchu, Ten und ich bringen alle raus! Ihr seid dran!"]
+llegada_it = ["Sono qui! Yamcha, Ten e io portiamo via la gente! Tocca a voi!"]
+llegada_pt = ["Já estão aqui! Yamcha, Ten e eu tiramos o povo! Agora é com vocês!"]
+llegada_ja = ["来たぞ！オレとヤムチャと天津飯で避難させる！任せたぞ！"]
+llegada_en = ["They're here! Yamcha, Tien and I will get people out! You're up!"]
+retrato_llegada = 1446
+mapa_es = ["He tumbado al verde. Nappa ya no me sirve. ¿Y tú, Raditz?"]
+mapa_fr = ["J'ai abattu le vert. Nappa ne me sert plus. Et toi, Raditz ?"]
+mapa_de = ["Der Grüne liegt. Nappa nützt mir nichts mehr. Und du, Raditz?"]
+mapa_it = ["Ho steso il verde. Nappa non mi serve più. E tu, Raditz?"]
+mapa_pt = ["Deitei o verde. Nappa já não me serve. E você, Raditz?"]
+mapa_ja = ["緑のは倒した。ナッパはもう用済みだ。お前は、ラディッツ？"]
+mapa_en = ["I dropped the green one. Nappa's no use to me. And you, Raditz?"]
+retrato_mapa = 1436
+
+[[capitulo]]
+premio = 391
+rival = 7
+traje_rival = 3
+escenario = 5
+fondo_dialogo = 1526
+nivel = 1
+companero = 0
+victoria_es = ["¡Vencido... por dos de clase baja! ¡Esto no acaba aquí!", "Vete. Y piensa quién nos puso esa etiqueta."]
+victoria_en = ["Beaten... by two low-class fighters! This isn't over!", "Go. And think about who gave us that label."]
+victoria_fr = ["Battu... par deux minables ! Ce n'est pas fini !", "Va-t'en. Et demande-toi qui nous a classés ainsi."]
+victoria_de = ["Besiegt... von zwei Unterklassen! Das ist nicht vorbei!", "Geh. Und überleg, wer uns diesen Stempel gab."]
+victoria_it = ["Sconfitto... da due di infimo livello! Non finisce qui!", "Vattene. E pensa a chi ci ha dato quell'etichetta."]
+victoria_pt = ["Vencido... por dois de classe baixa! Isto não acabou!", "Vá. E pense em quem nos deu esse rótulo."]
+victoria_ja = ["下級戦士二人に…敗れるとは！このままでは済まさん！", "行け。その「下級」は誰が決めたのか、考えてみろ。"]
+dialogo_es = ["Un soldado de clase baja me planta cara. Maté a Nappa por menos.", "Años te obedecí, Vegeta. Hoy decido yo. ¡Llegas tarde, Kakarot!"]
+dialogo_fr = ["Un simple soldat me tient tête. J'ai tué Nappa pour moins que ça.", "Des années à t'obéir, aujourd'hui je décide. Trop tard, Kakarot !"]
+dialogo_de = ["Ein niederer Soldat stellt sich mir. Nappa tötete ich für weniger.", "Jahrelang diente ich dir. Heute entscheide ich. Zu spät, Kakarott!"]
+dialogo_it = ["Un soldato di infimo livello mi sfida. Ho ucciso Nappa per meno.", "Anni a obbedirti. Oggi decido io. Sei in ritardo, Kakaroth!"]
+dialogo_pt = ["Um soldado de classe baixa me encara. Matei Nappa por menos.", "Anos te obedeci, Vegeta. Hoje decido eu. Chegou tarde, Kakarotto!"]
+dialogo_ja = ["下級戦士がオレに楯突くとは。ナッパは些細なことで殺した。", "長年従ってきた。今日はオレが決める。遅いぞ、カカロット！"]
+dialogo_en = ["A low-class soldier stands up to me. I killed Nappa for less.", "I obeyed you for years. Today I choose. You're late, Kakarot!"]
+
+[[maestro_marca]]
+musica_dialogo = 135266
+saga = 1
+rival = 2
+escenario = 5
+fondo_dialogo = 1526
+nivel = 0
+dialogo_es = ["Tío, ¿no te enfadas si te doy?", "Si me das una sola vez, te invito a comer."]
+dialogo_en = ["Uncle, you won't get mad if I hit you?", "Land one hit and lunch is on me."]
+dialogo_fr = ["Tonton, tu ne te fâches pas si je te touche ?", "Touche-moi une fois et je t'offre à manger."]
+dialogo_de = ["Onkel, bist du böse, wenn ich dich treffe?", "Triffst du mich einmal, lade ich dich zum Essen ein."]
+dialogo_it = ["Zio, non ti arrabbi se ti colpisco?", "Colpiscimi una volta e ti offro il pranzo."]
+dialogo_pt = ["Tio, você não fica bravo se eu te acertar?", "Me acerte uma vez e o almoço é por minha conta."]
+dialogo_ja = ["おじさん、当てても怒らない？", "一発でも当てたら、飯をおごってやる。"]
+victoria_es = ["¡Uf...! ¿Lo he hecho muy mal?", "Hoy no has llorado. A tu edad, yo sí."]
+victoria_en = ["Phew...! Was I that bad?", "You didn't cry today. At your age, I did."]
+victoria_fr = ["Ouf... ! J'ai été si mauvais ?", "Tu n'as pas pleuré. Moi, à ton âge, si."]
+victoria_de = ["Uff...! War ich so schlecht?", "Du hast nicht geweint. Ich in deinem Alter schon."]
+victoria_it = ["Uff...! Sono andato così male?", "Oggi non hai pianto. Io, alla tua età, sì."]
+victoria_pt = ["Ufa...! Fui tão mal assim?", "Hoje você não chorou. Eu, na sua idade, chorava."]
+victoria_ja = ["ふう…ボク、だめだった？", "今日は泣かなかったな。オレは泣いてたぞ。"]
+mapa_es = ["Ese crío nos va a superar a todos. Más le vale."]
+mapa_en = ["That kid will surpass us all. He'd better."]
+mapa_fr = ["Ce gosse nous dépassera tous. Il a intérêt."]
+mapa_de = ["Der Kleine wird uns alle übertreffen. Hoffentlich."]
+mapa_it = ["Quel bambino ci supererà tutti. Gli conviene."]
+mapa_pt = ["Esse menino vai superar todos nós. É bom mesmo."]
+mapa_ja = ["あいつはいつか、オレたち全員を超えるだろう。"]
+
+# --- Saga 3: Namek
+[[capitulo]]
+musica_dialogo = 135266
+mapa_musica = 4203
+premio = 398
+saga = true
+planeta = 1
+rival = 21
+retratos_dialogo = [1462, "raditz_burlon"]
+escenario = 7
+nivel = 2
+companero = 2
+traje_companero = 1   # Gohan con la armadura de Namek, como en su retrato y en las escenas
+retratos_victoria = [1425, "raditz_serio"]
+dialogo_es = ["¡Recoome! ¡Bum! ¿No llevabas las maletas? ¡El pequeño primero!", "Me reía de tus poses. Al pequeño no lo toca nadie."]
+dialogo_en = ["Recoome! Boom! Didn't you carry our bags? The little one first!", "I laughed at your poses. Nobody touches the little one."]
+dialogo_fr = ["Recoome ! Boum ! Tu ne portais pas nos valises ? Le petit d'abord !", "Je riais de tes poses. Personne ne touche au petit."]
+dialogo_de = ["Recoome! Bumm! Warst du nicht Kofferträger? Der Kleine zuerst!", "Ich lachte über deine Posen. Den Kleinen rührt keiner an."]
+dialogo_it = ["Recoome! Bum! Non portavi tu le valigie? Comincio dal piccolo!", "Ridevo delle tue pose. Il piccolo non lo tocca nessuno."]
+dialogo_pt = ["Recoome! Bum! Você não carregava as malas? Começo pelo pequeno!", "Eu ria das suas poses. No pequeno ninguém toca."]
+dialogo_ja = ["リクーム！ドーン！荷物持ちじゃねえか？まずチビからだ！", "お前のポーズに笑いをこらえてた。そいつには触れさせん。"]
+victoria_es = ["¡Tío Raditz! ¡Te has puesto delante de mí!", "Fue sin pensar. No se lo digas a tu padre."]
+victoria_en = ["Uncle Raditz! You stepped in front of me!", "I didn't think. Don't tell your father."]
+victoria_fr = ["Tonton Raditz ! Tu t'es mis devant moi !", "Je n'ai pas réfléchi. Ne le dis pas à ton père."]
+victoria_de = ["Onkel Raditz! Du hast dich vor mich gestellt!", "Ohne nachzudenken. Sag's nicht deinem Vater."]
+victoria_it = ["Zio Raditz! Ti sei messo davanti a me!", "Non ci ho pensato. Non dirlo a tuo padre."]
+victoria_pt = ["Tio Raditz! Você entrou na minha frente!", "Foi sem pensar. Não conte ao seu pai."]
+victoria_ja = ["ラディッツおじさん！かばってくれたの？", "体が勝手に動いただけだ。親父には言うな。"]
+imagenes = [{ imagen = "whatif_raditz_rastreador", paginas = 2, musica = 4203 }, { imagen = "whatif_raditz_namek", musica = 4197 }]
+es = ["El viejo rastreador aún oye a Vegeta: va a Namek, a por otras Bolas de Dragón.", "Freezer también las busca. Raditz sirvió en su ejército. No duerme esa noche.", "Bulma hace una nave con las piezas de su cápsula. Y así llegan a Namek.", "Gohan iba escondido a bordo. Su padre lo regaña. Su tío disimula la risa."]
+fr = ["Le vieux détecteur capte Vegeta : il part sur Namek pour d'autres Boules de Dragon.", "Freezer les cherche aussi. Raditz était dans son armée. Il ne dort pas cette nuit-là.", "Bulma fabrique un vaisseau avec les pièces de sa capsule. Et les voilà sur Namek.", "Gohan se cachait à bord. Son père le gronde. Son oncle retient son rire."]
+de = ["Der alte Scouter empfängt noch Vegeta: Er fliegt nach Namek, zu anderen Dragon Balls.", "Freezer sucht sie auch. Raditz diente in seiner Armee. Diese Nacht schläft er nicht.", "Bulma baut aus den Teilen seiner Kapsel ein Schiff. So erreichen sie Namek.", "Gohan reiste versteckt an Bord. Sein Vater schimpft. Sein Onkel verbirgt das Lachen."]
+it = ["Il vecchio scouter capta ancora Vegeta: va su Namecc a cercare altre Sfere del Drago.", "Anche Freezer le cerca. Raditz ha servito nel suo esercito. Quella notte non dorme.", "Bulma costruisce una nave con i pezzi della sua capsula. E così arrivano su Namecc.", "Gohan era nascosto a bordo. Suo padre lo sgrida. Suo zio trattiene la risa."]
+pt = ["O velho rastreador ainda ouve Vegeta: vai a Namek, atrás de outras Esferas do Dragão.", "Freeza também as procura. Raditz serviu no exército dele. Não dorme nessa noite.", "Bulma faz uma nave com as peças da cápsula dele. E assim chegam a Namek.", "Gohan ia escondido a bordo. O pai o repreende. O tio disfarça o riso."]
+ja = ["古いスカウターがまだベジータを捉える。ナメック星で別のドラゴンボールを狙う。", "フリーザもそれを狙う。ラディッツはかつてその軍にいた。眠れぬ夜だ。", "ブルマがポッドの部品で宇宙船を作る。こうしてナメック星に着いた。", "悟飯は隠れて乗っていた。父は叱り、伯父は笑いをこらえる。"]
+en = ["The old scouter still picks up Vegeta: he's off to Namek, after other Dragon Balls.", "Frieza wants them too. Raditz served in his army. He doesn't sleep that night.", "Bulma builds a ship out of his pod. And that's how they reach Namek.", "Gohan was hiding on board. His father scolds him. His uncle hides a laugh."]
+llegada_es = ["¡Esas cápsulas son de las Fuerzas Especiales! ¡Gohan, detrás de mí!"]
+llegada_fr = ["Ces capsules... les Forces Spéciales ! Gohan, derrière moi !"]
+llegada_de = ["Diese Kapseln... das ist die Ginyu-Truppe! Gohan, hinter mich!"]
+llegada_it = ["Quelle capsule... le Forze Speciali! Gohan, dietro di me!"]
+llegada_pt = ["Essas cápsulas são das Forças Especiais! Gohan, atrás de mim!"]
+llegada_ja = ["あのポッドは特戦隊だ！悟飯、オレの後ろへ！"]
+llegada_en = ["Those pods... it's the Ginyu Force! Gohan, get behind me!"]
+mapa_es = ["¡Soy Dende! ¡Goku me ha salvado! ¡Pero un tal Ginyu va tras él!"]
+mapa_fr = ["Je suis Dende ! Goku m'a sauvé ! Mais un Ginyu le poursuit !"]
+mapa_de = ["Ich bin Dende! Goku rettete mich! Ein Ginyu ist hinter ihm her!"]
+mapa_it = ["Sono Dende! Goku mi ha salvato! Ma un Ginyu gli dà la caccia!"]
+mapa_pt = ["Sou o Dende! Goku me salvou! Mas um tal de Ginyu está atrás dele!"]
+mapa_ja = ["デンデです！悟空さんに助けられました！ギニューが来ます！"]
+mapa_en = ["I'm Dende! Goku saved me! But someone called Ginyu is after him!"]
+retrato_mapa = 1520
+
+[[capitulo]]
+musica_dialogo = 135279
+mapa_musica = 4209
+rival = 20
+escenario = 7
+nivel = 3
+companero = 0
+dialogo_es = ["Buen cuerpo, Raditz. ¡Chivato! ¿Sabes quién borró tu planeta?", "¡Kakarot, apártate, que cambia de cuerpo! Fue un meteorito."]
+dialogo_en = ["Nice body, Raditz. Snitch! Do you know who erased your planet?", "Kakarot, dodge, he swaps bodies! It was a meteor."]
+dialogo_fr = ["Beau corps, Raditz. Mouchard ! Tu sais qui a rasé ta planète ?", "Kakarot, esquive, il vole les corps ! C'était une météorite."]
+dialogo_de = ["Guter Körper, Raditz. Petze! Wer hat deinen Planeten zerstört?", "Kakarott, weich aus, er tauscht den Körper! Es war ein Meteorit."]
+dialogo_it = ["Bel corpo, Raditz. Spia! Sai chi ha distrutto il tuo pianeta?", "Kakaroth, schiva, scambia i corpi! Era un meteorite."]
+dialogo_pt = ["Belo corpo, Raditz. Dedo-duro! Sabe quem destruiu o seu planeta?", "Kakarotto, desvie, ele troca de corpo! Foi um meteoro."]
+dialogo_ja = ["いい体だな、ラディッツ。告げ口か！母星を消したのは誰だ？", "カカロット、避けろ、体を奪われるぞ！隕石だ。"]
+victoria_es = ["¿Un meteorito? ¡Ja! Fue Freezer. Con un solo dedo.", "Y yo... tantos años dándole las gracias. Ahora voy a cobrar."]
+victoria_fr = ["Une météorite ? Ha ! C'était Freezer. D'un seul doigt.", "Et moi... des années à le remercier. Maintenant, j'encaisse."]
+victoria_de = ["Ein Meteorit? Ha! Es war Freezer. Mit einem Finger.", "Und ich... habe ihm all die Jahre gedankt. Jetzt kassiere ich."]
+victoria_it = ["Un meteorite? Ah! È stato Freezer. Con un solo dito.", "E io... tanti anni a ringraziarlo. Adesso vengo a riscuotere."]
+victoria_pt = ["Um meteoro? Ha! Foi o Freeza. Com um só dedo.", "E eu... tantos anos agradecendo a ele. Agora vou cobrar."]
+victoria_ja = ["隕石？ハッ！フリーザ様が指一本でやったのさ。", "オレは…何年もあいつに礼を言っていた。今度は取り立てる。"]
+victoria_en = ["A meteor? Ha! It was Frieza. With one finger.", "And I... spent years thanking him. Now I'm going to collect."]
+mapa_es = ["¡Tío! ¡Freezer se ha transformado! ¡Vegeta no puede con él!"]
+mapa_fr = ["Tonton ! Freezer s'est transformé ! Vegeta ne peut rien contre lui !"]
+mapa_de = ["Onkel! Freezer hat sich verwandelt! Vegeta schafft ihn nicht!"]
+mapa_it = ["Zio! Freezer si è trasformato! Vegeta non può nulla contro di lui!"]
+mapa_pt = ["Tio! O Freeza se transformou! O Vegeta não dá conta dele!"]
+mapa_ja = ["おじさん！フリーザが変身した！ベジータじゃ勝てない！"]
+mapa_en = ["Uncle! Frieza has transformed! Vegeta can't stop him!"]
+retrato_mapa = 1425
+
+[[capitulo]]
+musica_dialogo = 131218
+obligadas = [372]
+rival = 27
+retratos_dialogo = [1466, "raditz_furioso"]
+forma_rival = 3
+escenario = 7
+nivel = 3
+companero = 0
+retratos = [1466, "raditz_serio"]
+retratos_victoria = [1466, 1417]
+dialogo_es = ["Raditz. Te di trabajo y comida. ¿Me muerdes la mano? El niño muere.", "Nos quitaste la casa y cobraste alquiler. Mi sitio: delante de él."]
+dialogo_en = ["Raditz. I gave you work and food, and you bite me? The boy dies.", "You took our home and charged us rent. My place: in front of him."]
+dialogo_fr = ["Raditz. Je t'ai donné travail et repas, tu me mords ? Le petit meurt.", "Tu as pris la maison et fait payer le loyer. Ma place : devant lui."]
+dialogo_de = ["Raditz. Ich gab dir Arbeit und Essen, du beißt? Der Junge stirbt.", "Du nahmst uns das Zuhause und verlangtest Miete. Ich steh vor ihm."]
+dialogo_it = ["Raditz. Ti ho dato lavoro e cibo. E mi mordi? Prima il bambino.", "Ci hai tolto la casa e fatto pagare l'affitto. Io sto davanti a lui."]
+dialogo_pt = ["Raditz. Te dei trabalho e comida. E morde minha mão? O menino morre.", "Você tomou nossa casa e cobrou aluguel. Meu lugar é na frente dele."]
+dialogo_ja = ["仕事も食事も与えたのに、恩を仇で返すのですか？まず子どもから。", "故郷を奪っておいて、恩だと？オレの居場所はこいつの前だ！"]
+victoria_es = ["¿Se ha puesto en medio por un mocoso? ¿Qué es ese pelo dorado...?", "Has herido a mi hermano. ¡Raditz, ahora! ¡Los dos a la vez!"]
+victoria_en = ["He took the hit for a brat? What is that golden hair...?", "You hurt my brother. Raditz, now! Both at once!"]
+victoria_fr = ["Il s'est sacrifié pour un morveux ? Ces cheveux dorés... ?", "Tu as blessé mon frère. Raditz, maintenant ! Ensemble !"]
+victoria_de = ["Er warf sich für eine Göre dazwischen? Dieses goldene Haar...?", "Du hast meinen Bruder verletzt. Raditz, jetzt! Zusammen!"]
+victoria_it = ["Si è messo in mezzo per un moccioso? Quei capelli dorati...?", "Hai ferito mio fratello. Raditz, ora! Tutti e due insieme!"]
+victoria_pt = ["Ele se meteu na frente por um pirralho? Esse cabelo dourado...?", "Você feriu meu irmão. Raditz, agora! Os dois juntos!"]
+victoria_ja = ["子どもをかばうとはな。その金色の髪は…！？", "よくも兄ちゃんを…！兄ちゃん、今だ！一緒に！"]
+
+[[maestro_marca]]
+musica_dialogo = 135268
+saga = 2
+rival = 7
+traje_rival = 3
+escenario = 7
+nivel = 2
+dialogo_es = ["Tú. Aún me debes lo de la Tierra. Antes te mido; sin estorbos.", "Ponte a la cola; Freezer va primero. ¿Así pide ayuda un príncipe?"]
+dialogo_en = ["You. You still owe me for Earth. I'll test you; no dead weight.", "Get in line; Frieza first. Is that how a prince asks for help?"]
+dialogo_fr = ["Toi. Tu me dois encore une revanche. Je te jauge ; pas de boulet.", "Fais la queue ; Freezer d'abord. Un prince demande ainsi de l'aide ?"]
+dialogo_de = ["Du. Wegen der Erde schuldest du mir was. Erst prüfe ich dich.", "Stell dich an; erst kommt Freezer. Bittet so ein Prinz um Hilfe?"]
+dialogo_it = ["Tu. Per la Terra mi devi ancora qualcosa. Prima ti provo.", "In fila; prima c'è Freezer. È così che un principe chiede aiuto?"]
+dialogo_pt = ["Você. Ainda me deve a Terra. Antes te meço; sem peso morto.", "Na fila; Freeza vem primeiro. É assim que um príncipe pede ajuda?"]
+dialogo_ja = ["きさま…地球での借りは忘れんぞ。先に腕を見てやる。", "順番を待て。フリーザが先だ。王子はそうやって頼むのか？"]
+victoria_es = ["¡Bah! No te ayudo. Solo... no me estorbes.", "Viniendo de ti, eso es un abrazo."]
+victoria_en = ["Bah! I'm not helping you. Just... stay out of my way.", "Coming from you, that's a hug."]
+victoria_fr = ["Bah ! Je ne t'aide pas. Ne me gêne pas, c'est tout.", "Venant de toi, c'est presque un câlin."]
+victoria_de = ["Pah! Ich helfe dir nicht. Steh mir nur nicht im Weg.", "Von dir ist das eine Umarmung."]
+victoria_it = ["Bah! Non ti aiuto. Solo... non starmi tra i piedi.", "Detto da te, è un abbraccio."]
+victoria_pt = ["Bah! Não estou te ajudando. Só... não me atrapalhe.", "Vindo de você, isso é um abraço."]
+victoria_ja = ["ふん！手は貸さん。ただ…邪魔はするな。", "お前にしては、熱い言葉だな。"]
+mapa_es = ["Vegeta también odia a Freezer. Algo es algo."]
+mapa_en = ["Vegeta hates Frieza too. That's something."]
+mapa_fr = ["Vegeta déteste aussi Freezer. C'est déjà ça."]
+mapa_de = ["Vegeta hasst Freezer auch. Immerhin etwas."]
+mapa_it = ["Anche Vegeta odia Freezer. È già qualcosa."]
+mapa_pt = ["Vegeta também odeia o Freeza. Já é alguma coisa."]
+mapa_ja = ["ベジータもフリーザを憎んでいる。悪くない。"]
+
+[[capitulo]]
+cierre_imagenes = [{ imagen = "whatif_raditz_victoria", paginas = 3, musica = 4215 }, { imagen = "whatif_raditz_casa", musica = 4194 }]
+cierre_es = ["Los dos golpes llegaron a la vez. Y Freezer no volvió a levantarse.", "Vegeta miró aquel pelo dorado. Se marchó sin decir nada.", "Dende pidió al dragón que curase las heridas de Namek. Y Namek respiró.", "Chi-Chi puso un plato más en la mesa. Nadie le preguntó a Raditz si se quedaba."]
+cierre_fr = ["Les deux coups ont porté ensemble. Et Freezer ne s'est jamais relevé.", "Vegeta regarda cette chevelure dorée. Il partit sans un mot.", "Dende demanda au dragon de soigner les blessures de Namek. Et Namek respira.", "Chi-Chi mit un couvert de plus. Personne ne demanda à Raditz s'il restait."]
+cierre_de = ["Beide Schläge kamen gleichzeitig. Und Freezer stand nie wieder auf.", "Vegeta starrte auf das goldene Haar. Er ging, ohne ein Wort zu sagen.", "Dende bat den Drachen, Nameks Wunden zu heilen. Und Namek atmete auf.", "Chi-Chi stellte einen Teller mehr hin. Niemand fragte Raditz, ob er bleibt."]
+cierre_it = ["I due colpi andarono a segno insieme. E Freezer non si rialzò più.", "Vegeta fissò quei capelli dorati. Se ne andò senza dire nulla.", "Dende chiese al drago di curare le ferite di Namecc. E Namecc respirò.", "Chi-Chi mise un piatto in più a tavola. Nessuno chiese a Raditz se restava."]
+cierre_pt = ["Os dois golpes chegaram juntos. E Freeza não se levantou de novo.", "Vegeta olhou para aquele cabelo dourado. Foi embora sem dizer nada.", "Dende pediu ao dragão que curasse as feridas de Namek. E Namek respirou.", "Chi-Chi pôs mais um prato na mesa. Ninguém perguntou a Raditz se ficava."]
+cierre_ja = ["二人の一撃は同時だった。フリーザは二度と起き上がらなかった。", "ベジータはその金の髪を見つめた。何も言わず立ち去った。", "デンデはポルンガにナメック星の傷を癒やしてくれと願った。星は息を吹き返した。", "チチは食卓に皿を一枚足した。誰もラディッツに残るか聞かなかった。"]
+cierre_en = ["Both blows landed at once. And Frieza never got up again.", "Vegeta stared at that golden hair. He left without a word.", "Dende asked the dragon to heal Namek's wounds. And Namek breathed again.", "Chi-Chi set one more plate. No one asked Raditz if he was staying."]
+es = ["Vino a llevarse a su hermano. Se quedó con toda la familia.", "Y Gohan presume de tío en toda la montaña."]
+fr = ["Il venait chercher son frère. Il est resté avec toute la famille.", "Et Gohan se vante de son tonton dans toute la montagne."]
+de = ["Er kam, um seinen Bruder zu holen. Er blieb bei der ganzen Familie.", "Und Gohan prahlt auf dem ganzen Berg mit seinem Onkel."]
+it = ["Era venuto a prendere suo fratello. È rimasto con tutta la famiglia.", "E Gohan si vanta dello zio per tutta la montagna."]
+pt = ["Veio buscar o irmão. Ficou com a família inteira.", "E Gohan se gaba do tio pela montanha toda."]
+ja = ["弟を連れ去りに来た男は、家族全員と一緒に残った。", "そして悟飯は山じゅうでおじさんを自慢している。"]
+en = ["He came to take his brother away. He stayed with the whole family.", "And Gohan brags about his uncle all over the mountain."]

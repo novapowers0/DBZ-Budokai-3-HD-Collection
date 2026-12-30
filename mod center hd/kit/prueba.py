@@ -4,7 +4,7 @@ los recorre por programa, mira el resumen y las ordenes que montarian, y prueba 
 carpeta temporal. `real` (acepcion completa, sin ventanas): crea el mod, monta, mira avisos y deshace sobre una
 COPIA de data_cmn.afs:
 
-  python modkit_gui.py --selftest-asistentes D:\\tmp\\kit2\\us D:\\tmp\\kit2\\run1
+  python modkit_gui.py --selftest-asistentes _trabajo\\kit2\\us _trabajo\\kit2\\run1
 """
 from __future__ import annotations
 

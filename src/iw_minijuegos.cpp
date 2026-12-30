@@ -23,8 +23,11 @@
 // con esa camara y dibujados con sus texturas originales de la copia del jugador; HUD de IW (DATA_USA 6/0).
 #include "reloj_prueba.h"
 #include "iw_ame.h"
+#include "iw_tras_pausa.h"
+#include "guest_region.h"
 #include "iw_amc.h"
 #include "iw_minijuegos.h"
+#include "iw_mini_reglas.h"
 #include "iw_mips.h"
 #define IWC_SOLO_DECL
 #include "iw_mips_campo.inl"   // tanda3: MSNMW con la logica original (solo declaraciones)
@@ -84,6 +87,8 @@
 #include "suelo_iw.h"
 #include "iw_recompensa.h"
 
+REXCVAR_DEFINE_BOOL(dbz3_iw_mini_modelos_b3hd, false, "DBZ3/IW",
+                    "IW: conservar al luchador B3 HD con la forma y el traje de la ficha (nueva partida)");
 // F3 10/11: consumidor de la salida de campo, separado de la base aprobada 7D0.
 // Se fija al cargar el curso: cambiarlo durante una partida no mezcla contadores.
 REXCVAR_DEFINE_BOOL(dbz3_iw_cierre_campo_original, true, "DBZ3/IW",
@@ -92,6 +97,17 @@ REXCVAR_DEFINE_BOOL(dbz3_iw_cierre_campo_original, true, "DBZ3/IW",
 REXCVAR_DEFINE_BOOL(dbz3_iw_serpiente_original, true, "DBZ3/IW",
                     "IW Camino de la Serpiente: planificador de tareas y cierre originales (pruebas; requiere el cierre de campo)");
 // IW-F04 11/11: radar (que se marca) y avisos C/D sacados de las banderas de G que escribe s_SPACE EU 0x31F280.
+// IW-08 (4/12): interfaz comun del original. Los 18 minijuegos pintan sus carteles con el mismo sistema de sprites
+// (#AMA: Sprite_UpdateAll 0x1B1860, Sprite_BuildDrawEntry 0x1B25E0, Sprite_DrawEntry 0x1B2E00, en los 18 volcados) y
+// los campos los encienden con UI_SetObjectsField158Dispatch (READY/START obj 0 desde 0x299900, avisos de progreso
+// desde Battle_TriggerProgressCutins 0x2A63B0). Con el traducido ese dibujo ya sale del original: esto quita los
+// duplicados hechos a mano del port mientras el bucle original corre: campo (READY/START y cut-ins, con la voz del aviso
+// al llamar el original a s_PLY_CUTIN), vuelo (READY?) y disparo (oscurecido y FAILED! de 7D8/7DE).
+// Informe: E:\DBZ3HD_trabajo\fabrica\IW08\INFORME.md.
+REXCVAR_DEFINE_BOOL(dbz3_iw_interfaz_hd, false, "DBZ3/IW",
+                    "IW: HUD y visor dentro de la imagen del juego y resultado con marco de B3 HD");
+REXCVAR_DEFINE_BOOL(dbz3_iw_ui_original, true, "DBZ3/IW",
+                    "IW-08: carteles y avisos comunes solo del original traducido (sin los del port) en campo, vuelo y disparo (pruebas)");
 REXCVAR_DEFINE_BOOL(dbz3_iw_radar_original, true, "DBZ3/IW",
                     "IW campos: radar y avisos C/D como s_SPACE original (requiere el cierre de campo) y poses sin rayo del 7D9 (pruebas)");
 // IW-F04 11/11: efectos de recogida de s_SPACE (Effect_DispatchCommandById 0x2C-0x33 -> hijos de DATA_CMN 934).
@@ -116,6 +132,8 @@ REXCVAR_DEFINE_BOOL(dbz3_iw_caida_original, true, "DBZ3/IW",
 // PUL-IW-ANIM 11/11: voces finales de los campos (Audio_PlaySlot de los estados 0x2E/0x30/0x2F; nueva partida).
 REXCVAR_DEFINE_BOOL(dbz3_iw_voces_campo_original, true, "DBZ3/IW",
                     "IW Raditz/Serpiente/Namek/Radar: voces de resultado como el original (pruebas)");
+REXCVAR_DEFINE_BOOL(dbz3_iw_7dd_objetivo_b3, false, "DBZ3/IW",
+                    "IW 0x7DD: objetivo, aviso y captura en C++ con el contexto de la CPU de Piccolo (via espejo)");
 REXCVAR_DEFINE_BOOL(dbz3_iw_7dd_captura_derrota, true, "DBZ3/IW",
                     "IW 0x7DD: si Piccolo alcanza al jugador en la ruta de respaldo, cerrar como no superado");
 
@@ -141,13 +159,19 @@ bool CercaMalla(const float p[3], float radio);
 }  // namespace dbz3::suelo_iw
 
 namespace dbz3::iwmini {
+bool InterfazHD() { return REXCVAR_GET(dbz3_iw_interfaz_hd); }
 std::atomic<float> g_panel_campo{-1.0f};
 std::atomic<float> g_panel_campo_anim{0.0f};
 std::atomic<bool> g_serie_juego{false}, g_serie_por_clip{false};
 std::atomic<int> g_serie_clip{-1};
+std::atomic<int> g_serie_amc_id{-1};
 void SerieJuego(bool activa) { g_serie_juego = activa; }
 void SeriePorClip(bool activa) { g_serie_por_clip = activa; }
-void SerieClip(int) { static std::atomic<int> n{0}; g_serie_clip = ++n; }
+void SerieClip(int id) {
+  // El contador distingue dos arranques del mismo clip; el id identifica la pista real.
+  g_serie_amc_id = id;
+  ++g_serie_clip;
+}
 
 namespace {
 
@@ -233,10 +257,6 @@ bool AvisosCD16() {
   return kAvisosCD16 || (std::getenv("DBZ3_TEST_IWMINI") && std::getenv("DBZ3_TEST_PUL_CUTINS"));
 }
 constexpr int kNumCutins = int(sizeof(kCutins) / sizeof(kCutins[0]));
-int IndiceDeClave(int clave) {   // el 4 no tiene casilla
-  constexpr int k[18] = {0, 1, 2, 3, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18};
-  return clave >= 0x7D0 && clave <= 0x7E1 ? k[clave - 0x7D0] : -1;
-}
 const Ficha* FichaDe(int indice) {
   for (const Ficha& f : kFichas)
     if (f.indice == indice) return &f;
@@ -249,15 +269,12 @@ std::atomic<int> g_personaje_clave{-1}, g_personaje{-1};
 constexpr int kCuantosA[6] = {6, 8, 10, 12, 14, 16}, kCuantosB[6] = {16, 16, 24, 24, 32, 32},
               kCuantosC[6] = {8, 8, 8, 10, 12, 16};
 constexpr int kBonusRango[5] = {200, 300, 500, 750, 1000};
-constexpr float kCogerA = 24.5f, kCogerB = 13.4f;   // sqrt(600), sqrt(180) en unidades de IW (= las de B3)
-// Grupo D (GroundMinigameObjectsAroundTheMap EU 0x3227A0 y recogida en 0x320...): el radio va al cuadrado y vale 140
-// (11,83 u) en general y 600 (24,5 u) en el Radar (0x10), como A.
-constexpr float kCogerD = 11.83f;
+constexpr float kCogerB = 13.4f;   // radio del dibujo de meta. El contacto usa el cuadrado original.
 // Escala del curso de IW al escenario de B3. Los modelos de IW miden lo mismo que en B3 (mismo motor: el aro mide 24
 // de radio, la nave 13) y se dibujan a su tamano, pero el campo de IW mide ~3000 y en un escenario de B3 se corre hasta
 // ~255 del centro (medido): sin campo, las posiciones se juntan (curso centrado, punto mas lejano a kRadio). Con el
 // campo de IW instalado (R8: la alta 5060+n de tools/campos_iw.py) el curso va en coordenadas 1:1 (ver LeerCurso).
-constexpr float kRadio = 230.0f, kCogerMin = 2.5f;
+constexpr float kRadio = 230.0f;
 // DS172: altura de la aureola sobre el HUESO de la cabeza. En el modelo de Goku de IW (DATA_CMN 409/0) GOK_RING es
 // hijo de GOK_HEAD con desplazamiento local (0, 4,189, 0) (amo2awo/ringpos: eje del hueso 23 = [0, 4.189, 0]); el
 // hueso de la cabeza cae a 5,442 del origen del modelo y el pelo acaba en 8,14..9,74, asi que el anillo va justo
@@ -346,7 +363,7 @@ uint32_t LeerAmcMinijuego(const std::vector<uint8_t>& amc, const std::vector<int
                           std::map<int, ClipCamIa>& out) {
   for (int id : ids) {
     ClipCamIa c;
-    if (!out.count(id) && dbz3::iwamc::Leer(amc, id, c)) out[id] = std::move(c);
+    if (!out.count(id) && iw::LeerCamaraMini(amc, id, c)) out[id] = std::move(c);
   }
   return dbz3::iwamc::NumClips(amc);
 }
@@ -354,7 +371,6 @@ uint32_t LeerAmcMinijuego(const std::vector<uint8_t>& amc, const std::vector<int
 struct Objeto {
   V3 p;
   int grupo = 0;   // 0 A (aro RING_A01), 1 B (moneda), 2 C (bebida), 3 D (marca del radar, ITEMA20)
-  float radio = 1;
   int valor = 0;   // bebida: energia que da (#ITM +0x480 + 2k, s16; 0x3237D0 la suma a la del jugador +0x185C)
   int k = 0;       // indice dentro de su grupo en el #ITM (con los sin sitio contados): banderas de G en la logica original
 };
@@ -364,6 +380,8 @@ struct Datos {
   float escala = 1;                                             // posiciones de IW -> B3 (curso juntado)
   bool campo = false;   // el campo de IW instalado (R8): posiciones y velocidades de IW tal cual
   bool cierre_campo = false;   // F3: opt-in; 0/10/16. Serpiente espera el puente de objetivo de F2.
+  bool modelos_hd = false;
+  int forma_b3 = 0;
   bool halo_nativo = false;   // traje4 Goku B3, cotejado en7D1/7D2; evita duplicar el anillo
   float k = 0.0825f;    // por unidad de +0xB4 de IW: 0.4 en el campo; si no, 0.33 / 4 (el andar de IW = el de B3)
   float limite = 300;
@@ -511,7 +529,7 @@ Resultado g_res;
 void CompletarResultado(Resultado& r) {
   if (r.score < 0) r.score = r.puntos;
   if (r.zeni < 0) r.zeni = r.puntos;
-  if (r.saldo < 0) r.saldo = P::LeerProgreso("iw_zeni", 0) + r.zeni;
+  if (r.saldo < 0) r.saldo = P::SaldoPrevistoIW(r.zeni);
 }
 bool g_auto = false;                  // prueba: el jugador salta de objeto en objeto solo
 bool g_meta_abierta = false;          // prueba ("meta"): la meta abierta desde el principio (para verla)
@@ -528,7 +546,7 @@ std::atomic<float> g_dir_x{0}, g_dir_z{1}, g_yaw{0}, g_avance_x{0}, g_avance_z{1
 std::atomic<float> g_pitch{15.0f};
 std::atomic<bool> g_cuadrado{false}; // EU299520: carga, no golpe/guardia de B3
 std::atomic<bool> g_radar{false};   // EU 0x299520: triangulo mantenido, flag +0x208
-std::atomic<uint32_t> g_pad7d1{0};  // IW-F08: mando PS2 del cuadro (b12 | b14 << 16) para 0x7D1 original (Fotograma)
+dbz3::iw::MandoCampo g_pad7d1;  // IW-F08: mando PS2 del cuadro (b12 | b14 << 16) para 0x7D1 original (Fotograma)
 std::atomic<bool> g_agarre7d1{false};  // la locomocion del anfitrion no debe pisar el clip de agarre
 // Solo pruebas: palanca (X/Y s8) publicada a partir del ancla real de Bubbles.
 std::atomic<uint16_t> g_piloto7d1_palanca{0};
@@ -537,8 +555,14 @@ bool PilotoAgarre7D1() {
   static const bool habilitado = std::getenv("DBZ3_TEST_IWMINI") && std::getenv("DBZ3_TEST_IW_7D1_PILOTO");
   return habilitado;
 }
+// IW-08 (prueba): el piloto `auto` coloca al jugador saltando de objeto en objeto. En la persecucion (npc 2, 0x7DD) la
+// posicion la lleva `propio` (la marcha de IW) y se reescribe cada cuadro: el salto del piloto se perdia y el jugador se
+// quedaba en (0,0,0) hasta que Piccolo lo atrapaba. El piloto deja aqui su destino y la marcha lo toma.
+std::atomic<bool> g_piloto_salto{false};
+std::atomic<float> g_piloto_x{0}, g_piloto_z{0};
 std::atomic<uint16_t> g_pad_campo{0};   // PAQ_0: unico atomo de mando de campo (7D0/1/2/9/DD/DF); lo alimenta RecogerMando
 // PAQ_0: una sola decision de campo traducido (7D0/7D1/7D2/7D9/7DD/7DF = indice 16).
+int g_paso_entrada = 0;   // paso de la presentacion: 5, 1, 2 y 3 = READY? y juego
 bool CampoIWTraducido(const dbz3::iwmini::Datos& d) {
   return (d.clave == 0x7D0 || d.clave == 0x7D1 || d.clave == 0x7D2 || d.clave == 0x7D9 ||
           d.clave == 0x7DD || d.indice == 16) && dbz3::iwtrad::Activo();
@@ -685,6 +709,9 @@ int EstadoIWDeAnim(const char* nombre) {
 }
 std::atomic<int> g_pad_prueba{0};     // PadPrueba
 std::atomic<int> g_final{0};            // 0 jugando, 1 superado, 2 no superado (lo pide el panel), 3 combate acabado
+}  // namespace
+bool FinCampo() { return g_final.load() != 0; }
+namespace {
 std::atomic<bool> g_panel_confirmar{false}; // flanco real antes de que Mando tape A al anfitrion
 struct Variante {
   int indice;
@@ -705,6 +732,8 @@ const Variante* VarianteDe(int indice,int personaje) {
     {8,{16,0xA58,0xA59,0xA5A}},{7,{16,0xA5B,0xA5C,0xA5D}},
     {11,{16,0xA5E,0xA5F,0xA60}},{12,{16,0xA61,0xA62,0xA63}},{13,{16,0xA64,0xA65,0xA66}}};
   for(const auto& a:alternativas) if(a.personaje==personaje&&a.v.indice==indice) return &a.v;
+  const Ficha* ficha = FichaDe(indice);
+  if (!ficha || personaje != ficha->jugador) return nullptr; // nunca usar la intro de Goku con otro esqueleto
   for (const Variante& v : kVariantes)
     if (v.indice == indice) return &v;
   return nullptr;
@@ -878,7 +907,7 @@ std::shared_ptr<Datos> Actual() {
 
 // #ITM del paquete -> objetos en unidades de B3 (centrados y escalados a kRadio).
 bool LeerCurso(const std::vector<uint8_t>& itm, Datos& d) {
-  if (itm.size() < 0x20 + 99 * 16 || std::memcmp(itm.data(), "#ITM", 4) != 0) return false;
+  if (!iw::CursoValido(itm.data(), itm.size()) || unsigned(d.dificultad) >= 6) return false;
   auto pt = [&](int k) {
     V3 p;
     std::memcpy(&p, &itm[0x20 + size_t(k) * 16], 12);
@@ -967,8 +996,7 @@ bool LeerCurso(const std::vector<uint8_t>& itm, Datos& d) {
       ++vacios;
       continue;
     }
-    const float radio = c.grupo == 0 ? kCogerA : c.grupo == 3 ? kCogerA : c.grupo == 4 ? kCogerD : kCogerB;
-    d.objetos.push_back({b3(c.p), c.grupo, std::max(radio, kCogerMin), c.valor, kk});
+    d.objetos.push_back({b3(c.p), c.grupo, c.valor, kk});
     if (c.grupo == 0 || c.grupo == 3) ++d.num_a;   // los que abren la meta (aros; en el Radar, sus marcas)
   }
   if (std::getenv("DBZ3_IWMINI_ARO_CERCA")) {   // prueba: el primer aro a 45 delante de la salida (verlo de cerca)
@@ -1115,7 +1143,7 @@ bool Cargar(Datos& d, std::string& error) {
     const int pq_aura = d.cara >= 0 && d.cara < 48 ? kPaquete[d.cara] : -1;
     namespace ame = dbz3::iwame::ame;
     if (pq_aura >= 0) {
-      const int forma = (d.indice == 10 || d.indice == 16) && d.cara == 0 ? 2 : 0;
+      const int forma = d.forma_b3;
       const auto ef = P::HijoAmb(cmn.Entrada(size_t(pq_aura)), 1);
       const int* f = ame::kAuraForma[forma];
       const auto a1 = ame::Leer(P::HijoAmb(ef, uint32_t(2 * (f[0] - 2) + 1)), true), a2 = ame::Leer(P::HijoAmb(ef, uint32_t(2 * (f[0] - 2) + 2)), true);
@@ -1245,13 +1273,13 @@ bool Cargar(Datos& d, std::string& error) {
     // en su #AMM. El segundo u16 del bloque (3) es el TIPO de almacen (PS2: 3 = el propio; lo exige altura.code_anim),
     // no el hijo del #AMB: vale el #AMM que tenga mas animaciones que el indice `anim` del bloque. En 912 es el hijo 1
     // (18 animaciones de los 47 huesos de BBR_*); los hijos 2 y 3 solo traen 1 animacion de 53 huesos y no sirven.
-    const std::vector<uint8_t> bb = cmn.Entrada(912), bsk = P::HijoAmb(bb, 0);
+    const std::vector<uint8_t> bb = cmn.Entrada(iw::kBancoBubbles), bsk = P::HijoAmb(bb, 0);
     uint32_t lst = 0, blk = 0;
     if (bsk.size() > 0x20 && std::memcmp(bsk.data(), "#BSK", 4) == 0) {
       std::memcpy(&lst, &bsk[0x14], 4);
-      if (lst + 4 * 0xE3 <= bsk.size()) std::memcpy(&blk, &bsk[lst + 4 * 0xE2], 4);
+      if (size_t(lst) + 4 * 0xE3 <= bsk.size()) std::memcpy(&blk, &bsk[lst + 4 * 0xE2], 4);
     }
-    if (d.m_npc.esq && blk && blk + 2 <= bsk.size()) {
+    if (d.m_npc.esq && blk && size_t(blk) + 2 <= bsk.size()) {
       const uint32_t cod = uint32_t(bsk[blk] | bsk[blk + 1] << 8);
       for (uint32_t c = 1; c < 8 && !d.m_npc.anim; ++c) {
         const std::vector<uint8_t> amm = P::HijoAmb(bb, c);
@@ -1453,35 +1481,16 @@ bool Cargar(Datos& d, std::string& error) {
   // DS93 - camaras de la maquina de estados de tierra (ver ClipCamIa). El original las reproduce con
   // Camera_PlayCameraAnim_ (EU 0x2972D0) sobre el #AMC general DATA_CMN 915 hijo 2: entrada 0x296 (180 cuadros) y
   // resultado por indice/tipo (Minigame_State30_EnterResultAnim_ 0x29AA90 / Battle_CharState2eInit 0x29B3B0).
-  //  - exito: rama 0xD de State2E (la que State2F fija para el tipo 1); fallo: rama 0 de State30.
+  //  - en los tipos 1, 2 y 16 la seleccion del actor determina la terna completa.
   //  - indice 0: State2E/30 no ramifican; 0x259 exito y 0x25A fallo.
   //  - el clip de resultado del indice 0 esta centrado en el luchador (coordenadas ~0); los de los demas campos
   //    vienen en coordenadas del campo (p. ej. el 2 acaba en z=-3332). Se guarda el anclaje por indice.
-  // Lo que no esta aqui (intro de mision de 8-25 s, ramas +0xB8C del resultado) queda [H] en el informe: no son
-  // clips de este visor.
-  // DS112: camara de ARRANQUE de cada indice. s_SPACE (EU 0x29BFF0) llama a Camera_PlayCameraAnim_ con un clip
-  // distinto por indice y rama de +0xB8C; el puerto no tiene +0xB8C, asi que se usa la rama 0 (el personaje esta en la
-  // pose 0 al pulsar START: asi entra el estado 0x2C desde la pose de espera). El 600 del decomp es DECIMAL: 0x258.
-  //   indice 0  -> 600 (0x258)                  sin ramas
-  //   indice 1  -> 0x28A (rama 0; 0xD/C/B -> 0x290/0x28D/0x293)                    [H] la rama
-  //   indice 2  -> 700 (0x2BC, rama 0; 0xD/C/B -> 0x2C2/0x2BF/0x2C5)               [H] la rama
-  //   indice 10 -> 0x41A                          sin ramas (280 cuadros = la animacion 0x49C)
-  //   indice 14 -> 0x4E2                          sin ramas
-  //   indice 16 -> 0x546 (rama 0; 8/D/C/A/7/B/3 -> 0x552/0x555/0x54C/0x558/0x55B/0x549/0x54F)   [H] la rama
-  switch (d.indice) {
-    case 0: d.cam_bien = 0x259; d.cam_mal = 0x25A; d.cam_final_rel = true; d.cam_arranque = 0x258; break;
-    case 1: d.cam_arranque=d.cara==11 ? 0x293 : d.cara==12 ? 0x28D : d.cara==13 ? 0x290 : 0x28A;
-            d.cam_bien=d.cam_arranque+1;d.cam_mal=d.cam_arranque+2;break;
-    case 2: d.cam_arranque=d.cara==11 ? 0x2C5 : d.cara==12 ? 0x2BF : d.cara==13 ? 0x2C2 : 0x2BC;
-            d.cam_bien=d.cam_arranque+1;d.cam_mal=d.cam_arranque+2;break;
-    case 10: d.cam_bien = 0x41B; d.cam_mal = 0x41C; d.cam_arranque = 0x41A; break;
-    case 14: d.cam_bien = 0x4E3; d.cam_mal = 0x4E4; d.cam_arranque = 0x4E2; break;
-    // R23: s_SPACE EU 0x29BFF0 (decomp l.318093-318134) tambien ramifica 0xB/0xC/0xD -> 0x549/0x54C/0x555 (+1/+2 en
-    // State2E 0x6F5 l.317663 y State30 0x6F6 l.317311). Inerte hasta que MotivoPersonaje admita 11-13 en 0x7DF.
-    case 16: d.cam_arranque=d.cara==3 ? 0x54F : d.cara==10 ? 0x558 : d.cara==8 ? 0x552 : d.cara==7 ? 0x55B :
-                            d.cara==11 ? 0x549 : d.cara==12 ? 0x54C : d.cara==13 ? 0x555 : 0x546;
-             d.cam_bien=d.cam_arranque+1;d.cam_mal=d.cam_arranque+2;break;
-    default: break;
+  const int arranque = iw::CamaraCampo(d.indice, d.cara);
+  if (arranque >= 0) {
+    d.cam_arranque = arranque;
+    d.cam_bien = arranque + 1;
+    d.cam_mal = arranque + 2;
+    d.cam_final_rel = d.indice == 0;
   }
   // 30/10: sobrevuelo del estado 0x31 (EU 0x29A7C0 + Camera_PlayCameraAnim_(+0x25C)): +0x25C es el hijo 1 de la entrada que sigue
   // al campo (903 -> 904: 3 clips de 300; PINE: 15 s en 0x7D0, 10 s en Bubbles = 898, 2 clips). Muestra el escenario y sus cristales.
@@ -1775,6 +1784,8 @@ class Panel : public rex::ui::ImGuiDialog {
 
  protected:
   void OnDraw(ImGuiIO& io) override {
+    const dbz3::ingame::style::RecorteFondo recorte_fondo(io);
+    const dbz3::iwtrad::TrasPausaB3 tras_pausa(io);
     {   // eIW8: el domo del 884 sigue al ojo (SDK, cvar dbz3_sky_follow); apagado fuera del Camino de la Serpiente
       static bool domo = false;
       const std::shared_ptr<Datos> d0 = g_estado.load() == 2 ? Actual() : nullptr;
@@ -1820,8 +1831,14 @@ class Panel : public rex::ui::ImGuiDialog {
     }
     Dibujar(io, base, mgr, *d);
     if (fin_ && g_final.load() == 3 && fin_t_ > 1e29f) fin_t_ = float(dbz3::RelojT(ImGui::GetTime()));
-    if (g_cartel.load() > 0 && !fin_) DibujarCartel(io, *d);
-    if (!fin_) DibujarCutin(io, *d);
+    // IW-08: el original traducido ya pinta READY/START y los avisos (mismo #AMA); la voz del aviso sigue en PasoCutins
+    const bool ui_original = REXCVAR_GET(dbz3_iw_ui_original) && CampoIWTraducido(*d);
+    if (static bool dicho = false; ui_original && !dicho && g_cartel.load() > 0) {
+      dicho = true;
+      REXLOG_INFO("dbz3 iw08: cartel del port oculto, lo pinta el original (clave 0x{:X})", d->clave);
+    }
+    if (g_cartel.load() > 0 && !fin_ && !ui_original) DibujarCartel(io, *d);
+    if (!fin_ && !(ui_original && d->indice == 1)) DibujarCutin(io, *d);   // cut-in: solo el de 7D1 visto del original
     rotulo_ama_ = d->avisos.Valida();
     if (const int ff = g_final.load(); ff == 1 || ff == 2) {
       // UI_SetObjectsField158Dispatch(0,0,4,0) al coger la bola (decomp 0x31F280): "DRAGON BALL OBTAINED!" = objeto 4 del AMA 5/0
@@ -1837,8 +1854,7 @@ class Panel : public rex::ui::ImGuiDialog {
       const S::Area a = S::GameArea(io);
       const ImVec2 q0 = a.At(0, 0), q1 = a.At(1200, 900);
       const float ra=g_panel_campo_anim.load();
-      if(!recompensa::Dibujar(ImGui::GetForegroundDrawList(),q0.x,q0.y,q1.x-q0.x,q1.y-q0.y,r,rc,TituloResultadoIW(r.clave),ra))
-        DibujarResultadoIW(ImGui::GetForegroundDrawList(), q0.x, q0.y, q1.x - q0.x, q1.y - q0.y, r, rc / 60.0f, false);
+      DibujarResultadoIW(ImGui::GetForegroundDrawList(), q0.x, q0.y, q1.x - q0.x, q1.y - q0.y, r, rc / 60.0f, false, ra);
       if(std::getenv("DBZ3_TEST_IWMINI") && ra>=450 && rc==420) {
         static bool medido=false;
         if(!medido) {medido=true;REXLOG_INFO("dbz3 IW campo9c: AMA450 dibujada con conteo420 retenido");}
@@ -2004,6 +2020,9 @@ class Panel : public rex::ui::ImGuiDialog {
     // La rejilla del campo (Node_WrapPositionInGrid: 3000 x 3000 en 10 x 10 desde -1350, medida en el savestate del dorado).
     piccolo_ini_ = false, piccolo_acum_ = 0, piccolo_t_ = 0;
     piccolo_obj_ini_ = piccolo_obj_fallo_ = false;
+    objetivo_b3_ = d.indice == 14 && REXCVAR_GET(dbz3_iw_7dd_objetivo_b3) && !dbz3::iwtrad::Activo() &&
+                   dbz3::iwmips::persecucion::g_activa && dbz3::iwmips::persecucion::g_activa();
+    if (objetivo_b3_) REXLOG_INFO("dbz3 iwjuego: 7DD objetivo B3 limite={:.1f}", d.limite);
     piccolo_obj_ = {};
     piccolo_reloj_ = 0;
     g_7dd_jugador = -1, g_7dd_clip = 0, g_7dd_aviso = false;
@@ -2018,6 +2037,7 @@ class Panel : public rex::ui::ImGuiDialog {
     platanos_ = d.platanos;
     semilla_ = uint32_t(NowMs());
     g_resbalando = false;
+    g_pad7d1.Limpiar();
     g_agarre7d1 = false;
     g_captura7d1 = false;
     g_piloto7d1_palanca = 0;
@@ -2035,6 +2055,27 @@ class Panel : public rex::ui::ImGuiDialog {
       return;
     }
     if (fin_ || g_final.load() != 0) return;
+    // IW-08: con dbz3_iw_ui_original el recuadro lo pinta el original; la voz sale cuando el original llama a
+    // s_PLY_CUTIN (mismo aviso por su linea), no con el reloj del port, que va adelantado.
+    // Solo donde se ha visto el aviso del original (7D1, indice 1). En 7DD (indice 14) el original no llamo a s_PLY_CUTIN
+    // en la prueba y se perdian los avisos C/D: ahi siguen los del port.
+    if (REXCVAR_GET(dbz3_iw_ui_original) && CampoIWTraducido(d) && d.indice == 1) {
+      for (int linea; dbz3::iwtrad::TomarCutin(linea);)
+        for (int i = 0; i < kNumCutins; ++i) {
+          const Cutin& c = kCutins[i];
+          if (c.indice != d.indice || c.linea != linea || (cutin_hechos_ >> i & 1)) continue;
+          cutin_hechos_ |= 1u << i;
+          const int voz = i < int(d.cutin_voz.size()) ? d.cutin_voz[size_t(i)] : -1;
+          REXLOG_INFO("dbz3 iw08: aviso {} del original (indice {}, linea {} -> ADX {})", c.disparo, d.indice, linea, voz);
+          if (voz >= 0) {
+            const int byte = base ? int(REX_LOAD_U8(dbz3::GA(0x824BA110) + 0x2C0C9)) : 1;
+            const float vol = dbz3::settings::AudioMute() ? 0.0f : float(dbz3::settings::MasterVolume());
+            P::OirAdxPs2(P::BuscarIW(), byte == 0 ? "ADX_JPN.AFS" : "ADX_USA.AFS", voz, vol);
+          }
+          break;
+        }
+      return;
+    }
     if (std::getenv("DBZ3_TEST_IWMINI"))   // solo pruebas.py: adelanta el reloj para ver el aviso B (ultimo minuto) sin esperar 4 minutos
       if (const char* f = std::getenv("DBZ3_TEST_CUTIN"))
         if (f[0] == 'B' && d.limite - restante_ >= 3.0f && restante_ > 61.0f) restante_ = 60.5f;
@@ -2230,8 +2271,6 @@ class Panel : public rex::ui::ImGuiDialog {
     // tick de IA con las banderas iniciales aun sin publicar la introduccion.
     const bool espera_bb = d.bubbles_poses && iwbubbles::Prueba(d.clave) && bubbles_pose_.fase < 2;
     const bool parado = g_reloj_parado.load() || espera_bb;   // R16: entrada y cartel del objetivo de IW
-    if(!pausa && parado && d.bubbles_poses && iwbubbles::Prueba(d.clave) && !g_final.load())
-      IntroBubbles(io,d);
     // EU 0x2F3BE0 GroundMinigameTimer: el original acumula lo andado (+0x8b9c += +0x8b80) y lo TOPA al limite
     // (`if (0 < +0x7cc && limite < +0x8b9c) +0x8b9c = limite`), asi que el reloj nunca pasa de 0. Solo corre si
     // (+0x8c & 1) o (+0x8c & 4) (minijuego cargado/activo) y si el cartel del objetivo (+0x8d21) esta apagado, que es
@@ -2243,11 +2282,23 @@ class Panel : public rex::ui::ImGuiDialog {
         dbz3::iwtrad::PonerClave(uint32_t(d.clave));
         dbz3::iwtrad::NuevaEntrada();
       }
-      dbz3::iwtrad::CuadroBucle(g_pad_campo.load());
+      // B5: durante la presentacion del port el original espera parado en su READY? (paso 3 = el del port).
+      const bool presenta = g_paso_entrada != 3;
+      if (presenta) dbz3::iwtrad::Precalentar();
+      else dbz3::iwtrad::CuadroBucle(g_pad_campo.load());
       // R22: solo se espera MIENTRAS arranca el original (como iw_mini_botones.cpp:1565). Antes estaba
       // invertido (`!Arrancando()`): al acabar el arranque el campo del port dejaba de correr y 0x7D0 no llegaba a META.
-      if (dbz3::iwtrad::Arrancando()) return;
+      if (!presenta && dbz3::iwtrad::Arrancando() || (dbz3::iwtrad::PausaIW() && !dbz3::iwtrad::PausaFinIW())) {
+        if (d.indice == 1) g_pad7d1.Limpiar();
+        return;
+      }
     }
+    if (pausa) {
+      if (d.indice == 1) g_pad7d1.Limpiar();
+      return;
+    }
+    if(parado && d.bubbles_poses && iwbubbles::Prueba(d.clave) && !g_final.load())
+      IntroBubbles(io,d);
     if (!pausa && !parado && !Captura7DD(d) && !Original7D1(d))
       restante_ = std::max(0.0f, restante_ - dbz3::RelojDt(std::min(io.DeltaTime, 0.1f)));
     if (!pausa && !parado && g_final.load() == 0) {
@@ -2309,10 +2360,11 @@ class Panel : public rex::ui::ImGuiDialog {
       }
       if (!d.campo) p.y = 0;   // en el campo de IW, a su altura (el Camino de la Serpiente va por arriba)
       Poner(base, x0, p);
+      if (d.npc == 2) g_piloto_x = p.x, g_piloto_z = p.z, g_piloto_salto = true;
     }
     const V3 yo = Leer(base, x0);
     // IW-F08: con dbz3_iw_7d1_original el reloj, el agarre y el final de 0x7D1 salen del ELF (sin pausa ni final)
-    if (!pausa && g_final.load() == 0 && Original7D1(d) && Bubbles7D1(io, base, mgr, d, yo)) return;
+    if (g_final.load() == 0 && Original7D1(d) && Bubbles7D1(io, base, mgr, d, yo)) return;
     // EU 0x31F280 s_SPACE
     // tanda3: con dbz3_iw_7d0_original (base aprobada ON) y el campo de IW instalado, la recogida la decide s_SPACE ORIGINAL
     // ejecutado del ELF (banderas de G: 2 = cogido; radios, grupos y bola oculta del original). Si no, la cuenta del port.
@@ -2368,7 +2420,7 @@ class Panel : public rex::ui::ImGuiDialog {
       if (camp_ok_) {   // original: bandera 2 del objeto k de su grupo (A 0x165E, B 0x1670, C 0x1692, D 0x16A8)
         static const int base_g[5] = {0x165E, 0x1670, 0x1692, 0x16A8, 0x16A8};
         if (cogido_[k] || dbz3::iwmips::campo::Flag(camp_, base_g[o.grupo] + o.k) != 2) continue;
-      } else if (cogido_[k] || std::sqrt(ox * ox + oy * oy + oz * oz) > o.radio) continue;
+      } else if (cogido_[k] || !iw::ContactoCampo(o.grupo, ox, oy, oz)) continue;
       cogido_[k] = true;
       ++cogidos_;
       if (camp_ok_) {   // IW-F04: s_SPACE 0x2D aro, 0x2E moneda, 0x2F bebida, 0x33 marca del Radar, 0x30 objeto D
@@ -2424,6 +2476,7 @@ class Panel : public rex::ui::ImGuiDialog {
       MoverNpc(io, base, mgr, d, yo);
       if (fin_) return;
     }
+    if (objetivo_b3_ && piccolo_obj_.gate) return;  // 2A6260 ya reservo el desenlace, incluso al pausar
     // s_SPACE 0x31F280: la meta se abre al recoger todos los objetos (0x165a-1 <= 0x165c; el Radar, -2), no solo los
     // aros A. En el original +0x165c incluye tambien el objetivo oculto +0x5C0 (que el port no tiene: ver d.total, caso
     // "ya cogido"). Tocar la meta es +0x1630
@@ -2446,9 +2499,13 @@ class Panel : public rex::ui::ImGuiDialog {
         Acabar(base, mgr, d, true);
         return;
       }
-    } else if (d.npc != 1 && cogidos_ >= d.total - 2 && DistH(yo, d.llegada) < d.radio_llegada) {
-      Acabar(base, mgr, d, true);
-      return;
+    } else if (d.npc != 1 && cogidos_ >= d.total - 2) {
+      V3 meta = d.llegada;
+      dbz3::suelo_iw::EnvolverReferencia(meta.x,meta.z,yo.x,yo.z);
+      if (iw::ContactoCampo(1, yo.x-meta.x, yo.y+6.f-meta.y, yo.z-meta.z)) {
+        Acabar(base, mgr, d, true);
+        return;
+      }
     }
     if (restante_ <= 0 && !Captura7DD(d) && !Original7D1(d)) Acabar(base, mgr, d, false);
   }
@@ -2593,7 +2650,7 @@ class Panel : public rex::ui::ImGuiDialog {
       in.estado = c71_agarre_ ? c71_agarre_ : EstadoIWDeAnim(g_anim_estado);
       in.vida = g_vida.load();
       in.energia = g_energia.load();
-      const uint32_t pad = g_pad7d1.load();
+      const uint32_t pad = g_pad7d1.Consumir();
       in.pad_mantenido = uint16_t(pad), in.pad_pulsado = uint16_t(pad >> 16);
       in.y = yo.y;
       in.aire = g_cae;
@@ -2614,8 +2671,12 @@ class Panel : public rex::ui::ImGuiDialog {
       }
       bool manos = true;
       for (int m = 0; m < 2; ++m) {   // manos: puntos de cuerpo 10 (LHAND) y 11 (RHAND) de B3
-        V3 p;
-        if (!PuntoCuerpo(base, x0, 10 + m, p)) in.cuadro = 0.f, manos = false;
+        V3 p{};
+        if (!PuntoCuerpo(base, x0, 10 + m, p)) {
+          p = {};
+          in.cuadro = 0.f;
+          manos = false;
+        }
         in.mano[m][0] = p.x, in.mano[m][1] = p.y, in.mano[m][2] = p.z;
       }
       // ancla de Bubbles (+0x640) del GP2; sin el, su raiz (registrado: el agarre puede no coincidir)
@@ -2732,18 +2793,52 @@ class Panel : public rex::ui::ImGuiDialog {
   }
   bool Captura7DD(const Datos& d) const {
     namespace pz = dbz3::iwmips::persecucion;
-    return d.indice == 14 && pz::g_objetivo_activa && pz::g_objetivo_activa();
+    return d.indice == 14 && (objetivo_b3_ || (pz::g_objetivo_activa && pz::g_objetivo_activa()));
+  }
+  // EU 2A6260, 299900(tipo 2), 299000 y entrada 2A30B0. El aviso pertenece
+  // a la ronda, no al espejo prestado por el ultimo consumidor de la CPU.
+  void ObjetivoB3(const dbz3::iwmips::persecucion::EntradaObjetivo& in,
+                  dbz3::iwmips::persecucion::SalidaObjetivo& o, float paso) {
+    o = piccolo_obj_;
+    o.creada = false;
+    if (!o.capturado) o.jugador = in.jugador;
+    const bool contacto = !piccolo_obj_fallo_ && in.distancia_ctx <= 8 && in.piccolo != 11 && in.piccolo < 18;
+    if (!o.gate && (contacto || in.tiempo >= float(in.limite) || in.vida <= 0)) {
+      o.accion = 0x30;
+      o.gate = 1;
+      o.aviso = 2;
+      o.creada = o.tarea = o.bloqueo = o.pausa_gestor = true;
+      iwazar::Global().Memory(255);  // EU 2A635C, argumento en la ranura de retardo
+      REXLOG_INFO("dbz3 iwjuego: 7DD aviso t={} contacto={} tiempo={} vida={} npc={} distancia={} aire={}",
+                  in.t, contacto, in.tiempo, in.vida, in.piccolo, in.distancia_ctx, in.aire);
+    }
+    if (!o.tarea) return;
+    if (o.reloj_tarea > 150.0f) {
+      o.tarea = false;
+      o.aviso = -1;
+    }
+    // El callback aun comprueba la pose en el campo en que retira la tarea.
+    if (!o.procesada && o.jugador != 16 && !in.aire) {
+      o.anterior = o.jugador;
+      o.jugador = 9;
+      o.clip = 5;
+      o.procesada = o.capturado = true;
+    }
+    if (!in.pausa) o.reloj_tarea += paso;
   }
   bool Piccolo7DD(uint8_t* base, uint32_t mgr, const Datos& d, const V3& yo, float cuadros) {
     namespace pz = dbz3::iwmips::persecucion;
     const bool objetivo = Captura7DD(d);
-    if (objetivo && piccolo_obj_fallo_) return true;
+    if (objetivo && piccolo_obj_fallo_ && !objetivo_b3_) return true;
     if (!pz::g_tick || !piccolo_wcf_ok_ || !d.campo) {
-      if (objetivo) {
+      if (objetivo_b3_) {
+        if (!piccolo_obj_fallo_) REXLOG_WARN("dbz3 iwjuego: 7DD sin WCF/CPU; solo reloj y vida");
+        piccolo_obj_fallo_ = true;
+      } else if (objetivo) {
         piccolo_obj_fallo_ = true;
         REXLOG_WARN("dbz3 iwmini: objetivo7dd bloqueado: faltan CPU/campo/WCF; sin captura aproximada");
       }
-      return objetivo;
+      if (!objetivo_b3_) return objetivo;
     }
     const float paso = dbz3::iwmips::freezer::g_ntsc ? 1.0f : 1.2f;
     V3 ancla = yo;
@@ -2760,7 +2855,7 @@ class Panel : public rex::ui::ImGuiDialog {
     while (piccolo_acum_ >= paso) {
       piccolo_acum_ -= paso;
       pz::Entrada in;
-      pz::Salida out;
+      pz::Salida out{};
       in.inicio = !piccolo_ini_;
       in.pic0[0] = npc_p_.x, in.pic0[1] = npc_p_.y, in.pic0[2] = npc_p_.z;
       in.jug40[0] = yo.x + ox, in.jug40[1] = yo.y, in.jug40[2] = yo.z + oz;
@@ -2792,8 +2887,12 @@ class Panel : public rex::ui::ImGuiDialog {
         return true;
       };
       bool ok = false;
-      iwazar::Global().ConEstado([&](uint32_t& s) { ok = pz::g_tick(in, out, s); return ok; });
-      if (!ok) {
+      if (!objetivo_b3_ || !piccolo_obj_fallo_)
+        iwazar::Global().ConEstado([&](uint32_t& s) { ok = pz::g_tick(in, out, s); return ok; });
+      if (!ok && objetivo_b3_) {
+        if (!piccolo_obj_fallo_) REXLOG_WARN("dbz3 iwjuego: 7DD CPU fallo t={}; solo reloj y vida", in.t);
+        piccolo_obj_fallo_ = true;
+      } else if (!ok) {
         if (objetivo) {
           piccolo_obj_fallo_ = true;
           REXLOG_WARN("dbz3 iwmini: objetivo7dd bloqueado: CPU fallo t={}; sin reinicio ni captura aproximada", in.t);
@@ -2803,13 +2902,15 @@ class Panel : public rex::ui::ImGuiDialog {
         piccolo_ini_ = false;   // el invitado puede quedar a medias: la siguiente pasada vuelve a empezar
         return habia;
       }
-      piccolo_ini_ = true;
-      piccolo_g_ = {out.p[0], out.p[1], out.p[2]};
-      npc_p_ = piccolo_g_;
-      dbz3::suelo_iw::EnvolverReferencia(npc_p_.x, npc_p_.z, yo.x, yo.z);
-      if (out.frente[0] != 0 || out.frente[2] != 0) npc_dir_ = {out.frente[0], 0, out.frente[2]};
-      npc_modo_ = out.estado;
-      if (out.voz >= 0) REXLOG_INFO("dbz3 iwmini: 0x7DD voz de Piccolo linea {:X} (t={})", out.voz, in.t);
+      if (ok) {
+        piccolo_ini_ = true;
+        piccolo_g_ = {out.p[0], out.p[1], out.p[2]};
+        npc_p_ = piccolo_g_;
+        dbz3::suelo_iw::EnvolverReferencia(npc_p_.x, npc_p_.z, yo.x, yo.z);
+        if (out.frente[0] != 0 || out.frente[2] != 0) npc_dir_ = {out.frente[0], 0, out.frente[2]};
+        npc_modo_ = out.estado;
+        if (out.voz >= 0) REXLOG_INFO("dbz3 iwmini: 0x7DD voz de Piccolo linea {:X} (t={})", out.voz, in.t);
+      }
       if (objetivo) {
         // Mismo campo y RNG que la CPU. El contexto/codigo son los anteriores a su Update.
         // 7CC y 8B9C del original cuentan cuadros a60, no segundos del panel.
@@ -2825,11 +2926,12 @@ class Panel : public rex::ui::ImGuiDialog {
         entrada.distancia_ctx = out.distancia_ctx;
         entrada.t = in.t;
         pz::SalidaObjetivo salida;
-        bool objetivo_ok = false;
-        iwazar::Global().ConEstado([&](uint32_t& s) {
-          objetivo_ok = pz::g_objetivo && pz::g_objetivo(entrada, salida, s);
-          return objetivo_ok;
-        });
+        bool objetivo_ok = objetivo_b3_;
+        if (objetivo_b3_) ObjetivoB3(entrada, salida, paso);
+        else iwazar::Global().ConEstado([&](uint32_t& s) {
+            objetivo_ok = pz::g_objetivo && pz::g_objetivo(entrada, salida, s);
+            return objetivo_ok;
+          });
         if (!objetivo_ok) {
           piccolo_obj_fallo_ = true;
           REXLOG_WARN("dbz3 iwmini: objetivo7dd bloqueado t={}; sin captura aproximada", in.t);
@@ -2846,7 +2948,8 @@ class Panel : public rex::ui::ImGuiDialog {
             REXLOG_INFO("dbz3 iwmini: captura7dd aplicada jugador={} clip={} t={} tiempo={:.3f}",
                         salida.jugador, salida.clip, in.t, piccolo_reloj_ / 60.0f);
         }
-        if (aviso_antes && !salida.tarea && salida.procesada && salida.capturado) {
+        if (aviso_antes && !salida.tarea && (objetivo_b3_ || (salida.procesada && salida.capturado))) {
+          if (!salida.capturado) REXLOG_WARN("dbz3 iwjuego: 7DD aviso agotado sin pose terrestre; derrota sin clip");
           REXLOG_INFO("dbz3 iwmini: objetivo7dd aviso terminado jugador={} t={} reloj_tarea={:.1f}; cierre no superado",
                       salida.jugador, in.t, salida.reloj_tarea);
           Acabar(base, mgr, d, false);
@@ -3014,7 +3117,11 @@ class Panel : public rex::ui::ImGuiDialog {
   void Dibujar(ImGuiIO& io, uint8_t* base, uint32_t mgr, const Datos& d) {
     ImDrawList* dl = ImGui::GetBackgroundDrawList();
     const Camara cam = Cam(io, base, mgr);
-    const float t = float(dbz3::RelojT(ImGui::GetTime()));
+    // B5: monedas, aros y geiseres se paran con la pausa y siguen donde estaban
+    const float ahora = float(dbz3::RelojT(ImGui::GetTime()));
+    if (dbz3::iwtrad::PausaIW()) parado_t_ += ahora - ahora_t_;
+    ahora_t_ = ahora;
+    const float t = ahora - parado_t_;
     struct Cosa {
       float k;
       size_t i;   // objetos; d.objetos.size() = la meta
@@ -3356,7 +3463,8 @@ class Panel : public rex::ui::ImGuiDialog {
     // 0x7D9 va en Super Saiyan (Goku SSJ, forma 2 de B3 = SSJ; OJO: aqui `forma` es la de IW, donde 1 = SSJ): la cara
     // del aro es la de IW t30 (NO la base t29) y el luchador empieza transformado (EmpezarCombate). S1: el 0x7DF
     // tambien es SSJ; DS56: la 14 es Cell semiperfecto (t38). El resto de MSNMW, en su forma 0.
-    const int forma = d.indice == 10 || d.indice == 14 || d.indice == 16 ? 1 : 0;
+    const int forma = d.modelos_hd ? int(d.forma_b3 != 0)
+                                  : int(d.indice == 10 || d.indice == 14 || d.indice == 16);
     if (g_sin_hud.load() || CampoIWTraducido(d)) {
       // 30/10: sobrevuelo y presentacion: IW no pinta HUD hasta el estado 0
     } else if (d.indice == 10 || d.indice == 14) {   // DS68: HUD propio de esos dos indices (6/1); el resto sigue igual
@@ -3511,6 +3619,7 @@ class Panel : public rex::ui::ImGuiDialog {
   std::vector<std::shared_ptr<dbz3::iwame::ame::Instancia>> fx_;
   int fx_visto_ = 0;
   uint32_t semilla_fx_ = 11;
+  float ahora_t_ = 0, parado_t_ = 0;
   std::vector<Tex> tex_polvo_, tx_atlas_, tx_suma_;
   std::vector<Tex> tx_pasos_ap_, tx_aura_;
   dbz3::iwame::ame::AuraCuerpo aura_;
@@ -4155,7 +4264,7 @@ class Panel : public rex::ui::ImGuiDialog {
   iwbubbles::wcf::Backend bubbles_backend_;
   iwbubbles::wcf::Backend piccolo_wcf_;   // P1: 0x7DD, rayo de la CPU original de Piccolo
   bool piccolo_wcf_ok_ = false, piccolo_ini_ = false;
-  bool piccolo_obj_ini_ = false, piccolo_obj_fallo_ = false;
+  bool piccolo_obj_ini_ = false, piccolo_obj_fallo_ = false, objetivo_b3_ = false;
   dbz3::iwmips::persecucion::SalidaObjetivo piccolo_obj_;
   float piccolo_reloj_ = 0;
   V3 piccolo_g_;   // Piccolo +0x40 en el invitado (sin envolver al jugador)
@@ -4214,7 +4323,7 @@ bool EmpezarCombate(const std::shared_ptr<Datos>& d) {
   // lectura de memoria del original con el minijuego forzado) trae en +0x18 = 2 en los indices 10 y 16 y 0 en el 0
   // (Goku base); +0x10 (personaje) = 0 (Goku) en 0, 10 y 16 y 33 (Cell) en el 14. [H] el significado exacto de +0x18.
   // En B3 Cell 0 = imperfecto, 1 = semiperfecto y 2 = perfecto; el de IW es el imperfecto (captura original ee/i14_2; DS56 decia semiperfecto, mal).
-  const int forma1 = (d->indice == 10 || d->indice == 16) && d->cara==0 ? 2 : 0;
+  const int forma1 = d->forma_b3;
   if (!dbz3::hub::RequestBattleEx(d->cara, f->pivote, campo >= 0 ? campo : f->escenario, true, -1, 0, 0, forma1, 0))
     return false;
   // el rival lleva el mando virtual del muneco (sin IA y "conectado": sin el, el juego pausa por el mando 2); el pivote
@@ -4290,7 +4399,7 @@ void Terminar(const Resultado& r) {
 
 // Cara del aro del HUD de los minijuegos. IW (6/0 t29..t38, hoja en E:\DBZ3HD_trabajo\R14\caras_6_0.png) solo trae
 // Goku, Goku SSJ, Gohan SSJ2, Krilin, Vegeta SSJ, Trunks SSJ, Piccolo, Yamcha (t36, no Gohan), Ten y Cell: se usa la de
-// IW solo si es del mismo personaje y forma; si no, la nativa de B3 (caras/<id>, native_ui) recortada en circulo.
+// IW solo si es del mismo personaje y forma; si no, la nativa de B3 (caras_cab/<id>, native_ui) recortada en circulo.
 // Formas de B3 (pasarela.cpp:390): Gohan adolescente 1 = SSJ (2 = SSJ2); Cell 1 = semiperfecto (el de IW, DS56),
 // 2 = perfecto.
 int CaraIW(int id, int forma) {
@@ -4326,7 +4435,7 @@ void PintarCara(ImDrawList* dl, float x0, float y0, float lado, int id, int form
       return;
     }
   }
-  if (const S::Pic c = S::Img(("caras/" + std::to_string(id)).c_str()))
+  if (const S::Pic c = S::Img(("caras_cab/" + std::to_string(id)).c_str()))
     dl->AddImageRounded(c.tex, p0, p1, uv0, uv1, IM_COL32_WHITE, lado * 0.5f);
 }
 
@@ -4388,7 +4497,7 @@ bool Empezar(int clave, int fila) {
     }
     return true;
   }
-  const int indice = IndiceDeClave(clave);
+  const int indice = iw::IndiceMini(clave);
   const Ficha* f = FichaDe(indice);
   REXLOG_INFO("dbz3 iwmini: casilla 0x{:X} (fila {}) = minijuego {} ({}): {}", clave, fila, indice,
               f ? f->modulo : "?", f && f->hecho ? "empieza" : "aun no portado");
@@ -4398,11 +4507,12 @@ bool Empezar(int clave, int fila) {
   d->clave = clave;
   d->fila = fila;
   d->dificultad = std::clamp(g_dificultad.load(), 0, 5);
-  d->cara=personaje>=0 ? personaje : f->jugador;
-  constexpr bool kHaloGokuNativoValidado=true;   // solIWX3/11: RAM fid282 + fotos de ambas misiones
-  d->halo_nativo=d->cara==0 && (indice==1 || indice==2) &&
-    (kHaloGokuNativoValidado || (std::getenv("DBZ3_TEST_IWMINI") &&
-      std::getenv("DBZ3_TEST_IWMINI_HALO_NATIVO")));
+  d->modelos_hd = ModelosB3HD();
+  const auto actor = iw::ElegirActor(clave, personaje, d->modelos_hd);
+  if (actor.id < 0 || !VarianteDe(indice, actor.id)) return false;
+  d->cara = actor.id;
+  d->forma_b3 = actor.forma;
+  d->halo_nativo = actor.traje == 4;
   if(d->halo_nativo)REXLOG_INFO("dbz3 iwmini: halo nativo B3 traje=4 fid=282 overlay=false mini={}",indice);
   std::string error;
   if (!Cargar(*d, error)) {
@@ -4439,6 +4549,7 @@ bool Empezar(int clave, int fila) {
 }
 
 bool Activo() { return g_estado.load() != 0; }
+bool ModelosB3HD() { return REXCVAR_GET(dbz3_iw_mini_modelos_b3hd); }
 int EscenaApCampo() {return g_estado.load()==2 && !g_modulo.load()?0:-1;}
 bool EventoApImpacto(uint8_t* base,uint32_t x,int tipo,const float posicion[3]) {
   const auto d=Actual();const uint32_t mgr=REX_LOAD_U32(kMgrPtr);
@@ -4492,29 +4603,9 @@ bool AnularAndar(uint8_t* base, uint32_t x, uint32_t accion) {
 void Dificultad(int ficha) { g_dificultad = std::clamp(ficha, 0, 5); }   // F5: la de la ficha, tal cual
 
 const char* MotivoPersonaje(int clave, int personaje) {
-  // Actores fijos de los 18 modulos. Los permisos los lee la ficha del #DMD;
-  // esta tabla solo expresa la cobertura REAL del port, no desbloquea personajes.
-  static constexpr int fijos[] = {0, 0, 0, 0, 2, 0, 10, 10, 27, 0, 7, 7, 0, 33, 12, 0, 4, 15};
-  if (clave < 0x7D0 || clave > 0x7E1 || personaje < 0) return "seleccion de minijuego invalida";
-  if (personaje == fijos[clave - 0x7D0]) return nullptr;
-  if ((clave == 0x7D6 && personaje == 2) || (clave == 0x7E0 && personaje == 9)) return nullptr;
-  // DestroyTheBricks es una galeria: IW oculta al actor y no reproduce poses
-  // suyas; no hay manos de Goku que sustituir (FotogramaDisparo, juego 3).
-  if (clave == 0x7D3 && (personaje == 11 || personaje == 12 || personaje == 13)) return nullptr;
-  if ((clave==0x7D1||clave==0x7D2)&&(personaje==11||personaje==12||personaje==13)) return nullptr;
-  if (clave==0x7DF&&(personaje==3||personaje==10||personaje==8||personaje==7)) return nullptr;
-  if (clave==0x7DF && personaje>=11 && personaje<=13 && std::getenv("DBZ3_IW_ANI2_7DF")) return nullptr;
-  if (clave==0x7DA&&(personaje==10||personaje==12||personaje==13)) return nullptr;
-  if (clave==0x7E1&&personaje==14) return nullptr;
-  if (clave == 0x7D1 || clave == 0x7D2)
-    return "faltan las animaciones propias de entrada/resultado (BSK 0x118-11A o 0x17C-17E); solo esta portado Goku/922";
-  if (clave == 0x7DF)
-    return "personaje del Radar fuera de cobertura por defecto; 11-13 en prueba (DBZ3_IW_ANI2_7DF)";
-  if (clave == 0x7DA)
-    return "faltan los alias de NB012 para Krilin/924, Ten/929 y Yamcha/932 (BSK 0x4B0-4C4, 0x500-502); solo Vegeta/931";
-  if (clave == 0x7E1)
-    return "faltan los alias de Satan/926 para MSN019 (BSK 0x76C-780, 0x7BC); solo esta portada Videl/930";
-  return "el modulo no tiene animaciones portadas para ese personaje";
+  if (iw::IndiceMini(clave) < 0 || personaje < 0) return "seleccion de minijuego invalida";
+  if (iw::ElegirActor(clave, personaje, ModelosB3HD()).id >= 0) return nullptr;
+  return "el guion de la ficha no admite este personaje";
 }
 
 bool PersonajeDelMapa(int clave, int personaje) {
@@ -4673,10 +4764,15 @@ bool g_en_presenta = false;
 int g_t_entrada = 0;   // cuadros desde que empieza la entrada (clip 0x296, solo indice 1)
 // DS112: fase de la entrada del port (0 sin empezar, 1 posa 0x11D del indice 1, 2 arranque s_SPACE, 3 mando al
 // jugador) y cuadros desde que empezo la fase 2, que es el reloj de su clip de camara (cam_arranque).
-int g_paso_entrada = 0;
+
 int g_clip_sobre = 0;   // 30/10: clip del sobrevuelo en curso y su cuadro
 float g_t_sobre = 0;
 int g_t_arranque = 0;
+// FOV vertical de la ultima matriz dibujada (-1 sin dato): lo lee comparar_modo de las lineas 'iwmini: jugador'.
+static float FovRender() {
+  float m[16], fov = 0;
+  return CamaraDelRenderIw(m, &fov) ? fov : -1.0f;
+}
 // Muestra un clip de camara de IW. `anclada` = el clip va en coordenadas del luchador (se suma `p`); si no, es
 // absoluto en el campo. El FOV del clip se conserva acercando el ojo (DS92: B3 ya construyo la matriz con su 45).
 bool CamaraIw(uint8_t* base, uint32_t mgr, const Datos& d, int clip, float cuadro, bool anclada, const V3& p,
@@ -4701,6 +4797,12 @@ bool CamaraIw(uint8_t* base, uint32_t mgr, const Datos& d, int clip, float cuadr
   }
   std::copy(a, a + 3, ojo);
   std::copy(b, b + 3, obj);
+  // Sonda de camara (comparar_modo): cada cuadro de clip, con el id que usa el original en +0x180.
+  static const bool sonda_cam = std::getenv("DBZ3_TEST_CAM_RES") != nullptr;
+  if (sonda_cam)
+    REXLOG_INFO("dbz3 iwmini: jugador ({:.2f}, {:.2f}, {:.2f}) clip 0x{:X} campo ojo ({:.2f}, {:.2f}, {:.2f}) "
+                "objetivo ({:.2f}, {:.2f}, {:.2f}) render {:.4f}", p.x, p.y, p.z, clip >= kClipSobre ? clip - kClipSobre : clip,
+                a[0], a[1], a[2], b[0], b[1], b[2], FovRender());
   if (dbz3::gp2cam::Activo()) {
     const bool extra = clip >= kClipSobre;
     const Ficha* ficha = FichaDe(d.indice);
@@ -4909,10 +5011,19 @@ void Fotograma(uint8_t* base, uint32_t estado) {
         float ojo[3], obj[3];
         if (dbz3::cine::LeerCamara(base, ojo, obj)) {
           const V3 p = Leer(base, mgr + kX0);
-          // fase 1 (7/11): tambien el objetivo, para medir hacia donde mira (diferencial.giro_reposo_iw)
-          REXLOG_INFO("dbz3 iwmini: jugador ({:.1f}, {:.1f}, {:.1f}) marcha (0.00, 0.00) anda 0 ojo ({:.1f}, {:.1f}, {:.1f}) "
-                      "objetivo ({:.2f}, {:.2f}, {:.2f})",
-                      p.x, p.y, p.z, ojo[0], ojo[1], ojo[2], obj[0], obj[1], obj[2]);
+          // Con la sonda de clips, conservar el id tambien en el muestreo comun de 250 ms.
+          // Un barrido #AMC no es una camara de marcha en reposo (p. ej. NB014 0x1A5).
+          static const bool detalle = std::getenv("DBZ3_TEST_CAM_RES") != nullptr;
+          const int clip = detalle ? g_serie_amc_id.load() : -1;
+          if (clip >= 0) {
+            REXLOG_INFO("dbz3 iwmini: jugador ({:.2f}, {:.2f}, {:.2f}) clip 0x{:X} serie ojo ({:.2f}, {:.2f}, {:.2f}) "
+                        "objetivo ({:.2f}, {:.2f}, {:.2f}) render {:.4f}",
+                        p.x, p.y, p.z, clip, ojo[0], ojo[1], ojo[2], obj[0], obj[1], obj[2], FovRender());
+          } else {
+            REXLOG_INFO("dbz3 iwmini: jugador ({:.1f}, {:.1f}, {:.1f}) marcha (0.00, 0.00) anda 0 ojo ({:.1f}, {:.1f}, {:.1f}) "
+                        "objetivo ({:.2f}, {:.2f}, {:.2f}) render {:.4f}",
+                        p.x, p.y, p.z, ojo[0], ojo[1], ojo[2], obj[0], obj[1], obj[2], FovRender());
+          }
         }
       }
     }
@@ -5075,8 +5186,10 @@ void Fotograma(uint8_t* base, uint32_t estado) {
         REXLOG_INFO("dbz3 iwmini: voz de presentacion (indice {}, ADX {}) en el cuadro {}", d->indice, d->voz_intro, t_paso);
       }
       if (paso == 3 && g_cartel.load() > 0) {
-        const int antes=g_cartel.load();g_cartel=antes-1;
-        if(antes==1 && idx1 && iwbubbles::Prueba(d->clave))
+        const int antes=g_cartel.load();
+        // B5: el mando se da cuando lo da el original (su READY? es el que se ve); tope de 60 s.
+        g_cartel = CampoIWTraducido(*d) && dbz3::iwtrad::EsperaControl() && t_paso < 3600 ? std::max(1, antes-1) : antes-1;
+        if(antes==1 && g_cartel.load()==0 && idx1 && iwbubbles::Prueba(d->clave))
           REXLOG_INFO("dbz3 gp2 bubbles READY terminado: mando y reloj liberados");
       }
       const int fin = g_final.load();
@@ -5156,6 +5269,7 @@ void Fotograma(uint8_t* base, uint32_t estado) {
     // Solo el recorrido focal lleva al actor desde suelo_iw::Prueba; no
     // cambiar la fuente de movimiento normal (B3 acerca los dos actores).
     if(std::getenv("DBZ3_TEST_IW_REJILLA_ARMAR") && g_colocado.load()) propio={p.x,0,p.z};
+    if (g_piloto_salto.exchange(false) && estado == 4 && g_colocado.load()) propio = {g_piloto_x.load(), 0, g_piloto_z.load()};
     if (estado == 3 || !g_colocado.load()) {
       propio = d->salida;
       g_npc_x = d->npc_inicio.x;
@@ -5902,10 +6016,18 @@ void Fotograma(uint8_t* base, uint32_t estado) {
     StoreF(base, x0 + kVida, LoadF(base, x0 + kVidaMax));
   } else {
     Poner(base, x1, {p.x + dx * kPivote, 0, p.z + dz * kPivote});
-    REX_STORE_U8(x1 + kOcultoA, 1);   // sin cuerpo A ni B (sub_82109D90; tagteam.cpp Veil)
-    REX_STORE_U8(x1 + kOcultoB, 1);
   }
-  if (estado == 4 && g_colocado.load() && !g_sin_hud.load() && !g_final.load()) {
+  // El pivote siempre queda oculto. Restaurar los cuerpos tras una toma
+  // solo durante el juego y con la opcion de modelos HD de esta partida.
+  const bool jugando = estado == 4 && g_colocado.load() && !g_sin_hud.load() && !g_final.load();
+  for (uint32_t slot = 0; slot < 2; ++slot) {
+    const bool pivote = slot && !picc;
+    if (!pivote && !(d->modelos_hd && jugando)) continue;
+    const uint32_t x = slot ? x1 : x0;
+    REX_STORE_U8(x + kOcultoA, uint8_t(pivote));
+    REX_STORE_U8(x + kOcultoB, uint8_t(pivote));
+  }
+  if (jugando) {
     // EU299CA0/2AA0A0: +Z local se lleva a la direccion normalizada
     // (-.4,0,.92). Las miradas de B3 no fijan la matriz dibujada.
     // 30/10: en todo el campo y cada cuadro (Minigame_RotatePlayerToMoveDir EU 0x299D80): al dejar de mandarle "andar" a
@@ -6405,11 +6527,12 @@ void Fotograma(uint8_t* base, uint32_t estado) {
     cuerpo(1);
   }
   static int64_t traza = 0;
-  if (traza_log && estado == 4 && NowMs() - traza > 2000) {
+  static const bool sonda_densa = std::getenv("DBZ3_TEST_CAM_RES") != nullptr;
+  if (traza_log && estado == 4 && NowMs() - traza > (sonda_densa ? 250 : 2000)) {
     traza = NowMs();
     REXLOG_INFO("dbz3 iwmini: jugador ({:.1f}, {:.1f}, {:.1f}) marcha ({:.2f}, {:.2f}) anda {} ojo ({:.1f}, {:.1f}, {:.1f}) "
-                "objetivo ({:.2f}, {:.2f}, {:.2f})",   // fase 1 (7/11): hacia donde mira (diferencial.giro_reposo_iw)
-                p.x, p.y, p.z, dx, dz, g_anda.load(), ojo[0], ojo[1], ojo[2], obj[0], obj[1], obj[2]);
+                "objetivo ({:.2f}, {:.2f}, {:.2f}) render {:.4f}",   // fase 1 (7/11): hacia donde mira (diferencial.giro_reposo_iw)
+                p.x, p.y, p.z, dx, dz, g_anda.load(), ojo[0], ojo[1], ojo[2], obj[0], obj[1], obj[2], FovRender());
     // D34 (medida del encargo): ojo vs malla DIBUJADA. `malla` = superficie dibujada mas alta en la columna del ojo
     // (AlturaMalla; "sin" en un canto vertical), `suelo` = altura del #WCF (Altura), `tapado` = el segmento T->ojo corta
     // la malla dibujada (con `d` = distancia de T al corte, `fraccion` del segmento), `pegada` = el ojo esta a menos de
@@ -6443,8 +6566,10 @@ void Fotograma(uint8_t* base, uint32_t estado) {
 // sin lo inyectado, y despues se guarda ese y se inyecta.
 // EU 0x299520 Minigame_ReadPlayerButtons
 void Mando(uint8_t* base, uint32_t usuario, bool leido) {
+  if (leido && dbz3::iwtrad::PausaB3()) return;   // con la pausa de B3 abierta, todos los botones son del menu
   { void MandoVuelo(uint8_t*, uint32_t, bool); MandoVuelo(base, usuario, leido); }   // R12: el vuelo se queda el mando
   { void MandoBotones(uint8_t*, uint32_t, bool); MandoBotones(base, usuario, leido); }   // R14: los de botones, tambien
+  { void MandoDisparo(uint8_t*, uint32_t, bool); MandoDisparo(base, usuario, leido); }   // START de la entrada de 7DE
   if (leido && usuario == 0) {   // PRUEBA (PadPrueba): palanca izquierda de lado, en cualquier combate
     static uint16_t antes_pp = 0;
     const int d = g_pad_prueba.load();
@@ -6550,9 +6675,11 @@ void Mando(uint8_t* base, uint32_t usuario, bool leido) {
   if ((g.b14 & kBotonScatto) && !g_sin_mando.load()) g_pide_scatto = true;
   if ((g.b14 & kBotonSalto) && !g_sin_mando.load()) g_pide_salto = true;
   g_cuadrado=(g.b12&0x8000)!=0 && !g_sin_mando.load();
-  g_pad7d1 = g_sin_mando.load() ? 0u : uint32_t(g.b12) | uint32_t(g.b14) << 16;
-  g_pad_campo = g_sin_mando.load() ? uint16_t(0) : uint16_t(g.b12);   // PAQ_0: unica fuente de mando de campo
+  if (g_sin_mando.load()) g_pad7d1.Limpiar();
+  else g_pad7d1.Publicar(g.b12, g.b14);
   const uint16_t pasan = g_sin_hud.load() ? 0x0007 : 0x000F;   // en la presentacion, START no abre la pausa de B3
+  // PAQ_0: unica fuente de mando de campo. START pertenece a un solo menu: si lo ve B3, el original no.
+  g_pad_campo = g_sin_mando.load() ? uint16_t(0) : uint16_t(g.b12 & ~(pasan & kBotonStart));
   if ((g.b14 & kBotonStart) && g_paso_entrada == 5) g_salta_sobre = true;
   REX_STORE_U16(r + 12, uint16_t(g.b12 & pasan));
   REX_STORE_U16(r + 14, uint16_t(g.b14 & pasan));
@@ -6700,6 +6827,10 @@ bool SombraCampoIWSEstable() {
 }
 }  // namespace
 
+namespace dbz3::iwmini {
+float FactorSombraReadyDC(uint8_t* base, uint32_t modelo);   // iw_mini_botones.cpp
+}
+
 // 82101520/82101620 multiplica f1 por el fundido y decide si llama al
 // pase. Cambiar +EC dentro del pase no impide que esa rama lo omita.
 #if defined(DBZ3_DUAL_REGION)
@@ -6707,9 +6838,15 @@ REX_EXTERN(__imp__dbz3eu_sub_820FC2A8);
 #endif
 DBZ3_HOOK(sub_820FC1A8, dbz3eu_sub_820FC2A8) {
   const auto retorno = dbz3::g_guest_eu ? 0x821016FCu : 0x821015FCu;
-  const bool campo = ctx.lr == retorno && SombraCampoIWSEstable();
+  const bool sombra = ctx.lr == retorno;
+  const uint32_t modelo = ctx.r3.u32;
+  const bool campo = sombra && SombraCampoIWSEstable();
   orig(ctx, base);  // conservar la consulta de colision nativa y sus efectos
   if (campo) ctx.f1.f64 = double(kOpacidadSombraCampoIW);
+  else if (sombra) {
+    const float factor = dbz3::iwmini::FactorSombraReadyDC(base, modelo);
+    if (factor < 1.f) ctx.f1.f64 *= factor;
+  }
   // El llamador conserva su fundido y sus guardias de visibilidad.
   // La geometria del receptor no cambia.
 }
@@ -6791,6 +6928,12 @@ DBZ3_HOOK_EU(sub_82114910) {
   const uint32_t mgr = REX_LOAD_U32(dbz3::GA(0x823D6CF4));
   if (!mgr) return;
   const uint32_t st = REX_LOAD_U32(mgr + 35128);
+  if (st == 4 && dbz3::iwtrad::RecogerSalidaIW()) {   // lo que hace sub_820FFFC8 con "Menu principal": resultado 4 y salir
+    REX_STORE_U32(dbz3::GA(0x823D6CE0), 4);
+    PPCContext c = ctx;
+    DBZ3_CALL_EU(sub_820FF820)(c, base);
+    return;
+  }
   if (st != 3 && st != 4 && st != 5 && st != 8) return;
   const PPCContext guardado = ctx;
   for (const uint32_t x : {mgr + 2096, mgr + 2096 + 8240}) {
@@ -6896,6 +7039,12 @@ void MostrarResultadoFuera(const Resultado& mr) {
 const bool g_test = [] {
   const char* t = std::getenv("DBZ3_TEST_IWMINI");
   if (!t) return false;
+  // Piloto de campana: la ficha abre la ronda y solo el mapa debe consumir TomarResultado.
+  // Nunca lanzar en paralelo el acceso directo desde el menu ni forzar la dificultad.
+  if (std::strcmp(t, "mapa,auto") == 0) {
+    g_auto = std::getenv("DBZ3_TEST_MISIONES") && std::getenv("DBZ3_TEST_IW_CASILLA");
+    return false;
+  }
   const int clave = int(std::strtol(t, nullptr, 0));
   // SOL1: comparar la dificultad del video sin cambiar la ficha ni los valores de una partida real.
   // Solo existe dentro de DBZ3_TEST_IWMINI; la herramienta de pruebas registra el valor en escenario.toml.
@@ -7063,7 +7212,8 @@ namespace {
 int ScoreResultado(const Resultado& r) { return r.score >= 0 ? r.score : r.puntos; }
 int ZeniResultado(const Resultado& r) { return r.zeni >= 0 ? r.zeni : r.puntos; }
 int SaldoResultado(const Resultado& r) {
-  return r.saldo >= 0 ? r.saldo : P::LeerProgreso("iw_zeni", 0) + ZeniResultado(r);
+  if (r.saldo >= 0) return std::min(r.saldo, 999900);
+  return P::SaldoPrevistoIW(ZeniResultado(r));
 }
 
 // #AMA de la pantalla de resultados: DATA_USA 334/1 (t00 relleno, t08 triangulo, t17 filas TIME/RANK/BRICKS/SCORE/
@@ -7122,24 +7272,55 @@ const ps2::Tex* TituloResultadoIW(int clave) {
 
 }  // namespace
 
+bool MarcoResultadoHD(ImDrawList* dl, int clave, float t, bool saltar,
+                      float& x0, float& y0, float& w, float& h) {
+  // El mapa y el visor externo pasaban 640x448 en un area de 1200x900.
+  // El AMA trabaja en 600x450. Usar el mismo rectangulo de juego en las
+  // cuatro familias, con sitio para la ayuda inferior y el marco nativo.
+  const auto area = S::GameArea(ImGui::GetIO());
+  if (!(area.s > 0) || !dl) return false;
+  const float u = saltar ? 1.f : std::clamp(t * 5.f, 0.f, 1.f);
+  const float s = area.s * (.96f + .04f * u * (2.f - u));
+  w = 1040.f * s;
+  h = 780.f * s;
+  const auto centro = area.At(600, 425);
+  x0 = centro.x - w * .5f;
+  y0 = centro.y - h * .5f;
+  S::Frame(dl, ImVec2(x0 - 8*s, y0 - 8*s), ImVec2(x0 + w + 8*s, y0 + h + 8*s), s);
+  if (std::getenv("DBZ3_TEST_IWMINI")) {
+    static int anterior = -1;
+    static float ultimo = -1.f;
+    if (anterior != clave || t < ultimo)
+      REXLOG_INFO("dbz3 iw HD: panel 0x{:X} area {:.0f}x{:.0f}", clave, area.p1.x-area.p0.x, area.p1.y-area.p0.y);
+    anterior = clave;
+    ultimo = t;
+  }
+  return true;
+}
+
 // EU 0x285F30 LoadWaitRewardScreen: las filas de estadisticas tienen su valor
 // final desde la entrada; EARNED/TOTAL fijan las cifras desde la derecha a
 // 120/320, separadas por 20 cuadros. 420 habilita salir, no cierra por tiempo.
 bool DibujarResultadoIW(ImDrawList* dl, float x0, float y0, float w, float h, const Resultado& r, float t,
-                        bool saltar) {
+                        bool saltar, float animacion) {
   if (!dl || w <= 0 || h <= 0) return true;
-  if (recompensa::Dibujar(dl, x0, y0, w, h, r, saltar ? 420 : std::max(t, 0.0f) * 60,
-                          TituloResultadoIW(r.clave))) return saltar || t * 60 >= 420;
+  const bool hd = InterfazHD();
+  if (hd && !MarcoResultadoHD(dl, r.clave, t, saltar, x0, y0, w, h)) return false;
+  const float cuadro = saltar ? 420.f : std::max(t, 0.f) * 60.f;
+  if (recompensa::Dibujar(dl, x0, y0, w, h, r, cuadro, TituloResultadoIW(r.clave), animacion))
+    return cuadro >= 420.f;
   const TexResultadoIW& tx = TexturasResultadoIW();
   auto X = [&](float x) { return x0 + x * w / 640.0f; };
   auto Y = [&](float y) { return y0 + y * h / 448.0f; };
-  dl->AddRectFilled(ImVec2(x0, y0), ImVec2(x0 + w, y0 + h), IM_COL32(0, 0, 0, 120));
-  if (tx.panel)
-    dl->AddImageRounded(tx.panel.id(), ImVec2(X(20), Y(6)), ImVec2(X(620), Y(442)), ImVec2(0, 0), ImVec2(1, 1),
+  if (!hd) {
+    dl->AddRectFilled(ImVec2(x0, y0), ImVec2(x0 + w, y0 + h), IM_COL32(0, 0, 0, 120));
+    if (tx.panel)
+      dl->AddImageRounded(tx.panel.id(), ImVec2(X(20), Y(6)), ImVec2(X(620), Y(442)), ImVec2(0, 0), ImVec2(1, 1),
                         IM_COL32(255, 255, 255, 150), 20.0f);
-  else
-    dl->AddRectFilled(ImVec2(X(20), Y(6)), ImVec2(X(620), Y(442)), IM_COL32(8, 40, 72, 190), 14.0f);
-  dl->AddRect(ImVec2(X(20), Y(6)), ImVec2(X(620), Y(442)), IM_COL32(110, 200, 255, 230), 14.0f, 0, 2.0f);
+    else
+      dl->AddRectFilled(ImVec2(X(20), Y(6)), ImVec2(X(620), Y(442)), IM_COL32(8, 40, 72, 190), 14.0f);
+    dl->AddRect(ImVec2(X(20), Y(6)), ImVec2(X(620), Y(442)), IM_COL32(110, 200, 255, 230), 14.0f, 0, 2.0f);
+  }
   if (const ps2::Tex* ti = TituloResultadoIW(r.clave)) {
     float alto = 38.0f, an = ti->w * alto / ti->h;
     if (an > 552.0f) an = 552.0f, alto = ti->h * an / ti->w;
@@ -7252,7 +7433,8 @@ bool DibujarResultadoIW(ImDrawList* dl, float x0, float y0, float w, float h, co
   // DS169: los MSNMW (0x7D0/1/2/9/DD/DF) son 5 filas sin RANK, como el original (fotogramas 630/1070/500 s): mas aire
   // entre filas (48) y arranque mas bajo (92) para que la letra grande del fondo se lea entre ellas.
   const bool msnmw = fk == (kResTime | kResObjects | kResScore | kResEarned | kResTotal);
-  const float paso = msnmw ? 48.0f : (n >= 8 ? 30.0f : 34.0f), y0f = msnmw ? 92.0f : 88.0f;
+  const float paso = hd ? std::min(54.f, 310.f / std::max(n - 1, 1)) : msnmw ? 48.0f : (n >= 8 ? 30.0f : 34.0f);
+  const float y0f = hd ? 240.f - paso * float(n - 1) * .5f : msnmw ? 92.f : 88.f;
   const int rg = r.rango == -2 ? -1 : r.rango >= 0 ? std::min(r.rango, 4) : RangoResultadoIW(ScoreResultado(r));
   for (int i = 0; i < n; ++i) {
     const float y = y0f + paso * float(i);
@@ -7314,12 +7496,12 @@ bool DibujarResultadoIW(ImDrawList* dl, float x0, float y0, float w, float h, co
         break;
       case kOffence:   // [H] rotulo de la pantalla propia del QTE (5/7 t20); aqui solo si se pinta esta tabla
         flecha(y);
-        S::MenuText(dl, ImVec2(X(48 + 70), Y(y)), 22.0f * (w / 640.0f), "OFFENCE", false, false);
+        S::MenuTextB3(dl, ImVec2(X(130), Y(y)), 28.f * h / 448.f, "OFFENCE", false, false, 164.f * w / 640.f);
         numero(v, 580, y, 30);
         break;
       case kDefence:
         flecha(y);
-        S::MenuText(dl, ImVec2(X(48 + 70), Y(y)), 22.0f * (w / 640.0f), "DEFENCE", false, false);
+        S::MenuTextB3(dl, ImVec2(X(130), Y(y)), 28.f * h / 448.f, "DEFENCE", false, false, 164.f * w / 640.f);
         numero(v, 580, y, 30);
         break;
       case kScore:
@@ -7354,3 +7536,18 @@ bool DibujarResultadoIW(ImDrawList* dl, float x0, float y0, float w, float h, co
 }
 
 }  // namespace dbz3::iwmini
+
+// Marco comun de todas las paginas del menu de pausa: f1 = ancho, f2 = alto. Pareja EU: mismo cuerpo, solo cambian direcciones.
+static std::atomic<float> g_marco_w{0.0f}, g_marco_h{0.0f};
+DBZ3_HOOK(sub_820E00E0, dbz3eu_sub_820E0140) {
+  g_marco_w = float(ctx.f1.f64), g_marco_h = float(ctx.f2.f64);
+  orig(ctx, base);
+}
+ImVec2 dbz3::iwtrad::MarcoPausaB3() { return ImVec2(g_marco_w.load(), g_marco_h.load()); }
+
+// Menu de pausa de B3: sub_820FF8A8 pone mgr+35253 y sub_820FF9B8 lo quita. Con el abierto, el original no corre.
+bool dbz3::iwtrad::PausaB3() {
+  uint8_t* base = dbz3::iwmini::Base();
+  const uint32_t mgr = base ? REX_LOAD_U32(dbz3::iwmini::kMgrPtr) : 0;
+  return mgr && REX_LOAD_U8(mgr + 35253) == 1;
+}

@@ -2,6 +2,7 @@
 // Port en C++ de tools/iw_mips/ee.py (codigo propio). Misma semantica: el oraculo Python es la referencia.
 // No usa ni copia Unicorn, PS2Recomp ni PCSX2 (GPL). El codigo que se ejecuta se lee del ELF del jugador.
 #include "iw_mips.h"
+#include "iw_mini_reglas.h"
 #include "iw_bubbles_pose.h"
 #include "iw_vu_rapida.h"
 
@@ -1180,10 +1181,12 @@ Estado* Iniciar() {
   e.puentes[kObjsA] = e.puentes[kObjsB] = [v0](Ee& c) { v0(c, kObjs); };
   e.puentes[kCtxF] = [v0](Ee& c) { v0(c, kCtx); };
   e.puentes[kGetWork] = [v0](Ee& c) { v0(c, kMgw); };
-  e.puentes[kBorrar] = [s](Ee&) { s->out->tarea5 = true; };  // la lista es del port; en la tick = choque con tarea
+  e.puentes[kBorrar] = [s](Ee&) { if (s->out) s->out->tarea5 = true; };  // la lista es del port; en la tick = choque con tarea
   auto choque = [s](Ee& c, bool rayo) {  // Choque(): colisiones -> wcf::Backend del port
-    float punto[3];
-    Contacto k;
+    // Otros minijuegos comparten estos puentes sin el contexto de Bubbles.
+    if (!s->in) { V0(c, 0); return; }
+    float punto[3]{};
+    Contacto k{};
     const EntradaIA& in = *s->in;
     const int r = Choque(c, rayo, in.host, in.rayo, in.barrido, 0xFFFFFFFFu, punto, k);
     if (r < 0) s->sin_puente = true;
@@ -1202,6 +1205,7 @@ Estado* Iniciar() {
   e.puentes[kCamLoc] = [s](Ee& c) {
     const uint32_t x = uint32_t(c.r[4]) - 0x640;
     const float yaw = std::atan2(c.Rf(kWork + 0x50), c.Rf(kWork + 0x58)), co = std::cos(yaw), si = std::sin(yaw);
+    if (!s->in) return;   // IW-08: llamada fuera de un paso de Bubbles (otro minijuego del mismo espejo)
     const float* l = s->in->local50;
     const float a[3] = {c.Rf(x + 0x40) + (co * l[0] + 0.f * l[1] + si * l[2]), c.Rf(x + 0x44) + (0.f * l[0] + 1.f * l[1] + 0.f * l[2]),
                         c.Rf(x + 0x48) + (-si * l[0] + 0.f * l[1] + co * l[2])};
@@ -1215,33 +1219,37 @@ Estado* Iniciar() {
   };
   // READ_SYSTEMFunctions (Task_Create): bloque a cero propio; la IA rellena modo/fase/duracion/vel/centro.
   e.puentes[kCrear] = [s, v0](Ee& c) {
+    if (!s->out) { v0(c, kTareas + 0x300); return; }
     const int i = s->out->n_tareas;
     if (i >= 4) { v0(c, kTareas + 0x300); return; }  // ponytail: >4 tareas por llamada no se ve en las capturas
     s->out->n_tareas = i + 1;
     v0(c, kTareas + 0x100 * uint32_t(i));
   };
-  e.puentes[kVoz] = [s](Ee& c) { s->out->voz = int(c.r[5] & 0xFFFF); };
+  // IW-08 (4/12): estos puentes son del espejo entero y sobreviven al paso de Bubbles; 0x7DD (Piccolo) llamaba a kVoz
+  // con s->out a nulo y el juego se cerraba (0xC0000005, M7DD_gana). Fuera de un paso de Bubbles no hacen nada.
+  e.puentes[kVoz] = [s](Ee& c) { if (s->out) s->out->voz = int(c.r[5] & 0xFFFF); };
   e.puentes[kBoca] = e.puentes[kPrintf] = e.puentes[kHitbox] = [](Ee&) {};
   // s_BG_ICON_CTRL: el efecto 0xB del icono gasta 62 pasos del LFSR (7 x Memory(8) + 6 x Memory(1), medido 6/11)
   // y marca work+0x228. Lo dibuja el port. ponytail: si otro efecto/dificultad gastara otra cuenta, ejecutarlo en el invitado.
   e.puentes[kIcono] = [s](Ee& c) {
     c.W32(kSemilla, Lfsr(c.R32(kSemilla), 62));
     c.W32(kWork + 0x228, 1);
-    s->out->icono = true;
+    if (s->out) s->out->icono = true;
   };
   // BonesMovement: AnimationsStatic(actor+0x640) con la duracion del clip que tiene el port (los bancos AMB no estan
   // en el espejo); los efectos y el sonido de carga del ataque no aplican a Bubbles. La pose la evalua el port.
   e.puentes[kBones] = [s](Ee& c) {
     const uint32_t x = uint32_t(c.r[4]), cod = c.R32(x + 0xB60);
+    if (!s->in || !s->out) return;
     ClipNuevo(c, x, s->in->largos && cod < 0xE3 ? int(s->in->largos[cod]) : 0);
     Evento(*s->out, 'M', int(cod), int16_t(c.R16(x + 0xCC4)));
   };
-  e.puentes[kRaiz] = [s](Ee& c) { Evento(*s->out, 'R', 0, int16_t(c.R16(kBub + 0xCC4))); };
+  e.puentes[kRaiz] = [s](Ee& c) { if (s->out) Evento(*s->out, 'R', 0, int16_t(c.R16(kBub + 0xCC4))); };
   e.puentes[kPlatano] = [s](Ee& c) {  // s_BG_B77_DRAW(desvio f12, actor a0, tipo a1)
-    Evento(*s->out, 'B', int(c.r[5] & 0xFFFF), 0, Fpr(c, 12));
+    if (s->out) Evento(*s->out, 'B', int(c.r[5] & 0xFFFF), 0, Fpr(c, 12));
   };
   for (int n = 0; n < 10; ++n)
-    e.observadores[e.R32(kEntrar + 4 * uint32_t(n))] = [s, n](Ee& c) { Evento(*s->out, 'E', n, int16_t(c.R16(kBub + 0xCC4))); };
+    e.observadores[e.R32(kEntrar + 4 * uint32_t(n))] = [s, n](Ee& c) { if (s->out) Evento(*s->out, 'E', n, int16_t(c.R16(kBub + 0xCC4))); };
   s->log = std::getenv("DBZ3_TEST_IW_SEMILLA") != nullptr;
   REXLOG_INFO("dbz3 iwmips: logica original de Bubbles ACTIVA (ELF {} verificado, interprete autocomprobado)",
               freezer::g_ntsc ? "USA" : "EU");

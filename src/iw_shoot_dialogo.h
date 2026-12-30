@@ -80,15 +80,22 @@ inline void DibujarObra(ImGuiIO& io,const A::Obra& obra,const std::vector<ps2::T
 }
 class Reproductor {
  public:
-  void Reiniciar(){if(canal_)++canal_->generacion;iwsonido::Salida().Mezcla().OlvidarFin(voz_);voz_=0;reanudada_=false;id_=-1;tiempo_=0;salida_=-1;}
+  void Reiniciar(){
+    if(canal_)++canal_->generacion;
+    canal_.reset();
+    if(voz_)iwsonido::Salida().Mezcla().OlvidarFin(voz_);
+    voz_=0;reanudada_=false;id_=-1;tiempo_=inicio_voz_=0;salida_=-1;
+  }
   bool Activo() const{return id_>=0;}
   int Id() const{return id_;}
   float Tiempo() const{return tiempo_;}
   int64_t PosicionAudio() const {uint64_t p=0;return voz_&&iwsonido::Salida().Mezcla().Posicion(voz_,p)?int64_t(p):-1;}
   bool VozReanudada() const{return reanudada_;}
   void Iniciar(const Datos& d,int id) {
-    Reiniciar();id_=id;
-    if(id>=0 && id<2 && !d.pcm[id].muestras.empty()) {
+    Reiniciar();
+    if(id<0 || id>=2)return;
+    id_=id;
+    if(!d.pcm[id].muestras.empty()) {
       // s_MESSAGE pausa el canal2 durante la entrada;346520 lo reanuda.
       // El silencio del jugador no debe adelantar la terminacion del audio.
       canal_=std::make_shared<iwsonido::Canal>();canal_->pausa=true;
@@ -101,15 +108,15 @@ class Reproductor {
     }
   }
   void Paso(const Datos& d,float dt=1) {
-    if(!Activo())return;
+    if(!Activo() || !(dt>0) || !std::isfinite(dt))return;
     tiempo_+=dt;
     const float entrada=d.Duracion(3);
     if(!reanudada_ && tiempo_>=entrada) {
       reanudada_=true;inicio_voz_=tiempo_;if(canal_)canal_->pausa=false;return;
     }
-    const bool fin_audio=iwsonido::Salida().Terminado(voz_);
+    const bool fin_audio=!voz_ || iwsonido::Salida().Terminado(voz_);
     if(salida_<0 && reanudada_ && (fin_audio || tiempo_-inicio_voz_>=600))salida_=tiempo_;
-    if(salida_>=0 && tiempo_-salida_>=d.Duracion(4))id_=-1;
+    if(salida_>=0 && tiempo_-salida_>=d.Duracion(4))Reiniciar();
   }
   void Dibujar(ImGuiIO& io,const Datos& d) {
     if(!Activo() || !d.Valido())return;
@@ -120,11 +127,13 @@ class Reproductor {
     const auto area=ingame::style::GameArea(io);
     auto at=[&](float x,float y){return area.At(x*2,y*2);};
     auto* dl=ImGui::GetForegroundDrawList();
+    dl->PushClipRect(area.p0,area.p1,true);
     DibujarObra(io,d.obra,atlas_,0,tiempo_); // marco absoluto, sin sumar otra vez175
     DibujarObra(io,d.obra,atlas_,salida_<0?3:4,salida_<0?tiempo_:tiempo_-salida_);
     const auto& tx=textos_[id_];
     if(tx && tiempo_>=d.Duracion(3) && salida_<0)
       dl->AddImage(tx.id(),at(d.centro[0]-tx.w*.5f,d.centro[1]-tx.h*.5f),at(d.centro[0]+tx.w*.5f,d.centro[1]+tx.h*.5f));
+    dl->PopClipRect();
   }
  private:
   int id_=-1;

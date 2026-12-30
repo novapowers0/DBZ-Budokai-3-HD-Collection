@@ -23,18 +23,10 @@ bool TecnicasV2On() { return rex::cvar::GetFlagByName("dbz3_heroe_tecnicas_v2") 
 namespace {
 // Registro #SKC (40 B) de la capsula `cap` en la memoria del juego, o nullptr.
 const uint8_t* RegistroSkc(int cap) {
-  uint8_t* b = Base();
-  if (!b || cap <= 0) return nullptr;
-  const uint32_t pc = Be32(b + 0x82375608), pr = Be32(b + 0x8237560C);
-  if (pc < 0x82000000 || pr < 0x82000000) return nullptr;
-  const uint32_t n = std::min<uint32_t>(Be32(b + pc + 0x10), 2048);
-  return uint32_t(cap) < n ? b + pr + 40 * uint32_t(cap) : nullptr;
+  return cap > 0 ? TablaTecnicas(Base()).Buscar(cap) : nullptr;
 }
 
-struct EstadoTec {
-  bool vista = false;
-  int victorias = 0;
-};
+using EstadoTec = C::EstadoTecnicaSdbh;
 std::map<int, EstadoTec> g_tec_estado;
 int g_tec_estado_ficha = -1;
 std::mutex g_tec_mu;
@@ -54,6 +46,16 @@ void TecEstadoGuardar() {   // con g_tec_mu
   std::filesystem::create_directories(TecEstadoRuta().parent_path(), ec);
   std::ofstream f(TecEstadoRuta(), std::ios::trunc);
   for (const auto& [cap, e] : g_tec_estado) f << cap << ' ' << (e.vista ? 1 : 0) << ' ' << e.victorias << '\n';
+}
+EstadoTec EstadoDeTecnica(int cap) {   // con g_tec_mu
+  if (const auto* f = SdbhFilaDeCapsula(cap)) {
+    const auto& inv = C::Slot(C::SlotActivo()).inv_sdbh;
+    const auto it = inv.find(f->clave);
+    return it == inv.end() ? EstadoTec{} : it->second;
+  }
+  if (SdbhOn() && cap >= kPrimeraCapsulaMod) return {};
+  const auto it = g_tec_estado.find(cap);
+  return it == g_tec_estado.end() ? EstadoTec{} : it->second;
 }
 bool MaestroElegido(int i) { return i >= 0 && i < kNumMaestros && (g_entreno[i] > 0 || ((g_maestros >> i) & 1) || MaestroActual() == i); }
 }  // namespace
@@ -173,6 +175,12 @@ std::vector<TecnicaV2> TecnicasV2() {
     const bool ok = TieneDesbloqueo(d.id) || (m >= 0 && (g_entreno[m] >= d.entreno || ((g_maestros >> m) & 1)));
     meter(d.capsula, 3, ok, d.maestro, d.entreno);
   }
+  // H3 fase 2 (dbz3_heroe_sdbh): tecnicas propias de los personajes de Heroes instalados (escuela del invitado). Solo
+  // entran filas de paquetes presentes en mods/_roster/roster.toml y con capsula viva; sin paquete no aparece nada.
+  if (SdbhOn()) {
+    for (const SdbhFila& s : FilasSdbh())
+      if (s.capsula > 0 && s.hueco >= 0 && s.hueco <= 2) meter(s.capsula, s.hueco, true, -1, 0);
+  }
   std::lock_guard<std::mutex> lk(g_tec_mu);
   TecEstadoCargar();
   for (TecnicaV2& x : v) {
@@ -189,10 +197,28 @@ std::vector<TecnicaV2> TecnicasV2() {
                  : t.donante;
       break;
     }
-    const auto it = g_tec_estado.find(x.cap);
-    x.victorias = it == g_tec_estado.end() ? 0 : it->second.victorias;
-    x.nueva = x.abierta && (it == g_tec_estado.end() || !it->second.vista);
+    const auto e = EstadoDeTecnica(x.cap);
+    x.victorias = e.victorias;
+    x.nueva = x.abierta && !e.vista;
     x.nivel = x.victorias >= 15 ? 3 : x.victorias >= 5 ? 2 : 1;
+  }
+  if (SdbhOn()) {   // H3: donante de cada capsula SDBH = su personaje (plaza de la pagina cargada o id logico del roster)
+    for (TecnicaV2& x : v) {
+      if (x.cap < kPrimeraCapsulaMod) continue;
+      const SdbhFila* s = SdbhFilaDeCapsula(x.cap);
+      if (!s) continue;
+      const int proxy = SdbhProxyActual(s->logico);
+      x.donante = proxy >= 0 ? proxy : s->logico;
+      x.tipo = s->hueco;
+      x.nombre_local = (s->nombre.empty() ? s->capsula_nombre : s->nombre).c_str();
+      x.escuela_local = s->personaje.c_str();
+      x.clave_local = s->clave.c_str();
+      x.escuela = proxy >= 0 ? proxy : -1;   // la pantalla muestra "Escuela de <nombre>" con la plaza cargada
+      x.maestro = -1;
+      x.entreno = 0;
+      x.abierta = true;
+      if (x.ki <= 0 && s->ki > 0) x.ki = 10 * s->ki;   // sin #SKC vivo (p. ej. fuera del juego) el ki sale del catalogo
+    }
   }
   return v;
 }
@@ -209,18 +235,23 @@ int BonoMaestria(const int* caps, int n) {
   const int donante = DonanteEfectivo();
   int puntos = 0;
   for (int k = 0; k < 3; ++k) {
-    const int cap = g_equipo[k];
+    if (k == 0 && CapsulaMarea()) continue;  // la anterior está en reserva
+    const int cap = CapsulaEnHueco(k);
     if (cap <= 0 || !TecnicaPermitida(cap) || !TecnicaActiva(cap) || TipoTecnica(cap, donante) != k ||
         std::find(caps, caps + n, cap) == caps + n ||
         (TecnicasSinRaza() && TecnicaFormaBloqueada(cap))) continue;
-    const auto it = g_tec_estado.find(cap);
-    if (it == g_tec_estado.end()) continue;
-    puntos += it->second.victorias >= 15 ? 2 : it->second.victorias >= 5 ? 1 : 0;
+    const int victorias = EstadoDeTecnica(cap).victorias;
+    puntos += victorias >= 15 ? 2 : victorias >= 5 ? 1 : 0;
   }
   return 2 * std::min(puntos, 3);
 }
 void TecnicaVista(int cap) {
   std::lock_guard<std::mutex> lk(g_tec_mu);
+  if (const auto* f = SdbhFilaDeCapsula(cap)) {
+    C::SlotEditable(C::SlotActivo()).inv_sdbh[f->clave].vista = true;
+    return;
+  }
+  if (SdbhOn() && cap >= kPrimeraCapsulaMod) return;
   TecEstadoCargar();
   EstadoTec& e = g_tec_estado[cap];
   if (e.vista) return;
@@ -228,19 +259,24 @@ void TecnicaVista(int cap) {
   TecEstadoGuardar();
 }
 // Una victoria del mapa: +1 a cada tecnica equipada que se pudo usar (la de esquiva siempre).
-void TecnicasV2Victoria() {
-  if (!TecnicasV2On()) return;
+void TecnicasV2Victoria(MaestriaVictoria ambito) {
+  if (!TecnicasV2On() || (ambito == MaestriaVictoria::Sdbh && !SdbhOn())) return;
   std::lock_guard<std::mutex> lk(g_tec_mu);
-  TecEstadoCargar();
+  if (ambito != MaestriaVictoria::Sdbh) TecEstadoCargar();
+  bool guardar_nativas = false;
   std::string s;
   for (int k = 0; k < 4; ++k) {
-    const int cap = g_equipo[k];
+    if (k == 0 && CapsulaMarea()) continue;  // la anterior está en reserva
+    const int cap = CapsulaEnHueco(k);
     if (cap <= 0 || (k < 3 && !TecnicaActiva(cap))) continue;
-    EstadoTec& e = g_tec_estado[cap];
-    ++e.victorias;
+    const auto* f = SdbhFilaDeCapsula(cap);
+    if (f ? ambito == MaestriaVictoria::Nativas : ambito == MaestriaVictoria::Sdbh) continue;
+    EstadoTec& e = f ? C::SlotEditable(C::SlotActivo()).inv_sdbh[f->clave] : g_tec_estado[cap];
+    if (e.victorias < INT32_MAX) ++e.victorias;
+    guardar_nativas |= !f;
     s += " " + std::to_string(cap) + ":" + std::to_string(e.victorias);
   }
   if (s.empty()) return;
-  TecEstadoGuardar();
+  if (guardar_nativas) TecEstadoGuardar();
   REXLOG_INFO("dbz3 heroe: tecnicas v2: victoria con las equipadas (capsula:victorias){}", s);
 }

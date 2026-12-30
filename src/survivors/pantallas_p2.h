@@ -36,7 +36,7 @@ struct EstadoP2 {
   // ---- Opciones
   int opc_sel = 0;
   // ---- A10 subida de nivel v2
-  float sub_msg_t = -100;             // aviso breve de la subida ("faltan zeni", "desterrada")
+  float sub_msg_t = -100;             // aviso breve de la subida ("faltan zenie", "desterrada")
   char sub_msg[64] = {};
   // ---- A11 cofre
   float cofre_t = 0;                  // segundos desde que se abrio el cofre

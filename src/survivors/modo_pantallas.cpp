@@ -1,5 +1,6 @@
 // Dragon Budokai Survivors: pantallas del modo (carga, eleccion, mapa, tienda, marcador, subida, pausa, resultados, avisos, minimapa). Parte de modo.cpp (P0).
 #include "modo_interno.h"
+#include "../heroe_escena3d.h"
 #include "medidas.h"
 #include "pantallas_cierre.h"
 
@@ -10,7 +11,7 @@
 
 #include "../modos.h"   // M::L: texto en es / en / fr / de / it (pt y ja: i18n_modos.toml)
 
-// P2: ajustes del menu propio y de la meta-progresion (apagados de serie; ver pantallas_p2.h)
+// P2: ajustes del menu propio y de la meta-progresion (encendidos de serie; ver pantallas_p2.h)
 REXCVAR_DEFINE_BOOL(dbz3_survivors_menu_v2, true, "DBZ3/Mods", "Dragon Budokai Survivors: portada y menu propio, seleccion de luchador v2 y clasificacion mundial")
     .lifecycle(rex::cvar::Lifecycle::kHotReload);
 REXCVAR_DEFINE_BOOL(dbz3_survivors_meta_v2, true, "DBZ3/Mods", "Dragon Budokai Survivors: subida de nivel con rareza, cofre, resultados, tienda, coleccion y logros v2")
@@ -23,7 +24,7 @@ namespace dbz3::survivors::interno {
 namespace M = dbz3::modos;
 
 // ======================================================================================================================================
-// P2 (pantallas, menu y meta-progresion). Todo lo de abajo va detras de dbz3_survivors_menu_v2 / dbz3_survivors_meta_v2 (apagados de serie).
+// P2 (pantallas, menu y meta-progresion). Todo lo de abajo va detras de dbz3_survivors_menu_v2 / dbz3_survivors_meta_v2 (encendidos de serie).
 // ======================================================================================================================================
 namespace {
 constexpr uint16_t kX = 0x4000, kLB = 0x0100, kRB = 0x0200;   // XInput: X, LB, RB (kA, kB, kY y la cruceta vienen de modo_interno.h)
@@ -39,6 +40,67 @@ const char* PruebaMenu() {
   return v.empty() ? nullptr : v.c_str();
 }
 bool Recorrido() { return PruebaMenu() && !std::strcmp(PruebaMenu(), "1"); }
+
+// Cajas en pixeles de pantalla. Se usan tambien para el dibujo, incluidas las animaciones de las cartas.
+struct CajaMenu {
+  ImVec2 a, b;
+  bool Encima() const { return ImGui::IsMouseHoveringRect(a, b, false); }
+};
+CajaMenu Centrada(ImVec2 c, float w, float h) {
+  return {{c.x - w * 0.5f, c.y - h * 0.5f}, {c.x + w * 0.5f, c.y + h * 0.5f}};
+}
+
+// Un mando activo, el bloqueo inicial del HUB y las ventanas superpuestas tienen prioridad.
+// Sin movimiento ni clic el raton no puede recuperar la seleccion del teclado.
+bool RatonMenu(bool soltado, uint16_t pad) {
+  const auto& io = ImGui::GetIO();
+  return soltado && !pad && !Pr().piloto && !Recorrido() && !io.AppFocusLost && ImGui::IsMousePosValid(&io.MousePos) &&
+         !ImGui::IsAnyItemActive() && !ImGui::IsAnyItemHovered() && !ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopup) &&
+         (io.MouseDelta.x != 0 || io.MouseDelta.y != 0 || ImGui::IsMouseClicked(ImGuiMouseButton_Left));
+}
+
+template <class Caja>
+int FilaRaton(int n, Caja caja, uint16_t& pad) {
+  for (int i = 0; i < n; ++i) {
+    if (!caja(i).Encima()) continue;
+    if (ImGui::IsMouseClicked(ImGuiMouseButton_Left)) pad |= kA;
+    return i;
+  }
+  return -1;
+}
+
+CajaMenu BotonPausa(int i, float W, float H, float k) {
+  const float s = 760 * k / 900.0f, cy = (H - 700 * s) * 0.5f + 57 * s;
+  const float bw = 460 * s, bh = bw * 80.0f / 320.0f, by = cy + 170 * s + float(i) * (bh + 18 * s);
+  return {{(W - bw) * 0.5f, by}, {(W + bw) * 0.5f, by + bh}};
+}
+
+struct MarcoSubida {
+  float a;
+  ImVec2 c, p0, p1;
+};
+MarcoSubida CartaSubida(int i, int n, int sel, bool v2, float W, float H, float k, float t, float entrada) {
+  const bool nat = v2 && ArteNativo();   // carta de Budokai 3 (534x575)
+  const float hueco = (nat ? 36 : 40) * k, wn = std::fmin(464 * k, (1800 * k - float(n - 1) * hueco) / float(std::max(1, n)));
+  const float h = nat ? wn * 575.0f / 534.0f : (v2 ? 540 : 560) * k, w = nat ? wn : h * 400.0f / 560.0f;
+  const float x0 = (W - (float(n) * w + float(n - 1) * hueco)) * 0.5f, y0 = nat ? 235 * k : v2 ? 215 * k : H * 0.5f - h * 0.5f + 40 * k;
+  const float a = Suave((entrada - 0.08f * float(i)) / 0.3f);
+  const float g = i == sel ? 1.04f + 0.01f * std::sin(t * 4.0f) : 1.0f;
+  const ImVec2 c(x0 + float(i) * (w + hueco) + w * 0.5f, y0 + h * 0.5f + (1 - a) * 140 * k);
+  const auto caja = Centrada(c, w * g, h * g);
+  return {a, c, caja.a, caja.b};
+}
+
+CajaMenu BotonSubida(int i, float W, float k) {
+  const float by = (215 + 540 + 40) * k, bw = 430 * k, bh = 78 * k;
+  const float bx = W * 0.5f + (float(i) - 1.0f) * (bw + 14 * k);
+  return {{bx - bw * 0.5f, by}, {bx + bw * 0.5f, by + bh}};
+}
+bool PuedeDesterrar(const Juego& j, int sel) {
+  if (j.DesterrosRestantes() <= 0 || sel < 0 || sel >= j.nOpciones) return false;
+  const auto& o = j.opciones[sel];
+  return (o.tipo == TipoOpcion::Tecnica || o.tipo == TipoOpcion::Pasiva) && o.def >= 0 && o.def < 64;
+}
 bool RankingLocal() {
   const char* e = std::getenv("DBZ3_TEST_SURVIVORS_RANKING");
   return e && !std::strcmp(e, "local");
@@ -75,12 +137,21 @@ std::vector<Logro>& ListaLogros() {
     leido = true;
     std::string av;
     LeerLogros(RutaRecursos() / "logros.toml", &v, &av);
+    if (REXCVAR_GET(dbz3_survivors_rework)) {   // los suyos, detras: el progreso guarda los logros por posicion
+      std::vector<Logro> mas;
+      LeerLogros(RutaRecursos() / "logros_rework.toml", &mas, &av);
+      v.insert(v.end(), mas.begin(), mas.end());
+    }
     if (!av.empty()) REXLOG_WARN("dbz3 survivors: logros.toml: {}", av);
     REXLOG_INFO("dbz3 survivors: logros leidos {}", v.size());
   }
   return v;
 }
-const char* LogroTxt(const Logro& l, bool desc) { return TextoLogro(l, desc, T::LangCode()).c_str(); }
+const char* LogroTxt(const Logro& l, bool desc) {
+  const std::string* v = desc ? l.desc : l.txt;
+  if (!std::strcmp(T::LangCode(), "ja")) return T::T(v[0].c_str(), v[1].c_str());   // logros.toml no trae japones: sale de la tabla de textos
+  return TextoLogro(l, desc, T::LangCode()).c_str();
+}
 // R23 SURV-7: la condicion de un candado, sin el punto final (los jueces lo marcaron en dos rondas)
 std::string CondTxt(const Logro& l) {
   std::string t = LogroTxt(l, true);
@@ -108,12 +179,21 @@ const char* RarezaArchivo(Rareza r) {
 
 // R23 SUR-5: cara del luchador de B3 (marcador del juego, `caras/<b3>`; si no, el retrato de dialogo recortado) cuadrada en a..b.
 // col = IM_COL32_WHITE normal; con el negro de alfa 255 sale la silueta (candado). Sin arte devuelve false.
-bool CaraB3(ImDrawList* dl, int b3, ImVec2 a, ImVec2 b, ImU32 col = IM_COL32_WHITE, bool grande = false) {
+bool CaraB3(ImDrawList* dl, int b3, ImVec2 a, ImVec2 b, ImU32 col = IM_COL32_WHITE, bool grande = false, int forma = 0) {
   // grande (R23 SURV-6): el retrato de dialogo (320 px) antes que la cara del marcador (baja resolucion; borrosa a mas de ~150 px)
-  // caras_rec = la cara del marcador sin su margen transparente (native_ui): sin el, salia estrecha y a la izquierda
+  // caras_cab = la cabeza cuadrada con los ojos en el centro (native_ui), la misma de Tag Team
   const std::string n = std::to_string(b3);
-  S::Pic p = S::Img(((grande ? "retratos/" : "caras_rec/") + n).c_str());
-  if (!p) p = S::Img(((grande ? "caras_rec/" : "retratos/") + n).c_str());
+  const bool retrato = b3 == 33 ? forma == 2 : forma <= 0;   // base, salvo Cell perfecto
+  grande = grande && retrato;
+  S::Pic p;
+  if (grande) p = S::Img(("survivors/retratos/" + n).c_str());
+  if (!p && forma > 0)
+    if (const S::Pic h = S::Img(("caras/" + n + "/f" + std::to_string(forma)).c_str())) {
+      dl->AddImage(h.tex, a, b, ImVec2(36 / 256.0f, 0), ImVec2(156 / 256.0f, 120 / 128.0f), col);   // el cuadro de caras_cab (todos los marcos son cuadrados)
+      return true;
+    }
+  if (!p) p = S::Img(("caras_cab/" + n).c_str());
+  if (!p && !grande && retrato) p = S::Img(("survivors/retratos/" + n).c_str());
   if (!p) p = S::Img(("caras/" + n).c_str());
   if (!p || p.w <= 0 || p.h <= 0) return false;
   // cubre el cuadro sin deformar: recorta por UV lo que sobra del lado largo (centrado en x, arriba en y: la cara manda)
@@ -122,11 +202,31 @@ bool CaraB3(ImDrawList* dl, int b3, ImVec2 a, ImVec2 b, ImU32 col = IM_COL32_WHI
   dl->AddImage(p.tex, a, b, ImVec2(u0, v0), ImVec2(u0 + uw, v0 + vh), col);
   return true;
 }
-void SiluetaBloqueada(ImDrawList* dl, const DefPersonaje& p, int b3, ImVec2 a, ImVec2 b, bool grande) {
+// Nombre a la vista de cada enemigo (los datos solo traen el identificador interno)
+const char* NombreEnemigo(const std::string& id) {
+  if (id == "saibaman") return M::L("Saibaman", "Saibaman", "Saibaman", "Saibaman", "Saibaman");
+  if (id == "saibaman_rapido") return M::L("Saibaman veloz", "Fast Saibaman", "Saibaman rapide", "Schneller Saibaman", "Saibaman veloce");
+  if (id == "saibaman_duro") return M::L("Saibaman resistente", "Tough Saibaman", "Saibaman robuste", "Zäher Saibaman", "Saibaman resistente");
+  if (id == "saibaman_explosivo") return M::L("Saibaman explosivo", "Explosive Saibaman", "Saibaman explosif", "Explosiver Saibaman", "Saibaman esplosivo");
+  if (id == "celljr") return M::L("Cell Jr.", "Cell Jr.", "Cell Jr.", "Cell Jr.", "Cell Jr.");
+  if (id == "celljr_oscuro") return M::L("Cell Jr. oscuro", "Dark Cell Jr.", "Cell Jr. sombre", "Dunkler Cell Jr.", "Cell Jr. oscuro");
+  if (id == "celljr_tirador") return M::L("Cell Jr. tirador", "Cell Jr. Shooter", "Cell Jr. tireur", "Cell Jr. Schütze", "Cell Jr. tiratore");
+  if (id == "elite_recoome") return M::L("Recoome", "Recoome", "Recoome", "Recoome", "Recoome");
+  if (id == "elite_nappa") return M::L("Nappa", "Nappa", "Nappa", "Nappa", "Nappa");
+  if (id == "elite_dabura") return M::L("Dabura", "Dabura", "Dabura", "Dabura", "Dabura");
+  if (id == "elite_ginyu") return M::L("Capitán Ginyu", "Captain Ginyu", "Capitaine Ginyu", "Captain Ginyu", "Capitano Ginyu");
+  if (id == "soldado_freezer") return M::L("Soldado de Freezer", "Frieza Soldier", "Soldat de Freezer", "Freezers Soldat", "Soldato di Freezer");
+  if (id == "dabura_invocador") return M::L("Dabura invocador", "Dabura Summoner", "Dabura invocateur", "Beschwörer Dabura", "Dabura evocatore");
+  if (id == "androide_absorbe") return M::L("Nappa absorbente", "Absorbing Nappa", "Nappa absorbant", "Absorbierender Nappa", "Nappa assorbente");
+  if (id == "majin_escudo") return M::L("Super Buu con escudo", "Shielded Super Buu", "Super Buu au bouclier", "Super Buu mit Schild", "Super Buu con scudo");
+  if (id == "elite_cell_perfecto") return M::L("Cell de élite", "Elite Cell", "Cell d'élite", "Elite-Cell", "Cell d'élite");
+  return id.c_str();
+}
+void SiluetaBloqueada(ImDrawList* dl, const DefPersonaje& p, const Modelo& m, ImVec2 a, ImVec2 b, bool grande) {
   if (const ps2::Tex* t = ArteComercial("siluetas", p.id.c_str()))
     DibujarAjustada(dl, t, a, b);
   else
-    CaraB3(dl, b3, a, b, IM_COL32(0, 0, 0, 255), grande);
+    CaraB3(dl, m.b3, a, b, IM_COL32(0, 0, 0, 255), grande, m.forma);
 }
 // Marco dorado fino de una cara (jefes, finales)
 void MarcoCara(ImDrawList* dl, ImVec2 a, ImVec2 b, float k) {
@@ -177,10 +277,9 @@ int NivelAntes(const Juego& j, const Opcion& o) {
 }
 
 // Circulo con la letra de un boton del mando (X, Y, LB) a la izquierda de un rotulo
-void Boton(ImDrawList* dl, ImVec2 c, float r, const char* letra, ImU32 col) {
-  dl->AddCircleFilled(c, r, col, 24);
-  dl->AddCircle(c, r, IM_COL32(0, 0, 0, 160), 24, 2.0f);
-  TxtC(dl, r * (std::strlen(letra) > 1 ? 0.9f : 1.2f), c, IM_COL32_WHITE, letra);
+void Boton(ImDrawList* dl, ImVec2 c, float r, const char* letra, ImU32) {
+  const float h = 2.2f * r;   // el mismo icono que las ayudas (mando o teclado en uso)
+  S::Glyph(dl, letra, ImVec2(c.x - S::Glyph(nullptr, letra, ImVec2(), h) * 0.5f, c.y), h);
 }
 
 // A14 "compartir": la ventana del juego (zona cliente, tal como se ve) a un BMP de 24 bits en <datos de usuario>/survivors_capturas. Solo Windows.
@@ -266,19 +365,14 @@ void SubidaV2(const Ctx& c) {
     if (const ps2::Tex* z = Arte(kArte3[kObjeto0 + int(TipoObjeto::Zeni)])) DibujarCuadro(dl, z, 0, 1, ImVec2(64, 64), ImVec2(W - 40 * k - w - fs * 0.75f, 50 * k + fs * 0.5f), fs * 1.3f / 128.0f);
   }
   const int n = j.nOpciones;
-  const float h = 540 * k, w = h * 400.0f / 560.0f, hueco = 40 * k, x0 = (W - (float(n) * w + float(n - 1) * hueco)) * 0.5f, y0 = 215 * k;
   for (int i = 0; i < n; ++i) {
     const Opcion& o = j.opciones[i];
-    const float a = Suave((c.t_opc - 0.08f * float(i)) / 0.3f);
+    const auto [a, ce, p0, p1] = CartaSubida(i, n, c.op_sel, true, W, H, k, c.t, c.t_opc);
     if (a <= 0) continue;
     const bool el = i == c.op_sel, evo = o.tipo == TipoOpcion::Evolucion;
-    const float g = el ? 1.04f + 0.01f * std::sin(c.t * 4.0f) : 1.0f;
-    const ImVec2 ce(x0 + float(i) * (w + hueco) + w * 0.5f, y0 + h * 0.5f + (1 - a) * 140 * k);
-    const ImVec2 p0(ce.x - w * 0.5f * g, ce.y - h * 0.5f * g), p1(ce.x + w * 0.5f * g, ce.y + h * 0.5f * g);
     const float cw = p1.x - p0.x, ch = p1.y - p0.y;
     const int al = int(255 * a);   // la entrada aparece de golpe y se queda al 100 %: ninguna carta queda semitransparente
     const uint32_t rgb = evo ? 0xFF6A2A : ColorRareza(o.rareza);
-    const ImU32 col = Rgb(rgb, 1.0f);
     if (el) dl->AddRectFilled(ImVec2(p0.x - 10 * k, p0.y - 10 * k), ImVec2(p1.x + 10 * k, p1.y + 10 * k), Rgb(rgb, 0.45f * a), 22 * k);
     dl->AddRectFilled(ImVec2(p0.x + 8 * k, p0.y + 8 * k), ImVec2(p1.x - 8 * k, p1.y - 8 * k), IM_COL32(16, 38, 50, al), 14 * k);   // base opaca: la carta se lee siempre, sea cual sea el arte
     const ps2::Tex* propia = Arte5(evo ? "tarjeta_evolucion.png" : RarezaArchivo(o.rareza));
@@ -311,8 +405,7 @@ void SubidaV2(const Ctx& c) {
     Txt(dl, 27 * k, ImVec2(p0.x + cw * 0.09f, p0.y + ch * 0.685f), IM_COL32(235, 238, 250, al), Desc(tx), cw * 0.82f);
   }
   // botones: re-sortear, saltar, desterrar (con su coste); gris si no se puede
-  const float by = y0 + h + 40 * k, bw = 430 * k, bh = 78 * k, bh2 = 14 * k;
-  const bool ok_re = j.PuedeResortear(), ok_ds = j.DesterrosRestantes() > 0 && c.op_sel < j.nOpciones && j.opciones[c.op_sel].tipo != TipoOpcion::Curar && j.opciones[c.op_sel].tipo != TipoOpcion::Evolucion;
+  const bool ok_re = j.PuedeResortear(), ok_ds = PuedeDesterrar(j, c.op_sel);
   struct B { const char* l; char t1[64]; bool ok; ImU32 col; } bs[3];
   const DefSubida& sb = c.d.subida;
   bs[0] = {"X", "", ok_re, IM_COL32(60, 120, 230, 255)}, bs[1] = {"Y", "", true, IM_COL32(220, 170, 40, 255)}, bs[2] = {"LB", "", ok_ds, IM_COL32(200, 60, 70, 255)};
@@ -320,14 +413,14 @@ void SubidaV2(const Ctx& c) {
   std::snprintf(bs[1].t1, 64, "%s  +%d / +%.0f%%", M::L("Saltar", "Skip", "Passer", "Überspringen", "Salta"), sb.saltar_zeni, double(sb.saltar_vida * 100));
   std::snprintf(bs[2].t1, 64, "%s  (%d)", M::L("Desterrar", "Banish", "Bannir", "Verbannen", "Bandisci"), j.DesterrosRestantes());
   for (int i = 0; i < 3; ++i) {
-    const float bx = W * 0.5f + (float(i) - 1.0f) * (bw + bh2);
-    const ImVec2 a(bx - bw * 0.5f, by), b(bx + bw * 0.5f, by + bh);
+    const auto [a, b] = BotonSubida(i, W, k);
+    const float bw = b.x - a.x, bh = b.y - a.y;
     const int al = int(255 * en);
     DibujarNueve(dl, "ui_boton_normal", a, b, 0.00783f * bh, bs[i].ok ? IM_COL32(255, 255, 255, al) : IM_COL32(120, 120, 130, al));
     Boton(dl, ImVec2(a.x + bh * 0.5f, a.y + bh * 0.5f), bh * 0.3f, bs[i].l, bs[i].ok ? bs[i].col : IM_COL32(90, 90, 100, 255));
     TxtMax(dl, 32 * k, ImVec2(a.x + bh * 0.95f, a.y + bh * 0.5f - 32 * k * 0.55f), bs[i].ok ? IM_COL32(245, 245, 255, al) : IM_COL32(185, 185, 200, al), bs[i].t1, bw - bh * 1.1f);
   }
-  if (c.t - c.p.sub_msg_t < 1.6f) TxtC(dl, 30 * k, ImVec2(W * 0.5f, by + bh + 36 * k), IM_COL32(255, 170, 120, 255), c.p.sub_msg);
+  if (c.t - c.p.sub_msg_t < 1.6f) TxtC(dl, 30 * k, ImVec2(W * 0.5f, BotonSubida(1, W, k).b.y + 36 * k), IM_COL32(255, 170, 120, 255), c.p.sub_msg);
   S::HelpLine(dl, ImVec2(W * 0.5f, H - 52 * k), 34 * k, {{"A", M::L("Elegir", "Choose", "Choisir", "Wählen", "Scegli")}});
 }
 
@@ -341,8 +434,8 @@ void CofreV2(const Ctx& c) {
   const int tier = std::max(1, j.nPremios);
   const float en = Suave(ct / 0.3f);
   dl->AddRectFilled(ImVec2(0, 0), ImVec2(W, H), IM_COL32(0, 0, 10, int(200 * en)));
-  const ImVec2 cc(W * 0.5f, H * 0.90f);   // base del cofre (13/11: mas abajo y mas grande, los premios flotan sobre la tapa)
-  const bool abierto = ct >= apertura;
+  const bool abierto = ct >= apertura, rw = j.config.rework;   // rework: el cofre es una carta del juego que se consume al abrirse
+  const ImVec2 cc(W * 0.5f, H * (!rw ? 0.90f : abierto ? 0.98f : 0.72f));   // base del cofre (13/11: mas abajo y mas grande, los premios flotan sobre la tapa)
   const float oro = tier >= 5 ? 1.0f : tier >= 3 ? 0.5f : 0.0f;
   const ImU32 tinte = tier >= 5 ? IM_COL32(255, 215, 90, 255) : tier >= 3 ? IM_COL32(190, 220, 255, 255) : IM_COL32(230, 170, 110, 255);
   // rayos detras del cofre abierto
@@ -366,7 +459,8 @@ void CofreV2(const Ctx& c) {
   const char* arch = abierto ? (tier >= 5 ? "cofre_oro_abierto.png" : tier >= 3 ? "cofre_plata_abierto.png" : "cofre_bronce_abierto.png")
                              : (tier >= 5 ? "cofre_oro_cerrado.png" : tier >= 3 ? "cofre_plata_cerrado.png" : "cofre_bronce_cerrado.png");
   const float temblor = abierto ? 0.0f : std::sin(ct * 55.0f) * (3.0f + 10.0f * Suave(ct / apertura)) * k;
-  if (const ps2::Tex* t = Arte5(arch)) {
+  if (rw && abierto) {
+  } else if (const ps2::Tex* t = Arte5(arch)) {
     const float s = 480 * k * (abierto ? 1.0f : 0.96f + 0.04f * std::sin(ct * 20.0f));
     DibujarImagen(dl, t, ImVec2(cc.x - s * 0.5f + temblor, cc.y - s * 0.9f), ImVec2(cc.x + s * 0.5f + temblor, cc.y + s * 0.1f));
   } else if (const ps2::Tex* t = Arte(kArte3[abierto ? kCofreAbierto : kObjeto0 + int(TipoObjeto::Cofre)])) {
@@ -455,7 +549,7 @@ void AvisoLogro(ImDrawList* dl, float W, float k, float dt, bool activo, EstadoP
     const float dur = prueba ? 7.0f : 3.4f;
     const float a = std::min(1.0f, std::min(p.logro_t * 4.0f, (dur - p.logro_t) * 3.0f));
     if (a > 0) {
-      const float w = 440 * k, h = 100 * k, x = (W - w) * 0.5f, y = ImGui::GetIO().DisplaySize.y - 16 * k - h + (1 - Suave(a)) * 60 * k;   // R23 SURV-7: abajo al centro, entre tecnicas y pasivas (arriba o a la derecha tapaba vida o accion)
+      const float w = 440 * k, h = 116 * k, x = (W - w) * 0.5f, y = ImGui::GetIO().DisplaySize.y - 16 * k - h + (1 - Suave(a)) * 60 * k;   // R23 SURV-7: abajo al centro, entre tecnicas y pasivas (arriba o a la derecha tapaba vida o accion)
       dl->AddRectFilled(ImVec2(x, y), ImVec2(x + w, y + h), IM_COL32(8, 24, 46, int(235 * a)), 14 * k);
       dl->AddRect(ImVec2(x, y), ImVec2(x + w, y + h), IM_COL32(255, 190, 50, int(255 * a)), 14 * k, 0, 4 * k);
       Pieza(dl, "ui_casilla_mejora", ImVec2(x + 62 * k, y + h * 0.5f), 84 * k, IM_COL32(255, 255, 255, int(255 * a)));
@@ -464,7 +558,7 @@ void AvisoLogro(ImDrawList* dl, float W, float k, float dt, bool activo, EstadoP
       TxtMax(dl, 32 * k, ImVec2(x + 120 * k, y + 40 * k), IM_COL32(255, 255, 255, int(255 * a)), LogroTxt(l, false), w - 140 * k);
       if (l.zeni > 0) {
         char b[32];
-        std::snprintf(b, sizeof b, "+%d zeni", l.zeni);
+        std::snprintf(b, sizeof b, "+%d zenie", l.zeni);
         Txt(dl, 24 * k, ImVec2(x + 120 * k, y + 78 * k), IM_COL32(255, 230, 120, int(255 * a)), b);
       }
     }
@@ -502,11 +596,11 @@ void Modo::Ayuda(ImDrawList* dl, float W, float H, const char* a, const char* b,
 }
 
 void Modo::Carga(ImDrawList* fondo, ImDrawList* dl, float W, float H, uint16_t pad) {
-  if (pad & kB) return Salir();
+  if (pad & kB) return rw_ && esp_[0] >= 0 ? (esp_[0] = -1, Ir(Pantalla::Eleccion)) : Salir();
   // 21/11: antes de definir los atlas se espera al modelo de cada traje alternativo (malla del traje, clips del base;
   // TkEstado). ponytail: tope fijo de 30 s; si no llega o falla, ese enemigo usa el tono suave del toml.
   bool trajes_pendientes = false;
-  if (!imp_definidos_ && t_pant_ < 30.0f)
+  if (!imp_definidos_ && t_pant_ < (rw_ ? 90.0f : 30.0f))   // en frio, con 30 s la horda salia con el tono y no con sus trajes
     for (const DefEnemigo& e : datos_.enemigos)
       if (e.traje > 0) {
         const Modelo m = ModeloDe(e.fid);
@@ -529,6 +623,12 @@ void Modo::Carga(ImDrawList* fondo, ImDrawList* dl, float W, float H, uint16_t p
         }
         v.push_back({m.b3, m.forma, fid, tono, e.escala > 1.3f ? 128 : 96, clip});
       }
+    if (rw_)   // detras de todos: los fantasmas de Gotenks
+      for (const DefPersonaje& p : datos_.personajes)
+        if (p.id == "gotenks") {
+          const Modelo m = ModeloDe(p.fid);
+          v.push_back({m.b3, m.forma, p.fid, 0, 128, kClipAndar});
+        }
     imp_.Definir(v);
     imp_definidos_ = true;
   }
@@ -544,8 +644,12 @@ void Modo::Carga(ImDrawList* fondo, ImDrawList* dl, float W, float H, uint16_t p
     const int e = pasarela::nave::EstadoFiguraB3(m.b3, m.forma, fid);
     listos += e == 2, falla |= e == 0, ++total;
   };
-  for (const DefPersonaje& p : datos_.personajes) figura(p.fid);
-  PrecargaFormas(listos, total, falla);
+  if (rw_) {   // solo el luchador (y los jefes del mapa si ya hay partida pedida); el resto, en CargaPerezosa
+    PrecargaFormas(listos, total, falla, std::clamp(esp_[0] >= 0 ? esp_[0] : Pr().piloto ? Pr().Personaje() : sel_, 0, int(datos_.personajes.size()) - 1), esp_[0] >= 0 ? esp_[1] : EscenarioPrueba());
+  } else {
+    for (const DefPersonaje& p : datos_.personajes) figura(p.fid);
+    PrecargaFormas(listos, total, falla);
+  }
   listos += PrecargaFx(), ++total;
   // SUR-08: solo el clip de andar de cada enemigo bloquea la carga; derrota, ataque y golpe se hornean ya en la pantalla de eleccion (Avanzar sigue)
   if (!imp_definidos_) total += int(datos_.enemigos.size());   // aun esperando trajes
@@ -563,10 +667,14 @@ void Modo::Carga(ImDrawList* fondo, ImDrawList* dl, float W, float H, uint16_t p
     const char* e=std::getenv("DBZ3_TEST_SURVIVORS_CARGA_S");
     return e ? std::clamp(float(std::atof(e)),kTopeCarga,900.f) : kTopeCarga;
   }();
-  if (t_pant_ > tope_carga) return Fallo(T::T("La preparación de los modelos tarda demasiado. Vuelve a intentarlo más tarde.", "Preparing the models is taking too long. Try again later."));
+  // 25/12: el tope cuenta desde el ultimo avance; un PC lento que sigue preparando modelos no se corta (B cancela siempre).
+  static int avance = 0; static float t_avance = 0;
+  if (t_pant_ < 0.3f || listos != avance) avance = listos, t_avance = t_pant_;
+  if (t_pant_ - t_avance > tope_carga) return Fallo(T::T("La preparación de los modelos tarda demasiado. Vuelve a intentarlo más tarde.", "Preparing the models is taking too long. Try again later."));
   if (listos == total) {
     cargado_ = true;
     REXLOG_INFO("dbz3 survivors: cargado ({} modelos en {:.1f} s; {} cuadros, peor {:.0f} ms, {} de mas de 100 ms)", total, t_pant_, cuadros_carga, peor_carga, lentos);
+    if (esp_[0] >= 0) return Empezar(std::exchange(esp_[0], -1), esp_[1], esp_[2]);
     return Ir(Inicial());
   }
   FondoMenu(fondo, W, H, 0.55f);
@@ -608,8 +716,14 @@ void Modo::Consejo(ImDrawList* dl, float W, ImVec2 c) {
 
 void Modo::Eleccion(ImDrawList* fondo, ImDrawList* dl, float W, float H, uint16_t pad) {
   const int n = int(datos_.personajes.size());
+  if (!n) return Salir();
+  sel_ = std::clamp(sel_, 0, n - 1);
   const bool v2 = MenuV2();
-  const int cols = v2 && n > 4 ? 4 : n;
+  const bool muchos = v2 && n > 8;   // rework: 16 luchadores en 6 x 3
+  const int cols = muchos ? 6 : v2 && n > 4 ? 4 : n;
+  const int filas = (n + cols - 1) / cols;
+  const float cw = (muchos ? 147 : filas > 1 ? 226 : 270) * k_, chh = cw * 500.0f / 360.0f, hueco = 22 * k_, s2 = cw / 360.0f;
+  const float gx0 = muchos ? 79 * k_ : 90 * k_ + float(4 - cols) * (cw + hueco) * 0.5f, gy0 = 570 * k_ - (float(filas) * chh + float(filas - 1) * hueco) * 0.5f;   // R23 SURV-7: centrada frente a la ficha (190..950)
   const auto bloqueo = [&](int i) { return v2 && MetaV2() ? LogroQueAbre(ListaLogros(), datos_, prog_, i) : -1; };   // logro que lo abre (-1 = abierto)
   if (v2 && Recorrido() && t_pant_ > 3.0f) pad |= kB;
   if (pad & kB) {
@@ -620,11 +734,21 @@ void Modo::Eleccion(ImDrawList* fondo, ImDrawList* dl, float W, float H, uint16_
   if (pad & kIzq) sel_ = (sel_ + n - 1) % n;
   if (pad & kDer) sel_ = (sel_ + 1) % n;
   if (v2 && n > cols) {
-    if (pad & kAbajo) sel_ = (sel_ + cols) % n;
-    if (pad & kArriba) sel_ = (sel_ + n - cols) % n;
+    if (pad & kAbajo) sel_ = sel_ + cols < n ? sel_ + cols : sel_ / cols < filas - 1 ? n - 1 : sel_ % cols;
+    if (pad & kArriba) sel_ = sel_ >= cols ? sel_ - cols : std::min(n - 1, sel_ + (filas - 1) * cols);
   }
   if (pad & kY) return AbrirTienda();
-  if (Pr().piloto && t_pant_ > 2.5f) sel_ = std::min(Pr().personaje, n - 1), pad |= kA;   // deja ver la pantalla (captura)
+  const auto centro = [&](int i) {
+    return ImVec2(gx0 + float(i % cols) * (cw + hueco) + cw * 0.5f, gy0 + float(i / cols) * (chh + hueco) + chh * 0.5f);
+  };
+  const auto escala = [&](int i) { return i == sel_ ? 1.04f + 0.01f * std::sin(t_ * 3.0f) : 1.0f; };
+  if (RatonMenu(soltado_, pad)) {
+    const int i = FilaRaton(n, [&](int q) { return Centrada(centro(q), cw * escala(q), chh * escala(q)); }, pad);
+    if (i >= 0 && sel_ != i) sel_ = i, Sonar("mover", 2, 0);
+  }
+  static bool comprado = false;   // pruebas: COMPRA=1 pasa una vez por la tienda
+  if (Pr().piloto && !comprado && t_pant_ > 1.0f && std::getenv("DBZ3_TEST_SURVIVORS_COMPRA")) return comprado = true, AbrirTienda();
+  if (Pr().piloto && t_pant_ > 2.5f) sel_ = std::min(Pr().Personaje(), n - 1), pad |= kA;   // deja ver la pantalla (captura)
   if ((pad & kA) && bloqueo(sel_) >= 0) {   // luchador bloqueado: dice como se abre
     Sonar("bloqueado", 5, 0);
     p2_.sub_msg_t = t_;
@@ -643,18 +767,15 @@ void Modo::Eleccion(ImDrawList* fondo, ImDrawList* dl, float W, float H, uint16_
   const ps2::Tex *tj_n = ArteMejoras("gpt3/survivors_tarjeta_luchador_normal.png"), *tj_e = ArteMejoras("gpt3/survivors_tarjeta_luchador_elegida.png"),
                  *tj_b = ArteMejoras("gpt3/survivors_tarjeta_luchador_bloqueada.png"), *tj_c = ArteMejoras("gpt3/survivors_candado.png");
   if (const ps2::Tex* t = Arte5("comercial/tarjeta_bloqueada.png")) tj_b = t;
-  const int filas = (n + cols - 1) / cols;
-  const float cw = (filas > 1 ? 226 : 270) * k_, chh = cw * 500.0f / 360.0f, hueco = 22 * k_, s2 = cw / 360.0f;
-  const float gx0 = 90 * k_ + float(4 - cols) * (cw + hueco) * 0.5f, gy0 = 570 * k_ - (float(filas) * chh + float(filas - 1) * hueco) * 0.5f;   // R23 SURV-7: centrada frente a la ficha (190..950)
   float fs_bloq = 28 * k_;   // la letra de las condiciones: la que cabe en la mas larga
   for (int i = 0; i < n; ++i)
     if (bloqueo(i) >= 0) fs_bloq = std::min(fs_bloq, 28 * k_ * cw * 0.8f / std::max(1.0f, Medir(28 * k_, CondTxt(ListaLogros()[size_t(bloqueo(i))]).c_str()).x));
   for (int i = 0; i < n; ++i) {
     const DefPersonaje& p = datos_.personajes[size_t(i)];
     const bool el = i == sel_, bloq = bloqueo(i) >= 0;
-    const float g = el ? 1.04f + 0.01f * std::sin(t_ * 3.0f) : 1.0f;
-    const ImVec2 cc(gx0 + float(i % cols) * (cw + hueco) + cw * 0.5f, gy0 + float(i / cols) * (chh + hueco) + chh * 0.5f);
-    const ImVec2 A(cc.x - cw * 0.5f * g, cc.y - chh * 0.5f * g), B(cc.x + cw * 0.5f * g, cc.y + chh * 0.5f * g);
+    const float g = escala(i);
+    const ImVec2 cc = centro(i);
+    const auto [A, B] = Centrada(cc, cw * g, chh * g);
     const float sg = s2 * g;
     if (el) fondo->AddRectFilled(ImVec2(A.x - 8 * k_, A.y - 8 * k_), ImVec2(B.x + 8 * k_, B.y + 8 * k_), IM_COL32(255, 200, 40, 80), 18 * k_);
     if (tj_n && tj_e && tj_b) {
@@ -669,18 +790,19 @@ void Modo::Eleccion(ImDrawList* fondo, ImDrawList* dl, float W, float H, uint16_
     if (!bloq) fondo->AddCircleFilled(ImVec2((a.x + b.x) * 0.5f, a.y + (b.y - a.y) * 0.55f), (b.x - a.x) * 0.31f, IM_COL32(255, 255, 255, 55), 48);
     const Modelo m = ModeloDe(p.fid);
     // de frente (giro 0); el elegido solo se mece; la espera desfasada por retrato para que no respiren a la vez
-    if (!bloq) DibujarFiguraEnRect(fondo, ImVec2(a.x - (b.x - a.x) * 0.22f, a.y - (b.y - a.y) * 0.30f), ImVec2(b.x + (b.x - a.x) * 0.22f, b.y + (b.y - a.y) * 0.06f), m.b3, m.forma, p.fid, el ? 0.25f * std::sin(t_ * 1.2f) : 0.0f, kClipEspera, t_ + 0.37f * float(i));   // R23 SURV-7: figura mayor
+    if (!bloq && muchos) CaraB3(dl, m.b3, a, b, IM_COL32_WHITE, false, m.forma);
+    else if (!bloq) DibujarFiguraEnRect(fondo, ImVec2(a.x - (b.x - a.x) * 0.22f, a.y - (b.y - a.y) * 0.30f), ImVec2(b.x + (b.x - a.x) * 0.22f, b.y + (b.y - a.y) * 0.06f), m.b3, m.forma, p.fid, el ? 0.25f * std::sin(t_ * 1.2f) : 0.0f, kClipEspera, t_ + 0.37f * float(i));   // R23 SURV-7: figura mayor
     if (!el && !bloq) dl->AddRectFilled(a, b, IM_COL32(0, 0, 20, 70));
     if (bloq) {   // bloqueado: silueta negra de su cara de B3 sobre el fondo de retrato (R23 SURV-7: antes azul sobre azul, no se leia) y el candado
       dl->AddCircleFilled(ImVec2((a.x + b.x) * 0.5f, a.y + (b.y - a.y) * 0.5f), (b.x - a.x) * 0.36f, IM_COL32(255, 255, 255, 50), 48);
       const float q = (b.x - a.x) * 0.1f;
-      SiluetaBloqueada(dl, p, m.b3, ImVec2(a.x + q, a.y + q), ImVec2(b.x - q, b.y - q), false);
+      SiluetaBloqueada(dl, p, m, ImVec2(a.x + q, a.y + q), ImVec2(b.x - q, b.y - q), false);
       const float r = (b.x - a.x) * 0.2f;
       if (tj_c) DibujarImagen(dl, tj_c, ImVec2(cc.x - r, b.y - r * 2.1f), ImVec2(cc.x + r, b.y - r * 0.1f));
     }
     if (bloq) {   // "???" y como se abre, con la misma letra en todas
-      S::MenuTextB3(dl, ImVec2(cc.x, b.y + (B.y - b.y) * 0.30f), 32 * k_ * g, "???", el, true, cw * 0.86f);
-      TxtC(dl, fs_bloq * g, ImVec2(cc.x, b.y + (B.y - b.y) * 0.64f), IM_COL32(255, 205, 150, 255), CondTxt(ListaLogros()[size_t(bloqueo(i))]).c_str());
+      S::MenuTextB3(dl, ImVec2(cc.x, b.y + (B.y - b.y) * (rw_ ? 0.45f : 0.30f)), 32 * k_ * g, "???", el, true, cw * 0.86f);
+      if (!rw_) TxtC(dl, fs_bloq * g, ImVec2(cc.x, b.y + (B.y - b.y) * 0.64f), IM_COL32(255, 205, 150, 255), CondTxt(ListaLogros()[size_t(bloqueo(i))]).c_str());
     } else {
       S::MenuTextB3(dl, ImVec2(cc.x, b.y + (B.y - b.y) * 0.45f), 38 * k_ * g, Es(p.txt), el, false, cw * 0.86f);
     }
@@ -697,7 +819,7 @@ void Modo::Eleccion(ImDrawList* fondo, ImDrawList* dl, float W, float H, uint16_
     const float cs = 260 * k_;   // R23 SURV-7: 300 -> 260 (la cara ampliada se veia borrosa)
     const ImVec2 ca(pcx - cs * 0.5f, pa.y + 170 * k_), cb(ca.x + cs, ca.y + cs);
     dl->AddRectFilledMultiColor(ca, cb, IM_COL32(100, 150, 235, 255), IM_COL32(100, 150, 235, 255), IM_COL32(32, 52, 125, 255), IM_COL32(32, 52, 125, 255));
-    SiluetaBloqueada(dl, ps, ms.b3, ca, cb, true);
+    SiluetaBloqueada(dl, ps, ms, ca, cb, true);
     MarcoCara(dl, ca, cb, k_);
     if (tj_c) DibujarImagen(dl, tj_c, ImVec2(cb.x - 96 * k_, cb.y - 110 * k_), ImVec2(cb.x - 6 * k_, cb.y - 10 * k_));
     S::MenuTextB3(dl, ImVec2(pcx, cb.y + 80 * k_), 44 * k_, M::L("Cómo se abre", "How to unlock", "Comment le débloquer", "So schaltest du ihn frei", "Come si sblocca"), true, false, pw);
@@ -711,9 +833,11 @@ void Modo::Eleccion(ImDrawList* fondo, ImDrawList* dl, float W, float H, uint16_
              "Ogni traguardo sblocca un lottatore con la sua tecnica di Budokai 3."), pw);
   } else {
     S::MenuTextB3(dl, ImVec2(pcx, pa.y + 90 * k_), 64 * k_, Es(ps.txt), true, false, pw);
-    const float cs = 230 * k_;
+    const DefLuchador* lr = rw_ && size_t(sel_) < datos_.rework.luchadores.size() ? &datos_.rework.luchadores[size_t(sel_)] : nullptr;
+    const float cs = (lr ? 190 : 230) * k_;
     const ImVec2 ca(px, pa.y + 150 * k_), cb(ca.x + cs, ca.y + cs);
-    if (CaraB3(dl, ms.b3, ca, cb, IM_COL32_WHITE, true)) MarcoCara(dl, ca, cb, k_);
+    if (heroe_escena3d::RetratoB3(fondo, ca, cb, ms.b3, ms.forma, ps.fid, false, combate_) ||
+        CaraB3(dl, ms.b3, ca, cb, IM_COL32_WHITE, true, ms.forma)) MarcoCara(dl, ca, cb, k_);
     const float ix = cb.x + 30 * k_, iw = pb.x - 60 * k_ - ix;
     Txt(dl, 28 * k_, ImVec2(ix, ca.y + 10 * k_), gris, M::L("Técnica inicial", "Starting technique", "Technique de départ", "Starttechnik", "Tecnica iniziale"));
     if (ps.tecnica >= 0 && ps.tecnica < int(datos_.tecnicas.size())) {
@@ -737,7 +861,8 @@ void Modo::Eleccion(ImDrawList* fondo, ImDrawList* dl, float W, float H, uint16_
                          M::L("Alcance", "Pickup", "Portée", "Reichweite", "Portata")};
     const int ics[4] = {kStatVida, kStatVelocidad, kStatDano, kStatAlcance};
     const float sy0 = cb.y + 60 * k_, paso = 74 * k_, is = 44 * k_, bx = px + is + 200 * k_, bw = pb.x - 60 * k_ - bx - 90 * k_;
-    for (int s = 0; s < 4; ++s) {
+    if (lr) FichaRework(dl, *lr, ps, px, cb.y + 24 * k_, pb.x - 60 * k_ - px, pb.y - 40 * k_);
+    for (int s = 0; s < 4 && !lr; ++s) {
       const float y = sy0 + paso * float(s), v = valor(ps, s);
       if (T3(ics[s])) Pieza3(dl, ics[s], ImVec2(32, 32), ImVec2(px + is * 0.5f, y), is / 56.0f);
       Txt(dl, 30 * k_, ImVec2(px + is + 14 * k_, y - 17 * k_), gris, et[s]);
@@ -765,11 +890,35 @@ void Modo::ZeniTotal(ImDrawList* dl, ImVec2 p, float fs, ImU32 col) {
 
 void Modo::Mapa(ImDrawList* fondo, ImDrawList* dl, float W, float H, uint16_t pad) {
   const int n = int(datos_.escenarios.size());
+  if (!n) return Ir(Pantalla::Eleccion);
   map_sel_ = std::clamp(map_sel_, 0, n - 1);
+  // Geometria de la pantalla (S-06: el raton usa las mismas cajas que el dibujo; se calcula antes de la entrada).
+  const ImVec2 pa(150 * k_, 168 * k_), pb(W - 150 * k_, 690 * k_);   // R23 SURV-8: 712 -> 690 (sobraba hueco bajo la ficha)
+  const float ix = pa.x + 900 * k_, iw = pb.x - 50 * k_ - ix;
+  const float cw = 210 * k_, ch = cw * 246.0f / 478.0f, hueco = 26 * k_, x0 = (W - (float(n) * cw + float(n - 1) * hueco)) * 0.5f, y0 = 772 * k_;
   if (pad & kB) return Ir(Pantalla::Eleccion);
   if (pad & kIzq) map_sel_ = (map_sel_ + n - 1) % n, Sonar("mover", 2, 0);
   if (pad & kDer) map_sel_ = (map_sel_ + 1) % n, Sonar("mover", 2, 0);
-  if (pad & (kArriba | kAbajo)) dif_sel_ ^= 1, Sonar("mover", 2, 0);
+  const int nd = rw_ ? kDificultades : 2;   // normal, dificil y (rework) extremo
+  dif_sel_ = std::clamp(dif_sel_, 0, nd - 1);
+  if (pad & (kArriba | kAbajo)) dif_sel_ = (dif_sel_ + (pad & kAbajo ? 1 : nd - 1)) % nd, Sonar("mover", 2, 0);
+  const auto escenario = [&](int i) {
+    const ImVec2 a(x0 + float(i) * (cw + hueco), y0 - (i == map_sel_ ? 10 * k_ : 0));
+    return CajaMenu{a, {a.x + cw, a.y + ch}};
+  };
+  const auto dificultad = [&](int q) {
+    const float bw = (iw - 20 * k_ * float(nd - 1)) / float(nd);
+    const ImVec2 a(ix + float(q) * (bw + 20 * k_), pb.y - 168 * k_);
+    return CajaMenu{a, {a.x + bw, a.y + 74 * k_}};
+  };
+  if (RatonMenu(soltado_, pad)) {
+    const int i = FilaRaton(n, escenario, pad);
+    if (i >= 0 && map_sel_ != i) map_sel_ = i, Sonar("mover", 2, 0);
+    if (i < 0 && prog_.Desbloqueado(map_sel_) && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
+      for (int q = 0; q < nd; ++q)
+        if (dificultad(q).Encima() && dif_sel_ != q) dif_sel_ = q, Sonar("mover", 2, 0);
+    }
+  }
   if (Pr().piloto && t_pant_ > 2.0f) map_sel_ = 0, dif_sel_ = Pr().dificultad, pad |= kA;   // deja ver la pantalla (captura)
   if (pad & kA) {
     if (prog_.Desbloqueado(map_sel_)) {
@@ -788,7 +937,6 @@ void Modo::Mapa(ImDrawList* fondo, ImDrawList* dl, float W, float H, uint16_t pa
   ZeniTotal(dl, ImVec2(W - 40 * k_, 60 * k_), 40 * k_);
   const DefEscenario& d = datos_.escenarios[size_t(map_sel_)];
   const bool abierto = prog_.Desbloqueado(map_sel_);
-  const ImVec2 pa(150 * k_, 168 * k_), pb(W - 150 * k_, 690 * k_);   // R23 SURV-8: 712 -> 690 (sobraba hueco bajo la ficha)
   PanelMenu(fondo, pa, pb);
   {   // foto: marco resaltado de la tanda 4 (image_rect 22,24 + 468x240 de 512x288)
     const float fw = 800 * k_, s = fw / 512.0f;
@@ -804,15 +952,30 @@ void Modo::Mapa(ImDrawList* fondo, ImDrawList* dl, float W, float H, uint16_t pa
       else Pieza(dl, md == kOro ? "ui_medalla_oro" : md == kPlata ? "ui_medalla_plata" : "ui_medalla_bronce", mc, 80 * k_);
     }
   }
-  const float ix = pa.x + 900 * k_, iw = pb.x - 50 * k_ - ix, icx = ix + iw * 0.5f;
+  const float icx = ix + iw * 0.5f;
   S::MenuTextB3(dl, ImVec2(icx, pa.y + 80 * k_), 64 * k_, Es(d.txt), true, !abierto, iw);
   {   // jefe: su cara de B3 y su nombre
     const DefJefe& jf = datos_.jefes[size_t(d.jefe)];
     const float cs = 104 * k_;
+    const DefMapa* mr = rw_ && size_t(map_sel_) < datos_.rework.mapas.size() ? &datos_.rework.mapas[size_t(map_sel_)] : nullptr;
+    if (mr && mr->jefe_medio >= 0) {   // rework: dos jefes, el de mitad de partida y el final
+      const DefJefe* par[2] = {&datos_.jefes[size_t(mr->jefe_medio)], &jf};
+      for (int q = 0; q < 2; ++q) {
+        const float x = ix + float(q) * iw * 0.5f, y = pa.y + 140 * k_;
+        const Modelo mq = ModeloJefeInicial(*par[q]);
+        if (CaraB3(dl, mq.b3, ImVec2(x, y), ImVec2(x + cs, y + cs), abierto ? IM_COL32_WHITE : IM_COL32(150, 150, 165, 255), false, mq.forma)) MarcoCara(dl, ImVec2(x, y), ImVec2(x + cs, y + cs), k_);
+        char mn[48];
+        std::snprintf(mn, sizeof mn, "%s %.0f", T::T("Jefe, minuto", "Boss, minute"), double(q ? datos_.ritmo.jefe : mr->jefe_medio_min));
+        TxtMax(dl, 26 * k_, ImVec2(x + cs + 20 * k_, y + 16 * k_), IM_COL32(200, 210, 240, 255), mn, iw * 0.5f - cs - 34 * k_);
+        TxtMax(dl, 38 * k_, ImVec2(x + cs + 20 * k_, y + 50 * k_), IM_COL32(255, 225, 90, 255), Es(par[q]->txt), iw * 0.5f - cs - 34 * k_);
+      }
+    } else {
     const ImVec2 ca(ix, pa.y + 140 * k_), cb(ca.x + cs, ca.y + cs);
-    if (CaraB3(dl, ModeloDe(jf.fid).b3, ca, cb, abierto ? IM_COL32_WHITE : IM_COL32(150, 150, 165, 255))) MarcoCara(dl, ca, cb, k_);
+    const Modelo mj = ModeloJefeInicial(jf);
+    if (CaraB3(dl, mj.b3, ca, cb, abierto ? IM_COL32_WHITE : IM_COL32(150, 150, 165, 255), false, mj.forma)) MarcoCara(dl, ca, cb, k_);
     Txt(dl, 28 * k_, ImVec2(cb.x + 24 * k_, ca.y + 14 * k_), IM_COL32(200, 210, 240, 255), T::T("Jefe", "Boss"));
     TxtMax(dl, 40 * k_, ImVec2(cb.x + 24 * k_, ca.y + 50 * k_), IM_COL32(255, 225, 90, 255), Es(jf.txt), iw - cs - 24 * k_);
+    }
   }
   {   // descripcion, o como se abre
     char buf[192];
@@ -826,31 +989,31 @@ void Modo::Mapa(ImDrawList* fondo, ImDrawList* dl, float W, float H, uint16_t pa
       Cinta(dl, ImVec2(ix + 90 * k_, ty + 2 * k_), 180 * k_, 40 * k_, IM_COL32(200, 70, 40, 255), M::L("Bloqueado", "Locked", "Verrouillé", "Gesperrt", "Bloccato"), 26 * k_);
       Txt(dl, 28 * k_, ImVec2(ix, ty + 32 * k_), IM_COL32(255, 220, 180, int(255 * a)), buf, iw);
     } else {
-      Txt(dl, 30 * k_, ImVec2(ix, ty), IM_COL32(235, 240, 255, 255), Desc(d.txt), iw);
+      Txt(dl, 30 * k_, ImVec2(ix, ty), IM_COL32(235, 240, 255, 255), Desc(rw_ && size_t(map_sel_) < datos_.rework.mapas.size() ? datos_.rework.mapas[size_t(map_sel_)].txt : d.txt), iw);
     }
   }
   {   // dificultad: dos botones nativos con su insignia; debajo, lo que cambia
-    const char* nombres[2] = {T::T("Más fácil", "Easier"), T::T("Difícil", "Hard")};
-    const float bw = (iw - 20 * k_) * 0.5f, bh = 74 * k_, by = pb.y - 168 * k_;
-    for (int q = 0; q < 2; ++q) {
+    const char* nombres[3] = {rw_ ? T::T("Normal", "Normal") : T::T("Más fácil", "Easier"), T::T("Difícil", "Hard"), T::T("Extremo", "Extreme")};
+    const float bw = (iw - 20 * k_ * float(nd - 1)) / float(nd), bh = 74 * k_, by = pb.y - 168 * k_;
+    for (int q = 0; q < nd; ++q) {
       const bool el = q == dif_sel_ && abierto;   // bloqueado: las dos apagadas
-      const ImVec2 a(ix + float(q) * (bw + 20 * k_), by), b(a.x + bw, by + bh);
+      const auto [a, b] = dificultad(q);
       DibujarNueve(dl, !abierto ? "ui_boton_deshabilitado" : el ? "ui_boton_encima" : "ui_boton_normal", a, b, 0.00783f * bh, el || !abierto ? IM_COL32_WHITE : IM_COL32(105, 110, 128, 255));   // R23 SURV-7: la no elegida, apagada
-      DibujarAjustada(dl, T3(q ? kDif2 : kDif1), ImVec2(a.x + 10 * k_, a.y + 6 * k_), ImVec2(a.x + 10 * k_ + bh - 12 * k_, b.y - 6 * k_), IM_COL32(255, 255, 255, el ? 255 : 140));
-      S::MenuTextB3(dl, ImVec2((a.x + bh + b.x) * 0.5f, (a.y + b.y) * 0.5f), 36 * k_, nombres[q], el, !el, bw - bh - 10 * k_);
+      DibujarAjustada(dl, q > 1 ? Arte("nativo/dificultad_3.png") : T3(q ? kDif2 : kDif1), ImVec2(a.x + 10 * k_, a.y + 6 * k_), ImVec2(a.x + 10 * k_ + bh - 12 * k_, b.y - 6 * k_), IM_COL32(255, 255, 255, el ? 255 : 140));
+      S::MenuTextB3(dl, ImVec2((a.x + bh + b.x) * 0.5f, (a.y + b.y) * 0.5f), 36 * k_, nombres[q], el, !el, bw - bh - 30 * k_);
     }
-    char buf[192];
+    char buf[192] = "";
+    const float v0 = rw_ ? datos_.dificultad[0].vida : 1.0f, d0 = rw_ ? datos_.dificultad[0].dano : 1.0f;   // rework: respecto a Normal
     if (dif_sel_)
-      std::snprintf(buf, sizeof buf, T::T("Vida x%.1f, daño x%.1f, zeni x%.2f y medalla de platino.", "Health x%.1f, damage x%.1f, zeni x%.2f and a platinum medal."),
-                    double(datos_.dificultad[1].vida), double(datos_.dificultad[1].dano), double(datos_.dificultad[1].zeni));
-    else
+      std::snprintf(buf, sizeof buf, T::T("Vida x%.1f, daño x%.1f, zenie x%.2f y medalla de platino.", "Health x%.1f, damage x%.1f, zenie x%.2f and a platinum medal."),
+                    double(datos_.dificultad[dif_sel_].vida / v0), double(datos_.dificultad[dif_sel_].dano / d0), double(datos_.dificultad[dif_sel_].zeni));
+    else if (!rw_)
       std::snprintf(buf, sizeof buf, T::T("Vida enemiga x%.2f, daño enemigo x%.2f.", "Enemy health x%.2f, enemy damage x%.2f."),
                     double(datos_.dificultad[0].vida), double(datos_.dificultad[0].dano));
     if (abierto) TxtMax(dl, 30 * k_, ImVec2(ix, by + bh + 16 * k_), IM_COL32(220, 228, 250, 255), buf, iw);   // R23 SURV-7: bloqueado, no aplica
   }
   // tira de escenarios
   const int n_ = n;
-  const float cw = 210 * k_, ch = cw * 246.0f / 478.0f, hueco = 26 * k_, x0 = (W - (float(n_) * cw + float(n_ - 1) * hueco)) * 0.5f, y0 = 772 * k_;
   PanelMenu(fondo, ImVec2(x0 - 40 * k_, y0 - 36 * k_), ImVec2(W - x0 + 40 * k_, y0 + ch + 76 * k_));
   const float fl = 64 * k_ * (1.0f + 0.06f * std::sin(t_ * 5.0f));
   Pieza(dl, "ui_selector_izquierda", ImVec2(x0 - 90 * k_, y0 + ch * 0.5f), fl);
@@ -858,8 +1021,7 @@ void Modo::Mapa(ImDrawList* fondo, ImDrawList* dl, float W, float H, uint16_t pa
   for (int e = 0; e < n_; ++e) {
     const DefEscenario& de = datos_.escenarios[size_t(e)];
     const bool el = e == map_sel_, ab = prog_.Desbloqueado(e);
-    const float sube = el ? 10 * k_ : 0;
-    const ImVec2 a(x0 + float(e) * (cw + hueco), y0 - sube), b(a.x + cw, a.y + ch);
+    const auto [a, b] = escenario(e);
     if (el) fondo->AddRectFilled(ImVec2(a.x - 10 * k_, a.y - 10 * k_), ImVec2(b.x + 10 * k_, b.y + 10 * k_), IM_COL32(255, 200, 40, 90), 12 * k_);
     Miniatura(fondo, e, a, b);   // R23 SURV-7: los bloqueados tambien con su dibujo (apagado): dan pista y no son cajas iguales
     if (!ab) fondo->AddRectFilled(a, b, IM_COL32(6, 10, 30, el ? 50 : 85));
@@ -873,7 +1035,7 @@ void Modo::Mapa(ImDrawList* fondo, ImDrawList* dl, float W, float H, uint16_t pa
       else Pieza(dl, md == kOro ? "ui_medalla_oro" : md == kPlata ? "ui_medalla_plata" : "ui_medalla_bronce", mc, 44 * k_);
     }
     if (nuevo_esc_ == e && ab) DibujarAjustada(dl, ArteMejoras("rogue/ui_nuevo.png"), ImVec2(a.x - 6 * k_, a.y - 14 * k_), ImVec2(a.x + 64 * k_, a.y + 42 * k_));
-    S::MenuTextB3(dl, ImVec2((a.x + b.x) * 0.5f, b.y + 34 * k_ + sube), 36 * k_, Es(de.txt), el, false, cw + hueco - 6 * k_);
+    S::MenuTextB3(dl, ImVec2((a.x + b.x) * 0.5f, y0 + ch + 34 * k_), 36 * k_, Es(de.txt), el, false, cw + hueco - 6 * k_);
   }
   Ayuda(dl, W, H, T::T("Empezar", "Start"), T::T("Volver", "Back"));
 }
@@ -928,6 +1090,8 @@ void Modo::AbrirTienda() {
 void Modo::Tienda(ImDrawList* fondo, ImDrawList* dl, float W, float H, uint16_t pad) {
   const int n = std::min(int(datos_.mejoras.size()), kMejorasPerm);
   if (MenuV2() && Recorrido() && t_pant_ > 3.0f) pad |= kB;
+  if (Pr().piloto && tienda_msg_ < 0 && t_pant_ > 1.5f) pad |= kA;   // pruebas (COMPRA=1): compra una vez y vuelve
+  else if (Pr().piloto && t_pant_ > 3.5f) pad |= kB;
   if (pad & (kB | kY)) {
     Sonar("atras", 5, 0);
     return Ir(Pantalla(p2_.volver_a));
@@ -938,16 +1102,29 @@ void Modo::Tienda(ImDrawList* fondo, ImDrawList* dl, float W, float H, uint16_t 
       GuardarProg();
       Sonar("compra", 3, 0);
       REXLOG_INFO("dbz3 survivors: tienda devuelto zeni={} total={}", dev, prog_.zeni);
-      std::snprintf(p2_.sub_msg, sizeof p2_.sub_msg, M::L("Devueltos %d zeni.", "Refunded %d zeni.", "%d zeni rendus.", "%d Zeni erstattet.", "Restituiti %d zeni."), dev);
+      std::snprintf(p2_.sub_msg, sizeof p2_.sub_msg, M::L("Devueltos %d zenie.", "Refunded %d zenie.", "%d zenie rendus.", "%d Zenie erstattet.", "Restituiti %d zenie."), dev);
     } else if (dev < 0) {
-      std::snprintf(p2_.sub_msg, sizeof p2_.sub_msg, "%s", T::T("No cabe el reembolso. Gasta zeni primero.", "Refund exceeds your Zeni limit."));
+      std::snprintf(p2_.sub_msg, sizeof p2_.sub_msg, "%s", T::T("No cabe el reembolso. Gasta zenie primero.", "Refund exceeds your Zenie limit."));
     } else {
       std::snprintf(p2_.sub_msg, sizeof p2_.sub_msg, "%s", M::L("No hay nada que devolver.", "Nothing to refund.", "Rien à rendre.", "Nichts zu erstatten.", "Niente da restituire."));
     }
     p2_.sub_msg_t = t_;
   }
   constexpr int kCols = 6;   // SUR-10: 18 mejoras = 6 x 3
+  // panel 1400x900 (nueve secciones: 52 px desde el borde del PNG); zona de contenido 60,66 + 1280x768
+  const float pw = std::min(W * 0.92f, 1400 * k_ * 0.95f), s = pw / 1400.0f, ph = 900 * s, px = (W - pw) * 0.5f, py = (H - ph) * 0.5f - 12 * k_;
+  const float cx = px + 60 * s, cy = py + 66 * s, cw = 1280 * s;
+  const float paso = cw / float(kCols), lado = 108 * s;
+  const auto centro = [&](int i) {
+    return ImVec2(cx + paso * (float(i % kCols) + 0.5f), cy + (136.0f + 176.0f * float(i / kCols)) * s);
+  };
+  const auto tam = [&](int i) { return lado * (i == tienda_sel_ ? 1.07f + 0.015f * std::sin(t_ * 4.0f) : 1.0f); };
   if (n > 0) {
+    tienda_sel_ = std::clamp(tienda_sel_, 0, n - 1);
+    if (RatonMenu(soltado_, pad)) {
+      const int i = FilaRaton(n, [&](int q) { return Centrada(centro(q), tam(q), tam(q)); }, pad);
+      if (i >= 0 && tienda_sel_ != i) tienda_sel_ = i, Sonar("mover", 2, 0);
+    }
     if (pad & kIzq) tienda_sel_ = (tienda_sel_ + n - 1) % n, Sonar("mover", 2, 0);
     if (pad & kDer) tienda_sel_ = (tienda_sel_ + 1) % n, Sonar("mover", 2, 0);
     if (pad & (kArriba | kAbajo)) tienda_sel_ = std::min((tienda_sel_ + kCols) % (((n + kCols - 1) / kCols) * kCols), n - 1), Sonar("mover", 2, 0);
@@ -965,21 +1142,18 @@ void Modo::Tienda(ImDrawList* fondo, ImDrawList* dl, float W, float H, uint16_t 
     }
   }
   FondoMenu(fondo, W, H, 0.6f);
-  // panel 1400x900 (nueve secciones: 52 px desde el borde del PNG); zona de contenido 60,66 + 1280x768
-  const float pw = std::min(W * 0.92f, 1400 * k_ * 0.95f), s = pw / 1400.0f, ph = 900 * s, px = (W - pw) * 0.5f, py = (H - ph) * 0.5f - 12 * k_;
   if (!DibujarNueveTex(dl, T3(kTiendaPanel), 52, 52, 52, 52, ImVec2(px, py), ImVec2(px + pw, py + ph), s))
     dl->AddRectFilled(ImVec2(px, py), ImVec2(px + pw, py + ph), IM_COL32(8, 30, 50, 224), 12 * k_);
-  const float cx = px + 60 * s, cy = py + 66 * s, cw = 1280 * s;
-  S::MenuTextB3(dl, ImVec2(cx + cw * 0.5f, cy + 56 * s), 52 * s, T::T("Tienda de mejoras", "Upgrade shop"), true, false, cw * 0.6f);
-  ZeniTotal(dl, ImVec2(cx + cw - 10 * s, cy + 56 * s), 40 * s);
-  const float paso = cw / float(kCols), lado = 108 * s;
+  const float barra = py + 53 * s;   // centro de la barra azul del panel
+  S::MenuTextB3(dl, ImVec2(cx + cw * 0.5f, barra), 46 * s, T::T("Tienda de mejoras", "Upgrade shop"), true, false, cw * 0.5f);
+  ZeniTotal(dl, ImVec2(cx + cw - 90 * s, barra), 36 * s);
   for (int i = 0; i < n; ++i) {
     const DefMejoraPerm& m = datos_.mejoras[size_t(i)];
     const int nivel = prog_.mejoras[i], precio = Precio(datos_, prog_, i);
     const bool el = i == tienda_sel_, puede = precio >= 0 && prog_.zeni >= precio;
     const int estado = nivel > 0 ? kCasillaComp : puede ? kCasillaDisp : kCasillaBloq;   // comprada = ya tiene nivel (marca)
-    const ImVec2 c(cx + paso * (float(i % kCols) + 0.5f), cy + (136.0f + 176.0f * float(i / kCols)) * s);
-    const float g = el ? 1.07f + 0.015f * std::sin(t_ * 4.0f) : 1.0f, l = lado * g, e = l / 192.0f;
+    const ImVec2 c = centro(i);
+    const float l = tam(i), e = l / 192.0f;
     if (el) dl->AddRectFilled(ImVec2(c.x - l * 0.56f, c.y - l * 0.56f), ImVec2(c.x + l * 0.56f, c.y + l * 0.56f), IM_COL32(255, 200, 40, 90), 14 * k_);
     DibujarImagen(dl, T3(estado), ImVec2(c.x - l * 0.5f, c.y - l * 0.5f), ImVec2(c.x + l * 0.5f, c.y + l * 0.5f));
     // icono a 112x112 en su icon_rect (40,32) del lienzo de 192: no tapa la marca de comprada
@@ -1013,7 +1187,7 @@ void Modo::Tienda(ImDrawList* fondo, ImDrawList* dl, float W, float H, uint16_t 
     char buf[128];
     if (msg)
       std::snprintf(buf, sizeof buf, "%s",
-                    tienda_ok_ ? T::T("¡Comprado!", "Bought!") : Precio(datos_, prog_, tienda_sel_) < 0 ? T::T("Ya está al máximo.", "Already maxed.") : T::T("Te faltan zeni.", "Not enough zeni."));
+                    tienda_ok_ ? T::T("¡Comprado!", "Bought!") : Precio(datos_, prog_, tienda_sel_) < 0 ? T::T("Ya está al máximo.", "Already maxed.") : T::T("Te faltan zenie.", "Not enough zenie."));
     else
       std::snprintf(buf, sizeof buf, T::T("Nivel %d de %d", "Level %d of %d"), prog_.mejoras[tienda_sel_], kNivelMax);
     TxtC(dl, 28 * s, ImVec2(cx + cw * 0.5f, dy + 80 * s), msg ? (tienda_ok_ ? IM_COL32(120, 255, 160, 255) : IM_COL32(255, 140, 120, 255)) : IM_COL32(255, 230, 140, 255), buf);
@@ -1021,8 +1195,8 @@ void Modo::Tienda(ImDrawList* fondo, ImDrawList* dl, float W, float H, uint16_t 
   if (MetaV2()) {
     char g[64];
     std::snprintf(g, sizeof g, "%s %lld", M::L("Invertido:", "Invested:", "Investi :", "Investiert:", "Investito:"), static_cast<long long>(TotalGastado(datos_, prog_)));
-    Txt(dl, 24 * s, ImVec2(cx + 10 * s, cy + 18 * s), IM_COL32(200, 210, 240, 255), g);
-    if (t_ - p2_.sub_msg_t < 2.2f) TxtC(dl, 30 * s, ImVec2(cx + cw * 0.5f, cy + 110 * s), IM_COL32(120, 255, 160, 255), p2_.sub_msg);
+    Txt(dl, 24 * s, ImVec2(cx + 96 * s, barra - 12 * s), IM_COL32(230, 235, 250, 255), g);
+    if (t_ - p2_.sub_msg_t < 2.2f) TxtC(dl, 30 * s, ImVec2(cx + cw * 0.5f, cy + 50 * s), IM_COL32(120, 255, 160, 255), p2_.sub_msg);
     return S::HelpLine(dl, ImVec2(W * 0.5f, H - 52 * k_), 34 * k_, {{"A", T::T("Comprar", "Buy")}, {"X", M::L("Devolver todo", "Refund all", "Tout rendre", "Alles erstatten", "Restituisci tutto")}, {"B", T::T("Volver", "Back")}});
   }
   Ayuda(dl, W, H, T::T("Comprar", "Buy"), T::T("Volver", "Back"));
@@ -1150,14 +1324,15 @@ void Modo::Marcador(ImDrawList* dl, float W, float H, float dt) {
     }
     {   // R23 SUR-5: la cara del jefe (marcador de B3) a la izquierda de la barra
       const ImVec2 ca(bx - 90 * k_, by - 10 * k_), cb(bx - 10 * k_, by + 70 * k_);
-      if (CaraB3(dl, B3Jefe(), ca, cb)) MarcoCara(dl, ca, cb, k_);
+      if (CaraB3(dl, B3Jefe(), ca, cb, IM_COL32_WHITE, false, FormaJefe())) MarcoCara(dl, ca, cb, k_);
     }
     dl->AddImage(jm->id(), ImVec2(bx, by), ImVec2(bx + 1000 * s, by + 72 * s));   // R23 SURV-6: marco debajo (su canal opaco tapaba la vida)
     dl->AddImage(jr->id(), ImVec2(bx, by), ImVec2(bx + 1000 * s * u, by + 72 * s), ImVec2(0, 0), ImVec2(u, 1));
     if (const int nf = j.NFases(); nf > 1)   // SUR-8: marcas de fase en la barra (66/33 %, o 50 %): la ya pasada, apagada
       for (int f = 1; f < nf; ++f) {
         const float um = j.UmbralFase_(f), xm = bx + (30.0f + 940.0f * um) * s;
-        dl->AddLine(ImVec2(xm, by + 12 * s), ImVec2(xm, by + 60 * s), b.fase > f ? IM_COL32(120, 110, 90, 200) : IM_COL32(255, 235, 170, 255), std::max(2.0f, 3 * s));
+        for (const float ym : {12.0f, 51.0f})   // dos muescas: entera cruzaba el nombre cuando cae al 50 %
+          dl->AddLine(ImVec2(xm, by + ym * s), ImVec2(xm, by + (ym + 9) * s), b.fase > f ? IM_COL32(120, 110, 90, 200) : IM_COL32(255, 235, 170, 255), std::max(2.0f, 3 * s));
       }
     char nb[96];
     std::snprintf(nb, sizeof nb, "%s   %.0f%%", Es(j.DJ().txt), double(pct_jefe * 100));
@@ -1184,7 +1359,7 @@ void Modo::Marcador(ImDrawList* dl, float W, float H, float dt) {
       const ImVec2 c(W * 0.5f, H * 0.55f), d(c.x - q.x, c.y - q.y);   // R23 SURV-7: la cara del jefe junto a su flecha, hacia dentro
       const float l = std::max(1.0f, std::sqrt(d.x * d.x + d.y * d.y)), r = 34 * k_;
       const ImVec2 fc(q.x + d.x / l * 78 * k_, q.y + d.y / l * 78 * k_);
-      if (CaraB3(dl, B3Jefe(), ImVec2(fc.x - r, fc.y - r), ImVec2(fc.x + r, fc.y + r))) MarcoCara(dl, ImVec2(fc.x - r, fc.y - r), ImVec2(fc.x + r, fc.y + r), k_ * 0.7f);
+      if (CaraB3(dl, B3Jefe(), ImVec2(fc.x - r, fc.y - r), ImVec2(fc.x + r, fc.y + r), IM_COL32_WHITE, false, FormaJefe())) MarcoCara(dl, ImVec2(fc.x - r, fc.y - r), ImVec2(fc.x + r, fc.y + r), k_ * 0.7f);
     }
   int cofres[kMaxObjetos], nc = 0;
   for (int i = 0; i < j.nObjetos; ++i)
@@ -1235,12 +1410,14 @@ void Modo::Marcador(ImDrawList* dl, float W, float H, float dt) {
         }
         {   // R23 SURV-7: retrato de B3 del jefe en la zona segura del marco (32,32 + 192x192 de 256)
           const float z = 96.0f * pr.ps;
-          CaraB3(dl, B3Jefe(), ImVec2(pr.pc.x - z, pr.pc.y - z), ImVec2(pr.pc.x + z, pr.pc.y + z), col, true);
+          CaraB3(dl, B3Jefe(), ImVec2(pr.pc.x - z, pr.pc.y - z), ImVec2(pr.pc.x + z, pr.pc.y + z), col, true, FormaJefe());
         }
         DibujarCuadro(dl, T3(kMarcoRetrato), 0, 1, ImVec2(128, 128), pr.pc, pr.ps, col);
         S::MenuTextB3(dl, ImVec2(pr.rc.x, pr.rc.y), 150 * pr.rs * 0.62f, Es(j.DJ().txt), true, false, 800 * pr.rs);
       } else {
       DibujarCuadro(dl, T3(kRotuloJefe), 0, 1, ImVec2(640, 180), pr.rc, pr.rs, col);
+      const float z = 96.0f * pr.ps;   // 25/12: sin el arte de la tanda 5 (paquete publico) el marco salia vacio
+      CaraB3(dl, B3Jefe(), ImVec2(pr.pc.x - z, pr.pc.y - z), ImVec2(pr.pc.x + z, pr.pc.y + z), col, true, FormaJefe());
       DibujarCuadro(dl, T3(kMarcoRetrato), 0, 1, ImVec2(128, 128), pr.pc, pr.ps, col);
       // nombre con la letra del juego en su zona (176,110 + 928x170; centro 640,195 del lienzo con ancla 640,180)
       S::MenuTextB3(dl, ImVec2(pr.rc.x, pr.rc.y + 15 * pr.rs), 170 * pr.rs * 0.6f, Es(j.DJ().txt), true, false, 928 * pr.rs);
@@ -1250,7 +1427,7 @@ void Modo::Marcador(ImDrawList* dl, float W, float H, float dt) {
     }
   }
   // rotulo de aviso (cada minuto y al salir el jefe): arte de la tanda 3 con el texto del motor en su zona (40,32 + 944x96 de 1024x160)
-  if (aviso_jefe_ >= 0 && !(MetaV2() && j.estado == Estado::Eligiendo)) {   // v2: en la subida / el cofre el aviso espera su turno
+  if (aviso_jefe_ >= 0 && !(MetaV2() && j.estado == Estado::Eligiendo) && !(rw_ && pres_t_ >= 0)) {   // v2: en la subida / el cofre (y rework: en la presentacion del jefe) el aviso espera su turno
     aviso_jefe_ += pausa_ ? 0 : dt;
     const float a = std::min(1.0f, std::min(aviso_jefe_ * 4.0f, (3.0f - aviso_jefe_) * 2.0f));
     if (a > 0) {
@@ -1260,7 +1437,7 @@ void Modo::Marcador(ImDrawList* dl, float W, float H, float dt) {
       const bool hay_barra = pres_t_ < 0 && j.jefe.estado != EstadoJefe::Ausente && j.jefe.estado != EstadoJefe::Muerto;
       // R23 SURV-7: el rojo del jefe va pegado bajo su barra (un solo bloque de HUD; antes flotaba entre el jefe y el jugador) y el de
       // oleada es una linea de texto bajo el reloj, sin caja (en cuatro rondas se dijo que tapaba la accion)
-      const float cy = aviso_rojo_ ? (hay_barra ? y1 + ni + 196 * k_ : y1 + ni + 60 * k_) : (hay_barra ? y1 + ni + 156 * k_ : y1 + ni * 0.5f + 82 * k_);
+      const float cy = rw_ ? BajoReloj() + (aviso_rojo_ ? 34 * k_ : 0) : aviso_rojo_ ? (hay_barra ? y1 + ni + 196 * k_ : y1 + ni + 60 * k_) : (hay_barra ? y1 + ni + 156 * k_ : y1 + ni * 0.5f + 82 * k_);
       const ImU32 col = IM_COL32(255, 255, 255, int(255 * a));
       const ps2::Tex* roja = aviso_rojo_ ? T3(kRotuloDerrota) : nullptr;   // R23 SURV-6: el del jefe con las cintas rojas del rotulo de derrota
       if (roja) {
@@ -1291,9 +1468,13 @@ void Modo::Marcador(ImDrawList* dl, float W, float H, float dt) {
     Ficha(dl, datos_.pasivas[size_t(t.def)].icono.c_str(), ImVec2(W - m - lado - i * paso, fy), lado, t.nivel, false, t.nivel >= kNivelMax);
   }
   // linea de ayuda de la partida: abajo en el centro, entre las casillas de tecnicas y las de pasivas (no tapa al jugador)
-  if (!fin_ && !pausa_ && j.estado == Estado::Jugando && j.tiempo < 12.0f)   // R23 SURV-6: solo al empezar (luego esta en la pausa)
-    TxtC(dl, 26 * k_, ImVec2(W * 0.5f, H - m - 14 * k_), IM_COL32(230, 235, 250, 190),
-         T::T("Start: pausa    Zoom: rueda / + - / palanca derecha", "Start: pause    Zoom: wheel / + - / right stick"));
+  if (!fin_ && !pausa_ && j.estado == Estado::Jugando && j.tiempo < 12.0f && p2_.logro_mostrado < 0) {   // R23 SURV-6: solo al empezar (luego esta en la pausa)
+    const char* ht = T::T("Start: pausa    Zoom: rueda / + - / palanca derecha", "Start: pause    Zoom: wheel / + - / right stick");
+    const float hfs = 26 * k_, hw = Medir(hfs, ht).x * 0.5f + 22 * k_, hy = H - m - 16 * k_;
+    dl->AddRectFilled(ImVec2(W * 0.5f - hw, hy - 18 * k_), ImVec2(W * 0.5f + hw, hy + 18 * k_), IM_COL32(6, 14, 28, 175), 18 * k_);
+    dl->AddRect(ImVec2(W * 0.5f - hw, hy - 18 * k_), ImVec2(W * 0.5f + hw, hy + 18 * k_), IM_COL32(214, 128, 44, 140), 18 * k_, 0, 1.5f * k_);
+    TxtC(dl, hfs, ImVec2(W * 0.5f, hy), IM_COL32(235, 240, 252, 235), ht);
+  }
   // dano recibido: borde rojo
   flash_ = std::max(0.0f, flash_ - dt * 3.0f);
   if (flash_ > 0) dl->AddRect(ImVec2(0, 0), ImVec2(W, H), IM_COL32(255, 30, 20, int(150 * flash_)), 0, 0, 26 * k_);
@@ -1302,10 +1483,159 @@ void Modo::Marcador(ImDrawList* dl, float W, float H, float dt) {
   if (MetaV2() && j.config.meta_v2) AvisoLogro(dl, W, k_, dt, !pausa_ && j.estado == Estado::Jugando, p2_);
 }
 
+// Ficha del luchador en el rework: lo que lo hace distinto (ventaja y pega) y su firma con el boton
+void Modo::FichaRework(ImDrawList* dl, const DefLuchador& l, const DefPersonaje& p, float x, float y, float w, float y1) {
+  const ImU32 gris = IM_COL32(200, 210, 240, 255), oro = IM_COL32(255, 225, 90, 255);
+  char b[96];
+  std::snprintf(b, sizeof b, "%s %.0f    %s %.1f    %s %.1f", T::T("Vida", "Health"), double(p.vida), T::T("Velocidad", "Speed"), double(p.velocidad),
+                M::L("Alcance", "Pickup", "Portée", "Reichweite", "Portata"), double(p.recogida));
+  TxtMax(dl, 28 * k_, ImVec2(x, y), oro, b, w);
+  dl->AddLine(ImVec2(x, y + 38 * k_), ImVec2(x + w, y + 38 * k_), IM_COL32(200, 120, 40, 120), 1.5f * k_);
+  y += 58 * k_;
+  static const char* que[][2] = {
+      {"", ""}, {"Rayo ancho hacia donde miras: gíralo mientras dura.", "Wide beam where you face: turn it while it lasts."},
+      {"Cae delante de ti y arrasa la zona.", "Falls ahead of you and wrecks the area."},
+      {"Estalla a tu alrededor.", "Bursts all around you."},
+      {"Se lo juega todo: estalla y te cuesta vida.", "All in: it bursts and costs you health."},
+      {"Atraviesa la horda sin que te toquen.", "Charge through the horde untouched."},
+      {"Fantasmas que buscan a su presa y explotan.", "Ghosts that hunt their prey and explode."},
+      {"Barrera: nada te daña y quema a quien la toca.", "Barrier: nothing hurts you and it burns whoever touches it."},
+      {"Paraliza a todos los que te rodean.", "Freezes everyone around you."},
+      {"Disco que corta todo a su paso: se dirige hacia donde miras.", "A disc that cuts everything in its path: it steers where you face."},
+      {"El bastón crece, da dos vueltas y manda lejos a todos.", "The pole grows, spins twice and bats everyone away."}};
+  const auto bloque = [&](const char* et, const char* t, float fs, const char* gl = nullptr) {
+    if (gl) {
+      const float gs = 34 * k_, gw = S::Glyph(nullptr, gl, ImVec2(0, 0), gs), ew = std::min(Medir(32 * k_, et).x, w - gw - 12 * k_);
+      const float sx = x + (w - (gw + 12 * k_ + ew)) * 0.5f;
+      S::Glyph(dl, gl, ImVec2(sx, y), gs);
+      S::MenuTextB3(dl, ImVec2(sx + gw + 12 * k_ + ew * 0.5f, y), 32 * k_, et, true, false, w - gw - 12 * k_);
+    } else {
+      S::MenuTextB3(dl, ImVec2(x + w * 0.5f, y), 32 * k_, et, true, false, w);
+    }
+    y += 28 * k_;
+    Txt(dl, fs, ImVec2(x, y), gris, t, w);
+    y += Medir(fs, t, w).y + 28 * k_;
+  };
+  const float fs = 28 * k_;
+  const size_t f = std::min<size_t>(size_t(l.firma), std::size(que) - 1);
+  bloque(T::T("Ventaja", "Strength"), Es(l.txt), fs);
+  bloque(T::T("Desventaja", "Weakness"), Desc(l.txt), fs);
+  if (y < y1) bloque(T::T(l.firma_es.c_str(), l.firma_en.c_str()), T::T(que[f][0], que[f][1]), fs, "X");
+}
+
+// Subida de nivel, pacto y deseo del rework, en las cartas de Budokai 3 (data_usi 2068-2071)
+void Modo::CartasRework(ImDrawList* dl, float W, float H) {
+  const Juego& j = *j_;
+  const float k = k_, en = Suave(t_opc_ / 0.25f);
+  const int que = j.rw.eligiendo;   // 0 subida, 1 pacto, 2 deseo
+  dl->AddRectFilled(ImVec2(0, 0), ImVec2(W, H), que == 1 ? IM_COL32(26, 0, 10, int(225 * en)) : IM_COL32(0, 0, 10, int(220 * en)));
+  if (const ps2::Tex* r = Arte("nativo/rayos.png")) DibujarImagen(dl, r, ImVec2(0, 0), ImVec2(W, H), que == 1 ? IM_COL32(255, 70, 90, int(90 * en)) : que == 2 ? IM_COL32(255, 215, 110, int(120 * en)) : IM_COL32(120, 170, 255, int(80 * en)));
+  char buf[128];
+  if (que == 2) {
+    std::snprintf(buf, sizeof buf, "%s", T::T("¡Shenron concede un deseo!", "Shenron grants one wish!"));
+    for (int i = 0; i < kEsferas; ++i) {
+      char f[32];
+      std::snprintf(f, sizeof f, "nativo/esfera_%d.png", i + 1);
+      const float s = 38 * k * (1 + 0.05f * std::sin(t_ * 5 + float(i))), x = W * 0.5f + (float(i) - 3) * 96 * k;
+      if (const ps2::Tex* e = Arte(f)) DibujarImagen(dl, e, ImVec2(x - s, 92 * k - s), ImVec2(x + s, 92 * k + s), IM_COL32(255, 255, 255, int(255 * en)));
+    }
+  } else if (que == 1) {
+    std::snprintf(buf, sizeof buf, "%s", T::T("Pacto: ganas algo y pierdes algo", "Pact: gain something, lose something"));
+  } else {
+    std::snprintf(buf, sizeof buf, "%s  %s %d", M::L("¡Subes de nivel!", "Level up!", "Niveau supérieur !", "Stufenaufstieg!", "Livello superiore!"), M::L("Nivel", "Level", "Niveau", "Stufe", "Livello"), j.jugador.nivel);
+  }
+  S::MenuTextB3(dl, ImVec2(W * 0.5f, 180 * k - (1 - en) * 40 * k), 54 * k, buf, true, false, 1200 * k);
+  if (!que) {
+    std::snprintf(buf, sizeof buf, "%d", j.zeni);
+    const float fs = 36 * k, w = Medir(fs, buf).x;
+    Txt(dl, fs, ImVec2(W - 40 * k - w, 50 * k), IM_COL32(255, 230, 120, 255), buf);
+    if (const ps2::Tex* z = Arte(kArte3[kObjeto0 + int(TipoObjeto::Zeni)])) DibujarCuadro(dl, z, 0, 1, ImVec2(64, 64), ImVec2(W - 40 * k - w - fs * 0.75f, 50 * k + fs * 0.5f), fs * 1.3f / 128.0f);
+  }
+  const int n = j.nOpciones;
+  for (int i = 0; i < n; ++i) {
+    const Opcion& o = j.opciones[i];
+    const auto [a, ce, p0, p1] = CartaSubida(i, n, op_sel_, true, W, H, k, t_, t_opc_);
+    if (a <= 0) continue;
+    const bool el = i == op_sel_, evo = o.tipo == TipoOpcion::Evolucion;
+    const float s = (p1.x - p0.x) / 534.0f;
+    const int al = int(255 * a);
+    const char* carta = que == 1 ? "nativo/carta2.png" : que == 2 || evo || o.rareza == Rareza::Legendaria ? "nativo/carta1.png" : o.rareza == Rareza::Comun ? "nativo/carta4.png" : o.rareza == Rareza::PocoComun ? "nativo/carta3.png" : "nativo/carta2.png";
+    ImVec4 tn(1, 1, 1, a);
+    if (que == 1) tn.y = 0.72f, tn.z = 0.72f;
+    else if (o.rareza == Rareza::Epica && !evo && !que) tn.y = 0.66f;
+    if (!el) tn.x *= 0.72f, tn.y *= 0.72f, tn.z *= 0.76f;   // la no elegida, apagada
+    if (const ps2::Tex* c = Arte(carta)) DibujarImagen(dl, c, p0, p1, ImGui::ColorConvertFloat4ToU32(tn));
+    else dl->AddRectFilled(p0, p1, IM_COL32(16, 38, 50, al), 14 * k);
+    if (el) dl->AddRect(ImVec2(p0.x - 3 * k, p0.y - 3 * k), ImVec2(p1.x + 3 * k, p1.y + 3 * k), IM_COL32(255, 215, 80, int((190 + 60 * std::sin(t_ * 6)) * a)), 14 * k, 0, 5 * k);
+    const auto P = [&](float x, float y) { return ImVec2(p0.x + x * s, p0.y + y * s); };
+    const ImU32 ico = el ? IM_COL32(255, 255, 255, al) : IM_COL32(195, 195, 205, al);
+    if (que) {   // pacto y deseo: la Esfera o el sello nativos, sin icono de tecnica
+      char f[32];
+      std::snprintf(f, sizeof f, "nativo/esfera_%d.png", 1 + (o.def + 7) % 7);
+      if (const ps2::Tex* e = Arte(que == 2 ? f : o.def < 0 ? "nativo/dorso1.png" : "nativo/aura.png")) {
+        const float hh = 180.0f, ww = que == 2 ? 180.0f : o.def < 0 ? 167.0f : 109.0f;
+        DibujarImagen(dl, e, P(272 - ww * 0.5f, 132 - hh * 0.5f), P(272 + ww * 0.5f, 132 + hh * 0.5f), que == 1 && o.def >= 0 ? IM_COL32(255, 90, 90, al) : ico);
+      }
+    } else {
+      IconoEn(dl, j.Icono(o), P(177, 38), P(367, 228), ico);
+    }
+    const Textos& tx = j.Texto(o);
+    S::MenuTextB3(dl, P(267, 320), 44 * s, Es(tx), el, false, 450 * s);
+    if (!que && o.tipo != TipoOpcion::Curar) {
+      const int antes = NivelAntes(j, o);
+      char ln[64];
+      LineaCambio(datos_, j, o, ln, sizeof ln);
+      if (evo) std::snprintf(buf, sizeof buf, "%s", M::L("¡Evolución!", "Evolution!", "Évolution !", "Entwicklung!", "Evoluzione!"));
+      else if (antes == 0) std::snprintf(buf, sizeof buf, "%s · %s", M::L("¡Nueva!", "New!", "Nouveau !", "Neu!", "Nuova!"), RarezaTxt(o.rareza));
+      else std::snprintf(buf, sizeof buf, "%s %d -> %d%s%s", M::L("Nv.", "Lv.", "Niv.", "St.", "Liv."), antes, o.nivel, ln[0] ? "   " : "", ln);
+      TxtC(dl, std::min(28.0f, 28.0f * 440 / std::max(1.0f, Medir(28, buf).x)) * s, P(267, 376), antes == 0 ? IM_COL32(150, 255, 180, al) : IM_COL32(255, 230, 140, al), buf);
+    }
+    float fd = 31 * s;
+    while (fd > 20 * s && Medir(fd, Desc(tx), 450 * s).y > 128 * s) fd *= 0.94f;
+    Txt(dl, fd, P(42, 420), IM_COL32(240, 243, 252, al), Desc(tx), 450 * s);
+  }
+  if (!que) {   // re-sortear, saltar y desterrar
+    const bool ok[3] = {j.PuedeResortear(), true, PuedeDesterrar(j, op_sel_)};
+    const char* letra[3] = {"X", "Y", "LB"};
+    const DefSubida& sb = datos_.subida;
+    char t1[3][64];
+    std::snprintf(t1[0], 64, "%s  %d", M::L("Re-sortear", "Reroll", "Retirer", "Neu würfeln", "Ritira"), j.CosteResortear());
+    std::snprintf(t1[1], 64, "%s  +%d / +%.0f%%", M::L("Saltar", "Skip", "Passer", "Überspringen", "Salta"), sb.saltar_zeni, double(sb.saltar_vida * 100));
+    std::snprintf(t1[2], 64, "%s  (%d)", M::L("Desterrar", "Banish", "Bannir", "Verbannen", "Bandisci"), j.DesterrosRestantes());
+    for (int i = 0; i < 3; ++i) {
+      const auto [a, b] = BotonSubida(i, W, k);
+      const float bw = b.x - a.x, bh = b.y - a.y;
+      const int al = int(255 * en);
+      DibujarNueve(dl, "ui_boton_normal", a, b, 0.00783f * bh, ok[i] ? IM_COL32(255, 255, 255, al) : IM_COL32(120, 120, 130, al));
+      S::Glyph(dl, letra[i], ImVec2(a.x + bh * 0.2f, a.y + bh * 0.5f), bh * 0.56f);
+      TxtMax(dl, 32 * k, ImVec2(a.x + bh * 1.05f, a.y + bh * 0.5f - 32 * k * 0.55f), ok[i] ? IM_COL32(245, 245, 255, al) : IM_COL32(150, 150, 165, al), t1[i], bw - bh * 1.2f);
+    }
+    if (t_ - p2_.sub_msg_t < 1.6f) TxtC(dl, 30 * k, ImVec2(W * 0.5f, BotonSubida(1, W, k).b.y + 36 * k), IM_COL32(255, 170, 120, 255), p2_.sub_msg);
+  }
+  S::HelpLine(dl, ImVec2(W * 0.5f, H - 52 * k), 34 * k, {{"A", M::L("Elegir", "Choose", "Choisir", "Wählen", "Scegli")}});
+}
+
+// Resultado del rework, bajo el panel: las Esferas reunidas y lo que se hizo en la partida
+void Modo::ResultadoRework(ImDrawList* dl, ImVec2 a, ImVec2 b, float k) {
+  const EstadoRework& r = j_->rw;
+  const float y = (a.y + b.y) * 0.5f, s = 25 * k;
+  float x = a.x;
+  for (int i = 0; i < kEsferas; ++i, x += 58 * k) {
+    char f[32];
+    std::snprintf(f, sizeof f, "nativo/esfera_%d.png", i + 1);
+    if (const ps2::Tex* e = Arte(f)) DibujarImagen(dl, e, ImVec2(x, y - s), ImVec2(x + 2 * s, y + s), i < r.esferas ? IM_COL32_WHITE : IM_COL32(50, 50, 62, 220));
+  }
+  char t[160];
+  std::snprintf(t, sizeof t, T::T("Objetivos %d de %d    Firmas %d    Esquives justos %d    Pactos %d", "Objectives %d of %d    Signatures %d    Just dodges %d    Pacts %d"),
+                r.objetivos_ok, r.objetivos_ok + r.objetivos_mal, r.firmas, r.justos, r.firmados);
+  TxtMax(dl, 30 * k, ImVec2(x + 24 * k, y - 17 * k), IM_COL32(235, 240, 255, 255), t, b.x - x - 24 * k);
+}
+
 void Modo::Subida(ImDrawList* dl, float W, float H) {
   const Juego& j = *j_;
   if (MetaV2() && j.config.meta_v2) {   // A10 / A11: tarjetas por rareza, re-sortear / saltar / desterrar y el cofre como espectaculo
     const Ctx c{nullptr, dl, W, H, k_, t_, t_opc_, datos_, j, p2_, prog_, op_sel_};
+    if (rw_ && !j.CofreAbierto()) return CartasRework(dl, W, H);
     return j.CofreAbierto() ? CofreV2(c) : SubidaV2(c);
   }
   const float en = Suave(t_opc_ / 0.25f);
@@ -1316,15 +1646,11 @@ void Modo::Subida(ImDrawList* dl, float W, float H) {
   std::snprintf(buf, sizeof buf, "%s %d", T::T("Nivel", "Level"), j.jugador.nivel);
   TxtC(dl, 34 * k_, ImVec2(W * 0.5f, 185 * k_), IM_COL32(255, 230, 140, int(255 * en)), buf);
   const int n = j.nOpciones;
-  const float h = 560 * k_, w = h * 400.0f / 560.0f, hueco = 40 * k_, x0 = (W - (n * w + (n - 1) * hueco)) * 0.5f, y0 = H * 0.5f - h * 0.5f + 40 * k_;
   for (int i = 0; i < n; ++i) {
     const Opcion& o = j.opciones[i];
-    const float a = Suave((t_opc_ - 0.08f * float(i)) / 0.3f);
+    const auto [a, c, p0, p1] = CartaSubida(i, n, op_sel_, false, W, H, k_, t_, t_opc_);
     if (a <= 0) continue;
     const bool el = i == op_sel_;
-    const float g = el ? 1.04f + 0.01f * std::sin(t_ * 4.0f) : 1.0f;
-    const ImVec2 c(x0 + i * (w + hueco) + w * 0.5f, y0 + h * 0.5f + (1 - a) * 140 * k_);
-    const ImVec2 p0(c.x - w * 0.5f * g, c.y - h * 0.5f * g), p1(c.x + w * 0.5f * g, c.y + h * 0.5f * g);
     const float cw = p1.x - p0.x, ch = p1.y - p0.y;
     const int al = int(255 * a);
     if (el) dl->AddRectFilled(ImVec2(p0.x - 8 * k_, p0.y - 8 * k_), ImVec2(p1.x + 8 * k_, p1.y + 8 * k_), IM_COL32(255, 200, 40, int(60 * a)), 22 * k_);
@@ -1349,6 +1675,12 @@ void Modo::Subida(ImDrawList* dl, float W, float H) {
   Ayuda(dl, W, H, T::T("Elegir", "Choose"), nullptr);
 }
 
+void RatonPausa(float W, float H, float k, int& seleccion, uint16_t& pad) {
+  if (!RatonMenu(true, pad)) return;
+  const int i = FilaRaton(2, [&](int q) { return BotonPausa(q, W, H, k); }, pad);
+  if (i >= 0) seleccion = i;
+}
+
 void Modo::Pausa(ImDrawList* dl, float W, float H) {
   dl->AddRectFilled(ImVec2(0, 0), ImVec2(W, H), IM_COL32(0, 0, 10, 150));
   // tanda 4: panel de pausa (900x700, nueve secciones de 52 desde el borde del PNG; contenido 52,57 + 795x587)
@@ -1360,15 +1692,15 @@ void Modo::Pausa(ImDrawList* dl, float W, float H) {
   const Juego& j = *j_;
   char buf[160], reloj[16];
   Reloj15(reloj, sizeof reloj, j.Minuto());
-  std::snprintf(buf, sizeof buf, "%s%s  ·  %s  ·  %s %d", Es(j.Escenario().txt), j.config.dificultad ? T::T(" (difícil)", " (hard)") : "", reloj,
+  std::snprintf(buf, sizeof buf, "%s%s  ·  %s  ·  %s %d", Es(j.Escenario().txt), j.config.dificultad > 1 ? T::T(" (extremo)", " (extreme)") : j.config.dificultad ? T::T(" (difícil)", " (hard)") : "", reloj,
                 T::T("Nivel", "Level"), j.jugador.nivel);
   TxtC(dl, 28 * s, ImVec2(cx, cy + 112 * s), IM_COL32(220, 228, 250, 255), buf);
   const char* op[2] = {T::T("Continuar", "Resume"), T::T("Salir al HUB", "Quit to the HUB")};
   for (int i = 0; i < 2; ++i) {
-    const float bw = 460 * s, bh = bw * 80.0f / 320.0f, by = cy + 170 * s + float(i) * (bh + 18 * s);
-    const ImVec2 a(cx - bw * 0.5f, by), b(cx + bw * 0.5f, by + bh);
+    const auto [a, b] = BotonPausa(i, W, H, k_);
+    const float bh = b.y - a.y;
     DibujarNueve(dl, pausa_sel_ == i ? "ui_boton_encima" : "ui_boton_normal", a, b, 0.9f * s);
-    S::MenuTextB3(dl, ImVec2(cx, by + bh * 0.5f), 38 * s, op[i], pausa_sel_ == i, false, bw * 0.85f);
+    S::MenuTextB3(dl, ImVec2(cx, a.y + bh * 0.5f), 38 * s, op[i], pausa_sel_ == i, false, (b.x - a.x) * 0.85f);
   }
   if (j.vidas_extra > 0) TxtC(dl, 26 * s, ImVec2(cx, y0 + ph - 100 * s), IM_COL32(150, 255, 170, 230), T::T("Te queda una vida extra.", "You have an extra life left."));
   TxtC(dl, 26 * s, ImVec2(cx, y0 + ph - 62 * s), IM_COL32(220, 225, 245, 230),
@@ -1421,7 +1753,7 @@ void Modo::Resultados(ImDrawList* fondo, ImDrawList* dl, float W, float H, uint1
   const bool v2 = MetaV2() && j.config.meta_v2;
   if (v2 && p2_.res_partidas != prog_.partidas) {   // una vez por partida: logros finales, cofres a los totales y guardado
     FinV2(j);
-    REXLOG_INFO("dbz3 survivors: resultados v2 puntos={} record={} nuevos_logros={}", PuntosPartida(int(j.tiempo), j.derrotados, j.estado == Estado::Victoria), p2_.res_record ? 1 : 0, p2_.res_logros.size());
+    REXLOG_INFO("dbz3 survivors: resultados v2 puntos={} record={} nuevos_logros={} zeni={}", PuntosPartida(int(j.tiempo), j.derrotados, j.estado == Estado::Victoria), p2_.res_record ? 1 : 0, p2_.res_logros.size(), prog_.zeni);
   }
   // RANK-ONLINE: la partida (de verdad, no las de prueba) puede ir al ranking mundial con X
   dbz3::rank::Partida rk;
@@ -1444,6 +1776,12 @@ void Modo::Resultados(ImDrawList* fondo, ImDrawList* dl, float W, float H, uint1
     p2_.sub_msg_t = t_;
   }
   if (pad & kB) return MenuV2() ? Ir(Pantalla(kPantPortada)) : Salir();   // v2: B vuelve al menu propio
+  if (Pr().piloto && t_pant_ > 6.0f && Pr().serie + 1 < Pr().Serie()) {   // pruebas: la siguiente de la lista, con el progreso leido otra vez del disco
+    ++Pr().serie;
+    REXLOG_INFO("dbz3 survivors: prueba: partida {} de {}", Pr().serie + 1, Pr().Serie());
+    LeerProg();
+    return Ir(Pantalla::Eleccion);
+  }
   if (pad & kA) return Empezar(sel_, escn_, dif_);
   if (pad & kY) return Ir(Pantalla::Mapa);   // otro escenario
   const float k_cierre = REXCVAR_GET(dbz3_survivors_cierre_b3) ? cierre::Escala(W, H) : 0;
@@ -1452,9 +1790,10 @@ void Modo::Resultados(ImDrawList* fondo, ImDrawList* dl, float W, float H, uint1
   if (b3) {
     fondo->AddRectFilled(ImVec2(0, 0), ImVec2(W, H), IM_COL32(10, 14, 28, 255));
     if (const S::Pic p = S::Img("fondo_duelo")) {  // mismo fondo B3 que usa el Duelo, manteniendo su proporcion
-      const float s = std::max(W / p.w, H / p.h);
-      S::DrawPic(fondo, p, ImVec2((W - p.w * s) * 0.5f, (H - p.h * s) * 0.5f),
-                 ImVec2((W + p.w * s) * 0.5f, (H + p.h * s) * 0.5f), ImVec4(0, 0, 0, 0), IM_COL32(255, 255, 255, 150));
+      const float pw = p.w == p.h ? 900.0f : p.w, ph = pw * 0.75f;   // el dibujo ocupa 900x675 de la textura (como S::Backdrop); el resto es margen vacio
+      const float s = std::max(W / pw, H / ph);
+      S::DrawPic(fondo, p, ImVec2((W - pw * s) * 0.5f, (H - ph * s) * 0.5f),
+                 ImVec2((W + pw * s) * 0.5f, (H + ph * s) * 0.5f), ImVec4(0, 0, pw, ph), IM_COL32(255, 255, 255, 150));
     }
   } else {
     FondoMenu(fondo, W, H, 0.5f);
@@ -1492,12 +1831,16 @@ void Modo::Resultados(ImDrawList* fondo, ImDrawList* dl, float W, float H, uint1
   }
   if (b3) S::Frame(dl, ImVec2(x0, y0), ImVec2(x0 + pw, y0 + ph), 0.8f * k, true);
   else DibujarNueve(dl, "ui_panel_resultados", ImVec2(x0, y0), ImVec2(x0 + pw, y0 + ph), 0.8f * k, IM_COL32(255, 255, 255, int(255 * a)));
+  const Modelo jugador = ModeloDe(datos_.personajes[size_t(j.personaje)].fid);
   if (b3) {
     const ImU32 viva = IM_COL32(255, 255, 255, int(255 * a)), apagada = IM_COL32(164, 168, 180, int(255 * a));
     const ImVec2 p(x0 + 90 * k, y0 + 178 * k), q(x0 + 229 * k, p.y);
     for (const auto& [es_jefe, ini] : {std::pair{false, p}, std::pair{true, q}}) {
       const ImVec2 fin(ini.x + 110 * k, ini.y + 110 * k);
-      if (CaraB3(dl, es_jefe ? B3Jefe() : B3Jugador(), ini, fin, gana != es_jefe ? viva : apagada, true))
+      if ((a >= 1 && gana != es_jefe && heroe_escena3d::RetratoB3(dl, ini, fin, es_jefe ? B3Jefe() : jugador.b3,
+              es_jefe ? FormaJefe() : jugador.forma, es_jefe ? -1 : jugador.fid, false, combate_)) ||
+          CaraB3(dl, es_jefe ? B3Jefe() : jugador.b3, ini, fin, gana != es_jefe ? viva : apagada,
+                 true, es_jefe ? FormaJefe() : jugador.forma))
         S::Frame(dl, ini, fin, 0.38f * k, false);
     }
   } else if (v2) {   // R23 SUR-5: a los lados del panel, la cara del luchador (izquierda) y la del jefe (derecha); la del perdedor, apagada
@@ -1505,8 +1848,8 @@ void Modo::Resultados(ImDrawList* fondo, ImDrawList* dl, float W, float H, uint1
     if (cs > 80 * k_) {
       const ImU32 vivo = IM_COL32(255, 255, 255, int(255 * a)), apagado = IM_COL32(170, 170, 180, int(255 * a));
       const ImVec2 la(x0 - 15 * k_ - cs, cy0), lb(la.x + cs, cy0 + cs), ra(x0 + pw + 15 * k_, cy0), rb(ra.x + cs, cy0 + cs);
-      if (CaraB3(dl, B3Jugador(), la, lb, gana ? vivo : apagado)) MarcoCara(dl, la, lb, k_);
-      if (CaraB3(dl, B3Jefe(), ra, rb, gana ? apagado : vivo)) MarcoCara(dl, ra, rb, k_);
+      if (CaraB3(dl, jugador.b3, la, lb, gana ? vivo : apagado, false, jugador.forma)) MarcoCara(dl, la, lb, k_);
+      if (CaraB3(dl, B3Jefe(), ra, rb, gana ? apagado : vivo, false, FormaJefe())) MarcoCara(dl, ra, rb, k_);
       // encargo 4: en la derrota, el luchador de rodillas bajo su cara (pieza propia, sin rasgos de nadie)
       if (!gana)
         if (const ps2::Tex* dr = Arte("encargo4/derrota.png")) {
@@ -1575,7 +1918,7 @@ void Modo::Resultados(ImDrawList* fondo, ImDrawList* dl, float W, float H, uint1
     fy += b3 ? 37 * k : fs * 1.35f;
   };
   fila(T::T("Personaje", "Fighter"), Es(datos_.personajes[size_t(j.personaje)].txt));
-  std::snprintf(buf, sizeof buf, "%s%s", Es(j.Escenario().txt), j.config.dificultad ? T::T(" (difícil)", " (hard)") : "");
+  std::snprintf(buf, sizeof buf, "%s%s", Es(j.Escenario().txt), j.config.dificultad > 1 ? T::T(" (extremo)", " (extreme)") : j.config.dificultad ? T::T(" (difícil)", " (hard)") : "");
   fila(T::T("Escenario", "Stage"), buf);
   fila(T::T("Tiempo", "Time"), reloj);
   std::snprintf(buf, sizeof buf, "%d", j.jugador.nivel);
@@ -1585,10 +1928,10 @@ void Modo::Resultados(ImDrawList* fondo, ImDrawList* dl, float W, float H, uint1
   std::snprintf(buf, sizeof buf, "+%d  (%s %d)", j.zeni, T::T("total", "total"), prog_.zeni);   // tanda 4: van a la tienda
   if (const ps2::Tex* z = b3 ? nullptr : T3(kObjeto0 + int(TipoObjeto::Zeni)))   // la moneda junto a la cifra
     DibujarCuadro(dl, z, 0, 1, ImVec2(64, 124), ImVec2(fx + 260 * k_ + Medir(fs, buf).x + 30 * k_, fy + fs * 1.05f), fs * 1.3f / 128.0f);
-  fila(T::T("Zeni", "Zeni"), buf);
+  fila(T::T("Zenie", "Zenie"), buf);
   const int puntos = PuntosPartida(int(j.tiempo), j.derrotados, gana);
   if (v2) {   // A14: puntos y el mejor de este escenario y dificultad
-    std::snprintf(buf, sizeof buf, "%d  (%s %d)", puntos, M::L("mejor", "best", "meilleur", "Bestwert", "migliore"), prog_.record[std::clamp(j.config.escenario, 0, kMaxEscenarios - 1)][j.config.dificultad & 1]);
+    std::snprintf(buf, sizeof buf, "%d  (%s %d)", puntos, M::L("mejor", "best", "meilleur", "Bestwert", "migliore"), prog_.record[std::clamp(j.config.escenario, 0, kMaxEscenarios - 1)][std::min(j.config.dificultad, int(std::size(prog_.record[0])) - 1)]);
     fila(M::L("Puntos", "Points", "Points", "Punkte", "Punti"), buf);
   }
   // dano por tecnica: las 5 primeras con su icono
@@ -1601,17 +1944,31 @@ void Modo::Resultados(ImDrawList* fondo, ImDrawList* dl, float W, float H, uint1
   fy = std::max(fy + 14 * k, y0 + 430 * k);   // debajo de la medalla
   if (b3) {
     if (v2) {
-      std::string lista;
+      std::vector<std::string> trozos;
       for (int q = 0; q < j.nTecnicas + j.nPasivas; ++q) {
         const bool tec = q < j.nTecnicas;
         const Poseida& ps = tec ? j.tecnicas[q] : j.pasivas[q - j.nTecnicas];
         if (ps.def < 0 || size_t(ps.def) >= (tec ? datos_.tecnicas.size() : datos_.pasivas.size())) continue;
-        if (!lista.empty()) lista += " / ";
-        lista += Es(tec ? datos_.tecnicas[size_t(ps.def)].txt : datos_.pasivas[size_t(ps.def)].txt);
-        lista += " " + std::to_string(ps.nivel);
+        trozos.push_back(std::string(Es(tec ? datos_.tecnicas[size_t(ps.def)].txt : datos_.pasivas[size_t(ps.def)].txt)) + " " + std::to_string(ps.nivel));
       }
-      if (!lista.empty()) TxtMax(dl, 25 * k, ImVec2(x0 + 110 * k, fy), IM_COL32(255, 223, 132, 255), lista.c_str(), pw - 220 * k);
-      fy += 31 * k;
+      // hasta 3 lineas (2 con el bloque del ranking) sin partir nombres; en una sola, con muchas tecnicas, no se leia
+      std::string lista;
+      int lineas = 1;
+      float fl = 25 * k;
+      for (;; fl *= 0.95f) {
+        std::string linea;
+        lista.clear(), lineas = 1;
+        for (const std::string& t : trozos) {
+          const std::string junto = linea.empty() ? t : linea + " / " + t;
+          if (linea.empty() || Medir(fl, junto.c_str()).x <= pw - 220 * k) { linea = junto; continue; }
+          lista += linea + "\n", linea = t, ++lineas;
+        }
+        lista += linea;
+        if (lineas <= (rk.modo ? 2 : 3) || fl < 12 * k) break;
+      }
+      if (!lista.empty()) Txt(dl, fl, ImVec2(x0 + 110 * k, fy), IM_COL32(255, 223, 132, 255), lista.c_str());
+      fy += float(lineas) * fl + 6 * k;
+      if (rk.modo && lineas > 1) n = std::min(n, 1);   // el ranking va justo debajo
     }
     TxtMax(dl, 28 * k, ImVec2(x0 + 110 * k, fy), IM_COL32(200, 210, 240, 255), T::T("Daño por técnica", "Damage by technique"), pw - 220 * k);
     fy += (v2 ? 31 : 42) * k;
@@ -1649,8 +2006,9 @@ void Modo::Resultados(ImDrawList* fondo, ImDrawList* dl, float W, float H, uint1
   if (v2 && !rk.modo && !p2_.res_logros.empty()) {   // logros que han saltado en esta partida
     std::string l;
     for (const int i : p2_.res_logros) l += (l.empty() ? "" : ", ") + std::string(LogroTxt(ListaLogros()[size_t(i)], false));
-    TxtMax(dl, 32 * k, ImVec2(x0 + 110 * k, y0 + ph - 100 * k), IM_COL32(150, 255, 170, 255), (std::string(M::L("Logros: ", "Achievements: ", "Succès : ", "Erfolge: ", "Traguardi: ")) + l).c_str(), pw - 220 * k);
+    Txt(dl, 26 * k, ImVec2(x0 + 110 * k, y0 + ph - 104 * k), IM_COL32(150, 255, 170, 255), (std::string(M::L("Logros: ", "Achievements: ", "Succès : ", "Erfolge: ", "Traguardi: ")) + l).c_str(), pw - 220 * k);
   }
+  if (rw_) ResultadoRework(dl, ImVec2(x0 + 20 * k, y0 + ph + 12 * k), ImVec2(x0 + pw - 20 * k, y0 + ph + 68 * k), k);
   if (rk.modo) {   // RANK-ONLINE: bloque abajo y su boton (X)
     dbz3::rank::Bloque(dl, ImVec2(x0 + 110 * k, y0 + 588 * k), (pw - 220 * k) / (1.5f * k), 1.5f * k, rk);
     if (dbz3::rank::Consultando())   // RANK-ONLINE: aviso de privacidad (Si / No)
@@ -1697,10 +2055,45 @@ void Modo::Minimapa(ImDrawList* dl, ImVec2 c, float lado) {
     }
     DibujarCuadro(dl, T3(pieza), 0, 1, ImVec2(16, 16), ImVec2(c.x + dx, c.y + dy), tam / 32.0f);
   };
-  for (int i = 0, n = j.NumEnemigos(), puestos = 0; i < n && puestos < 24; ++i) {
-    const VistaEnemigo e = j.Enemigo(i);
-    if (e.anillo > 0) punto(kMiniElite, e.x, e.y, false, 22 * k_), ++puestos;
+  const auto punto_col = [&](float wx, float wy, float lim_r, float tam, ImU32 col) {
+    float dx = (wx - j.jugador.x) * k, dy = -(wy - j.jugador.y) * k;
+    const float l = std::sqrt(dx * dx + dy * dy);
+    if (l > lim_r) dx *= lim_r / l, dy *= lim_r / l;
+    const ImVec2 p(c.x + dx, c.y + dy);
+    dl->AddCircleFilled(p, tam + 1.2f * s, IM_COL32(10, 14, 24, 220), 12);
+    dl->AddCircleFilled(p, tam, col, 12);
+  };
+  if (rw_ && j.rw.ring > 0) {   // contorno del ring de Cell recortado al circulo del minimapa
+    const bool cierra = j.rw.ring > j.rw.ring_meta + 0.02f;
+    const ImU32 rcol = cierra ? IM_COL32(255, int(110 + 90 * std::sin(t_ * 9.0f)), 70, 210) : IM_COL32(120, 185, 235, 145);
+    const float r2 = (R - 2 * s) * (R - 2 * s), m = j.rw.ring;
+    const ImVec2 corners[4] = {{j.rw.cx - m, j.rw.cy - m}, {j.rw.cx + m, j.rw.cy - m}, {j.rw.cx + m, j.rw.cy + m}, {j.rw.cx - m, j.rw.cy + m}};
+    for (int e = 0; e < 4; ++e) {
+      const ImVec2 a0 = corners[e], b0 = corners[(e + 1) & 3];
+      for (int q = 0; q < 6; ++q) {
+        const float f0 = float(q) / 6.0f, f1 = float(q + 1) / 6.0f;
+        const float dx0 = (a0.x + (b0.x - a0.x) * f0 - j.jugador.x) * k, dy0 = -(a0.y + (b0.y - a0.y) * f0 - j.jugador.y) * k;
+        const float dx1 = (a0.x + (b0.x - a0.x) * f1 - j.jugador.x) * k, dy1 = -(a0.y + (b0.y - a0.y) * f1 - j.jugador.y) * k;
+        if (dx0 * dx0 + dy0 * dy0 < r2 && dx1 * dx1 + dy1 * dy1 < r2)
+          dl->AddLine(ImVec2(c.x + dx0, c.y + dy0), ImVec2(c.x + dx1, c.y + dy1), rcol, std::max(1.2f, 2.0f * s));
+      }
+    }
   }
+  const float r_norm2 = (R - 3 * s) * (R - 3 * s);
+  for (int i = 0, n = j.NumEnemigos(), elites = 0, normales = 0; i < n && (elites < 24 || normales < 48); ++i) {
+    const VistaEnemigo e = j.Enemigo(i);
+    if (e.anillo > 0) {
+      if (elites < 24) punto(kMiniElite, e.x, e.y, false, 22 * k_), ++elites;
+    } else if (normales < 48) {
+      const float dx = (e.x - j.jugador.x) * k, dy = -(e.y - j.jugador.y) * k;
+      if (dx * dx + dy * dy < r_norm2) {
+        dl->AddCircleFilled(ImVec2(c.x + dx, c.y + dy), std::max(1.8f, 3.0f * s), IM_COL32(255, 105, 75, 185), 6);
+        ++normales;
+      }
+    }
+  }
+  if (rw_ && j.rw.altar >= 0 && j.rw.altar < 3) punto_col(j.rw.ax[j.rw.altar], j.rw.ay[j.rw.altar], R - 5 * s, std::max(3.5f, 5.5f * s), IM_COL32(96, 224, 255, 240));
+  if (rw_ && j.rw.obj) punto_col(j.rw.obj_x, j.rw.obj_y, R - 6 * s, std::max(4.0f, (6.0f + 1.2f * std::sin(t_ * 6.0f)) * s), IM_COL32(255, 210, 60, 255));
   for (int i = 0; i < j.nObjetos; ++i)
     if (j.objetos[i].tipo == TipoObjeto::Cofre) punto(kMiniCofre, j.objetos[i].x, j.objetos[i].y, true, 22 * k_);
   if (j.jefe.estado != EstadoJefe::Ausente && j.jefe.estado != EstadoJefe::Muerto) punto(kMiniJefe, j.jefe.x, j.jefe.y, true, 30 * k_);
@@ -1787,15 +2180,35 @@ Pantalla Modo::Inicial() const {
   return Pr().piloto || Pr().mando ? Pantalla::Eleccion : Pantalla::Portada;
 }
 
-// Pulsaciones de la subida de nivel v2 y del cofre (antes de leer izq / der / A en Partida)
+// La seleccion usa las mismas acciones y tiempos de espera que el mando.
 void Modo::SubidaMando(uint16_t& pad, float dt) {
   Juego& j = *j_;
-  if (!MetaV2() || !j.config.meta_v2) return;
   EstadoP2& p = p2_;
-  if (j.CofreAbierto()) {   // el cofre se abre solo; A recoge cuando acaba la apertura. t_opc_ se queda en 0 mientras tanto (el piloto no lo salta)
+  const bool v2 = MetaV2() && j.config.meta_v2;
+  const bool raton = t_opc_ > 0.3f && RatonMenu(soltado_, pad);
+  const auto [W, H] = ImGui::GetIO().DisplaySize;
+  if (raton && !j.CofreAbierto()) {
+    const int i = FilaRaton(j.nOpciones, [&](int q) {
+      const auto m = CartaSubida(q, j.nOpciones, op_sel_, v2, W, H, k_, t_, t_opc_);
+      return CajaMenu{m.p0, m.p1};
+    }, pad);
+    if (i >= 0 && op_sel_ != i) op_sel_ = i, Sonar("mover", 2, 0);
+    if (v2 && i < 0 && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
+      if (BotonSubida(0, W, k_).Encima() && j.PuedeResortear()) pad |= kX;
+      else if (BotonSubida(1, W, k_).Encima()) pad |= kY;
+      else if (BotonSubida(2, W, k_).Encima() && PuedeDesterrar(j, op_sel_)) pad |= kLB;
+    }
+  }
+  if (!v2) return;
+  if (rw_ && j.rw.eligiendo) {   // pacto o deseo: solo se elige
+    pad &= ~(kX | kY | kLB);
+    return;
+  }
+  if (j.CofreAbierto()) {   // el cofre se abre solo; A (o clic) recoge cuando acaba la apertura. t_opc_ se queda en 0 mientras tanto (el piloto no lo salta)
     p.cofre_t += dt;
     static const bool prueba = std::getenv("DBZ3_TEST_SURVIVORS_COFRE") != nullptr;
-    if (p.cofre_t < (prueba ? 6.0f : 2.8f)) t_opc_ = 0, pad &= ~kA;
+    const float apertura = prueba ? 6.0f : 2.8f;
+    if (p.cofre_t < apertura) t_opc_ = 0, pad &= ~kA;
     if (p.cofre_t >= 0.0f && !(p.dicho & 4)) {
       p.dicho |= 4;
       REXLOG_INFO("dbz3 survivors: cofre cerrado tier={}", j.tierCofre);
@@ -1804,6 +2217,7 @@ void Modo::SubidaMando(uint16_t& pad, float dt) {
       p.dicho |= 8;
       REXLOG_INFO("dbz3 survivors: cofre abierto tier={}", j.tierCofre);
     }
+    if (raton && p.cofre_t >= apertura && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) pad |= kA;
     return;
   }
   p.cofre_t = 0, p.dicho &= ~12u;
@@ -1825,7 +2239,7 @@ void Modo::SubidaMando(uint16_t& pad, float dt) {
       REXLOG_INFO("dbz3 survivors: subida resortear n={} zeni={}", j.resorteos, j.zeni);
       opc_dicha_ = false;
     } else {
-      dicho(M::L("Te faltan zeni para re-sortear.", "Not enough zeni to reroll.", "Pas assez de zeni pour retirer.", "Nicht genug Zeni zum Neuwürfeln.", "Zeni insufficienti per ritirare."));
+      dicho(M::L("Te faltan zenie para re-sortear.", "Not enough zenie to reroll.", "Pas assez de zenie pour retirer.", "Nicht genug Zenie zum Neuwürfeln.", "Zenie insufficienti per ritirare."));
     }
     pad &= ~(kX | kA);
   }
@@ -1837,7 +2251,7 @@ void Modo::SubidaMando(uint16_t& pad, float dt) {
     pad &= ~(kY | kA);
   }
   if (pad & kLB) {
-    if (op_sel_ < j.nOpciones && j.Desterrar(op_sel_)) {
+    if (j.Desterrar(op_sel_)) {
       REXLOG_INFO("dbz3 survivors: subida desterrada quedan={}", j.DesterrosRestantes());
       opc_dicha_ = false;
     } else {
@@ -1866,6 +2280,20 @@ void Modo::Portada(ImDrawList* fondo, ImDrawList* dl, float W, float H, uint16_t
   constexpr int n = 7;
   EstadoP2& p = p2_;
   zoom_ = float(prog_.opc_zoom10) / 10.0f, g_opciones.volumen = prog_.opc_volumen, g_opciones.sacudida = prog_.opc_sacudida != 0;
+  // Geometria del logo y del menu (S-06: el raton usa las mismas cajas que el dibujo; se calcula antes de la entrada).
+  const float lx = 470 * k_;
+  const S::Pic logo_b3 = S::Img("b3_logo_dbz");
+  const ps2::Tex* logo_t5 = logo_b3 ? nullptr : Arte5("logo_titulo.png");
+  float ly = 200 * k_, logo_w = 0, logo_h = 0, logo_y = 0;   // ly: donde acaba el logo
+  if (logo_b3) {   // el logo de portada de B3 + el nombre del modo con la letra del juego
+    logo_w = 500 * k_, logo_h = logo_w * logo_b3.h / std::max(1.0f, logo_b3.w), logo_y = 18 * k_;
+    ly = logo_y + logo_h + 96 * k_;
+  } else if (logo_t5) {
+    logo_w = 640 * k_, logo_h = logo_w * float(logo_t5->h) / std::max(1.0f, float(logo_t5->w)), logo_y = 20 * k_;
+    ly = logo_y + logo_h;
+  }
+  const ImVec2 ma(100 * k_, std::max(ly + 12 * k_, 236 * k_)), mb(840 * k_, 990 * k_);
+  const float bw = 620 * k_, paso = (mb.y - ma.y - 70 * k_) / float(n), bh = std::min(88 * k_, paso - 12 * k_), y0 = ma.y + 35 * k_ + (paso - bh) * 0.5f;   // R23 SURV-7: sin hueco abajo
   const auto abrir = [&](int s) {
     REXLOG_INFO("dbz3 survivors: menu estacion={} {}", s, kEstaciones[s]);
     Sonar("aceptar", 3, 0);
@@ -1888,6 +2316,14 @@ void Modo::Portada(ImDrawList* fondo, ImDrawList* dl, float W, float H, uint16_t
   if (pad & kB) return Salir();
   if (pad & kArriba) p.portada_sel = (p.portada_sel + n - 1) % n, Sonar("mover", 2, 0);
   if (pad & kAbajo) p.portada_sel = (p.portada_sel + 1) % n, Sonar("mover", 2, 0);
+  const auto boton = [&](int i) {
+    const float g = i == p.portada_sel ? 1.03f + 0.01f * std::sin(t_ * 4.0f) : 1.0f;
+    return Centrada({lx, y0 + paso * float(i) + bh * 0.5f}, bw * g, bh * g);
+  };
+  if (RatonMenu(soltado_, pad)) {
+    const int i = FilaRaton(n, boton, pad);
+    if (i >= 0 && p.portada_sel != i) p.portada_sel = i, Sonar("mover", 2, 0);
+  }
   if (pad & kA) return abrir(p.portada_sel);
   if (const ps2::Tex* pf = Arte("encargo4/portada_fondo.png")) {   // encargo 4: fondo pintado propio (horda en el horizonte)
     DibujarImagen(fondo, pf, ImVec2(0, 0), ImVec2(W, H));
@@ -1899,35 +2335,28 @@ void Modo::Portada(ImDrawList* fondo, ImDrawList* dl, float W, float H, uint16_t
   for (int e = 0; e < int(datos_.escenarios.size()); ++e) PrecargaEscenario(e, 1), Fondo(datos_.escenarios[size_t(e)].id.c_str(), "suelo");   // R23 SURV-7: miniaturas de los 6
   // R23 SURV-6: dos columnas con el sistema de resultados. Izquierda: logo de B3 + nombre del modo y el menu en su panel.
   // Derecha: el panel del luchador (rotulo con su nombre, retrato de B3, tecnica inicial, estadisticas y los escenarios con su medalla).
-  const float lx = 470 * k_;
-  float ly = 200 * k_;   // donde acaba el logo
-  if (const S::Pic lg = S::Img("b3_logo_dbz")) {   // el logo de portada de B3 + el nombre del modo con la letra del juego
-    const float w = 500 * k_, h = w * lg.h / std::max(1.0f, lg.w), y = 18 * k_;
-    S::DrawPic(dl, lg, ImVec2(lx - w * 0.5f, y), ImVec2(lx + w * 0.5f, y + h));
-    S::MenuTextB3(dl, ImVec2(lx, y + h + 10 * k_), 60 * k_, "BUDOKAI SURVIVORS", true, false, 720 * k_);
+  if (logo_b3) {   // el logo de portada de B3 + el nombre del modo con la letra del juego
+    S::DrawPic(dl, logo_b3, ImVec2(lx - logo_w * 0.5f, logo_y), ImVec2(lx + logo_w * 0.5f, logo_y + logo_h));
+    S::MenuTextB3(dl, ImVec2(lx, logo_y + logo_h + 10 * k_), 60 * k_, "BUDOKAI SURVIVORS", true, false, 720 * k_);
     {   // R23 SURV-7: BETA como subtitulo del logo, entre dos filetes dorados (la cinta naranja suelta parecia pegada)
-      const float by = y + h + 64 * k_, tw = Medir(34 * k_, "BETA").x + 70 * k_;
+      const float by = logo_y + logo_h + 64 * k_, tw = Medir(34 * k_, "BETA").x + 70 * k_;
       dl->AddLine(ImVec2(lx - tw * 0.5f - 150 * k_, by), ImVec2(lx - tw * 0.5f - 14 * k_, by), IM_COL32(230, 170, 60, 230), 3 * k_);
       dl->AddLine(ImVec2(lx + tw * 0.5f + 14 * k_, by), ImVec2(lx + tw * 0.5f + 150 * k_, by), IM_COL32(230, 170, 60, 230), 3 * k_);
       PanelMenu(dl, ImVec2(lx - tw * 0.5f, by - 26 * k_), ImVec2(lx + tw * 0.5f, by + 26 * k_));
       S::MenuTextB3(dl, ImVec2(lx, by), 34 * k_, "BETA", true, false);
     }
-    ly = y + h + 96 * k_;
-  } else if (const ps2::Tex* lg = Arte5("logo_titulo.png")) {
-    const float w = 640 * k_, h = w * float(lg->h) / std::max(1.0f, float(lg->w));
-    DibujarImagen(dl, lg, ImVec2(lx - w * 0.5f, 20 * k_), ImVec2(lx + w * 0.5f, 20 * k_ + h));
-    ly = 20 * k_ + h;
+  } else if (logo_t5) {
+    DibujarImagen(dl, logo_t5, ImVec2(lx - logo_w * 0.5f, logo_y), ImVec2(lx + logo_w * 0.5f, logo_y + logo_h));
   } else {
     S::MenuTextB3(dl, ImVec2(lx, 120 * k_), 64 * k_, "Dragon Budokai Survivors", true, false, 720 * k_);
   }
   // menu: panel con las 7 entradas (botones nativos ui_boton_*)
-  const ImVec2 ma(100 * k_, std::max(ly + 12 * k_, 236 * k_)), mb(840 * k_, 990 * k_);
   PanelMenu(fondo, ma, mb);
-  const float bw = 620 * k_, paso = (mb.y - ma.y - 70 * k_) / float(n), bh = std::min(88 * k_, paso - 12 * k_), y0 = ma.y + 35 * k_ + (paso - bh) * 0.5f;   // R23 SURV-7: sin hueco abajo
   for (int i = 0; i < n; ++i) {
     const bool el = i == p.portada_sel;
-    const float g = el ? 1.03f + 0.01f * std::sin(t_ * 4.0f) : 1.0f, w = bw * g, h = bh * g;
-    const ImVec2 c(lx, y0 + paso * float(i) + bh * 0.5f), a(c.x - w * 0.5f, c.y - h * 0.5f), b(c.x + w * 0.5f, c.y + h * 0.5f);
+    const auto [a, b] = boton(i);
+    const ImVec2 c(lx, (a.y + b.y) * 0.5f);
+    const float w = b.x - a.x, h = b.y - a.y;
     if (el) fondo->AddRectFilled(ImVec2(a.x - 8 * k_, a.y - 8 * k_), ImVec2(b.x + 8 * k_, b.y + 8 * k_), IM_COL32(255, 200, 40, 80), 16 * k_);
     DibujarNueve(dl, el ? "ui_boton_encima" : "ui_boton_normal", a, b, 0.00783f * h);
     // R23 SURV-7: solo texto, como el menu nativo de B3 (los iconos de la tanda 5 eran de estilos y escalas distintos)
@@ -1943,7 +2372,8 @@ void Modo::Portada(ImDrawList* fondo, ImDrawList* dl, float W, float H, uint16_t
   TxtC(dl, 24 * k_, ImVec2(pcx, pa.y + 50 * k_), IM_COL32(255, 215, 150, 255), M::L("Tu luchador", "Your fighter", "Ton combattant", "Dein Kämpfer", "Il tuo lottatore"));
   const float cs = 290 * k_;   // la cara de B3 es de baja resolucion: a mas de ~2x se ve borrosa
   const ImVec2 ca(px, pa.y + 190 * k_), cb(ca.x + cs, ca.y + cs);
-  if (CaraB3(dl, m.b3, ca, cb, IM_COL32_WHITE, true)) MarcoCara(dl, ca, cb, k_ * 1.5f);
+  if (heroe_escena3d::RetratoB3(fondo, ca, cb, m.b3, m.forma, pj.fid, false, combate_) ||
+      CaraB3(dl, m.b3, ca, cb, IM_COL32_WHITE, true, m.forma)) MarcoCara(dl, ca, cb, k_ * 1.5f);
   else DibujarFiguraEnRect(fondo, ca, cb, m.b3, m.forma, pj.fid, -0.15f, kClipEspera, t_ + 1.3f);
   const ImU32 gris = IM_COL32(200, 210, 240, 255), oro = IM_COL32(255, 225, 90, 255);
   const float ix = cb.x + 40 * k_, iw = pb.x - 50 * k_ - ix;
@@ -2020,11 +2450,29 @@ void Modo::Opciones(ImDrawList* fondo, ImDrawList* dl, float W, float H, uint16_
     Ir(Pantalla(kPantPortada));
   };
   if (pad & kB) return volver();
-  const int n_opciones = REXCVAR_GET(dbz3_survivors_autoapuntado) ? 4 : 3;
+  const int n_opciones = 4;
   p.opc_sel = std::clamp(p.opc_sel, 0, n_opciones - 1);
   if (pad & kArriba) p.opc_sel = (p.opc_sel + n_opciones - 1) % n_opciones, Sonar("mover", 2, 0);
   if (pad & kAbajo) p.opc_sel = (p.opc_sel + 1) % n_opciones, Sonar("mover", 2, 0);
-  const int d = ((pad & kDer) ? 1 : 0) - ((pad & kIzq) ? 1 : 0);
+  const float pw = 1100 * k_, ph = 650 * k_, x0 = (W - pw) * 0.5f, y0 = 200 * k_;
+  const float bx0 = x0 + 600 * k_, bx1 = x0 + pw - 210 * k_;
+  const auto filaY = [&](int i) { return y0 + 90 * k_ + float(i) * 130 * k_; };
+  const float bh = 100 * k_;
+  int d = ((pad & kDer) ? 1 : 0) - ((pad & kIzq) ? 1 : 0);
+  if (RatonMenu(soltado_, pad)) {
+    for (int i = 0; i < n_opciones; ++i) {
+      const float y = filaY(i);
+      if (!ImGui::IsMouseHoveringRect({x0 + 50 * k_, y}, {x0 + pw - 50 * k_, y + bh}, false)) continue;
+      if (p.opc_sel != i) p.opc_sel = i, Sonar("mover", 2, 0);
+      if (!ImGui::IsMouseClicked(ImGuiMouseButton_Left)) break;
+      if (i >= 2) d = 1;
+      else if (bx1 > bx0 && ImGui::GetIO().MousePos.x >= bx0 - 16 * k_) {
+        const float f = std::clamp((ImGui::GetIO().MousePos.x - bx0) / (bx1 - bx0), 0.0f, 1.0f);
+        d = i == 0 ? int(std::round(10 * f)) - prog_.opc_volumen / 10 : int(std::round(12 * f)) + 10 - prog_.opc_zoom10;
+      }
+      break;
+    }
+  }
   if (d) {
     if (p.opc_sel == 0) prog_.opc_volumen = std::clamp(prog_.opc_volumen + 10 * d, 0, 100);
     else if (p.opc_sel == 1) prog_.opc_zoom10 = std::clamp(prog_.opc_zoom10 + d, 10, 22), zoom_tocado_ = true;
@@ -2036,7 +2484,6 @@ void Modo::Opciones(ImDrawList* fondo, ImDrawList* dl, float W, float H, uint16_
   zoom_ = float(prog_.opc_zoom10) / 10.0f, g_opciones.volumen = prog_.opc_volumen, g_opciones.sacudida = prog_.opc_sacudida != 0;
   FondoMenu(fondo, W, H, 0.55f, "llanura");
   Titulo(dl, W, 110, M::L("Opciones", "Options", "Options", "Optionen", "Opzioni"), 64);
-  const float pw = 1100 * k_, ph = 650 * k_, x0 = (W - pw) * 0.5f, y0 = 200 * k_;
   if (!DibujarNueveTex(dl, T3(kTiendaPanel), 52, 52, 52, 52, ImVec2(x0, y0), ImVec2(x0 + pw, y0 + ph), pw / 1400.0f))
     dl->AddRectFilled(ImVec2(x0, y0), ImVec2(x0 + pw, y0 + ph), IM_COL32(8, 30, 50, 224), 12 * k_);
   const char* nombres[4] = {M::L("Volumen del modo", "Mode volume", "Volume du mode", "Lautstärke des Modus", "Volume della modalità"),
@@ -2045,7 +2492,7 @@ void Modo::Opciones(ImDrawList* fondo, ImDrawList* dl, float W, float H, uint16_
                             M::L("Autoapuntado", "Auto-aim", "Visée auto", "Autozielen", "Mira automatica")};
   for (int i = 0; i < n_opciones; ++i) {
     const bool el = i == p.opc_sel;
-    const float y = y0 + 90 * k_ + float(i) * 130 * k_, bh = 100 * k_;
+    const float y = filaY(i);
     if (el) dl->AddRectFilled(ImVec2(x0 + 50 * k_, y), ImVec2(x0 + pw - 50 * k_, y + bh), IM_COL32(255, 200, 40, 60), 14 * k_);
     S::MenuTextB3(dl, ImVec2(x0 + 70 * k_ + 250 * k_, y + bh * 0.5f), 48 * k_, nombres[i], el, false, 500 * k_);
     char v[32];
@@ -2053,7 +2500,6 @@ void Modo::Opciones(ImDrawList* fondo, ImDrawList* dl, float W, float H, uint16_
     else if (i == 1) std::snprintf(v, sizeof v, "%.1f", double(prog_.opc_zoom10) / 10.0);
     else if (i == 2) std::snprintf(v, sizeof v, "%s", prog_.opc_sacudida ? M::L("Sí", "Yes", "Oui", "Ja", "Sì") : M::L("No", "No", "Non", "Nein", "No"));
     else std::snprintf(v, sizeof v, "%s", prog_.opc_autoapunte ? M::L("Sí", "Yes", "Oui", "Ja", "Sì") : M::L("No", "No", "Non", "Nein", "No"));
-    const float bx0 = x0 + 600 * k_, bx1 = x0 + pw - 210 * k_;
     if (i < 2) {   // barra
       const float f = i == 0 ? float(prog_.opc_volumen) / 100.0f : float(prog_.opc_zoom10 - 10) / 12.0f;
       dl->AddRectFilled(ImVec2(bx0, y + bh * 0.5f - 8 * k_), ImVec2(bx1, y + bh * 0.5f + 8 * k_), IM_COL32(0, 0, 0, 140), 8 * k_);
@@ -2079,19 +2525,19 @@ void Modo::ComoJugar(ImDrawList* fondo, ImDrawList* dl, float W, float H, uint16
   FondoMenu(fondo, W, H, 0.6f, "llanura");
   Titulo(dl, W, 100, M::L("Cómo jugar", "How to play", "Comment jouer", "Spielanleitung", "Come si gioca"), 64);
   struct Paso { const char* arte; const char* icono; const char* t; const char* d; };
-  const Paso pasos[5] = {
+  const Paso pasos[6] = {
       {"tutorial_01_moverse.png", "fisica_01", M::L("1. Muévete", "1. Move", "1. Déplace-toi", "1. Bewegen", "1. Muoviti"),
        M::L("Palanca o cruceta (flechas / WASD). Tus técnicas atacan solas: tú solo esquivas.", "Stick or d-pad (arrows / WASD). Your techniques fire on their own: you just dodge.",
             "Joystick ou croix (flèches / WASD). Tes techniques attaquent seules : tu esquives.", "Stick oder Steuerkreuz (Pfeile / WASD). Deine Techniken greifen von selbst an: du weichst aus.",
             "Levetta o croce (frecce / WASD). Le tue tecniche attaccano da sole: tu schivi.")},
       {"tutorial_02_gemas.png", "utilidad_05", M::L("2. Recoge", "2. Collect", "2. Ramasse", "2. Einsammeln", "2. Raccogli"),
-       M::L("Las gemas dan experiencia; los zeni van a la tienda; rompe cajas y barriles para más botín.", "Gems give experience; zeni go to the shop; break crates and barrels for more loot.",
-            "Les gemmes donnent de l'expérience ; les zeni vont à la boutique ; casse caisses et tonneaux.", "Edelsteine geben Erfahrung; Zeni gehen in den Laden; zerstöre Kisten und Fässer für Beute.",
-            "Le gemme danno esperienza; gli zeni vanno al negozio; rompi casse e barili per più bottino.")},
+       M::L("Las gemas dan experiencia; los zenie van a la tienda; rompe cajas y barriles para más botín.", "Gems give experience; zenie go to the shop; break crates and barrels for more loot.",
+            "Les gemmes donnent de l'expérience ; les zenie vont à la boutique ; casse caisses et tonneaux.", "Edelsteine geben Erfahrung; Zenie gehen in den Laden; zerstöre Kisten und Fässer für Beute.",
+            "Le gemme danno esperienza; gli zenie vanno al negozio; rompi casse e barili per più bottino.")},
       {"tutorial_03_subir_nivel.png", "ki_01", M::L("3. Sube de nivel", "3. Level up", "3. Monte de niveau", "3. Stufenaufstieg", "3. Sali di livello"),
-       M::L("Elige 1 de 3 mejoras. Puedes re-sortear (zeni), saltar o desterrar una opción.", "Pick 1 of 3 upgrades. You can reroll (zeni), skip or banish an option.",
-            "Choisis 1 amélioration sur 3. Tu peux retirer (zeni), passer ou bannir une option.", "Wähle 1 von 3 Verbesserungen. Du kannst neu würfeln (Zeni), überspringen oder verbannen.",
-            "Scegli 1 miglioramento su 3. Puoi ritirare (zeni), saltare o bandire un'opzione.")},
+       M::L("Elige 1 de 3 mejoras. Puedes re-sortear (zenie), saltar o desterrar una opción.", "Pick 1 of 3 upgrades. You can reroll (zenie), skip or banish an option.",
+            "Choisis 1 amélioration sur 3. Tu peux retirer (zenie), passer ou bannir une option.", "Wähle 1 von 3 Verbesserungen. Du kannst neu würfeln (Zenie), überspringen oder verbannen.",
+            "Scegli 1 miglioramento su 3. Puoi ritirare (zenie), saltare o bandire un'opzione.")},
       {"tutorial_04_evolucion.png", "evolucion_01", M::L("4. Evoluciona", "4. Evolve", "4. Évolue", "4. Entwickeln", "4. Evolvi"),
        M::L("Una técnica al nivel 5 más su pasiva se convierte en una evolución al abrir un cofre.", "A level 5 technique plus its passive evolves when you open a chest.",
             "Une technique niveau 5 et son passif évoluent à l'ouverture d'un coffre.", "Eine Technik auf Stufe 5 und ihr Passiv entwickeln sich beim Öffnen einer Truhe.",
@@ -2099,12 +2545,15 @@ void Modo::ComoJugar(ImDrawList* fondo, ImDrawList* dl, float W, float H, uint16
       {"tutorial_05_jefe.png", "ki_08", M::L("5. Vence al jefe", "5. Beat the boss", "5. Bats le boss", "5. Besiege den Boss", "5. Batti il boss"),
        M::L("Cuando llega el jefe, aguanta y derrótalo para ganar. Gana, o llega al minuto 10, para abrir el siguiente escenario.", "When the boss arrives, hold out and defeat it to win. Win, or reach minute 10, to unlock the next stage.",
             "Quand le boss arrive, tiens bon et bats-le pour gagner. Gagne, ou atteins la minute 10, pour ouvrir la scène suivante.", "Wenn der Boss kommt, halte durch und besiege ihn. Gewinne oder erreiche Minute 10, um die nächste Stufe freizuschalten.",
-            "Quando arriva il boss, resisti e sconfiggilo per vincere. Vinci, o arriva al minuto 10, per aprire lo scenario successivo.")}};
+            "Quando arriva il boss, resisti e sconfiggilo per vincere. Vinci, o arriva al minuto 10, per aprire lo scenario successivo.")},
+      {"", "n_kamehameha", T::T("6. Esquive y firma", "6. Dodge and signature"),   // solo rework
+       T::T("A / Espacio: esquiva y persigue. X / L: técnica firma cuando el ki está lleno. Cada mapa tiene su propia regla.",
+            "A / Space: dodge and chase. X / L: signature technique when your ki is full. Every map has its own rule.")}};
   const float cw = 600 * k_, ch = 330 * k_, hueco = 24 * k_;
-  for (int i = 0; i < 5; ++i) {
-    const int fila = i / 3, col = i % 3, nfila = fila == 0 ? 3 : 2;
+  for (int i = 0; i < (rw_ ? 6 : 5); ++i) {
+    const int fila = i / 3, col = i % 3, nfila = fila == 0 || rw_ ? 3 : 2;
     const float x = (W - (float(nfila) * cw + float(nfila - 1) * hueco)) * 0.5f + float(col) * (cw + hueco), y = 170 * k_ + float(fila) * (ch + hueco + 70 * k_);
-    const ps2::Tex* art = Arte5(pasos[i].arte);
+    const ps2::Tex* art = *pasos[i].arte ? Arte5(pasos[i].arte) : nullptr;
     const float iw = cw, ih = cw * 0.5625f * 0.52f;   // viñeta recortada a media altura
     dl->AddRectFilled(ImVec2(x, y), ImVec2(x + cw, y + ch + 70 * k_), IM_COL32(8, 24, 46, 235), 12 * k_);
     dl->AddRect(ImVec2(x, y), ImVec2(x + cw, y + ch + 70 * k_), IM_COL32(255, 170, 40, 255), 12 * k_, 0, 3 * k_);
@@ -2144,6 +2593,15 @@ void Modo::Coleccion(ImDrawList* fondo, ImDrawList* dl, float W, float H, uint16
   };
   if (pad & kLB) p.col_tab = (p.col_tab + kTabs - 1) % kTabs, p.col_sel = 0, Sonar("mover", 2, 0);
   if (pad & kRB) p.col_tab = (p.col_tab + 1) % kTabs, p.col_sel = 0, Sonar("mover", 2, 0);
+  const float tw = 300 * k_, tx0 = (W - float(kTabs) * tw) * 0.5f;
+  const auto tab = [&](int i) {
+    return CajaMenu{{tx0 + float(i) * tw + 6 * k_, 150 * k_}, {tx0 + float(i + 1) * tw - 6 * k_, 228 * k_}};
+  };
+  const bool raton = RatonMenu(soltado_, pad);
+  if (raton && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
+    for (int i = 0; i < kTabs; ++i)
+      if (i != p.col_tab && tab(i).Encima()) p.col_tab = i, p.col_sel = 0, Sonar("mover", 2, 0);
+  }
   cargar(p.col_tab);
   const int n = int(lista.size()), cols = 6;
   p.col_sel = std::clamp(p.col_sel, 0, std::max(0, n - 1));
@@ -2165,7 +2623,6 @@ void Modo::Coleccion(ImDrawList* fondo, ImDrawList* dl, float W, float H, uint16
                              M::L("Pasivas", "Passives", "Passifs", "Passive", "Passive"), M::L("Enemigos", "Enemies", "Ennemis", "Gegner", "Nemici"),
                              M::L("Jefes", "Bosses", "Boss", "Bosse", "Boss")};
   // pestañas con su contador "X de N"
-  const float tw = 300 * k_, tx0 = (W - float(kTabs) * tw) * 0.5f;
   for (int t = 0; t < kTabs; ++t) {
     std::vector<int> l2;
     std::swap(l2, lista);
@@ -2175,34 +2632,43 @@ void Modo::Coleccion(ImDrawList* fondo, ImDrawList* dl, float W, float H, uint16
     const int total = int(lista.size());
     std::swap(l2, lista);
     const bool el = t == p.col_tab;
-    const ImVec2 a(tx0 + float(t) * tw + 6 * k_, 150 * k_), b(tx0 + float(t + 1) * tw - 6 * k_, 150 * k_ + 78 * k_);
+    const auto [a, b] = tab(t);
     dl->AddRectFilled(a, b, el ? IM_COL32(255, 190, 50, 230) : IM_COL32(8, 24, 46, 225), 10 * k_);
     dl->AddRect(a, b, IM_COL32(255, 170, 40, 255), 10 * k_, 0, 2 * k_);
     char buf[64];
     std::snprintf(buf, sizeof buf, "%s  %d/%d", tabs[t], vistos, total);
-    TxtMax(dl, 28 * k_, ImVec2(a.x + 14 * k_, a.y + 39 * k_ - 28 * k_ * 0.55f), el ? IM_COL32(20, 20, 30, 255) : IM_COL32(230, 235, 250, 255), buf, b.x - a.x - 28 * k_);
+    TxtMax(dl, 28 * k_, ImVec2(a.x + 14 * k_, a.y + 39 * k_ - 28 * k_ * 0.55f), el ? IM_COL32_WHITE : IM_COL32(230, 235, 250, 255), buf, b.x - a.x - 28 * k_);
   }
   // rejilla
   const float cell = 168 * k_, gap = 18 * k_, gx = 80 * k_, gy = 260 * k_;
+  const auto celda = [&](int q) {
+    const ImVec2 a(gx + float(q % cols) * (cell + gap), gy + float(q / cols) * (cell + gap));
+    return CajaMenu{a, {a.x + cell, a.y + cell}};
+  };
+  if (raton) {
+    for (int q = 0; q < n; ++q)
+      if (p.col_sel != q && celda(q).Encima()) p.col_sel = q, Sonar("mover", 2, 0);
+  }
   for (int q = 0; q < n; ++q) {
     const int i = lista[size_t(q)];
     const bool el = q == p.col_sel, v = visto(p.col_tab, i);
-    const ImVec2 a(gx + float(q % cols) * (cell + gap), gy + float(q / cols) * (cell + gap)), b(a.x + cell, a.y + cell), c((a.x + b.x) * 0.5f, (a.y + b.y) * 0.5f);
+    const auto [a, b] = celda(q);
+    const ImVec2 c((a.x + b.x) * 0.5f, (a.y + b.y) * 0.5f);
     if (el) dl->AddRectFilled(ImVec2(a.x - 8 * k_, a.y - 8 * k_), ImVec2(b.x + 8 * k_, b.y + 8 * k_), IM_COL32(255, 200, 40, 90), 14 * k_);
     Pieza(dl, "ui_casilla_mejora", c, cell);
     const char* ico = p.col_tab <= 1 ? datos_.tecnicas[size_t(i)].icono.c_str() : p.col_tab == 2 ? datos_.pasivas[size_t(i)].icono.c_str() : nullptr;
     if (ico) {
       IconoEn(dl, ico, ImVec2(a.x + cell * 0.15f, a.y + cell * 0.15f), ImVec2(b.x - cell * 0.15f, b.y - cell * 0.15f), v ? IM_COL32_WHITE : IM_COL32(0, 0, 0, 255));   // sin ver: silueta negra
     } else {
-      TxtMax(dl, 24 * k_, ImVec2(a.x + 6 * k_, c.y - 12 * k_), v ? IM_COL32(255, 225, 120, 255) : IM_COL32(120, 125, 150, 255),
-             v ? (p.col_tab == 3 ? datos_.enemigos[size_t(i)].id.c_str() : Es(datos_.jefes[size_t(i)].txt)) : "?", cell - 12 * k_);
+      const Modelo m = p.col_tab == 4 ? ModeloJefeInicial(datos_.jefes[size_t(i)]) : ModeloDe(datos_.enemigos[size_t(i)].fid);
+      CaraB3(dl, m.b3, ImVec2(a.x + cell * 0.15f, a.y + cell * 0.15f), ImVec2(b.x - cell * 0.15f, b.y - cell * 0.15f), v ? IM_COL32_WHITE : IM_COL32(0, 0, 0, 255), false, m.forma);
     }
     if (!v) TxtC(dl, 56 * k_, c, IM_COL32(255, 255, 255, 230), "?");
   }
   // detalle de la elegida (derecha)
   const float dx = W * 0.66f, dw = W - dx - 60 * k_, dy = 270 * k_;
-  dl->AddRectFilled(ImVec2(dx, dy), ImVec2(dx + dw, dy + 640 * k_), IM_COL32(8, 24, 46, 235), 14 * k_);
-  dl->AddRect(ImVec2(dx, dy), ImVec2(dx + dw, dy + 640 * k_), IM_COL32(255, 170, 40, 255), 14 * k_, 0, 3 * k_);
+  fondo->AddRectFilled(ImVec2(dx, dy), ImVec2(dx + dw, dy + 640 * k_), IM_COL32(8, 24, 46, 235), 14 * k_);   // en `fondo`: en `dl` tapaba el modelo
+  fondo->AddRect(ImVec2(dx, dy), ImVec2(dx + dw, dy + 640 * k_), IM_COL32(255, 170, 40, 255), 14 * k_, 0, 3 * k_);
   if (n > 0) {
     const int i = lista[size_t(p.col_sel)];
     const bool v = visto(p.col_tab, i);
@@ -2229,11 +2695,10 @@ void Modo::Coleccion(ImDrawList* fondo, ImDrawList* dl, float W, float H, uint16
       if (!v) TxtC(dl, 120 * k_, mc, IM_COL32(150, 165, 215, 255), "?");
     } else {
       const bool boss = p.col_tab == 4;
-      const int fid = boss ? datos_.jefes[size_t(i)].fid : datos_.enemigos[size_t(i)].fid;
+      const Modelo m = boss ? ModeloJefeInicial(datos_.jefes[size_t(i)]) : ModeloDe(datos_.enemigos[size_t(i)].fid);
       if (v) {
-        nombre = boss ? Es(datos_.jefes[size_t(i)].txt) : datos_.enemigos[size_t(i)].id.c_str();
-        const Modelo m = ModeloDe(fid);
-        DibujarFiguraEnRect(fondo, ImVec2(dx + dw * 0.5f - 130 * k_, dy + 20 * k_), ImVec2(dx + dw * 0.5f + 130 * k_, dy + 330 * k_), m.b3, m.forma, fid, 0.3f * std::sin(t_ * 0.8f), kClipEspera, t_);
+        nombre = boss ? Es(datos_.jefes[size_t(i)].txt) : NombreEnemigo(datos_.enemigos[size_t(i)].id);
+        DibujarFiguraEnRect(fondo, ImVec2(dx + dw * 0.5f - 130 * k_, dy + 20 * k_), ImVec2(dx + dw * 0.5f + 130 * k_, dy + 330 * k_), m.b3, m.forma, m.fid, 0.3f * std::sin(t_ * 0.8f), kClipEspera, t_);
         if (boss) std::snprintf(buf, sizeof buf, "%s: %.0f", M::L("Vida", "Health", "Vie", "Leben", "Vita"), double(datos_.jefes[size_t(i)].vida));
         else std::snprintf(buf, sizeof buf, "%s %.0f  %s %.1f", M::L("Vida", "Health", "Vie", "Leben", "Vita"), double(datos_.enemigos[size_t(i)].vida), M::L("Velocidad", "Speed", "Vitesse", "Tempo", "Velocità"), double(datos_.enemigos[size_t(i)].velocidad));
       } else {
@@ -2246,7 +2711,8 @@ void Modo::Coleccion(ImDrawList* fondo, ImDrawList* dl, float W, float H, uint16
     if (buf[0]) Txt(dl, 30 * k_, ImVec2(dx + 24 * k_, dy + 520 * k_), IM_COL32(255, 210, 110, 255), buf, dw - 48 * k_);
   }
   Ayuda(dl, W, H, nullptr, M::L("Volver", "Back", "Retour", "Zurück", "Indietro"));
-  S::HelpLine(dl, ImVec2(W * 0.5f, H - 100 * k_), 28 * k_, {{"LB", M::L("Pestaña", "Tab", "Onglet", "Reiter", "Scheda")}, {"RB", M::L("Pestaña", "Tab", "Onglet", "Reiter", "Scheda")}});
+  S::HelpLine(dl, ImVec2(tx0 - 45 * k_, 189 * k_), 44 * k_, {{"LB", ""}});   // a los lados de las pestanas: abajo pisaba la ultima fila
+  S::HelpLine(dl, ImVec2(tx0 + float(kTabs) * tw + 45 * k_, 189 * k_), 44 * k_, {{"RB", ""}});
 }
 
 // ---------------------------------------------------------------- C08: logros (lista con su condicion y su recompensa)
@@ -2276,11 +2742,21 @@ void Modo::Logros(ImDrawList* fondo, ImDrawList* dl, float W, float H, uint16_t 
   const int visibles = 7;
   const int primero = std::clamp(p.log_sel - 3, 0, std::max(0, n - visibles));
   const float rw = W * 0.74f, rh = 110 * k_, x0 = (W - rw) * 0.5f, y0 = 170 * k_;
+  const auto filaY = [&](int r) { return y0 + float(r) * (rh + 12 * k_); };
+  // Cambiar la seleccion centra la lista, por eso solo se desplaza al hacer clic.
+  if (RatonMenu(soltado_, pad) && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
+    for (int r = 0; r < visibles && primero + r < n; ++r) {
+      if (!ImGui::IsMouseHoveringRect({x0, filaY(r)}, {x0 + rw, filaY(r) + rh}, false)) continue;
+      p.log_sel = primero + r;
+      Sonar("mover", 2, 0);
+      break;
+    }
+  }
   for (int r = 0; r < visibles && primero + r < n; ++r) {
     const int i = primero + r;
     const Logro& l = ls[size_t(i)];
+    const float y = filaY(r);
     const bool el = i == p.log_sel, ok = (prog_.logros >> i) & 1u;
-    const float y = y0 + float(r) * (rh + 12 * k_);
     dl->AddRectFilled(ImVec2(x0, y), ImVec2(x0 + rw, y + rh), ok ? IM_COL32(20, 54, 40, 235) : IM_COL32(8, 24, 46, 235), 12 * k_);
     dl->AddRect(ImVec2(x0, y), ImVec2(x0 + rw, y + rh), el ? IM_COL32(255, 210, 70, 255) : ok ? IM_COL32(110, 220, 140, 255) : IM_COL32(90, 130, 190, 255), 12 * k_, 0, (el ? 5.0f : 2.5f) * k_);
     Pieza(dl, "ui_casilla_mejora", ImVec2(x0 + 70 * k_, y + rh * 0.5f), 90 * k_);
@@ -2291,7 +2767,7 @@ void Modo::Logros(ImDrawList* fondo, ImDrawList* dl, float W, float H, uint16_t 
     float rx = x0 + rw - 20 * k_;
     if (l.zeni > 0) {
       char z[24];
-      std::snprintf(z, sizeof z, "+%d zeni", l.zeni);
+      std::snprintf(z, sizeof z, "+%d zenie", l.zeni);
       rx -= Medir(28 * k_, z).x;
       Txt(dl, 28 * k_, ImVec2(rx, y + 16 * k_), ok ? IM_COL32(150, 255, 170, 255) : IM_COL32(255, 230, 120, 255), z);
     }

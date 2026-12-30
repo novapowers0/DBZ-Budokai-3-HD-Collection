@@ -42,6 +42,7 @@
 //    (v1: 1880/1885/1886). La ventana con el retrato del rival y las escenas 2/3 siguen [H].
 #include "reloj_prueba.h"
 #include "iw_minijuegos.h"
+#include "iw_mini_reglas.h"
 #include "iw_mini_extra.h"
 #include "iw_mini_vuelo.h"
 
@@ -91,6 +92,8 @@
 #include "ingame/game_style.h"
 #include "eu_map.h"
 #include "freecam.h"
+#include "gigantes.h"
+#include "sdbh.h"
 #include "launcher/launcher_state.h"
 #include "pasarela.h"
 #include "pasarela_iw.h"
@@ -108,6 +111,7 @@
 // 33 campos PAL (paso 1,2) o 39 NTSC. Entonces G+0x520 = bloque +0x24 y MgFly_CallLoadFunc(8). El port lo ponia al campo
 // siguiente. ponytail: +-1 campo sin medir (orden de las dos tareas en el campo de la recogida; hace falta una toma PINE
 // del original con G+0x520 por campo).
+REXCVAR_DECLARE(bool, dbz3_iw_ui_original);   // IW-08: definido en iw_minijuegos.cpp
 REXCVAR_DEFINE_BOOL(dbz3_iw_vuelo_objeto8_viaje, true, "DBZ3/IW",
                     "IW vuelo 0x7D6/0x7E0: el objeto 8 congela el medidor cuando su efecto llega (33 campos PAL / 39 NTSC), no al cogerlo");
 REXCVAR_DEFINE_BOOL(dbz3_iw_voces_vuelo_original, true, "DBZ3/IW",
@@ -146,13 +150,6 @@ using ps2::Tex;
 using ps2::V3;
 
 constexpr dbz3::GA kMgrPtr = 0x823D6CF4, kPads = 0x8238B780;
-// DS117: niebla del campo de vuelo. G = 0x823A3D80; G+76 = banderas del escenario y el bit 0x20 enciende la
-// niebla (clima.cpp: sub_820C2058 solo la aplica con ese bit). El anfitrion del alta (R&R BASE, registro 16) lo
-// trae apagado, asi que el #MCF del 883 no se veia. La entrada de niebla (0x823232A0, 20 B) la rellena
-// escenarios.cpp con color/inicio/fin; aqui se ponen los dos floats +4/+8 del #MCF (+0x20/+0x24: 0/255 en 883).
-constexpr uint32_t kFogFlags = 0x823A3D80 + 76, kRecs = 0x82323760, kNieblas = 0x823232A0;
-constexpr uint32_t kRec = 92, kAnfitrion = 16;   // escenarios.cpp: registro del anfitrion de las altas
-constexpr uint32_t kFogFlag = 0x20;              // G+76 & 0x20: niebla activa
 constexpr uint32_t kX0 = 2096, kXPaso = 8240, kFin = 35569, kEstado = 35128, kVida = 6080, kVidaMax = 6084;
 constexpr uint32_t kCopias[3] = {48, 64, 80};
 constexpr uint32_t kMiradaA = 6062, kMiradaB = 6074;   // P4: X+6062 = angulo - 15759, X+6074 = angulo - 15968
@@ -470,6 +467,7 @@ struct Juego {
   int n_control = 0;
   float periodo = 16000, escala = 0.18f;
   bool campo = false, auto_ = false, vuelo_real = false;   // vuelo_real: el campo de vuelo 883/881 de R8
+  bool modelos_hd = false;
   // DS118: #MSF +0x10 (byte) = modo de visibilidad de los objetos. G+0x504 se copia de ahi en la carga
   // (`*(uint*)(G+0x504) = *(byte*)(iVar8 + 0x10)`): 1 = todos visibles desde el principio (891/24, 0x7E0) y
   // 0 = solo el primer punto de control (891/23, 0x7D6). Antes se deducia de la variante; ahora es el dato.
@@ -477,8 +475,8 @@ struct Juego {
   // DS117: #MCF del campo (+0x20/+0x24), que son los +4/+8 de la entrada de niebla de B3 (883: 0/255).
   float fog_a = 0.0f, fog_b = 255.0f;
   // DS182: niebla del #MCF que el original aplica al AGUA (color +0x1C, rango en distancia +0x28/+0x2C; 881 =
-  // 0x87FFFF y 2400..3700). El port no la tenia: se pinta como velo por filas sobre lo dibujado (Panel::VeloHorizonte),
-  // con la distancia real del plano del agua a y=0 desde la camara del cuadro. Es la "bruma turquesa del horizonte"
+  // 0x87FFFF y 2400..3700). El port no la tenia: la pone B3 con la entrada del alta (escenarios.cpp).
+  // Es la "bruma turquesa del horizonte"
   // que midio DS173 y que DS176 dejo como pendiente del pase de dibujo.
   uint32_t fog_rgb = 0x87FFFFu;
   float fog_ini = 2400.0f, fog_fin = 3700.0f;
@@ -566,6 +564,7 @@ struct Juego {
   P::Imagen clear;   // DATA_USA 334/3 t69 "CLEAR" (el mismo que P4)
   // estado (hilo del juego)
   float x = 0, z = 0, vel = 0, medidor = 0, congelado = 0, t568 = 0, t56c = 0, t_ms = 0;
+  float altura_suave = 0;
   int yaw = 0, estado = 0, restantes = 0, monedas = 0, puntos = 0, cuadros = 0;
   // T4B: logica original del vuelo (iw_mips_vuelo.inl). orig: 0 sin probar, 1 en marcha, 2 fallo/apagada
   std::vector<uint8_t> msf_raw;
@@ -575,6 +574,7 @@ struct Juego {
   uint32_t anim_prev = 0;
   dbz3::iwmips::vuelo7::Salida orig_o;
   int rango_elf = -1;   // PAQ_3: rango que deja el ELF en ctx+0x4E0 (Viewer_StateCheckResult)
+  bool trad_vuelo_reinicio_ = false;  // B5: reiniciado desde el original: su presentacion corre a la vez que la del port
   bool trad_vuelo_entrada_ = false;   // PAQ_0: enganche del bucle traducido del vuelo (0x7D6/0x7E0)
   int cam_yaw = -1;   // R7: rumbo de la camara, sigue a yaw a 1/16 por cuadro (Viewer_UpdateOrbitCamera L427262)
   // aplicar_estudios (entrega 16 P2): +0x604 cabeceo (palanca derecha Y) y +0x608 balanceo (palanca X) del visor de vuelo
@@ -621,9 +621,6 @@ struct Pad {
 Pad g_pad, g_dejado;
 std::atomic<bool> g_corre{false};
 std::atomic<int> g_pj_mapa{-1};   // personaje de IW que lleva el jugador en el mapa (PersonajeDelMapa)
-// DS117: banderas de escenario (G+76) que se tocan para encender la niebla del #MCF mientras dura el vuelo.
-uint32_t g_fog_flags_orig = 0;
-bool g_fog_flags_guardado = false;
 // DS132: camara del vuelo publicada para el gancho de dibujo (sub_820F4300, ver el final del archivo). Ese gancho
 // escribe SOLO la matriz de vista (mgr+0x60), que es la que consume el render justo despues; NO toca +0x190/+0x1A0,
 // que son la ENTRADA de la mezcla 0,8/0,2 de B3 (se leen al cuadro siguiente y alimentarian la mezcla).
@@ -654,6 +651,7 @@ std::mutex g_mc_mu;
 float g_mc_ojo[3] = {}, g_mc_obj[3] = {}, g_mc_fov = 0.785f, g_mc_roll = 0;
 bool g_mc_estaba = false;            // el cuadro anterior se aplico la camara del minijuego
 uint32_t g_mc_cam = 0;               // struct activa en la que se escribio
+float g_mc_roll_guardado = 0;
 float g_mc_fov_guardado = 0.785f;    // su fov antes de pisarlo (se devuelve al salir)
 std::atomic<bool> g_rv_on{false};   // DS177: foto del cuadro que el render dibujo (vista + fov)
 std::mutex g_rv_mu;
@@ -924,10 +922,7 @@ float Ang(int yaw) { return float(yaw & 0xFFFF) / 65536.0f * 6.2831853f; }
 // el rumbo de la marcha: el frente del modelo de B3 es +Z (las puntas de los pies, XGHL_LFOOT2 a z>0 en 225 y
 // XKLL_LFOOT2 en 327), asi que +Z local -> (sin a, 0, cos a), la misma direccion que usa Volar para avanzar.
 void Orientar(uint8_t* base, uint32_t x, int yaw) {
-  // 27/10 (coordinador): con a = rumbo, Krilin (rumbo ~0) salia de perfil mirando a la derecha: el frente local del
-  // cuerpo en la matriz de mundo de B3 va de lado, no +Z (DS145 vio lo mismo en Satan). Medido en pantalla 27/10:
-  // con rumbo - 90 grados salian de frente a la camara; con rumbo + 90 grados, de espaldas como el original.
-  const float a = Ang(yaw) + 1.5707963f, c = std::cos(a), s = std::sin(a);
+  const float a = Ang(yaw), c = std::cos(a), s = std::sin(a);
   // matriz de mundo 4x4 por filas, con vectores fila (misma convencion que ps2::Camara::P y que la fila 3 en X+48).
   StoreF(base, x + 0, c);
   StoreF(base, x + 4, 0.0f);
@@ -1162,7 +1157,7 @@ bool Cargar(Juego& j, std::string& error) {
     // DS182/DS184: color de la niebla (+0x1C) y su rango de DISTANCIA (+0x28 inicio, +0x2C fin: 2400..3700). El color
     // es FOGCOL 0x00BBGGRR (R = byte bajo; 0x00FFFF87 = 135/255/255 turquesa; leerlo como ARGB daba 255/255/135),
     // el mismo que usa mod center hd/campos_iw.py. Es lo que en el original tine el agua del horizonte
-    // (fotograma 1946 s: agua plana 115/212/221); el port lo pinta con VeloHorizonte.
+    // (fotograma 1946 s: agua plana 115/212/221).
     j.fog_rgb = U32(mcf, 0x1C);
     j.fog_ini = F32(mcf, 0x28);
     j.fog_fin = F32(mcf, 0x2C);
@@ -1535,6 +1530,15 @@ void Reiniciar(Juego& j,bool reiniciar_efectos=true) {
   j.restantes = j.n_control;
   j.siguiente = 0;
   j.abierta = j.fin = j.superado = false;
+  j.cierre = j.en_panel = j.resultado_visto = false;
+  j.cierre_t = j.cierre_dur = 0;
+  j.escena_cierre = 1;
+  j.panel_antes = 0xFFFF;
+  j.recompensa = {};
+  j.rango_elf = -1;
+  j.dialogos.clear();
+  j.dialogo = j.dialogo_salida = -1;
+  j.dialogo_t = 0;
   j.aura = 0;
   if(reiniciar_efectos) {
     Fx::Limpiar(j);
@@ -1844,13 +1848,9 @@ void Volar(uint8_t* base, uint32_t x, Juego& j, float h, float v, bool r1) {
 
 // Objetos (Viewer_UpdateObjectCollection): barrido en el plano desde el sitio anterior
 void Recoger(uint8_t* base, uint32_t mgr, Juego& j, float x0, float z0, const dbz3::iwmips::vuelo7::Salida* orig = nullptr) {
+  const float dx = Envolver(j.x-x0,j.periodo), dz = Envolver(j.z-z0,j.periodo);
   auto toca = [&](const Obj& o) {
-    const float ax = Envolver(x0 - o.x, j.periodo), az = Envolver(z0 - o.z, j.periodo);
-    const float bx = Envolver(j.x - o.x, j.periodo), bz = Envolver(j.z - o.z, j.periodo);
-    const float sx = bx - ax, sz = bz - az, l2 = sx * sx + sz * sz;
-    const float u = l2 > 0 ? std::clamp(-(ax * sx + az * sz) / l2, 0.0f, 1.0f) : 0.0f;
-    const float cx = ax + sx * u, cz = az + sz * u;
-    return cx * cx + cz * cz <= o.r * o.r;
+    return iw::ContactoVuelo(Envolver(x0-o.x,j.periodo), Envolver(z0-o.z,j.periodo), dx, dz, o.r);
   };
   for (size_t k = 0; k < j.objs.size(); ++k) {
     Obj& o = j.objs[k];
@@ -1941,7 +1941,7 @@ void Recoger(uint8_t* base, uint32_t mgr, Juego& j, float x0, float z0, const db
       }
     } else if (EsMoneda(o.tipo)) {
       ++j.monedas;
-      j.puntos += j.puntos_moneda[(o.tipo >> 4) % 3];
+      j.puntos += j.puntos_moneda[o.tipo >> 8];
       // DS182: tipo 1/0x101/0x201 -> Aura_Dash_(9, 0, 1) (hijo 12: chispas radiales).
       Fx::Lanzar(j, 9, 9, Fx::Cuerpo(j), Fx::Rumbo(j.yaw), true);
     } else if (o.tipo == 0xA) {
@@ -2108,7 +2108,7 @@ static int g_mc_llamadas = 0;
 static float g_mc_dif = 0;
 void CamaraMinijuego(bool activa, const float ojo[3], const float obj[3], float fov, float roll) {
   std::lock_guard<std::mutex> lk(g_mc_mu);
-  if (!activa || !ojo || !obj) {
+  if (!activa || !iw::VistaValida(ojo,obj,roll)) {
     g_mc_on = false;
     return;
   }
@@ -2227,26 +2227,24 @@ void AplicarCamaraMinijuegoAntes(uint8_t* base) {
       fov = g_mc_fov;roll = g_mc_roll;
     }
   }
-  if (on) {
-    // Cordura: no pisar la struct con ojo/objetivo degenerados (sub_82082868 dividiria por ~0 al derivar el giro).
-    const float dx = obj[0] - ojo[0], dy = obj[1] - ojo[1], dz = obj[2] - ojo[2];
-    if (!(dx * dx + dy * dy + dz * dz > 1e-6f) || !std::isfinite(ojo[0]) || !std::isfinite(ojo[1]) ||
-        !std::isfinite(ojo[2]) || !std::isfinite(obj[0]) || !std::isfinite(obj[1]) || !std::isfinite(obj[2]))
-      on = false;
-  }
-  if (!on) {
-    // Al salir del minijuego se devuelve el fov de la struct (podria no reescribirlo el juego y quedaria el de IW).
-    if (g_mc_estaba && g_mc_cam >= 0x82000000u && g_mc_cam < 0x83000000u && g_mc_fov_guardado > 0.1f)
+  if (on && !iw::VistaValida(ojo,obj,roll)) on = false;
+  auto restaurar = [&] {
+    if (g_mc_estaba && g_mc_cam >= 0x82000000u && g_mc_cam < 0x83000000u) {
+      StoreF(base, g_mc_cam + 0x30, g_mc_roll_guardado);
       StoreF(base, g_mc_cam + 0x34, g_mc_fov_guardado);
+    }
     g_mc_estaba = false;
     g_mc_cam = 0;
-    return;
-  }
+  };
+  if (!on) { restaurar(); return; }
   uint32_t cam = REX_LOAD_U32(mgr + 0x264);   // la que copia sub_820F4300
   if (!(cam >= 0x82000000u && cam < 0x83000000u)) cam = REX_LOAD_U32(mgr + 0x260);
   if (!(cam >= 0x82000000u && cam < 0x83000000u)) cam = mgr + 0x190;
+  if (g_mc_estaba && g_mc_cam != cam) restaurar();
   if (!g_mc_estaba) {
     g_mc_cam = cam;
+    g_mc_roll_guardado = LoadF(base,cam + 0x30);
+    if (!std::isfinite(g_mc_roll_guardado)) g_mc_roll_guardado = 0;
     g_mc_fov_guardado = LoadF(base, cam + 0x34);
     if (!(g_mc_fov_guardado > 0.1f && g_mc_fov_guardado < 1.6f)) g_mc_fov_guardado = 0.785f;
     g_mc_estaba = true;
@@ -2635,7 +2633,9 @@ bool VueloOriginal(uint8_t* base, uint32_t x0, Juego& j, int px, int py, bool r1
   j.congelar_pend = false;
   in.t = uint64_t(j.cuadros);
   v7::Salida o;
-  if (!v7::g_vuelo(in, o)) {
+  if (!v7::g_vuelo(in, o) || o.n_obj != int(j.objs.size()) + 1 ||
+      o.n_obj > int(std::size(o.flags)) || !std::isfinite(o.x) || !std::isfinite(o.z) ||
+      !std::isfinite(o.vel) || !std::isfinite(o.medidor) || !std::isfinite(o.t_ms)) {
     REXLOG_WARN("dbz3 r12: la logica original del vuelo no esta disponible; sigue el port");
     j.orig = 2;
     return false;
@@ -2691,28 +2691,19 @@ void PasoVuelo(uint8_t* base) {
     }
     const uint16_t dirs = uint16_t(g_pad.d108 | (g_pad.d108 >> 8));
     const uint16_t botones = uint16_t(g_pad.b12 | (dirs & 0xF0));
-    dbz3::iwtrad::CuadroBucle(botones);
+    // B5: durante la presentacion del port el original espera parado en su READY?
+    if (j.colocado && j.intro_done || j.trad_vuelo_reinicio_) dbz3::iwtrad::CuadroBucle(botones);
+    else dbz3::iwtrad::Precalentar();
     if (dbz3::iwtrad::RecogerReinicioVueloIW()) {
+      j.trad_vuelo_reinicio_ = true;
       P::CallarAdxPs2();
       j.colocado = false;  // reconstruye presentacion y simulacion anfitriona sin restaurar la foto EE
       REXLOG_INFO("dbz3 iw vuelo: reinicio anfitrion tras el reinicio del ELF");
     }
-    if (dbz3::iwtrad::PausaIW()) return;
+    if (dbz3::iwtrad::PausaIW() && !dbz3::iwtrad::PausaFinIW()) return;   // el final del original no congela el vuelo
   }
   if (j.colocado && (j.intro && !j.intro_done || j.listo_t>0) &&
       !dbz3::GameDimmed() && !dbz3::OverlayOpen()) Fx::Cuadro(j);
-  // DS117: niebla del #MCF. El alta del campo (registro anfitrion 16, R&R BASE) no trae el bit 0x20 de G+76 y la
-  // niebla no se pintaba; se enciende mientras dura el vuelo y se reponen los +4/+8 del #MCF (883: 0/255), que
-  // escenarios.cpp no escribe (DS88). Al acabar se devuelve el valor de G+76 (el alta siguiente pone el suyo).
-  if (j.vuelo_real) {
-    if (!g_fog_flags_guardado) {
-      g_fog_flags_orig = REX_LOAD_U32(kFogFlags);
-      g_fog_flags_guardado = true;
-    }
-    REX_STORE_U32(kFogFlags, g_fog_flags_orig | kFogFlag);
-    // +4/+8 NO se reponen: con los crudos del #MCF (0/255) la niebla de B3 sale turquesa en vez de amarilla
-    // (prueba 27/10 02:04; mismo fallo que DS88 quito en campos_iw.py).
-  }
   if (!j.colocado) {
     Reiniciar(j);
     j.colocado = true;
@@ -2782,7 +2773,7 @@ void PasoVuelo(uint8_t* base) {
   // que la vista es la pedida desde el 2.o cuadro; la comprobacion sigue como red de seguridad y solo informa.
   if (j.listo_t > 0) {
     // Los90 regulan voz, no la duracion del nodo ni una espera de camara.
-    if (FinAviso(j)) {
+    if (FinAviso(j) && !(dbz3::iwtrad::EsperaControl() && j.aviso_t < 3600)) {   // B5: el mando, cuando lo da el original
       j.listo_t=0;
       dbz3::anim::Bucle(x0, 0x320);
       REXLOG_INFO("dbz3 solIW6: READY fin raiz AMA0 cuadro {}",j.aviso_t);
@@ -2949,17 +2940,20 @@ void PasoVuelo(uint8_t* base) {
   {   // el campo de R8 tiene mesetas mas altas que 400 x escala: se sube antes de llegar (60 u por delante) y sin saltos
     const float a0 = Ang(j.yaw);
     const V3 delante = AB3(j, j.x + std::sin(a0) * 60.0f / j.escala, j.z + std::cos(a0) * 60.0f / j.escala);
-    static float y = 0;
+    float& y = j.altura_suave;
     const float meta_y = std::max(p.y, delante.y);
-    y = (estado == 3 || std::fabs(y - meta_y) > 200.0f) ? meta_y : y + (meta_y - y) * 0.12f;
+    y = (estado == 3 || j.cuadros <= 1 || std::fabs(y - meta_y) > 200.0f) ? meta_y : y + (meta_y - y) * 0.12f;
     p.y = y;
     q.y = std::max(q.y, y);
   }
-  // rival lejos (Goten por el recorrido): oculto y aparcado detras del jugador
-  // La función de IW que representa al rival opera sobre iconos, no sobre el modelo del luchador.
+  // Tras reiniciar o saltar una toma del rival, devolver ambos cuerpos del
+  // jugador al estado visible. El rival sigue siendo un icono durante el vuelo.
   q = {p.x - std::sin(Ang(j.yaw)) * 60.0f, p.y, p.z - std::cos(Ang(j.yaw)) * 60.0f};
-  REX_STORE_U8(x1 + kOcultoA, 1);
-  REX_STORE_U8(x1 + kOcultoB, 1);
+  for (uint32_t slot = j.modelos_hd ? 0u : 1u; slot < 2; ++slot) {
+    const uint32_t x = slot ? x1 : x0;
+    REX_STORE_U8(x + kOcultoA, uint8_t(slot));
+    REX_STORE_U8(x + kOcultoB, uint8_t(slot));
+  }
   static int sonda = 0;
   if (std::getenv("DBZ3_R12_SONDA") && ++sonda % 30 == 0 && sonda < 1200) {
     float cam[3] = {}, mira[3] = {};
@@ -3074,82 +3068,6 @@ void PasoVuelo(uint8_t* base) {
 
 namespace {
 
-// DS182/DS184: bruma del horizonte. En el original es la niebla del #MCF (color +0x1C, rango de DISTANCIA +0x28/+0x2C
-// = 2400..3700 en el 881) aplicada al AGUA del campo; el port no la tenia porque el campo de IW se dibuja con
-// B3 (ps2::Escena solo pinta aros/objetos) y la niebla de B3 no llega a esas mallas (DS176 §4).
-// DS184: el color es FOGCOL, dword 0x00BBGGRR (R = byte BAJO: el GS pone R en los bits 0-7 de FOGCOL; misma conversion
-// que mod center hd/campos_iw.py poner_niebla: r = c & 0xFF, g = (c>>8) & 0xFF, b = (c>>16) & 0xFF). Leerlo como ARGB
-// daba 0x00FFFF87 -> 255/255/135 (AMARILLO): era la franja de la prueba del 27/10. Con FOGCOL es 135/255/255 (turquesa).
-// Se compone como niebla lineal sobre el plano del agua y=0: cada punto de pantalla lanza el rayo de la camara DIBUJADA
-// (BaseDeVista, la misma matriz que Escena), se corta con y=0 y alfa = (d-ini)/(fin-ini). Las lineas de igual distancia
-// son rectas PARALELAS al horizonte del plano, que no es horizontal si la camara balancea (el vuelo llega a ~11 grados,
-// medido en el log r12 del 27/10: balanceo 2041); por eso se pintan como tiras perpendiculares a la proyeccion del eje
-// Y, no como filas. Por encima del horizonte no hay agua: se hace un remate que arranca con el MISMO alfa del horizonte
-// (continuo, sin escalon) y se apaga en kAltoBrumaCielo. Su alcance no lo da el #MCF: medido en el fotograma 1946 s,
-// el cielo pasa de 110/206/220 (casi el color de niebla) a azul en ~80 px de 719 = 11 % del alto.
-constexpr float kAltoBrumaCielo = 0.11f;   // fraccion del alto, medida en el fotograma 1946 s
-void VeloHorizonte(const Juego& j, const ps2::Camara& cam, const ImVec2& sz) {
-  if (!cam.ok || !(j.fog_fin > j.fog_ini + 1.0f) || sz.y < 16.0f) return;
-  const BaseVista bv = BaseDeVista(cam);
-  if (!bv.ok || bv.ojo[1] < 1.0f) return;
-  const float fov = cam.fov > 0.2f ? cam.fov : 0.7853981634f;
-  const float foc = sz.y * 0.5f / std::tan(fov * 0.5f);
-  const float cx = sz.x * 0.5f, cy = sz.y * 0.5f;
-  // FOGCOL 0x00BBGGRR (mod center hd/campos_iw.py; GS FOGCOL R en los bits 0-7 del registro)
-  const ImU32 rgb = IM_COL32(int(j.fog_rgb & 0xFF), int((j.fog_rgb >> 8) & 0xFF), int((j.fog_rgb >> 16) & 0xFF), 255);
-  // Normal en pantalla de las lineas de igual elevacion (perpendicular al horizonte): (-der.y, arr.y)/L. Sin balanceo
-  // es (0,1) y coincide con la formula de filas de DS182.
-  const float L = std::sqrt(bv.der[1] * bv.der[1] + bv.arr[1] * bv.arr[1]);
-  if (!(L > 1e-3f)) return;
-  const float nx = -bv.der[1] / L, ny = bv.arr[1] / L;
-  const float ex = -ny, ey = nx;                             // a lo largo del horizonte
-  const float u_h = foc * bv.del[1] / L;                     // u del horizonte (u aumenta hacia abajo)
-  const float alto_cielo = sz.y * kAltoBrumaCielo;
-  ImDrawList* dl = ImGui::GetBackgroundDrawList();
-  const float medio = (sz.x + sz.y) * 0.75f;                 // media longitud de tira: cubre la pantalla con balanceo
-  const float u_min = -(std::fabs(nx) * sz.x + std::fabs(ny) * sz.y) * 0.5f;
-  const float u_max = -u_min;
-  const float paso = 2.0f;
-  // DS184: una linea por sesion con los datos del velo (para poder comprobarlo en el log sin instrumentar nada).
-  static bool una_vez = false;
-  if (!una_vez) {
-    una_vez = true;
-    REXLOG_INFO("dbz3 r12: bruma #MCF rgb={},{},{} rango {:.0f}..{:.0f} ojo_y {:.1f} horizonte {:.0f}px de {} "
-                "(balanceo de la vista {:.1f} grados)",
-                int(j.fog_rgb & 0xFF), int((j.fog_rgb >> 8) & 0xFF), int((j.fog_rgb >> 16) & 0xFF), j.fog_ini,
-                j.fog_fin, bv.ojo[1], u_h + cy, sz.y, std::atan2(bv.der[1], bv.arr[1]) * 57.2957795f);
-  }
-  for (float u = u_min; u < u_max; u += paso) {
-    const float uc = u + paso * 0.5f;
-    float a = 0.0f;
-    if (uc > u_h) {
-      // rayo del punto a `uc` del centro, sobre la perpendicular al horizonte
-      const float vx = uc * nx / foc, vy = -uc * ny / foc;
-      float d[3] = {bv.del[0] + bv.der[0] * vx + bv.arr[0] * vy, bv.del[1] + bv.der[1] * vx + bv.arr[1] * vy,
-                    bv.del[2] + bv.der[2] * vx + bv.arr[2] * vy};
-      const float l = std::sqrt(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]);
-      if (l > 1e-4f) {
-        for (float& v : d) v /= l;
-        if (d[1] < -1e-4f) {
-          const float dist = bv.ojo[1] / (-d[1]);   // distancia al plano del agua y=0 a lo largo del rayo
-          a = std::clamp((dist - j.fog_ini) / (j.fog_fin - j.fog_ini), 0.0f, 1.0f);
-        }
-      }
-    } else {
-      // remate del cielo: 1 en el horizonte -> 0 a kAltoBrumaCielo por encima (smoothstep: sin borde recto)
-      const float t = 1.0f - std::clamp((u_h - uc) / alto_cielo, 0.0f, 1.0f);
-      a = t * t * (3.0f - 2.0f * t);
-    }
-    if (a <= 0.004f) continue;
-    const int alfa = int(std::clamp(a, 0.0f, 1.0f) * 255.0f);
-    const ImU32 col = (rgb & 0x00FFFFFFu) | (uint32_t(alfa) << 24);
-    const float x0 = cx + nx * u, y0 = cy + ny * u;
-    const float x1 = cx + nx * (u + paso), y1 = cy + ny * (u + paso);
-    dl->AddQuadFilled(ImVec2(x0 - ex * medio, y0 - ey * medio), ImVec2(x0 + ex * medio, y0 + ey * medio),
-                      ImVec2(x1 + ex * medio, y1 + ey * medio), ImVec2(x1 - ex * medio, y1 - ey * medio), col);
-  }
-}
-
 const ps2::Escena::Toon kToon{};   // toon de IW en los objetos (R8 / ps2_modelo)
 
 class Panel : public iwgs::Drawer {
@@ -3159,6 +3077,7 @@ class Panel : public iwgs::Drawer {
  protected:
   bool Visible() const override { return g_corre.load(); }
   void OnDraw(ImGuiIO& io) override {
+    const dbz3::ingame::style::RecorteFondo recorte_fondo(io);
     if (!g_corre.load()) return;
     std::shared_ptr<Juego> jp;
     {
@@ -3425,13 +3344,6 @@ class Panel : public iwgs::Drawer {
     escena_.Tapar(cam, base, mgr + kX0);
     escena_.Tapar(cam, base, mgr + kX0 + kXPaso);
     escena_.Pintar(ImGui::GetBackgroundDrawList());
-    // DS182/DS184: niebla del #MCF sobre el agua (bruma turquesa del horizonte) y despues los #AME del visor (las
-    // lineas de velocidad y las auras van por delante del agua; la niebla es de distancia, los efectos estan al lado).
-    // DS184: color FOGCOL (turquesa; leerlo como ARGB la ponia amarilla), remate de cielo continuo con el horizonte y
-    // tiras paralelas al horizonte real (la camara balancea hasta ~11 grados).
-    // Apagada otra vez por el coordinador (27/10 22:06): sale una banda turquesa OPACA de borde recto que tapa la costa;
-    // la del original es suave. DBZ3_IWVUELO_BRUMA=1 la enciende para arreglarla.
-    if (static const bool bruma = std::getenv("DBZ3_IWVUELO_BRUMA") != nullptr; bruma) VeloHorizonte(j, cam, io.DisplaySize);
     // solIW7: los efectos fijos pertenecen a los objetos del curso. La suma
     // usa ahora el backend aditivo; no se imita con alfa=brillo.
     {
@@ -3477,12 +3389,20 @@ class Panel : public iwgs::Drawer {
     if (!en_intro && !en_listo && !en_cierre &&
         !(dbz3::iwtrad::Activo() && (j.clave == 0x7D6 || j.clave == 0x7E0)))
       HudVuelo(segundos, medidor, j.v, j.n_control - j.restantes, j.n_control + 1, 0);
+    // IW-08 (4/12): el READY? del port sale ~9 s antes que el del original traducido (control del original en el vblank
+    // ~5413 con el piloto); con dbz3_iw_ui_original se deja solo el del original. El dialogo y los avisos de cierre siguen.
+    const bool ui_original = REXCVAR_GET(dbz3_iw_ui_original) && dbz3::iwtrad::Activo() &&
+                             (j.clave == 0x7D6 || j.clave == 0x7E0);
     if (!en_intro&&!en_cierre&&j.dialogo>=0) DibujarDialogo(io,j);
     // READY? durante la espera tras la intro y START! al empezar el vuelo (como IW; texturas DATA_USA 5/1 t08/t00).
     // DS118: el READY? va DESPUES de la escena (EU 0x33CB80 -> Viewer_StateEndingWait, +0x52c = 90 cuadros) sobre la
     // camara del vuelo, no en el ultimo segundo de la intro; el START! dura los primeros ~2 s (fotogramas del video
     // 32:19-32:21). Antes el READY? se pintaba sobre el ultimo plano del guion.
-    DibujarAviso(io,j);
+    if (static bool dicho = false; ui_original && !dicho && j.aviso_id == 0) {
+      dicho = true;
+      REXLOG_INFO("dbz3 iw08: READY? del port oculto, lo pinta el original (clave 0x{:X})", j.clave);
+    }
+    if (!(ui_original && j.aviso_id == 0)) DibujarAviso(io,j);
     if (j.en_panel) {
       Resultado r;
       r.clave = j.clave;
@@ -3597,11 +3517,15 @@ bool Empezar(int clave, int fila, int dificultad, int personaje) {
   // (v1) cambian: con cualquier otro van Krilin (v0) y Gohan (v1). El mapa (pasarela_misiones.cpp) lo pasa con
   // PersonajeDelMapa; DBZ3_IWVUELO_PJ=0/1 (pruebas) lo fuerza.
   const char* pj = std::getenv("DBZ3_IWVUELO_PJ");
-  j->pj = pj ? std::clamp(std::atoi(pj), 0, 1) :
-      (personaje >= 0 ? personaje : g_pj_mapa.load()) == (j->v == 0 ? 2 : 9) ? 1 : 0;
-  constexpr int kJugador[2][2] = {{10, 2}, {4, 9}}, kRival[2] = {7, 6};
-  j->jugador = kJugador[j->v][j->pj];
-  j->rival = kRival[j->v];
+  const int alternativo = j->v == 0 ? 2 : 9;
+  const int mapa = g_pj_mapa.exchange(-1);
+  const int pedido = personaje >= 0 ? personaje : mapa == alternativo ? mapa : -1;
+  j->modelos_hd = ModelosB3HD();
+  const auto actor = iw::ElegirActor(clave, pj ? (std::atoi(pj) > 0 ? alternativo : -1) : pedido, j->modelos_hd);
+  if (actor.id < 0) return false;
+  j->jugador = actor.id;
+  j->pj = actor.id == alternativo;
+  j->rival = j->v == 0 ? 7 : 6;
   const char* t = std::getenv("DBZ3_TEST_IWMINI");
   j->auto_ = t && std::strstr(t, "auto");
   j->periodo = kPeriodo[j->v];
@@ -3664,11 +3588,6 @@ bool Empezar(int clave, int fila, int dificultad, int personaje) {
       Fx::Limpiar(*j);   // DS182: el original libera los 0x15 huecos de efecto al salir (Viewer_RestartMinigame)
     }
     ApagarCamaraVuelo();   // DS132: que el gancho de vista deje de pisar la camara al acabar el vuelo
-    // DS117: devolver las banderas de escenario que se encendieron para la niebla del #MCF.
-    if (g_fog_flags_guardado) {
-      if (uint8_t* base = Base()) REX_STORE_U32(kFogFlags, g_fog_flags_orig);
-      g_fog_flags_guardado = false;
-    }
     // DS92: ya no se escribe mgr+0x1C4, asi que no hay FOV que devolver (el de B3 queda intacto todo el vuelo).
     dbz3::combate::SetMuneco(-1);
     dbz3::combate::OcultarHud(false);
@@ -3727,7 +3646,7 @@ float F32(const std::vector<uint8_t>& b, size_t o) {
 }  // namespace
 
 bool LeerMsf(const std::vector<uint8_t>& m, int dificultad, Msf& j, std::string& error) {
-  if (m.size() < 0x200 || std::memcmp(m.data(), "#MSF", 4) != 0) return error = "no es un #MSF", false;
+  if (!iw::VueloValido(m.data(),m.size())) return error = "#MSF de vuelo invalido", false;
   j.hover = F32(m, 0x14);
   for (int k = 0; k < 3; ++k) {
     j.empuje[k] = F32(m, 0x18 + 4 * size_t(k));
@@ -3846,6 +3765,8 @@ void PersonajeDelMapa(int id_iw) { dbz3::iwmini::g_pj_mapa = id_iw; }
 // Pareja verificada:28 instrucciones PPC, mismos offsets264/250 y llamada82082A08;
 // EUgenerated_eu/dbz3_eu_recomp.42.cpp:6319..6389.
 DBZ3_HOOK(sub_820F4300,dbz3eu_sub_820F43F0) {
+  dbz3::gigantes::Vista(base,false);
+  dbz3::sdbh::VistaDefinitiva(base,false);
   dbz3::escenarios::AplicarCamaraB2AntesDelDibujo(base); // fuente activa B2, sin modificar las cámaras IW
   // DS163: la camara libre escribe la struct que copia sub_820F4300 ANTES del original (es la ultima escritura
   // que ve el dibujo; escribir despues solo cambia mgr+0x60, que ya no es la camara del render).
@@ -3854,6 +3775,8 @@ DBZ3_HOOK(sub_820F4300,dbz3eu_sub_820F43F0) {
   // del original, que es el ultimo punto que ve el render.
   dbz3::iwmini::AplicarCamaraMinijuegoAntes(base);
   orig(ctx, base);
+  dbz3::sdbh::VistaDefinitiva(base,true);
+  dbz3::gigantes::Vista(base,true);
   dbz3::iwmini::AplicarCamaraVueloTrasB3(base);
   // DS177: foto del cuadro que el juego acaba de dibujar (vista + fov real) para que la escena 3D de la interfaz use
   // EXACTAMENTE la misma camara: aureola, platanos, monedas y polvo caen sobre lo que pinta B3.

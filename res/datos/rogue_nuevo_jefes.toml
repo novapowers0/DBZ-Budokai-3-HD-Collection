@@ -1,0 +1,208 @@
+# Dragon Rogue rework: jefes y elites (regla propia, fase 2 y jugada que abre la armadura). Generado por R1 desde contenido_opus.py.
+version = 3
+
+[[jefe]]
+id = "freezer"
+pj = 27
+vida = 4500
+armadura = 70
+abre = "tele"
+abre_s = 6
+trucos = ["tecnica>dano:150"]
+f2_armadura = 80
+f2_abre = "tele"
+f2_abre_s = 5
+f2_trucos = ["tecnica>dano:250", "reloj>ki:40"]
+nom = ["Freezer", "Frieza", "Freezer", "Freezer", "Freezer", "Freezer", "フリーザ"]
+regla = ["Su armadura para casi todo.", "His armor blocks almost everything.", "Son armure pare presque tout.", "Seine Rüstung hält fast alles ab.", "La sua armatura blocca quasi tutto.", "A armadura dele bloqueia quase tudo.", "装甲がほぼすべてを防ぐ。"]
+como = ["Teletranspórtate detrás de él: queda abierto 6 s.", "Teleport behind him: he stays open for 6 s.", "Téléporte-toi derrière lui : il reste ouvert 6 s.", "Teleportiere dich hinter ihn: er ist 6 s offen.", "Teletrasportati dietro di lui: resta aperto 6 s.", "Teletransporte-se para trás dele: fica aberto por 6 s.", "彼の背後に瞬間移動：6秒間装甲が開く。"]
+
+[[jefe]]
+id = "cell"
+pj = 33
+vida = 4800
+armadura = 0
+abre = ""
+abre_s = 0
+trucos = ["calma>vida:8"]
+f2_armadura = 60
+f2_abre = "tecnica"
+f2_abre_s = 6
+f2_trucos = ["calma>vida:12"]
+nom = ["Cell", "Cell", "Cell", "Cell", "Cell", "Cell", "セル"]
+regla = ["Si pasa 8 s sin recibir golpes, se regenera.", "If 8 s pass without him taking hits, he regenerates.", "S'il passe 8 s sans prendre de coup, il se régénère.", "Wenn er 8 s keine Treffer nimmt, regeneriert er sich.", "Se passa 8 s senza subire colpi, si rigenera.", "Se ficar 8 s sem levar golpes, ele se regenera.", "8秒間ダメージを受けないと再生する。"]
+como = ["No le des descanso. A media vida, ábrelo con una técnica.", "Do not let him rest. At half health, open him with a technique.", "Ne le laisse pas respirer. À moitié de vie, ouvre-le avec une technique.", "Lass ihn nicht zur Ruhe kommen. Bei halbem Leben öffne ihn mit einer Technik.", "Non lasciarlo respirare. A metà vita, aprilo con una tecnica.", "Não o deixe descansar. Na metade da vida, abra-o com uma técnica.", "休ませるな。半分になったら技で装甲を開け。"]
+
+[[jefe]]
+id = "kid_buu"
+pj = 36
+vida = 5200
+armadura = 0
+abre = ""
+abre_s = 0
+trucos = ["golpe>robo:60"]
+f2_armadura = 0
+f2_abre = ""
+f2_abre_s = 0
+f2_trucos = ["golpe>robo:100", "si_racha>fuerza:40"]
+nom = ["Buu niño", "Kid Buu", "Kid Buu", "Kid Buu", "Kid Buu", "Kid Buu", "魔人ブウ（純粋）"]
+regla = ["Cada golpe que te da le devuelve vida.", "Every hit he lands heals him.", "Chaque coup qu'il te porte le soigne.", "Jeder Treffer, den er landet, heilt ihn.", "Ogni colpo che ti infligge lo guarisce.", "Cada golpe que ele acerta recupera vida dele.", "攻撃を当てるたびにHPが回復する。"]
+como = ["Bloquea y esquiva: si no te toca, no se cura.", "Block and dodge: if he does not touch you, he does not heal.", "Bloque et esquive : s'il ne te touche pas, il ne se soigne pas.", "Blocke und weiche aus: trifft er dich nicht, heilt er sich nicht.", "Blocca e schiva: se non ti tocca, non si cura.", "Bloqueie e esquive: se não te acertar, não se cura.", "ガードと回避を。当たらなければ回復しない。"]
+
+[[jefe]]
+id = "broly"
+pj = 40
+vida = 5600
+armadura = 60
+abre = "rush"
+abre_s = 10
+trucos = ["golpeado>furia:6"]
+f2_armadura = 50
+f2_abre = "racha"
+f2_abre_s = 5
+f2_trucos = ["golpeado>furia:10"]
+nom = ["Broly", "Broly", "Broly", "Broly", "Broly", "Broly", "ブロリー"]
+regla = ["Cada golpe que recibe lo enfurece.", "Every hit he takes enrages him.", "Chaque coup qu'il reçoit le met en furie.", "Jeder Treffer, den er nimmt, macht ihn wütend.", "Ogni colpo che subisce lo infuria.", "Cada golpe que ele leva o enfurece.", "ダメージを受けるたびに怒りが増す。"]
+como = ["Gana un Dragon Rush y pégale 10 s. A media vida, rachas cortas y sal.", "Win a Dragon Rush and hit him for 10 s. At half health, short combos and retreat.", "Gagne un Dragon Rush et frappe-le 10 s. À moitié de vie, petites rafales et recule.", "Gewinne einen Dragon Rush und triff ihn 10 s. Bei halbem Leben: kurze Kombos und weg.", "Vinci un Dragon Rush e colpiscilo per 10 s. A metà vita, raffiche corte e ritirati.", "Vença um Dragon Rush e bata nele por 10 s. Na metade da vida, combos curtos e recue.", "ドラゴンラッシュに勝って10秒殴る。半分からは短い連撃ですぐ離れる。"]
+
+[[jefe]]
+id = "cooler"
+pj = 38
+vida = 4800
+armadura = 50
+abre = "bloqueo"
+abre_s = 5
+trucos = ["golpe>kirival:4"]
+f2_armadura = 70
+f2_abre = "bloqueo"
+f2_abre_s = 6
+f2_trucos = ["golpe>kirival:8", "si_killeno>fuerza:30"]
+nom = ["Cooler", "Cooler", "Cooler", "Cooler", "Cooler", "Cooler", "クウラ"]
+regla = ["Sus golpes te roban ki.", "His hits steal your ki.", "Ses coups te volent du ki.", "Seine Treffer rauben dir Ki.", "I suoi colpi ti rubano ki.", "Os golpes dele roubam seu ki.", "攻撃を当てると気を奪う。"]
+como = ["Bloquéale un golpe y contraataca: queda abierto 5 s.", "Block one of his hits and counter: he stays open for 5 s.", "Bloque un de ses coups et contre-attaque : il reste ouvert 5 s.", "Blocke einen seiner Treffer und kontere: er ist 5 s offen.", "Blocca un suo colpo e contrattacca: resta aperto 5 s.", "Bloqueie um golpe dele e contra-ataque: fica aberto por 5 s.", "相手の攻撃をガードして反撃：5秒間装甲が開く。"]
+
+[[jefe]]
+id = "super_buu"
+pj = 35
+vida = 5200
+armadura = 80
+abre = "racha"
+abre_s = 6
+trucos = ["tecnica>vida:5"]
+f2_armadura = 80
+f2_abre = "racha"
+f2_abre_s = 5
+f2_trucos = ["tecnica>vida:8", "calma>ki:40"]
+nom = ["Super Buu", "Super Buu", "Super Buu", "Super Buu", "Super Buu", "Super Buu", "超ブウ"]
+regla = ["Su cuerpo absorbe los golpes sueltos.", "His body absorbs single hits.", "Son corps absorbe les coups isolés.", "Sein Körper schluckt einzelne Treffer.", "Il suo corpo assorbe i colpi singoli.", "O corpo dele absorve golpes isolados.", "単発の攻撃は体に吸収される。"]
+como = ["Cinco golpes seguidos rompen su defensa 6 s.", "Five hits in a row break his defense for 6 s.", "Cinq coups d'affilée brisent sa défense 6 s.", "Fünf Treffer in Folge durchbrechen seine Abwehr für 6 s.", "Cinque colpi di fila rompono la difesa per 6 s.", "Cinco golpes seguidos quebram a defesa por 6 s.", "5連続ヒットで6秒間装甲が砕ける。"]
+
+[[jefe]]
+id = "majin_buu"
+pj = 34
+vida = 5000
+armadura = 0
+abre = ""
+abre_s = 0
+trucos = ["inicio>escudo:1200", "calma>escudo:500"]
+f2_armadura = 0
+f2_abre = ""
+f2_abre_s = 0
+f2_trucos = ["reloj>escudo:400", "calma>vida:8"]
+nom = ["Majin Buu", "Majin Buu", "Majin Buu", "Majin Buu", "Majin Buu", "Majin Buu", "魔人ブウ"]
+regla = ["Empieza con un gran escudo de goma.", "He starts with a big rubber shield.", "Il commence avec un grand bouclier en caoutchouc.", "Er startet mit einem großen Gummischild.", "Inizia con un grande scudo di gomma.", "Começa com um grande escudo de borracha.", "大きなゴムのシールドから始まる。"]
+como = ["Rómpelo a golpes y no pares: si descansa 8 s, vuelve.", "Break it with hits and do not stop: if he rests 8 s, it returns.", "Brise-le à coups et ne t'arrête pas : s'il se repose 8 s, il revient.", "Zerbrich es mit Treffern und bleib dran: ruht er 8 s, kommt es zurück.", "Spremilo a colpi e non fermarti: se riposa 8 s, torna.", "Quebre-o a golpes e não pare: se ele descansar 8 s, volta.", "攻撃で割り、止まるな。8秒休むと戻る。"]
+
+[[jefe]]
+id = "omega"
+pj = 41
+vida = 5800
+armadura = 70
+abre = "tecnica"
+abre_s = 6
+trucos = ["reloj>kirival:20"]
+f2_armadura = 80
+f2_abre = "tele"
+f2_abre_s = 5
+f2_trucos = ["reloj>kirival:30", "reloj>dano:150"]
+nom = ["Omega Shenron", "Omega Shenron", "Omega Shenron", "Omega Shenron", "Omega Shenron", "Omega Shenron", "オメガシェンロン"]
+regla = ["Cada 10 s te quita ki.", "Every 10 s he drains your ki.", "Toutes les 10 s, il te vole du ki.", "Alle 10 s raubt er dir Ki.", "Ogni 10 s ti ruba ki.", "A cada 10 s ele rouba seu ki.", "10秒ごとに気を奪う。"]
+como = ["Ábrelo con una técnica. A media vida cambia: teletranspórtate.", "Open him with a technique. At half health he changes: teleport.", "Ouvre-le avec une technique. À moitié de vie il change : téléporte-toi.", "Öffne ihn mit einer Technik. Bei halbem Leben ändert er sich: teleportiere dich.", "Aprilo con una tecnica. A metà vita cambia: teletrasportati.", "Abra-o com uma técnica. Na metade da vida ele muda: teletransporte-se.", "技で装甲を開ける。半分からは瞬間移動で。"]
+
+[[elite]]
+id = "el_blindado"
+armadura = 50
+abre = "racha"
+abre_s = 5
+trucos = []
+f2_armadura = 0
+f2_abre = ""
+f2_abre_s = 0
+f2_trucos = []
+nom = ["Blindado", "Armored", "Blindé", "Gepanzert", "Corazzato", "Blindado", "装甲"]
+regla = ["Cinco golpes seguidos lo abren.", "Five hits in a row open him.", "Cinq coups d'affilée l'ouvrent.", "Fünf Treffer in Folge öffnen ihn.", "Cinque colpi di fila lo aprono.", "Cinco golpes seguidos o abrem.", "5連続ヒットで装甲が開く。"]
+
+[[elite]]
+id = "el_vampiro"
+armadura = 0
+abre = ""
+abre_s = 0
+trucos = ["golpe>robo:40"]
+f2_armadura = 0
+f2_abre = ""
+f2_abre_s = 0
+f2_trucos = []
+nom = ["Vampiro", "Vampire", "Vampire", "Vampir", "Vampiro", "Vampiro", "吸血鬼"]
+regla = ["Se cura con cada golpe que te da.", "He heals with every hit he lands.", "Il se soigne à chaque coup porté.", "Er heilt mit jedem Treffer.", "Si cura con ogni colpo che ti dà.", "Ele se cura com cada golpe que acerta.", "攻撃を当てるたびに回復する。"]
+
+[[elite]]
+id = "el_veloz"
+armadura = 0
+abre = ""
+abre_s = 0
+trucos = ["si_prisa>fuerza:50"]
+f2_armadura = 0
+f2_abre = ""
+f2_abre_s = 0
+f2_trucos = []
+nom = ["Impaciente", "Impatient", "Impatient", "Ungeduldig", "Impaziente", "Impaciente", "せっかち"]
+regla = ["Los primeros 20 s pega muy fuerte.", "The first 20 s he hits very hard.", "Les 20 premières secondes, il frappe très fort.", "Die ersten 20 s schlägt er sehr hart.", "I primi 20 s colpisce molto forte.", "Nos primeiros 20 s ele bate muito forte.", "最初の20秒は攻撃が非常に強い。"]
+
+[[elite]]
+id = "el_regenera"
+armadura = 0
+abre = ""
+abre_s = 0
+trucos = ["calma>vida:8"]
+f2_armadura = 0
+f2_abre = ""
+f2_abre_s = 0
+f2_trucos = []
+nom = ["Regenerador", "Regenerator", "Régénérateur", "Regenerator", "Rigeneratore", "Regenerador", "再生者"]
+regla = ["Si descansa 8 s, se cura.", "If he rests 8 s, he heals.", "S'il se repose 8 s, il se soigne.", "Ruht er 8 s, heilt er sich.", "Se riposa 8 s, si cura.", "Se descansar 8 s, ele se cura.", "8秒休むと回復する。"]
+
+[[elite]]
+id = "el_cargado"
+armadura = 0
+abre = ""
+abre_s = 0
+trucos = ["reloj>ki:25", "tecnica>dano:120"]
+f2_armadura = 0
+f2_abre = ""
+f2_abre_s = 0
+f2_trucos = []
+nom = ["Cargado", "Charged", "Chargé", "Geladen", "Carico", "Carregado", "充填"]
+regla = ["Su ki sube solo y sus técnicas duelen más.", "His ki rises on its own and his techniques hurt more.", "Son ki monte seul et ses techniques font plus mal.", "Sein Ki steigt von selbst und seine Techniken schmerzen mehr.", "Il suo ki sale da solo e le sue tecniche fanno più male.", "O ki dele sobe sozinho e suas técnicas doem mais.", "気が自動で上がり、技のダメージが増す。"]
+
+[[elite]]
+id = "el_escudo"
+armadura = 0
+abre = ""
+abre_s = 0
+trucos = ["inicio>escudo:900"]
+f2_armadura = 0
+f2_abre = ""
+f2_abre_s = 0
+f2_trucos = []
+nom = ["Con escudo", "Shielded", "Avec bouclier", "Mit Schild", "Con scudo", "Com escudo", "シールド持ち"]
+regla = ["Hay que romper su escudo primero.", "You must break his shield first.", "Il faut d'abord briser son bouclier.", "Zuerst muss sein Schild zerbrechen.", "Bisogna prima rompere il suo scudo.", "É preciso quebrar o escudo dele primeiro.", "まずシールドを割る必要がある。"]

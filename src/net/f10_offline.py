@@ -189,7 +189,7 @@ def desync(rules):
         "informe antes de reset": cpp.index("const std::string rep = ds ? WriteDesyncReport") < cpp.index("ResetTransport();", cpp.index("void Session::Fail")),
         "no seguir lote tras cierre": "if (!active()) return;   // F10" in cpp,
         "no seguir sumas tras cierre": "if (!s.active()) { Snapshot::Release(); WLog::Release(); return; }" in hooks,
-        "rollback sigue false": bool(re.search(r"REXCVAR_DEFINE_BOOL\(dbz3_net_rollback,\s*false", hooks)),
+        "rollback de serie": bool(re.search(r"REXCVAR_DEFINE_BOOL\(dbz3_net_rollback,\s*true", hooks)),
         "validacion sigue false": bool(re.search(r"REXCVAR_DEFINE_BOOL\(dbz3_net_validacion_f10,\s*false", hooks)),
     }.items():
         c.eq(name, present, True)

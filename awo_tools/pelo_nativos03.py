@@ -10,7 +10,7 @@ reparto por altura. Variacion permitida: jaula FFD suave (+-15 %), siempre por e
   trasplantar(): donante -> cuerpo anfitrion (Goku 264, Vegeta 416), con atlas.
   hoja(): fila 1 = donante con su pelo; fila 2 = trasplante a Goku; 4 vistas.
 
-Uso:  python pelo_nativos03.py --inventario | --selftest [--salida E:\\DBZ3HD_trabajo\\pelo03]
+Uso:  python pelo_nativos03.py --inventario | --selftest [--salida <trabajo>\\pelo03]
 """
 import hashlib
 import json
@@ -24,7 +24,7 @@ for _p in (HERE, os.path.join(HERE, "..", "mod center hd", "cac"), os.path.join(
     if os.path.isdir(_p) and _p not in sys.path:
         sys.path.append(_p)
 
-SALIDA = r"E:\DBZ3HD_trabajo\pelo03"
+SALIDA = r"<trabajo>\pelo03"
 TOPE = 3261          # ventanas
 MIN_TRIS = 40        # por debajo: calvo / casco / adorno, no es un peinado
 EPS = 1e-6
@@ -206,12 +206,9 @@ def atlas03(dm, ht, dvs, tris, Q, QN, lado=256, lit=None):
         base = np.array(texs[p["tx"]][p["y0"]:p["y0"] + p["rh"], p["x0"]:p["x0"] + p["rw"]], np.float32)
         if p["sh"] != 0xFFFFFFFF and p["sh"] < len(texs):
             ramp = texs[p["sh"]]
-            rh_, rw_ = ramp.shape[:2]
-            band = np.clip(np.round(base[..., 3] * 15), 0, 15)
-            yi = np.clip(((band + 0.5) * rh_ / 16).astype(int), 0, rh_ - 1)
-            xi = int(round(lit * (rw_ - 1)))
-            c = np.clip(base[..., :3] - ramp[yi, xi, :3], 0.0, 1.0)
-            base[..., :3] = np.where((band >= 15)[..., None], base[..., :3], c)   # banda 15 = sin sombrear (como el juego)
+            xi = int(round(lit * (ramp.shape[1] - 1)))
+            c = np.clip(base[..., :3] - ramp[0, xi, :3], 0.0, 1.0)   # el juego solo lee la fila 0
+            base[..., :3] = np.where(base[..., 3:4] > 0.99, base[..., :3], c)   # alfa > 0,99 = sin sombrear
         base[..., 3] = 1.0
         if (p["sw"], p["sh_"]) != (p["rw"], p["rh"]):
             im = Image.fromarray((np.clip(base, 0, 1) * 255 + 0.5).astype(np.uint8), "RGBA")
@@ -439,7 +436,7 @@ def _selftest_atlas():
 if __name__ == "__main__":
     a = sys.argv[1:]
     if "--catalogo" in a:
-        sal = a[a.index("--salida") + 1] if "--salida" in a else r"E:\DBZ3HD_trabajo\pelo04"
+        sal = a[a.index("--salida") + 1] if "--salida" in a else r"<trabajo>\pelo04"
         tb = catalogo(sal, int(a[a.index("--max") + 1]) if "--max" in a else 0)
         print("catalogo: %d OK de %d" % (sum(1 for x in tb if x[3] == "OK"), len(tb)))
     elif "--selftest" in a:

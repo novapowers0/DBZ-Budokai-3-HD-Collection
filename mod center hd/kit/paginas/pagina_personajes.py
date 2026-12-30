@@ -5,9 +5,252 @@ Sacado tal cual de modkit_gui.py (KIT-05). Los nombres comunes (C, F, T, Page, w
 kit/nucleo.py; el idioma vivo es nucleo.LANG y el modulo del Kit (el `g` de las piezas de kit/) es nucleo.G."""
 from __future__ import annotations
 
+import os
+import queue
+import tempfile
+import threading
+
+import rostros_3d
 from kit import nucleo
 from kit.nucleo import *  # noqa: F401,F403
+from kit.paginas import pagina_importar  # noqa: E402
 from kit.paginas.dialogos import TomlFormDialog  # noqa: E402
+
+
+def ajustar_rostro_3d(page, mod):
+    """Editor de cámara del icono de la rejilla."""
+    win = tk.Toplevel(page, bg=C["bg"])
+    win.title(T("Ajustar rostro 3D", "Adjust 3D face"))
+    win.transient(page.winfo_toplevel())
+    win.resizable(False, False)
+    carpeta = tempfile.TemporaryDirectory(prefix="kit_rostro_", dir=os.environ.get("DBZ3_TMP"))
+    salida = os.path.join(carpeta.name, "icono.png")
+    datos = mod["data"]
+    ajuste_guardado = datos.get("icono_camara_3d")
+    inicial = ajuste_guardado or rostros_3d.BASE
+    if not ajuste_guardado and (legacy := datos.get("icono_ajuste")):
+        anterior = list(legacy) + [None] * 5
+        inicial = tuple(v if v is not None else base for v, base in zip(
+            (*anterior[:4], None, anterior[4]), rostros_3d.BASE))
+    adicionales = ()
+    ocupado = False
+    cuerpo = tk.Frame(win, bg=C["bg"], padx=16, pady=14)
+    cuerpo.pack()
+    label(cuerpo, mod["display"] or mod["name"], font=F["h2"]).grid(
+        row=0, column=0, columnspan=2, sticky="w")
+    label(cuerpo, T("Alinea los ojos y deja sitio para la barbilla.",
+                     "Align the eyes and leave room for the chin.")).grid(
+        row=1, column=0, columnspan=2, sticky="w", pady=(2, 12))
+    muestra = tk.Label(cuerpo, bg=C["frame"], width=22, height=10)
+    muestra.grid(row=2, column=0, padx=(0, 14), sticky="n")
+    controles = tk.Frame(cuerpo, bg=C["bg"])
+    controles.grid(row=2, column=1, sticky="n")
+    status = tk.StringVar()
+    numeros = [tk.StringVar() for _ in rostros_3d.CAMPOS]
+    for fila, (nombre, var, limites, multiplica, paso) in enumerate(zip(
+            (T("Tamaño (%)", "Size (%)"), T("Izquierda / derecha (%)", "Left / right (%)"),
+             T("Arriba / abajo (%)", "Up / down (%)"), T("Giro lateral (°)", "Side angle (°)"),
+             T("Desde arriba / abajo (°)", "View angle (°)"), T("Enderezar (°)", "Straighten (°)")),
+            numeros, rostros_3d.LIMITES, (100, 100, 100, 1, 1, 1), (2, 1, 1, 1, 1, 1))):
+        label(controles, nombre).grid(row=fila, column=0, sticky="w", padx=(0, 10), pady=2)
+        ttk.Spinbox(controles, textvariable=var, from_=limites[0] * multiplica,
+                    to=limites[1] * multiplica, increment=paso, width=8).grid(row=fila, column=1)
+
+    def cargar(valores):
+        nonlocal adicionales
+        try:
+            valores = rostros_3d.camara(valores)
+        except ValueError as exc:
+            status.set(str(exc))
+            return
+        adicionales = valores[6:]
+        for var, valor, multiplicador in zip(numeros, valores, (100, 100, 100, 1, 1, 1)):
+            var.set(f"{valor * multiplicador:g}")
+
+    def cerrar():
+        if not ocupado:
+            carpeta.cleanup()
+            win.destroy()
+
+    def pintar(ruta):
+        imagen = load_png(ruta, 84, 84)
+        if imagen:
+            imagen = imagen.zoom(2)
+            muestra.configure(image=imagen, width=168, height=168)
+            muestra.imagen = imagen
+
+    def renderizar(guardar=False):
+        nonlocal ocupado
+        if ocupado:
+            return
+        try:
+            valores = tuple(float(var.get().replace(",", ".")) / escala for var, escala in zip(
+                numeros, (100, 100, 100, 1, 1, 1)))
+            camara = rostros_3d.camara(valores + adicionales)
+        except ValueError:
+            status.set(T("Revisa los números y los límites de los controles.",
+                         "Check the numbers and the control limits."))
+            return
+        extra = ["--rostro-3d=" + ",".join(map(str, camara)), "--salida-rostro", salida]
+        if guardar:
+            extra.append("--guardar")
+
+        def terminado(job):
+            nonlocal ocupado
+            ocupado = False
+            if not win.winfo_exists():
+                carpeta.cleanup()
+                return
+            btn_ver.state(["!disabled"])
+            btn_guardar.state(["!disabled"])
+            if job.rc == 0:
+                pintar(salida)
+                status.set(T("Rostro guardado.", "Face saved.") if guardar else
+                           T("Vista previa actualizada.", "Preview updated."))
+                if guardar:
+                    page.want = mod["name"]
+                    cerrar()
+                    page.reload()
+            else:
+                status.set(page.app.outcome(job)[1])
+
+        if page.app.run(cmd_roster_preview(page.env, mod["name"], extra),
+                        T("Render del rostro 3D", "3D face render"), terminado):
+            ocupado = True
+            btn_ver.state(["disabled"])
+            btn_guardar.state(["disabled"])
+            status.set(T("Generando vista del modelo…", "Rendering the model…"))
+
+    recuperar = tk.Frame(cuerpo, bg=C["bg"])
+    recuperar.grid(row=3, column=0, columnspan=2, sticky="w", pady=(12, 4))
+    ttk.Button(recuperar, text=T("Automático", "Automatic"),
+               command=lambda: cargar(rostros_3d.BASE)).pack(side="left")
+    ttk.Button(recuperar, text=T("Recuperar guardado", "Restore saved"),
+               command=lambda: cargar(inicial)).pack(side="left", padx=6)
+    revisado = rostros_3d.perfil(mod["name"])
+    if revisado is not None:
+        ttk.Button(recuperar, text=T("Usar ajuste revisado", "Use reviewed framing"),
+                   command=lambda: cargar(revisado)).pack(side="left")
+    acciones = tk.Frame(cuerpo, bg=C["bg"])
+    acciones.grid(row=5, column=0, columnspan=2, sticky="e")
+    btn_ver = ttk.Button(acciones, text=T("Previsualizar", "Preview"), command=renderizar)
+    btn_ver.pack(side="left", padx=6)
+    btn_guardar = ttk.Button(acciones, text=T("Guardar rostro", "Save face"),
+                             command=lambda: renderizar(True))
+    btn_guardar.pack(side="left")
+    ttk.Button(acciones, text=T("Cerrar", "Close"), command=cerrar).pack(side="left", padx=(6, 0))
+    tk.Label(cuerpo, textvariable=status, anchor="w", wraplength=420,
+             bg=C["bg"], fg=C["dim"]).grid(row=4, column=0, columnspan=2, sticky="ew", pady=(0, 8))
+    win.protocol("WM_DELETE_WINDOW", cerrar)
+    win.bind("<Escape>", lambda _e: cerrar())
+    win.after_idle(renderizar)
+    cargar(inicial)
+
+
+def revision_rapida(parent, carpeta, mods):
+    """Revisión de los archivos guardados. Solo el hilo de Tk toca la ventana."""
+    from kit.personaje import Informe, revisar
+
+    win = tk.Toplevel(parent, bg=C["bg"])
+    win.title(T("Revisión rápida de personaje", "Quick character check (Spanish)"))
+    win.geometry(f"{min(940, win.winfo_screenwidth()-60)}x{min(670, win.winfo_screenheight()-100)}")
+    win.transient(parent.winfo_toplevel())
+    win.bind("<Escape>", lambda _: win.destroy())
+    barra = tk.Frame(win, bg=C["bg"])
+    barra.pack(fill="x", padx=16, pady=(14, 4))
+    titulo = label(barra, "", font=F["h3"])
+    titulo.pack(side="left", fill="x", expand=True)
+    repetir = ttk.Button(barra, text="Volver a revisar")
+    repetir.pack(side="right")
+
+    def exportar_camara():
+        from tkinter import filedialog, messagebox
+        from kit.encuadre_heroes import guardar_copia
+        salida = filedialog.asksaveasfilename(
+            parent=win, title="Guardar el banco con la cámara ajustada",
+            defaultextension=".sdb", initialfile="heroes_encuadrado.sdb",
+            filetypes=[("Banco de escenas", "*.sdb")],
+        )
+        if not salida:
+            return
+        try:
+            guardar_copia(carpeta, salida)
+        except FileExistsError:
+            messagebox.showwarning("Archivo existente", "Elige un nombre nuevo para conservar el original.", parent=win)
+        except (ValueError, OSError) as exc:
+            messagebox.showerror("No se pudo guardar la copia", str(exc), parent=win)
+        else:
+            messagebox.showinfo("Copia guardada", "El personaje instalado se conserva intacto. Usa la copia "
+                                "como moveset/heroes.sdb en un paquete de prueba.", parent=win)
+
+    camara = ttk.Button(barra, text="Guardar copia con cámara ajustada", command=exportar_camara)
+    estado = label(win, "", font=F["bold"])
+    estado.pack(fill="x", padx=16, pady=(0, 8))
+    label(win, "Fuente guardada · primer traje · la forma 0 es la base", fg=C["dim"]).pack(
+        fill="x", padx=16, pady=(0, 4))
+    columnas = ("Forma", "Modelo", "Esqueleto", "Animaciones", "Banco")
+    tabla = ttk.Treeview(win, columns=columnas, show="headings", height=1)
+    for k, ancho in zip(columnas, (60, 260, 115, 260, 125)):
+        tabla.heading(k, text=k)
+        tabla.column(k, width=ancho, minwidth=45, stretch=k in ("Modelo", "Animaciones"))
+    tabla.pack(fill="x", padx=16)
+    pie = label(win, "Solo lectura. Comprueba en combate ambos lados, reposo, guardia y encuadre de victoria.",
+                fg=C["dim"], font=F["small"], wrap=740)
+    pie.pack(side="bottom", fill="x", padx=16, pady=(0, 12))
+    panel = tk.Frame(win, bg=C["bg"])
+    panel.pack(fill="both", expand=True, padx=16, pady=12)
+    texto = tk.Text(panel, bg=C["card"], fg=C["text"], relief="flat", wrap="word", padx=12,
+                    pady=8, font=F["body"], spacing3=4, state="disabled", width=1, height=2)
+    scroll = ttk.Scrollbar(panel, command=texto.yview)
+    scroll.pack(side="right", fill="y")
+    texto.configure(yscrollcommand=scroll.set)
+    texto.pack(fill="both", expand=True)
+    for tag in ("err", "warn", "text"):
+        texto.tag_configure(tag, foreground=C[tag])
+    cola = queue.SimpleQueue()
+
+    def leer():
+        try:
+            cola.put(revisar(carpeta, mods))
+        except Exception as exc:
+            cola.put(Informe(os.path.basename(carpeta), errores=[f"Revisión incompleta · {exc}"]))
+
+    def mostrar():
+        try:
+            r = cola.get_nowait()
+        except queue.Empty:
+            win.after(60, mostrar)
+            return
+        titulo.configure(text=r.nombre)
+        estado.configure(text=r.resumen(),
+                         fg=C["err" if r.errores else "warn" if r.avisos else "ok"])
+        tabla.configure(height=max(1, len(r.formas)))
+        for fila in r.formas:
+            tabla.insert("", "end", values=fila)
+        texto.configure(state="normal")
+        for tag, prefijo, lineas in (("err", "Error · ", r.errores), ("warn", "Aviso · ", r.avisos),
+                                    ("text", "", r.datos)):
+            for linea in lineas:
+                texto.insert("end", prefijo + linea + "\n", tag)
+        texto.configure(state="disabled")
+        if r.ajuste_camara and not r.errores:
+            camara.pack(side="right", padx=8)
+        repetir.state(["!disabled"])
+
+    def iniciar():
+        camara.pack_forget()
+        repetir.state(["disabled"])
+        estado.configure(text="Leyendo fuente y montaje…", fg=C["dim"])
+        tabla.delete(*tabla.get_children())
+        texto.configure(state="normal")
+        texto.delete("1.0", "end")
+        texto.configure(state="disabled")
+        threading.Thread(target=leer, daemon=True).start()
+        win.after(60, mostrar)
+
+    repetir.configure(command=iniciar)
+    iniciar()
+    return win
 
 
 # --------------------------------------------------------------------------------- personajes
@@ -59,6 +302,21 @@ class CharactersPage(Page):
                        command=lambda: self.run(cmd_roster_build(self.env, False), "roster_build construir",
                                                 lambda j: self.alive and self.reload(), self.status)).pack(
                 side="left", padx=6)
+        fb = tk.Frame(left, bg=C["bg"])
+        fb.pack(fill="x", pady=(4, 0))
+        self.fab_btn = ttk.Button(fb, text=T("Fábrica SDBH (offline)", "SDBH Factory (offline)"), style="Small.TButton",
+                                  command=self.abrir_fabrica)
+        self.fab_btn.pack(side="left")
+        Tooltip(self.fab_btn, T("Abre la Fábrica SDBH (fabrica_sdbh.py / fabrica_sdbh_v2.py, v2 prioritaria si está): "
+                                "borradores TOML, construir, validar y lote de paquetes offline .disabled con aviso de "
+                                "plaza lógica vs fila física 44–63.",
+                                "Opens the SDBH Factory (fabrica_sdbh.py / fabrica_sdbh_v2.py, v2 first if present): TOML "
+                                "drafts, build, validate and offline .disabled batches with logical-slot vs physical-row "
+                                "44–63 notice."))
+        self.fab_lbl = label(left, "", fg=C["dim"], font=F["small"], wrap=330)
+        self.fab_lbl.pack(fill="x", pady=(2, 0))
+        self._fab_refresh_label()
+        self._fab_win = None
         self.status = self.status_label(left)
         self.status.configure(bg=C["bg"], wraplength=330)
         self.status.pack(fill="x", pady=(6, 0))
@@ -68,7 +326,46 @@ class CharactersPage(Page):
         self.want, self.ed_status = None, None
 
     def on_show(self):
+        self._fab_refresh_label()
         self.reload()
+
+    def _fab_refresh_label(self):
+        try:
+            info = pagina_importar._info_fabrica()
+        except Exception:  # noqa: BLE001
+            info = {"disponibles": []}
+        nombres = " + ".join(f["nombre"] for f in info.get("disponibles") or [])
+        txt = T("Fábrica detectada: %s", "Factory detected: %s") % nombres if nombres else T(
+            "Fábrica SDBH no disponible en este Kit.", "SDBH Factory not available in this Kit.")
+        try:
+            self.fab_lbl.configure(text=txt)
+        except tk.TclError:
+            pass
+
+    def abrir_fabrica(self):
+        """Ventana con la Fábrica SDBH (borradores, construir, validar y lote offline)."""
+        win = self._fab_win
+        if win is not None:
+            try:
+                win.deiconify()
+                win.lift()
+                return win
+            except tk.TclError:
+                self._fab_win = None
+        win = tk.Toplevel(self)
+        win.title(T("Fábrica SDBH (offline)", "SDBH Factory (offline)"))
+        win.configure(bg=C["bg"])
+        win.geometry("1000x740")
+        sf = ScrollFrame(win)
+        sf.pack(fill="both", expand=True, padx=16, pady=12)
+        pagina_importar._panel_fabrica(sf.inner, self)
+        self._fab_win = win
+
+        def cerrada(_e=None):
+            if self._fab_win is win:
+                self._fab_win = None
+        win.bind("<Destroy>", lambda e: cerrada() if e.widget is win else None, add="+")
+        return win
 
     def focus_item(self, mod=None, **_):
         self.want = mod
@@ -243,8 +540,12 @@ class CharactersPage(Page):
             tk.Label(f, text=cap, bg=C["frame"], fg=C["dim"], font=F["small"]).pack(pady=(0, 4))
         bf = tk.Frame(c.body, bg=C["card"])
         bf.pack(fill="x", pady=(6, 0))
+        ttk.Button(bf, text=T("Revisión rápida", "Quick check (ES)"), style="Small.TButton",
+                   command=lambda: revision_rapida(self, m["dir"], self.env.mods)).pack(side="left", padx=(0, 6))
         ttk.Button(bf, text="⟳  " + T("Regenerar vista previa", "Refresh preview"), style="Small.TButton",
                    command=lambda: self.preview(m)).pack(side="left")
+        ttk.Button(bf, text=T("Ajustar rostro 3D", "Adjust 3D face"), style="Small.TButton",
+                   command=lambda: ajustar_rostro_3d(self, m)).pack(side="left", padx=(6, 0))
         self.ed_status = self.status_label(bf)
         self.ed_status.pack(side="left", padx=10, fill="x", expand=True)
 

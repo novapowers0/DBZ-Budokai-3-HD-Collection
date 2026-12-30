@@ -7,14 +7,14 @@ namespace dbz3::clima {
 
 // Encendido: opcion dbz3_clima, regla de reto (Activar) o DBZ3_CLIMA en pruebas. Apagado por defecto.
 bool Activo();
-void Activar(bool on);   // regla de reto: true durante el reto, false al salir
-// 0 despejado, 1 lluvia, 2 nieve (dbz3_clima_tiempo; DBZ3_CLIMA_TIEMPO en pruebas). 0 si el clima esta apagado.
+// Regla de reto: true durante el reto, false al salir.
+void Activar(bool on);
+// Hilo del juego: la noche de AR se consume al cargar el escenario y se limpia al salir del duelo.
+void PrepararNocheAR(bool activa);
+// Lo que cae ahora en este escenario: 0 nada, 1 lluvia, 2 nieve, 4 tormenta. 0 fuera de la pelea y en interiores.
 int Precipitacion();
-// Gancho de escenarios.cpp: se pide el escenario de un combate (sub_820C26E0): todo vuelve a empezar.
-void EscenarioPedido();
-// 0..1: cuanto es de noche ahora (el ciclo de sub_820C2058). Para las estrellas de escenarios.cpp.
-float Noche();
-// Pasa Noche() al cielo de noche de rexgpu-xenos (cvar dbz3_clima_noche). Cada cuadro de la interfaz.
-void PublicarNoche();
+// Gancho de escenarios.cpp: se pide el escenario de un combate (sub_820C26E0): todo vuelve a empezar. Al cambiar de
+// zona en plena pelea (`misma_pelea`) la hora y el tiempo siguen como estaban.
+void EscenarioPedido(bool misma_pelea = false);
 
 }  // namespace dbz3::clima

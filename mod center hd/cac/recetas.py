@@ -18,22 +18,40 @@ import os
 import random
 import re
 import sys
+import tempfile
 import tomllib
 import zlib
+from pathlib import Path
 
 VERSION = 1                      # version del formato de la receta (traje_cac.toml y codigo)
 PREFIJO = "DBZ3R%d" % VERSION
 MAX_FICHA = 4096                 # bytes de ficha: una receta real mide < 600; mas = codigo hostil o roto
+MAX_HEX_CAC100 = 8192            # sólo la selección opcional, igual que Heroe::cac100
 # orden de heroe.cpp ArgsFicha (+ ocultar y nombre de ArgsPropio): una ficha de C++ vuelve identica byte a byte
 ORDEN = (["cuerpo", "traje", "partes", "xv2", "cv", "rostro", "ojos", "piel", "pelo", "c1", "c2", "logo", "scouter", "pelo_r17",
-          "b3_torso", "b3_piernas", "b3_guantes", "b3_botas", "b3_accesorios", "capa1", "capa1_quitar", "capa2", "capa2_quitar", "capa3", "capa3_quitar", "capa4", "capa4_quitar", "texcol",
-          "material17", "pintura17", "ropa", "aura_col", "ki_col", "ut", "razas_b3", "orig1", "orig2", "orig3", "orig4", "pelo_fid_cac2", "ocultar",
+          "b3_torso", "b3_piernas", "b3_guantes", "b3_botas", "b3_accesorios", "capa1", "capa1_quitar", "capa2", "capa2_quitar", "capa3", "capa3_quitar", "capa4", "capa4_quitar", "vest", "texcol",
+          "material17", "pintura17", "ropa", "aura_col", "ki_col", "ut", "razas_b3", "orig1", "orig2", "orig3", "orig4", "pelo_fid_cac2", "giro_pecho", "postura18", "ocultar",
           "forma1", "estallido1", "forma2", "estallido2", "forma3", "estallido3", "forma4", "estallido4",
-          "forma5", "estallido5", "forma6", "estallido6", "forma7", "estallido7", "foto_pose", "foto_yaw", "nombre"])
-CADENAS = {"pelo_r17", "texcol", "material17", "pintura17", "nombre", "aura_col", "ki_col", "cv", "capsulas", "excluidas", "donante_txt",
+          "forma5", "estallido5", "forma6", "estallido6", "forma7", "estallido7", "foto_pose", "foto_yaw", "cac100", "mod20", "taller20", "tintes25", "nombre"])
+CADENAS = {"mod20", "taller20", "tintes25", "cac100", "vest", "pelo_r17", "texcol", "material17", "pintura17", "postura18", "nombre", "aura_col", "ki_col", "cv", "capsulas", "excluidas", "donante_txt",
            *(f"forma{i}" for i in range(1, 8)), *(f"estallido{i}" for i in range(1, 8))}
 TERNAS = {"ojos", "piel", "c1", "c2"}
 CAPAS = {"capa1", "capa2", "capa3", "capa4"}
+MAX_RECETA = 65536                # base y hasta siete fichas de forma en hex
+
+
+def robusto(juego=None):
+    """cvar local a las herramientas; REX_ permite activarla en pruebas/hijos."""
+    override = os.environ.get("REX_DBZ3_CAC_HERRAMIENTAS_SEGURAS")
+    if override is not None:
+        return override.lower() in ("true", "1")
+    if juego:
+        try:
+            with open(os.path.join(juego, "dbz3_user.toml"), "rb") as fh:
+                return tomllib.load(fh).get("dbz3_cac_herramientas_seguras") is True
+        except (OSError, ValueError):
+            pass
+    return False
 
 
 class ErrorReceta(ValueError):
@@ -58,15 +76,45 @@ def _texcol_valido(v):
     return True
 
 
-def _ficha_a_dict(txt):
+_HSV_VESTUARIO = r"[0-9]{1,3},-?[0-9]{1,3},-?[0-9]{1,3}"
+_COLOR_VESTUARIO = rf"(?:[1-7]\*)?{_HSV_VESTUARIO}(?:/{_HSV_VESTUARIO}){{0,3}}"
+_PIEZA_VESTUARIO = re.compile(
+    rf"(torso|piernas|manos|pies|cabeza|extras):[a-z0-9_]{{1,32}}"
+    rf"(?::{_COLOR_VESTUARIO}(?:~{_COLOR_VESTUARIO}){{0,7}})?"
+)
+
+
+def _vestuario_valido(texto):
+    if not isinstance(texto, str) or len(texto) > 2048:
+        return False
+    if not texto:
+        return True
+    vistos = set()
+    for pieza in texto.split("+"):
+        m = _PIEZA_VESTUARIO.fullmatch(pieza)
+        if not m or m[1] in vistos:
+            return False
+        vistos.add(m[1])
+    return True
+
+
+def _ficha_a_dict(txt, *, estricto=False):
     d = {}
+    if estricto and (not isinstance(txt, str) or len(txt.encode("utf-8")) > MAX_RECETA):
+        raise ErrorReceta("La ficha es demasiado grande.", "grande")
     for par in str(txt).split(";"):
         if "=" not in par:
+            if estricto and par.strip():
+                raise ErrorReceta("La receta contiene un campo incompleto.")
             continue
         k, v = par.split("=", 1)
         k = k.strip()
         if not k:
+            if estricto:
+                raise ErrorReceta("La receta contiene una clave vacía.")
             continue
+        if estricto and (k in d or any(ord(c) < 32 or ord(c) == 127 for c in v)):
+            raise ErrorReceta("La receta repite una clave o contiene texto no válido en «%s»." % k)
         if k not in ORDEN and k not in CADENAS:
             raise ErrorReceta("Clave de receta desconocida: «%s»." % k)
         try:
@@ -85,6 +133,13 @@ def _ficha_a_dict(txt):
                 if re.fullmatch(r"[a-z]+(?:_[a-z]+)+", v) is None or len(v) > 48:
                     raise ValueError("ID de peinado R17 inválido")
                 d[k] = v
+            elif k == "mod20":
+                import modular20
+                d[k] = modular20.normalizar(v)
+            elif k == "cac100":
+                if not re.fullmatch(r"(?:[0-9a-f]{2}){1,4096}", v):
+                    raise ValueError("Selección CAC100 no válida")
+                d[k] = v
             elif k in CADENAS:
                 d[k] = v
             else:
@@ -95,12 +150,16 @@ def _ficha_a_dict(txt):
             raise ErrorReceta("La receta tiene un valor roto en «%s»." % k) from e
         if k == "texcol" and not _texcol_valido(v):
             raise ErrorReceta("La lista de colores por textura no es válida.")
+        if k == "vest" and not _vestuario_valido(v):
+            raise ErrorReceta("Las piezas o colores de Vestuario no son válidos.")
         if k == "pelo_fid_cac2" and d[k] not in (-1, 75, 80):
             raise ErrorReceta("«pelo_fid_cac2» no es un peinado nativo válido.")
         if k in CAPAS and not (-1 <= d[k][0] <= 4095 and 0 <= d[k][1] < 4):
             raise ErrorReceta("«%s» no identifica un modelo y una parte válidos." % k)
         if k in TERNAS and len(d[k]) != 3 or k == "partes" and any(len(p) != 3 for p in d[k]):
             raise ErrorReceta("«%s» requiere ternas de enteros." % k)
+        if estricto and k == "partes" and not 4 <= len(d[k]) <= 6:
+            raise ErrorReceta("«partes» requiere entre cuatro y seis colores.")
         colores = d[k] if k == "partes" else [d[k]] if k in TERNAS else ()
         if any(not (0 <= h <= 360 and -100 <= s <= 100 and -100 <= l <= 100) for h, s, l in colores):
             raise ErrorReceta("«%s» tiene un color HSV fuera de rango." % k)
@@ -110,7 +169,10 @@ def _ficha_a_dict(txt):
             raise ErrorReceta("«ocultar» contiene índices fuera de 0..63.")
         if k.startswith("estallido") and d[k] and not re.fullmatch(r"#[0-9A-Fa-f]{6}", d[k]):
             raise ErrorReceta("«%s» requiere un color hexadecimal #RRGGBB." % k)
-        limites = {"foto_pose": (0, 2), "foto_yaw": (-40, 40), "pelo": (0, 10), "rostro": (0, 13)}
+        if k == "postura18" and (len(v) > 2048 or any(
+                not re.fullmatch(r"[A-Z0-9_]{1,31},[012],-?(?:[0-3]?[0-9]|4[0-5])", p) for p in v.split("|"))):
+            raise ErrorReceta("La lista de giros de espera no es válida.")
+        limites = {"foto_pose": (0, 2), "foto_yaw": (-40, 40), "pelo": (0, 10), "rostro": (0, 13), "giro_pecho": (-45, 45)}
         if k in limites and not limites[k][0] <= d[k] <= limites[k][1]:
             raise ErrorReceta("«%s» está fuera de rango." % k)
     return d
@@ -182,9 +244,9 @@ def _toml_clave(k):
     return k if k.replace("_", "").isalnum() else _toml_val(k)
 
 
-def a_receta(ficha_txt):
+def a_receta(ficha_txt, *, estricto=False):
     """Texto --ficha -> texto de traje_cac.toml."""
-    d = _ficha_a_dict(ficha_txt)
+    d = _ficha_a_dict(ficha_txt, estricto=estricto)
     if "cuerpo" not in d:
         raise ErrorReceta("La ficha no dice de qué cuerpo parte.")
     claves = [k for k in ORDEN if k in d] + [k for k in d if k not in ORDEN]
@@ -194,8 +256,11 @@ def a_receta(ficha_txt):
     return "\n".join(out) + "\n"
 
 
-def de_receta(toml_txt):
+def de_receta(toml_txt, *, estricto=None):
     """Texto de traje_cac.toml -> texto --ficha. Otra version o un archivo roto: ErrorReceta."""
+    estricto = robusto() if estricto is None else estricto
+    if estricto and len(toml_txt.encode("utf-8")) > MAX_RECETA:
+        raise ErrorReceta("El archivo de la receta es demasiado grande.", "grande")
     try:
         t = tomllib.loads(toml_txt).get("traje_cac")
     except tomllib.TOMLDecodeError:
@@ -203,54 +268,100 @@ def de_receta(toml_txt):
     if not isinstance(t, dict):
         raise ErrorReceta("El archivo no es una receta de traje.")
     if type(t.get("version")) is not int or t.get("version") != VERSION:
-        raise ErrorReceta("La receta es de otra versión (%s); este juego entiende la %d." % (t.get("version"), VERSION))
+        raise ErrorReceta("La receta es de otra versión (%s); este juego entiende la %d." % (t.get("version"), VERSION),
+                          "otra_version" if estricto else "roto")
     d = {k: v for k, v in t.items() if k != "version"}
     if "cuerpo" not in d:
         raise ErrorReceta("La receta no dice de qué cuerpo parte.")
     txt = _dict_a_ficha(d)
-    _ficha_a_dict(txt)   # valida tipos
+    _ficha_a_dict(txt, estricto=estricto)
     return txt
 
 
-def leer(ruta):
-    with open(ruta, "r", encoding="utf-8") as fh:
-        return de_receta(fh.read())
+def leer(ruta, *, estricto=None):
+    estricto = robusto() if estricto is None else estricto
+    try:
+        with open(ruta, "rb") as fh:
+            datos = fh.read(MAX_RECETA + 1) if estricto else fh.read()
+        if estricto and len(datos) > MAX_RECETA:
+            raise ErrorReceta("El archivo de la receta es demasiado grande.", "grande")
+        return de_receta(datos.decode("utf-8"), estricto=estricto)
+    except UnicodeDecodeError as e:
+        raise ErrorReceta("El archivo de la receta no es UTF-8.") from e
 
 
-def escribir(ruta, ficha_txt):
-    with open(ruta, "w", encoding="utf-8", newline="\n") as fh:
-        fh.write(a_receta(ficha_txt))
+def _atomico(ruta, datos):
+    ruta = Path(ruta)
+    with tempfile.NamedTemporaryFile(dir=ruta.parent, prefix=".cac-", suffix=".tmp", delete=False) as fh:
+        fh.write(datos)
+        fh.flush()
+        os.fsync(fh.fileno())
+    os.replace(fh.name, ruta)
+
+
+def _sha(datos):
+    return hashlib.sha256(datos).hexdigest()
+
+
+def respaldar(ruta):
+    ruta = Path(ruta)
+    try:
+        anterior = ruta.read_bytes()
+    except FileNotFoundError:
+        return
+    copia = ruta.with_name(ruta.name + ".bak-" + _sha(anterior))
+    if not copia.exists() or copia.read_bytes() != anterior:
+        _atomico(copia, anterior)
+
+
+def escribir(ruta, ficha_txt, *, estricto=None):
+    estricto = robusto() if estricto is None else estricto
+    txt = a_receta(ficha_txt, estricto=estricto)
+    if estricto:
+        de_receta(txt, estricto=True)
+    # Invariante de guardado: validar antes de abrir, respaldo por contenido y reemplazo atómico.
+    respaldar(ruta)
+    _atomico(ruta, txt.encode("utf-8"))
 
 
 # ---------------------------------------------------------------- codigo para compartir (CAC-20)
 # Solo campos de apariencia consumidos por heroe.cpp::AplicarFicha.
 # Compatibilidad con codigos v1 antiguos: se aceptan, pero se descartan los metadatos.
 _PORTATILES = (set(ORDEN) - {"nombre", "cv", "ut", "aura_col", "ki_col", "razas_b3",
-                               "material17", "pintura17", "foto_pose", "foto_yaw"}
+                               "material17", "pintura17", "foto_pose", "foto_yaw", "taller20", "tintes25"}
                - {f"forma{i}" for i in range(1, 8)} - {f"estallido{i}" for i in range(1, 8)})
 
 
 def _ficha_portatil(d):
     txt = _dict_a_ficha({k: v for k, v in d.items() if k in _PORTATILES})
-    if not re.fullmatch(r"[A-Za-z0-9_,;:=|+.-]*", txt):
+    if not re.fullmatch(r"[A-Za-z0-9_,;:=|+./*~-]*", txt):
         raise ErrorReceta("La receta tiene caracteres no válidos.", "roto")
     return txt
 
 
-def a_codigo(ficha_txt):
+def a_codigo(ficha_txt, *, estricto=None):
     """DBZ3R1.<base64 url de zlib(ficha canonica)>-<crc32 en hex>. Solo la receta: nada de arte."""
-    raw = _ficha_portatil(_ficha_a_dict(ficha_txt)).encode("utf-8")
-    if len(raw) > MAX_FICHA:
+    estricto = robusto() if estricto is None else estricto
+    d = _ficha_a_dict(ficha_txt, estricto=estricto)
+    if estricto and "cuerpo" not in d:
+        raise ErrorReceta("El código no lleva un cuerpo: no se puede montar.", "sin_cuerpo")
+    if d.get("tintes25"):
+        raise ErrorReceta("El color requiere la ficha local y su biblioteca del Taller 25.", "sin_taller")
+    raw = _ficha_portatil(d).encode("utf-8")
+    if len(raw) > MAX_FICHA + len(d.get('cac100', '')):
         raise ErrorReceta("La receta es demasiado grande para compartirla.")
     return "%s.%s.%08x" % (PREFIJO, base64.urlsafe_b64encode(zlib.compress(raw, 9)).decode("ascii").rstrip("="),
                            binascii.crc32(raw))
 
 
-def de_codigo(codigo):
+def de_codigo(codigo, *, estricto=None):
     """Codigo -> texto --ficha canonico, o ErrorReceta con un mensaje claro (el codigo roto no se guarda)."""
+    estricto = robusto() if estricto is None else estricto
+    if estricto and len(str(codigo)) > MAX_RECETA:
+        raise ErrorReceta("La receta es demasiado grande para compartirla.", "grande")
     c = "".join(str(codigo).split())
-    # zlib + base64 de MAX_FICHA no llega a 6 KiB, aun sin compresion.
-    if len(c) > 6144:
+    # El margen adicional sólo se acepta cuando procede del campo CAC100.
+    if len(c) > 17000:
         raise ErrorReceta("La receta es demasiado grande para compartirla.", "grande")
     partes = c.split(".")
     if len(partes) != 3 or not partes[0].startswith("DBZ3R"):
@@ -261,9 +372,11 @@ def de_codigo(codigo):
         if not re.fullmatch(r"[A-Za-z0-9_-]+", partes[1]) or not re.fullmatch(r"[A-Fa-f0-9]{8}", partes[2]):
             raise ValueError
         comp = base64.urlsafe_b64decode(partes[1] + "=" * (-len(partes[1]) % 4))
+        if estricto and base64.urlsafe_b64encode(comp).decode("ascii").rstrip("=") != partes[1]:
+            raise ValueError
         dec = zlib.decompressobj()
-        raw = dec.decompress(comp, MAX_FICHA + 1)   # tope: un zip-bomba no llena la memoria
-        if len(raw) > MAX_FICHA or dec.unconsumed_tail:
+        raw = dec.decompress(comp, MAX_FICHA + MAX_HEX_CAC100 + 1)
+        if len(raw) > MAX_FICHA + MAX_HEX_CAC100 or dec.unconsumed_tail:
             raise ErrorReceta("La receta es demasiado grande para compartirla.", "grande")
         if not dec.eof or dec.unused_data:
             raise ValueError
@@ -274,7 +387,9 @@ def de_codigo(codigo):
         raise
     except (ValueError, binascii.Error, zlib.error):
         raise ErrorReceta("El código está incompleto o mal copiado.")
-    d = _ficha_a_dict(txt)
+    d = _ficha_a_dict(txt, estricto=estricto)
+    if len(raw) > MAX_FICHA + len(d.get('cac100', '')) or (len(c) > 6144 and 'cac100' not in d):
+        raise ErrorReceta("La receta es demasiado grande para compartirla.", "grande")
     if "cuerpo" not in d:
         raise ErrorReceta("El código no lleva un cuerpo: no se puede montar.", "sin_cuerpo")
     return _ficha_portatil(d)
@@ -306,29 +421,70 @@ def _vh():
     return vista_heroe
 
 
+def bin_inmutable(mod_dir, nombre, datos):
+    """Una referencia publicada nunca cambia detrás de otro modelo/forma."""
+    rel = "modelos/%s-%s.bin" % (nombre, _sha(datos))
+    p = Path(mod_dir, rel)
+    if not p.is_file() or p.read_bytes() != datos:
+        _atomico(p, datos)
+    return rel
+
+
+def _pieza_fallida(x):
+    if isinstance(x, str):
+        return x if x.startswith("Base (") or " FALLO " in " " + x or "sin donante" in x else None
+    if isinstance(x, dict):
+        return next(("%s: %s" % (k, v) for k, y in x.items() if (v := _pieza_fallida(y))), None)
+    if isinstance(x, (list, tuple)):
+        return next((v for y in x if (v := _pieza_fallida(y))), None)
+    return None
+
+
+def _validar_montaje(vh, datos, resumen):
+    vent, tope, excedido = vh.tope_real_cac13(datos, resumen)
+    if excedido:
+        raise ErrorReceta("La mezcla pasa del tope de %d ventanas (%d). No se guarda." % (tope, vent), "tope")
+    fallo = _pieza_fallida(resumen)
+    if fallo:
+        raise ErrorReceta("Una pieza ya no está disponible o no encaja: %s. Se conserva la receta." % fallo, "pieza")
+
+
 def montar_bins(juego, mod_dir, us=None):
     """Monta modelos/*.bin y traje.toml de mod_dir (que ya tiene traje_cac.toml) con el juego de quien lo hace. Un modelo por
     forma del luchador: el de la receta donde la receta tiene forma (base y SSJ de su estilo) y el del juego, tal cual, en las
     demas (Kaioken, SSJ4...). Nada de los bins nativos cambia: solo se anade un traje al final."""
-    import tempfile  # noqa: PLC0415
-    ficha_txt = leer(os.path.join(mod_dir, "traje_cac.toml"))
+    seguro = robusto(juego)
+    receta = Path(mod_dir, "traje_cac.toml")
+    ficha_txt = leer(receta, estricto=seguro)
     vh = _vh()
     rb = vh.rb
     f = vh.leer_ficha(ficha_txt)
     cuerpo, traje = int(f.get("cuerpo", 0)), max(int(f.get("traje", 0)), 0)
+    if cuerpo == 29 and 'mod20' in f:
+        raise ErrorReceta("Lince necesita plaza propia. Usa Exportar como personaje.")
+    if cuerpo == 35 and 'taller20' in f:   # su malla depende de las posturas de la plaza propia
+        raise ErrorReceta("Nimba del taller necesita plaza propia. Usa Exportar como personaje.")
     fids = vh.KFID.get(cuerpo)
     row = rb.IDS.get(cuerpo) or {}
     if not fids or not row.get("models"):
         raise ErrorReceta("Este cuerpo no admite un traje extra: solo los luchadores del juego.")
     f["donante"] = cuerpo           # el moveset y las transformaciones son los del luchador
-    work = tempfile.mkdtemp(prefix="recetas_")
-    afs = vh.abrir_afs(us, work, juego)
-    fid = fids[min(traje, len(fids) - 1)]
-    datos, r = vh.combate_bin(afs.entry(fid), f, juego, afs)
-    formas = vh.formas_ssj(afs, fid, f, juego, r) or []
-    vent, tope, excedido = vh.tope_info(r)   # CAC-13: una mezcla que no cabe nunca deja un mod roto ni con zonas en Base
-    if excedido:
-        raise ErrorReceta("La mezcla pasa del tope de %d ventanas (%d). No se guarda." % (tope, vent))
+    if seguro and not 0 <= f.get("traje", 0) < len(fids):
+        raise ErrorReceta("El traje base de la receta ya no existe.", "pieza")
+    with tempfile.TemporaryDirectory(prefix="recetas_") as work:
+        afs = vh.abrir_afs(us, work, juego)
+        fid = fids[min(traje, len(fids) - 1)]
+        datos, r = vh.combate_bin(afs.entry(fid), f, juego, afs)
+        if seguro:
+            _validar_montaje(vh, datos, r)
+        formas = vh.formas_ssj(afs, fid, f, juego, r) or []
+        if seguro:
+            for dato, _forma in formas:
+                _validar_montaje(vh, dato, r)
+        else:
+            vent, tope, excedido = vh.tope_info(r)
+            if excedido:
+                raise ErrorReceta("La mezcla pasa del tope de %d ventanas (%d). No se guarda." % (tope, vent))
     fm = row.get("form_models") or [[cuerpo, 0]]
     out = os.path.join(mod_dir, "modelos")
     os.makedirs(out, exist_ok=True)
@@ -336,12 +492,17 @@ def montar_bins(juego, mod_dir, us=None):
     for d, forma in formas:
         nombres[forma] = "forma%d.bin" % forma
         bins[forma] = d
-    modelos = []
+    modelos, huellas = [], {}
     for i, (donante, forma) in enumerate(fm):
         if i in bins:
-            with open(os.path.join(out, nombres[i]), "wb") as fh:
-                fh.write(bins[i])
-            modelos.append("modelos/" + nombres[i])
+            if seguro:
+                rel = bin_inmutable(mod_dir, nombres[i][:-4], bins[i])
+                huellas[rel] = _sha(bins[i])
+            else:
+                with open(os.path.join(out, nombres[i]), "wb") as fh:
+                    fh.write(bins[i])
+                rel = "modelos/" + nombres[i]
+            modelos.append(rel)
             continue
         dr = rb.IDS.get(donante) or rb.DB.get("form_ids", {}).get(str(donante)) or row   # la forma de otro ID (Goku SSJ4 = 91)
         mpc = int(dr.get("models_per_costume") or 1)
@@ -349,27 +510,78 @@ def montar_bins(juego, mod_dir, us=None):
         costume = min(traje, max(1, len(lista) // mpc) - 1)
         modelos.append("juego:%d" % lista[min(costume * mpc + min(forma, mpc - 1), len(lista) - 1)])
     nombre = str(f.get("nombre") or "Traje").replace('"', "").replace("\\", "")[:24]
-    with open(os.path.join(mod_dir, "traje.toml"), "w", encoding="utf-8", newline="\n") as fh:
-        fh.write("# Generado por recetas.py (Guardar como traje). El arte se monta con el juego de quien lo abre.\n"
-                 "[traje]\npersonaje = %d\nnombre = \"%s\"\nreceta = \"traje_cac.toml\"\nmodelos = [%s]\n"
-                 % (cuerpo, nombre, ", ".join('"%s"' % m for m in modelos)))
-    with open(os.path.join(out, ".receta"), "w", encoding="utf-8") as fh:
-        fh.write(_huella(ficha_txt))
+    manifiesto = ("# Generado por recetas.py (Guardar como traje). El arte se monta con el juego de quien lo abre.\n"
+                  "[traje]\npersonaje = %d\nnombre = \"%s\"\nreceta = \"traje_cac.toml\"\nmodelos = [%s]\n"
+                  % (cuerpo, nombre, ", ".join('"%s"' % m for m in modelos)))
+    destino = Path(mod_dir, "traje.toml")
+    if seguro:
+        if leer(receta, estricto=True) != ficha_txt:
+            raise ErrorReceta("La receta cambió mientras se montaba. Vuelve a intentarlo.")
+        # Un único reemplazo publica manifiesto y sello; el manifiesto viejo nunca ve bins a medias.
+        sello = {"ficha": _sha(ficha_txt.encode("utf-8")), "manifiesto": _sha(manifiesto.encode("utf-8")), "bins": huellas}
+        _atomico(destino, (manifiesto + "# sello_cac_v2 " + json.dumps(sello, sort_keys=True) + "\n").encode("utf-8"))
+    else:
+        destino.write_bytes(manifiesto.encode("utf-8"))
+        Path(out, ".receta").write_text(_huella(ficha_txt), encoding="utf-8")
     return {"formas": len(modelos), "propias": sorted(bins), "modelos": modelos}
 
 
 def montaje_vigente(mod_dir):
     """True si los bins de mod_dir ya son los de su receta (roster_build solo remonta si no)."""
+    d = Path(mod_dir)
+    seguro = robusto(d.parent.parent)
     try:
-        return open(os.path.join(mod_dir, "modelos", ".receta"), encoding="utf-8").read() == _huella(leer(os.path.join(mod_dir, "traje_cac.toml")))
-    except (OSError, ErrorReceta):
+        ficha = leer(d / "traje_cac.toml", estricto=seguro)
+        if not seguro:
+            return (d / "modelos" / ".receta").read_text(encoding="utf-8") == _huella(ficha)
+        doc, marca, resto = (d / "traje.toml").read_bytes().rpartition(b"# sello_cac_v2 ")
+        if not marca:
+            return False
+        sello = json.loads(resto)
+        if sello["ficha"] != _sha(ficha.encode("utf-8")) or sello["manifiesto"] != _sha(doc):
+            return False
+        modelos = tomllib.loads(doc.decode("utf-8"))["traje"]["modelos"]
+        propios = {m for m in modelos if not re.fullmatch(r"juego:[0-9]+", m)}
+        bins = sello["bins"]
+        return bool(propios) and propios == bins.keys() and all(
+            re.fullmatch(r"modelos/(?:base|forma[0-9]+)-[a-f0-9]{64}\.bin", rel)
+            and _sha((d / rel).read_bytes()) == bins[rel] for rel in propios)
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
         return False
 
 
 def guardar_traje(juego, ficha_txt, nombre, us=None):
     """«Guardar como traje»: mods/cac_traje_<nombre>/ (receta + traje.toml + bins). Una misma receta no se duplica."""
     mods = os.path.join(juego, "mods")
+    if any(campo.startswith('mod20=1:androide:') for campo in ficha_txt.split(';')):
+        raise ErrorReceta("Lince necesita plaza propia. Usa Exportar como personaje.")
     base = PREF_MOD + _slug(nombre)
+    seguro = robusto(juego)
+    if seguro:
+        f = _ficha_a_dict(ficha_txt, estricto=True)
+        f["nombre"] = nombre
+        ficha_txt = _dict_a_ficha(f)
+        nuevo_txt = a_receta(ficha_txt, estricto=True)
+        de_receta(nuevo_txt, estricto=True)
+        Path(mods).mkdir(parents=True, exist_ok=True)
+        k = 1
+        while True:
+            d = Path(mods, base if k == 1 else "%s_%d" % (base, k))
+            receta = d / "traje_cac.toml"
+            try:
+                d.mkdir()
+            except FileExistsError:
+                try:
+                    if leer(receta, estricto=True) == ficha_txt:
+                        break
+                except (OSError, ErrorReceta):
+                    pass
+                k += 1
+            else:
+                escribir(receta, ficha_txt, estricto=True)
+                break
+        r = montar_bins(juego, d, us)  # si falla queda la receta, sin manifiesto nuevo activo
+        return dict(r, carpeta=str(d), mod=d.name)
     d, k = os.path.join(mods, base), 2
     while os.path.exists(d):
         try:
@@ -387,9 +599,8 @@ def guardar_traje(juego, ficha_txt, nombre, us=None):
     try:
         r = montar_bins(juego, d, us)
     except Exception:
-        if nuevo:   # CAC-13: una receta que no se monta (tope...) no deja una carpeta a medias (solo lo recien creado aqui)
-            import shutil  # noqa: PLC0415
-            shutil.rmtree(d, ignore_errors=True)
+        if nuevo:   # Sin manifiesto completo no debe anunciarse como traje. Conservar su receta.
+            open(os.path.join(d, ".disabled"), "a").close()
         raise
     r.update(carpeta=d, mod=os.path.basename(d))
     return r
@@ -426,22 +637,39 @@ def hex_de_ficha(txt):
 def modelo_receta_forma(juego, ficha, afs, forma, txt):
     """Mismo montaje para vista y publicación. None deja el modelo que ya tenía la forma."""
     vh = _vh()
+    seguro = robusto(juego)
+    if seguro:
+        _ficha_a_dict(txt, estricto=True)
     g = vh.leer_ficha(txt)
     cuerpo = ficha.get("cuerpo", 0)
     if g.get("cuerpo") != cuerpo:
         return None
+    if cuerpo == 29 and ('mod20' in g or 'mod20' in ficha):
+        return None  # Lince sólo se monta como base, tampoco como traje de una forma clásica.
     g["donante"] = ficha.get("donante", cuerpo)
-    if "_cejas_ssj3" in ficha:
-        g["_cejas_ssj3"] = ficha["_cejas_ssj3"]
+    nativas_b3 = ficha.get('_formas_b3') == 1
+    if nativas_b3 and cuerpo == 35 and g['donante'] == 35 and forma >= 4:
+        return None  # invitado de Absorción; nunca es un traje del héroe
+    g.pop("_formas_b3", None)  # la política local nunca se hereda de un atuendo compartido
+    g.pop('_piezas_nuevas', None)
+    for clave in ("_cejas_ssj3", "_modelo_b3", "_ssj3_b3", "_formas_b3", "_piezas_b3", "_piezas_nuevas"):
+        if clave in ficha:
+            g[clave] = ficha[clave]
     if vh.XV2_CUERPO[0] <= cuerpo <= vh.XV2_CUERPO[1]:
         datos, r = vh.modelo_xv2(afs, g, juego, forma=forma)
     else:
         fids = vh.KFID.get(cuerpo)
-        if not fids:
+        if not fids or (seguro and not 0 <= g.get("traje", 0) < len(fids)):
             return None
         fid = fids[min(max(g.get("traje", 0), 0), len(fids) - 1)]
         datos, r = vh.combate_bin(afs.entry(fid), g, juego, afs)
-        datos = dict((fm, d) for d, fm in vh.formas_ssj(afs, fid, g, juego, r)).get(forma, datos)
+        filas = {fm: d for d, fm in vh.formas_ssj(afs, fid, g, juego, r)}
+        if nativas_b3 and forma not in filas:
+            return None  # un traje sin esa fila no debe sustituirla por la Base
+        datos = filas.get(forma, datos)
+    if seguro:
+        _validar_montaje(vh, datos, r)
+        return datos, r
     return None if vh.tope_info(r)[2] else (datos, r)
 
 
@@ -450,6 +678,9 @@ def aplicar_formas(juego, mod_dir, ficha, afs, modelos, mf):
     pedidas = formas_de_ficha(ficha)
     if not pedidas:
         return {}
+    seguro = robusto(juego)
+    if seguro and any(type(i) is not int or not 0 <= i < len(modelos) for i in mf):
+        raise ErrorReceta("El mapa de formas del personaje está roto.")
     hechas = {}
     for forma, (txt, _estallido) in sorted(pedidas.items()):
         if not 0 < forma < len(mf):
@@ -459,19 +690,31 @@ def aplicar_formas(juego, mod_dir, ficha, afs, modelos, mf):
             if montaje is None:
                 continue
             datos, _ = montaje
-        except (ValueError, KeyError, IndexError):
+        except (ValueError, KeyError, IndexError) as e:
+            if seguro:
+                print("La forma %d conserva su aspecto anterior: %s" % (forma, e))
             continue  # conservar la forma que ya había
+        except OSError as e:
+            if not seguro:
+                raise
+            print("La forma %d conserva su aspecto anterior: %s" % (forma, e))
+            continue
         rel = "modelos/receta_forma%d.bin" % forma
         # Reutilizar una entrada solo si nadie mas (incluida la base) la usa.
         idx = mf[forma]
         separado = mf.count(idx) > 1
         if separado and len(modelos) >= 8:   # límite de roster_build
+            if seguro:
+                print("CAC-13: forma %d conserva su modelo compartido (tope de ocho modelos)" % forma)
             continue
         dst = os.path.join(mod_dir, rel)
         try:
-            with open(dst + ".tmp", "wb") as fh:
-                fh.write(datos)
-            os.replace(dst + ".tmp", dst)
+            if seguro:
+                rel = bin_inmutable(mod_dir, "receta_forma%d" % forma, datos)
+            else:
+                with open(dst + ".tmp", "wb") as fh:
+                    fh.write(datos)
+                os.replace(dst + ".tmp", dst)
         except OSError as e:
             print("No se pudo montar la receta de forma %d: %s" % (forma, e))
             continue
@@ -490,9 +733,7 @@ def _json(juego, datos, peticion=None, salida=None):
     os.makedirs(d, exist_ok=True)
     nombre = peticion + ".json" if peticion else "recetas.json"
     dst = os.path.join(d, nombre)
-    with open(dst + ".tmp", "w", encoding="utf-8") as fh:
-        json.dump(datos, fh, ensure_ascii=False)
-    os.replace(dst + ".tmp", dst)
+    _atomico(dst, json.dumps(datos, ensure_ascii=False).encode("utf-8"))
 
 
 def cli_juego(a):
@@ -513,6 +754,7 @@ def cli_juego(a):
     if x.peticion and not re.fullmatch(r"codigo_[0-9]+_[0-9]+", x.peticion):
         ap.error("peticion no válida")
     try:
+        seguro = robusto(x.juego)
         if x.montar:
             r = montar_bins(x.juego, x.montar, x.us)
             _json(x.juego, {"estado": "ok", "mod": os.path.basename(x.montar), "formas": r["formas"]})
@@ -520,9 +762,9 @@ def cli_juego(a):
             r = guardar_traje(x.juego, x.guardar, x.nombre, x.us)
             _json(x.juego, {"estado": "ok", "mod": r["mod"], "formas": r["formas"]})
         elif x.codigo:
-            _json(x.juego, {"estado": "ok", "codigo": a_codigo(x.codigo)}, x.peticion, x.salida)
+            _json(x.juego, {"estado": "ok", "codigo": a_codigo(x.codigo, estricto=seguro)}, x.peticion, x.salida)
         elif x.decodificar is not None:
-            _json(x.juego, {"estado": "ok", "ficha": de_codigo(x.decodificar)}, x.peticion, x.salida)
+            _json(x.juego, {"estado": "ok", "ficha": de_codigo(x.decodificar, estricto=seguro)}, x.peticion, x.salida)
         else:
             return 2
     except ErrorReceta as e:

@@ -6,6 +6,7 @@
 // Lo nuevo se guarda en rogue.toml ([kami], [diario], [[dia]]) por los enganches de rogue.cpp (TextoExtra /
 // CargarExtra). Candados: rogue.cpp llama aqui con el suyo puesto (aqui solo g_mx); desde aqui nunca se llama a
 // rogue.cpp con g_mx puesto.
+#include <rex/cvar.h>
 #include <rex/logging.h>
 
 #include <toml++/toml.hpp>
@@ -30,6 +31,9 @@
 #include "rogue_fx.h"
 #include "ranking_online.h"   // RANK-ONLINE
 #include "survivors/recursos.h"
+
+REXCVAR_DEFINE_BOOL(dbz3_rogue_kami_sin_retrato, true, "DBZ3/Mods",
+                    "ROG-06: entrenamiento de Kami sin retrato, con el dialogo a todo el ancho del panel");
 
 namespace dbz3::rogue {
 
@@ -99,11 +103,15 @@ struct {
   int intento = 0;       // dia del ultimo intento puntuable empezado
   uint32_t semilla = 0;  // partida del dia en curso (0 = ninguna)
   int64_t inicio = 0;    // segundos UTC al empezarla
+  int64_t id_partida = 0;
   bool puntuable = false;
 } g_dia;
 std::vector<Dia> g_dias;   // ultimos 30 dias jugados (puntuables)
 std::map<std::string, Meta> g_meta;
 bool g_meta_leida = false;
+bool EsDiario(uint32_t semilla, int64_t id) {   // con g_mx
+  return g_dia.semilla != 0 && g_dia.semilla == semilla && (!g_dia.id_partida || g_dia.id_partida == id);
+}
 bool g_pend_diario = false;   // el siguiente PartidaNueva es la del dia
 
 // Ultima partida terminada (pantalla 05)
@@ -197,6 +205,7 @@ std::string TextoExtra() {
   if (g_dia.intento > 0) {
     o << "\n[diario]\nintento = " << g_dia.intento << "\nsemilla = " << g_dia.semilla << "\ninicio = " << g_dia.inicio
       << "\npuntuable = " << (g_dia.puntuable ? "true" : "false") << "\n";
+    if (g_dia.id_partida) o << "id_partida = " << g_dia.id_partida << "\n";
   }
   for (const Dia& d : g_dias) {
     o << "\n[[dia]]\ndia = " << d.dia << "\njugador = " << d.jugador << "\ncamino = \"abismo\"\npuntos = " << d.puntos
@@ -213,6 +222,10 @@ void CargarExtra(const std::string& texto) {
     auto limpio = [](const std::string& s) {
       return !s.empty() && std::all_of(s.begin(), s.end(), [](char c) { return (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_' || c == ':'; });
     };
+    g_compras.clear();
+    g_jefes_total = 0;
+    g_dia = {};
+    g_dias.clear();
     if (const toml::table* k = t["kami"].as_table()) {
       if (const toml::array* a = (*k)["compras"].as_array()) {
         for (const toml::node& n : *a) {
@@ -225,6 +238,7 @@ void CargarExtra(const std::string& texto) {
       g_dia.intento = int((*d)["intento"].value_or(int64_t(0)));
       g_dia.semilla = uint32_t((*d)["semilla"].value_or(int64_t(0)));
       g_dia.inicio = (*d)["inicio"].value_or(int64_t(0));
+      g_dia.id_partida = (*d)["id_partida"].value_or(int64_t(0));
       g_dia.puntuable = (*d)["puntuable"].value_or(false);
     }
     if (const toml::array* a = t["dia"].as_array()) {
@@ -248,6 +262,7 @@ void AlTerminar(const DatosFin& d) {
   // hitos: cartas que se abren al llegar a N jefes vencidos en total
   const int antes = g_jefes_total;
   g_jefes_total += d.jefes;
+  if (!d.rework)   // la baraja nueva no tiene cartas con hito
   for (const auto& [id, m] : g_meta) {
     if (m.hito_jefes > 0 && antes < m.hito_jefes && g_jefes_total >= m.hito_jefes && Veces("carta:" + id) == 0) g_ult.nuevas.push_back(id);
   }
@@ -257,7 +272,7 @@ void AlTerminar(const DatosFin& d) {
     if (Veces(k) == 0) g_compras.push_back(k);
   }
   // reto diario: solo la partida del dia, y solo el primer intento
-  if (g_dia.semilla != 0 && d.semilla == g_dia.semilla) {
+  if (EsDiario(d.semilla, d.id_partida)) {
     if (g_dia.puntuable) {
       const int seg = int(std::clamp<int64_t>(Ahora() - g_dia.inicio, 0, 99999));
       Dia x{g_dia.intento, d.jugador, PuntosDiario(d.ganados, d.jefes, d.vida, seg), d.ganados, d.jefes, d.vida, seg};
@@ -272,6 +287,7 @@ void AlTerminar(const DatosFin& d) {
       REXLOG_INFO("dbz3 rogue: reto diario {}: practica (no puntua)", g_dia.intento);
     }
     g_dia.semilla = 0;
+    g_dia.id_partida = 0;
     g_dia.puntuable = false;
   }
   std::string nuevas;
@@ -283,30 +299,55 @@ void AlTerminar(const DatosFin& d) {
 }
 
 // ---- rpg.cpp ----
-void PartidaNueva(uint32_t* semilla, int* jugador, int* vida, int* vida_max) {
+void DescartarResultado() {
+  std::lock_guard<std::mutex> lk(g_mx);
+  g_ult = {};
+}
+
+void CerrarDiario(uint32_t semilla, int64_t id) {
+  std::lock_guard<std::mutex> lk(g_mx);
+  if (!EsDiario(semilla, id)) return;
+  g_dia.semilla = 0;
+  g_dia.id_partida = 0;
+  g_dia.puntuable = false;
+}
+
+void AnotarCompraKami(const std::string& clave) {
+  std::lock_guard<std::mutex> lk(g_mx);
+  g_compras.push_back(clave);
+}
+
+void CancelarPeticionDiario() {
+  std::lock_guard<std::mutex> lk(g_mx);
+  g_pend_diario = false;
+}
+
+bool PartidaNueva(Partida* p, int64_t id, AltaDiaria& alta) {
   const int hoy = DiaUtc();
   const int jd = JugadorDiario(hoy);
-  if (g_pend_diario) SetDificultad(0), SetCamino("abismo");   // el del dia, para todos (fuera de g_mx: SetCamino toma el candado de rogue.cpp)
   std::lock_guard<std::mutex> lk(g_mx);
-  if (g_pend_diario) {   // la del dia: misma semilla y luchador para todos, sin ventajas
+  if (g_pend_diario) {
     g_pend_diario = false;
-    *semilla = SemillaDiaria(hoy);
-    *jugador = jd;
+    p->semilla = SemillaDiaria(hoy);
+    p->jugador = jd;
+    p->traje = 0;
     g_dia.puntuable = g_dia.intento != hoy;
     if (g_dia.puntuable) {
       g_dia.intento = hoy;
       g_dia.inicio = Ahora();
     }
-    g_dia.semilla = *semilla;
-    REXLOG_INFO("dbz3 rogue: reto diario {}: id {}, semilla {} ({})", hoy, jd, *semilla, g_dia.puntuable ? "puntua" : "practica");
-    return;
+    g_dia.semilla = p->semilla;
+    g_dia.id_partida = id;
+    alta = {hoy, g_dia.puntuable};
+    return true;
   }
   const int extra = 500 * std::min(Veces("vida"), 3);
   if (extra > 0) {
-    *vida_max = std::min(*vida_max + extra, 9000);
-    *vida = std::min(*vida + extra, *vida_max);
-    REXLOG_INFO("dbz3 rogue: ventaja de Kami: vida inicial {}/{}", *vida, *vida_max);
+    p->vida_max = std::min(p->vida_max + extra, 9000);
+    p->vida = std::min(p->vida + extra, p->vida_max);
+    REXLOG_INFO("dbz3 rogue: ventaja de Kami: vida inicial {}/{}", p->vida, p->vida_max);
   }
+  return false;
 }
 
 bool CaminoComprado(const std::string& id) {
@@ -319,6 +360,10 @@ namespace {
 enum Vista { kNinguna, kKami, kDiario, kMejoras };
 Vista g_vista = kNinguna;   // hilo de dibujo
 int g_tab = 2, g_fila = 0;
+void LetraMenu(ImDrawList* dl, ImVec2 c, float size, const char* s, bool oro, bool gris, float maxw = 0) {   // rework: crema, se lee mejor
+  if (nuevo::Activo()) S::MenuTextB3(dl, c, size, s, oro, gris, maxw);
+  else S::MenuText(dl, c, size, s, oro, gris, maxw);
+}
 std::string g_aviso;
 struct {
   uint32_t semilla = 0;
@@ -357,11 +402,25 @@ std::string NombreCamino(const std::string& id = {}) {
   const Camino c = CaminoDe(id.empty() ? CaminoActual() : id);
   return M::L(c.nombre[0].c_str(), c.nombre[1].c_str(), c.nombre[2].c_str(), c.nombre[3].c_str(), c.nombre[4].c_str());
 }
-const char* NombreCat(int c) {
+const char* L7R(const char* es, const char* en, const char* fr, const char* de, const char* it, const char* pt,
+                const char* ja) {
+  const char* c = dbz3::i18n::LangCode();
+  if (!c) return en;
+  if (c[0] == 'e' && c[1] == 's') return es;
+  if (c[0] == 'f') return fr;
+  if (c[0] == 'd') return de;
+  if (c[0] == 'i') return it;
+  if (c[0] == 'p') return pt;
+  if (c[0] == 'j') return ja;
+  return en;
+}
+const char* NombreCat(int c, bool rework = false) {
   switch (c) {
     case 0: return "Ki";
     case 1: return M::L("Cuerpo", "Body", "Corps", "Körper", "Corpo");
-    case 2: return M::L("Apoyo", "Support", "Soutien", "Hilfe", "Supporto");
+    case 2:
+      return rework ? L7R("Instinto", "Instinct", "Instinct", "Instinkt", "Istinto", "Instinto", "本能")
+                    : M::L("Apoyo", "Support", "Soutien", "Hilfe", "Supporto");
     default: return M::L("Evolución", "Evolution", "Évolution", "Evolution", "Evoluzione");
   }
 }
@@ -376,11 +435,11 @@ void Fila(ImDrawList* dl, ImVec2 p0, ImVec2 p1, float u, const std::string& nomb
   Der(dl, ImVec2(p1.x - 30 * u, cy), 23 * u, valor, false, w * 0.4f);
 }
 void Panel(ImDrawList* dl, const S::Area& a, ImVec2 p0, ImVec2 p1, float u) {
-  if (!R::DibujarNueve(dl, "ui_panel_resultados", p0, p1, 0.42f * u)) S::Frame(dl, p0, p1, a.s);
+  if (nuevo::Activo() || !R::DibujarNueve(dl, "ui_panel_resultados", p0, p1, 0.42f * u)) S::Frame(dl, p0, p1, a.s);
 }
 void Cara(ImDrawList* dl, int id, ImVec2 c, float r) {   // retrato redondo con la cara del juego
   dl->AddCircleFilled(c, r, IM_COL32(20, 44, 66, 255), 40);
-  if (const S::Pic cara = S::Img(("caras/" + Num(id)).c_str()))
+  if (const S::Pic cara = S::Img(("caras_cab/" + Num(id)).c_str()))
     dl->AddImageRounded(cara.tex, ImVec2(c.x - r, c.y - r), ImVec2(c.x + r, c.y + r), ImVec2(0, 0), ImVec2(1, 1), IM_COL32_WHITE, r);
   dl->AddCircle(c, r, IM_COL32(232, 140, 32, 255), 40, 2.0f);
 }
@@ -462,6 +521,8 @@ std::vector<Articulo> Articulos(int tab) {   // sin g_mx (llama a rogue.cpp); la
       x.texto = std::string(M::L(c.texto[0].c_str(), c.texto[1].c_str(), c.texto[2].c_str(), c.texto[3].c_str(), c.texto[4].c_str())) + " " +
                 M::L("Premio: ", "Prize: ", "Prix : ", "Preis: ", "Premio: ") + Num(c.premio) + " Zenie.";
       x.icono = "rogue/camino_" + c.id + ".png";
+      if (const std::string n = nuevo::Activo() ? nuevo::TextoCamino(c.id) : std::string(); !n.empty())
+        x.texto = n + " " + M::L("Premio: ", "Prize: ", "Prix : ", "Preis: ", "Premio: ") + Num(c.premio) + " Zenie.";
       x.precio = c.abierto ? 0 : kPrecioCamino;
       x.camino = true;
       x.abierto_serie = c.abierto;
@@ -501,6 +562,10 @@ std::vector<Articulo> Articulos(int tab) {   // sin g_mx (llama a rogue.cpp); la
         x.texto = M::L("En cada partida puedes cambiar las 3 cartas una vez más.", "In every run you can change the 3 cards one more time.",
                        "À chaque partie, tu peux changer les 3 cartes une fois de plus.", "In jedem Lauf kannst du die 3 Karten einmal mehr tauschen.",
                        "In ogni partita puoi cambiare le 3 carte una volta in più.");
+        if (nuevo::Activo())
+          x.texto = M::L("En cada premio puedes cambiar las 3 cartas una vez más.", "At every prize you can change the 3 cards one more time.",
+                         "À chaque prix, tu peux changer les 3 cartes une fois de plus.", "Bei jeder Belohnung kannst du die 3 Karten einmal mehr tauschen.",
+                         "A ogni premio puoi cambiare le 3 carte una volta in più.");
       } else if (std::string(w.id) == "carta") {
         x.nombre = M::L("Empieza con 1 carta común", "Start with 1 common card", "Commence avec 1 carte commune", "Starte mit 1 gewöhnlichen Karte", "Inizia con 1 carta comune");
         x.texto = M::L("Cada partida empieza con una carta común ya elegida (no en el reto diario).", "Every run starts with a common card already chosen (not in the daily challenge).",
@@ -532,13 +597,14 @@ std::vector<Articulo> Articulos(int tab) {   // sin g_mx (llama a rogue.cpp); la
   return v;
 }
 
-Accion Kami(ImDrawList* dl, const S::Area& a, float t, uint16_t p, int* zeni) {
+Accion Kami(ImDrawList* dl, const S::Area& a, float t, uint16_t p, int* zeni, bool (*preparar_monedero)(),
+                CompraRegistrada& compra) {
   if (p & kB) {
     g_vista = kNinguna;
     return Accion::kDibujada;
   }
-  if (p & (kLb | kLeft)) g_tab = (g_tab + 2) % 3, g_fila = 0, g_aviso.clear();
-  if (p & (kRb | kRight)) g_tab = (g_tab + 1) % 3, g_fila = 0, g_aviso.clear();
+  if (p & (kLb | kLeft)) g_tab = nuevo::Activo() ? (g_tab == 2 ? 0 : 2) : (g_tab + 2) % 3, g_fila = 0, g_aviso.clear();
+  if (p & (kRb | kRight)) g_tab = nuevo::Activo() ? (g_tab == 2 ? 0 : 2) : (g_tab + 1) % 3, g_fila = 0, g_aviso.clear();
   std::vector<Articulo> v = Articulos(g_tab);
   const int n = int(v.size());
   if (n > 0) {
@@ -554,25 +620,31 @@ Accion Kami(ImDrawList* dl, const S::Area& a, float t, uint16_t p, int* zeni) {
       g_aviso = M::L("Ya lo tienes.", "You already have it.", "Tu l'as déjà.", "Hast du schon.", "Ce l'hai già.");
     } else if (x.precio <= 0) {
       g_aviso = x.hito.empty() ? std::string() : x.hito + ".";
+    } else if (!preparar_monedero()) {
+      g_aviso = M::L("El monedero tiene un guardado pendiente.", "The wallet has a pending save.",
+                     "Le portefeuille attend une sauvegarde.", "Der Geldbeutel wartet auf Speicherung.",
+                     "Il portafoglio ha un salvataggio in sospeso.");
     } else if (*zeni < x.precio) {
       g_aviso = M::L("No tienes Zenie suficientes.", "Not enough Zenie.", "Pas assez de Zenie.", "Nicht genug Zenie.", "Zenie insufficienti.");
+      if (KamiEnPruebas())
+        REXLOG_INFO("dbz3 rogue: kami: rechaza {} (precio {} Zenie, saldo {})", x.clave, x.precio, *zeni);
     } else {
-      *zeni -= x.precio;
-      {
-        std::lock_guard<std::mutex> lk(g_mx);
-        g_compras.push_back(x.clave);
+      if (CompraKami(x.clave, x.precio)) {
+        ++x.tiene;
+        g_aviso = std::string(M::L("Aprendido: ", "Learned: ", "Appris : ", "Gelernt: ", "Imparato: ")) + x.nombre;
+        compra = {x.clave, x.precio};
+        r = Accion::kZenie;
+      } else {
+        g_aviso = M::L("No se pudo registrar la compra.", "Could not record the purchase.", "Impossible d’enregistrer l’achat.",
+                       "Kauf konnte nicht gespeichert werden.", "Impossibile registrare l’acquisto.");
       }
-      GuardarYa();
-      ++x.tiene;
-      g_aviso = std::string(M::L("Aprendido: ", "Learned: ", "Appris : ", "Gelernt: ", "Imparato: ")) + x.nombre;
-      REXLOG_INFO("dbz3 rogue: kami: compra {} por {} Zenie (quedan {})", x.clave, x.precio, *zeni);
-      r = Accion::kZenie;
     }
   }
 
   auto P = [&a](float x, float y) { return a.At(x * 1.25f - 200.0f, y * 1.25f); };
   const float u = 1.25f * a.s;
-  Fondo(dl, a, "hub/fondo_kami");
+  if (nuevo::Activo()) nuevo::FondoKami(dl, a);
+  else Fondo(dl, a, "hub/fondo_kami");
   S::BannerBeta(dl, a, M::L("Entrenamiento de Kami", "Kami's training", "Entraînement de Kami", "Kamis Training", "Allenamento di Kami"));
   // Zenie arriba a la derecha
   dl->AddRectFilled(P(950, 20), P(1250, 70), IM_COL32(8, 24, 36, 225), 10 * u);
@@ -582,7 +654,8 @@ Accion Kami(ImDrawList* dl, const S::Area& a, float t, uint16_t p, int* zeni) {
   S::Frame(dl, P(40, 128), P(782, 668), a.s);
   const char* tabs[3] = {M::L("Caminos", "Paths", "Chemins", "Wege", "Cammini"), M::L("Cartas", "Cards", "Cartes", "Karten", "Carte"),
                          M::L("Ventajas", "Perks", "Avantages", "Vorteile", "Vantaggi")};
-  for (int k = 0; k < 3; ++k) S::MenuText(dl, P(141.0f + 190.0f * float(k), 158), 30 * u, tabs[k], k == g_tab, k != g_tab);
+  for (int k = 0; k < 3; ++k)   // rework: sin la pestana de cartas (eran del mazo antiguo)
+    if (!nuevo::Activo() || k != 1) LetraMenu(dl, P(141.0f + 190.0f * float(nuevo::Activo() ? k / 2 : k), 158), 30 * u, tabs[k], k == g_tab, k != g_tab);
   dl->AddLine(P(55, 186), P(767, 186), IM_COL32(232, 140, 32, 255), 1.5f * u);
   const int primera = std::clamp(g_fila - 6, 0, std::max(n - 7, 0));
   for (int i = primera; i < n && i < primera + 7; ++i) {
@@ -590,7 +663,7 @@ Accion Kami(ImDrawList* dl, const S::Area& a, float t, uint16_t p, int* zeni) {
     const float y = 230 + 62.0f * float(i - primera);
     if (i == g_fila) D::Stripe(dl, a, 55 * 1.25f - 200, (y - 26) * 1.25f, 767 * 1.25f - 200, (y + 26) * 1.25f, t);   // px del area
     const float tam_nombre = Ajustar(26 * u, x.nombre.c_str(), 440 * u);
-    S::MenuText(dl, ImVec2(P(76, 0).x + Ancho(tam_nombre, x.nombre.c_str()) * 0.5f, P(0, y).y), tam_nombre, x.nombre.c_str(), i == g_fila,
+    LetraMenu(dl, ImVec2(P(76, 0).x + Ancho(tam_nombre, x.nombre.c_str()) * 0.5f, P(0, y).y), tam_nombre, x.nombre.c_str(), i == g_fila,
                 false, 440 * u);
     if (x.niveles > 1) Der(dl, P(590, y), 20 * u, Num(x.tiene) + " / " + Num(x.niveles), false);
     if (x.abierto_serie || x.tiene >= x.niveles) {
@@ -608,8 +681,13 @@ Accion Kami(ImDrawList* dl, const S::Area& a, float t, uint16_t p, int* zeni) {
   S::Frame(dl, P(828, 128), P(1242, 440), a.s);
   if (n > 0) {
     const Articulo& x = v[size_t(g_fila)];
+    if (nuevo::Activo()) {
+      if (x.camino) nuevo::IconoCamino(dl, P(1035, 195), 50 * u, x.clave.substr(7));
+      else nuevo::EmblemaN(dl, P(1035, 195), 50 * u, x.clave == "vida" ? 1 : 4, x.clave == "vida" ? "vida_max" : x.clave == "salto" ? "cura" : x.clave == "carta" ? "capsula" : "cambio");
+    } else {
     const ps2::Tex* ic = x.camino ? R::ArteMejoras(x.icono.c_str()) : R::Icono(x.icono.c_str());
     R::DibujarAjustada(dl, ic, P(985, 145), P(1085, 245));
+    }
     S::MenuTextB3(dl, P(1035, 270), 28 * u, x.nombre.c_str(), true, false, 380 * u);
     if (x.estrellas > 0) {
       char est[20];
@@ -635,27 +713,29 @@ Accion Kami(ImDrawList* dl, const S::Area& a, float t, uint16_t p, int* zeni) {
     if (!l.empty()) linea(l);
     if (x.niveles > 1) linea(std::string(M::L("Nivel ", "Level ", "Niveau ", "Stufe ", "Livello ")) + Num(x.tiene) + M::L(" de ", " of ", " sur ", " von ", " di ") + Num(x.niveles));
   }
-  // Kami: retrato propio (encargo 4, hub/kami_retrato.png, circulo con alfa); sin el, la cara de Piccolo
-  // 21/11: con el busto de dialogo (encargo 4, 416x408, mira a la derecha) Kami habla junto a su bocadillo; el circulo
-  // queda de respaldo.
-  float bx = 936;   // borde izquierdo del bocadillo
-  if (const S::Pic k = S::Img("hub/kami_busto_dialogo")) {
-    S::DrawPic(dl, k, P(828, 452), P(828 + 172.0f * 416.0f / 408.0f, 624), ImVec4(0, 0, 0, 0), IM_COL32_WHITE);
-    bx = 1010;
-  } else if (const S::Pic k = S::Img("hub/kami_retrato")) {
-    const ImVec2 c = P(880, 532);
-    const float r = 42 * u * 256.0f / 248.0f;   // el circulo del dibujo mide 248 de 256
-    S::DrawPic(dl, k, ImVec2(c.x - r, c.y - r), ImVec2(c.x + r, c.y + r), ImVec4(0, 0, 0, 0), IM_COL32_WHITE);
-  } else {
-    Cara(dl, 11, P(880, 532), 42 * u);
+  // ROG-06: al quitar el retrato, alinear el dialogo con el panel de detalle.
+  const bool sin_retrato = REXCVAR_GET(dbz3_rogue_kami_sin_retrato) || nuevo::Activo();
+  float bx = sin_retrato ? 828 : 936;
+  const float bd = sin_retrato ? 1242 : 1250;
+  if (!sin_retrato) {   // composicion anterior, incluidos sus dos respaldos
+    if (const S::Pic k = S::Img("hub/kami_busto_dialogo")) {
+      S::DrawPic(dl, k, P(828, 452), P(828 + 172.0f * 416.0f / 408.0f, 624), ImVec4(0, 0, 0, 0), IM_COL32_WHITE);
+      bx = 1010;
+    } else if (const S::Pic k = S::Img("hub/kami_retrato")) {
+      const ImVec2 c = P(880, 532);
+      const float r = 42 * u * 256.0f / 248.0f;
+      S::DrawPic(dl, k, ImVec2(c.x - r, c.y - r), ImVec2(c.x + r, c.y + r), ImVec4(0, 0, 0, 0), IM_COL32_WHITE);
+    } else {
+      Cara(dl, 11, P(880, 532), 42 * u);
+    }
   }
-  dl->AddRectFilled(P(bx, 487), P(1250, 577), IM_COL32(8, 24, 36, 225), 10 * u);
+  dl->AddRectFilled(P(bx, 487), P(bd, 577), IM_COL32(8, 24, 36, 225), 10 * u);
   const std::string dice = !g_aviso.empty() ? g_aviso
                                             : M::L("Lo que aprendes aquí no se pierde al caer.", "What you learn here is not lost when you fall.",
                                                    "Ce que tu apprends ici ne se perd pas quand tu tombes.",
                                                    "Was du hier lernst, verlierst du nicht, wenn du fällst.",
                                                    "Ciò che impari qui non si perde quando cadi.");
-  const float cx = (bx + 1250) * 0.5f, ancho = (1250 - bx - 14) * u;
+  const float cx = (bx + bd) * 0.5f, ancho = (bd - bx - 14) * u;
   const size_t medio = dice.size() / 2, sa = dice.find_last_of(' ', medio), sd = dice.find(' ', medio);
   const size_t sp = sa == std::string::npos ? sd : sd == std::string::npos ? sa : (medio - sa <= sd - medio ? sa : sd);   // el espacio mas centrado
   if (Ancho(21 * u, dice.c_str()) > ancho && sp != std::string::npos) {   // con el busto el bocadillo es mas estrecho: dos lineas
@@ -679,7 +759,7 @@ Accion Diario(ImDrawList* dl, const S::Area& a, float t, uint16_t p) {
   }
   const int hoy = DiaUtc(), jd = JugadorDiario(hoy);
   Partida medias;
-  const bool a_medias = LeerPartida(&medias);
+  const bool a_medias = LeerPartida(&medias) || RecuperacionPendiente();
   std::vector<Dia> dias;
   bool practica = false;
   {
@@ -706,7 +786,8 @@ Accion Diario(ImDrawList* dl, const S::Area& a, float t, uint16_t p) {
 
   auto P = [&a](float x, float y) { return a.At(x * 1.25f - 200.0f, y * 1.25f); };
   const float u = 1.25f * a.s;
-  Fondo(dl, a, "hub/fondo_diario");
+  if (nuevo::Activo()) nuevo::FondoCamino(dl, a, "abismo");
+  else Fondo(dl, a, "hub/fondo_diario");
   S::BannerBeta(dl, a, M::L("Reto diario", "Daily challenge", "Défi du jour", "Tagesherausforderung", "Sfida del giorno"));
   // hoy
   S::Frame(dl, P(40, 128), P(625, 668), a.s);
@@ -759,12 +840,13 @@ Accion Diario(ImDrawList* dl, const S::Area& a, float t, uint16_t p) {
     Izq(dl, P(700, yy), 19 * u, FechaCorta(x.dia), false);
     Cara(dl, x.jugador, P(813, yy), 22 * u);
     const std::string cam = NombreCamino("abismo");
-    S::MenuText(dl, ImVec2(P(858, 0).x + Ancho(25 * u, cam.c_str()) * 0.5f, P(0, yy).y), 25 * u, cam.c_str(), x.dia == hoy, false);
+    LetraMenu(dl, ImVec2(P(858, 0).x + Ancho(25 * u, cam.c_str()) * 0.5f, P(0, yy).y), 25 * u, cam.c_str(), x.dia == hoy, false);
     Der(dl, P(1195, yy), 25 * u, Num(x.puntos), x.puntos == mejor, 140 * u);
   }
   if (dias.empty()) Izq(dl, P(700, 229), 21 * u, M::L("Aún no hay días jugados", "No days played yet", "Aucun jour joué", "Noch keine Tage gespielt", "Nessun giorno giocato"), false);
   if (mejor > 0) {
-    R::DibujarAjustada(dl, R::Ui("ui_medalla_oro"), P(700, 590), P(752, 650));
+    if (nuevo::Activo()) nuevo::EmblemaN(dl, P(726, 620), 26 * u, 4, "hiper");
+    else R::DibujarAjustada(dl, R::Ui("ui_medalla_oro"), P(700, 590), P(752, 650));
     Izq(dl, P(765, 620), 19 * u, std::string(M::L("Mejor: ", "Best: ", "Meilleur : ", "Bester: ", "Migliore: ")) + Num(mejor) +
                                      M::L("  -  solo en este PC", "  -  this PC only", "  -  sur ce PC seulement", "  -  nur auf diesem PC", "  -  solo su questo PC"),
         false, 440 * u);
@@ -834,22 +916,38 @@ void AbrirKami() {
   g_vista = kKami;
   g_aviso.clear();
   g_pend_diario = false;
+  if (REXCVAR_GET(dbz3_rogue_kami_sin_retrato))
+    REXLOG_INFO("dbz3 rogue: kami: pantalla sin retrato (idioma {})", dbz3::i18n::LangCode());
 }
 void AbrirDiario() {
   g_vista = kDiario;
   g_aviso.clear();
   g_pend_diario = false;
   REXLOG_INFO("dbz3 rogue: reto diario {}: pantalla (luchador {})", DiaUtc(), JugadorDiario(DiaUtc()));
+  if (std::getenv("DBZ3_TEST_DIA"))
+    REXLOG_INFO("dbz3 rogue: reto diario: idioma {}", dbz3::i18n::LangCode());
 }
 void AbrirMejoras(uint32_t semilla, int jugador, int ganados) {
+  if (dbz3::rogue::nuevo::Activo()) {
+    dbz3::rogue::nuevo::AbrirOverlay();
+    return;
+  }
   g_vista = kMejoras;
   g_mej = {semilla, jugador, ganados};
   REXLOG_INFO("dbz3 rogue: ver mis mejoras ({} cartas distintas)", VerCartas(&semilla).size());
 }
 
-Accion Pantalla(ImDrawList* dl, const S::Area& a, float t, uint16_t pulsado, int* zeni) {
+Accion Pantalla(ImDrawList* dl, const S::Area& a, float t, uint16_t pulsado, int* zeni, bool (*preparar_monedero)(),
+                CompraRegistrada& compra) {
+  if (dbz3::rogue::nuevo::OverlayActivo()) {
+    if (dbz3::rogue::nuevo::DibujarOverlay(dl, a, t, pulsado)) {
+      g_vista = kNinguna;
+      return Accion::kDibujada;
+    }
+    return Accion::kDibujada;
+  }
   switch (g_vista) {
-    case kKami: return Kami(dl, a, t, pulsado, zeni);
+    case kKami: return Kami(dl, a, t, pulsado, zeni, preparar_monedero, compra);
     case kDiario: return Diario(dl, a, t, pulsado);
     case kMejoras: return Mejoras(dl, a, pulsado);
     default: return Accion::kNada;
@@ -887,22 +985,26 @@ Accion Resultado(ImDrawList* dl, const S::Area& a, float t, uint16_t p) {
   const DatosFin& d = ul.d;
   auto P = [&a](float x, float y) { return a.At(x * 1.25f - 200.0f, y * 1.25f); };
   const float u = 1.25f * a.s;
-  Velo(dl, 235);
+  if (d.rework) nuevo::FondoCamino(dl, a, d.camino);
+  else Velo(dl, 235);
   Panel(dl, a, P(300, 30), P(985, 660), u);
   S::TitleText(dl, a, 600, 110, 520, M::L("Fin del camino", "End of the path", "Fin du chemin", "Ende des Weges", "Fine del cammino"), 1.2f);
   const std::string sub = std::string(NombreCamino()) + "  -  " + M::Nombre(d.jugador) + "  -  " +
                           (d.completo ? M::L("camino completado", "path cleared", "chemin terminé", "Weg geschafft", "cammino completato")
-                                      : std::string(M::L("caíste en el piso ", "fell on floor ", "tombé à l'étage ", "gefallen auf Ebene ", "caduto al piano ")) + Num(d.ganados + 1));
+                                      : std::string(d.rework ? M::L("caíste en la pelea ", "fell in fight ", "tombé au combat ", "gefallen in Kampf ", "caduto nello scontro ")
+                                                                    : M::L("caíste en el piso ", "fell on floor ", "tombé à l'étage ", "gefallen auf Ebene ", "caduto al piano ")) + Num(d.ganados + 1));
   S::MenuTextB3(dl, P(640, 157), 22 * u, sub.c_str(), false, false, 620 * u);
   std::string sin;
-  for (int k = 0; k < 3; ++k) {
-    if (d.sellos[k] >= 4) sin += (sin.empty() ? "" : " - ") + std::string(NombreCat(k));
+  const int ncat = d.rework ? 4 : 3;
+  for (int k = 0; k < ncat; ++k) {
+    if (d.sellos[k] >= 4) sin += (sin.empty() ? "" : " - ") + std::string(NombreCat(k, d.rework));
   }
-  const bool nuevo = d.ganados > d.record_antes;
+  const bool mejor = d.ganados > d.record_antes;
   const std::string record = Num(std::max(d.ganados, d.record_antes)) + "   " +
-                             (nuevo ? M::L("(¡nuevo!)", "(new!)", "(nouveau !)", "(neu!)", "(nuovo!)") : M::L("(no superado)", "(not beaten)", "(non battu)", "(nicht geschlagen)", "(non battuto)"));
+                             (mejor ? M::L("(¡nuevo!)", "(new!)", "(nouveau !)", "(neu!)", "(nuovo!)") : M::L("(no superado)", "(not beaten)", "(non battu)", "(nicht geschlagen)", "(non battuto)"));
   const std::pair<std::string, std::string> filas[] = {
-      {M::L("Pisos superados", "Floors cleared", "Étages franchis", "Geschaffte Etagen", "Piani superati"), Num(d.ganados)},
+      {d.rework ? M::L("Peleas ganadas", "Fights won", "Combats gagnés", "Gewonnene Kämpfe", "Scontri vinti")
+                       : M::L("Pisos superados", "Floors cleared", "Étages franchis", "Geschaffte Etagen", "Piani superati"), Num(d.ganados)},
       {M::L("Jefes vencidos", "Bosses beaten", "Boss vaincus", "Besiegte Bosse", "Boss sconfitti"), Num(d.jefes)},
       {M::L("Récord", "Record", "Record", "Rekord", "Record"), record},
       {M::L("Sinergias completas", "Full synergies", "Synergies complètes", "Volle Synergien", "Sinergie complete"), sin.empty() ? "-" : sin}};
@@ -913,7 +1015,8 @@ Accion Resultado(ImDrawList* dl, const S::Area& a, float t, uint16_t p) {
   }
   dl->AddLine(P(320, 389), P(960, 389), IM_COL32(232, 140, 32, 255), 1.5f * u);
   Izq(dl, P(346, 424), 25 * u, M::L("Premio", "Prize", "Prix", "Preis", "Premio"), true);
-  R::DibujarAjustada(dl, R::Ui("ui_moneda"), P(476, 402), P(536, 448));
+  if (d.rework) nuevo::EmblemaN(dl, P(506, 425), 24 * u, 4, "zeni");
+  else R::DibujarAjustada(dl, R::Ui("ui_moneda"), P(476, 402), P(536, 448));
   R::DibujarCifras(dl, true, d.zeni, P(610, 444), 40 * u);
   std::string desglose = Num(d.ganados) + " x 50";
   if (d.jefes > 0) desglose += "  +  " + Num(d.jefes) + " x 300";
@@ -924,7 +1027,10 @@ Accion Resultado(ImDrawList* dl, const S::Area& a, float t, uint16_t p) {
   // lo nuevo: carta abierta por un hito; si no, el record o un consejo
   if (rk.modo) dbz3::rank::Bloque(dl, P(344, 503), 592, u, rk);   // RANK-ONLINE
   else {   // RANK-ONLINE
-  Izq(dl, P(346, 496), 25 * u, M::L("¡Nuevo!", "New!", "Nouveau !", "Neu!", "Nuovo!"), true);
+  const char* cab_pie = (!ul.nuevas.empty() || mejor)
+                            ? M::L("¡Nuevo!", "New!", "Nouveau !", "Neu!", "Nuovo!")
+                            : L7R("Consejo", "Tip", "Conseil", "Tipp", "Consiglio", "Dica", "ヒント");
+  Izq(dl, P(346, 496), 25 * u, cab_pie, true);
   if (!ul.nuevas.empty()) {
     const std::vector<CartaVista> todas = VerCartas(nullptr);
     const auto it = std::find_if(todas.begin(), todas.end(), [&ul](const CartaVista& c) { return c.id == ul.nuevas[0]; });
@@ -934,7 +1040,7 @@ Accion Resultado(ImDrawList* dl, const S::Area& a, float t, uint16_t p) {
     Izq(dl, P(436, 577), 18 * u, M::L("Por los jefes que llevas vencidos. Ya puede salir en la oferta.", "For the bosses you have beaten. It can now be offered.",
                                       "Pour les boss que tu as vaincus. Elle peut maintenant sortir.", "Für die besiegten Bosse. Sie kann jetzt angeboten werden.",
                                       "Per i boss che hai sconfitto. Ora può uscire nell'offerta."), false, 520 * u);
-  } else if (nuevo) {
+  } else if (mejor) {
     Color(dl, P(436, 543), 24 * u, std::string(M::L("Récord con ", "Record with ", "Record avec ", "Rekord mit ", "Record con ")) + M::Nombre(d.jugador) + ": " + Num(d.ganados), kVerde, false, u);
   } else {
     Izq(dl, P(436, 543), 20 * u, M::L("Gasta tus Zenie en el Entrenamiento de Kami (Y).", "Spend your Zenie in Kami's training (Y).",
@@ -972,17 +1078,21 @@ std::vector<FilaRanking> RankingRogue(std::string* dice) {
   const int hoy = DiaUtc();
   int mejor = 0;
   for (const Dia& d : dias) mejor = std::max(mejor, d.puntos);
+  const int racha = Racha(dias, hoy);
+  const std::string codigo = !dias.empty() && dias[0].dia == hoy ? Codigo(hoy, dias[0].jugador, dias[0].puntos) : "";
   std::vector<FilaRanking> v;
   for (const Dia& d : dias) {   // ponytail: la tabla del Ranking ensena 8 filas; los 30 dias quedan en rogue.toml
-    v.push_back({FechaCorta(d.dia), M::Nombre(d.jugador), Num(d.puntos), Num(d.ganados) + M::L(" p", " fl", " ét", " E", " p"), d.puntos == mejor ? 3 : 0});
+    v.push_back({FechaCorta(d.dia), M::Nombre(d.jugador), Num(d.puntos), Num(d.ganados) + M::L(" p", " fl", " ét", " E", " p"), d.puntos == mejor ? 3 : 0, d.jugador});
   }
   if (dice) {
     *dice = std::string(M::L("Reto diario: un intento puntuable al día. Racha: ", "Daily challenge: one scored try per day. Streak: ",
                              "Défi du jour : un essai noté par jour. Série : ", "Tagesherausforderung: ein gewerteter Versuch pro Tag. Serie: ",
                              "Sfida del giorno: un tentativo valutato al giorno. Serie: ")) +
-            Num(Racha(dias, hoy)) + ". " + M::L("Mejor: ", "Best: ", "Meilleur : ", "Bester: ", "Migliore: ") + Num(mejor) + ".";
-    if (!dias.empty() && dias[0].dia == hoy) *dice += "\n" + Codigo(hoy, dias[0].jugador, dias[0].puntos);
+            Num(racha) + ". " + M::L("Mejor: ", "Best: ", "Meilleur : ", "Bester: ", "Migliore: ") + Num(mejor) + ".";
+    if (!codigo.empty()) *dice += "\n" + codigo;
   }
+  if (std::getenv("DBZ3_TEST_DIA"))
+    REXLOG_INFO("dbz3 rogue: ranking local: dia {}, {} filas, racha {}, mejor {}, codigo {}", hoy, v.size(), racha, mejor, codigo);
   return v;
 }
 

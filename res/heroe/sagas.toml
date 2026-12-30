@@ -13,14 +13,14 @@ fondo_cierre = "esc14"
 maestro = 0   # [H] design
 etapa = 0   # rutas (dbz3_heroe_rutas): cruce del Acto 1
 cruce_es = "Nave de Freezer"
-cruce_en = "Freezer's Ship"
+cruce_en = "Frieza's Ship"
 marca = "camino_nave"
 lugar_es = "Namek"
 lugar_en = "Namek"
 pregunta_es = "¿Nave de Freezer o seguir a Vegeta?"
-pregunta_en = "Freezer's ship or follow Vegeta?"
+pregunta_en = "Frieza's ship or follow Vegeta?"
 opcional_marca = "opc_namek"
-intro_es = ["Un mundo caótico: catástrofes y villanos revividos. Solo las siete Esferas pueden devolver la paz.", "Un joven héroe sale a buscarlas. En el camino, el capitán Ginyu."]
+intro_es = ["Un mundo caótico: catástrofes y villanos revividos. Solo las siete Bolas de Dragón pueden devolver la paz.", "Un joven héroe sale a buscarlas. En el camino, el capitán Ginyu."]
 intro_en = ["A chaotic world: disasters and revived villains. Only the seven Dragon Balls can restore peace.", "A young hero sets out to find them. On the way, Captain Ginyu."]
 cierre_es = ["Ginyu deja una Esfera de Dragón como agradecimiento."]
 cierre_en = ["Ginyu leaves a Dragon Ball as a thank-you."]
@@ -30,7 +30,7 @@ rival = 42   # Saibaman (JSON studies 6, ID nativo)
 alt = 43
 alt2 = 42
 vida = 1500   # [H] nivel 1
-escenario = 5   # Llanuras: los Saibaman salen en el llano [H] canon
+escenario = 7   # Planeta Namek (el tramo entero pasa en Namek)
 es = "Saibaman sale al paso."
 en = "Saibaman blocks the way."
 
@@ -53,7 +53,7 @@ escenario = 7   # Planeta Namek [H] canon
 es = "Ginyu sale al paso."
 en = "Ginyu blocks the way."
 nota = "jefe"   # studies 6 heroe_sagas.json
-jefe_es = "Fuerzas Especiales... ¡Ginyu en persona! Tu cuerpo sera mio."   # [H] texto propio
+jefe_es = "Fuerzas Especiales... ¡Ginyu en persona! Tu cuerpo será mío."   # [H] texto propio
 jefe_en = "Ginyu Force... Captain Ginyu himself! Your body will be mine."
 
 # rutas: rivales opcionales del tramo; la semilla de la partida sortea uno (marcador "?" del mapa)
@@ -78,6 +78,8 @@ en = "Zarbon blocks your way."
 
 [[saga]]
 nombre_es = "Saga de los Androides"
+acompanante = "apoyo"
+acompanante2 = 8   # Trunks: viene del futuro que arrasaron los Androides
 nombre_en = "Androids Saga"
 fondo = "heroe_foto_androides"   # encargo 7 de GPT (21/11)
 fondo_nativo = "b3_androides"
@@ -93,9 +95,9 @@ lugar_en = "Mountains"
 pregunta_es = "¿Laboratorio de Gero o la ciudad?"
 pregunta_en = "Gero's laboratory or the city?"
 opcional_marca = "opc_tierra"
-intro_es = ["Una pareja busca las Esferas con un radar: son los Androides 17 y 18, corrompidos por el caos.", "Si los vences, recuperan la cordura y te prestan su radar."]
+intro_es = ["Una pareja busca las Bolas de Dragón con un radar: son los Androides 17 y 18, corrompidos por el caos.", "Si los vences, recuperan la cordura y te prestan su radar."]
 intro_en = ["A pair is hunting the Dragon Balls with a radar: Androids 17 and 18, changed by the chaos.", "If you beat them, they come back to their senses and lend you their radar."]
-cierre_es = ["El mundo sigue sumido en el caos. Reune las Esferas."]
+cierre_es = ["El mundo sigue sumido en el caos. Reúne las Bolas de Dragón."]
 cierre_en = ["The world is still in chaos. Gather the Dragon Balls."]
 
 [[saga.combate]]
@@ -156,7 +158,7 @@ etapa = 2   # rutas: Acto 2 si tu maestro es Piccolo o Krilin
 condicion = "maestro_piccolo|maestro_krilin"
 intro_es = ["El radar pierde la señal. Se dice que Piccolo, la reencarnación del Rey Demonio, está detrás.", "Piccolo no es el culpable: pelea contigo para entrenarte y despertar tu poder."]
 intro_en = ["The radar loses the signal. They say Piccolo, the reincarnation of the Demon King, is behind it.", "Piccolo is not the culprit: he fights you to train you and awaken your power."]
-cierre_es = ["Alguien pidio a Ultimate Shenron que la Tierra fuera un infierno."]
+cierre_es = ["Alguien pidió a Ultimate Shenron que la Tierra fuera un infierno."]
 cierre_en = ["Someone wished to Ultimate Shenron for Earth to become a living hell."]
 relevo = 11   # Piccolo entra de relevo en su combate (JSON nota 'maestro')
 relevo_k = 1
@@ -191,6 +193,8 @@ en = "Cell Jr. blocks the way."
 
 [[saga]]
 nombre_es = "Saga de Baby"
+acompanante = "maestro"
+acompanante2 = 17   # Uub: pelea contra Baby en GT
 nombre_en = "Baby Saga"
 fondo = "heroe_foto_baby"   # encargo 7 de GPT (21/11)
 planeta = 0   # H4: la ciudad (Tierra), no Namek
@@ -238,10 +242,18 @@ nombre_es = "Saga de Omega Shenron"
 nombre_en = "Omega Shenron Saga"
 fondo = "heroe_foto_omega"   # encargo 7 de GPT (21/11)
 maestro = 4   # [H] design
-etapa = 3   # rutas: convergencia
-intro_es = ["El radar marca tres Esferas en un mismo lugar: allí espera Omega Shenron.", "La pelea parece imposible... y al final Omega dispersa las Esferas por el mundo."]
+etapa = 3   # rutas: cruce con la Saga de Buu (tramo 14); sin rutas se juega este
+cruce_es = "Plantar cara a Omega"
+cruce_en = "Face Omega"
+marca = "camino_puro"   # abre el Camino puro de la raza Majin (desbloqueos.toml)
+lugar_es = "Ciudad en ruinas"
+lugar_en = "Ruined city"
+pregunta_es = "¿Omega Shenron o el despertar de Buu?"
+pregunta_en = "Omega Shenron or Buu's awakening?"
+opcional_marca = "opc_broly"
+intro_es = ["El radar marca tres Bolas de Dragón en un mismo lugar: allí espera Omega Shenron.", "La pelea parece imposible... y al final Omega dispersa las Bolas de Dragón por el mundo."]
 intro_en = ["The radar marks three Dragon Balls in one place: Omega Shenron waits there.", "The fight seems impossible... and in the end Omega scatters the Dragon Balls across the world."]
-cierre_es = ["Omega dispersa las Esferas: hay que volver a encontrarlas."]
+cierre_es = ["Omega dispersa las Bolas de Dragón: hay que volver a encontrarlas."]
 cierre_en = ["Omega scatters the Dragon Balls: you must find them again."]
 
 [[saga.combate]]
@@ -253,20 +265,29 @@ escenario = 12   # Zona urbana B: Omega [H] canon GT
 es = "Omega Shenron sale al paso."
 en = "Omega Shenron blocks the way."
 nota = "pierde"   # studies 6 heroe_sagas.json
-jefe_es = "Siete Esferas, siete poderes. No puedes vencerme."   # [H] texto propio
+jefe_es = "Siete Bolas de Dragón, siete poderes. No puedes vencerme."   # [H] texto propio
 jefe_en = "Seven Dragon Balls, seven powers. You cannot beat me."
+
+# rutas: opcional del cruce; vencer a Broly da su aura verde (desbloqueos.toml)
+[[saga.opcional]]
+rival = 40   # Broly
+vida = 4500
+escenario = 7
+nombre = "Broly"
+es = "Broly ruge y te cierra el paso."
+en = "Broly roars and blocks your way."
 
 
 [[saga]]
-nombre_es = "Reunión de las Esferas"
+nombre_es = "Reunión de las Bolas de Dragón"
 nombre_en = "Gathering the Dragon Balls"
 fondo = "heroe_foto_esferas"   # encargo 7 de GPT (21/11)
 fondo_nativo = "b3_esferas"
 maestro = 3   # [H] design
 etapa = 4   # rutas
-intro_es = ["Villanos revividos guardan las Esferas: Saibaman, Cooler, Cell, Freezer, Ginyu y Raditz.", "La última, la de cuatro estrellas, brilla lejos, donde se celebro el torneo de Cell."]
+intro_es = ["Villanos revividos guardan las Bolas de Dragón: Saibaman, Cooler, Cell, Freezer, Ginyu y Raditz.", "La última, la de cuatro estrellas, brilla lejos, donde se celebró el torneo de Cell."]
 intro_en = ["Revived villains hold the Dragon Balls: Saibamen, Cooler, Cell, Frieza, Ginyu and Raditz.", "The last one, the four-star ball, shines far away, where Cell's tournament was held."]
-cierre_es = ["Falta la Esfera de cuatro estrellas: en el estadio de Cell."]
+cierre_es = ["Falta la Bola de Dragón de cuatro estrellas: en el estadio de Cell."]
 cierre_en = ["The four-star ball is still missing: at the Cell Games Arena."]
 
 [[saga.combate]]
@@ -329,8 +350,8 @@ forma = 2
 alt = 43
 alt2 = 42
 vida = 5500   # [H]
-escenario = 10   # Dentro de Bu: Vegito [H] canon
-es = "Vegito guarda la ultima Esfera de la reunion."
+escenario = 10   # Dentro de Buu: Vegito [H] canon
+es = "Vegito guarda la última Esfera de la reunión."
 en = "Vegito guards the last ball of the gathering."
 nota = "jefe"   # [H] diseno s8
 jefe_es = "La Esfera es mía. Gánamela... si puedes seguirme el ritmo."   # [H] texto propio
@@ -407,7 +428,7 @@ fondo = "heroe_foto_omega_final"   # encargo 7 de GPT (21/11)
 planeta = 0   # R23 HER-08: la etapa 5 (Torneo, Juegos de Cell, ultima batalla) va en la Tierra y comparte planeta
 maestro = -1   # [H] design
 etapa = 5   # rutas: final F3 por defecto
-intro_es = ["Con las siete Esferas, Omega Shenron es casi invencible. Es la batalla decisiva.", "Vence a Omega y recupera la Esfera de cuatro estrellas."]
+intro_es = ["Con las siete Bolas de Dragón, Omega Shenron es casi invencible. Es la batalla decisiva.", "Vence a Omega y recupera la Bola de Dragón de cuatro estrellas."]
 intro_en = ["With all seven Dragon Balls, Omega Shenron is nearly invincible. This is the decisive fight.", "Beat Omega and take back the four-star ball."]
 cierre_es = ["Omega cae, pero avisa: el mundo ya es un infierno y la de cuatro estrellas lo retiene."]
 cierre_en = ["Omega falls, but warns: the world is already a hell and the four-star ball holds it."]
@@ -434,12 +455,12 @@ escenario = 8   # Ring de Cell: 'Omega te espera en la arena de Cell' (fuente: c
 es = "Omega Shenron sale al paso."
 en = "Omega Shenron blocks the way."
 nota = "jefe"   # studies 6 heroe_sagas.json
-jefe_es = "¡Esta vez no habra piedad! ¡Ven, si te atreves!"   # [H] texto propio
+jefe_es = "¡Esta vez no habrá piedad! ¡Ven, si te atreves!"   # [H] texto propio
 jefe_en = "This time there will be no mercy! Come, if you dare!"
 
 # studies 8 H6: epilogo tras la ultima saga (studies 6 heroe_sagas.json "epilogo")
 [epilogo]
-es = ["Ultimate Shenron no puede devolver el mundo tal como era: el caos supera su poder.", "Entonces el heroe pide que vuelvan los caidos y promete arreglar el mundo con sus propias manos."]
+es = ["Ultimate Shenron no puede devolver el mundo tal como era: el caos supera su poder.", "Entonces el héroe pide que vuelvan los caídos y promete arreglar el mundo con sus propias manos."]
 en = ["Ultimate Shenron cannot restore the world as it was: the chaos exceeds his power.", "So the hero wishes the fallen back and promises to fix the world with his own two hands."]
 
 # ===================== rutas (dbz3_heroe_rutas, apagado de serie): tramos NUEVOS =====================
@@ -460,9 +481,9 @@ marca = "camino_vegeta"
 lugar_es = "Llanuras"
 lugar_en = "Plains"
 pregunta_es = "¿Nave de Freezer o seguir a Vegeta?"
-pregunta_en = "Freezer's ship or follow Vegeta?"
+pregunta_en = "Frieza's ship or follow Vegeta?"
 opcional_marca = "opc_namek"
-intro_es = ["Un mundo caótico: catástrofes y villanos revividos. Solo las siete Esferas pueden devolver la paz.", "Sigues el rastro de Vegeta por las llanuras de Namek."]
+intro_es = ["Un mundo caótico: catástrofes y villanos revividos. Solo las siete Bolas de Dragón pueden devolver la paz.", "Sigues el rastro de Vegeta por las llanuras de Namek."]
 intro_en = ["A chaotic world: disasters and revived villains. Only the seven Dragon Balls can restore peace.", "You follow Vegeta's trail across the plains of Namek."]
 cierre_es = ["Ginyu deja una Esfera de Dragón como agradecimiento."]
 cierre_en = ["Ginyu leaves a Dragon Ball as a thank-you."]
@@ -470,7 +491,7 @@ cierre_en = ["Ginyu leaves a Dragon Ball as a thank-you."]
 [[saga.combate]]
 rival = 42   # Saibaman
 vida = 1500
-escenario = 5
+escenario = 7   # Planeta Namek (el tramo entero pasa en Namek)
 es = "Saibaman sale al paso."
 en = "Saibaman blocks the way."
 
@@ -480,7 +501,7 @@ retrato_recorte = [220, 230, 739, 749]   # rutas: la cara en ui/retrato.png del 
 nombre = "Jeice"   # Jeice (mod de Nova); Burter pendiente: un rival por combate
 rival = 21   # [H] respaldo nativo: Recoome
 vida = 2000
-escenario = 5   # Llanuras: el camino B de la maqueta 1 (foto distinta de la del camino A)
+escenario = 7   # Planeta Namek (el tramo entero pasa en Namek)
 es = "Jeice sale al paso."
 en = "Jeice blocks the way."
 
@@ -491,7 +512,7 @@ escenario = 7
 es = "Ginyu sale al paso."
 en = "Ginyu blocks the way."
 nota = "jefe"
-jefe_es = "Fuerzas Especiales... ¡Ginyu en persona! Tu cuerpo sera mio."
+jefe_es = "Fuerzas Especiales... ¡Ginyu en persona! Tu cuerpo será mío."
 jefe_en = "Ginyu Force... Captain Ginyu himself! Your body will be mine."
 
 # rutas: rivales opcionales del tramo; la semilla de la partida sortea uno (marcador "?" del mapa)
@@ -516,6 +537,8 @@ en = "Zarbon blocks your way."
 [[saga]]
 variante = true   # rutas (dbz3_heroe_rutas): tramo nuevo; con el ajuste apagado no existe
 nombre_es = "Saga de los Androides: la Ciudad"
+acompanante = "apoyo"
+acompanante2 = 8   # Trunks: viene del futuro que arrasaron los Androides
 nombre_en = "Androids Saga: the City"
 fondo = "heroe_foto_androides_ciudad"   # encargo 7 de GPT (21/11)
 fondo_nativo = "b3_androides_ciudad"
@@ -531,9 +554,9 @@ lugar_en = "City"
 pregunta_es = "¿Laboratorio de Gero o la ciudad?"
 pregunta_en = "Gero's laboratory or the city?"
 opcional_marca = "opc_tierra"
-intro_es = ["Una pareja busca las Esferas con un radar: son los Androides 17 y 18, corrompidos por el caos.", "Los rastreas hasta la ciudad."]
+intro_es = ["Una pareja busca las Bolas de Dragón con un radar: son los Androides 17 y 18, corrompidos por el caos.", "Los rastreas hasta la ciudad."]
 intro_en = ["A pair is hunting the Dragon Balls with a radar: Androids 17 and 18, changed by the chaos.", "You track them down to the city."]
-cierre_es = ["El mundo sigue sumido en el caos. Reune las Esferas."]
+cierre_es = ["El mundo sigue sumido en el caos. Reúne las Bolas de Dragón."]
 cierre_en = ["The world is still in chaos. Gather the Dragon Balls."]
 
 [[saga.combate]]
@@ -579,6 +602,8 @@ en = "Guldo blocks your way."
 [[saga]]
 variante = true   # rutas (dbz3_heroe_rutas): tramo nuevo; con el ajuste apagado no existe
 nombre_es = "Saga de los Androides: Cell"
+acompanante = "apoyo"
+acompanante2 = 8   # Trunks: viene del futuro que arrasaron los Androides
 nombre_en = "Androids Saga: Cell"
 fondo = "heroe_foto_cell"   # encargo 7 de GPT (21/11)
 fondo_nativo = "b3_cell"
@@ -594,9 +619,9 @@ lugar_en = "Mountains"
 pregunta_es = "¿Laboratorio de Gero o la ciudad?"
 pregunta_en = "Gero's laboratory or the city?"
 opcional_marca = "opc_tierra"
-intro_es = ["Una pareja busca las Esferas con un radar: son los Androides 17 y 18, corrompidos por el caos.", "Los rastreas hasta el laboratorio del Dr. Gero."]
+intro_es = ["Una pareja busca las Bolas de Dragón con un radar: son los Androides 17 y 18, corrompidos por el caos.", "Los rastreas hasta el laboratorio del Dr. Gero."]
 intro_en = ["A pair is hunting the Dragon Balls with a radar: Androids 17 and 18, changed by the chaos.", "You track them down to Dr. Gero's laboratory."]
-cierre_es = ["El mundo sigue sumido en el caos. Reune las Esferas."]
+cierre_es = ["El mundo sigue sumido en el caos. Reúne las Bolas de Dragón."]
 cierre_en = ["The world is still in chaos. Gather the Dragon Balls."]
 
 [[saga.combate]]
@@ -644,6 +669,8 @@ en = "Guldo blocks your way."
 [[saga]]
 variante = true   # rutas (dbz3_heroe_rutas): tramo nuevo; con el ajuste apagado no existe
 nombre_es = "Saga de los Androides: la Ciudad y Cell"
+acompanante = "apoyo"
+acompanante2 = 8   # Trunks: viene del futuro que arrasaron los Androides
 nombre_en = "Androids Saga: the City and Cell"
 fondo = "heroe_foto_cell"   # encargo 7 de GPT (21/11)
 fondo_nativo = "b3_androides_ciudad_cell"
@@ -659,9 +686,9 @@ lugar_en = "City"
 pregunta_es = "¿Laboratorio de Gero o la ciudad?"
 pregunta_en = "Gero's laboratory or the city?"
 opcional_marca = "opc_tierra"
-intro_es = ["Una pareja busca las Esferas con un radar: son los Androides 17 y 18, corrompidos por el caos.", "Los rastreas hasta la ciudad."]
+intro_es = ["Una pareja busca las Bolas de Dragón con un radar: son los Androides 17 y 18, corrompidos por el caos.", "Los rastreas hasta la ciudad."]
 intro_en = ["A pair is hunting the Dragon Balls with a radar: Androids 17 and 18, changed by the chaos.", "You track them down to the city."]
-cierre_es = ["El mundo sigue sumido en el caos. Reune las Esferas."]
+cierre_es = ["El mundo sigue sumido en el caos. Reúne las Bolas de Dragón."]
 cierre_en = ["The world is still in chaos. Gather the Dragon Balls."]
 
 [[saga.combate]]
@@ -709,6 +736,8 @@ en = "Guldo blocks your way."
 [[saga]]
 variante = true   # rutas (dbz3_heroe_rutas): tramo nuevo; con el ajuste apagado no existe
 nombre_es = "Villanos revividos"
+acompanante = "maestro"
+acompanante2 = 11   # Piccolo: ya se enfrentó a casi todos
 nombre_en = "Revived Villains"
 fondo = "heroe_foto_villanos"   # encargo 7B de GPT (21/11)
 fondo_nativo = "b3_villanos"
@@ -716,6 +745,7 @@ planeta = 0
 maestro = 0
 etapa = 2   # Acto 2 si tu maestro es Goku o Cell
 condicion = "maestro_goku|maestro_cell"
+marca = "villanos_revividos"   # abre el Camino de Vegeta de la raza Saiyan (desbloqueos.toml)
 intro_es = ["El caos ha devuelto a la vida a viejos enemigos.", "Uno a uno, te esperan por toda la Tierra."]
 intro_en = ["The chaos has brought old enemies back to life.", "One by one, they wait for you all over the Earth."]
 cierre_es = ["Los villanos revividos caen. Algo más grande mueve los hilos."]
@@ -760,7 +790,7 @@ planeta = 0   # R23 HER-08: la etapa 5 (Torneo, Juegos de Cell, ultima batalla) 
 etapa = 5   # final F2 si tu maestro es Cell o Goku
 condicion = "maestro_cell|maestro_goku"
 prioridad = 1
-intro_es = ["Cell anuncia su torneo: los Juegos de Cell.", "Sus hijos te esperan en el ring antes que el."]
+intro_es = ["Cell anuncia su torneo: los Juegos de Cell.", "Sus hijos te esperan en el ring antes que él."]
 intro_en = ["Cell announces his tournament: the Cell Games.", "His children wait for you in the ring before he does."]
 cierre_es = ["Cell cae en su propio ring."]
 cierre_en = ["Cell falls in his own ring."]
@@ -786,5 +816,65 @@ escenario = 8
 es = "Cell sale al paso."
 en = "Cell blocks the way."
 nota = "jefe"
-jefe_es = "Bienvenido a mis Juegos. Que empiece el espectaculo."
+jefe_es = "Bienvenido a mis Juegos. Que empiece el espectáculo."
 jefe_en = "Welcome to my Games. Let the show begin."
+
+# Tramo 14 (siempre al final: el indice de un tramo es su orden en el archivo y va en las partidas guardadas).
+[[saga]]
+variante = true   # rutas (dbz3_heroe_rutas): el otro camino del cruce de la Saga de Omega Shenron
+nombre_es = "Saga de Buu"
+nombre_en = "Buu Saga"
+fondo = "esc14"
+maestro = 4   # el mismo que la Saga de Omega Shenron: elegir camino no quita entrenamiento
+etapa = 3
+cruce_es = "Frenar a Buu"
+cruce_en = "Stop Buu"
+marca = "camino_maldad"   # abre el Camino de la maldad de la raza Majin (desbloqueos.toml)
+lugar_es = "Planeta Namek"
+lugar_en = "Planet Namek"
+pregunta_es = "¿Omega Shenron o el despertar de Buu?"
+pregunta_en = "Omega Shenron or Buu's awakening?"
+opcional_marca = "opc_broly"
+intro_es = ["El caos ha abierto el sello de Majin Buu, y Dabra reúne energía para despertarlo.", "Si nadie lo frena, no quedará mundo donde buscar las Bolas de Dragón."]
+intro_en = ["The chaos has broken Majin Buu's seal, and Dabura is gathering energy to wake him.", "If nobody stops him, there will be no world left to search for the Dragon Balls."]
+cierre_es = ["Buu desaparece, pero Omega Shenron aprovecha la batalla para dispersar las Bolas de Dragón."]
+cierre_en = ["Buu is gone, but Omega Shenron used the battle to scatter the Dragon Balls."]
+
+[[saga.combate]]
+rival = 37   # Dabura
+vida = 3000
+escenario = 5   # Llanuras
+es = "Dabra, el rey de los demonios, sale al paso."
+en = "Dabura, king of demons, blocks the way."
+
+[[saga.combate]]
+rival = 34   # Majin Buu
+vida = 3500
+escenario = 3   # Zona urbana
+es = "Majin Buu sale al paso."
+en = "Majin Buu blocks the way."
+
+[[saga.combate]]
+rival = 35   # Super Buu
+vida = 4000
+escenario = 10   # Dentro de Buu
+es = "Super Buu sale al paso."
+en = "Super Buu blocks the way."
+
+[[saga.combate]]
+rival = 36   # Kid Buu
+vida = 5000
+escenario = 14   # Namek B
+es = "Kid Buu sale al paso."
+en = "Kid Buu blocks the way."
+nota = "jefe"
+jefe_es = "¡Buu destruye! ¡Buu destruye todo!"
+jefe_en = "Buu destroy! Buu destroy everything!"
+
+[[saga.opcional]]
+rival = 40   # Broly
+vida = 4500
+escenario = 7
+nombre = "Broly"
+es = "Broly ruge y te cierra el paso."
+en = "Broly roars and blocks your way."

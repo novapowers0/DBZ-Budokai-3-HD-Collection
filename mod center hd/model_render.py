@@ -10,8 +10,9 @@ Sombreado (deducido de las texturas del juego, calibrado con los iconos): cada m
 base y una RAMPA toon de 64x64 (material +0x34). La rampa guarda el COMPLEMENTO
 del tono de sombra: piel humana = rampa azul, Ginyu (morado) = rampa verde. El
 color es  base - k * rampa[u]  (RESTA; con las bases casi blancas de los nativos coincide
-con base*(1-k*rampa))  con u = iluminacion (0 sombra .. 63 luz). El
-alfa de la textura base marca zonas sin sombrear (blanco de los ojos, lineas).
+con base*(1-k*rampa))  con u = iluminacion (0 sombra .. 63 luz). El motor solo lee la
+fila 0 de la rampa; el alfa de la base NO elige fila: > 0,99 (DXT3 nivel 15) deja el
+texel sin sombrear (blanco de los ojos, lineas).
 Materiales sin rampa (flags 0x1b4) = sin iluminar. Contorno negro por silueta y
 discontinuidad de profundidad (como el casco invertido del juego).
 
@@ -20,6 +21,7 @@ discontinuidad de profundidad (como el casco invertido del juego).
 import argparse
 import io
 import math
+from functools import lru_cache
 import os
 import struct
 import sys
@@ -40,11 +42,19 @@ RAMP_K = 1.0           # factor de la rampa (calibrado con la piel de Goku/Ginyu
 # (base * (1 - rampa)), exacto solo con las bases casi blancas de los nativos. Con bases de
 # color (PSP/SDBH) se desvia. Ver docs/03_formatos/TOON_Y_BRILLO_HD.md ("Pasarla a resta").
 RAMP_MODE = "resta"    # "resta" (fiel al juego) | "producto" (comportamiento antiguo)
+FILA_TOON = 0          # fila de la rampa = toonV.x del shader 23 (0 fuera de una transicion)
 
 
 
 def _dds(data, at, size):
     return np.array(Image.open(io.BytesIO(bytes(data[at:at + size]))).convert("RGBA"))
+
+
+@lru_cache(maxsize=160)
+def _textura_dds(bloque):
+    # Las variantes de cara y manos comparten los DDS. Guardar sólo RGBA8
+    # y entregar siempre una matriz float independiente a cada Model.
+    return _dds(bloque, 0, len(bloque))
 
 
 def _textures(data):
@@ -56,7 +66,13 @@ def _textures(data):
     for t in range(n):
         end = dos[t + 1] if t + 1 < n else len(data) - z
         try:
-            out.append(_dds(data, z + dos[t], end - dos[t]).astype(np.float32) / 255.0)
+            inicio, size = z + dos[t], end - dos[t]
+            h, w = struct.unpack_from("<II", data, inicio + 12)
+            if 0 < size <= 512 * 1024 and 0 < h * w <= 256 * 256:
+                rgba = _textura_dds(bytes(data[inicio:inicio + size]))
+            else:
+                rgba = _dds(data, inicio, size)
+            out.append(rgba.astype(np.float32) / 255.0)
         except Exception:      # noqa: BLE001
             out.append(np.ones((4, 4, 4), np.float32))
     return out
@@ -80,11 +96,15 @@ def _parse_awg(b, k):
 class Model:
     """Geometria del AWG0 (cuerpo + cara/manos por defecto) en bind-pose."""
 
-    def __init__(self, data, awg=0):
+    def __init__(self, data, awg=0, *, solo_esqueleto=False):
         if isinstance(data, str):
             data = open(data, "rb").read()
         self.data = bytes(data)
         self.avb = _parse_awg(self.data, awg)
+        self.labels = self.avb.bone_labels()
+        self.local, self.parent = self._locals()
+        if solo_esqueleto:
+            return
         self.table = DrawTable(self.avb)
         # material: +0x00 color difuso (RGB float BE: 1.0 normal, 0.8 sin iluminar, 0 = pelo
         # negro SIN textura, tex FFFFFFFF: masa del pelo de Goku/Goten); flag 0x80000000 =
@@ -98,43 +118,73 @@ class Model:
                                                np.float32), blend=bool(m_["flags"][0] & 0x80000000),
                           env=bool(m_["flags"][0] & 0x40))
                      for k, m_ in enumerate(self.table.materials)]
-        self.labels = self.avb.bone_labels()
-        self.local, self.parent = self._locals()
         self.tex = _textures(self.data)
         ss = SkinSlots(self.avb)
-        V = self.avb.vertices()
-        I = self.avb.indices()
-        pos = np.array([v["pos"] for v in V], np.float64)
-        nrm = np.array([v["nrm"] for v in V], np.float64)
-        uv = np.array([v["uv"] for v in V], np.float64)
-        tris, mats, vbone = [], [], np.zeros(len(V), int)
-        skull = np.zeros(len(V), bool)      # vertices validos para medir el craneo
+        ventanas = self.avb.window_struct()
+        nv = len(ventanas)
+        pos = ventanas["pos"].astype(np.float64)
+        nrm = ventanas["nrm"].astype(np.float64)
+        uv = ventanas["uv"].astype(np.float64)
+        if not nv:
+            pos, nrm, uv = pos.ravel(), nrm.ravel(), uv.ravel()
+        bone_vert = ventanas["bone"].astype(np.uint8)
+        I = np.frombuffer(self.avb.data, dtype=">u2", count=self.avb.n_ib,
+                          offset=self.avb.ib_abs).astype(int) if self.avb.n_ib > 0 else np.array([], int)
+        tris, mats = [], []
+        vbone = np.zeros(nv, int)
+        skull = np.zeros(nv, bool)      # vertices validos para medir el craneo
+        # Traduccion slot de paleta -> hueso (identica a ss.bone_of.get(s_, fallback)).
+        lkp = np.zeros(256, int)
+        usado = np.zeros(256, bool)
+        for s_, b_ in ss.bone_of.items():
+            if 0 <= s_ < 256:
+                lkp[s_] = b_
+                usado[s_] = True
+        # con tela (bloque XV5S) la ropa va en tiras del cuerpo, no en listas: tampoco es craneo (27/12: sin esto la
+        # cara de la barra de Vados ensenaba la falda)
+        tela = b"XV5S" in self.data
         for d in self.table.draws:
             s, c = d["B"]
             mat = self.table.materials[d["material"]]
             if not c or (mat["tex"] >= len(self.tex) and mat["tex"] != 0xFFFFFFFF):
                 continue
-            seq = I[s:s + c + 2] if d["prim"] == 5 else I[s:s + 3 * c]
-            tt = [strip_tri(seq, i) for i in range(len(seq) - 2)] if d["prim"] == 5 else \
-                [tuple(seq[i:i + 3]) for i in range(0, len(seq) - 2, 3)]
-            for t in tt:
-                if len(set(t)) != 3 or max(t) >= len(V):
+            prim = d["prim"]
+            if prim == 5:
+                seq = I[s:s + c + 2]
+                n = len(seq) - 2
+                if n <= 0:
                     continue
-                for k in t:
-                    # el slot de paleta manda tambien en listas (pelo de Jeice: lista del
-                    # grupo BODY con slots HEAD/HAIR*); slot 0 = rigido al hueso del grupo
-                    s_ = V[k]["bone"] & 0xFF
-                    vbone[k] = ss.bone_of[s_] if s_ in ss.bone_of else \
-                        (0 if d["prim"] == 5 else d["group_bone"])
-                tris.append(t)
-                mats.append(d["material"])
-                # mallas sueltas (listas del grupo BODY: pelo de Jeice/Recoome) y la masa de
-                # pelo sin textura NO cuentan para el craneo (encuadre calibrado sin ellas)
-                if not ((d["prim"] == 4 and d["group_bone"] == 0) or mat["tex"] >= len(self.tex)):
-                    skull[list(t)] = True
+                t = np.column_stack((seq[:-2], seq[1:-1], seq[2:]))
+                t[1::2, :2] = t[1::2, 1::-1].copy()
+            else:
+                seq = I[s:s + 3 * c]
+                n = len(seq) // 3
+                if n <= 0:
+                    continue
+                t = np.asarray(seq[:3 * n], dtype=int).reshape(n, 3)
+            if nv <= 0:
+                continue
+            # Mismo filtro que antes: triangulo con 3 vertices distintos y dentro de V.
+            ok = ((t[:, 0] != t[:, 1]) & (t[:, 1] != t[:, 2]) & (t[:, 0] != t[:, 2])
+                  & (t.max(axis=1) < nv))
+            if not ok.any():
+                continue
+            tv = t[ok]
+            flat = tv.reshape(-1)
+            slots = bone_vert[flat]
+            # el slot de paleta manda tambien en listas (pelo de Jeice: lista del
+            # grupo BODY con slots HEAD/HAIR*); slot 0 = rigido al hueso del grupo
+            fallback = 0 if prim == 5 else d["group_bone"]
+            vbone[flat] = np.where(usado[slots], lkp[slots], fallback)
+            tris.append(tv)
+            mats.append(np.full(len(tv), d["material"], int))
+            # mallas sueltas (listas del grupo BODY: pelo de Jeice/Recoome) y la masa de
+            # pelo sin textura NO cuentan para el craneo (encuadre calibrado sin ellas)
+            if not (((prim == 4 or tela) and d["group_bone"] == 0) or mat["tex"] >= len(self.tex)):
+                skull[flat] = True
         self.pos, self.nrm, self.uv = pos, nrm, uv
-        self.tris = np.array(tris, int)
-        self.tri_mat = np.array(mats, int)
+        self.tris = np.concatenate(tris, axis=0) if tris else np.array([], int)
+        self.tri_mat = np.concatenate(mats, axis=0) if mats else np.array([], int)
         self.vbone = vbone
         self.skull = skull
 
@@ -405,18 +455,14 @@ def _shade(model, tris, mats, T, w1, w2, Nc, light):
         rgb = base[:, :3]
         if mat["shader"] != 0xFFFFFFFF and mat["shader"] < len(model.tex):
             ramp = model.tex[mat["shader"]]
-            rh, rw = ramp.shape[:2]
+            rw = ramp.shape[1]
             xi = np.clip((lit[sel] * (rw - 1)).astype(int), 0, rw - 1)
-            # fila = alfa de la base (DXT3: 16 niveles -> bandas de 4 filas); alfa
-            # maximo = sin sombrear (blanco de los ojos)
-            band = np.clip(np.round(base[:, 3] * 15), 0, 15)
-            yi = np.clip(((band + 0.5) * rh / 16).astype(int), 0, rh - 1)
-            r3 = ramp[yi, xi, :3]
-            if RAMP_MODE == "resta":
+            r3 = ramp[FILA_TOON, xi, :3]
+            if mat.get("ramp_mode", RAMP_MODE) == "resta":
                 shaded = np.clip(rgb - RAMP_K * r3, 0.0, 1.0)
             else:
                 shaded = rgb * (1 - RAMP_K * r3)
-            rgb = np.where(band[:, None] >= 15, rgb, shaded)
+            rgb = np.where(base[:, 3:4] > 0.99, rgb, shaded)   # sin sombrear
         elif mat["blend"]:                     # lente: textura x color del material
             rgb = rgb * mat["diffuse"]
         col[sel] = rgb

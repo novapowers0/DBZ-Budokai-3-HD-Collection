@@ -1,0 +1,112 @@
+# Dragon Rogue rework: pactos por partida (ventaja + coste). Generado por R1/rework/generar_datos.py desde contenido_opus.py.
+version = 3
+
+[[pacto]]
+id = "pacto_babidi"
+rareza = 2
+efe = "si_vidabaja>fuerza"
+val = 80
+efe2 = "vida_max"
+val2 = -600
+cambia_juego = true
+nom = ["Magia de Babidi", "Babidi's Magic", "Magie de Babidi", "Babidis Magie", "Magia di Babidi", "Magia de Babidi", "バビディの魔術"]
+txt = ["Con poca vida: +80 % de daño. -600 de vida máxima.", "With low health: +80% damage. -600 max health.", "Avec peu de vie: +80 % de dégâts. -600 de vie maximale.", "Mit wenig Leben: +80 % Schaden. -600 maximales Leben.", "Con poca vita: +80% di danni. -600 di vita massima.", "Com pouca vida: +80% de dano. -600 de vida máxima.", "HPが少ない：与ダメージ+80%。最大HP-600。"]
+
+[[pacto]]
+id = "pacto_baby"
+rareza = 3
+efe = "golpe>robo"
+val = 15
+efe2 = "recupera"
+val2 = -400
+cambia_juego = true
+nom = ["Parásito de Baby", "Baby's Parasite", "Parasite de Baby", "Babys Parasit", "Parassita di Baby", "Parasita de Baby", "ベビーの寄生体"]
+txt = ["Cada golpe: recuperas 15 % del daño. -400 de vida por combate ganado.", "Every hit: you heal 15% of the damage. -400 health per fight won.", "Chaque coup: tu récupères 15 % des dégâts. -400 de vie par combat gagné.", "Jeder Treffer: du heilst 15 % des Schadens. -400 Leben pro gewonnenem Kampf.", "Ogni colpo: recuperi il 15% del danno. -400 di vita per incontro vinto.", "Cada golpe: você recupera 15% do dano. -400 de vida por combate vencido.", "1ヒットごと：与ダメージの15%回復。勝利ごとにHP-400。"]
+
+[[pacto]]
+id = "pacto_dabura"
+rareza = 2
+efe = "si_escudo>fuerza"
+val = 50
+efe2 = "inicio>ki"
+val2 = -40
+cambia_juego = true
+nom = ["Pacto de Dabura", "Dabura's Pact", "Pacte de Dabura", "Daboras Pakt", "Patto di Dabura", "Pacto de Dabura", "ダーブラの契約"]
+txt = ["Con escudo: +50 % de daño. Al empezar el combate: -40 % de ki.", "With a shield: +50% damage. At the start of the fight: -40% ki.", "Avec bouclier: +50 % de dégâts. Au début du combat: -40 % de ki.", "Mit Schild: +50 % Schaden. Zu Kampfbeginn: -40 % Ki.", "Con scudo: +50% di danni. All'inizio dello scontro: -40% di ki.", "Com escudo: +50% de dano. No início do combate: -40% de ki.", "シールド中：与ダメージ+50%。戦闘開始時：気-40%。"]
+
+[[pacto]]
+id = "pacto_gero"
+rareza = 2
+efe = "si_killeno>fuerza"
+val = 60
+efe2 = "calma>ki"
+val2 = -20
+cambia_juego = true
+nom = ["Experimento del Dr. Gero", "Dr. Gero's Experiment", "Expérience du Dr Gero", "Dr.-Geros Experiment", "Esperimento del Dr. Gero", "Experimento do Dr. Gero", "ゲロ博士の実験"]
+txt = ["Con el ki casi lleno: +60 % de daño. Cada 8 s sin recibir golpes: -20 % de ki.", "With ki nearly full: +60% damage. Every 8 s without taking hits: -20% ki.", "Avec le ki presque plein: +60 % de dégâts. Toutes les 8 s sans prendre de coup: -20 % de ki.", "Mit fast vollem Ki: +60 % Schaden. Alle 8 s ohne Treffer: -20 % Ki.", "Con il ki quasi pieno: +60% di danni. Ogni 8 s senza subire colpi: -20% di ki.", "Com o ki quase cheio: +60% de dano. A cada 8 s sem levar golpes: -20% de ki.", "気がほぼ満タン：与ダメージ+60%。8秒間ノーダメージごと：気-20%。"]
+
+[[pacto]]
+id = "pacto_uranai"
+rareza = 2
+efe = "apuro>vida"
+val = 50
+efe2 = "zeni"
+val2 = -20
+cambia_juego = true
+nom = ["Apuesta de Uranai Baba", "Fortuneteller Baba's Bet", "Pari de Baba la Voyante", "Wahrsagerin Babas Wette", "Scommessa di Baba la Veggente", "Aposta de Uranai Baba", "占いババの賭け"]
+txt = ["Al bajar del 30 % de vida, una vez: +50 % de vida. -20 Zenie de partida por combate ganado.", "Once when dropping below 30% health: +50% health. -20 run Zeni per fight won.", "Une fois sous 30 % de vie: +50 % de vie. -20 Zenie de partie par combat gagné.", "Einmal unter 30 % Leben: +50 % Leben. -20 Lauf-Zeni pro gewonnenem Kampf.", "Una volta sotto il 30% di vita: +50% di vita. -20 Zenie di partita per incontro vinto.", "Uma vez ao cair abaixo de 30% de vida: +50% de vida. -20 Zenie de partida por combate vencido.", "HP30%未満になった時（1回）：HP+50%。勝利ごとにゼニー-20。"]
+
+[[pacto]]
+id = "pacto_guldo"
+rareza = 2
+efe = "tele>kirival"
+val = 50
+efe2 = "tele>vida"
+val2 = -2
+cambia_juego = true
+nom = ["Truco de Guldo", "Guldo's Trick", "Astuce de Guldo", "Guldos Trick", "Trucco di Guldo", "Truque de Guldo", "グルドの技"]
+txt = ["Al teletransportarte: el rival pierde 50 % de ki. Al teletransportarte: -2 % de vida.", "When teleporting: the rival loses 50% ki. When teleporting: -2% health.", "En te téléportant: le rival perd 50 % de ki. En te téléportant: -2 % de vie.", "Beim Teleportieren: der Gegner verliert 50 % Ki. Beim Teleportieren: -2 % Leben.", "Quando ti teletrasporti: il rivale perde 50% di ki. Quando ti teletrasporti: -2% di vita.", "Ao se teletransportar: o rival perde 50% de ki. Ao se teletransportar: -2% de vida.", "瞬間移動した時：敵の気-50%。瞬間移動した時：HP-2%。"]
+
+[[pacto]]
+id = "pacto_ginyu"
+rareza = 2
+efe = "forma>furia"
+val = 100
+efe2 = "forma>vida"
+val2 = -8
+cambia_juego = true
+nom = ["Cambio de cuerpo", "Body Swap", "Échange de corps", "Körpertausch", "Scambio di corpo", "Troca de corpo", "体の交換"]
+txt = ["Al transformarte: +100 % de daño durante 6 s. Al transformarte: -8 % de vida.", "When transforming: +100% damage for 6 s. When transforming: -8% health.", "En te transformant: +100 % de dégâts pendant 6 s. En te transformant: -8 % de vie.", "Beim Verwandel: +100 % Schaden für 6 s. Beim Verwandel: -8 % Leben.", "Quando ti trasformi: +100% di danni per 6 s. Quando ti trasformi: -8% di vita.", "Ao se transformar: +100% de dano por 6 s. Ao se transformar: -8% de vida.", "変身した時：6秒間与ダメージ+100%。変身した時：HP-8%。"]
+
+[[pacto]]
+id = "pacto_kaio"
+rareza = 2
+efe = "si_vidaalta>fuerza"
+val = 50
+efe2 = "si_vidabaja>aguante"
+val2 = -30
+cambia_juego = true
+nom = ["Entreno de Kaio", "King Kai's Training", "Entraînement de Kaio", "Kaios Training", "Allenamento di Kaio", "Treino de Kaio", "界王の修行"]
+txt = ["Con la vida casi llena: +50 % de daño. Con poca vida: recibes 30 % más.", "With health nearly full: +50% damage. With low health: you take 30% more.", "Avec la vie presque pleine: +50 % de dégâts. Avec peu de vie: tu subis 30 % de plus.", "Mit fast vollem Leben: +50 % Schaden. Mit wenig Leben: du erleidest 30 % mehr.", "Con la vita quasi piena: +50% di danni. Con poca vita: subisci il 30% in più.", "Com a vida quase cheia: +50% de dano. Com pouca vida: você recebe 30% mais.", "HPがほぼ満タン：与ダメージ+50%。HPが少ない：被ダメージ+30%。"]
+
+[[pacto]]
+id = "pacto_karin"
+rareza = 1
+efe = "calma>vida"
+val = 10
+efe2 = "si_racha>fuerza"
+val2 = -20
+cambia_juego = true
+nom = ["Prueba de Karin", "Karin's Trial", "Épreuve de Karin", "Karins Prüfung", "Prova di Karin", "Prova de Karin", "カリン塔の試練"]
+txt = ["Cada 8 s sin recibir golpes: +10 % de vida. Tras 5 golpes seguidos: -20 % de daño.", "Every 8 s without taking hits: +10% health. After 5 hits in a row: -20% damage.", "Toutes les 8 s sans prendre de coup: +10 % de vie. Après 5 coups d'affilée: -20 % de dégâts.", "Alle 8 s ohne Treffer: +10 % Leben. Nach 5 Treffern in Folge: -20 % Schaden.", "Ogni 8 s senza subire colpi: +10% di vita. Dopo 5 colpi di fila: -20% di danni.", "A cada 8 s sem levar golpes: +10% de vida. Após 5 golpes seguidos: -20% de dano.", "8秒間ノーダメージごと：HP+10%。5連続ヒット後：与ダメージ-20%。"]
+
+[[pacto]]
+id = "pacto_cell"
+rareza = 3
+efe = "tecnica>dano"
+val = 350
+efe2 = "tecnica>vida"
+val2 = -3
+cambia_juego = true
+nom = ["Núcleo de Cell", "Cell's Core", "Noyau de Cell", "Cells Kern", "Nucleo di Cell", "Núcleo de Cell", "セルの核"]
+txt = ["Al lanzar una técnica: 350 de daño extra. Al lanzar una técnica: -3 % de vida.", "When using a technique: 350 extra damage. When using a technique: -3% health.", "En lançant une technique: 350 de dégâts en plus. En lançant une technique: -3 % de vie.", "Beim Einsatz einer Technik: 350 Extraschaden. Beim Einsatz einer Technik: -3 % Leben.", "Quando usi una tecnica: 350 di danni extra. Quando usi una tecnica: -3% di vita.", "Ao usar uma técnica: 350 de dano extra. Ao usar uma técnica: -3% de vida.", "技を放った時：追加ダメージ350。技を放った時：HP-3%。"]

@@ -3,6 +3,7 @@
 #include "medidas.h"
 
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <chrono>
 #include <cmath>
@@ -11,7 +12,10 @@
 #include <deque>
 #include <fstream>
 #include <iterator>
+#include <memory>
 #include <mutex>
+#include <span>
+#include <sstream>
 #include <string>
 #include <thread>
 #include <unordered_map>
@@ -19,10 +23,14 @@
 #include <vector>
 
 #include <rex/filesystem.h>
+#include <rex/hash.h>
 #include <rex/logging.h>
 #include <rex/ui/image_decode.h>
 
+#include "../ingame/native_ui.h"
+#include "../launcher/settings.h"
 #include "../pasarela.h"
+#include "../region.h"
 
 namespace dbz3::survivors {
 namespace {
@@ -88,7 +96,194 @@ std::unordered_map<std::string, std::string>& Claves() {
 void LimpiarClaves() { Claves().clear(); }
 constexpr size_t kPresupuestoRam = size_t(320) << 20;   // RGBA ya decodificado y aun sin subir a la GPU
 
+// ---- rework: el arte sale del juego del jugador. res/survivors/arte_nativo.txt (tools/arte_nativo.py) dice de que hojas se compone cada
+// pieza; la ruta que no este en la tabla se queda sin dibujo (nada del arte anterior). Solo con ArteNativo(true).
+std::atomic<bool> g_nativo{false};
+struct Hoja {
+  std::string afs;
+  int entrada = 0;
+  uint64_t huella = 0;
+};
+struct Capa {
+  std::string hoja;
+  float s[4], d[4];
+  uint32_t tinte = 0xFFFFFFFFu;
+  int giro = 0;
+};
+struct Pieza {
+  int w = 0, h = 0;
+  std::vector<Capa> capas;
+};
+struct Nativo {
+  std::mutex mx;
+  bool leido = false;
+  std::unordered_map<std::string, Hoja> hojas;
+  std::unordered_map<std::string, Pieza> piezas;
+  std::unordered_map<std::string, std::shared_ptr<const pasarela::Imagen>> im;   // hojas ya decodificadas (~75 MB); las suelta LiberarTexturas
+};
+Nativo& Nat() {
+  static Nativo* n = new Nativo;
+  return *n;
+}
+
+void LeerTabla(Nativo& N) {
+  N.leido = true;
+  std::ifstream in(RutaRecursos() / "arte_nativo.txt");
+  std::string l;
+  Pieza* p = nullptr;
+  while (std::getline(in, l)) {
+    std::istringstream f(l);
+    std::string a;
+    if (!(f >> a) || a[0] == '#') continue;
+    if (a == "hoja") {
+      Hoja h;
+      std::string hex;
+      f >> a >> h.afs >> h.entrada >> hex;
+      h.huella = std::strtoull(hex.c_str(), nullptr, 16);
+      N.hojas[a] = h;
+    } else if (a == "pieza") {
+      f >> a;
+      p = &N.piezas[a];
+      f >> p->w >> p->h;
+    } else if (p) {
+      Capa c;
+      c.hoja = a;
+      for (float& v : c.s) f >> v;
+      for (float& v : c.d) f >> v;
+      f >> a >> c.giro;
+      c.tinte = uint32_t(std::strtoul(a.c_str(), nullptr, 16));
+      p->capas.push_back(std::move(c));
+    }
+  }
+  if (N.piezas.empty()) REXLOG_ERROR("dbz3 survivors: falta arte_nativo.txt o esta vacio");
+}
+
+// Todas las hojas de la tabla que vivan en la entrada de `h`, de una vez (con N.mx tomado).
+void LeerHojas(Nativo& N, const Hoja& h) {
+  namespace U = dbz3::ingame::native_ui;
+  const fs::path dir = dbz3::HostDataRoot() / dbz3::settings::Region();
+  fs::path afs = dir / "data_cmn.afs";
+  if (h.afs == "usi") {   // como native_ui::Extract: EU no trae data_usi.afs
+    std::error_code ec;
+    afs = dir / "data_usi.afs";
+    for (const auto& alt : {dir.parent_path() / "us" / "data_usi.afs", dir / "data_eng.afs"}) {
+      if (fs::exists(afs, ec)) break;
+      afs = alt;
+    }
+  }
+  std::unordered_map<uint64_t, std::string> faltan;
+  for (const auto& [id, o] : N.hojas)
+    if (o.afs == h.afs && o.entrada == h.entrada) faltan[o.huella] = id, N.im[id] = nullptr;   // la que no aparezca no se busca otra vez
+  const std::vector<uint8_t> b = U::LeerEntrada(afs, h.entrada);
+  const auto le = [&](size_t i) { return uint32_t(b[i]) | uint32_t(b[i + 1]) << 8 | uint32_t(b[i + 2]) << 16 | uint32_t(b[i + 3]) << 24; };
+  for (size_t i = 0; i + 128 <= b.size() && !faltan.empty(); ++i) {
+    if (std::memcmp(&b[i], "DDS |", 5) != 0) continue;
+    const size_t alto = le(i + 12), ancho = le(i + 16);
+    if (!alto || !ancho || alto > 8192 || ancho > 8192) continue;
+    const size_t n = le(i + 80) & 4 ? ((ancho + 3) / 4) * ((alto + 3) / 4) * (le(i + 84) == 0x31545844u ? 8 : 16) : ancho * alto * 4;
+    if (n > b.size() - i - 128) continue;
+    const auto it = faltan.find(XXH3_64bits(&b[i + 128], n));
+    U::Image im;
+    if (it == faltan.end() || !U::DecodificarDds(std::span(b).subspan(i), im)) continue;
+    auto r = std::make_shared<pasarela::Imagen>();
+    r->w = im.w, r->h = im.h, r->rgba = std::move(im.rgba);
+    N.im[it->second] = std::move(r);
+    faltan.erase(it);
+  }
+  for (const auto& [huella, id] : faltan) REXLOG_WARN("dbz3 survivors: hoja nativa {} no esta en {} entrada {}", id, afs.string(), h.entrada);
+}
+
+// Una capa de arte_nativo.py: recorte, cuartos de vuelta (horarios), escala (media de area al reducir, bilineal al ampliar) y mezcla, en alfa premultiplicado.
+void PonerCapa(std::vector<float>& D, int W, int H, const pasarela::Imagen& o, const Capa& c) {
+  const int sx = int(c.s[0]), sy = int(c.s[1]), sw = int(c.s[2]) - sx, sh = int(c.s[3]) - sy, g = c.giro & 3;
+  const int x0 = int(std::lround(c.d[0])), y0 = int(std::lround(c.d[1])), dw = int(std::lround(c.d[2])) - x0, dh = int(std::lround(c.d[3])) - y0;
+  if (sw < 1 || sh < 1 || dw < 1 || dh < 1) return;
+  const int w = g & 1 ? sh : sw, h = g & 1 ? sw : sh;   // tamano ya girado
+  const auto px = [&](int x, int y) -> std::array<float, 4> {
+    int u = x, v = y;
+    if (g == 1) u = y, v = sh - 1 - x;
+    else if (g == 2) u = sw - 1 - x, v = sh - 1 - y;
+    else if (g == 3) u = sw - 1 - y, v = x;
+    u += sx, v += sy;
+    if (u < 0 || v < 0 || u >= o.w || v >= o.h) return {};
+    const uint8_t* q = &o.rgba[(size_t(v) * size_t(o.w) + size_t(u)) * 4];
+    const float a = q[3] / 255.0f;
+    return {q[0] / 255.0f * a, q[1] / 255.0f * a, q[2] / 255.0f * a, a};
+  };
+  // pesos de una fila o columna: que pixeles de la fuente entran en el de destino
+  const auto tramo = [](int n, int d, int k) {
+    std::vector<std::pair<int, float>> r;
+    const float e = float(n) / float(d);
+    if (d < n) {
+      const float a = float(k) * e, b = a + e;
+      for (int i = int(a); i < n && float(i) < b - 1e-4f; ++i) r.push_back({i, (std::min(b, float(i + 1)) - std::max(a, float(i))) / e});
+    } else {
+      const float p = std::clamp((float(k) + 0.5f) * e - 0.5f, 0.0f, float(n - 1));
+      const int i = int(p);
+      r.push_back({i, 1.0f - (p - float(i))});
+      if (i + 1 < n && p > float(i)) r.push_back({i + 1, p - float(i)});
+    }
+    return r;
+  };
+  const float ta = (c.tinte & 255) / 255.0f;
+  const float k[4] = {(c.tinte >> 24) / 255.0f * ta, (c.tinte >> 16 & 255) / 255.0f * ta, (c.tinte >> 8 & 255) / 255.0f * ta, ta};
+  std::vector<std::vector<std::pair<int, float>>> col(static_cast<size_t>(dw));
+  for (int x = 0; x < dw; ++x) col[size_t(x)] = tramo(w, dw, x);
+  for (int y = std::max(0, -y0); y < dh && y + y0 < H; ++y) {
+    const auto fila = tramo(h, dh, y);
+    for (int x = std::max(0, -x0); x < dw && x + x0 < W; ++x) {
+      float m[4] = {};
+      for (const auto& [j, pj] : fila)
+        for (const auto& [i, pi] : col[size_t(x)]) {
+          const auto q = px(i, j);
+          for (size_t z = 0; z < 4; ++z) m[z] += q[z] * pj * pi;
+        }
+      float* d = &D[(size_t(y + y0) * size_t(W) + size_t(x + x0)) * 4];
+      const float a = m[3] * k[3];
+      for (int z = 0; z < 4; ++z) d[z] = m[z] * k[z] + d[z] * (1 - a);
+    }
+  }
+}
+
+// true = la ruta es de res/ y ya esta resuelta (im vacia si el juego no tiene esa pieza).
+bool LeerNativo(const std::string& ruta, pasarela::Imagen& im) {
+  static const std::string raiz = Clave(rex::filesystem::GetExecutableFolder() / "res") + char(fs::path::preferred_separator);
+  if (!g_nativo.load() || ruta.compare(0, raiz.size(), raiz) != 0) return false;
+  std::string rel = ruta.substr(raiz.size());
+  std::replace(rel.begin(), rel.end(), '\\', '/');
+  Nativo& N = Nat();
+  Pieza p;
+  std::unordered_map<std::string, std::shared_ptr<const pasarela::Imagen>> hojas;
+  {
+    std::lock_guard<std::mutex> l(N.mx);
+    if (!N.leido) LeerTabla(N);
+    const auto it = N.piezas.find(rel);
+    if (it == N.piezas.end()) return true;
+    p = it->second;
+    for (const Capa& c : p.capas) {
+      const auto h = N.hojas.find(c.hoja);
+      if (h == N.hojas.end()) continue;
+      if (!N.im.contains(c.hoja)) LeerHojas(N, h->second);
+      hojas[c.hoja] = N.im[c.hoja];
+    }
+  }
+  if (p.w < 1 || p.h < 1 || p.w > 4096 || p.h > 4096) return true;
+  std::vector<float> D(size_t(p.w) * size_t(p.h) * 4);
+  bool algo = false;
+  for (const Capa& c : p.capas)
+    if (const auto& o = hojas[c.hoja]) PonerCapa(D, p.w, p.h, *o, c), algo = true;
+  if (!algo) return true;
+  im.w = p.w, im.h = p.h;
+  im.rgba.resize(D.size());
+  for (size_t i = 0; i < D.size(); i += 4) {
+    const float a = std::max(D[i + 3], 1e-6f);
+    for (size_t z = 0; z < 4; ++z) im.rgba[i + z] = uint8_t(std::clamp(z == 3 ? D[i + 3] : D[i + z] / a, 0.0f, 1.0f) * 255.0f + 0.5f);
+  }
+  return true;
+}
+
 void LeerPng(const std::string& ruta, pasarela::Imagen& im) {
+  if (LeerNativo(ruta, im)) return;
   std::ifstream in(ruta, std::ios::binary | std::ios::ate);
   const auto n = in.tellg();
   if (n <= 0 || n > 128 * 1024 * 1024) return;
@@ -171,12 +366,13 @@ const ps2::Tex* Textura(const fs::path& png) {
   if (subidas >= 2) return nullptr;
   if (!TomarPredec(clave, im)) return nullptr; // la lectura/decodificacion nunca vuelve al dibujo
   if (im.rgba.empty()) {
-    REXLOG_WARN("dbz3 survivors: no se pudo abrir o decodificar {}", clave);
+    if (!g_nativo.load()) REXLOG_WARN("dbz3 survivors: no se pudo abrir o decodificar {}", clave);
+    else REXLOG_INFO("dbz3 survivors: sin pieza nativa {}", clave);
     c[clave] = ps2::Tex{};   // no se reintenta
     return nullptr;
   }
   ps2::Tex t = ps2::Crear(im);
-  ++subidas;
+  subidas += im.w * im.h > 1'000'000 ? 2 : 1;   // S1-05: un fondo de 1920x1080 cuesta ~9 ms y gasta el cupo del cuadro
   if (!t) {   // aun sin dibujante: se reintenta el cuadro siguiente (lo ya decodificado se pierde si venia de los hilos; es raro)
     Predec& P = Pre();
     std::lock_guard<std::mutex> l(P.mx);
@@ -198,7 +394,15 @@ const ps2::Tex* Fondo(const char* escenario, const char* capa) {
 }
 const ps2::Tex* Arte(const char* rel) { return Textura(RutaRecursos() / rel); }
 const ps2::Tex* ArteMejoras(const char* rel) { return Textura(RutaMejoras() / rel); }
+void ArteNativo(bool si) {
+  if (g_nativo.exchange(si) != si) LiberarTexturas();
+}
+bool ArteNativo() { return g_nativo.load(); }
 void LiberarTexturas() {
+  {
+    std::lock_guard<std::mutex> n(Nat().mx);
+    Nat().im.clear();
+  }
   Cache().clear();
   LimpiarClaves();
   Predec& P = Pre();   // lo decodificado que no se llego a usar tambien libera su RAM (una apertura nueva del modo lo repone al pedirlo)

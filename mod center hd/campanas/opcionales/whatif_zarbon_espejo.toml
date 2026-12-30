@@ -1,0 +1,133 @@
+[campana]
+nombre = "El espejo del imperio"
+mod = "whatif_zarbon_espejo"
+descripcion = "Campaña original inspirada en los What-If de Dragon Ball Z: Budokai Tenkaichi 2."
+
+[whatif]
+personajes = [27]
+jugador = "Zarbon"
+requiere = [{ personaje = "Zarbon", nombre = "Zarbon", paquete = "sdbh_v2_zarbon" }]
+orden = 92
+dificultad = 3
+escena = "whatif_zarbon_espejo_mini"
+retrato = "zarbon"
+busto_catalogo = "zarbon"
+titulo_es = "El espejo del imperio"
+titulo_en = "The Empire's Mirror"
+subtitulo_es = "La firma de Zarbon"
+subtitulo_en = "Zarbon's Signature"
+descripcion_es = "Zarbon compra un trono con una mentira. What-If original inspirado en Dragon Ball Z: Budokai Tenkaichi 2."
+descripcion_en = "Zarbon buys a throne with a lie. An original What-If inspired by Dragon Ball Z: Budokai Tenkaichi 2."
+
+[bustos]
+# Copia local de mods/sdbh_v2_zarbon/ui/busto.png. Se obtiene del mod del jugador.
+zarbon = { png = "recursos_zar92/busto.png" }
+
+[[capitulo]]
+rival = 18
+escenario = 7
+nivel = 1
+llegada_es = ["El sello está en el guante de Raditz."]
+llegada_en = ["Raditz keeps the seal in his glove."]
+imagen_escena = "whatif_zarbon_espejo_sello"
+es = ["Zarbon cambió el manifiesto de carga. El convoy pasó a llevar pasajeros.", "Pensaba canjearlos por un mundo propio."]
+en = ["Zarbon changed the cargo manifest. The convoy now carried passengers.", "He meant to trade them for a world of his own."]
+dialogo_es = ["Mi orden dice carga. ¿Desde cuándo respira la carga?", "Desde que alguien la cuenta en voz alta, Raditz."]
+dialogo_en = ["My orders say cargo. Since when does cargo breathe?", "Since someone counted it out loud, Raditz."]
+victoria_es = ["Te hará falta mi sello para sacarlos de aquí.", "El sello entero, Raditz. Tu mano no me hace falta."]
+victoria_en = ["You'll need my seal to get them out.", "The seal intact, Raditz. I don't need your hand."]
+mapa_es = ["El sello de Raditz abre el hangar. Recoome guarda la baliza."]
+mapa_en = ["Raditz's seal opens the hangar. Recoome has the beacon."]
+
+[[capitulo]]
+rival = 21
+escenario = 7
+nivel = 2
+dialogo_es = ["¡Recoome rompe el juguete y gana la partida!", "Te han enseñado el botón de disparo. ¿Y el de socorro?"]
+dialogo_en = ["Recoome breaks the toy and wins the game!", "They showed you the fire button. What about distress?"]
+victoria_es = ["¡Bah! Ya han oído la señal fuera del sistema.", "Estupendo. Mi oferta acaba de ganar público."]
+victoria_en = ["Bah! They heard the signal outside the system.", "Excellent. My offer just found an audience."]
+mapa_es = ["La baliza respondió. Vegeta viene por combustible."]
+mapa_en = ["Someone answered the beacon. Vegeta wants fuel."]
+
+[[capitulo]]
+rival = 7
+escenario = 5
+nivel = 2
+saga = true
+traje_rival = 3
+llegada_es = ["Mi firma sigue al pie de esa hoja."]
+llegada_en = ["My signature is still at the bottom of that sheet."]
+imagen_escena = "whatif_zarbon_espejo_deuda"
+es = ["El convoy llegó a un depósito. Vegeta se plantó ante el surtidor.", "Puso sobre la mesa la lista que Zarbon había firmado."]
+en = ["The convoy reached a depot. Vegeta blocked the fuel pump.", "He set the list Zarbon had signed on the table."]
+dialogo_es = ["Aquí está mi planeta. Tu firma es lo único que queda.", "Si vais a romperme la cara, dejadlos repostar primero."]
+dialogo_en = ["Here's my planet. Your signature is all that's left.", "If you mean to break my face, let them refuel first."]
+victoria_es = ["Me llevo un tanque. Que los demás decidan dónde ir.", "Les daré el mapa. El destino lo escribirán ellos."]
+victoria_en = ["I'll take one tank. Let the others choose where to go.", "I'll give them the chart. They can write in the destination."]
+mapa_es = ["Vegeta se va con un tanque. Ginyu toma el repetidor."]
+mapa_en = ["Vegeta leaves with one tank. Ginyu takes the relay."]
+
+[[capitulo]]
+rival = 20
+escenario = 5
+nivel = 3
+dialogo_es = ["¡Atención! Para confesar hay que mirar a cámara.", "Eso pensaba hacer. Dejadme ajustar el encuadre."]
+dialogo_en = ["Attention! Face the camera when you confess.", "I intend to. Allow me to adjust the framing."]
+victoria_es = ["Esa lista también te acusa a ti, desertor.", "Por eso la he leído con mi nombre y mi rango."]
+victoria_en = ["That list names you too, deserter.", "That's why I read it with my name and rank."]
+mapa_es = ["La lista ya es pública. Cooler pide hablar en el puerto."]
+mapa_en = ["The list is public. Cooler asks to meet at the port."]
+
+[[capitulo]]
+rival = 38
+escenario = 3
+nivel = 4
+saga = true
+llegada_es = ["Un salvoconducto. Ni siquiera ha pedido la lista."]
+llegada_en = ["One pass. He hasn't even asked for the list."]
+imagen_escena = "whatif_zarbon_espejo_puerto"
+es = ["La emisión llegó al puerto. Cooler ofreció asilo a Zarbon.", "El salvoconducto tenía sitio para una sola persona."]
+en = ["The broadcast reached the port. Cooler offered Zarbon sanctuary.", "The pass had room for one name."]
+dialogo_es = ["En mi corte limpiamos el nombre antes de la recepción.", "Qué detalle. ¿Dónde pensáis limpiar a los testigos?"]
+dialogo_en = ["At my court we clear your name before the reception.", "How thoughtful. Where will you clear away the witnesses?"]
+victoria_es = ["Rompe el pase y no habrá casa que te reciba.", "Al convoy le basta una puerta. Dadme el mando del puerto."]
+victoria_en = ["Tear up the pass and no house will take you in.", "The convoy just needs a door. Give me the port controls."]
+mapa_es = ["Cooler se retira. Freezer activa el cierre remoto."]
+mapa_en = ["Cooler withdraws. Frieza triggers the remote lockdown."]
+
+[[capitulo]]
+rival = 27
+escenario = 3
+nivel = 5
+dialogo_es = ["Qué feo queda tu nombre junto a los de mis muertos.", "Guardad esa copia, señor. Ya la han leído en tres mundos."]
+dialogo_en = ["Your name looks ugly beside the names of my dead.", "Keep that copy, my lord. Three worlds have read it now."]
+victoria_es = ["¿Qué esperas que te den por abrirles el puerto?", "Espacio para que salgan. Lo demás se lo debo yo."]
+victoria_en = ["What do you expect them to give you for opening the port?", "Room to get out. I'm the one who owes them."]
+mapa_es = ["El cierre cede. Salen primero las naves sin blindaje."]
+mapa_en = ["The lockdown breaks. The unarmored ships go first."]
+
+[[capitulo]]
+cierre_imagenes = [{ imagen = "whatif_zarbon_espejo_salida", paginas = 2 }, { imagen = "whatif_zarbon_espejo_faro", paginas = 2 }]
+cierre_es = ["Los pilotos del convoy eligieron tres puertos. Zarbon les cedió sus claves.", "Los rescatados guardaron la lista para cuando hubiera un tribunal.", "Zarbon llevó su espejo de gala a la pista. Lo giró hasta que prendió la luz.", "Con cada destello, una nave más supo dónde aterrizar."]
+cierre_en = ["The convoy pilots chose three ports. Zarbon handed over his codes.", "The survivors kept the list for the day there would be a trial.", "Zarbon took his dress mirror to the runway and turned it until it caught the light.", "With each flash, another ship knew where to land."]
+es = ["La primera piloto le pidió su nombre para el registro.", "Zarbon. Dejad sitio debajo. Aún vienen más."]
+en = ["The first pilot asked for his name for the log.", "Zarbon. Leave room below. More are coming."]
+
+[[punto]]
+saga = 0
+retratos = [1459, "zarbon"]
+dialogo_es = ["Registro de Raditz: la baliza emite aunque caiga el hangar.", "Qué descuido. Será lo primero que copie."]
+dialogo_en = ["Raditz's log: the beacon works if the hangar falls.", "What an oversight. I'll copy that channel first."]
+
+[[punto]]
+saga = 1
+retratos = [1461, "zarbon"]
+dialogo_es = ["Registro de Ginyu: el repetidor graba al firmante.", "Entonces tendrán también mi acento."]
+dialogo_en = ["Ginyu's log: the relay records the signer's voice.", "Then they'll have my accent too."]
+
+[[punto]]
+saga = 2
+retratos = [1485, "zarbon"]
+dialogo_es = ["Registro de Cooler: la pista admite señales de luz.", "Por fin algo práctico que hacer con un espejo."]
+dialogo_en = ["Cooler's log: the runway accepts light signals.", "At last, something practical to do with a mirror."]

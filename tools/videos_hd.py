@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """videos_hd.py - Opening y final HD de SSGPrinceVegeta: codificar, hacer la lista y servirla en local.
 
-  python tools/videos_hd.py codificar [--origen E:/DBZ3HD_trabajo/video] [--destino D:/DBZ3HD_videos_hd]
-  python tools/videos_hd.py lista --destino D:/DBZ3HD_videos_hd     (escribe videos_hd.toml con tamanos y SHA-256)
-  python tools/videos_hd.py servidor --destino D:/DBZ3HD_videos_hd --puerto 8765 [--cortar 50000000]
+  python tools/videos_hd.py codificar [--origen E:/DBZ3HD_trabajo/video] [--destino D:/DBZ3HD/_archivo/videos_hd]
+  python tools/videos_hd.py lista --destino D:/DBZ3HD/_archivo/videos_hd     (escribe videos_hd.toml con tamanos y SHA-256)
+  python tools/videos_hd.py servidor --destino D:/DBZ3HD/_archivo/videos_hd --puerto 8765 [--cortar 50000000]
       HTTP con Range (reanudacion) para probar la tarjeta del launcher; --cortar corta la primera descarga a ese byte.
 
 Sin audio: suena el .sfd del juego, cada region con su musica. Anchos multiplos de 32: sub_820917F8 redondea asi.
@@ -100,7 +100,7 @@ if __name__ == "__main__":
     a = argparse.ArgumentParser()
     a.add_argument("orden", choices=["codificar", "lista", "servidor"])
     a.add_argument("--origen", type=Path, default=Path("E:/DBZ3HD_trabajo/video"))
-    a.add_argument("--destino", type=Path, default=Path("D:/DBZ3HD_videos_hd"))
+    a.add_argument("--destino", type=Path, default=Path("D:/DBZ3HD/_archivo/videos_hd"))
     a.add_argument("--solo", nargs="*")
     a.add_argument("--puerto", type=int, default=8765)
     a.add_argument("--cortar", type=int, default=0)

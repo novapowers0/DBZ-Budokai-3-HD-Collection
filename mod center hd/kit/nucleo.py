@@ -29,7 +29,23 @@ import tkinter.font as tkfont
 from tkinter import filedialog, messagebox, ttk
 
 MODKIT_VERSION = "1.1.0"
-KIT_VERSION = "1.4.2.3"
+
+
+def _version_kit():
+    """La del paquete (version.txt, lo escribe tools/make_modpacks.py) o, en el proyecto, la del juego."""
+    aqui = os.path.dirname(os.path.abspath(__file__))
+    for ruta, patron in (("version.txt", r"(\S+)"), ("../../src/version.rc", r'DBZ3_VERSION_STR\s+"([^"]+)"')):
+        try:
+            with open(os.path.join(aqui, ruta), encoding="utf-8", errors="replace") as fh:
+                m = re.search(patron, fh.read())
+        except OSError:
+            continue
+        if m:
+            return m.group(1)
+    return "?"
+
+
+KIT_VERSION = _version_kit()
 
 # =================================================================================================
 # COMUNIDAD / COMMUNITY: pega aqui el enlace de invitacion del servidor de Discord.
@@ -275,6 +291,8 @@ class Env:
         self.game = self._find_game()
         self.mods = self._find_mods()
         self.us = self._find_us()
+        # las paginas que leen el juego dentro del Kit (tecnicas, biblioteca) usan la carpeta elegida
+        swap_b3.ELEGIDA = self.us if self.us and swap_b3.cmn_problem(os.path.join(self.us, "data_cmn.afs")) is None else None
         self.ps2 = os.path.join(KIT, "ps2_games")
         self.resources = os.path.join(KIT, "modding resources")
         self.python = python_exe()
@@ -1577,6 +1595,7 @@ ICONS = {  # (Segoe MDL2 / Fluent, alternativa)
     "obra_tecnica": ("\uE945", "⚡"), "obra_escenario": ("\uE909", "◍"), "obra_fusiones": ("\uE902", "☯"),
     "obra_probar": ("\uE768", "▶"), "arte": ("\uE91B", "▣"), "biblioteca": ("\uE8F1", "▤"),
     "diag": ("\uE9D2", "♥"), "studio": ("\uE714", "◉"), "hex": ("\uE943", "#"), "stories": ("\uE8A5", "\u00B6"),
+    "voices": ("\uE720", "♫"), "image": ("\uE91B", "▣"),
 }
 
 
@@ -1639,8 +1658,8 @@ def setup_style(root):
         st.map(name, background=[("active", bg)], indicatorbackground=[("selected", C["accent"]),
                                                                         ("active", C["hover"])],
                foreground=[("disabled", C["dim"])])
-    st.configure("TNotebook", background=C["bg"], borderwidth=0, tabmargins=(16, 8, 16, 0))
-    st.configure("TNotebook.Tab", background=C["card"], foreground=C["dim"], padding=(14, 7), borderwidth=0,
+    st.configure("TNotebook", background=C["bg"], borderwidth=0, tabmargins=(8, 8, 8, 0))
+    st.configure("TNotebook.Tab", background=C["card"], foreground=C["dim"], padding=(6, 7), borderwidth=0,
                  lightcolor=C["card"], bordercolor=C["bg"], font=F["bold"])
     st.map("TNotebook.Tab", background=[("selected", C["card_hi"]), ("active", C["hover"])],
            foreground=[("selected", C["accent"]), ("active", C["text"])],
@@ -1822,16 +1841,23 @@ class Card(tk.Frame):
             tk.Label(h, text=title, bg=C["card"], fg=C["accent"] if accent else C["text"], font=F["h3"],
                      anchor="w").pack(fill="x")
             if subtitle:
-                tk.Label(h, text=subtitle, bg=C["card"], fg=C["dim"], font=F["small"], anchor="w", justify="left",
-                         wraplength=900).pack(fill="x", pady=(2, 0))
+                label(h, subtitle, fg=C["dim"], font=F["small"], wrap=900).pack(fill="x", pady=(2, 0))
         self.body = tk.Frame(self, bg=C["card"])
         self.body.pack(fill="both", expand=True, padx=pad, pady=(0 if title else pad, pad))
 
 
 def label(parent, text, fg=None, font=None, bg=None, wrap=0, **kw):
     bg = bg or parent.cget("bg")
-    return tk.Label(parent, text=text, fg=fg or C["text"], bg=bg, font=font or F["body"], anchor="w",
-                    justify="left", wraplength=wrap, **kw)
+    lb = tk.Label(parent, text=text, fg=fg or C["text"], bg=bg, font=font or F["body"], anchor="w",
+                  justify="left", wraplength=wrap, **kw)
+    lb.bind("<Configure>", _ajusta_wrap, add="+")
+    return lb
+
+
+def _ajusta_wrap(e):
+    """Si el hueco es menor que el texto, lo parte en líneas en vez de cortarlo."""
+    if e.width > 120 and e.widget.winfo_reqwidth() > e.width + 2:
+        e.widget.config(wraplength=e.width - 8)
 
 
 def hint(parent, text, wrap=640, bg=None):

@@ -11,8 +11,8 @@
 //   sub_82180AA0  - selection update: reads P1/P2 char base indices at
 //                   0x8238B670/0x8238B674 (stride 184 over 0x8238B780)
 //
-// The originals are kept behind __imp__ and re-run unchanged. Only sub_8217A920 (it also
-// applies the extra costumes) is hooked in the EU/PAL image too; the rest are US-only traces.
+// The originals are kept behind __imp__ and re-run unchanged. The costume and random
+// selection hooks run on both images. The remaining probes are US-only.
 
 #include <rex/hook.h>
 #include <rex/cvar.h>
@@ -21,8 +21,11 @@
 #include "generated/dbz3_init.h"
 #include "roster_ext.h"
 #include "guest_region.h"
+#include "eu_map.h"
+#include "net/netplay.h"
 
 #include <cstdio>
+#include <cstring>
 #include <cstdlib>
 #include <fstream>
 #include <string>
@@ -222,7 +225,7 @@ REX_HOOK_RAW(sub_8217A618) {
 // and picks a random available slot. Dump the bitmap so we can see whether
 // Android 16 (slot 28) is included, deciding patch-vs-hook for the alias hito.
 //------------------------------------------------------------------------------
-REX_HOOK_RAW(sub_8217ADE8) {
+DBZ3_HOOK_EU(sub_8217ADE8) {
   const bool trace = dbz3::TraceEnabled();
   uint32_t obj = ctx.r3.u32;
   uint32_t slot = REX_LOAD_U8(obj + 4);
@@ -246,7 +249,20 @@ REX_HOOK_RAW(sub_8217ADE8) {
     line += " set(" + dbz3::Dec(nset) + ")=" + bits;
     dbz3::TraceLine(line);
   }
-  __imp__sub_8217ADE8(ctx, base);
+  // #89. Los dos consumos directos del LFSR del selector pertenecen a
+  // la rama aleatoria. Conservar su resultado y aislar solo el azar compartido.
+  if (dbz3::net::Session::Get().active() && slot <= 38 &&
+      REX_LOAD_U16(dbz3::GA(0x82020618) + 2 * slot) == 0xFFFF) {
+    struct RestoreRng {
+      uint8_t* base;
+      uint32_t rng;
+      ~RestoreRng() { std::memcpy(base, &rng, sizeof rng); }
+    } keep{base + dbz3::GA(0x82310670), 0};
+    std::memcpy(&keep.rng, keep.base, sizeof keep.rng);
+    orig(ctx, base);
+  } else {
+    orig(ctx, base);
+  }
   if (trace) {
     uint32_t resolved = REX_LOAD_U8(obj + 4);
     uint32_t pbm_l = REX_LOAD_U32(obj + 16);

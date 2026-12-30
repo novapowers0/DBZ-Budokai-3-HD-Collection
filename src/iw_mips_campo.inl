@@ -83,7 +83,7 @@ inline bool (*g_activa)() = nullptr;     // cvar dbz3_iw_7d1_original + dbz3_iw_
 
 REXCVAR_DEFINE_BOOL(dbz3_iw_7d0_original, true, "DBZ3/IW",
                     "IW MSNMW (0x7D0/7D2/7D9/7DF): recogida, bola oculta, contadores y meta con la logica original del ELF (en pruebas; requiere dbz3_iw_logica_original)");
-REXCVAR_DEFINE_BOOL(dbz3_iw_campo_aislado, false, "DBZ3/IW",
+REXCVAR_DEFINE_BOOL(dbz3_iw_campo_aislado, false, "DBZ3/Dev",
                     "Prueba: imagen EE propia para s_SPACE, sin pisar la IA de Bubbles o Piccolo; no certifica el minijuego completo");
 REXCVAR_DEFINE_BOOL(dbz3_iw_7d1_original, true, "DBZ3/IW",
                     "IW 0x7D1 Capturar a Bubbles: reloj, cartel START, avisos, agarre y fallo con la logica original del ELF");
@@ -98,7 +98,9 @@ constexpr uint32_t kGC = 0x1180000, kMgrC = 0x1182000, kObjsC = 0x118C000, kCamC
 // Punteros globales (EU; USA en DirC) que s_SPACE y sus ayudantes leen (mgr, G, contexto, camara, objetos, rejilla, contexto del minijuego).
 constexpr uint32_t kPMgrC = 0x49CA70, kPGC = 0x49CDE8, kPCtxC = 0x49CBA4, kPCamC = 0x49CBBC, kPObjsC = 0x49CBC0, kPGridC = 0x49CDB8,
                    kPCtxPC = 0x49CDC0, kSpaceC = 0x31F280, kInitC = 0x323840;
-// Funciones sin efecto en la logica: efectos, UvAnim, sonido, UI, scripts, carga y SO (por nombre del decompilado; 458 direcciones).
+// Funciones sin efecto en la logica: efectos, UvAnim, sonido, UI, scripts, carga y SO (por nombre del decompilado; 459 direcciones).
+// Minigame_LoadSpecialObject (EU 30F910 / USA 30F6A0) solo recarga el grafico 0x1F del aro o hito.
+// El campo no carga su catalogo (kCtxPC+8): leerlo tras el mapa usa datos ajenos. El port ya pinta el efecto.
 constexpr uint32_t kMudosC[] = {
     0x105E70, 0x106070, 0x11DD40, 0x11DEF8, 0x12CC10, 0x1352D0, 0x135320, 0x135370, 0x1353D0, 0x135420,
     0x13F7A0, 0x140300, 0x141390, 0x142440, 0x1BAA90, 0x1BAB60, 0x1BAD80, 0x1BAE30, 0x1BB110, 0x1BB120,
@@ -139,7 +141,7 @@ constexpr uint32_t kMudosC[] = {
     0x301B30, 0x301B90, 0x301BF0, 0x301C50, 0x301CB0, 0x301D10, 0x301D60, 0x301DC0, 0x301E20, 0x301E80,
     0x301ED0, 0x301F20, 0x301F70, 0x302030, 0x302150, 0x302210, 0x3022D0, 0x302390, 0x302440, 0x302490,
     0x302570, 0x3025C0, 0x302690, 0x3027F0, 0x302800, 0x302810, 0x3028C0, 0x3029B0, 0x302BB0, 0x302CB0,
-    0x303030, 0x30C680, 0x30C6C0, 0x30C810, 0x30CF20, 0x31B310, 0x31B3C0, 0x31F030, 0x31F0C0, 0x31F150,
+    0x303030, 0x30C680, 0x30C6C0, 0x30C810, 0x30CF20, 0x30F910, 0x31B310, 0x31B3C0, 0x31F030, 0x31F0C0, 0x31F150,
     0x31F1E0, 0x320520, 0x320600, 0x3206C0, 0x320800, 0x320990, 0x320B20, 0x320C80, 0x3234C0, 0x323830,
     0x323FD0, 0x324220, 0x338970, 0x3389D0, 0x338B40, 0x342090, 0x343A20, 0x347340, 0x347470, 0x347560,
     0x3476B0, 0x3477E0, 0x347960, 0x347D60, 0x347DB0, 0x347DF0, 0x347EC0, 0x348020, 0x348030, 0x348040,
@@ -189,7 +191,7 @@ constexpr uint32_t kMudosU[] = {
     0x301950, 0x3019B0, 0x301A10, 0x301A70, 0x301AD0, 0x301B20, 0x301B80, 0x301BE0, 0x301C40, 0x301C90,
     0x301CE0, 0x301D30, 0x301DF0, 0x301F10, 0x301FD0, 0x302090, 0x302150, 0x302200, 0x302250, 0x302330,
     0x302380, 0x302450, 0x3025B0, 0x3025C0, 0x3025D0, 0x302680, 0x302770, 0x302990, 0x302A90, 0x302E10,
-    0x30C410, 0x30C450, 0x30C5A0, 0x30CCB0, 0x31B020, 0x31B0D0, 0x31ED40, 0x31EDD0, 0x31EE60, 0x31EEF0,
+    0x30C410, 0x30C450, 0x30C5A0, 0x30CCB0, 0x30F6A0, 0x31B020, 0x31B0D0, 0x31ED40, 0x31EDD0, 0x31EE60, 0x31EEF0,
     0x320230, 0x320310, 0x3203D0, 0x320510, 0x3206A0, 0x320830, 0x320990, 0x3231D0, 0x323540, 0x323CE0,
     0x323F30, 0x338490, 0x3384F0, 0x338660, 0x341B90, 0x343520, 0x346E40, 0x346F70, 0x347060, 0x3471B0,
     0x3472E0, 0x347460, 0x347860, 0x3478B0, 0x3478F0, 0x3479C0, 0x347B20, 0x347B30, 0x347B40, 0x347C10,
@@ -240,13 +242,15 @@ Estado* EspejoCampo() {
 }
 
 bool CampoMsn(const campo::Entrada& in, campo::Salida& out, uint32_t& semilla) {
-  if (!REXCVAR_GET(dbz3_iw_7d0_original) || in.itm == nullptr || in.itm_n < 0x650) return false;
+  if (!REXCVAR_GET(dbz3_iw_7d0_original) || unsigned(in.dif) >= 6 ||
+      !iw::CursoValido(in.itm, in.itm_n)) return false;
   Estado* const compartido = Listo();
   if (!compartido) return false;
   // En 7D1 corren en la misma partida los objetos, el agarre y la CPU.
   // s_SPACE debe conservar G entre campos aunque el agarre use el otro espejo.
   const bool campo71 = in.indice == 1 && REXCVAR_GET(dbz3_iw_7d1_original) && REXCVAR_GET(dbz3_iw_logica_original);
-  Estado* const st = (campo71 || REXCVAR_GET(dbz3_iw_campo_aislado)) ? EspejoCampo() : compartido;
+  const bool aislado = REXCVAR_GET(dbz3_iw_campo_aislado);
+  Estado* const st = (campo71 || aislado) ? EspejoCampo() : compartido;
   if (!st) return false;
   const DirC& d = EsUsaC() ? kUsaC : kEuC;
   Ee& e = st->ee;
@@ -346,6 +350,14 @@ bool CampoMsn(const campo::Entrada& in, campo::Salida& out, uint32_t& semilla) {
   e.Wf(kMgrC + 0x8B80, kPasoCampo);
   e.W32(kMgrC + 0x8B7C, 0);
   e.Wf(kPasoT, kPasoCampo); e.Wf(d.paso2, kPasoCampo);
+  // Sonda del espejo: s_SPACE EU 31F280 escribe 0/1 por distancia a camara y 2 por contacto.
+  // Comparar G justo alrededor de la llamada, incluso el primer campo tras 323840. No contar
+  // cambios de visibilidad ni reconstruir la recogida a partir del radio del port.
+  const bool trazar = aislado && log;
+  campo::Salida previo;
+  if (trazar) {
+    for (uint32_t i = 0; i < sizeof previo.g; ++i) previo.g[i] = e.R8(kGC + campo::kBase + i);
+  }
   ok = plan ? PlanificarCampo(e, d) : e.Llamar(d.space, {});
   const double us = cr.Us();
   if (!ok) {
@@ -361,6 +373,19 @@ bool CampoMsn(const campo::Entrada& in, campo::Salida& out, uint32_t& semilla) {
     semilla = nueva;
   }
   for (uint32_t i = 0; i < sizeof out.g; ++i) out.g[i] = e.R8(kGC + campo::kBase + i);
+  if (trazar) {
+    // Los contadores de grupo siguen al ultimo slot. Meta y bola tienen sus propias banderas.
+    auto contactos = [&](const char* grupo, int base, int n) {
+      for (int i = 0; i < n; ++i) {
+        if (campo::Flag(previo, base + i) == 2 || campo::Flag(out, base + i) != 2) continue;
+        REXLOG_INFO("dbz3 iwmips contacto idx={} grupo={} k={} t={} anc=({:.3f},{:.3f},{:.3f}) cog={}->{} tot={}",
+                    in.indice, grupo, i, in.t, in.anc[0], in.anc[1], in.anc[2], campo::Cogidos(previo),
+                    campo::Cogidos(out), campo::Total(out));
+      }
+    };
+    contactos("A", 0x165E, 16); contactos("B", 0x1670, 32); contactos("C", 0x1692, 16);
+    contactos("D", 0x16A8, 16); contactos("bola", 0x16A4, 1); contactos("meta", 0x16BC, 1);
+  }
   if (plan && (log || in.inicio))   // PAQ_1: planificador del 0x7D2 medido contra el oraculo
     REXLOG_INFO("dbz3 iwmips campo plan: arena={:X}..{:X} tareas={} idx={}", kArenaC, g_arena_c, e.R32(d.ctx + 0x8), in.indice);
   st->Cuenta(us);

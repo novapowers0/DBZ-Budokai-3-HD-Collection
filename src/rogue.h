@@ -1,7 +1,6 @@
 // dbz3 - Dragon Rogue (ROG-02): la pausa "elige 1 de 3". Diseno: studies 5/ENTREGAS/ROGUE_DISENO.md 1.1-1.3.
-// La partida (ROG-01) sigue declarada en modos.h; aqui solo lo de las cartas. Las cartas elegidas viven en rogue.cpp y
-// se guardan en rogue.toml ([partida] cartas / cambios); `semilla` es la de la partida (Run.semilla de rpg.cpp): con
-// otra semilla la lista se vacia sola (partida nueva).
+// La partida (ROG-01) sigue declarada en modos.h. Las cartas del modo clasico se guardan en rogue.toml
+// ([partida] cartas / cambios) hasta acabar la partida.
 #pragma once
 
 #include <cstdint>
@@ -14,6 +13,37 @@
 #include "modos.h"
 
 namespace dbz3::rogue {
+// Prepara el motor del guardado y devuelve el resumen recuperado que necesita rpg.cpp.
+bool PrepararPartida(Partida* p, bool reanudar);
+bool AbandonarPartida();   // solo desde la confirmacion del jugador
+bool RecuperacionPendiente();
+bool ConfirmarPartida(const Partida& p);
+// Descarta la elección pendiente y recupera el último progreso confirmado para volver al HUB.
+bool RecuperarGuardado(Partida* p);
+
+// El expediente de Rogue registra la operacion antes de reflejarla en el monedero.
+struct Cobro { int64_t numero = 0; int zeni = 0; };
+struct Conciliacion {
+  std::vector<Cobro> movimientos;
+  bool dudosa = false;
+  bool legado_apartado = false;
+  Cobro por_apartar;
+};
+Conciliacion ConciliarMonedero(int64_t aplicado, bool marcado, int64_t recibo_anterior, bool principal_leido,
+                               bool saldo_leido);
+bool ApartarCobroLegado(const Cobro& cobro);
+void ConfirmarCobro(int64_t aplicado);
+bool CompraKami(const std::string& clave, int precio);
+bool TerminarPartida(int jugador, int ganados, int* premio);
+inline constexpr int kGuardarPendiente = 3;   // Eleccion: el usuario aun no puede salir ni avanzar
+// Un puntero quieto no cambia el foco del mando. Los dialogos superpuestos conservan el clic.
+inline bool RatonMenu() {
+  const auto& io = ImGui::GetIO();
+  return !io.AppFocusLost && ImGui::IsMousePosValid(&io.MousePos) && !ImGui::IsAnyItemActive() && !ImGui::IsAnyItemHovered() &&
+         !ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopup) &&
+         (io.MouseDelta.x != 0 || io.MouseDelta.y != 0 || ImGui::IsMouseClicked(ImGuiMouseButton_Left));
+}
+
 // Reglas del combate siguiente: la suma de las cartas elegidas y de las sinergias, con topes (dano x3, recibido x0,4,
 // 7 capsulas).
 // ROG-03: si el combate `ganados` (desde 0) es de jefe, lleva ademas su armadura y su dano; y cada tramo superado
@@ -51,11 +81,13 @@ Camino CaminoDe(const std::string& id);   // el de ese id (o El Abismo si no exi
 // ("Piso 4 - jefe en 1"). `ganados` = combates ya ganados.
 int ProximoJefe(int ganados);
 std::string TextoHud(int ganados);
+// Tras guardar, fuerza una lectura incluso si coinciden fecha y tamano.
+void InvalidarRecordClasico();
 // Mejor marca del modo antiguo `clasico` (tipo de hub_modos.toml) para ese luchador; 0 si no hay. Solo lee.
 int RecordClasico(const std::string& clasico, int jugador);
 // Torre de la semana: la maldicion de esta semana UTC (DBZ3_TEST_SEMANA), de [maldiciones] de rogue_caminos.toml.
 struct Maldicion {
-  std::string id, nombre[2];   // es, en
+  std::string id, nombre[5];   // es, en, fr, de, it
   std::vector<int> rivales;
   int tiempo = 0, regen = 0, ki = 0, recibido = 100, armadura = 0;
 };
@@ -94,30 +126,45 @@ enum class Accion { kNada, kDibujada, kZenie, kJugarDiario, kCerrar, kOtraVez, k
 void AbrirKami();
 void AbrirDiario();
 void AbrirMejoras(uint32_t semilla, int jugador, int ganados);
-// Pantalla abierta con Abrir* (hilo de dibujo, rpg::Dibujar): kNada = ninguna abierta; kZenie = se gasto Zenie de *zeni
-// (guardar rpg.toml); kJugarDiario = empezar la partida del dia (rpg.cpp: Empezar(kRogue), que llama a PartidaNueva).
-Accion Pantalla(ImDrawList* dl, const dbz3::ingame::style::Area& a, float t, uint16_t pulsado, int* zeni);
+struct CompraRegistrada {
+  std::string clave;
+  int precio = 0;
+};
+// Pantalla abierta con Abrir* (hilo de dibujo, rpg::Dibujar): kNada = ninguna abierta; kZenie = compra registrada
+// (actualizar rpg.toml); kJugarDiario = empezar la partida del dia.
+Accion Pantalla(ImDrawList* dl, const dbz3::ingame::style::Area& a, float t, uint16_t pulsado, int* zeni, bool (*preparar_monedero)(),
+                CompraRegistrada& compra);
 // Pantalla 05 tras Fin: kDibujada; kCerrar (A/B), kOtraVez (X), kKami (Y); kNada = sin datos (sale la de siempre).
 Accion Resultado(ImDrawList* dl, const dbz3::ingame::style::Area& a, float t, uint16_t pulsado);
 // Partida nueva (rpg.cpp Empezar): la del dia si se pidio (semilla y luchador del dia); si no, las ventajas de Kami.
-void PartidaNueva(uint32_t* semilla, int* jugador, int* vida, int* vida_max);
+struct AltaDiaria {
+  int dia = 0;
+  bool puntuable = false;
+};
+bool PartidaNueva(Partida* p, int64_t id, AltaDiaria& alta);
+void CancelarPeticionDiario();
+void CerrarDiario(uint32_t semilla, int64_t id);
+void AnotarCompraKami(const std::string& clave);
 int JugadorDiario(int dia);
 bool CaminoComprado(const std::string& id);   // comprado en Kami (ROG-05: sumarlo a CaminoAbierto)
 struct FilaRanking {
   std::string pos, nombre, valor, extra;
   int medalla = 0;
+  int luchador = -1;
 };
 std::vector<FilaRanking> RankingRogue(std::string* dice);   // pestana "Dragon Rogue" del Ranking (modos.cpp)
 // Enganches que llama rogue.cpp con su candado puesto.
 struct DatosFin {
   int jugador = 0, ganados = 0, jefes = 0, record_antes = 0, vida = 0, zeni = 0;
-  bool completo = false;
+  bool completo = false, rework = false;
   int sellos[4] = {};
   uint32_t semilla = 0;
+  int64_t id_partida = 0;
   std::string camino;   // PM-24: camino y dificultad de la partida (para abrir el nivel siguiente)
   int dif = 0;
 };
 void AlTerminar(const DatosFin& d);
+void DescartarResultado();
 std::string TextoExtra();
 void CargarExtra(const std::string& texto);
 bool HayExtra();
@@ -131,6 +178,28 @@ struct CartaVista {
   int cat = 0, estrellas = 1, max = 1, veces = 0;
 };
 std::vector<CartaVista> VerCartas(const uint32_t* semilla);
-void GuardarYa();
 void PruebaRareza();   // DBZ3_TEST_ROGUE_RAREZA: reparte 3000 ofertas con y sin peso y lo dice en el registro
+
+// R1 rework (rogue_nuevo.inl / rogue_nuevo_ui.inl): overlay de mazo y reliquias desde rogue_resultado.cpp.
+namespace nuevo {
+bool Activo();
+void AbrirOverlay();
+bool OverlayActivo();
+std::string TextoCamino(const std::string& id);   // selector (rogue_caminos.cpp): la descripcion del camino con mapa
+std::string ResumenCamino(const Camino& c);
+// Arte del juego para selector, Kami y resultado: fondo del camino, cara de su jefe y esfera con icono (cat 4 = reliquia).
+void FondoCamino(ImDrawList* dl, const dbz3::ingame::style::Area& a, const std::string& camino, int acto = 0);
+void FondoKami(ImDrawList* dl, const dbz3::ingame::style::Area& a);
+// Trozo de un fondo del juego dentro de un panel; camino "kami" = el Templo.
+void EstampaN(ImDrawList* dl, ImVec2 p0, ImVec2 p1, const std::string& camino);
+void CaraRedonda(ImDrawList* dl, ImVec2 c, float r, int id);
+void IconoCamino(ImDrawList* dl, ImVec2 c, float r, const std::string& camino);
+void EmblemaN(ImDrawList* dl, ImVec2 c, float r, int cat, const std::string& efe);
+bool DibujarOverlay(ImDrawList* dl, const dbz3::ingame::style::Area& a, float t, uint16_t p);   // true = cerrar
+// combate (rogue_combate.inl). MotorCuadro: modos.cpp, cada fotograma de la pelea y con su candado puesto; true = ha
+// cambiado vida o ki. HudCombate: el marcador de rpg.cpp; true = ya ha pintado la linea.
+bool MotorCuadro(uint8_t* base, uint32_t mgr, uint32_t combate, dbz3::modos::Reglas* r);
+std::string PisoHud();   // "3/7" del distintivo de abajo a la derecha; vacio = el del modo
+bool HudCombate(ImDrawList* dl, const dbz3::ingame::style::Area& a, float y);
+}  // namespace nuevo
 }  // namespace dbz3::rogue

@@ -405,6 +405,15 @@ bool LeerLeyendaSatan(const std::filesystem::path& path, const std::string& lang
   out.idioma = lang;
   const std::vector<uint8_t> charlas = afs.Entry(size_t(banco));
   for (int j = 0; j < 22; ++j) out.charlas.push_back(Textura(charlas, j));
+  // Lineas de subtitulo originales: 45 #AMT justo antes del banco de charlas (PAL 616-660,
+  // 4 bpp con CLUT, una textura cada una; verificado con la ISO PAL). Una por entrada,
+  // vacia si no decodifica, para conservar la numeracion de linea.
+  if (banco >= 53) {
+    for (int k = banco - 53; k <= banco - 9; ++k) {
+      const std::vector<uint8_t> amt = afs.Entry(size_t(k));
+      out.subtitulos.push_back(AmtN(amt) >= 1 ? Textura(amt, 0) : Imagen{});
+    }
+  }
   const std::vector<uint8_t> pantalla = afs.Entry(size_t(banco - 3));
   out.fondo = Textura(pantalla, 0);
   out.satan = Textura(pantalla, 1);
@@ -908,7 +917,8 @@ void MusicaTableroPal(const std::string& iso, int destino, float volumen, float 
 #endif
 }
 
-void OirMusicaPs2(const std::filesystem::path& juego, const std::string& afs, int entrada, float volumen, float desde_s) {
+void OirMusicaPs2(const std::filesystem::path& juego, const std::string& afs, int entrada, float volumen, float desde_s,
+                 ObservadorPcm observar) {
 #if REX_PLATFORM_WIN32
   BgmPal().Cortar();
 #endif
@@ -917,10 +927,11 @@ void OirMusicaPs2(const std::filesystem::path& juego, const std::string& afs, in
   // no entra en el volcado del SDK; asi se comprueba con numeros que la pista suena y cuando empieza), sin reproducirla.
   static const bool verifica = std::getenv("DBZ3_AUDIO_VERIFICA") != nullptr;
   if (verifica) {
-    std::thread([juego, afs, entrada, gen] {
+    std::thread([juego, afs, entrada, gen, observar = std::move(observar)] {
       AfsPs2 a;
       int hz = 0;
       const std::vector<int16_t> pcm = a.Abrir(juego, afs) ? Adx(a.Entrada(size_t(entrada)), hz, true) : std::vector<int16_t>();
+      if (observar && gen == g_mus_gen.load()) observar(pcm, hz);
       std::string rms;
       for (int sg = 0; hz && sg < 12 && size_t(sg + 1) * size_t(hz) * 2 <= pcm.size(); ++sg) {
         double e = 0;
@@ -932,12 +943,14 @@ void OirMusicaPs2(const std::filesystem::path& juego, const std::string& afs, in
     }).detach();
     return;
   }
-  if (volumen <= 0) return;
-  std::thread([juego, afs, entrada, volumen, gen, desde_s] {
+  if (volumen <= 0 && !observar) return;
+  std::thread([juego, afs, entrada, volumen, gen, desde_s, observar = std::move(observar)] {
     AfsPs2 a;
     int hz = 0;
     std::vector<int16_t> pcm = a.Abrir(juego, afs) ? Adx(a.Entrada(size_t(entrada)), hz, true) : std::vector<int16_t>();
     if (desde_s > 0 && hz) pcm.erase(pcm.begin(), pcm.begin() + std::min(pcm.size(), size_t(desde_s * float(hz)) * 2));   // estereo: entra a mitad de pista (la llegada de la ronda 1 sigue a la previa)
+    if (observar && gen == g_mus_gen.load()) observar(pcm, hz);
+    if (volumen <= 0) return;
     REXLOG_INFO("dbz3 pasarela: musica {} {}: {:.1f} s", afs, entrada, hz ? double(pcm.size()) / 2 / hz : 0.0);
     if (pcm.empty() || gen != g_mus_gen.load()) return;
     for (int16_t& x : pcm) x = int16_t(std::clamp(int(float(x) * volumen), -32768, 32767));

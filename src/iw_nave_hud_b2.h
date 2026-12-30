@@ -15,6 +15,7 @@ namespace dbz3::pasarela::nave {
 inline constexpr bool kMarcadorB2Probado = true;
 
 struct MuestraMarcadorB2 {
+  int caida_rival = -1;  // ticks del KO real en Nave I, -1 fuera de la caída
   int planta = 0;                 // 0..3 = I..IV, NO modo original 6..9
   int personaje_b2[2] = {0, 0};   // IDs originales, -1 = sin equivalente
   int cara_b2[2] = {0, 0};        // indice de textura del AMA de cara; NO forma de B3

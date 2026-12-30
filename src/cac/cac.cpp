@@ -2,7 +2,14 @@
 // Guardado con el patron de rpg.toml: escribir en .tmp, renombrar sobre el bueno y dejar
 // el anterior en .bak. Autoreparable si el .toml no parsea: se aparta a .roto.
 #include "cac.h"
-
+#include "tintes25.h"
+#include "modular20.h"
+#include "vestuario.h"
+#ifndef DBZ3_CAC_OFFLINE_TEST
+#include "taller25.h"
+#include "../mods.h"
+#include <rex/logging.h>
+#endif
 #include <toml++/toml.hpp>
 
 #include <algorithm>
@@ -16,6 +23,7 @@
 #include <fstream>
 #include <mutex>
 #include <sstream>
+#include <thread>
 
 namespace dbz3::cac {
 namespace fs = std::filesystem;
@@ -175,6 +183,7 @@ static bool TexcolValido(std::string_view s) {
 }
 
 void RestaurarColoresCac2(Heroe& h) {
+  h.tintes25.clear();
   for (auto& c : h.parte) c = {};
   h.pelo_c1 = h.pelo_c2 = h.ojos_c = h.piel_c = {};
   h.texcol.clear();
@@ -186,7 +195,13 @@ void ClampHsv(Hsv& c) {
   c.v = std::clamp(c.v, -100, 100);
 }
 
+static bool HexCac100(const std::string& s) {
+  return s.size() <= 8192 && s.size() % 2 == 0 && s.find_first_not_of("0123456789abcdef") == std::string::npos;
+}
+
 static void AjustarHeroe(Heroe& h) {
+  h.vestuario = dbz3::vestuario::Limpio(h.vestuario);
+  if (!HexCac100(h.cac100)) h.cac100.clear();
   if (!TexcolValido(h.texcol)) {
     // texcol invalido: se conserva el color original (sin log: este fichero se compila tambien en las pruebas sin rex)
     h.texcol.clear();
@@ -205,7 +220,10 @@ static void AjustarHeroe(Heroe& h) {
   h.aura = std::clamp(h.aura, 0, 7);
   for (Hsv& c : h.parte) ClampHsv(c);
   h.foto_pose = std::clamp(h.foto_pose, 0, 2);
+  h.pose_espera = std::clamp(h.pose_espera, 0, 3);
+  h.talla = std::clamp(h.talla, 0, 2);
   h.foto_yaw = std::clamp(h.foto_yaw, -40, 40);
+  h.giro_pecho = std::clamp(h.giro_pecho, -45, 45);
   ClampHsv(h.pelo_c1);
   if (!FidPeloCac2(h.pelo_fid_cac2) || h.pelo > 0) h.pelo_fid_cac2 = -1;
   ClampHsv(h.pelo_c2);
@@ -221,7 +239,16 @@ static void AjustarHeroe(Heroe& h) {
     if (c.fid < 0 || c.fid > 4095 || c.parte < 0 || c.parte >= 4) c = Capa{};
     else c.quitar = c.quitar < 0 ? 0 : c.quitar & ((int64_t{1} << 47) - 1);
   }
-  for (RecetaGuardada& r : h.recetas) { if (r.ficha.empty()) r.nombre.clear(); else if (r.nombre.empty()) r.nombre = "Traje"; if (r.ficha.size() > 4096) r = RecetaGuardada{}; }
+  for (RecetaGuardada& r : h.recetas) {
+    if (r.ficha.empty()) r.nombre.clear();
+    else if (r.nombre.empty()) r.nombre = "Traje";
+    if (r.ficha.size() <= 4096) continue;
+    // El margen adicional sólo se concede al hex de una plantilla, nunca a una receta clásica.
+    const auto pos = r.ficha.find(";cac100=");
+    if (pos == std::string::npos || r.ficha.size() > 4096 + 8192) { r = {}; continue; }
+    const auto hex = r.ficha.substr(pos + 8, r.ficha.find(';', pos + 8) - (pos + 8));
+    if (!HexCac100(hex) || r.ficha.size() - hex.size() > 4096) r = {};
+  }
   for (int i = 0; i < kMaxFormasReceta; ++i) {
     int& f = h.forma_receta[i];
     if (i == 0 || f < -1 || f >= kMaxRecetas || h.recetas[std::max(f, 0)].ficha.empty()) f = -1;
@@ -240,13 +267,21 @@ static void AjustarHeroe(Heroe& h) {
   h.ph_dano = std::max(0, h.ph_dano);
   h.maestros &= (1 << kNumEntreno) - 1;
   for (int& e : h.entreno) e = std::clamp(e, 0, 100);
-  // inventario: IDs de capsula validos (1..2047), sin repetidos; el equipo solo con capsulas del inventario
+  // Inventario numérico: cápsulas de 16 bits, sin 0, 0xFFFF ni repetidos.
   std::vector<int> v;
   for (int c : h.inv) {
-    if (c >= 1 && c < 2048 && std::find(v.begin(), v.end(), c) == v.end()) v.push_back(c);
+    if (c >= 1 && c < 65535 && std::find(v.begin(), v.end(), c) == v.end()) v.push_back(c);
   }
   h.inv = v;
-  for (int& q : h.equipo) {
+  for (size_t k = 0; k < h.equipo_sdbh.size(); ++k) {
+    int& q = h.equipo[k];
+    std::string& clave = h.equipo_sdbh[k];
+    if (!clave.empty()) {
+      q = 0;
+      const auto fin = h.equipo_sdbh.begin() + k;
+      if (std::find(h.equipo_sdbh.begin(), fin, clave) != fin) clave.clear();
+      else h.inv_sdbh.try_emplace(clave);
+    }
     if (q != 0 && std::find(h.inv.begin(), h.inv.end(), q) == h.inv.end()) q = 0;
   }
   for (int a = 0; a < 4; ++a) {
@@ -279,17 +314,45 @@ void EscribirHeroe(std::ostream& o, const char* tabla, const Heroe& h) {
   for (size_t i = 0; i < h.desbloqueos.size(); ++i) o << (i ? ", " : "") << '"' << Escapa(h.desbloqueos[i]) << '"';
   o << "]\n";
   o << "nombre = \"" << Escapa(h.nombre) << "\"\n";
+  if (!h.titulo.empty()) o << "titulo = \"" << Escapa(h.titulo) << "\"\n";
   o << "inventario = [";
   for (size_t i = 0; i < h.inv.size(); ++i) o << (i ? ", " : "") << h.inv[i];
   o << "]\nequipo = [" << h.equipo[0] << ", " << h.equipo[1] << ", " << h.equipo[2] << ", " << h.equipo[3] << "]\n";
+  if (!h.inv_sdbh.empty()) {
+    o << "inventario_sdbh = [\n";
+    for (const auto& [clave, e] : h.inv_sdbh) {
+      o << "  { clave = \"" << Escapa(clave) << "\", vista = " << (e.vista ? "true" : "false")
+        << ", victorias = " << e.victorias << " },\n";
+    }
+    o << "]\n";
+  }
+  if (std::any_of(h.equipo_sdbh.begin(), h.equipo_sdbh.end(), [](const auto& s) { return !s.empty(); })) {
+    o << "equipo_sdbh = [";
+    for (size_t k = 0; k < h.equipo_sdbh.size(); ++k)
+      o << (k ? ", " : "") << '"' << Escapa(h.equipo_sdbh[k]) << '"';
+    o << "]\n";
+  }
   if (FidPeloCac2(h.pelo_fid_cac2)) o << "pelo_fid_cac2 = " << h.pelo_fid_cac2 << '\n';
   if (h.moveset_logico >= 64 && h.moveset_logico <= INT32_MAX) o << "moveset_logico = " << h.moveset_logico << '\n';
   o << "raza = " << h.raza << "\ncuerpo = " << h.cuerpo << "\ntraje = " << h.traje
+    << (h.cola31 >= 0 && h.mod20.starts_with("1:saiyan:") ? "\ncola31 = " + std::to_string(h.cola31) : std::string())
+    << (h.talla ? "\ntalla = " + std::to_string(h.talla) : std::string())
+    << (h.pose_espera ? "\npose_espera = " + std::to_string(h.pose_espera) : std::string())
     << (h.foto_pose ? "\nfoto_pose = " + std::to_string(h.foto_pose) : std::string())
     << (h.foto_pose || h.foto_yaw != 22 ? "\nfoto_yaw = " + std::to_string(h.foto_yaw) : std::string())
+    << (h.giro_pecho ? "\ngiro_pecho = " + std::to_string(h.giro_pecho) : std::string())
+    << (h.postura18.empty() ? std::string() : "\npostura18 = \"" + h.postura18 + "\"")
     << "\ncara = " << h.cara << "\npelo = " << h.pelo << "\nropa = " << h.ropa
     << "\ncolor = " << h.color << "\nvoz = " << h.voz << "\naura = " << h.aura
+    << (!h.mod20.empty() ? "\nmod20 = \"" + Escapa(h.mod20) + "\"" : std::string())
+    << (!h.tintes25.empty() && mod20::VinculoTaller(h.taller20) &&
+        tintes25::Leer(h.tintes25,std::string_view(h.taller20).substr(0,64))
+          ? "\ntintes25 = \"" + h.tintes25 + "\"" : std::string())
+    << (mod20::VinculoTaller(h.taller20) ? "\ntaller20 = \"" + h.taller20 + "\"" : std::string())
+    << (h.marea20 ? "\nmarea20 = true" : "")
+    << (h.cac100.empty() || !HexCac100(h.cac100) ? std::string() : "\ncac100 = \"" + h.cac100 + "\"")
     << "\nmaterial17 = \"" << Escapa(h.material17) << "\"\npintura17 = \"" << Escapa(h.pintura17) << "\""
+    << (h.vestuario.empty() ? std::string() : "\nvestuario = \"" + Escapa(h.vestuario) + "\"")
     << "\ntexcol = \"" << Escapa(h.texcol) << "\"\naura_col = \"" << Escapa(h.aura_col) << "\"\nki_col = \"" << Escapa(h.ki_col) << "\"\nestilo = " << h.estilo << "\nmoveset = " << h.moveset
     << "\ntecnicas = [" << h.tecnicas[0] << ", " << h.tecnicas[1] << ", " << h.tecnicas[2]
     << ", " << h.tecnicas[3] << "]\n"
@@ -321,6 +384,11 @@ void EscribirHeroe(std::ostream& o, const char* tabla, const Heroe& h) {
     << "\nph_dano = " << h.ph_dano << "\nmaestros = " << h.maestros << "\nentreno = [";
   for (int i = 0; i < kNumEntreno; ++i) o << (i ? ", " : "") << h.entreno[i];
   o << "]\n";
+  if (h.retos[0] >= 0) {
+    o << "retos = [";
+    for (int i = 0; i < kNumRetos; ++i) o << (i ? ", " : "") << h.retos[size_t(i)];
+    o << "]\n";
+  }
 }
 std::string HsvTxt(const Hsv& c) {
   return "[" + std::to_string(c.h) + ", " + std::to_string(c.s) + ", " + std::to_string(c.v) + "]";
@@ -364,7 +432,7 @@ Heroe LeerHeroe(const toml::table* p) {
   h.deseos = int((*p)["deseos"].value_or(int64_t{0}));
   if (auto* dv = (*p)["desbloqueos"].as_array()) {
     for (const auto& e : *dv) {
-      if (auto s = e.value<std::string>(); s && !s->empty() && s->size() < 48 && h.desbloqueos.size() < 128) h.desbloqueos.push_back(*s);
+      if (auto s = e.value<std::string>(); s && !s->empty() && s->size() < 48 && h.desbloqueos.size() < 256) h.desbloqueos.push_back(*s);
     }
   }
   h.id = (*p)["id"].value_or(std::string{});
@@ -374,24 +442,67 @@ Heroe LeerHeroe(const toml::table* p) {
   if (auto* eq = (*p)["equipo"].as_array()) {
     for (size_t k = 0; k < eq->size() && k < 4; ++k) h.equipo[k] = int((*eq)[k].value_or(int64_t{0}));
   }
+  if (const auto* iv = (*p)["inventario_sdbh"].as_array()) {
+    for (const auto& v : *iv) {
+      const auto* t = v.as_table();
+      if (!t) continue;
+      const auto clave = (*t)["clave"].value_or(std::string{});
+      if (clave.empty()) continue;
+      const int victorias = int(std::clamp((*t)["victorias"].value_or(int64_t{0}), int64_t{0}, int64_t{INT32_MAX}));
+      const bool vista = (*t)["vista"].value_or(false);
+      auto& e = h.inv_sdbh[clave];
+      e.vista |= vista;
+      e.victorias = std::max(e.victorias, victorias);
+    }
+  }
+  if (const auto* eq = (*p)["equipo_sdbh"].as_array()) {
+    for (size_t k = 0; k < eq->size() && k < h.equipo_sdbh.size(); ++k)
+      h.equipo_sdbh[k] = (*eq)[k].value_or(std::string{});
+  }
   h.nombre = (*p)["nombre"].value_or(std::string{"Heroe"});
+  h.titulo = (*p)["titulo"].value_or(std::string{});
   h.raza = int((*p)["raza"].value_or(int64_t{0}));
   h.cuerpo = int((*p)["cuerpo"].value_or(int64_t{0}));
   h.traje = int((*p)["traje"].value_or(int64_t{0}));
   h.cara = int((*p)["cara"].value_or(int64_t{0}));
+  h.cola31 = int(std::clamp((*p)["cola31"].value_or(int64_t{-1}), int64_t{-1}, int64_t{1}));
+  h.talla = int(std::clamp((*p)["talla"].value_or(int64_t{0}), int64_t{0}, int64_t{2}));
+  h.pose_espera = int(std::clamp((*p)["pose_espera"].value_or(int64_t{0}), int64_t{0}, int64_t{3}));
   h.foto_pose = int(std::clamp((*p)["foto_pose"].value_or(int64_t{0}), int64_t{0}, int64_t{2}));
   h.foto_yaw = int(std::clamp((*p)["foto_yaw"].value_or(int64_t{22}), int64_t{-40}, int64_t{40}));
+  h.giro_pecho = int(std::clamp((*p)["giro_pecho"].value_or(int64_t{0}), int64_t{-45}, int64_t{45}));
+  h.postura18 = (*p)["postura18"].value_or(std::string());
+  if (h.postura18.size() > 4096 || h.postura18.find_first_not_of("ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_,-|") != std::string::npos)
+    h.postura18.clear();
   h.pelo = int((*p)["pelo"].value_or(int64_t{0}));
   h.ropa = int((*p)["ropa"].value_or(int64_t{0}));
   h.color = int((*p)["color"].value_or(int64_t{0}));
   h.voz = int((*p)["voz"].value_or(int64_t{0}));
   h.aura = int((*p)["aura"].value_or(int64_t{0}));
+  h.marea20 = (*p)["marea20"].value_or(false);
+  h.mod20 = mod20::Normalizar((*p)["mod20"].value_or(std::string()));
+  h.taller20 = (*p)["taller20"].value_or(std::string());
+  if (!mod20::VinculoTaller(h.taller20)) h.taller20.clear();
+  h.tintes25 = (*p)["tintes25"].value_or(std::string());
+  if (!tintes25::Leer(h.tintes25,std::string_view(h.taller20).substr(0,64))) h.tintes25.clear();
+#ifndef DBZ3_CAC_OFFLINE_TEST
+  if (taller25::Releva(dbz3::ModsRoot().parent_path()/"cac_taller20",h.cuerpo,h.taller20,h.tintes25))
+    REXLOG_INFO("dbz3 cac: '{}' pasa al modelo del Taller en vigor {}",h.nombre,h.taller20.substr(0,12));
+#endif
+  if (h.cuerpo == 0 && h.mod20.starts_with("1:humano:")) {
+    h.cuerpo = mod20::CuerpoEditor(h.cuerpo, h.mod20);
+    h.raza = 1;
+  }
+  h.cac100 = (*p)["cac100"].value_or(std::string());
+  if (!HexCac100(h.cac100)) h.cac100.clear();
   h.material17 = (*p)["material17"].value_or(std::string());
   h.pintura17 = (*p)["pintura17"].value_or(std::string());
   if (const auto* nodo = (*p)["texcol"].as_string()) {
     const std::string& texto = nodo->get();
     if (TexcolValido(texto)) h.texcol = texto;
+
   }
+  h.vestuario = (*p)["vestuario"].value_or(std::string());
   h.aura_col = (*p)["aura_col"].value_or(std::string());
   h.ki_col = (*p)["ki_col"].value_or(std::string());
   h.estilo = int((*p)["estilo"].value_or(int64_t{0}));
@@ -457,6 +568,9 @@ Heroe LeerHeroe(const toml::table* p) {
   h.maestros = int((*p)["maestros"].value_or(int64_t{0}));
   if (auto* en = (*p)["entreno"].as_array()) {
     for (size_t k = 0; k < en->size() && k < size_t(kNumEntreno); ++k) h.entreno[k] = int((*en)[k].value_or(int64_t{0}));
+  }
+  if (auto* rt = (*p)["retos"].as_array()) {   // sin el campo (ficha de antes) queda el -1 de serie
+    for (size_t k = 0; k < rt->size() && k < h.retos.size(); ++k) h.retos[k] = int(std::clamp((*rt)[k].value_or(int64_t{0}), int64_t{0}, int64_t{99}));
   }
   return h;
 }
@@ -541,6 +655,15 @@ bool RespaldarCopia(const char* motivo) {
   return !ec;
 }
 
+// Un antivirus o una copia de seguridad puede tener abierta la ficha un instante: Windows niega entonces el relevo.
+static void Relevar(const std::string& de, const std::string& a, std::error_code& ec) {
+  for (int i = 0; i < 20; ++i) {
+    fs::rename(de, a, ec);
+    if (!ec) return;
+    std::this_thread::sleep_for(std::chrono::milliseconds(25));
+  }
+}
+
 bool Guardar(const std::string& path) {
   const std::lock_guard<std::recursive_mutex> lock(g_archivo_mu);
   g_ruta = path;
@@ -593,12 +716,12 @@ bool Guardar(const std::string& path) {
     const std::string bak_tmp = bak + ".tmp";
     fs::copy_file(path, bak_tmp, fs::copy_options::overwrite_existing, ec);
     if (ec) return false;
-    fs::rename(bak_tmp, bak, ec);
+    Relevar(bak_tmp, bak, ec);
     if (ec) return false;
   }
   // Ambos archivos estan en el mismo directorio: rename reemplaza el destino
   // sin el intervalo sin principal del antiguo principal->bak, tmp->principal.
-  fs::rename(tmp, path, ec);
+  Relevar(tmp, path, ec);
   return !ec;
 }
 

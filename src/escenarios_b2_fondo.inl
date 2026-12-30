@@ -1,8 +1,9 @@
 // Consumidor de raíces B2 sobre los controladores reales HD (registro32B).
 // BE1D0/BDFA8: +8 controlador, [0]modelo,[1]tiempo,[6]modo,[7]mezcla.
 #include "escenarios_b2_tareas.inl"
+#include "escenarios_b2_atlas.inl"
 struct B2FondoHD {
-  struct Raiz { uint32_t amm=0,registro=0,control=0,uv=0,modelo=0,ultimo_fx=~0u; bool pistas=false,por_guion=false; std::array<uint8_t,32> antes{},antes_uv{}; };
+  struct Raiz { uint32_t amm=0,registro=0,control=0,uv=0,modelo=0,ultimo_fx=~0u,matrices_fx=~0u; bool pistas=false,por_guion=false; std::array<uint8_t,32> antes{},antes_uv{}; };
   struct Copia {uint32_t p=0;std::vector<uint8_t> bytes;};
   std::vector<Raiz> raices;
   std::vector<Copia> copias;
@@ -11,15 +12,29 @@ struct B2FondoHD {
   int grupo_fx=-1;
   uint32_t dibujos_fx=0;
   std::vector<uint32_t> instancias_fx;
-  struct AnclajeFx {uint32_t fx=0,raiz=0,hueso=0;bool seguir=false,anclado=false;};
+  struct AnclajeFx {uint32_t fx=0,raiz=0,hueso=0,recurso=0;bool seguir=false,anclado=false;};
   std::map<uint32_t,AnclajeFx> tareas_fx;
 #include "escenarios_b2_robot.inl"
   bool CargarFx(PPCContext& ctx,uint8_t* base,const b2::Recurso& r) {
     if(banco_fx)return true;
-    const auto v=r.Bloque(10);
+    auto v=r.Bloque(10);
     if(!v.Rango(0,32)||std::memcmp(v.p,"#AMB",4)||!v.U(16,true)||v.U(16,true)>640)return false;
-    const uint32_t datos=g_mem?g_mem->SystemHeapAlloc(uint32_t(v.n),32):0;
-    if(!datos)return false;std::memcpy(base+datos,v.p,v.n);
+    if(!g_mem)return false;
+    std::vector<uint8_t> banco;
+    if((r.grupo==2||r.grupo==7)&&REXCVAR_GET(dbz3_b2_fx_atlas_pal)) {
+      banco=B2BancoSinPerdida(r);
+      if(!banco.empty())v={banco.data(),banco.size()};
+      else REXLOG_WARN("dbz3 B2 FX atlas PAL: sin banco compatible; se conserva FXHD");
+    }
+    uint32_t datos=g_mem->SystemHeapAlloc(uint32_t(v.n),32);
+    if(!datos&&!banco.empty()) {
+      v=r.Bloque(10);
+      datos=g_mem->SystemHeapAlloc(uint32_t(v.n),32);
+      REXLOG_WARN("dbz3 B2 FX atlas PAL: sin memoria para BGRA8; se conserva FXHD");
+    }
+    if(!datos)return false;
+    if(v.p==banco.data())REXLOG_INFO("dbz3 B2 FX atlas PAL: grupo={} BGRA8 banco={} bytes",r.grupo,v.n);
+    std::memcpy(base+datos,v.p,v.n);
     // El contenedor genérico no reubica los enlaces del árbol ACE. Su
     // inicializador específico sí (F2E0), antes de que el AMB marque los hijos.
     const uint32_t tabla=v.U(20,true);
@@ -149,6 +164,34 @@ struct B2FondoHD {
     }
     return true;
   }
+  // PAL: raices "Dynamic" (117155) y efectos "Hang Eff" (1AFC50) comparten 82000000 y 1ADC40
+  // inserta tras las de igual prioridad: el efecto se pinta DESPUES de toda raiz. Sus tipos 7-11
+  // (218E00...) van con ZTST ALWAYS, asi que el polvo tapa el bloque que cae. HD 820C1098 usa
+  // 85000000 y una raiz puede quedar detras: si pasa, mover la tarea tras la ultima raiz.
+  void OrdenPal(uint8_t* base,uint32_t tarea) {
+    using T=B2TareasHD;
+    auto de_raiz=[&](uint32_t t){const uint32_t u=REX_LOAD_U32(t+16);
+      for(const auto& a:raices)if(a.registro&&a.registro==u)return true;return false;};
+    const bool diag=std::getenv("DBZ3_TEST_B2_FOTO_FX")!=nullptr;
+    uint32_t ancla=0,anterior=T::cabeza,t=REX_LOAD_U32(T::cabeza+36);
+    bool visto=false,tras=false;unsigned n=0;
+    while(t!=T::fin) {
+      if(!T::Direccion(t)||n++>=256||REX_LOAD_U32(t+40)!=anterior)return;  // lista rota: no tocar
+      if(diag){char nom[9]{};std::memcpy(nom,base+t,8);for(char& ch:nom)if(ch&&(ch<32||ch>126))ch='?';
+        REXLOG_INFO("dbz3 B2 orden: {:08X} '{}' prio={:08X} usuario={:08X}{}{}",t,nom,REX_LOAD_U32(t+28),
+                    REX_LOAD_U32(t+16),t==tarea?" <- fx":"",de_raiz(t)?" raiz":"");}
+      if(t==tarea)visto=true;
+      else if(de_raiz(t)){ancla=t;tras=visto;}
+      anterior=t;t=REX_LOAD_U32(t+36);
+    }
+    if(!ancla||!tras)return;  // ninguna raiz se pinta despues: orden ya PAL
+    const uint32_t ant=REX_LOAD_U32(tarea+40),sig=REX_LOAD_U32(tarea+36),post=REX_LOAD_U32(ancla+36);
+    REX_STORE_U32(ant+36,sig);REX_STORE_U32(sig+40,ant);
+    REX_STORE_U32(tarea+40,ancla);REX_STORE_U32(tarea+36,post);
+    REX_STORE_U32(post+40,tarea);REX_STORE_U32(ancla+36,tarea);
+    REX_STORE_U32(tarea+28,REX_LOAD_U32(ancla+28));  // misma prioridad que la raiz, como PAL: lista ordenada
+    REXLOG_INFO("dbz3 B2 orden PAL: fx {:08X} tras raiz {:08X} prio={:08X}",tarea,ancla,REX_LOAD_U32(ancla+28));
+  }
   bool CrearFx(PPCContext& ctx,uint8_t* base,const b2::Recurso& r,const b2::Orden& o) {
     const auto& p=o.argumentos;
     if(!Vincular(base,p[4])||!CargarFx(ctx,base,r)||!p[2]||p[2]>=n_fx)return false;
@@ -178,7 +221,8 @@ struct B2FondoHD {
       t=REX_LOAD_U32(t+36);
     }
     if(!tarea)return false;
-    tareas_fx[tarea]={fx,p[4],p[3],p[1]!=0,false};
+    if(grupo_fx==2&&REXCVAR_GET(dbz3_b2_fx_orden_pal))OrdenPal(base,tarea);
+    tareas_fx[tarea]={fx,p[4],p[3],p[2],p[1]!=0,false};
     REXLOG_INFO("dbz3 B2 FX: recurso={} raiz={} hueso={} seguir={} demora={:.1f} instancia={:08X} tarea={:08X}",p[2],p[4],p[3],p[1],tiempo,fx,tarea);
     return true;
   }
@@ -200,8 +244,36 @@ struct B2FondoHD {
     }
     // 1AC9F0: argumento1de96 = seguimiento del ancla, NO repetir el emisor.
     if(a.control&&(e.seguir||!e.anclado)) {
-      const uint32_t mat=REX_LOAD_U32(a.modelo+1032);
-      PPCContext c=ctx;c.r3.u64=t+64;c.r4.u64=mat+64*e.hueso;sub_8208A0C8(c,base);e.anclado=true;
+      const bool mov=((grupo_fx==2&&REXCVAR_GET(dbz3_b2_transicion_kami))||
+                      (grupo_fx==4&&REXCVAR_GET(dbz3_b2_transicion_llanura))||
+                      (grupo_fx==7&&REXCVAR_GET(dbz3_b2_transicion_nieve)))&&REXCVAR_GET(dbz3_b2_ancla_fx_pal);
+      const bool pal=mov||(grupo_fx==8&&REXCVAR_GET(dbz3_b2_transicion_ciudad)&&REXCVAR_GET(dbz3_b2_ciudad_avance_pal))||
+                     (grupo_fx==0&&REXCVAR_GET(dbz3_b2_transicion_base));
+      const bool vinculada=!mov||(REX_LOAD_U32(a.registro+8)==a.control&&REX_LOAD_U32(a.control)==a.modelo);
+      if(pal&&vinculada&&a.matrices_fx!=guest) {
+        // PAL 1AC9F0 no se queda en el muestreo de pistas: llama 13EE90
+        // antes de leer modelo+408. En HD, 820C7C68 encadena BDFA8 -> D380
+        // para publicar esas matrices; BDFA8 por sí sola no lo hace.
+        PPCContext c=ctx;c.r3.u64=a.modelo;sub_8208D380(c,base);
+        if(mov&&a.matrices_fx==~0u&&std::getenv("DBZ3_TEST_B2_FOTO_FX"))
+          REXLOG_INFO("dbz3 B2 ancla PAL: grupo={} raiz={} hueso={} recurso={}",grupo_fx,e.raiz,e.hueso,e.recurso);
+        a.matrices_fx=guest;
+      }
+      const uint32_t mat=vinculada?REX_LOAD_U32(a.modelo+1032):0;
+      if(!pal||(mat>=0x10000000u&&mat<0xefff0000u&&e.hueso<512&&e.hueso<REX_LOAD_U32(a.modelo+1048))) {
+        const bool primero=!e.anclado;
+        PPCContext c=ctx;c.r3.u64=t+64;c.r4.u64=mat+64*e.hueso;sub_8208A0C8(c,base);e.anclado=true;
+        // Sonda (DBZ3_TEST_B2_FOTO_FX): traslación del hueso ancla y del emisor, al anclar
+        // por primera vez y luego cada 30 pasos.
+        static const bool foto=std::getenv("DBZ3_TEST_B2_FOTO_FX")!=nullptr;
+        static unsigned lineas=0;
+        if(foto&&mov&&mat&&(primero||guest%30==0)&&lineas<64) {
+          ++lineas;const uint32_t h=mat+64*e.hueso;
+          REXLOG_INFO("dbz3 B2 ancla xyz{}: guest={} grupo={} recurso={} hueso={} hueso=[{:.3f},{:.3f},{:.3f}] esc=[{:.3f},{:.3f},{:.3f}] emisor=[{:.3f},{:.3f},{:.3f}]",
+                      primero?" (primero)":"",guest,grupo_fx,e.recurso,e.hueso,LeeFl(h+48),LeeFl(h+52),LeeFl(h+56),LeeFl(h),LeeFl(h+20),LeeFl(h+40),
+                      LeeFl(t+112),LeeFl(t+116),LeeFl(t+120));
+        }
+      }
     }
     PPCContext c=ctx;c.r3.u64=e.fx;sub_821547D8(c,base);
     return true;

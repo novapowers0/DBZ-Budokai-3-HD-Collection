@@ -74,6 +74,19 @@ SkB3 LeerSkCpu(const std::filesystem::path& ruta) {
     }
     if (!bien) m.rampa.clear();
   }
+  if (hms3 && !m.rampa.empty() && o + 12 <= d.size() && std::memcmp(d.data() + o, "LIP1", 4) == 0) {  // bocas, como LeerSk
+    o += 4;
+    m.boca_formato = true;
+    uint32_t np = 0, nh = 0;
+    if (leer(np) && leer(nh) && np <= 64 && nh <= 16 && o + (size_t(nh) + size_t(np) * nh * 12) * 4 <= d.size()) {
+      m.boca_h.resize(nh);
+      m.boca_p.resize(size_t(np) * nh);
+      for (int& h : m.boca_h) leer(h);
+      for (auto& M : m.boca_p) for (float& x : M.m) leer(x);
+      if (!np || std::any_of(m.boca_h.begin(), m.boca_h.end(), [&](int h) { return h < 0 || h >= int(m.suf.size()); }))
+        m.boca_h.clear(), m.boca_p.clear();
+    }
+  }
   const auto util = [&](uint8_t h) { return h < m.suf.size() && (m.suf[h] == "CAMERA" || m.suf[h] == "GAME"); };
   m.malla.tris.erase(std::remove_if(m.malla.tris.begin(), m.malla.tris.end(), [&](const auto& t) {
     return util(t.hueso[0]) || util(t.hueso[1]) || util(t.hueso[2]);
@@ -120,7 +133,12 @@ int SkEstadoCpu(int fid, const SkB3** sk, int cid) {
       if (g_sk_pidiendo.count(fid)) return 1;
     }
     std::error_code ec;
-    if (!std::filesystem::exists(RutaSk(fid), ec)) return SkEstado(fid, sk, cid); // generacion externa, ya asincrona
+    if (!std::filesystem::exists(RutaSk(fid), ec)) {
+      // 26/12: en frio se lanzaba un Python por modelo, los 50 a la vez, y no terminaba ninguno en un minuto.
+      static const size_t tope = std::clamp(std::thread::hardware_concurrency() / 2, 2u, 4u);
+      { std::lock_guard<std::mutex> lk(g_modb3_mu); if (g_sk_pidiendo.size() >= tope) return 1; }
+      return SkEstado(fid, sk, cid); // generacion externa, ya asincrona
+    }
     int activos = 0;
     for (auto& [id, p] : pendientes) if (p.hilo.valid() && p.hilo.wait_for(std::chrono::seconds(0)) != std::future_status::ready) ++activos;
     if (activos >= 8) return 1;   // SUR-08: 8 lecturas a la vez (eran 2): la carga fria tardaba 25 s
@@ -146,15 +164,17 @@ int SkEstadoCpu(int fid, const SkB3** sk, int cid) {
       return 0;
     }
   }
-  // Una sola textura de modelo por cuadro, siempre desde el dibujante.
-  static int cuadro_subida = -1, subidas = 0;   // SUR-08: hasta 3 texturas por cuadro (era 1)
-  if (p.cpu.tx.size() < p.cpu.imgs.size()) {
-    if (cuadro_subida != ImGui::GetFrameCount()) cuadro_subida = ImGui::GetFrameCount(), subidas = 0;
-    if (subidas++ >= 4) return 1;
+  // Siempre desde el dibujante: 2 texturas por cuadro, o mas mientras no gasten 4 ms.
+  static int cuadro_subida = -1, subidas = 0;
+  static double gastado = 0;
+  if (cuadro_subida != ImGui::GetFrameCount()) cuadro_subida = ImGui::GetFrameCount(), subidas = 0, gastado = 0;
+  while (p.cpu.tx.size() < p.cpu.imgs.size()) {
+    if (subidas >= 2 && gastado > 4.0) return 1;
+    const auto t0 = std::chrono::steady_clock::now();
     auto tex = ps2::Crear(p.cpu.imgs[p.cpu.tx.size()], false);
+    ++subidas, gastado += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
     if (!tex) return 1;
     p.cpu.tx.push_back(std::move(tex));
-    if (p.cpu.tx.size() < p.cpu.imgs.size()) return 1;
   }
   auto [publicado, nuevo] = g_sk.emplace(fid, std::move(p.cpu));
   pendientes.erase(it);

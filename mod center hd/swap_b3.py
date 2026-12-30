@@ -52,9 +52,12 @@ B3_AFS_NAMES = ('data_cmn.afs', 'data_usi.afs', 'data_eng.afs', 'data_spn.afs', 
                 'data_ita.afs', 'data_yah.afs', 'lang_usa.afs', 'lang_jpn.afs', 'adx_usa.afs', 'adx_jpn.afs')
 
 
+ELEGIDA = None   # la us/ que el jugador eligio en el Mod Kit (kit/nucleo.py Env): manda si no se pide otra
+
+
 def find_us(prefer=None, roots=()):
     """base.find_us desde la carpeta del Kit (ROOT; el selftest la cambia)."""
-    return base.find_us(prefer, roots, ROOT)
+    return base.find_us(prefer or ELEGIDA, roots, ROOT)
 
 
 _MSG = {
@@ -229,6 +232,17 @@ def resolve_bin(spec, cat):
     raise SystemExit("   usa el bin explicito o 'Nombre:Variante'")
 
 
+# Cuerpos con rastreador (o el afro de Satan): el juego cuelga del hueso HEAD un #AMB aparte, elegido por el
+# personaje de la CASILLA. cuerpo -> entrada de data_cmn de su accesorio (tabla "HEAD" del exe, 0x8233FF04 y ss.)
+ACCESORIO = {99: 98, 100: 98, 258: 257, 259: 257, 281: 263, 345: 344, 346: 344, 360: 359, 361: 359, 366: 365, 367: 365}
+
+
+def par_accesorio(origen, dest):
+    """(accesorio del origen, casilla de accesorio del destino) si los dos llevan, o None."""
+    a, b = ACCESORIO.get(origen), ACCESORIO.get(dest)
+    return (a, b) if a and b and a != b else None
+
+
 def main():
     ap = argparse.ArgumentParser(description='Swap nativo B3->B3')
     ap.add_argument('--origen', help='bin origen (numero, nombre o Nombre:Variante)')
@@ -252,8 +266,8 @@ def main():
         return 0
 
     args.afs = b3_afs(args.afs)     # otro data_cmn.afs (IW, B1, PS2, cortado): el bueno o un error claro
-    if not os.path.exists(XBCOMPRESS):
-        print('ERROR: no se encontro xbcompress en %s' % TOOLS_DIR)
+    if not base.lzx_disponible() and not os.path.exists(XBCOMPRESS):
+        print('ERROR: no se encontro el LZX (lzx_libre ni xbcompress en %s)' % TOOLS_DIR)
         return 1
     if args.origen is None or args.dest is None:
         ap.print_help()
@@ -345,6 +359,18 @@ def main():
     with open(geom_path, 'wb') as f:
         f.write(new_data)
 
+    # El rastreador completo (#37): sin esto el Goku con rastreador llevaba la lente de Ginyu, descolocada.
+    # ponytail: los dos trajes de una casilla comparten accesorio; uno por traje exigiria tocar el juego.
+    acc = par_accesorio(origen, dest)
+    if acc:
+        acc_dir = os.path.join(mods_root, mod_name, 'us', afs_name, str(acc[1]))
+        data = extract_afs_entry(args.afs, acc[0])
+        lee = (max(entries[acc[1]][1], len(data)) + 0xFFF) & ~0xFFF
+        os.makedirs(acc_dir, exist_ok=True)
+        with open(os.path.join(acc_dir, 'geom.bin'), 'wb') as f:
+            f.write(data + b'\x00' * (lee - len(data)))
+        print('Accesorio (rastreador): entrada %d en la %d' % acc)
+
     # manifest.txt (formato del launcher). Usa los nombres del catalogo (ASCII)
     # para que el mod se vea legible en la pestana Mods.
     manifest = os.path.join(mods_root, mod_name, 'manifest.txt')
@@ -369,7 +395,7 @@ def main():
             return 1
         a = open(orig_bin, 'rb').read()
         bb = open(chk, 'rb').read()
-        if a == bb:
+        if a == bb.rstrip(b'\0') + b'\0' * (len(a) - len(bb.rstrip(b'\0'))):   # el override va rellenado con ceros
             print('VERIFY: OK (override == bin origen, %d bytes)' % len(a))
         else:
             print('VERIFY: DIFERENTE (origen %d, override %d)' % (len(a), len(bb)))
@@ -423,6 +449,8 @@ def selftest():
     finally:
         ROOT = old_root
         shutil.rmtree(tmp, ignore_errors=True)
+    assert par_accesorio(281, 258) == (263, 257) and par_accesorio(264, 258) is None
+    assert par_accesorio(258, 259) is None
     print('swap_b3 selftest: OK')
     return 0
 

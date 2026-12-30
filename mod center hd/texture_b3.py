@@ -497,8 +497,8 @@ def main():
 
     args = ap.parse_args()
     args.afs = b3_afs(args.afs)
-    if not os.path.exists(XBCOMPRESS):
-        print('ERROR: no se encontro xbcompress en %s' % TOOLS_DIR)
+    if not base.lzx_disponible() and not os.path.exists(XBCOMPRESS):
+        print('ERROR: no se encontro el LZX (lzx_libre ni xbcompress en %s)' % TOOLS_DIR)
         return 1
     return args.func(args)
 

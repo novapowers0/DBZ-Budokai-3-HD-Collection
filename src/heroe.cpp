@@ -12,11 +12,14 @@
 // Bucle de runs: sagas de 3 combates encadenadas; cada combate ganado da experiencia, el nivel sube vida y dano.
 // Lo usa rpg.cpp (vista kHeroeP y el reto kHeroe) con su candado puesto. Guardado: claves heroe_* de rpg.toml.
 #include <rex/logging.h>
+#include "heroe_puntos.h"
 #include <rex/cvar.h>
 #include <rex/runtime.h>
 #include <toml++/toml.hpp>
 
 #include <algorithm>
+#include <array>
+#include <bit>
 #include <map>
 #include <mutex>
 #include <set>
@@ -36,38 +39,171 @@
 
 #include "launcher/i18n.h"
 #include "launcher/settings.h"
+#include "net/netplay.h"   // Session: en linea no se suman premios locales
 #include "modos.h"
 #include "roster_ext.h"   // DonorOf: el heroe con ID propio esta montado en esta sesion
+#include "heroe_catalogo.h"
 #include "mods.h"   // dbz3::ModsRoot (res/heroe/sagas.toml junto al exe)
 #include "cac/cac.h"
+#include "cac/vestuario.h"
+#include "cac/modular20.h"
+#include "cac/taller25.h"
+#include "launcher/update_check.h"
 #include "cac/razas_reglas.h"
 #include "cac/razas_b3_ui.h"
+#include "iw_minijuegos.h"
 #include "heroe_api.h"
+#include "heroe_cac100.h"
+#include "cac/pulido100.h"
+#include "launcher/settings.h"
+#include "region.h"
+#include "guest_region.h"
 #include "heroe_v2_casa.h"
 #include "heroe_formas.h"   // Evolucion por raza (dbz3_heroe_evolucion): regla pura raza + marcas -> formas
 #include "heroe_rutas.h"    // Rutas (dbz3_heroe_rutas): regla pura tramo + marcas + semilla -> tramo siguiente
+#include "heroe_acompanante.h"
+#include "heroe_retos.h"
 #include "heroe_coleccion_io.h"   // NHER4: I/O atomico de coleccion.toml y sincronizacion entre fichas
 #include <random>           // rutas: semilla de la partida
+#include <atomic>
+#include <cstdio>
+#include <memory>
 
-REXCVAR_DEFINE_BOOL(dbz3_heroe_paginas, false, "DBZ3/Mods",
+REXCVAR_DEFINE_BOOL(dbz3_heroe_paginas, true, "DBZ3/Mods",
                     "Show page characters as hero moveset donors and restore their stable IDs");
 REXCVAR_DEFINE_BOOL(dbz3_heroe_id_logico, false, "DBZ3/Mods",
                     "SLOTS_PJ-04: the hero's moveset donor is saved by its stable roster ID (page characters keep their identity)");
 REXCVAR_DEFINE_BOOL(dbz3_cac_materiales17, false, "DBZ3/Mods", "Editor de materiales nativos CAC-17");
+REXCVAR_DEFINE_BOOL(dbz3_cac_modelo_b3, true, "DBZ3/Mods", "CaC: preview the assembled B3 combat model and share its SSJ3 face policy");
+REXCVAR_DEFINE_BOOL(dbz3_cac100_piezas, false, "DBZ3/Mods", "CaC: use validated local outfit recipes");
+REXCVAR_DEFINE_BOOL(dbz3_heroe_confirmar_du, true, "DBZ3/Mods", "Hero: commit DU rewards and technique wins only after saving the active character");
+REXCVAR_DEFINE_BOOL(dbz3_heroe_ruta_inicial, true, "DBZ3/Mods", "Hero: initialize the route before the first save and recover skipped stages");
+REXCVAR_DEFINE_BOOL(dbz3_heroe_ficha_unica, true, "DBZ3/Mods", "Hero: share the creator preview and isolate local models by region, revision and donor");
+REXCVAR_DEFINE_BOOL(dbz3_cac100_taller, false, "DBZ3/Mods", "CaC: use the per-form workshop settings of a local recipe");
+REXCVAR_DEFINE_BOOL(dbz3_cac100_color, false, "DBZ3/Mods", "CaC: use the zone colors of a local recipe");
+REXCVAR_DEFINE_BOOL(dbz3_cac_piezas_b3, true, "DBZ3/Mods", "CaC: independent B3 garment palettes and grouped hair controls");
+REXCVAR_DEFINE_BOOL(dbz3_cac_formas_b3, true, "DBZ3/Mods", "CaC: preserve native costume, race parts and playable transformation rows");
+REXCVAR_DEFINE_BOOL(dbz3_cac_piezas_nuevas, false, "DBZ3/Mods", "CaC: original race patterns in the creator and in combat");
 REXCVAR_DEFINE_BOOL(dbz3_heroe_tc, true, "DBZ3/Mods",
                     "Hero techniques (PM-32): equipped techniques get their slots before master capsules (max 3) and a shared capsule works with any owner");
 REXCVAR_DEFINE_BOOL(dbz3_heroe_tecnicas_sin_raza, false, "DBZ3/Mods",
                     "Hero v2: use the technique form gate instead of the legacy race list");
+REXCVAR_DEFINE_BOOL(dbz3_heroe_sdbh, true, "DBZ3/Mods",
+                    "Hero Mode: learn, equip and use techniques from installed Heroes packages");
 REXCVAR_DEFINE_BOOL(dbz3_heroe_rutas, true, "DBZ3/Mods",
                     "Hero Mode v3 routes (BETA): crossroads, optional fights and master branch pick the next saga");
+REXCVAR_DEFINE_BOOL(dbz3_heroe_acompanante, true, "DBZ3/Mods",
+                    "Hero Mode: bring the story companion on eligible Dragon Universe routes");
 REXCVAR_DEFINE_BOOL(dbz3_heroe_recompensas, true, "DBZ3/Mods",
                     "Hero Mode rewards and Collection (BETA): each saga, boss and optional point unlocks real B3 content");
-REXCVAR_DEFINE_BOOL(dbz3_heroe_coleccion_vueltas, false, "DBZ3/Mods",
-                    "Hero Mode NHER4 (OFF): account-wide Collection, route replayability (New Lap), endings, DU +500 HP/lap and native Collection tabs");
+REXCVAR_DEFINE_BOOL(dbz3_heroe_coleccion_vueltas, true, "DBZ3/Mods",
+                    "Hero Mode NHER4 (ON by default): account-wide Collection, route replayability (New Lap), endings, DU +500 HP/lap and native Collection tabs");
+REXCVAR_DECLARE(bool, dbz3_heroe_eu);
+
+namespace dbz3 {
+inline bool HeroeRegionHabilitada() { return !g_guest_eu || REXCVAR_GET(dbz3_heroe_eu); }
+}
 
 namespace dbz3::pasarela {
 int RangoMejora(const std::string& clave, int valor, int pe_por_paso, int pe_primera);   // pasarela.h
 }
+
+REXCVAR_DEFINE_INT32(dbz3_cac_nimba21, 0, "DBZ3/Mods", "Nimba modular US 35: 0 original, 1 CORR21, 2 perfil despejado");
+REXCVAR_DEFINE_BOOL(dbz3_cac_majin_ult20, false, "DBZ3/Mods", "CaC Majin 35: Nudo de Marea");
+REXCVAR_DEFINE_BOOL(dbz3_cac_modular20, true, "DBZ3/Mods", "CaC: local modular HD catalog for the creator");
+namespace dbz3::cac::mod20 {
+bool Habilitado() {
+  return REXCVAR_GET(dbz3_cac_modular20) && REXCVAR_QUERY(bool, dbz3_cac100_pantallas) &&
+         REXCVAR_QUERY(bool, dbz3_heroe_ui_nueva);
+}
+bool RegionUS() {
+  static const bool us=dbz3::settings::ResolveRegion(dbz3::HostDataRoot())=="us";
+  return us;
+}
+bool Previsto(int cuerpo, int traje) {
+  return Habilitado() && traje==0 && !Familia(cuerpo).empty() && RegionUS();
+}
+const Catalogo& Para(int cuerpo,int traje) {
+  static const Catalogo vacio;
+  if (!Previsto(cuerpo,traje)) return vacio;
+  // El dibujo consulta el catálogo muchas veces por cuadro. Reverificar al confirmar y al cambiar un archivo.
+  struct Estado {
+    Catalogo banco;
+    std::array<std::filesystem::file_time_type, 3 + kEstilosHumanos.size()> fechas{};
+    std::chrono::steady_clock::time_point revisar{};
+    bool inicial = true;
+  };
+  static thread_local std::map<int,Estado> catalogos;
+  auto& e=catalogos[cuerpo];
+  const auto ahora=std::chrono::steady_clock::now();
+  if (ahora >= e.revisar) {
+    e.revisar = ahora + std::chrono::milliseconds(500);
+    const auto juego = dbz3::ModsRoot().parent_path();
+    const auto sub = Carpeta(cuerpo);
+    const auto dir = juego/"res"/"heroe"/"mod20"/sub;
+    std::error_code ec;
+    auto fecha=[&](const std::filesystem::path& p) { return std::filesystem::last_write_time(p,ec); };
+    decltype(e.fechas) fechas{fecha(dir/(std::to_string(Anfitrion(cuerpo))+".txt")), fecha(dir/"piezas.gz"),
+                              fecha(juego/"mod center hd"/"cac"/sub/"proveedor20.py")};
+    if (cuerpo == 10)
+      for (size_t i = 0; i < kEstilosHumanos.size(); ++i)
+        fechas[i + 3] = fecha(dir / kEstilosHumanos[i].archivo);
+    if (e.inicial || fechas!=e.fechas) {
+      e.fechas=fechas;
+      e.inicial=false;
+      e.banco=Cargar(juego,cuerpo,dbz3::launcher::Sha256File);
+      if (!e.banco) REXLOG_ERROR("CaC mod20: falta o no coincide el proveedor del cuerpo {}",cuerpo);
+    }
+  }
+  return e.banco;
+}
+bool Vigente(int cuerpo, int traje, const Heroe& h) {
+  if (!h.cac100.empty() || !Para(cuerpo,traje).Admite(h.mod20)) return false;
+  if (BuscaEstiloHumano(h.mod20) && !CombinacionEstiloHumano(h)) return false;
+  return Cargar(dbz3::ModsRoot().parent_path(),cuerpo,dbz3::launcher::Sha256File).Admite(h.mod20);
+}
+// Solo al abrir, iniciar o aplicar. No verificar archivos en cada cuadro.
+static bool FormasDisponibles(const std::filesystem::path& dir, const ModeloTaller& t) {
+  std::ifstream in(dir / (t.clave + ".txt"));
+  std::string linea, sello;
+  if (!std::getline(in, linea)) return false;
+  unsigned vistas = 0;
+  while (std::getline(in, linea)) {
+    std::istringstream fila(linea);
+    int forma;
+    std::string sobra;
+    if (!(fila >> forma >> sello) || fila >> sobra || forma < 0 || forma > 4 ||
+        (vistas & (1u << forma)) || !ClaveTaller(sello)) return false;
+    const auto amb = dir / (sello + ".amb");
+    if (dbz3::launcher::Sha256File(amb) != sello) return false;
+    vistas |= 1u << forma;
+  }
+  return in.eof() && (vistas & 1u);
+}
+std::vector<ModeloTaller> Talleres(int cuerpo, int traje) {
+  const auto& c = Para(cuerpo, traje);
+  if (!c) return {};
+  const auto dir = dbz3::ModsRoot().parent_path() / "cac_taller20";
+  auto modelos = LeerTalleres(dir, cuerpo, c, dbz3::launcher::Sha256File);
+  std::erase_if(modelos, [&](const ModeloTaller& t) {
+    return Portada(t.clave) && !FormasDisponibles(dir, t);
+  });
+  for (auto& t : modelos)
+    if (const auto* p = Portada(t.clave)) t.nombre = p->nombre;
+  auto orden = [](const ModeloTaller& t) {
+    int i = 0;
+    for (const auto& p : kPortadasTaller) {
+      if (p.clave == t.clave) return i;
+      ++i;
+    }
+    return t.nombre.ends_with(" v2") ? i : i + 1;
+  };
+  std::stable_sort(modelos.begin(), modelos.end(), [&](const auto& a, const auto& b) {
+    return orden(a) < orden(b);
+  });
+  return modelos;
+}
+} // namespace dbz3::cac::mod20
 
 namespace dbz3::heroe {
 namespace {
@@ -80,16 +216,16 @@ struct Fisico {
 };
 struct Raza {
   const char *es, *en, *fr, *de, *it;
-  Fisico cuerpos[6];
+  Fisico cuerpos[16];   // después de n: sólo para plantillas validadas; nunca se ofrecen como trajes libres
   int n;
 };
 const Raza kRazas[] = {
-    {"Saiyan", "Saiyan", "Saiyan", "Saiyajin", "Saiyan", {{0, 3}, {7, 2}, {39, 2}, {8, 2}}, 4},
-    {"Humano", "Human", "Humain", "Mensch", "Umano", {{10, 2}, {12, 2}, {13, 2}, {15, 2}}, 4},
+    {"Saiyan", "Saiyan", "Saiyan", "Saiyajin", "Saiyan", {{0, 3}, {7, 2}, {39, 2}, {8, 2}, {3,2}, {4,2}, {6,2}, {9,2}, {40,2}, {1,2}, {2,3}, {5,2}, {18,2}, {19,2}}, 4},
+    {"Humano", "Human", "Humain", "Mensch", "Umano", {{10, 2}, {12, 2}, {13, 2}, {15, 2}, {16,2}, {20,2}, {21,2}, {37,2}, {42,2}, {14,2}, {17,2}}, 4},
     {"Namekiano", "Namekian", "Namek", "Namekianer", "Namecciano", {{11, 2}}, 1},
-    {"Raza de Freezer", "Frieza Race", "Race de Freezer", "Freezers Volk", "Razza di Freezer", {{27, 2}, {38, 2}}, 2},
+    {"Raza de Freezer", "Frieza Race", "Race de Freezer", "Freezers Volk", "Razza di Freezer", {{27, 2}, {38, 2}, {41,2}}, 2},
     {"Majin", "Majin", "Majin", "Majin", "Majin", {{34, 2}, {36, 2}, {35, 2}}, 3},
-    {"Androide", "Android", "Androïde", "Androide", "Androide", {{30, 2}, {29, 2}, {28, 2}, {33, 2}}, 4},
+    {"Androide", "Android", "Androïde", "Androide", "Androide", {{30, 2}, {29, 2}, {28, 2}, {33, 2}, {32,2}, {43,2}}, 4},
     // G06a: IDs de catálogo, NO IDs de luchador; la geometría sale del creador UT.
     {"Saiyan (CaC UT)", "Saiyan (UT CaC)", "Saiyan (CaC UT)", "Saiyajin (UT CaC)", "Saiyan (UT CaC)",
      {{100, 17}, {101, 17}, {102, 17}, {103, 17}, {104, 17}, {105, 17}}, 6},
@@ -102,6 +238,13 @@ const Raza kRazas[] = {
     {"Majin F (piezas XV2)", "Majin F (XV2 parts)", "Majin F (pièces XV2)", "Majin F (XV2-Teile)", "Majin F (parti XV2)", {{115, 1}}, 1},
 };
 constexpr int kNumRazas = int(std::size(kRazas));
+int CuerposConPlantilla(int raza) {
+  const auto& r = kRazas[raza];
+  int n = r.n;
+  if (REXCVAR_GET(dbz3_cac100_piezas))
+    while (n < int(std::size(r.cuerpos)) && r.cuerpos[n].trajes != 0) ++n;
+  return n;
+}
 
 // Estilo de lucha: el moveset de ese luchador. Los 6 primeros son maestros (bonus por las Reglas + una capsula de
 // habilidad); el resto, su moveset tal cual.
@@ -113,20 +256,22 @@ struct Estilo {
   int hab = 0;                      // capsula de habilidad "para todos" (0 = ninguna)
   const char* hab_n = nullptr;
   const char* tec = nullptr;        // sus tecnicas (nombres del juego en ingles)
+  int crece_vida = 50, crece_dano = 1;   // lo que deja su entrenamiento al 100 % (CreceMaestros), con cualquier estilo puesto
 };
 // ponytail: nombres de tecnicas escritos a mano (en B3 son imagenes de data_usi, no texto); solo los de los
 // maestros, que ya estaban validados. Leer los rotulos #AZT del jugador si hace falta para todos.
 const Estilo kEstilos[] = {
-    {0, 110, 100, 500, 0, 378, "Rage!", "Kamehameha, Warp Kamehameha"},
-    {7, 120, 110, 0, 0, 385, "Serious!!", "Galick Gun, Final Flash"},
-    {11, 100, 85, 500, 0, 381, "Spirit!", "Makankosappo, Destructive Wave"},
-    {10, 100, 100, 0, -3, 445, "Concentration", "Kienzan, Kamehameha"},
-    {27, 115, 100, 0, -2, 384, "Serious!", "Death Beam, Second Form"},
-    {33, 100, 90, 1000, 0, 382, "Spirit!!", "Kamehameha, #17 Absorption"},
+    {0, 110, 100, 500, 0, 378, "Rage!", "Kamehameha, Warp Kamehameha", 150, 2},
+    {7, 120, 110, 0, 0, 385, "Serious!!", "Galick Gun, Final Flash", 0, 4},
+    {11, 100, 85, 500, 0, 381, "Spirit!", "Makankosappo, Destructive Wave", 250, 0},
+    {10, 100, 100, 0, -3, 445, "Concentration", "Kienzan, Kamehameha", 100, 2},
+    {27, 115, 100, 0, -2, 384, "Serious!", "Death Beam, Second Form", 50, 3},
+    {33, 100, 90, 1000, 0, 382, "Spirit!!", "Kamehameha, #17 Absorption", 200, 1},
     {4}, {8}, {12}, {13}, {18}, {19}, {20}, {30}, {29}, {28}, {34}, {36}, {37}, {38}, {39}, {40}, {14},
 };
 constexpr int kNumEstilos = int(std::size(kEstilos));
-constexpr int kNumMaestros = 6;
+constexpr int kNumMaestros = 6;   // los que tienen capsula, retos, saga y tecnicas por %. ENTRENAR se puede con los kNumEstilos.
+static_assert(kNumEstilos == dbz3::cac::kNumEntreno && kNumEstilos == kMaestros && kNumEstilos < 31);
 bool Desbloqueado(int id);   // s9: maestros, estilos y movesets que se abren con el progreso (abajo)
 
 // Sagas del Modo Heroe (studies 7, frente 02). Datos en res/heroe/sagas.toml: el de la carpeta del usuario (heroe/sagas.toml
@@ -149,6 +294,9 @@ struct SagaDef {
   std::vector<std::string> intro_es, intro_en, cierre_es, cierre_en;
   int maestro = -1;                  // se entrena al completar la saga (0..kNumMaestros-1); -1 ninguno
   int relevo = -1, relevo_k = 2;     // maestro de relevo (Tag Team) y el combate k en que entra
+  std::string acompanante;           // apoyo del camino o maestro de la rama. Ausente = en solitario.
+  int acompanante2 = -1;             // segundo compañero (ID nativo, 0-37); solo cuenta si hay primero
+  std::string acompanante2_mod;      // o un personaje de mod; si no está montado, vale el ID de arriba
   std::vector<Lucha> combates;
   rutas::Tramo ruta;                 // rutas (dbz3_heroe_rutas): etapa, condicion, cruce, marca, prioridad, opcionales
   std::string marca_opcional;        // marca que deja ganar el opcional del tramo (opc_namek...)
@@ -156,6 +304,7 @@ struct SagaDef {
   std::string lugar_es, lugar_en;                   // rutas: lugar del camino bajo su foto ("Namek", "Llanuras")
   int planeta = 1;                                  // 0 Tierra, 1 Namek (sagas.toml `planeta`)
   std::vector<std::string> opc_nombres;             // rutas: nombres de los rivales opcionales ("Dodoria", "Zarbon")
+  std::vector<int> opc_rivales;                     // y su ID, en el mismo orden (desbloqueos por vencerlos: Broly)
 };
 // Codigo de respaldo (si falta res/heroe/sagas.toml): las 4 sagas de siempre.
 struct PasoCodigo {
@@ -214,18 +363,18 @@ const SagaCodigo kSagasCodigo[] = {
        "Cell parfait t'attend dans son tournoi. C'est le combat décisif !",
        "Der perfekte Cell erwartet dich in seinem Turnier. Das ist der entscheidende Kampf!",
        "Cell perfetto ti aspetta nel suo torneo. È lo scontro decisivo!"}}},
-    {"Saga de Bu", "Buu Saga", "Saga de Boo", "Boo-Saga", "Saga di Majin Bu",
-     {{37, 35, 3000, 7, "Dabura, el rey de los demonios, quiere tu energía para Bu.",
+    {"Saga de Buu", "Buu Saga", "Saga de Boo", "Boo-Saga", "Saga di Majin Bu",
+     {{37, 35, 3000, 7, "Dabura, el rey de los demonios, quiere tu energía para Buu.",
        "Dabura, king of demons, wants your energy for Buu.",
        "Dabura, le roi des démons, veut ton énergie pour Boo.",
        "Dabura, der Dämonenkönig, will deine Energie für Boo.",
        "Dabura, il re dei demoni, vuole la tua energia per Bu."},
-      {34, 36, 4000, 6, "Bu se ha despertado. ¡No dejes que te convierta en chocolate!",
+      {34, 36, 4000, 6, "Buu se ha despertado. ¡No dejes que te convierta en chocolate!",
        "Buu has awakened. Don't let him turn you into chocolate!",
        "Boo s'est réveillé. Ne le laisse pas te changer en chocolat !",
        "Boo ist erwacht. Lass dich nicht in Schokolade verwandeln!",
        "Bu si è risvegliato. Non lasciare che ti trasformi in cioccolato!"},
-      {36, 35, 5000, 5, "Bu el puro, la forma más peligrosa. ¡Es el combate final!",
+      {36, 35, 5000, 5, "Buu el puro, la forma más peligrosa. ¡Es el combate final!",
        "Kid Buu, the most dangerous form. This is the final fight!",
        "Boo originel, la forme la plus dangereuse. C'est le combat final !",
        "Kid Boo, die gefährlichste Form. Das ist der letzte Kampf!",
@@ -304,13 +453,17 @@ std::vector<SagaDef> LeerSagas(const std::filesystem::path& ruta) {
       s.maestro = int((*st)["maestro"].value_or(int64_t(-1)));
       s.relevo = int((*st)["relevo"].value_or(int64_t(-1)));
       s.relevo_k = int((*st)["relevo_k"].value_or(int64_t(2)));
+      s.acompanante = Texto(*st, "acompanante");
+      s.acompanante2 = int((*st)["acompanante2"].value_or(int64_t(-1)));
+      s.acompanante2_mod = Texto(*st, "acompanante2_mod");
       s.ruta.etapa = int((*st)["etapa"].value_or(int64_t(-1)));   // rutas: solo las lee el ajuste dbz3_heroe_rutas
       s.ruta.condicion = Texto(*st, "condicion"), s.ruta.cruce = Texto(*st, "cruce_es"), s.ruta.marca = Texto(*st, "marca");
       s.ruta.prioridad = int((*st)["prioridad"].value_or(int64_t(0)));
       if (const toml::array* op = (*st)["opcional"].as_array()) {
         s.ruta.opcionales = int(op->size());
         for (const auto& o : *op)
-          if (const toml::table* ot = o.as_table()) s.opc_nombres.push_back(Texto(*ot, "nombre"));
+          if (const toml::table* ot = o.as_table())
+            s.opc_nombres.push_back(Texto(*ot, "nombre")), s.opc_rivales.push_back(int((*ot)["rival"].value_or(int64_t(-1))));
       }
       s.cruce_en = Texto(*st, "cruce_en"), s.pregunta_es = Texto(*st, "pregunta_es"), s.pregunta_en = Texto(*st, "pregunta_en");
       s.lugar_es = Texto(*st, "lugar_es"), s.lugar_en = Texto(*st, "lugar_en");
@@ -441,24 +594,28 @@ constexpr int kPHVida = 100, kPHDano = 2;
 // Maestro de relevo (Tag Team) y maestro entrenado de cada saga: en res/heroe/sagas.toml (SagaDef).
 // Si el heroe pelea con ese mismo ID, no entra (seria un espejo).
 // Entrenamiento por maestro (UT: % de entrenamiento). g_entreno[i] 0..100; 100 entrena el maestro i.
-int g_entreno[kNumMaestros] = {};
+int g_entreno[kNumEstilos] = {};
+std::array<int, retos::kTotal> g_retos{-1};   // dbz3_heroe_retos: progreso de los cinco retos de cada maestro (heroe_retos.inl)
 std::vector<std::string> g_desbloqueos;   // C3: ids conseguidos con los maestros (los guarda la ficha, cac.h)
 int g_esferas = 0, g_deseos = 0;   // C3: Esferas del Dragon recogidas (mascara de 7) y deseos de Shenron pendientes
 bool g_shenron_abierto = false;   // H01: reserva en esta sesion; la ficha conserva las Esferas hasta elegir
 bool g_deseo_sesion = false;      // un deseo de cambio de raza/cuerpo esta abierto (hasta guardar)
 bool g_raza_cerrada = false;      // el ultimo intento de cambiar raza/cuerpo se rechazo
-int g_bloqueo_maestro = 0;   // 1 si el ultimo intento de cambiar de maestro no se pudo (60% del actual)
+std::vector<int> g_ph_gastados;   // ramas de los PH gastados desde la ultima carga o combate (DeshacerPH); no se guarda
 
-// ---- Memoria del guest (solo imagen US: firma "_charasel.cpp", como roster_ext.cpp) ----
+// ---- Memoria del guest: firma "_charasel.cpp" US 0x82020700 / EU 0x82020708 (como roster_ext.cpp) ----
 constexpr uint32_t kChar372 = 0x82329CF0;
 constexpr uint32_t kChar96 = 0x8234ABB8;   // registro por ID (96 B): +80 = lista de capsulas por defecto (n + 7 u16)
-constexpr uint32_t kIdToSlot = 0x82020668;
+constexpr uint32_t kBspFid = 0x82333208;   // H3: fid del BSP de tecnicas por ID (0x82333208 + 4*ID; roster_ext kBsp)
 constexpr uint32_t kCostumeCounts = 0x8245F150;
 constexpr uint32_t kSignature = 0x82020700;
+constexpr uint32_t kSignatureEu = 0x82020708;
 uint8_t* Base() {
   rex::Runtime* rt = rex::Runtime::instance();
   uint8_t* b = rt ? rt->virtual_membase() : nullptr;
-  return b && std::memcmp(b + kSignature, "_charasel.cpp", 13) == 0 ? b : nullptr;
+  if (!b || !dbz3::HeroeRegionHabilitada()) return nullptr;
+  const bool eu = std::memcmp(b + kSignatureEu, "_charasel.cpp", 13) == 0;
+  return (eu || std::memcmp(b + kSignature, "_charasel.cpp", 13) == 0) ? b : nullptr;
 }
 uint32_t Be32(const uint8_t* p) { return uint32_t(p[0]) << 24 | uint32_t(p[1]) << 16 | uint32_t(p[2]) << 8 | p[3]; }
 uint16_t Be16(const uint8_t* p) { return uint16_t(p[0]) << 8 | p[1]; }
@@ -482,6 +639,8 @@ uint32_t FilaCara(uint8_t* b, uint32_t id, uint32_t traje) {
 
 struct Puesto {   // lo original del estilo mientras lleva el cuerpo (y el moveset) del heroe
   int estilo = -1, cuerpo = -1, traje = -1, moveset = -1;
+  int bsp_id = -1;          // H3: ID cuyo BSP de tecnicas se presto (el estilo o el heroe propio)
+  uint32_t bsp_fid = 0;     // y lo que tenia en 0x82333208 + 4*bsp_id, para devolverlo en Quitar
   uint8_t c372[372];
   std::vector<std::pair<uint32_t, uint32_t>> caras;   // fila de la tabla de caras -> su fichero original
 } g_puesto;
@@ -504,8 +663,12 @@ void PonerAuraEstilo(int estilo, int aura) {
   if (!b || aura <= 0 || estilo < 0 || estilo >= 64) return;
   uint8_t* dst = b + kAuraTipo + 40u * uint32_t(estilo);
   std::memcpy(g_aura_puesta.orig, dst, 5);
-  if (aura == 1) std::memset(dst, 0, 5);
-  else std::memcpy(dst, b + kAuraTipo + 5u * uint32_t(aura - 2), 5);
+  // HE6: la opcion solo cambia el aura (bytes 0-3). El byte 4 son los rayos fijos del cuerpo (0xFF = ninguno) y lo leen por
+  // igual mapa, nivel, combate y resultado (unico lector: sub_820B81D0): copiar el del SSJ2/SSJ3/SSJ4 a la forma BASE los
+  // dejaba puestos siempre. Las transformaciones conservan los suyos: sus filas no se tocan.
+  if (aura == 1) std::memset(dst, 0, 4);
+  else std::memcpy(dst, b + kAuraTipo + 5u * uint32_t(aura - 2), 4);
+  dst[4] = 0xFF;
   g_aura_puesta.estilo = estilo, g_aura_puesta.aura = aura;
   REXLOG_INFO("dbz3 heroe: aura {} puesta al estilo {} (tipo {})", aura, estilo, dst[0]);
 }
@@ -515,9 +678,13 @@ void Quitar() {
   if (uint8_t* b = Base()) {
     std::memcpy(b + kChar372 + uint32_t(g_puesto.estilo) * 372, g_puesto.c372, 372);
     for (const auto& [row, fid] : g_puesto.caras) W32(b + row + 8, fid);
+    if (g_puesto.bsp_id >= 0) {   // H3: devuelve el BSP de tecnicas del luchador
+      W32(b + kBspFid + uint32_t(g_puesto.bsp_id) * 4, g_puesto.bsp_fid);
+    }
     REXLOG_INFO("dbz3 heroe: estilo {} vuelve a su modelo", g_puesto.estilo);
   }
   g_puesto.caras.clear();
+  g_puesto.bsp_id = -1, g_puesto.bsp_fid = 0;
   g_puesto.estilo = g_puesto.cuerpo = g_puesto.traje = g_puesto.moveset = -1;
 }
 
@@ -581,6 +748,14 @@ void Vestir(int estilo, int cuerpo, int traje) {
     W32(r + 0x20, Be32(rd + 0x20));
     W32(r + 0x24, Be32(rd + 0x24));
     W32(r + 0x28, Be32(rd + 0x28));
+    if (donante >= 0 && estilo < 105 && donante < 105) {   // H3: el BSP de tecnicas (efectos) tambien es del donante
+      const uint32_t bf = Be32(b + kBspFid + uint32_t(donante) * 4);
+      if (bf != 0 && bf != 0xFFFFFFFFu) {
+        g_puesto.bsp_id = estilo; g_puesto.bsp_fid = Be32(b + kBspFid + uint32_t(estilo) * 4);
+        W32(b + kBspFid + uint32_t(estilo) * 4, bf);
+        REXLOG_INFO("dbz3 heroe: BSP de tecnicas {} ({}, cuerpo propio) para el estilo {}", bf, donante, estilo);
+      }
+    }
     g_puesto.estilo = estilo, g_puesto.cuerpo = cuerpo, g_puesto.traje = traje, g_puesto.moveset = donante;
     REXLOG_INFO("dbz3 heroe: moveset {} ({}) para el estilo {} en este combate (cuerpo propio)", donante,
                 M::Nombre(donante), estilo);
@@ -592,6 +767,14 @@ void Vestir(int estilo, int cuerpo, int traje) {
     W32(r + 0x20, Be32(rd + 0x20));
     W32(r + 0x24, Be32(rd + 0x24));
     W32(r + 0x28, Be32(rd + 0x28));
+    if (donante >= 0 && estilo < 105 && donante < 105) {   // H3: el BSP de tecnicas (efectos) tambien es del donante
+      const uint32_t bf = Be32(b + kBspFid + uint32_t(donante) * 4);
+      if (bf != 0 && bf != 0xFFFFFFFFu) {
+        g_puesto.bsp_id = estilo; g_puesto.bsp_fid = Be32(b + kBspFid + uint32_t(estilo) * 4);
+        W32(b + kBspFid + uint32_t(estilo) * 4, bf);
+        REXLOG_INFO("dbz3 heroe: BSP de tecnicas {} ({}) para el estilo {}", bf, donante, estilo);
+      }
+    }
   }
   const uint32_t nf = std::clamp<uint32_t>(Be32(r + 0xD0), 1, 8);
   const uint32_t tapon = estilo == 27 ? 6 : 96;   // capsula de otro (Kamehameha de Goku / Second Form de Freezer)
@@ -599,8 +782,10 @@ void Vestir(int estilo, int cuerpo, int traje) {
     std::memcpy(r + 212 + 20 * f + 2, rc + 212 + 2, 4);   // ID del modelo + su forma: la base del cuerpo
     if (f > 0) W16(r + 212 + 20 * f, tapon);
   }
-  if (const uint32_t fila = FilaCara(b, uint32_t(cuerpo), uint32_t(traje))) {
-    const uint32_t cara = Be32(b + fila + 8);
+  uint32_t cara = 0;   // traje extra con cara propia (traje_cara) o la fila de la tabla para (cuerpo, traje)
+  if (!dbz3::roster::CaraTraje(uint32_t(cuerpo), uint32_t(traje), &cara, nullptr))
+    if (const uint32_t fila = FilaCara(b, uint32_t(cuerpo), uint32_t(traje))) cara = Be32(b + fila + 8);
+  if (cara) {
     for (uint32_t row = kFaceTable; row < kFaceTable + 16 * 256 && Be32(b + row) != 0xFFFFFFFFu; row += 16) {
       if (Be32(b + row) != uint32_t(estilo)) continue;
       g_puesto.caras.emplace_back(row, Be32(b + row + 8));
@@ -626,7 +811,11 @@ int TrajesDe(const Fisico& c) {
   // Los FID 352 (capa larga) y 353 (Daimao) son modelos HD completos que
   // emplea el CaC. El selector original sólo anuncia dos trajes de Piccolo.
   const int minimo = c.id == 11 ? 4 : 1;
+  // Con trajes de mods manda la lista real de modelos: la del select solo cuenta los nativos desbloqueados.
+  int extra = 0;
+  if (const int total = dbz3::roster::TrajesTotales(uint32_t(c.id), &extra); extra > 0) return std::max(minimo, total);
   if (uint8_t* b = Base()) {
+    const uint32_t kIdToSlot = dbz3::GuestAddr(0x82020668u, 0x82020670u);
     const uint32_t slot = uint32_t(b[kIdToSlot + c.id * 2]) << 8 | b[kIdToSlot + c.id * 2 + 1];
     if (slot < 38 && b[kCostumeCounts + slot] >= 1 && b[kCostumeCounts + slot] <= 8)
       return std::max(minimo, int(b[kCostumeCounts + slot]));
@@ -647,7 +836,7 @@ void Ajustar() {
     g_raza = 0;
   }
   g_raza = std::clamp(g_raza, 0, kNumRazas - 1);
-  g_cuerpo = std::clamp(g_cuerpo, 0, kRazas[g_raza].n - 1);
+  g_cuerpo = std::clamp(g_cuerpo, 0, CuerposConPlantilla(g_raza) - 1);
   g_traje = std::clamp(g_traje, 0, TrajesDe(CuerpoAct()) - 1);
   g_estilo = std::clamp(g_estilo, 0, kNumEstilos - 1);
   g_moveset = std::clamp(g_moveset, -1, 63);   // validez del donante: MovesetValido (mods instalados) al aplicarlo
@@ -671,6 +860,8 @@ std::string Pct(int v) { return (v > 0 ? "+" : "") + std::to_string(v) + "%"; }
 std::filesystem::path PropioPath() { return dbz3::settings::UserDataRoot() / "hub_heroe.toml"; }
 }  // namespace
 int Nivel();
+// Luchador que presta los golpes al estilo 'id' ahora mismo (-1: ninguno). Lo lee sdbh.inl.
+int DonantePuesto(int id) { return id >= 0 && g_puesto.estilo == id ? g_puesto.moveset : -1; }
 
 // C8: sin Xenoverse 2 no hay piezas XV2. Se comprueba igual que xv2/xv2_leer.py: DBZ3_XENO2_CPK manda (si apunta a una
 // ruta que no existe, XV2 cuenta como no instalado) y, sin la variable, la ruta habitual y las bibliotecas de Steam.
@@ -680,82 +871,174 @@ bool Xv2PiezasActivas() {
     const std::string v(e);
     return !(v == "0" || v == "false" || v == "off" || v == "no");
   }
-  return Xv2Instalado() && dbz3::settings::CacXv2Piezas();
+  return dbz3::settings::CacXv2Piezas() && Xv2Instalado();
 }
 
-bool Xv2Instalado() { return dbz3::settings::Xv2Instalado(); }   // un solo detector (launcher/settings.cpp)
+// El juego esta (un solo detector, launcher/settings.cpp) y tambien el lector, que desde 1.5.8 va en el paquete «conversion»:
+// sin el, la vista previa del heroe se quedaba «preparandose» para siempre.
+bool Xv2Instalado() {
+  std::error_code ec;
+  return dbz3::settings::Xv2Instalado() &&
+         std::filesystem::is_regular_file(dbz3::ModsRoot().parent_path() / "mod center hd" / "xv2" / "xv2_cac_b3.py", ec);
+}
    // definido mas abajo (la traza del guardado propio lo usa)
 
 // Guardado PROPIO del Modo Heroe (hub_heroe.toml): el modo ya no depende de rpg.toml ni del Kumite. Se lee despues
 // de rpg.toml (si existe, manda) y se reescribe en cada guardado; las claves de rpg.toml se siguen escribiendo para
 // que una partida antigua no se pierda. El prefijo hub_ hace que el HUB enseñe su aviso de guardado.
+namespace {
+enum class EstadoPropio { ausente, valido, corrupto, inaccesible, versionNueva };
+
+EstadoPropio ExaminarPropio(const std::filesystem::path& ruta, toml::table& t) {
+  namespace fs = std::filesystem;
+  std::error_code ec;
+  if (!fs::exists(ruta, ec)) return ec ? EstadoPropio::inaccesible : EstadoPropio::ausente;
+  if (!fs::is_regular_file(ruta, ec)) return EstadoPropio::inaccesible;
+  const auto n = fs::file_size(ruta, ec);
+  if (ec) return EstadoPropio::inaccesible;
+  if (n > (1u << 20)) return EstadoPropio::corrupto;
+  std::ifstream in(ruta, std::ios::binary);
+  std::string bytes(size_t(n), '\0');
+  if (!in.read(bytes.data(), std::streamsize(n))) return EstadoPropio::inaccesible;
+  try {
+    t = toml::parse(bytes);
+  } catch (const toml::parse_error&) {
+    return EstadoPropio::corrupto;
+  }
+  const auto version = t["version"].value_or(int64_t(0));
+  if (version > 1) return EstadoPropio::versionNueva;
+  // Un corte justo tras una línea puede dejar un TOML sintácticamente válido.
+  // Casa y moveset lógico no existían en las primeras partidas de versión 1.
+  if (version != 1 || !t["version"].is_integer()) return EstadoPropio::corrupto;
+  for (auto k : {"heroe_raza", "heroe_cuerpo", "heroe_traje", "heroe_estilo", "heroe_moveset",
+                 "heroe_exp", "heroe_saga", "heroe_maestros"}) {
+    if (!t[k].is_integer() || !t[k].value<int>()) return EstadoPropio::corrupto;
+  }
+  for (auto k : {"heroe_color", "heroe_voz", "heroe_aura", "heroe_ph", "heroe_ph_vida", "heroe_ph_dano"})
+    if (t.contains(k) && (!t[k].is_integer() || !t[k].value<int>())) return EstadoPropio::corrupto;
+  if (t.contains("heroe_nombre") && !t["heroe_nombre"].is_string()) return EstadoPropio::corrupto;
+  const auto* entreno = t["heroe_entreno"].as_array();
+  if (!entreno || entreno->size() != kNumMaestros) return EstadoPropio::corrupto;
+  for (const auto& v : *entreno)
+    if (!v.is_integer() || !v.value<int>()) return EstadoPropio::corrupto;
+  if (t.contains("heroe_entreno_mas") && !t["heroe_entreno_mas"].is_array()) return EstadoPropio::corrupto;
+  return EstadoPropio::valido;
+}
+
+bool ConservarRoto(const std::filesystem::path& ruta) {
+  namespace fs = std::filesystem;
+  std::error_code ec;
+  auto roto = ruta;
+  roto += ".roto";
+  for (unsigned i = 1; fs::exists(roto, ec); ++i) {
+    roto = ruta;
+    roto += ".roto." + std::to_string(i);
+  }
+  if (!ec && fs::copy_file(ruta, roto, ec)) {
+    REXLOG_WARN("dbz3 heroe: guardado dañado conservado en {}", roto.string());
+    return true;
+  }
+  REXLOG_WARN("dbz3 heroe: no se pudo conservar {} ({})", ruta.string(), ec.message());
+  return false;
+}
+
+// Nunca se retira el destino antes del rename. Principal y copia siempre
+// se sustituyen con un temporal verificado en su propio directorio.
+bool CopiarPropio(const std::filesystem::path& origen, const std::filesystem::path& destino) {
+  namespace fs = std::filesystem;
+  auto temporal = destino;
+  temporal += ".tmp";
+  std::error_code ec;
+  toml::table verificacion;
+  if (fs::copy_file(origen, temporal, fs::copy_options::overwrite_existing, ec) &&
+      ExaminarPropio(temporal, verificacion) == EstadoPropio::valido) {
+    fs::rename(temporal, destino, ec);
+    if (!ec) return true;
+  }
+  REXLOG_WARN("dbz3 heroe: no se pudo actualizar {} desde {}", destino.string(), origen.string());
+  return false;
+}
+}  // namespace
+
 void LeerPropio() {
-  std::ifstream f(PropioPath(), std::ios::binary);
-  if (!f) {
-    std::error_code ec;
-    if (std::filesystem::exists(PropioPath(), ec))
-      REXLOG_WARN("dbz3 heroe: no se puede abrir {}: se usa rpg.toml o valores iniciales", PropioPath().string());
+  const auto path = PropioPath();
+  auto bak = path;
+  bak += ".bak";
+  toml::table t;
+  const auto estado = ExaminarPropio(path, t);
+  if (estado == EstadoPropio::versionNueva) {
+    REXLOG_WARN("dbz3 heroe: versión posterior de {}. Se conserva sin modificar", path.string());
     return;
   }
-  std::stringstream ss;
-  ss << f.rdbuf();
-  try {
-    const toml::table t = toml::parse(ss.str());
-    if (int(t["version"].value_or(int64_t(0))) != 1) return;
-    if (t.contains("heroe_casa")) g_casa = LeerCasa(t);
-    g_raza = int(t["heroe_raza"].value_or(int64_t(g_raza)));
-    g_cuerpo = int(t["heroe_cuerpo"].value_or(int64_t(g_cuerpo)));
-    g_traje = int(t["heroe_traje"].value_or(int64_t(g_traje)));
-    g_estilo = int(t["heroe_estilo"].value_or(int64_t(g_estilo)));
-    g_moveset = int(t["heroe_moveset"].value_or(int64_t(g_moveset)));
-    if (IdLogicoOn()) {
-      if (auto l = t["heroe_moveset_logico"].value<int64_t>()) {
-        g_moveset_logico = *l;
-      } else {   // partida de antes (plaza): se migra con el personaje que hay ahora en esa plaza, con respaldo
-        // Una ficha sin identidad no demuestra quien ocupaba una plaza reutilizable.
-        if (PaginasHeroe()) g_moveset_logico = -1;
-        else FijarMovesetLogico();
-        std::error_code ec;
-        const auto bak = std::filesystem::path(PropioPath().string() + ".antes_id_logico");
-        if (!std::filesystem::exists(bak, ec)) std::filesystem::copy_file(PropioPath(), bak, ec);
-        REXLOG_INFO("dbz3 heroe: partida sin id logico: moveset {} -> id {} (respaldo {})", g_moveset, g_moveset_logico,
-                    ec ? "fallido" : bak.filename().string());
-      }
+  if (estado != EstadoPropio::valido) {
+    const auto copia = ExaminarPropio(bak, t);
+    if (copia != EstadoPropio::valido) {
+      if (estado != EstadoPropio::ausente || copia != EstadoPropio::ausente)
+        REXLOG_WARN("dbz3 heroe: {} y su .bak no son legibles. Se usa rpg.toml o valores iniciales", path.string());
+      return;
     }
-    g_exp = std::max(0, int(t["heroe_exp"].value_or(int64_t(g_exp))));
-    g_saga = std::max(0, int(t["heroe_saga"].value_or(int64_t(g_saga))));
+    const bool restaurado = (estado == EstadoPropio::ausente ||
+                             (estado == EstadoPropio::corrupto && ConservarRoto(path))) && CopiarPropio(bak, path);
+    REXLOG_WARN("dbz3 heroe: partida recuperada de {}. Principal {}", bak.string(),
+                restaurado ? "restaurado" : "sin modificar, solo recuperada en memoria");
+  }
+  if (t.contains("heroe_casa")) g_casa = LeerCasa(t);
+  g_raza = int(t["heroe_raza"].value_or(int64_t(g_raza)));
+  g_cuerpo = int(t["heroe_cuerpo"].value_or(int64_t(g_cuerpo)));
+  g_traje = int(t["heroe_traje"].value_or(int64_t(g_traje)));
+  g_estilo = int(t["heroe_estilo"].value_or(int64_t(g_estilo)));
+  g_moveset = int(t["heroe_moveset"].value_or(int64_t(g_moveset)));
+  if (IdLogicoOn()) {
+    if (auto l = t["heroe_moveset_logico"].value<int64_t>()) {
+      g_moveset_logico = *l;
+    } else {   // partida de antes (plaza): se migra con el personaje que hay ahora en esa plaza, con respaldo
+      // Una ficha sin identidad no demuestra quien ocupaba una plaza reutilizable.
+      if (PaginasHeroe()) g_moveset_logico = -1;
+      else FijarMovesetLogico();
+      std::error_code ec;
+      const auto bak = std::filesystem::path(PropioPath().string() + ".antes_id_logico");
+      if (!std::filesystem::exists(bak, ec)) std::filesystem::copy_file(PropioPath(), bak, ec);
+      REXLOG_INFO("dbz3 heroe: partida sin id logico: moveset {} -> id {} (respaldo {})", g_moveset, g_moveset_logico,
+                  ec ? "fallido" : bak.filename().string());
+    }
+  }
+  g_exp = std::max(0, int(t["heroe_exp"].value_or(int64_t(g_exp))));
+  g_saga = std::max(0, int(t["heroe_saga"].value_or(int64_t(g_saga))));
   g_nombre = t["heroe_nombre"].value_or(std::string("Heroe"));
   g_color = int(t["heroe_color"].value_or(int64_t(0)));
   g_voz = int(t["heroe_voz"].value_or(int64_t(0)));
   g_aura = int(t["heroe_aura"].value_or(int64_t(0)));
-    g_ph = std::max(0, int(t["heroe_ph"].value_or(int64_t(g_ph))));
-    g_ph_vida = std::max(0, int(t["heroe_ph_vida"].value_or(int64_t(g_ph_vida))));
-    g_ph_dano = std::max(0, int(t["heroe_ph_dano"].value_or(int64_t(g_ph_dano))));
-    g_maestros = int(t["heroe_maestros"].value_or(int64_t(g_maestros))) & ((1 << kNumMaestros) - 1);
-    if (const toml::node* e = t.get("heroe_entreno")) {
-      if (const toml::array* arr = e->as_array()) {
-        int i = 0;
-        for (const toml::node& v : *arr) {
-          if (i < kNumMaestros) g_entreno[i++] = std::clamp(int(v.value_or(int64_t(0))), 0, 100);
-        }
+  g_ph = std::max(0, int(t["heroe_ph"].value_or(int64_t(g_ph))));
+  g_ph_vida = std::max(0, int(t["heroe_ph_vida"].value_or(int64_t(g_ph_vida))));
+  g_ph_dano = std::max(0, int(t["heroe_ph_dano"].value_or(int64_t(g_ph_dano))));
+  g_maestros = int(t["heroe_maestros"].value_or(int64_t(g_maestros))) & ((1 << kNumEstilos) - 1);
+  if (const toml::node* e = t.get("heroe_entreno")) {
+    if (const toml::array* arr = e->as_array()) {
+      int i = 0;
+      for (const toml::node& v : *arr) {
+        if (i < kNumMaestros) g_entreno[i++] = std::clamp(int(v.value_or(int64_t(0))), 0, 100);
       }
     }
-    REXLOG_INFO("dbz3 heroe: guardado propio {} (nivel {}, saga {}, {} PH, maestros {:02X})", PropioPath().string(),
-                Nivel(), g_saga, g_ph, g_maestros);
-    REXLOG_INFO("dbz3 heroe: casa cargada {}", g_casa == CasaHabitacion::kKame ? "kame" : "capsule");
-  } catch (const toml::parse_error&) {
-    REXLOG_WARN("dbz3 heroe: {} no se puede leer: se usa rpg.toml", PropioPath().string());
   }
+  // Los 17 de detras van en su propia clave: `heroe_entreno` sigue teniendo 6 y una version anterior aun abre este guardado.
+  if (const toml::array* mas = t["heroe_entreno_mas"].as_array())
+    for (size_t k = 0; k < mas->size() && int(k) + kNumMaestros < kNumEstilos; ++k)
+      g_entreno[kNumMaestros + int(k)] = std::clamp(int((*mas)[k].value_or(int64_t(0))), 0, 100);
+  REXLOG_INFO("dbz3 heroe: guardado propio {} (nivel {}, saga {}, {} PH, maestros {:02X})", PropioPath().string(),
+              Nivel(), g_saga, g_ph, g_maestros);
+  REXLOG_INFO("dbz3 heroe: casa cargada {}", g_casa == CasaHabitacion::kKame ? "kame" : "capsule");
 }
 
 void EscribirPropio() {
   std::error_code ec;
   const auto path = PropioPath();
   if (path.empty()) return;
-  const auto tmp = path.string() + ".tmp";
+  auto tmp = path, bak = path;
+  tmp += ".tmp";
+  bak += ".bak";
   std::ofstream o(tmp, std::ios::binary | std::ios::trunc);
   if (!o) {
-    REXLOG_WARN("dbz3 heroe: no se pudo abrir {}: el progreso del Modo Heroe puede no guardarse", tmp);
+    REXLOG_WARN("dbz3 heroe: no se pudo abrir {}: el progreso del Modo Heroe puede no guardarse", tmp.string());
     return;
   }
   o << "# Modo Heroe (src/heroe.cpp): guardado propio del modo, separado de la partida del juego.\n"
@@ -764,14 +1047,40 @@ void EscribirPropio() {
     << "\nheroe_estilo = " << g_estilo << "\nheroe_moveset = " << MovesetGuardable() << "\nheroe_exp = " << g_exp
     << "\nheroe_casa = " << int(g_casa);
   if (IdLogicoOn()) o << "\nheroe_moveset_logico = " << g_moveset_logico;
-  o << "\nheroe_saga = " << g_saga << "\nheroe_nombre = \"" << g_nombre << "\"\nheroe_color = " << g_color << "\nheroe_voz = " << g_voz << "\nheroe_aura = " << g_aura << "\nheroe_ph = " << g_ph << "\nheroe_ph_vida = " << g_ph_vida
+  o << "\nheroe_saga = " << g_saga << "\nheroe_nombre = " << toml::value{g_nombre} << "\nheroe_color = " << g_color << "\nheroe_voz = " << g_voz << "\nheroe_aura = " << g_aura << "\nheroe_ph = " << g_ph << "\nheroe_ph_vida = " << g_ph_vida
     << "\nheroe_ph_dano = " << g_ph_dano << "\nheroe_maestros = " << g_maestros << "\nheroe_entreno = ["
     << g_entreno[0] << ", " << g_entreno[1] << ", " << g_entreno[2] << ", " << g_entreno[3] << ", "
-    << g_entreno[4] << ", " << g_entreno[5] << "]\n";
+    << g_entreno[4] << ", " << g_entreno[5] << "]\nheroe_entreno_mas = [";
+  for (int i = kNumMaestros; i < kNumEstilos; ++i) o << (i > kNumMaestros ? ", " : "") << g_entreno[i];
+  o << "]\n";
   o.close();
   if (!o) {
-    REXLOG_WARN("dbz3 heroe: escritura incompleta de {}: el progreso del Modo Heroe puede no guardarse", tmp);
+    REXLOG_WARN("dbz3 heroe: escritura incompleta de {}: el progreso del Modo Heroe puede no guardarse", tmp.string());
     return;
+  }
+  toml::table verificacion;
+  if (ExaminarPropio(tmp, verificacion) != EstadoPropio::valido) {
+    REXLOG_WARN("dbz3 heroe: temporal inválido {}, se conserva la partida", tmp.string());
+    return;
+  }
+  const auto estado = ExaminarPropio(path, verificacion);
+  if (estado == EstadoPropio::versionNueva || estado == EstadoPropio::inaccesible) {
+    REXLOG_WARN("dbz3 heroe: se conserva {} sin sobrescribir", path.string());
+    return;
+  }
+  if (estado == EstadoPropio::valido) {
+    if (!CopiarPropio(path, bak)) return;
+  } else {
+    if (estado == EstadoPropio::corrupto && !ConservarRoto(path)) return;
+    const auto previo = ExaminarPropio(bak, verificacion);
+    if (previo == EstadoPropio::versionNueva || previo == EstadoPropio::inaccesible) {
+      REXLOG_WARN("dbz3 heroe: se conserva la copia no disponible {}", bak.string());
+      return;
+    }
+    if (previo == EstadoPropio::corrupto && !ConservarRoto(bak)) return;
+    if (previo == EstadoPropio::ausente || previo == EstadoPropio::corrupto) {
+      if (!CopiarPropio(tmp, bak)) return;
+    }
   }
   std::filesystem::rename(tmp, path, ec);
   if (ec) REXLOG_WARN("dbz3 heroe: no se pudo escribir {} ({})", path.string(), ec.message());
@@ -785,7 +1094,9 @@ int HookEntero(const char* nombre, int actual, int minimo, int maximo) {
   if (!v || !*v) return actual;
   return std::clamp(std::atoi(v), minimo, maximo);
 }
+void AplicarHooksSdbhPrueba();   // H3 fase 2: hooks de prueba de las tecnicas SDBH (definida junto al catalogo)
 void AplicarHooksDePrueba() {
+  AplicarHooksSdbhPrueba();
   const bool alguno = std::getenv("DBZ3_TEST_HEROE_RAZA") || std::getenv("DBZ3_TEST_HEROE_CUERPO") ||
                       std::getenv("DBZ3_TEST_HEROE_TRAJE") || std::getenv("DBZ3_TEST_HEROE_ESTILO") ||
                       std::getenv("DBZ3_TEST_HEROE_MOVESET") || std::getenv("DBZ3_TEST_HEROE_AURA") ||
@@ -796,11 +1107,11 @@ void AplicarHooksDePrueba() {
   // studies 8: saga de partida (H6: cierre de la ultima), maestros entrenados (mascara) y % de entrenamiento del
   // maestro 0..5 (formato "i:pct", H4)
   g_saga = HookEntero("DBZ3_TEST_HEROE_SAGA", g_saga, 0, 99);
-  g_maestros = HookEntero("DBZ3_TEST_HEROE_MAESTROS", g_maestros, 0, (1 << kNumMaestros) - 1);
+  g_maestros = HookEntero("DBZ3_TEST_HEROE_MAESTROS", g_maestros, 0, (1 << kNumEstilos) - 1);
   if (const char* e = std::getenv("DBZ3_TEST_HEROE_ENTRENO")) {
     const int i = std::atoi(e);
     const char* c = std::strchr(e, ':');
-    if (i >= 0 && i < kNumMaestros && c) g_entreno[i] = std::clamp(std::atoi(c + 1), 0, 100);
+    if (i >= 0 && i < kNumEstilos && c) g_entreno[i] = std::clamp(std::atoi(c + 1), 0, 100);
   }
   if (std::getenv("DBZ3_TEST_HEROE_ESFERAS")) {   // mascara de Esferas recogidas; 127 = las 7 -> un deseo
     g_esferas = HookEntero("DBZ3_TEST_HEROE_ESFERAS", g_esferas, 0, 127);
@@ -834,7 +1145,7 @@ void Leer(const toml::table& t) {
   g_ph = std::max(0, int(t["heroe_ph"].value_or(int64_t(0))));
   g_ph_vida = std::max(0, int(t["heroe_ph_vida"].value_or(int64_t(0))));
   g_ph_dano = std::max(0, int(t["heroe_ph_dano"].value_or(int64_t(0))));
-  g_maestros = int(t["heroe_maestros"].value_or(int64_t(0))) & ((1 << kNumMaestros) - 1);
+  g_maestros = int(t["heroe_maestros"].value_or(int64_t(0))) & ((1 << kNumEstilos) - 1);
   LeerPropio();   // su guardado manda sobre las claves de rpg.toml
   AplicarHooksDePrueba();
   Ajustar();
@@ -857,7 +1168,45 @@ void CambiarCasa() {
 }
 
 int Cuerpo() { return CuerpoAct().id; }
+// Modelo del Taller que lleva la ficha, si sigue en el índice. Para las pantallas sin sesión del creador.
+static const dbz3::cac::taller25::Modelo* ModeloTaller25() {
+  const auto& ficha25=dbz3::cac::Slot(dbz3::cac::SlotActivo());
+  if (dbz3::cac::mod20::VinculoTaller(ficha25.taller20)) {
+    const auto clave=std::string_view(ficha25.taller20).substr(0,64);
+    namespace I25=dbz3::cac::taller25;
+    static thread_local std::string anterior;
+    static thread_local I25::Modelo seleccionado;
+    if (anterior!=clave) {
+      anterior=clave;
+      seleccionado={};
+      const auto dir=dbz3::ModsRoot().parent_path()/"cac_taller20";
+      std::ifstream in(dir/"taller25.tsv");
+      for (std::string linea; std::getline(in,linea); ) {
+        if (!linea.starts_with(clave)) continue;
+        I25::Modelo m;
+        if (I25::Fila(linea,m) && I25::Material(dir,m,false)) seleccionado=std::move(m);
+        break;
+      }
+    }
+    if (seleccionado.cuerpo==Cuerpo() && seleccionado.receta==ficha25.taller20.substr(65)) return &seleccionado;
+  }
+  return nullptr;
+}
 std::string NombreCuerpo() {   // G06a: no mostrar Goku/Vegeta como cuerpo del creador
+  if (dbz3::cac::mod20::Habilitado()) {
+    const auto& r=dbz3::cac::Slot(dbz3::cac::SlotActivo()).mod20;
+    if (!r.empty()) {
+      const auto& catalogo=dbz3::cac::mod20::Para(Cuerpo(),g_traje);
+      if (!catalogo.Admite(r)) return T::T("Falta el proveedor","Missing provider");
+      if (const auto* estilo = dbz3::cac::mod20::BuscaEstiloHumano(r)) return std::string(estilo->nombre);
+      if (const auto* m=ModeloTaller25()) {
+        const auto& f=dbz3::cac::taller25::familias[m->familia];
+        return std::string(T::T(f.es,f.en)) + (m->femenino ? " F · " : " M · ") + dbz3::cac::taller25::NombreVisible(m->nombre);
+      }
+      if (catalogo.Nuevo()) return Cuerpo()==10 ? "Darío" : Cuerpo()==35 ? "Nimba" : "Alisio";
+      return T::T(catalogo.Nombre(r,false),catalogo.Nombre(r,true));
+    }
+  }
   if (CuerpoXv2(Cuerpo())) return L(kRazas[g_raza].es, kRazas[g_raza].en, kRazas[g_raza].fr, kRazas[g_raza].de, kRazas[g_raza].it);
   if (Cuerpo() < 100 || Cuerpo() > 105) return M::Nombre(Cuerpo());
   const int k = Cuerpo() - 100;
@@ -929,6 +1278,19 @@ const char* NombreTipoXv2(int tipo) {
 int Traje() { return g_traje; }
 
 namespace C = dbz3::cac;
+// El modelo lo identifica la receta, incluso si se retira su proveedor a mitad de sesión.
+bool EsLince() {
+  return Cuerpo() == 29 && C::Slot(C::SlotActivo()).mod20.starts_with("1:androide:");
+}
+bool LinceSinMontar() {
+  if (!EsLince()) return false;
+  const int id = IdPropio();
+  return id < 44 || id >= 64 || !C::mod20::Vigente(29, g_traje, C::Slot(C::SlotActivo()));
+}
+// Las formas de los androides y las absorciones de Bu tampoco son técnicas de Lince.
+static bool CapsulaAjenaLince(int cap) {
+  return (cap == 107 || cap == 110 || (cap >= 114 && cap <= 116) || cap == 123) && EsLince();
+}
 // studies 8 fase 2 (H2, heroe_api.h): los valores de la ficha activa que cambian el modelo, en el texto que entiende
 // vista_heroe.py --ficha (y que se guarda en mods/heroe_fichaN/ficha.txt al montar su traje de combate).
 bool Materiales17() { return REXCVAR_GET(dbz3_cac_materiales17) && !CuerpoPropio(Cuerpo()); }
@@ -938,9 +1300,118 @@ bool PeloCac2() { return REXCVAR_GET(dbz3_cac2_pelo) && !CuerpoPropio(Cuerpo()) 
 std::string ArgsFicha(int id, int traje, bool local) {
   return ArgsFicha(C::Slot(C::SlotActivo()), id, traje, local);
 }
-std::string ArgsFicha(const C::Heroe& h, int id, int traje, bool local) {
+REXCVAR_DEFINE_BOOL(dbz3_cac18_postura, false, "DBZ3/Mods", "CaC: optional per-bone local rotations in the donor's combat idle");
+bool PosturaCac18() { return REXCVAR_GET(dbz3_cac18_postura) && !CuerpoPropio(Cuerpo()); }
+// Forma parte de la clave de la malla Y del sello de combate. No es una pieza de la receta compartida.
+static bool FichaSinEdiciones();
+static bool UnidadesB3(int id) {
+  return REXCVAR_GET(dbz3_cac_piezas_b3) && id >= 0 && id < 44 && !dbz3::razas_b3::Familia(id) && !Xv2PiezasActivas();
+}
+// La mejora de formas solo vale en las figuras revisadas: Piccolo, Freezer, Bu gordo y Super Bu.
+static bool FormasB3(int id) {
+  return REXCVAR_GET(dbz3_cac_formas_b3) && (id == 11 || id == 27 || id == 34 || id == 35);
+}
+static std::string PoliticaModeloB3(int id, int traje) {
+  if (CuerpoPropio(id)) return {};
+  std::string formas = FormasB3(id) ? ";_formas_b3=1" : "";
+  const bool nuevas = REXCVAR_GET(dbz3_cac_piezas_nuevas) && id >= 0 && id < 44 && !Xv2PiezasActivas();
+  if (nuevas) formas += ";_piezas_nuevas=1";
+  if (UnidadesB3(id)) formas += ";_piezas_b3=1";
+  else if (!nuevas && !REXCVAR_GET(dbz3_cac_modelo_b3)) return formas;
+  // La misma excepcion que ArgsFormasCac2. _cejas_ssj3 solo se usa en la previa y se elimina del sello.
+  const bool cejas = REXCVAR_QUERY(bool, dbz3_cac_cejas_ssj3) ||
+      (id == 0 && traje == 0 && REXCVAR_QUERY(bool, dbz3_cac_cejas_ssj3_goku_nativo) &&
+       FichaSinEdiciones() && DonanteCombate() == 0);
+  return formas + (cejas ? ";_modelo_b3=1;_ssj3_b3=1" : ";_modelo_b3=1;_ssj3_b3=0");
+}
+namespace cac100 {
+Sesion Capturar() {
+  return {g_raza, g_cuerpo, g_traje, g_estilo, g_moveset, g_deseos, g_deseo_sesion, g_raza_cerrada, g_nombre};
+}
+void Restaurar(const Sesion& s) {
+  g_raza = s.raza; g_cuerpo = s.cuerpo; g_traje = s.traje; g_estilo = s.estilo; g_moveset = s.moveset;
+  g_deseos = s.deseos; g_deseo_sesion = s.abierto; g_raza_cerrada = s.cerrado; g_nombre = s.nombre;
+}
+static std::filesystem::path Directorio() {
+  const auto region = dbz3::settings::ResolveRegion(dbz3::HostDataRoot());
+  return dbz3::ModsRoot().parent_path() / "mods_cache" / "cac100" / (region == "eu" ? "eu" : "us") / "recetas";
+}
+static bool Coincide(const Entrada& e, int id, int traje) {
+  return !e.id.empty() && e.cuerpo == id && e.traje == traje && traje < TrajesDeId(id);
+}
+std::vector<Entrada> Plantillas() {
+  std::vector<Entrada> v;
+  if (!REXCVAR_GET(dbz3_cac100_piezas)) return v;
+  const auto dir = Directorio();
+  std::vector<int> ids;
+  for (int r = 0; r < 6; ++r)
+    for (int i = 0; i < CuerposConPlantilla(r); ++i) ids.push_back(kRazas[r].cuerpos[i].id);
+  std::error_code ec;
+  for (std::filesystem::directory_iterator it(dir, ec), fin; !ec && it != fin; it.increment(ec)) {
+    const auto& file = it->path();
+    if (file.extension() != ".ok") continue;
+    const auto name = file.stem().u8string();
+    Entrada e = Leer(dir, std::string(name.begin(), name.end()));
+    if (std::find(ids.begin(), ids.end(), e.cuerpo) != ids.end() && Coincide(e, e.cuerpo, e.traje)) v.push_back(std::move(e));
+  }
+  std::sort(v.begin(), v.end(), [](const auto& a, const auto& b) { return a.id < b.id; });
+  return v;
+}
+bool Disponible(const std::string& hex, int id, int traje) {
+  return REXCVAR_GET(dbz3_cac100_piezas) && Coincide(Leer(Directorio(), IdFicha(hex)), id, traje);
+}
+static std::string Parametros(const std::string& hex, int id, int traje, bool local) {
+  if (hex.empty() || !REXCVAR_GET(dbz3_cac100_piezas)) return {};
+  // Sólo el identificador y los ajustes viajan por código. No convertir texto libre en argumentos.
+  const std::string key = IdFicha(hex);
+  if (key.empty()) return ";cac100=invalida";
+  std::string r = ";cac100=" + hex;
+  if (local) {
+    // ArgsFicha también se llama desde el dibujado. No abrir el catálogo en cada cuadro.
+    static thread_local Entrada ultima;
+    static thread_local std::string anterior;
+    static thread_local std::chrono::steady_clock::time_point revisar;
+    const auto ahora = std::chrono::steady_clock::now();
+    if (anterior != key || ahora >= revisar) {
+      anterior = key;
+      ultima = Leer(Directorio(), key);
+      revisar = ahora + std::chrono::milliseconds(500);
+    }
+    r += ";dbz3_cac100_piezas=1;dbz3_cac100_taller=";
+    r += REXCVAR_GET(dbz3_cac100_taller) ? '1' : '0';
+    r += ";dbz3_cac100_color=";
+    r += REXCVAR_GET(dbz3_cac100_color) ? '1' : '0';
+    r += ";dbz3_modelo_sin_limites=";
+    r += rex::cvar::Query<bool>("dbz3_modelo_sin_limites") ? '1' : '0';
+    r += ";sello100=";
+    r += Coincide(ultima, id, traje) ? ultima.sello : "invalida";
+  }
+  return r;
+}
+} // namespace cac100
+// Nimba del taller está hecha sobre su propia pose: pelea siempre con el estilo 35, sin cambiar el elegido por el jugador.
+static bool NimbaTaller() {
+  const C::Heroe& h = C::Slot(C::SlotActivo());
+  return Cuerpo() == 35 && C::mod20::Previsto(35, g_traje) && !C::mod20::Taller(h).empty() &&
+         !(PosturaCac18() && (h.giro_pecho || !h.postura18.empty()));
+}
+// La vista y el sello de combate incluyen el perfil. El armario guarda sólo los ID de piezas.
+static std::string PerfilNimba21(const C::Heroe& h, int id, int traje) {
+  // La malla del taller se fabrica sobre la pose del perfil 2.
+  const int perfil = C::mod20::Taller(h).empty() ? REXCVAR_GET(dbz3_cac_nimba21) : 2;
+  if ((perfil != 1 && perfil != 2) || id != 35 || !h.mod20.starts_with("1:majin:") ||
+      !h.cac100.empty() || !C::mod20::Previsto(id, traje) || dbz3::g_guest_eu || dbz3::iwmini::Activo() ||
+      (PosturaCac18() && (h.giro_pecho || !h.postura18.empty())) || (DonanteCombate() != 35 && C::mod20::Taller(h).empty()) ||
+      !C::mod20::Para(id, traje).Admite(h.mod20)) return {};
+  return ";nimba21=" + std::to_string(perfil);
+}
+std::string ArgsFicha(const C::Heroe& original, int id, int traje, bool local) {
+  const bool pulido = local && id < 100 && dbz3::pulido100::Activo();
+  const C::Heroe& h = original;
   auto hsv = [](const C::Hsv& c) { return std::to_string(c.h) + "," + std::to_string(c.s) + "," + std::to_string(c.v); };
-  std::string s = "cuerpo=" + std::to_string(id) + ";traje=" + std::to_string(traje) + ";partes=";
+  const bool modular = !h.mod20.empty() && (!local || C::mod20::Habilitado());
+  const int host = modular ? C::mod20::Anfitrion(id) : id;
+  std::string s = "cuerpo=" + std::to_string(host) + ";traje=" + std::to_string(traje) + ";partes=";
   const int nz = CuerpoXv2(id) ? 6 : 4;   // XV2: piel|pelo|torso|piernas|botas|guantes; UT: Part 1..4
   for (int i = 0; i < nz; ++i) s += (i ? "|" : "") + hsv(h.parte[i]);
   if (CuerpoXv2(id)) {   // contrato de C6: xv2=bust:..,pants:..,boots:..,rist:..,cara:..,pelo:..
@@ -954,8 +1425,10 @@ std::string ArgsFicha(const C::Heroe& h, int id, int traje, bool local) {
   s += ";pelo=" + std::to_string(h.pelo) + ";c1=" + hsv(h.pelo_c1) + ";c2=" + hsv(h.pelo_c2) +
        ";logo=" + std::to_string(h.logo) + ";scouter=" + std::to_string(h.scouter);
   static constexpr const char* kB3Zone[] = {"torso", "piernas", "guantes", "botas"};
+  // El namekiano "original" (3600-3719) y las cabezas IA (3180-3183) estan retirados: nunca se envian al constructor.
+  auto namek_retirado = [&](int id) { return (h.raza == 2 && id >= 3600 && id < 3720) || (id >= 3180 && id <= 3183); };
   for (int i = 0; i < 4; ++i)
-    if (h.b3_piezas[i] >= 0) s += ";b3_" + std::string(kB3Zone[i]) + "=" + std::to_string(h.b3_piezas[i]);
+    if (h.b3_piezas[i] >= 0 && !namek_retirado(h.b3_piezas[i])) s += ";b3_" + std::string(kB3Zone[i]) + "=" + std::to_string(h.b3_piezas[i]);
   if (h.b3_accesorio >= 0) s += ";b3_accesorios=" + std::to_string(h.b3_accesorio);   // CAC-07a (vista_heroe accesorio_de)
   for (int i = 0; i < C::kNumCapas; ++i) {   // capa y mechones juntos, como en recetas.py
     if (h.capas[i].fid < 0) continue;
@@ -964,6 +1437,9 @@ std::string ArgsFicha(const C::Heroe& h, int id, int traje, bool local) {
       for (int b = 0, n = 0; b < 47; ++b)
         if (h.capas[i].quitar >> b & 1) s += (n++ ? std::string(",") : ";capa" + std::to_string(i + 1) + "_quitar=") + std::to_string(b);
   }
+  // Una ficha clásica puede conservar ropa en reposo. No se monta sobre su modelo.
+  const bool con_ropa = (!local || modular) && !h.vestuario.empty() && dbz3::vestuario::Activo();
+  if (con_ropa) s += ";vest=" + h.vestuario;   // Vestuario por zonas (mod center hd/cac/vestuario.py)
   if (!h.texcol.empty()) s += ";texcol=" + h.texcol;   // CAC-17: colores por entrada de textura (vista_heroe texcol_de)
   if (local && Materiales17() && id == Cuerpo() && traje == Traje()) {
     if (!h.material17.empty() && h.material17.size() <= 128 && h.material17.find_first_not_of("0123456789,|") == std::string::npos)
@@ -986,9 +1462,45 @@ std::string ArgsFicha(const C::Heroe& h, int id, int traje, bool local) {
     if (h.orig[i] >= 0) s += ";orig" + std::to_string(i + 1) + "=" + std::to_string(h.orig[i]);
   if (PeloCac2() && id == 0 && traje == 0 && C::FidPeloCac2(h.pelo_fid_cac2))
     s += ";pelo_fid_cac2=" + std::to_string(h.pelo_fid_cac2);
+  if (id == Cuerpo() && PosturaCac18()) {
+    if (h.giro_pecho) s += ";giro_pecho=" + std::to_string(h.giro_pecho);
+    if (!h.postura18.empty()) s += ";postura18=" + h.postura18;
+  }
+  if (local) s += PoliticaModeloB3(id, traje);
+  if (local && modular) s += PerfilNimba21(h, id, traje);
+  if (local && REXCVAR_GET(dbz3_heroe_ficha_unica)) {
+    // Campos numéricos sólo del montaje local. El sello de Python quita 'donante=', no 'modelo_donante='.
+    // Una sesión carga una sola región; no consultar el disco en cada cuadro del HUD.
+    static const bool eu = dbz3::settings::ResolveRegion(dbz3::HostDataRoot()) == "eu";
+    s += eu ? ";modelo_eu=1" : ";modelo_eu=0";
+    // Lince siempre se monta en el 29. Cambiar de estilo entre combates no cambia su malla.
+    s += ";modelo_donante=" + std::to_string(modular && (id == 29 || (id == 35 && !C::mod20::Taller(h).empty())) ? id : DonanteCombate());
+    s += pulido ? ";modelo_xv2=4" : ";modelo_xv2=0";
+  }
+  if (local && id < 100) {
+    // Solo se invalida el montaje local de las prendas que ahora tienen color propio en Kaioken.
+    s += con_ropa ? ";revision_b3=2813" : ";revision_b3=2812";   // 2812: Puno de Kaio rojo entero (vestuario.kaio_rojo)
+  }
+  if (pulido) s += ";dbz3_cac100_pulido=1";
+  if (modular && h.mod20.starts_with("1:saiyan:") && h.cola31 >= 0)
+    s += ";cola31=" + std::to_string(h.cola31);
+  if (modular) s += C::mod20::Parametros(C::mod20::Para(id,traje),h,local);
+  // Nimba sin su perfil (otro estilo o postura a mano) vuelve al montaje modular.
+
+  if (const auto taller = C::mod20::Taller(h); modular && !taller.empty() && (id != 35 || !PerfilNimba21(h, id, traje).empty())) {
+    s += ";taller20=" + std::string(taller);
+    if (!h.tintes25.empty() && C::tintes25::Leer(h.tintes25,taller)) s += ";tintes25=" + h.tintes25;
+  }
+  s += cac100::Parametros(h.cac100, id, traje, local);
   return s;
 }
 bool FichaNativa() {
+  // La vista rápida sin ficha no contiene las paletas locales de las prendas.
+  return !UnidadesB3(Cuerpo()) && FichaSinEdiciones();
+}
+static bool FichaSinEdiciones() {
+  if (C::mod20::Habilitado() && !C::Slot(C::SlotActivo()).mod20.empty()) return false;
+  if (REXCVAR_GET(dbz3_cac100_piezas) && !C::Slot(C::SlotActivo()).cac100.empty()) return false;
   if (CuerpoPropio(Cuerpo())) return false;   // G06a: siempre usar su malla propia
   if (dbz3::razas_b3::Familia(Cuerpo()) && !dbz3::razas_b3::Experimental()) return false;
   const C::Heroe& h = C::Slot(C::SlotActivo());
@@ -1004,6 +1516,7 @@ bool FichaNativa() {
   for (const auto& c : h.capas)
     if (c.fid >= 0) return false;          // CAC-15: capas
   if (Materiales17() && (!h.material17.empty() || !h.pintura17.empty())) return false;
+  // Las prendas solo cambian la vista modular, ya descartada arriba.
   if (!h.texcol.empty()) return false;     // CAC-17: colores por entrada
   for (int r : h.forma_receta)
     if (r >= 0) return false;              // CAC-19: formas con otra receta
@@ -1046,6 +1559,26 @@ void Utf8Entero(std::string& s) {
 // El texto de la ficha + el nombre (sin ; = " \ ni control, 24 bytes): lo que vista_heroe.py --combate recibe y guarda.
 REXCVAR_DEFINE_BOOL(dbz3_cac2_foto, true, "DBZ3/Mods", "CaC: native portrait pose and angle");
 bool FotoCac2() { return REXCVAR_GET(dbz3_cac2_foto) && !CuerpoPropio(Cuerpo()); }
+bool MareaDisponible() {
+  if (!REXCVAR_GET(dbz3_cac_majin_ult20) || g_raza != 4 || Cuerpo() != 35 || !TecnicasV2On() ||
+      dbz3::g_guest_eu || dbz3::iwmini::Activo() || REXCVAR_QUERY(bool, dbz3_modo_competitivo) ||
+      dbz3::net::Session::Get().active()) return false;
+  static const bool us = dbz3::settings::ResolveRegion(dbz3::HostDataRoot()) == "us";
+  const auto& h = C::Slot(C::SlotActivo());
+  if (!us || !h.cac100.empty() || (!h.mod20.empty() && (!C::mod20::Habilitado() ||
+      !C::mod20::Para(35, g_traje).Admite(h.mod20)))) return false;
+  const int don = DonanteEfectivo();
+  return don >= 0 && don < 44 && !(don >= 22 && don <= 26) && don != 31 &&
+         DonanteCombate() == don && MovesetValido(don);
+}
+bool MareaElegida() {
+  return C::Slot(C::SlotActivo()).marea20 && MareaDisponible();
+}
+void AlternarMarea() {
+  if (!MareaDisponible()) return;
+  auto& ficha = C::SlotEditable(C::SlotActivo());
+  ficha.marea20 = !ficha.marea20;
+}
 std::string ArgsPropio(bool local) {
   std::string n;
   for (const unsigned char c : g_nombre) {
@@ -1062,9 +1595,11 @@ std::string ArgsPropio(bool local) {
       if (h.ocultar >> i & 1) ocultar += (ocultar.empty() ? ";ocultar=" : ",") + std::to_string(i);
   // CAC-19: formas que son otra receta (formaN = hex de su texto de ficha; estallidoN = color de su estallido)
   std::string formas;
-  for (int i = 1; i < C::kMaxFormasReceta; ++i) {
+  const bool propia100 = (C::mod20::Habilitado() && !h.mod20.empty()) || (REXCVAR_GET(dbz3_cac100_piezas) && !h.cac100.empty());
+  for (int i = 1; !propia100 && RecetaFormaCac2() && i < C::kMaxFormasReceta; ++i) {
     const int r = h.forma_receta[i];
     if (r < 0 || r >= C::kMaxRecetas || h.recetas[r].ficha.empty()) continue;
+    if (REXCVAR_GET(dbz3_cac100_piezas) && !RecetaCompatibleForma(r)) continue;
     static constexpr char kHex[] = "0123456789abcdef";
     formas += ";forma" + std::to_string(i) + "=";
     for (const unsigned char c : h.recetas[r].ficha) { formas += kHex[c >> 4]; formas += kHex[c & 15]; }
@@ -1072,9 +1607,22 @@ std::string ArgsPropio(bool local) {
   }
   const std::string foto = FotoCac2() && (h.foto_pose || h.foto_yaw != 22) ?
       ";foto_pose=" + std::to_string(h.foto_pose) + ";foto_yaw=" + std::to_string(h.foto_yaw) : std::string();
-  return ArgsFicha(Cuerpo(), g_traje, local) + ocultar + formas + foto + ";nombre=" + n;
+  auto ficha = ArgsFicha(Cuerpo(), g_traje, local);
+  if (local && MareaElegida()) {
+    formas.clear();
+    ficha += ";marea20=1;marea_don=" + std::to_string(DonanteCombate());
+  }
+  if (!local) ficha += PerfilNimba21(h, Cuerpo(), g_traje);
+  if (!local) ficha += PoliticaModeloB3(Cuerpo(), g_traje);   // exportacion, sin rutas locales de pintura
+  return ficha + ocultar + formas + foto + ";nombre=" + n;
+}
+bool MareaRequiereMontaje() {
+  if (!MareaDisponible()) return false;
+  const std::string anterior = LineaFicha(dbz3::ModsRoot() / kModPropio / "ficha.txt");
+  return (MareaElegida() || anterior.find(";marea20=1;") != std::string::npos) && anterior != ArgsPropio();
 }
 struct PropioInfo {
+  int marea = 0;
   int id = -1;        // ID real del heroe en el roster de esta sesion (-1: no esta)
   int donante = -1;   // donante con el que se monto (su moveset/capsulas/aura ya estan en el registro)
   bool pendiente = false;   // montado en disco con la ficha de ahora, pero se activa al reiniciar
@@ -1082,10 +1630,12 @@ struct PropioInfo {
   std::chrono::steady_clock::time_point t{};
 } g_propio;
 const PropioInfo& Propio() {
+  static std::recursive_mutex cerrojo;   // lo preguntan el menú y el combate (gigantes.cpp)
+  const std::lock_guard guarda(cerrojo);
   CapturarPropio();
   const std::string args = ArgsPropio();
   const auto ahora = std::chrono::steady_clock::now();
-  if (g_propio.clave == args && ahora - g_propio.t < std::chrono::milliseconds(1500)) return g_propio;   // el HUD pregunta cada cuadro
+  if (g_propio.clave == args && ahora - g_propio.t < std::chrono::milliseconds(g_propio.id >= 0 ? 10000 : 1500)) return g_propio;   // el HUD pregunta cada cuadro; ya resuelto apenas cambia (S1-11)
   g_propio = PropioInfo{};
   g_propio.clave = args;
   g_propio.t = ahora;
@@ -1102,13 +1652,42 @@ const PropioInfo& Propio() {
     if (!l.empty() && l.back() == '\r') l.pop_back();
     if (l.rfind("#", 0) == 0) es = l.find(std::string("(mod ") + kModPropio + ")") != std::string::npos;
     else if (es && l.rfind("id = ", 0) == 0) g_propio.id = std::atoi(l.c_str() + 5);
+    else if (es && l.starts_with("marea20_capsula = ")) g_propio.marea = std::atoi(l.c_str() + sizeof("marea20_capsula = ") - 1);
     else if (es && l.rfind("donante = ", 0) == 0) g_propio.donante = std::atoi(l.c_str() + 10);
     else if (l == "[[personaje]]") es = false;
   }
   if (g_propio.id < 0 || dbz3::roster::DonorOf(uint32_t(g_propio.id)) < 0) g_propio.id = -1;
   return g_propio;
 }
+int CapsulaMarea() {
+  if (!MareaElegida()) return 0;
+  const auto& p = Propio();
+  if (p.id < 44 || p.id >= 64 || p.donante != DonanteEfectivo() || p.marea < 596 || p.marea >= 65535) return 0;
+  return p.marea;
+}
 int IdPropio() { return Propio().id; }
+float EscalaTalla() {
+  constexpr float kEscala[3] = {1.0f, 0.92f, 1.08f};   // cac.h Heroe::talla
+  return kEscala[std::clamp(C::Slot(C::SlotActivo()).talla, 0, 2)];
+}
+// Con un modelo del creador por piezas, nunca pelear en silencio con el cuerpo clásico. nullptr = listo.
+const char* AvisoModelo() {
+  if (!C::mod20::Habilitado() || C::Slot(C::SlotActivo()).mod20.empty()) return nullptr;
+  if (!C::mod20::RegionUS()) return C::mod20::AvisoRegion();
+  const auto& h = C::Slot(C::SlotActivo());
+  if (C::mod20::BuscaEstiloHumano(h.mod20) &&
+      (!C::mod20::Para(Cuerpo(), g_traje).Admite(h.mod20) || !C::mod20::CombinacionEstiloHumano(h)))
+    return T::T("El estilo humano no está disponible. Revisa sus archivos o cambia de plantilla.",
+                "The human style is unavailable. Check its files or choose another template.");
+  if (IdPropio() >= 0) return nullptr;
+  return Propio().pendiente ? T::T("Tu modelo está listo. Reinicia el juego para usarlo.", "Your model is ready. Restart the game to use it.")
+                            : T::T("Confirma tu modelo en Aspecto y reinicia el juego.", "Confirm your model in Appearance, then restart the game.");
+}
+// AvisoModelo solo pide confirmar (nada roto): rpg.cpp puede prepararlo solo.
+bool SinConfirmar() {
+  const char* a = AvisoModelo();
+  return a && C::mod20::RegionUS() && std::strcmp(a, T::T("Confirma tu modelo en Aspecto y reinicia el juego.", "Confirm your model in Appearance, then restart the game.")) == 0;
+}
 // El luchador de verdad de un combate del heroe: su ID propio si esta montado; si no, el del estilo (como antes).
 int Luchador(int estilo) {
   const int id = IdPropio();
@@ -1116,6 +1695,7 @@ int Luchador(int estilo) {
 }
 // Donante con el que se monta el heroe propio: el moveset elegido (ID nativo) o el del estilo.
 int DonanteCombate() {
+  if (NimbaTaller()) return 35;
   ResolverMoveset();
   const int e = EstiloId();
   return (g_moveset >= 0 && g_moveset != e && g_moveset < 44 && MovesetValido(g_moveset)) ? g_moveset : e;
@@ -1124,7 +1704,7 @@ int DonanteCombate() {
 // se le copian en memoria los ANM/CAM/gritos del donante de ahora (sin la correccion de altura del montaje).
 void VestirPropio(int id, int estilo) {
   ResolverMoveset();
-  const int don = (g_moveset >= 0 && g_moveset != estilo && MovesetValido(g_moveset)) ? g_moveset : estilo;
+  const int don = NimbaTaller() ? 35 : (g_moveset >= 0 && g_moveset != estilo && MovesetValido(g_moveset)) ? g_moveset : estilo;
   uint8_t* b = Base();
   if (!b || don == Propio().donante || don < 0 || don >= 64 || !MovesetValido(don)) return Quitar();
   if (g_puesto.estilo == id && g_puesto.moveset == don) return;
@@ -1136,6 +1716,14 @@ void VestirPropio(int id, int estilo) {
   W32(r + 0x20, Be32(rd + 0x20));
   W32(r + 0x24, Be32(rd + 0x24));
   W32(r + 0x28, Be32(rd + 0x28));
+  if (id >= 0 && id < 105 && don >= 0 && don < 105) {   // H3: el BSP de tecnicas (efectos) tambien es del donante
+    const uint32_t bf = Be32(b + kBspFid + uint32_t(don) * 4);
+    if (bf != 0 && bf != 0xFFFFFFFFu) {
+      g_puesto.bsp_id = id; g_puesto.bsp_fid = Be32(b + kBspFid + uint32_t(id) * 4);
+      W32(b + kBspFid + uint32_t(id) * 4, bf);
+      REXLOG_INFO("dbz3 heroe: BSP de tecnicas {} ({}) para el heroe propio (ID {})", bf, don, id);
+    }
+  }
   g_puesto.estilo = id, g_puesto.cuerpo = id, g_puesto.traje = 0, g_puesto.moveset = don;
   REXLOG_INFO("dbz3 heroe: el heroe propio (ID {}) toma el moveset de {} ({}) en este combate (montado con {})", id, don,
               M::Nombre(don), Propio().donante);
@@ -1147,6 +1735,8 @@ void VestirPropio(int id, int estilo) {
 // estado: 0 ficha nativa, 1 en el combate, 2 hecho pero sin montar (al reiniciar), 3 sin hacer / desactualizado.
 int TrajeCombate(int* estado) {
   int st = 3, t = g_traje;
+  // El editor consulta el estado de la ficha en cada refresco de la vista.
+  static thread_local std::string ultimo_desajuste;
   const PropioInfo& pr = Propio();
   if (pr.id >= 0) {   // el heroe es un personaje propio: su traje es el unico suyo
     st = 1, t = 0;
@@ -1160,7 +1750,8 @@ int TrajeCombate(int* estado) {
     std::string hecho;
     std::getline(ff, hecho);
     while (!hecho.empty() && (hecho.back() == '\r' || hecho.back() == ' ')) hecho.pop_back();
-    if (hecho == ArgsFicha(Cuerpo(), g_traje)) {
+    const auto esperado = ArgsFicha(Cuerpo(), g_traje);
+    if (hecho == esperado) {
       st = 2;
       std::ifstream rf(dbz3::ModsRoot() / "_roster" / "roster.toml");
       std::string l, mod_de;
@@ -1182,16 +1773,82 @@ int TrajeCombate(int* estado) {
         t = total - k + propio;
       }
     } else {
-      REXLOG_INFO("dbz3 heroe: traje de combate de la ficha {}: hecho con '{}', la ficha es '{}'", FichaNumero(), hecho,
-                  ArgsFicha(Cuerpo(), g_traje));
+      const auto aviso = std::to_string(FichaNumero()) + "\n" + hecho + "\n" + esperado;
+      if (aviso != ultimo_desajuste) {
+        REXLOG_INFO("dbz3 heroe: traje de combate de la ficha {}: hecho con '{}', la ficha es '{}'", FichaNumero(), hecho,
+                    esperado);
+        ultimo_desajuste = aviso;
+      }
     }
   }
+  if (st != 3) ultimo_desajuste.clear();
   if (estado) *estado = st;
   return t;
 }
+std::string TrajeAnadido() { return dbz3::roster::NombreTraje(uint32_t(Cuerpo()), g_traje); }
+std::string TrajeDeN() {
+  const std::string n = TrajeAnadido();
+  return std::to_string(g_traje + 1) + "/" + std::to_string(NumTrajes()) + (n.empty() ? "" : " \xC2\xB7 " + n);
+}
 int NumTrajes() { return TrajesDe(CuerpoAct()); }   // studies 8 H3 (heroe_api.h)
+// Arrancar vestido con la plantilla completa del catálogo verificado. La geometría
+// es propia. El ID del anfitrión se conserva para el combate y las transformaciones.
+static bool IniciarModelo(C::Heroe& h, int id, int variante) {
+  if (!h.mod20.empty() || !h.cac100.empty() || !h.taller20.empty()) return false;
+  const auto& c = C::mod20::Para(id, 0);
+  C::mod20::Seleccion piezas{};
+  if (!c) return false;
+  for (const auto& t : C::mod20::Talleres(id, 0)) {
+    const auto* p = C::mod20::Portada(t.clave);
+    if (!p || !p->inicial) continue;
+    auto prueba = h;
+    prueba.mod20 = t.receta;
+    prueba.taller20 = t.clave + ":" + t.receta;
+    // El Taller se refabrica y su índice pasa a otra clave con el mismo nombre: el héroe nuevo nace con la vigente.
+    const auto dir = dbz3::ModsRoot().parent_path() / "cac_taller20";
+    for (auto m : C::taller25::Leer(dir).modelos)
+      if (m.nombre == p->nombre && m.cuerpo == id && m.clave != t.clave && C::taller25::Material(dir, m, true)) {
+        prueba.mod20 = m.receta;
+        prueba.taller20 = m.clave + ":" + m.receta;
+        break;
+      }
+    if (C::mod20::Taller(prueba).empty()) break;  // conservar tintes
+    h.mod20 = prueba.mod20;
+    h.taller20 = prueba.taller20;
+    return true;
+  }
+  if (!c.Leer(c.coral, piezas)) return false;
+  const auto& cabezas = c.grupos[C::mod20::Cabeza];
+  if (variante > 0 && id == 0 && size_t(variante) < cabezas.size())
+    piezas[C::mod20::Cabeza] = cabezas[size_t(variante)].id;
+  const auto receta = c.Codigo(piezas);
+  if (!c.Admite(receta)) return false;
+  h.mod20 = receta;
+  return true;
+}
+
+void PrimeraFichaPropia() {
+  auto& h = C::SlotEditable(0);
+  if (!h.traje && IniciarModelo(h, h.cuerpo, 0))
+    REXLOG_INFO("dbz3 heroe: primera ficha por piezas, cuerpo {}, modelo {}", h.cuerpo, h.mod20);
+}
+
+int NuevaFichaPropia() {
+  const int slot = C::NuevoSlot();
+  if (slot < 0) return slot;
+  auto& h = C::SlotEditable(slot);
+  if (IniciarModelo(h, 0, slot)) {
+    h.raza = h.cuerpo = h.traje = 0;
+    REXLOG_INFO("dbz3 heroe: nueva ficha {} por piezas, modelo {}", slot + 1, h.mod20);
+  }
+  return slot;
+}
+
 static void LimpiarAspectoAnfitrion() {
   auto& h = C::SlotEditable(C::SlotActivo());
+  h.mod20.clear();
+  h.tintes25.clear();
+  if (REXCVAR_GET(dbz3_cac100_piezas)) h.cac100.clear();
   h.texcol.clear();   // las entradas pertenecen a las texturas de ese traje
   LimpiarMateriales17(h);
   for (auto& c : h.capas) c = {};   // también los bits de mechones
@@ -1280,7 +1937,14 @@ int CapsulasMoveset(int id) {
 // mano, asi que funciona igual con luchadores nativos, ports e importados. La carta de cada tecnica la arma
 // mod center hd/cac/tecnicas_cartas.py con las piezas del propio juego (nombre, duenyo, descripcion, coste, cara).
 // ---------------------------------------------------------------------------------------------------------------------
-int g_equipo[4] = {0, 0, 0, 0};   // capsulas equipadas del heroe (0 = hueco libre); la ficha las guarda
+int g_equipo[4] = {0, 0, 0, 0};   // equipo numérico nativo o antiguo; H3 usa las claves de la ficha activa
+static skc::Tabla TablaTecnicas(const uint8_t* b) {
+  if (!b) return {};
+  return skc::Abrir(Be32(b + 0x82375608), Be32(b + 0x8237560C),
+                    [b](uint32_t addr, size_t bytes) -> const uint8_t* {
+                      return dbz3::roster::FormSelectionRange(addr, bytes) ? b + addr : nullptr;
+                    });
+}
 const std::vector<Tecnica>& CatalogoTecnicas() {
   static std::vector<Tecnica> v;
   static bool listo = false;
@@ -1288,17 +1952,19 @@ const std::vector<Tecnica>& CatalogoTecnicas() {
   std::lock_guard<std::mutex> lk(mu);
   uint8_t* b = Base();
   if (!b || listo) return v;
-  const uint32_t pc = Be32(b + 0x82375608), pr = Be32(b + 0x8237560C);
-  if (pc < 0x82000000 || pr < 0x82000000) return v;
-  const uint32_t n = std::min<uint32_t>(Be32(b + pc + 0x10), 2048);
+  const auto tabla = TablaTecnicas(b);
+  const uint32_t n = tabla.cantidad;
   if (n < 100) return v;
   for (uint32_t i = 1; i < n; ++i) {
-    const uint8_t* r = b + pr + 40 * i;
+    const uint8_t* r = tabla.Buscar(int(i));
     if (r[8] != 0x21) continue;   // ataques (clase 0x21) con un solo duenyo (o dos)
-    const uint64_t own = uint64_t(Be32(r)) << 32 | Be32(r + 4);
+    const uint64_t own = (uint64_t(Be32(r)) << 32) | Be32(r + 4);
+    // Contar sólo dueños de origen para clasificar el ataque. Conservar la
+    // máscara completa en Tecnica para los estilos de mod que lo heredan.
+    const uint64_t origen = skc::DuenosDeOrigen(i, own);
     int cuantos = 0, don = -1;
     for (int k = 0; k < 64; ++k) {
-      if (own >> k & 1) {
+      if (origen >> k & 1) {
         ++cuantos;
         if (don < 0) don = k;
       }
@@ -1310,17 +1976,34 @@ const std::vector<Tecnica>& CatalogoTecnicas() {
   REXLOG_INFO("dbz3 heroe: catalogo de tecnicas: {} ataques con duenyo (de {} capsulas)", v.size(), n);
   return v;
 }
-int DonanteEfectivo() { const int mov = MovesetId(); return mov >= 0 ? mov : EstiloId(); }
+int DonanteEfectivo() { if (NimbaTaller()) return 35; const int mov = MovesetId(); return mov >= 0 ? mov : EstiloId(); }
 std::vector<int> CapsulasPremiadas();   // heroe_recompensas.inl (HEROE-REC): tecnicas ganadas como premio
 void PremiosAvisoVaciar();              // heroe_recompensas.inl
+// rpg::ConfirmarEventoHeroe termina en GuardarRutaActual (exito) o ImportarProgreso (reversion), bajo el mismo candado.
+struct CobroDu {
+  bool pendiente = false;
+  int zenie = 0;
+  std::vector<std::string> cuenta;
+  std::string final;
+#ifdef _WIN32
+  // Solo prueba 7: al confirmar o revertir el cobro se suelta el fichero automaticamente.
+  std::unique_ptr<std::FILE, decltype(&std::fclose)> bloqueo{nullptr, &std::fclose};
+#endif
+};
+static CobroDu g_cobro_du;
+static void ConfirmarCobroDu();
 void EvaluarRecompensas(int tramo, int rival, int forma);
+void RetosLista();                      // heroe_retos.inl (dbz3_heroe_retos)
+void EvaluarRetos(int m);
+static InfoPremio AvisoReto(const std::string& id);
 void ColeccionSincronizarConFichas();
 void RegistrarFinalColeccion(const std::string& fin);
 constexpr int kPrimeraCapsulaMod = 596;   // las capsulas de mod (Soul Punisher, Carga 00x...) no son tecnicas del Heroe
 bool TecnicasV2On();            // heroe_tecnicas_v2.inl (dbz3_heroe_tecnicas_v2)
 std::vector<int> InventarioV2();
 bool EsEsquiva(int cap);
-void TecnicasV2Victoria();
+enum class MaestriaVictoria { Todas, Sdbh, Nativas };
+void TecnicasV2Victoria(MaestriaVictoria ambito = MaestriaVictoria::Todas);
 int RazaEvo();
 const cac::reglas_raza::Tabla& ReglasRaza() {
   static const auto tabla = [] {
@@ -1331,8 +2014,326 @@ const cac::reglas_raza::Tabla& ReglasRaza() {
   }();
   return tabla;
 }
+
+// ---------------------------------------------------------------------------------------------------------------------
+// H3 (dbz3_heroe_sdbh): técnicas de los personajes de Heroes (SDBH) para el héroe.
+// El dato es NUESTRO: res/heroe/tecnicas_sdbh.toml (en el ZIP público solo filas NUESTRA) y, por cada paquete
+// instalado, mods/<paquete>/tecnicas_heroe.toml (las que llevan material de Heroes viajan con su paquete). Solo se lee
+// con el interruptor encendido. Cada fila se resuelve a la cápsula viva del personaje en mods/_roster/roster.toml
+// (nombre de cápsula + ki + rareza); los IDs de cápsula cambian con cada instalación. Sin paquete instalado, o si su
+// cápsula no casa, la fila no existe y nada falla. La cápsula solo se LANZA con el moveset de ese personaje como donante:
+// Vestir/VestirPropio copian a la fila del luchador del héroe el #CCM (camara.bin) y el banco ANM del donante, que es
+// donde están las entradas de la cápsula y sus clips; el cuerpo del héroe solo pone el modelo (esqueleto B3 común).
+// ---------------------------------------------------------------------------------------------------------------------
+bool SdbhOn() { return REXCVAR_GET(dbz3_heroe_sdbh); }
+struct SdbhRosterPkg {
+  std::string paquete, nombre;
+  int logico = -1, donante = -1, formas = 0;
+  std::vector<int> propias;   // capsulas propias de ataque (>=596, fuera de capsulas_forma), en orden de habilidades_ataques
+};
+struct SdbhRosterCap { std::string nombre; int ki = 0, rareza = -1, formas = 0; };
+struct SdbhFila {
+  std::string paquete, personaje, nombre, capsula_nombre, marca, clave;
+  int hueco = -1, ki = 0, capsula = 0, logico = -1, donante = -1;
+};
+struct SdbhDatos { std::map<std::string, SdbhRosterPkg> pkg; std::map<int, SdbhRosterCap> caps; };
+std::string SdbhTrim(std::string s) {
+  while (!s.empty() && (s.back() == ' ' || s.back() == '\t' || s.back() == '\r' || s.back() == '\n')) s.pop_back();
+  size_t i = 0;
+  while (i < s.size() && (s[i] == ' ' || s[i] == '\t')) ++i;
+  return s.substr(i);
+}
+std::string SdbhMinus(std::string s) {
+  for (char& c : s) if (c >= 'A' && c <= 'Z') c = char(c - 'A' + 'a');
+  return s;
+}
+std::vector<int> SdbhLista(const std::string& l) {   // "campo = [a, b, c]"
+  std::vector<int> v;
+  const size_t a = l.find('['), z = l.find(']');
+  if (a == std::string::npos || z == std::string::npos || z <= a) return v;
+  const char* fin = l.c_str() + z;
+  for (const char* p = l.c_str() + a + 1; p < fin;) {
+    while (p < fin && (*p == ' ' || *p == ',')) ++p;
+    if (p >= fin) break;
+    char* q = nullptr;
+    const long n = std::strtol(p, &q, 10);
+    if (q == p) { ++p; continue; }
+    v.push_back(int(n)); p = q;
+  }
+  return v;
+}
+SdbhDatos SdbhLeerRoster() {
+  SdbhDatos d;
+  std::ifstream f(dbz3::ModsRoot() / "_roster" / "roster.toml");
+  if (!f) return d;
+  SdbhRosterPkg cur; bool en_personaje = false;
+  SdbhRosterCap cap_cur; int cap_id = -1; bool en_capsula = false;
+  std::vector<int> ataque, capsulas, caps_forma, hereda;
+  std::set<int> ids_capsula;
+  auto tiene = [](const std::vector<int>& v, int x) { return std::find(v.begin(), v.end(), x) != v.end(); };
+  auto cerrar_capsula = [&]() {
+    if (en_capsula && cap_id >= kPrimeraCapsulaMod && cap_id < 65535) {
+      if (!ids_capsula.insert(cap_id).second) d.caps.erase(cap_id);
+      else if (cap_cur.rareza >= 0 && !cap_cur.nombre.empty() && cap_cur.nombre != "hueco reservado")
+        d.caps.emplace(cap_id, cap_cur);
+    }
+    en_capsula = false; cap_id = -1; cap_cur = SdbhRosterCap{};
+  };
+  auto cerrar_personaje = [&]() {
+    if (en_personaje && !cur.paquete.empty() && cur.logico >= 0) {
+      std::vector<int> propias;
+      auto meter = [&](int x) {
+        if (x < kPrimeraCapsulaMod || tiene(caps_forma, x) || tiene(propias, x)) return;
+        propias.push_back(x);
+      };
+      for (int x : ataque) meter(x);
+      for (int x : capsulas) meter(x);
+      for (int x : hereda) meter(x);
+      cur.propias = propias;   // se filtran por nombre de capsula al final (las capsulas van despues en roster.toml)
+      auto [it, nueva] = d.pkg.emplace(cur.paquete, cur);
+      if (!nueva) it->second.logico = -1;   // dos bloques del mismo paquete
+    }
+    en_personaje = false; cur = SdbhRosterPkg{};
+    ataque.clear(); capsulas.clear(); caps_forma.clear(); hereda.clear();
+  };
+  std::string linea;
+  while (std::getline(f, linea)) {
+    const std::string l = SdbhTrim(linea);
+    if (l.empty()) continue;
+    if (l == "[[personaje]]") { cerrar_capsula(); cerrar_personaje(); en_personaje = true; continue; }
+    if (l == "[[capsula]]") { cerrar_capsula(); cerrar_personaje(); en_capsula = true; continue; }
+    if (l.rfind("[[", 0) == 0) { cerrar_capsula(); cerrar_personaje(); continue; }
+    if (l.rfind("#", 0) == 0) {
+      if (en_capsula) {
+        if (cap_cur.nombre.empty()) cap_cur.nombre = SdbhTrim(l.substr(1));   // "# Nombre" de [[capsula]] (sin "(mod ...)")
+      } else if (en_personaje) {
+        const size_t p = l.rfind("(mod ");
+        if (p != std::string::npos && l.back() == ')') {
+          cur.paquete = l.substr(p + 5, l.size() - p - 6);
+          cur.nombre = SdbhTrim(l.substr(1, p - 1));
+        }
+      }
+      continue;
+    }
+    if (en_capsula) {
+      if (l.rfind("id = ", 0) == 0) cap_id = std::atoi(l.c_str() + 5);
+      else if (l.rfind("registro = \"", 0) == 0 && l.size() >= 12 + 80) {
+        const std::string hx = l.substr(12, 80);
+        auto hex = [](char c) -> int {
+          if (c >= '0' && c <= '9') return c - '0';
+          if (c >= 'a' && c <= 'f') return c - 'a' + 10;
+          if (c >= 'A' && c <= 'F') return c - 'A' + 10;
+          return -1;
+        };
+        uint8_t b[40] = {};
+        bool ok = true;
+        for (int i = 0; i < 40 && ok; ++i) {
+          const int hi = hex(hx[size_t(2 * i)]), lo = hex(hx[size_t(2 * i + 1)]);
+          if (hi < 0 || lo < 0) ok = false; else b[i] = uint8_t((hi << 4) | lo);
+        }
+        if (ok) { cap_cur.ki = b[15] / 10; cap_cur.rareza = b[10] >> 4; cap_cur.formas = b[14]; }
+      }
+      continue;
+    }
+    if (!en_personaje) continue;
+    if (l.rfind("id = ", 0) == 0) cur.logico = std::atoi(l.c_str() + 5);
+    else if (l.rfind("donante = ", 0) == 0) cur.donante = std::atoi(l.c_str() + 10);
+    else if (l.rfind("formas = ", 0) == 0) cur.formas = std::atoi(l.c_str() + 9);
+    else if (l.rfind("capsulas = ", 0) == 0) capsulas = SdbhLista(l);
+    else if (l.rfind("capsulas_forma = ", 0) == 0) caps_forma = SdbhLista(l);
+    else if (l.rfind("habilidades_ataques = ", 0) == 0) ataque = SdbhLista(l);
+    else if (l.rfind("hereda = ", 0) == 0) hereda = SdbhLista(l);
+  }
+  cerrar_capsula(); cerrar_personaje();
+  for (auto& par : d.pkg) {
+    auto& v = par.second.propias;
+    v.erase(std::remove_if(v.begin(), v.end(), [&](int x) { return d.caps.count(x) == 0; }), v.end());
+  }
+  return d;
+}
+void SdbhLeerToml(const std::filesystem::path& ruta, const std::string& paquete_forzado, std::vector<SdbhFila>& out) {
+  std::error_code ec;
+  if (!std::filesystem::exists(ruta, ec)) return;
+  try {
+    const toml::table t = toml::parse_file(ruta.string());
+    const toml::array* a = t["tecnica"].as_array();
+    if (!a) return;
+    for (const auto& e : *a) {
+      const toml::table* x = e.as_table();
+      if (!x) continue;
+      SdbhFila f;
+      f.paquete = paquete_forzado.empty() ? (*x)["paquete"].value_or(std::string{}) : paquete_forzado;
+      f.personaje = (*x)["personaje"].value_or(std::string{});
+      f.nombre = (*x)["nombre"].value_or(std::string{});
+      f.capsula_nombre = (*x)["capsula"].value_or(f.nombre);
+      f.marca = (*x)["marca"].value_or(std::string{"HEROES"});
+      f.hueco = int((*x)["hueco"].value_or(int64_t(-1)));
+      f.ki = int((*x)["ki"].value_or(int64_t(0)));
+      if (f.paquete.empty() || f.capsula_nombre.empty() || f.hueco < 0 || f.hueco > 2) continue;
+      out.push_back(std::move(f));
+    }
+  } catch (const toml::parse_error&) {
+    REXLOG_WARN("dbz3 heroe: sdbh: {} no se puede leer", ruta.string());
+  }
+}
+std::vector<SdbhFila> SdbhConstruir() {
+  const SdbhDatos d = SdbhLeerRoster();
+  std::vector<SdbhFila> crudas;
+  std::error_code ec;
+  const std::filesystem::path ud = dbz3::settings::UserDataRoot() / "heroe" / "tecnicas_sdbh.toml";
+  const std::filesystem::path res = dbz3::ModsRoot().parent_path() / "res" / "heroe" / "tecnicas_sdbh.toml";
+  if (std::filesystem::exists(ud, ec)) SdbhLeerToml(ud, "", crudas);
+  else if (std::filesystem::exists(res, ec)) SdbhLeerToml(res, "", crudas);
+  for (const auto& par : d.pkg) SdbhLeerToml(dbz3::ModsRoot() / par.first / "tecnicas_heroe.toml", par.first, crudas);
+  std::map<int, int> paquetes_por_logico;
+  for (const auto& par : d.pkg) ++paquetes_por_logico[par.second.logico];
+  std::vector<SdbhFila> candidatas;
+  int sin_capsula = 0;
+  for (SdbhFila f : crudas) {
+    const auto it = d.pkg.find(f.paquete);
+    if (it == d.pkg.end()) continue;   // paquete no instalado: su tecnica no existe
+    const SdbhRosterPkg& p = it->second;
+    if (p.logico < 64 || paquetes_por_logico.at(p.logico) != 1) continue;   // donante lógico inequívoco
+    f.logico = p.logico; f.donante = p.donante;
+    if (f.personaje.empty()) f.personaje = p.nombre;
+    const std::string quiero = SdbhMinus(SdbhTrim(f.capsula_nombre));
+    std::pair<bool, int> mejor{};
+    bool empate = false;
+    for (int cap : p.propias) {
+      const auto& c = d.caps.at(cap);
+      if (SdbhMinus(SdbhTrim(c.nombre)) != quiero) continue;
+      // Preferir el ki exacto y luego rareza alta para definitiva o baja para especial.
+      const std::pair orden{f.ki > 0 && c.ki == f.ki, f.hueco == 0 ? c.rareza : -c.rareza};
+      if (!f.capsula || orden > mejor) {
+        f.capsula = cap;
+        mejor = orden;
+        empate = false;
+      } else if (orden == mejor) empate = true;
+    }
+    if (!f.capsula || empate) { ++sin_capsula; continue; }
+    const auto& c = d.caps.at(f.capsula);
+    // El prefijo de longitud distingue el paquete del nombre aunque contengan ':'.
+    f.clave = std::to_string(f.paquete.size()) + ":" + f.paquete + quiero +
+              ":" + std::to_string(c.ki) + ":" + std::to_string(c.rareza);
+    candidatas.push_back(std::move(f));
+  }
+  std::vector<SdbhFila> v;
+  int colisiones = 0;
+  for (const auto& f : candidatas) {
+    if (std::any_of(candidatas.begin(), candidatas.end(), [&](const SdbhFila& otra) {
+          if (f.capsula == otra.capsula) return f.clave != otra.clave || f.hueco != otra.hueco;
+          return f.clave == otra.clave;
+        })) {
+      ++colisiones;
+      continue;
+    }
+    if (std::none_of(v.begin(), v.end(), [&](const SdbhFila& otra) { return f.capsula == otra.capsula; }))
+      v.push_back(f);
+  }
+  REXLOG_INFO("dbz3 heroe: sdbh: {} tecnicas de {} paquetes instalados ({} filas sin capsula inequivoca, {} en colision)",
+              v.size(), d.pkg.size(), sin_capsula, colisiones);
+  return v;
+}
+const std::vector<SdbhFila>& FilasSdbh() {
+  static const std::vector<SdbhFila> v = SdbhConstruir();
+  return v;
+}
+const SdbhFila* SdbhFilaDeCapsula(int cap) {
+  if (!SdbhOn() || cap < kPrimeraCapsulaMod) return nullptr;
+  for (const SdbhFila& f : FilasSdbh()) if (f.capsula == cap) return &f;
+  return nullptr;
+}
+// Los IDs antiguos sin identidad se conservan en su ficha y se omiten con H3 activo.
+static int ResolverEquipo(const C::Heroe& h, int k, int numerica) {
+  const auto& clave = h.equipo_sdbh[k];
+  if (!clave.empty()) {
+    if (SdbhOn()) {
+      for (const auto& f : FilasSdbh())
+        if (f.clave == clave && f.hueco == k) return f.capsula;
+    }
+    return 0;
+  }
+  return SdbhOn() && numerica >= kPrimeraCapsulaMod ? 0 : numerica;
+}
+static int CapsulaEnHueco(int k) {
+  return ResolverEquipo(C::Slot(C::SlotActivo()), k, g_equipo[k]);
+}
+int TecnicasEnFicha(const C::Heroe& h) {
+  int n = 0;
+  for (int k = 0; k < (TecnicasV2On() ? 4 : 3); ++k) n += ResolverEquipo(h, k, h.equipo[k]) != 0;
+  return n;
+}
+static void AsignarCapsulaEnHueco(int k, int cap) {
+  auto& ficha = C::SlotEditable(C::SlotActivo());
+  const auto* f = SdbhFilaDeCapsula(cap);
+  ficha.equipo_sdbh[k] = f ? f->clave : std::string{};
+  if (f) ficha.inv_sdbh.try_emplace(f->clave);
+  ficha.equipo[k] = g_equipo[k] = f ? 0 : cap;
+}
+static void ExportarEquipo(C::Heroe& h, const std::vector<int>& inv) {
+  for (int cap : inv) {
+    if (SdbhOn() && cap >= kPrimeraCapsulaMod) {
+      if (const auto* f = SdbhFilaDeCapsula(cap)) h.inv_sdbh.try_emplace(f->clave);
+    } else if (std::find(h.inv.begin(), h.inv.end(), cap) == h.inv.end()) {
+      h.inv.push_back(cap);
+    }
+  }
+  for (int k = 0; k < 4; ++k)
+    if (k < 3 || TecnicasV2On()) h.equipo[k] = h.equipo_sdbh[k].empty() ? g_equipo[k] : 0;
+}
+int SdbhProxyActual(int logico) {   // plaza <64 del personaje si esta en la pagina cargada (la del heroe va por binding)
+  const int p = dbz3::roster::HeroRosterGuest(logico);
+  if (p >= 0) return p;
+  for (int id = 44; id < 64; ++id)
+    if (dbz3::roster::LogicalForProxy(id) == int64_t(logico)) return id;
+  return -1;
+}
+bool SdbhInstalada(int cap) { return SdbhFilaDeCapsula(cap) != nullptr; }
+int SdbhTipo(int cap) {
+  const SdbhFila* f = SdbhFilaDeCapsula(cap);
+  return f ? f->hueco : -1;
+}
+bool SdbhActiva(int cap) {
+  const SdbhFila* f = SdbhFilaDeCapsula(cap);
+  if (!f) return false;
+  const int proxy = SdbhProxyActual(f->logico);
+  return proxy >= 0 && proxy == DonanteEfectivo();
+}
+void AplicarHooksSdbhPrueba() {
+  if (const char* m = std::getenv("DBZ3_TEST_HEROE_SDBH_MOVESET")) {   // id logico del paquete (>=64) para el moveset donante
+    const int id = std::atoi(m);
+    if (id >= 64) PonerMoveset(id);
+    REXLOG_INFO("dbz3 heroe: prueba: moveset SDBH pedido {} -> donante efectivo {}", id, DonanteEfectivo());
+  }
+  if (const char* e = std::getenv("DBZ3_TEST_HEROE_EQUIPAR")) {   // "hueco:capsula;hueco:capsula" pasa por Equipar
+    std::string s = e;
+    while (!s.empty()) {
+      const size_t sep = s.find(';');
+      const std::string it = s.substr(0, sep);
+      s = sep == std::string::npos ? std::string() : s.substr(sep + 1);
+      const size_t col = it.find(':');
+      if (col == std::string::npos) continue;
+      const int k = std::atoi(it.c_str()), cap = std::atoi(it.c_str() + col + 1);
+      const int antes = (k >= 0 && k < 4) ? CapsulaEnHueco(k) : -1;
+      Equipar(k, cap);
+      REXLOG_INFO("dbz3 heroe: prueba: equipar hueco {} capsula {}: {} -> {}", k, cap, antes, (k >= 0 && k < 4) ? CapsulaEnHueco(k) : -1);
+    }
+  }
+  if (const char* e = std::getenv("DBZ3_TEST_HEROE_EQUIPO")) {   // "cap0,cap1,cap2,cap3" en crudo (prueba de guardado/carga)
+    std::string s = e;
+    for (int k = 0; k < 4 && !s.empty(); ++k) {
+      const size_t c = s.find(',');
+      AsignarCapsulaEnHueco(k, std::atoi(s.substr(0, c).c_str()));
+      s = c == std::string::npos ? std::string() : s.substr(c + 1);
+    }
+    REXLOG_INFO("dbz3 heroe: prueba: equipo forzado {} {} {} {}", CapsulaEnHueco(0), CapsulaEnHueco(1), CapsulaEnHueco(2), CapsulaEnHueco(3));
+  }
+}
+
 static bool TecnicasSinRaza();  // definida junto al interruptor de formas de TC-06
 bool TecnicaPermitida(int cap) {
+  if (CapsulaAjenaLince(cap)) return false;
+  if (cap >= kPrimeraCapsulaMod && SdbhOn()) return SdbhInstalada(cap);   // H3: capsula de paquete SDBH instalado
   if (TecnicasSinRaza()) return true;   // el catalogo conserva tambien las cartas bloqueadas por forma
   const auto& t = ReglasRaza();
   return !t.lista || t.Tecnica(RazaEvo(), cap);
@@ -1366,6 +2367,7 @@ std::filesystem::path TiposRuta() {
   return std::filesystem::exists(v1, ec) ? v1 : v2;
 }
 int TipoTecnica(int cap, int donante) {
+  if (cap >= kPrimeraCapsulaMod && SdbhOn()) return SdbhTipo(cap);
   if (EsEsquiva(cap)) return TecnicasV2On() ? 3 : -1;   // HEROE-TEC T2: hueco de esquiva
   static std::unordered_map<int, int> mapa;
   static std::map<std::pair<int, int>, int> por_donante;   // PM-32 TC-02: (capsula, donante) -> tipo
@@ -1399,8 +2401,15 @@ int TipoTecnica(int cap, int donante) {
 }
 std::filesystem::path TiposRutaPublica() { return TiposRuta(); }
 bool TiposListos() { return std::filesystem::exists(TiposRuta()); }
-int Equipada(int k) { return k >= 0 && k < (TecnicasV2On() ? 4 : 3) ? g_equipo[k] : 0; }   // HEROE-TEC: 4.o = esquiva
+int Equipada(int k) {
+  if (k == 0 && MareaElegida()) return CapsulaMarea();
+  if (k < 0 || k >= (TecnicasV2On() ? 4 : 3)) return 0;
+  const int cap = CapsulaEnHueco(k);
+  return CapsulaAjenaLince(cap) ? 0 : cap;
+}   // HEROE-TEC: 4.o = esquiva
 bool TecnicaActiva(int cap) {
+  if (CapsulaAjenaLince(cap)) return false;
+  if (cap >= kPrimeraCapsulaMod && SdbhOn()) return SdbhActiva(cap);   // H3: catalogo SDBH (CatalogoTecnicas no se refresca)
   for (const Tecnica& t : CatalogoTecnicas())
     if (t.cap == cap) return t.donante == DonanteEfectivo() || (REXCVAR_GET(dbz3_heroe_tc) && t.Dueno(DonanteEfectivo()));   // TC-03
   return false;
@@ -1412,12 +2421,13 @@ std::string ArgsExportar() {
   std::string caps, excl;
   int n = 0, viajan = 0;
   for (int k = 0; k < 3; ++k) {
-    if (g_equipo[k] <= 0) continue;
+    const int cap = CapsulaEnHueco(k);
+    if (cap <= 0) continue;
     ++n;
-    if (TecnicaActiva(g_equipo[k]))
-      caps += (caps.empty() ? "" : ",") + std::to_string(g_equipo[k]), ++viajan;
+    if (TecnicaActiva(cap) && !(SdbhOn() && cap >= kPrimeraCapsulaMod))
+      caps += (caps.empty() ? "" : ",") + std::to_string(cap), ++viajan;
     else
-      excl += (excl.empty() ? "" : ",") + std::to_string(g_equipo[k]);
+      excl += (excl.empty() ? "" : ",") + std::to_string(cap);
   }
   // HEROE-02: suma = total (prueba: cada equipada viaja o sale en la lista de la pantalla de exportar)
   REXLOG_INFO("dbz3 heroe: exportar: {} tecnicas equipadas = {} viajan [{}] + {} de otro estilo [{}]", n, viajan, caps, n - viajan, excl);
@@ -1435,9 +2445,10 @@ void Equipar(int k, int cap) {
     REXLOG_INFO("dbz3 heroe: tecnica {} no cabe en el hueco {} (tipo {})", cap, k + 1, TipoTecnica(cap, DonanteEfectivo()));
     return;
   }
-  g_equipo[k] = cap;
+  if (k == 0 && MareaElegida()) C::SlotEditable(C::SlotActivo()).marea20 = false;
+  AsignarCapsulaEnHueco(k, cap);
   REXLOG_INFO("dbz3 heroe: tecnica equipada: hueco {} = capsula {} (definitiva {}, E+der {}, E+izq {}, donante efectivo {})", k + 1,
-              cap, g_equipo[0], g_equipo[1], g_equipo[2], DonanteEfectivo());
+              cap, CapsulaEnHueco(0), CapsulaEnHueco(1), CapsulaEnHueco(2), DonanteEfectivo());
 }
 // Tabla de fichas del juego (0x82324468: ID, trajes, entrada data_cmn de la cara del HUD, indice; termina en ID -1)
 // -> "--caras ID:entrada,..." para tecnicas_cartas.py (las caras de los luchadores que el juego conoce).
@@ -1463,10 +2474,10 @@ static rutas::BusquedaEsferas g_busqueda;
 // Mismo tope que LeerHeroe y Guardar en rpg.cpp. Si falta espacio para los registros
 // de ruta, solo se ceden desbloqueos no protegidos, empezando por el final de la lista.
 static void HacerSitioDesbloqueos(size_t nuevos) {
-  constexpr size_t kMax = 128;
+  constexpr size_t kMax = 256;
   size_t quitados = 0;
   auto protegido = [](const std::string& id) {
-    return id.rfind("h02_", 0) == 0 || id.rfind("r_", 0) == 0 || id.rfind("f_", 0) == 0 || id.rfind("ssj", 0) == 0;
+    return id.rfind("h02_", 0) == 0 || id.rfind("pts_", 0) == 0 || id.rfind("r_", 0) == 0 || id.rfind("f_", 0) == 0 || id.rfind("ssj", 0) == 0;
   };
   for (size_t i = g_desbloqueos.size(); i-- > 0 && g_desbloqueos.size() + nuevos > kMax;)
     if (!protegido(g_desbloqueos[i])) { g_desbloqueos.erase(g_desbloqueos.begin() + ptrdiff_t(i)); ++quitados; }
@@ -1545,12 +2556,30 @@ void PonerVoz(int v) { g_voz = std::clamp(v, 0, 31); }
 void PonerAura(int a) { g_aura = std::clamp(a, 0, kNumAuras - 1); }
 int Nivel() { return std::min(kNivelMax, 1 + g_exp / kExpNivel); }
 int Combates(int saga) { return int(SagaDe(saga).combates.size()); }   // combates de la saga (sagas.toml)
-bool CambioBloqueado() { return g_bloqueo_maestro != 0; }   // la ultima tecla de cambio de maestro no se aplico
 int g_nivel_antes = 0;   // nivel antes de la ultima saga (pantalla final: subida de nivel)
 int NivelAntes() { return g_nivel_antes ? g_nivel_antes : Nivel(); }
+// Crecimiento por maestro: cada uno deja vida y dano propios segun su % de entrenamiento. Es permanente y se suma a los
+// puntos (PH) que el jugador ya haya gastado: una partida de antes nunca pierde lo que tenia.
+struct Crece { int vida = 0, dano = 0; };
+static Crece CreceMaestro(int i) {
+  const int pct = ((g_maestros >> i) & 1) ? 100 : g_entreno[i];
+  return {kEstilos[i].crece_vida * pct / 100, kEstilos[i].crece_dano * pct / 100};
+}
+static Crece CreceMaestros() {
+  Crece t;
+  for (int i = 0; i < kNumEstilos; ++i) {
+    const Crece c = CreceMaestro(i);
+    t.vida += c.vida, t.dano += c.dano;
+  }
+  return t;
+}
+// Dano del heroe (%): la misma cuenta para el combate (Reglas) y para las pantallas (Barras_).
+static int DanoHeroe(const Estilo& x) {
+  return (x.id >= 0 ? x.dano : 100) + 2 * (Nivel() - 1) + Nivel() / 4 + kPHDano * g_ph_dano + CreceMaestros().dano;
+}
 int Vida(int estilo) {
   // studies 5 frente 04: cada vuelta completa a las sagas (prestigio) suma vida permanente.
-  return 3000 + std::max(EstiloDeId(estilo).vida, 0) + 100 * (Nivel() - 1) + kPHVida * g_ph_vida +
+  return 3000 + std::max(EstiloDeId(estilo).vida, 0) + 100 * (Nivel() - 1) + kPHVida * g_ph_vida + CreceMaestros().vida +
          25 * std::max(0, g_saga - NumSagas());
 }
 // Partida guardada: extra = 1000 + cuerpo (antes de la ronda 4: el indice del maestro y jugador = cuerpo).
@@ -1562,8 +2591,21 @@ bool GastarPH(int rama) {
   if (g_ph <= 0 || (rama != 0 && rama != 1)) return false;
   ++(rama == 0 ? g_ph_vida : g_ph_dano);
   --g_ph;
+  g_ph_gastados.push_back(rama);
   REXLOG_INFO("dbz3 heroe: PH gastado en {} (quedan {}; vida +{}, dano +{}%)", rama == 0 ? "vida" : "dano", g_ph,
               kPHVida * g_ph_vida, kPHDano * g_ph_dano);
+  return true;
+}
+// Un punto se gasta con una sola pulsacion: el ultimo se puede recuperar hasta el combate siguiente o cambiar de ficha.
+bool PuedeDeshacerPH() { return !g_ph_gastados.empty(); }
+bool DeshacerPH() {
+  if (g_ph_gastados.empty()) return false;
+  int& gastado = g_ph_gastados.back() == 0 ? g_ph_vida : g_ph_dano;
+  g_ph_gastados.pop_back();
+  if (gastado <= 0) return false;   // la ficha se cambio por otra via: no se regalan puntos
+  --gastado;
+  ++g_ph;
+  REXLOG_INFO("dbz3 heroe: PH recuperado (quedan {}; vida +{}, dano +{}%)", g_ph, kPHVida * g_ph_vida, kPHDano * g_ph_dano);
   return true;
 }
 // Maestro del combate 3 de la saga (Tag Team puntual). -1 si no hay o es el mismo luchador del estilo.
@@ -1590,7 +2632,6 @@ void PonerEstilo(int id) {
     if (g_moveset == id) g_moveset = -1;
     FijarMovesetLogico();
   }
-  g_bloqueo_maestro = 0;   // un cambio de estilo valido quita el aviso de "maestro bloqueado"
   Ajustar();
   REXLOG_INFO("dbz3 heroe: estilo elegido {} ({}){}", EstiloId(), M::Nombre(EstiloId()),
               g_moveset < 0 ? ", moveset del estilo" : "");
@@ -1598,15 +2639,23 @@ void PonerEstilo(int id) {
 // studies 8 H1: progreso por ficha. La ficha (cac.toml) es la fuente; los globales son el progreso de la ficha
 // activa mientras se juega (hub_heroe.toml y las claves heroe_* de rpg.toml se siguen escribiendo como respaldo).
 static void CargarRuta();   // rutas (abajo): tramo, semilla y marcas de la ficha
+static void RutaLista();
 static void RegistrarRutaEnFicha();
+static std::atomic<bool> g_fichas_importadas{false};
 void ImportarProgreso(const dbz3::cac::Heroe& h) {
+  if (g_cobro_du.pendiente) {
+    g_cobro_du = {};
+    PremiosAvisoVaciar();
+    REXLOG_WARN("dbz3 heroe: DU cobro cancelado al restaurar la ficha");
+  }
   g_exp = std::max(0, h.xp);
   g_saga = std::max(0, h.saga);
   g_ph = std::max(0, h.ph);
   g_ph_vida = std::max(0, h.ph_vida);
   g_ph_dano = std::max(0, h.ph_dano);
-  g_maestros = h.maestros & ((1 << kNumMaestros) - 1);
-  for (int i = 0; i < kNumMaestros; ++i) g_entreno[i] = std::clamp(h.entreno[i], 0, 100);
+  g_maestros = h.maestros & ((1 << kNumEstilos) - 1);
+  for (int i = 0; i < kNumEstilos; ++i) g_entreno[i] = std::clamp(h.entreno[i], 0, 100);
+  g_retos = h.retos;
   g_esferas = std::clamp(h.esferas, 0, 127);
   g_deseos = std::clamp(h.deseos, 0, 9);
   // Una ficha ya migrada puede tener cero porque pidio una capsula (o gasto su deseo de raza).
@@ -1615,6 +2664,7 @@ void ImportarProgreso(const dbz3::cac::Heroe& h) {
     g_esferas = (1 << g_saga) - 1;
   g_shenron_abierto = false;
   g_desbloqueos = h.desbloqueos;
+  g_fichas_importadas = true;
   g_busqueda = {};
   bool registro = false;
   for (const std::string& id : g_desbloqueos) registro |= g_busqueda.Leer(id);
@@ -1623,7 +2673,7 @@ void ImportarProgreso(const dbz3::cac::Heroe& h) {
     g_busqueda.cobrados = ((1 << std::min(g_saga, 5)) - 1) | (g_esferas & 96);
   }
   g_deseo_sesion = false;
-  g_bloqueo_maestro = 0;
+  g_ph_gastados.clear();
   g_nivel_antes = 0;
   CargarRuta();   // rutas (dbz3_heroe_rutas): su estado va aparte, por ficha
   ColeccionSincronizarConFichas();   // NHER4 (solo si dbz3_heroe_coleccion_vueltas): une premios de las fichas
@@ -1636,13 +2686,17 @@ void ExportarProgreso(dbz3::cac::Heroe& h) {
   h.ph_vida = g_ph_vida;
   h.ph_dano = g_ph_dano;
   h.maestros = g_maestros;
-  for (int i = 0; i < kNumMaestros; ++i) h.entreno[i] = g_entreno[i];
+  for (int i = 0; i < kNumEstilos; ++i) h.entreno[i] = g_entreno[i];
+  h.retos = g_retos;
   // H4: capsulas de tecnica desbloqueadas (maestros entrenados, en orden), para mostrarlas
   for (int k = 0; k < dbz3::cac::kNumTecnicas; ++k) h.tecnicas[k] = 0;
   for (int i = 0, k = 0; i < kNumMaestros && k < dbz3::cac::kNumTecnicas; ++i) {
     if ((g_maestros >> i) & 1) h.tecnicas[k++] = kEstilos[i].hab;
   }
   if (RutasOn()) {
+    // CargarCac sin fichero exporta ANTES de importar la primera ficha. No sellar los
+    // globales por defecto como si el jugador ya hubiera elegido el primer camino.
+    RutaLista();
     RegistrarBusqueda();
     RegistrarRutaEnFicha();   // ruta, identidad, premio y decision: una sola escritura de cac.toml
   }
@@ -1651,13 +2705,6 @@ void ExportarProgreso(dbz3::cac::Heroe& h) {
   h.esferas = g_esferas;
   h.deseos = g_deseos;
   g_deseo_sesion = false;   // guardar cierra el deseo en curso
-  // C2: inventario de tecnicas (sin catalogo en memoria se conserva el de la ficha) y las 4 equipadas
-  const std::vector<int> inv = InventarioTecnicas();
-  if (!inv.empty()) {
-    for (int cap : inv)
-      if (std::find(h.inv.begin(), h.inv.end(), cap) == h.inv.end()) h.inv.push_back(cap);
-  }
-  for (int k = 0; k < 4; ++k) if (k < 3 || TecnicasV2On()) h.equipo[k] = g_equipo[k];
 }
 // Migracion (una vez): el progreso global (rpg.toml + hub_heroe.toml, ya leidos) pasa a la ficha `slot`.
 void MigrarProgreso(int slot) {
@@ -1682,10 +2729,11 @@ void Importar(int slot) {
   const dbz3::cac::Preset pr = dbz3::cac::PresetSlot(slot);
   g_raza = std::clamp(h.raza, 0, kNumRazas - 1);
   g_cuerpo = 0;
-  for (int i = 0; i < kRazas[g_raza].n; ++i) {
-    if (kRazas[g_raza].cuerpos[i].id == pr.cuerpo) g_cuerpo = i;
+  const bool plantilla = REXCVAR_GET(dbz3_cac100_piezas) && !h.cac100.empty();
+  for (int i = 0; i < (plantilla ? CuerposConPlantilla(g_raza) : kRazas[g_raza].n); ++i) {
+    if (kRazas[g_raza].cuerpos[i].id == (plantilla ? h.cuerpo : pr.cuerpo)) g_cuerpo = i;
   }
-  g_traje = pr.traje;
+  g_traje = plantilla ? h.traje : pr.traje;
   ElegirEstilo(pr.estilo);
   g_moveset = pr.moveset;
   if (PaginasHeroe()) {
@@ -1701,7 +2749,7 @@ void Importar(int slot) {
   g_aura_col = h.aura_col, g_ki_col = h.ki_col;
   Ajustar();
   ImportarProgreso(h);   // studies 8 H1: el progreso es de la ficha (no hereda el de la anterior)
-  for (int k = 0; k < 4; ++k) g_equipo[k] = k < 3 || TecnicasV2On() ? h.equipo[k] : 0;   // C2: tecnicas equipadas de la ficha (C4: solo 3 huecos)
+  for (int k = 0; k < 4; ++k) g_equipo[k] = k < 3 || TecnicasV2On() ? h.equipo[k] : 0;
   REXLOG_INFO("dbz3 heroe: ficha {} importada (raza {}, cuerpo {}, traje {}, estilo {} ({}), moveset {}, aura {}, nombre '{}'; "
               "progreso: exp {}, nivel {}, saga {}, PH {}, maestros {:02X})",
               slot, g_raza, Cuerpo(), g_traje, EstiloId(), M::Nombre(EstiloId()), g_moveset, g_aura, g_nombre, g_exp,
@@ -1716,6 +2764,7 @@ void Importar(int slot) {
 // Heroe actual -> su ficha (lo que se guarda en cac.toml). Es el inverso de Importar.
 void Exportar(dbz3::cac::Heroe& h) {
   ExportarProgreso(h);
+  ExportarEquipo(h, InventarioTecnicas());
   h.raza = g_raza;
   h.cuerpo = CuerpoAct().id;
   h.traje = g_traje;
@@ -1751,6 +2800,15 @@ int SagaDelMaestro(int m) {
   return -1;
 }
 namespace {   // el de la declaracion de arriba
+// Saga en la que se pelea con `id` (-1 ninguna).
+int SagaDelRival(int id) {
+  const auto& s = Sagas();
+  for (int i = 0; i < int(s.size()); ++i)
+    for (const Lucha& l : s[i].combates)
+      if (l.rival == id) return i;
+  return -1;
+}
+constexpr int kNivelMaestro = 10;   // [H] a este nivel se abren los luchadores de kEstilos que no son rival en ninguna saga
 bool Desbloqueado(int id) {
   static const bool todo = std::getenv("DBZ3_TEST_HEROE_TODO") != nullptr;
   if (todo || id == kEstilos[g_estilo].id || id == g_moveset) return true;
@@ -1765,7 +2823,7 @@ bool Desbloqueado(int id) {
   for (int i = 0; i < int(s.size()) && i < g_saga; ++i)
     for (const Lucha& l : s[i].combates)
       if (l.rival == id) return true;
-  return false;
+  return Nivel() >= kNivelMaestro && EstiloDeId(id).id >= 0 && SagaDelRival(id) < 0;
 }
 }  // namespace
 // C3: el 60 % (kEntrenoMinimo) es el escalon de recompensa de cada maestro (su tecnica clave); ya no bloquea el cambio.
@@ -1777,6 +2835,31 @@ constexpr int kEntrenoMaestro = 40;   // [H] combate de la marca de maestro: 40 
 // con un DESEO de Shenron (7 Esferas). El primer paso tras tener un deseo lo gasta y abre la "sesion de deseo" (varios pasos
 // seguidos) hasta guardar; antes se copia cac.toml a cac.toml.deseo-<fecha>.bak. La apariencia (traje, colores, pelo) NO pasa
 // por aqui: se edita siempre en la pantalla Create/Edit.
+// CAC-12 «Pruebatelo»: cuerpos nativos de B3 (razas 0..5, sin UT ni XV2) y cambio directo a uno de ellos.
+std::vector<int> CuerposNativos() {
+  std::vector<int> v;
+  for (int r = 0; r < 6 && r < kNumRazas; ++r)
+    for (int c = 0; c < kRazas[r].n; ++c) v.push_back(kRazas[r].cuerpos[c].id);
+  return v;
+}
+int TrajesDeId(int id) {
+  for (int r = 0; r < kNumRazas; ++r)
+    for (int c = 0; c < CuerposConPlantilla(r); ++c)
+      if (kRazas[r].cuerpos[c].id == id) return TrajesDe(kRazas[r].cuerpos[c]);
+  return 1;
+}
+// limpiar: como Mover (borra lo que depende del traje anfitrion). La vista de prueba pasa false y restaura al salir.
+bool PonerCuerpo(int id, int traje, bool limpiar) {
+  for (int r = 0; r < 6 && r < kNumRazas; ++r)
+    for (int c = 0; c < CuerposConPlantilla(r); ++c)
+      if (kRazas[r].cuerpos[c].id == id) {
+        if (limpiar && (r != g_raza || c != g_cuerpo || traje != g_traje)) LimpiarAspectoAnfitrion();
+        g_raza = r, g_cuerpo = c, g_traje = traje;
+        Ajustar();
+        return true;
+      }
+  return false;
+}
 bool AventuraEmpezada() { return g_exp > 0 || g_saga > 0; }
 bool PermiteCambioProfundo() {
   g_raza_cerrada = false;
@@ -1796,7 +2879,7 @@ std::string CandadoRaza() {
   if (!AventuraEmpezada()) return "";
   if (g_deseo_sesion) return T::T("  (deseo abierto)", "  (wish open)");
   if (g_deseos > 0) return T::T("  (deseo disponible)", "  (wish ready)");
-  return std::string(T::T("  [cerrada: 7 Esferas ", "  [locked: 7 Dragon Balls ")) + std::to_string(__builtin_popcount(unsigned(g_esferas))) + "/7]";
+  return std::string(T::T("  [cerrada: 7 Bolas de Dragón ", "  [locked: 7 Dragon Balls ")) + std::to_string(__builtin_popcount(unsigned(g_esferas))) + "/7]";
 }
 // ---- Recetas (cac1: CAC-08/09/10/20) ----------------------------------------------------------------------------------
 // Receta = el texto de ArgsFicha (+ tiras ocultas): la apariencia del heroe SIN arte. mod center hd/cac/recetas.py la guarda
@@ -1836,7 +2919,11 @@ bool AplicarFicha(const std::string& txt) {
     size_t b = txt.find(';', a);
     if (b == std::string::npos) b = txt.size();
     const std::string par = txt.substr(a, b - a);
-    if (const size_t e = par.find('='); e != std::string::npos) kv[par.substr(0, e)] = par.substr(e + 1);
+    if (const size_t e = par.find('='); e != std::string::npos) {
+      const auto k = par.substr(0,e);
+      if ((k=="mod20" || k=="taller20" || k=="tintes25" || k=="cola31" || k=="cac100" || k=="cuerpo" || k=="traje") && kv.count(k)) return false;
+      kv[k] = par.substr(e+1);
+    }
     a = b + 1;
   }
   auto ent = [&](const char* k, int def) {
@@ -1846,16 +2933,98 @@ bool AplicarFicha(const std::string& txt) {
     const long v = std::strtol(it->second.c_str(), &fin, 10);
     return fin && *fin == 0 ? int(v) : def;
   };
-  const int cuerpo = ent("cuerpo", -1), traje = std::max(0, ent("traje", 0));
+  const auto modular = kv.find("mod20");
+  const int host = ent("cuerpo",-1);
+  int cuerpo = host;
+  const int traje = std::max(0, ent("traje", 0));
+  if (modular!=kv.end()) {
+    modular->second = C::mod20::Normalizar(modular->second);
+    cuerpo = C::mod20::CuerpoEditor(host,modular->second);
+    if (C::mod20::Anfitrion(cuerpo)!=host || (kv.count("traje") && ent("traje",-1)!=0)) return false;
+  }
   int ri = -1, ci = -1;
   for (int r = 0; r < kNumRazas && ri < 0; ++r)
-    for (int c = 0; c < kRazas[r].n; ++c)
+    for (int c = 0; c < (kv.count("cac100") ? CuerposConPlantilla(r) : kRazas[r].n); ++c)
       if (kRazas[r].cuerpos[c].id == cuerpo) { ri = r; ci = c; break; }
   if (ri < 0) return false;
+  // Rechazar antes de gastar un deseo o de modificar el traje existente.
+  if (modular!=kv.end()) {
+    C::Heroe prueba{};
+    prueba.mod20 = modular->second;
+    if (const auto* estilo = C::mod20::BuscaEstiloHumano(prueba.mod20)) {
+      if ((kv.count("banco20") && kv.at("banco20") != estilo->sello) || kv.count("taller20") ||
+          kv.count("nimba21") || kv.count("xv2") || kv.count("iw") || kv.count("marea20") ||
+          kv.count("origen_fuente")) return false;
+      for (const char* k : {"_ssj", "_taller", "forma", "ssj", "formas_de", "formas_donante",
+                            "absorciones_nativas", "transformacion", "modelo_eu"})
+        if (kv.count(k) && ent(k, -1) != 0) return false;
+      for (const auto& [k, color] : kv)
+        if ((k == "partes" && color != "0,0,0|0,0,0|0,0,0|0,0,0") ||
+            ((k == "ojos" || k == "c1") && color != "0,0,0") ||
+            k.starts_with("estallido") || (k.starts_with("forma") && k.size() == 6 && k.back() >= '0' && k.back() <= '9'))
+          return false;
+    }
+    if (cuerpo == 29) {
+      if ((kv.count("raza") && ent("raza", -1) != 5) ||
+          (kv.count("banco20") && kv.at("banco20") != C::mod20::Indice(cuerpo)) ||
+          kv.count("iw") || kv.count("xv2") || kv.count("origen_fuente") || kv.count("transformacion") ||
+          kv.count("formas") || kv.count("formas_donante") || kv.count("formas_de") ||
+          kv.count("transformaciones") || kv.count("absorciones_nativas") || kv.count("marea20")) return false;
+      for (const char* k : {"forma", "ssj", "_ssj", "modelo_eu"})
+        if (kv.count(k) && ent(k, -1) != 0) return false;
+      for (const char* k : {"desbloqueos", "habilidades", "evolucion"})
+        if (kv.count(k) && kv.at(k).find("f_and_") != std::string::npos) return false;
+      for (int i = 1; i < C::kMaxFormasReceta; ++i)
+        if (kv.count("forma" + std::to_string(i)) || kv.count("estallido" + std::to_string(i))) return false;
+    }
+    if (kv.count("cac100") || !C::mod20::Vigente(cuerpo,traje,prueba)) return false;
+  }
+  if (kv.count("cola31") && (modular==kv.end() || !modular->second.starts_with("1:saiyan:") ||
+      (kv.at("cola31")!="0" && kv.at("cola31")!="1"))) return false;
+  const auto taller = kv.find("taller20");
+  if (taller != kv.end() && (modular == kv.end() || !C::mod20::ClaveTaller(taller->second))) return false;
+  const auto tintes=kv.find("tintes25");
+  if (tintes!=kv.end()) {
+    if (taller==kv.end() || tintes->second.empty()) return false;
+    const auto colores=C::tintes25::Leer(tintes->second,taller->second);
+    const auto cero=[&](const char* k, std::string_view neutro) {
+      auto it=kv.find(k);
+      return it==kv.end() || it->second==neutro;
+    };
+    if (!colores || !cero("ojos","0,0,0") || !cero("c1","0,0,0") ||
+        !cero("partes","0,0,0|0,0,0|0,0,0|0,0,0")) return false;
+    C::taller25::Modelo m;
+    m.clave=taller->second;
+    if (!C::taller25::Material(dbz3::ModsRoot().parent_path()/"cac_taller20",m,true) ||
+        m.cuerpo!=cuerpo || m.receta!=modular->second) return false;
+    for (const auto& [zona,color] : *colores)
+      if (std::find(m.zonas.begin(),m.zonas.end(),zona)==m.zonas.end()) return false;
+  }
+  const auto datos = kv.find("cac100");
+  if (datos != kv.end() && !cac100::Disponible(datos->second, cuerpo, traje)) return false;
   if ((ri != g_raza || ci != g_cuerpo) && !PermiteCambioProfundo()) return false;
   C::Heroe& h = C::SlotEditable(C::SlotActivo());
+  h.cola31 = ent("cola31",-1);
+  h.mod20 = modular==kv.end() ? std::string{} : modular->second;
+  h.taller20.clear();
+  h.tintes25.clear();
+  if (tintes!=kv.end()) {
+    h.taller20=taller->second+":"+h.mod20;
+    h.tintes25=tintes->second;
+  } else if (taller != kv.end()) {
+    const auto v = C::mod20::Talleres(cuerpo, traje);
+    if (std::any_of(v.begin(), v.end(), [&](const auto& t) { return t.clave == taller->second && t.receta == h.mod20; }))
+      h.taller20 = taller->second + ":" + h.mod20;
+    else REXLOG_WARN("CaC taller20: el modelo {} no está en este equipo. Se conservan las piezas modulares", taller->second);
+  }
+  if (modular!=kv.end() || REXCVAR_GET(dbz3_cac100_piezas)) h.cac100 = datos == kv.end() ? std::string{} : datos->second;
   for (C::Hsv& c : h.parte) c = {};
   h.pelo = h.logo = h.scouter = h.cara = h.ropa = 0;
+  h.giro_pecho = std::clamp(ent("giro_pecho", 0), -45, 45);
+  h.postura18.clear();
+  if (auto it = kv.find("postura18"); it != kv.end() && it->second.size() <= 4096 &&
+      it->second.find_first_not_of("ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_,-|") == std::string::npos)
+    h.postura18 = it->second;
   h.pelo_fid_cac2 = -1;
   h.pelo_c1 = h.pelo_c2 = h.ojos_c = h.piel_c = {};
   h.texcol.clear();
@@ -1891,10 +3060,16 @@ bool AplicarFicha(const std::string& txt) {
   if (kv.count("c2")) HsvDeTexto(kv["c2"], h.pelo_c2);
   h.logo = ent("logo", 0), h.scouter = ent("scouter", 0), h.ropa = ent("ropa", 0);
   static constexpr const char* kZ[] = {"b3_torso", "b3_piernas", "b3_guantes", "b3_botas"};
-  for (int i = 0; i < 4; ++i) h.b3_piezas[i] = ent(kZ[i], -1);
+  for (int i = 0; i < 4; ++i) {
+    h.b3_piezas[i] = ent(kZ[i], -1);
+    // Migracion: guardados con el namekiano deforme retirado vuelven a la base nativa.
+    const int id = h.b3_piezas[i];
+    if ((id >= 3600 && id < 3720 && cuerpo == 11) || (id >= 3180 && id <= 3183)) h.b3_piezas[i] = -1;
+  }
   h.b3_accesorio = ent("b3_accesorios", -1);
   for (int i = 0; i < 4; ++i) h.orig[i] = ent(("orig" + std::to_string(i + 1)).c_str(), -1);
   if (const auto it = kv.find("texcol"); it != kv.end()) h.texcol = it->second;
+  h.vestuario = kv.count("vest") ? dbz3::vestuario::Limpio(kv["vest"]) : std::string{};
   for (int i = 0; i < C::kNumCapas; ++i)
     if (const auto it = kv.find("capa" + std::to_string(i + 1)); it != kv.end()) {
       int f = -1, p = 0;
@@ -1921,7 +3096,9 @@ bool AplicarFicha(const std::string& txt) {
   }
   g_raza = ri, g_cuerpo = ci, g_traje = traje;
   Ajustar();
+  const bool abierto = g_deseo_sesion;
   Exportar(h);
+  if (REXCVAR_QUERY(bool, dbz3_cac100_pantallas)) g_deseo_sesion = abierto;
   C::AjustarSlot(C::SlotActivo());
   REXLOG_INFO("dbz3 heroe: receta aplicada a la ficha {}: {}", C::SlotActivo() + 1, ArgsReceta());
   return true;
@@ -1931,7 +3108,7 @@ bool RecetaGuardar(int i, const std::string& nombre, bool persistir) {
   if (i < 0 || i >= C::kMaxRecetas) return false;
   C::Heroe& h = C::SlotEditable(C::SlotActivo());
   const auto ficha = ArgsReceta();
-  if (ficha.size() > 4096) return false;
+  if (ficha.size() > 4096 && (!REXCVAR_GET(dbz3_cac100_piezas) || h.cac100.empty() || ficha.size() > 4096 + h.cac100.size())) return false;
   h.recetas[i] = {LimpiaNombreReceta(nombre), ficha};
   return !persistir || C::Guardar(C::RutaPorDefecto());
 }
@@ -1948,9 +3125,12 @@ bool RecetaFormaCac2() { return REXCVAR_GET(dbz3_cac2_receta_forma); }
 bool RecetaCompatibleForma(int receta) {
   if (!RecetaLlena(receta)) return false;
   const auto& f = C::Slot(C::SlotActivo()).recetas[receta].ficha;
+  if (!C::Slot(C::SlotActivo()).mod20.empty() || f.find(";mod20=")!=std::string::npos) return false;
+  if (REXCVAR_GET(dbz3_cac100_piezas) && (f.find(";cac100=") != std::string::npos || !C::Slot(C::SlotActivo()).cac100.empty())) return false;
   return f.rfind("cuerpo=" + std::to_string(Cuerpo()) + ";", 0) == 0;
 }
 bool PonerFormaReceta(int forma, int receta, const std::string& estallido) {
+  if (EsLince()) return false;  // Conservar también las asociaciones del traje clásico.
   if (forma < 1 || forma >= C::kMaxFormasReceta || receta < -1 || receta >= C::kMaxRecetas || (receta >= 0 && !RecetaLlena(receta))) return false;
   C::Heroe& h = C::SlotEditable(C::SlotActivo());
   if (receta >= 0 && (!RecetaCompatibleForma(receta) || (!estallido.empty() &&
@@ -1959,7 +3139,7 @@ bool PonerFormaReceta(int forma, int receta, const std::string& estallido) {
   h.forma_estallido[forma] = receta < 0 ? std::string() : estallido;
   return true;
 }
-int FormaReceta(int forma) { return forma >= 1 && forma < C::kMaxFormasReceta ? C::Slot(C::SlotActivo()).forma_receta[forma] : -1; }
+int FormaReceta(int forma) { return !EsLince() && forma >= 1 && forma < C::kMaxFormasReceta ? C::Slot(C::SlotActivo()).forma_receta[forma] : -1; }
 // Lo que heroe_ui.cpp manda a `mod center hd/cac/recetas.py` con GenerarCon (el script deja ingame_ui/heroe_vista/recetas.json):
 std::string ArgsGuardarTraje(const std::string& nombre) {   // CAC-09: mods/cac_traje_<nombre>/ (receta + traje.toml + bins)
   return "--guardar-traje \"" + ArgsReceta() + "\" --nombre \"" + LimpiaNombreReceta(nombre) + "\"";
@@ -1973,19 +3153,33 @@ std::string ArgsPegarCodigo(const std::string& codigo) {                       /
 }
 // Filas de la pantalla de creacion: 0 raza, 1 cuerpo, 2 apariencia, 3 estilo, 4 moveset, 5 aura, 6 PH (7 = empezar).
 void Mover(int fila, int dir) {
+  auto& ficha = C::SlotEditable(C::SlotActivo());
+  const bool por_piezas = (fila == 0 || fila == 1) && !ficha.mod20.empty() && C::mod20::Habilitado();
   switch (fila) {
     case 0:
       if (!PermiteCambioProfundo()) break;
       if (const int r = Ciclo(g_raza, dir, Xv2PiezasActivas() ? kNumRazas : 7); r != g_raza) {
         LimpiarAspectoAnfitrion();
+        if (por_piezas) ficha.taller20.clear();  // otro anfitrión, otra receta
         g_raza = r, g_cuerpo = g_traje = 0;
+        // La primera plaza del androide no tiene catálogo. Buscar una válida en su raza.
+        if (por_piezas) {
+          for (int i = 0; i < kRazas[r].n; ++i) {
+            if (IniciarModelo(ficha, kRazas[r].cuerpos[i].id, 0)) {
+              g_cuerpo = i;
+              break;
+            }
+          }
+        }
       }   // C8b: por defecto, 7 razas nativas
       break;
     case 1:
       if (!PermiteCambioProfundo()) break;
       if (const int c = Ciclo(g_cuerpo, dir, kRazas[g_raza].n); c != g_cuerpo) {
         LimpiarAspectoAnfitrion();
+        if (por_piezas) ficha.taller20.clear();
         g_cuerpo = c, g_traje = 0;
+        if (por_piezas) IniciarModelo(ficha, CuerpoAct().id, 0);
       }
       break;
     case 2: PonerTraje(Ciclo(g_traje, dir, TrajesDe(CuerpoAct()))); break;
@@ -1998,7 +3192,6 @@ void Mover(int fila, int dir) {
       for (size_t i = 0; i < lista.size(); ++i)
         if (lista[i] == EstiloId()) k = int(i);
       PonerEstilo(lista[size_t(Ciclo(k, dir, int(lista.size())))]);
-      g_bloqueo_maestro = 0;   // cambio de maestro libre (C3)
       break;
     }
     case 4:
@@ -2074,26 +3267,33 @@ std::string NombreDeColor(const std::string& hex) {
   return T::T("Rosa", "Pink");
 }
 std::string FilaMaestros();
-std::string Fila(int fila) {
+// Un modelo del Taller puede ser de otra raza que su cuerpo anfitrión (el Bioandroide va sobre Freezer): manda la suya.
+static std::string NombreRaza() {
+  if (const auto* m = dbz3::cac::mod20::Habilitado() ? ModeloTaller25() : nullptr) {
+    const auto& f = dbz3::cac::taller25::familias[m->familia];
+    if (f.id != dbz3::cac::mod20::Familia(Cuerpo())) return T::T(f.es, f.en);
+  }
   const Raza& r = kRazas[g_raza];
+  return L(r.es, r.en, r.fr, r.de, r.it);
+}
+std::string Fila(int fila) {
   switch (fila) {
-    case 0: return std::string(L("Raza: ", "Race: ", "Race : ", "Volk: ", "Razza: ")) + L(r.es, r.en, r.fr, r.de, r.it) + CandadoRaza();
+    case 0: return std::string(L("Raza: ", "Race: ", "Race : ", "Volk: ", "Razza: ")) + NombreRaza() + CandadoRaza();
     case 1: return std::string(L("Cuerpo: ", "Body: ", "Corps : ", "Körper: ", "Corpo: ")) + NombreCuerpo();
     case 2:
       return std::string(L("Apariencia: traje ", "Look: costume ", "Apparence : tenue ", "Aussehen: Kostüm ",
                            "Aspetto: costume ")) + std::to_string(g_traje + 1) + " / " +
-             std::to_string(TrajesDe(CuerpoAct())) + "  (A)";   // studies 8 H3: A abre Create/Edit
+             std::to_string(TrajesDe(CuerpoAct()));   // studies 8 H3: A abre Create/Edit
     case 3:
       return std::string(L("Estilo: ", "Style: ", "Style : ", "Stil: ", "Stile: ")) + M::Nombre(EstiloId()) +
-             (g_estilo < kNumMaestros ? L(" (maestro)", " (master)", " (maître)", " (Meister)", " (maestro)") : "") +
-             "  (A)";   // DS144: A abre la lista de estilos
+             (g_estilo < kNumMaestros ? L(" (maestro)", " (master)", " (maître)", " (Meister)", " (maestro)") : "");   // DS144: A abre la lista de estilos
     case 4:
       return std::string(L("Técnicas: ", "Moveset: ", "Techniques : ", "Kampftechniken: ", "Tecniche: ")) +
              (MovesetEleccion() < 0 ? M::Nombre(EstiloId()) + T::T(" (el del estilo)", " (the style's own)")
-                            : MovesetNombre(MovesetEleccion())) + "  (A)";   // studies 8 fase 2: A abre la lista de movesets
+                            : MovesetNombre(MovesetEleccion()));   // studies 8 fase 2: A abre la lista de movesets
     case 5: {
       static const char* const kAuras[kNumAuras][2] = {{"la del estilo", "the style's own"}, {"sin aura", "no aura"},
-          {"normal", "normal"}, {"Kaioken", "Kaioken"}, {"Super Saiyan", "Super Saiyan"}, {"SSJ2 (rayos)", "SSJ2 (sparks)"},
+          {"normal", "normal"}, {"Kaioken", "Kaioken"}, {"Super Saiyan", "Super Saiyan"}, {"SSJ2", "SSJ2"},
           {"SSJ3", "SSJ3"}, {"SSJ4", "SSJ4"}};
       const int k = std::clamp(g_aura, 0, kNumAuras - 1);
       if (!g_aura_col.empty()) return std::string(T::T("Aura: ", "Aura: ")) + NombreDeColor(g_aura_col);
@@ -2136,20 +3336,41 @@ std::vector<std::string> HistLineas(const std::vector<std::string>& en) {
   for (const std::string& l : en) v.push_back(Hist(l, l.c_str()));
   return v;
 }
-const char* NombreSaga(int saga) {
-  const SagaDef& sg = SagaDe(saga);
+const char* NombreSaga(int saga, bool tramo) {
+  const SagaDef& sg = tramo ? TramoDe(saga) : SagaDe(saga);
   return Hist(sg.en, L(sg.es.c_str(), sg.en.c_str(), sg.fr.c_str(), sg.de.c_str(), sg.it.c_str()));
+}
+// La que toca jugar: con rutas, el tramo elegido; g_saga solo cuenta las cerradas y su nombre es el del orden de siempre.
+int Tramo();
+const char* NombreSagaEnCurso() {
+  const int t = RutasOn() ? Tramo() : -1;
+  return t >= 0 ? NombreSaga(t, true) : NombreSaga(g_saga);
+}
+// Misiones avanza g_saga (FinRun) y no el tramo de Dragon Universe: con NombreSagaEnCurso anunciaba la saga recién acabada.
+std::string AvisoSiguienteSaga() {
+  const int s = rutas::SagaSiguiente(g_saga, std::min(NumSagas(), kSagasJugables));
+  return s < 0 ? std::string(T::T("Has completado todas las sagas.", "You have cleared every saga."))
+               : std::string(T::T("Próxima saga: ", "Next saga: ")) + NombreSaga(s);
 }
 // studies 8 fase 2 (H5, heroe_api.h): datos de las sagas para el mapa.
 int SagasTotal() { return NumSagas(); }
-int MaestroQueEntrena(int saga) {
-  const int m = SagaDe(saga).maestro;
+int MaestroQueEntrena(int saga, bool tramo) {
+  const int m = (tramo ? TramoDe(saga) : SagaDe(saga)).maestro;
   return m >= 0 && m < kNumMaestros ? kEstilos[m].id : -1;
 }
-std::vector<std::pair<int, int>> CombatesDeSaga(int saga) {
+std::vector<std::pair<int, int>> CombatesDeSaga(int saga, bool tramo) {
   std::vector<std::pair<int, int>> v;
-  for (const Lucha& l : SagaDe(saga).combates) v.emplace_back(l.rival, l.escenario);
+  for (const Lucha& l : (tramo ? TramoDe(saga) : SagaDe(saga)).combates) v.emplace_back(l.rival, l.escenario);
   return v;
+}
+static std::string TecnicasEstilo(const Estilo& x) {
+  std::string s = x.tec ? x.tec : "";
+  if (EsLince() && x.id == 33) s = "Kamehameha";
+  if (EsLince() && x.id == 27) s = "Death Beam";
+  // Cada nombre, en el idioma del jugador (en ingles queda igual).
+  const size_t c = s.find(", ");
+  if (c == std::string::npos) return T::Tecnica(s.c_str());
+  return std::string(T::Tecnica(s.substr(0, c).c_str())) + ", " + T::Tecnica(s.substr(c + 2).c_str());
 }
 // El estilo en dos lineas: bonus ("Piccolo (maestro): vida 3500, recibido -15%") y tecnicas.
 std::string DetalleEstilo(int id) {
@@ -2163,9 +3384,9 @@ std::string DetalleEstilo(int id) {
   if (x.ki < 0) s += std::string(", ") + L("el ki se recarga solo", "ki recharges", "ki auto", "Ki lädt sich auf", "ki si ricarica");
   s += std::string("\n") + L("Técnicas: ", "Techniques: ", "Techniques : ", "Techniken: ", "Tecniche: ");
   if (x.tec) {
-    s += std::string(x.tec) + ", " + x.hab_n;
+    s += TecnicasEstilo(x) + ", " + T::Tecnica(x.hab_n);
   } else {
-    s += std::string(L("todo el moveset de ", "the whole moveset of ", "tout le style de ", "der ganze Stil von ",
+    s += std::string(L("todos los golpes de ", "the whole moveset of ", "tout le style de ", "der ganze Stil von ",
                        "tutto lo stile di ")) + M::Nombre(id) +
          L(" (sus cápsulas)", " (his capsules)", " (ses capsules)", " (seine Kapseln)", " (le sue capsule)");
   }
@@ -2176,17 +3397,19 @@ std::string DetalleEstilo(int id) {
 // vida, dano, recibido, ki). Entrenado (100 % o saga completada) = bit de g_maestros; da su capsula de tecnica (Reglas).
 std::string FilaMaestros() {
   return std::string(T::T("Maestros: ", "Masters: ")) + std::to_string(MaestrosSuperados()) + " / " +
-         std::to_string(kNumMaestros) + "  (A)";   // studies 8 H4: A abre Select Master
+         std::to_string(kNumEstilos);   // studies 8 H4: A abre Select Master
 }
 std::string DetalleMaestros() {
   std::string s;
+  if (const int act = MaestroActual(); act >= 0)   // primero el actual: el panel nuevo solo ensena 2 lineas
+    s = std::string(M::Nombre(kEstilos[act].id)) + " " + std::to_string(Maestro(act).entreno) + "%. " + ProximoPremioMaestro(act);
   for (int i = 0; i < kNumMaestros; ++i) {
     const Estilo& x = kEstilos[i];
-    if (i) s += "\n";
-    s += std::string(((g_maestros >> i) & 1) ? "[x] " : "[ ] ") + M::Nombre(x.id) + " " + std::to_string(g_entreno[i]) +
+    if (!s.empty()) s += "\n";
+    s += std::string(((g_maestros >> i) & 1) ? "» " : "· ") + M::Nombre(x.id) + " " + std::to_string(Maestro(i).entreno) +
          "%: " + T::T("vida ", "health ") + (x.vida > 0 ? "+" : "") + std::to_string(x.vida) + ", " + T::T("daño ", "damage ") + Pct(x.dano - 100) + ", " +
          T::T("recibido ", "taken ") + Pct(x.recibido - 100) + (x.ki < 0 ? T::T(", ki recarga", ", ki recharges") : "") +
-         " (" + (x.hab_n ? x.hab_n : "") + ")";
+         " (" + (x.hab_n ? T::Tecnica(x.hab_n) : "") + ")";
   }
   return s;
 }
@@ -2194,19 +3417,63 @@ Barras Barras_() {
   Barras b;
   const Estilo& x = EstiloDeId(EstiloId());
   b.vida = Vida(EstiloId());
-  b.dano = (x.id >= 0 ? x.dano : 100) + 2 * (Nivel() - 1) + Nivel() / 4 + kPHDano * g_ph_dano;
+  b.dano = DanoHeroe(x);
   b.resist = 200 - std::max(40, (x.id >= 0 ? x.recibido : 100) - (Nivel() - 1));
   b.nivel = Nivel();
   b.xp = Nivel() >= kNivelMax ? kExpNivel : g_exp - kExpNivel * (Nivel() - 1);
   b.xp_max = kExpNivel;
   return b;
 }
-std::string NombreMostrado() {
-  return g_nombre == "Heroe" || g_nombre == "Héroe" ? std::string(T::T("Héroe", "Hero")) : g_nombre;
+// Fila Puntos: lo que cambia con cada tecla, antes de gastar nada (mismas cuentas que Vida y Reglas).
+std::string DetallePH() {
+  const Barras b = Barras_();
+  const std::string vida = L("Vida ", "Health ", "Santé ", "Leben ", "Salute "), dano = L("Daño ", "Damage ", "Dégâts ", "Schaden ", "Danni ");
+  std::string s;
+  if (g_ph > 0)
+    s = std::string(L("Izquierda: ", "Left: ", "Gauche : ", "Links: ", "Sinistra: ")) + vida + std::to_string(b.vida) + " > " +
+        std::to_string(b.vida + kPHVida) + ".  " + L("Derecha: ", "Right: ", "Droite : ", "Rechts: ", "Destra: ") + dano +
+        std::to_string(b.dano) + "% > " + std::to_string(b.dano + kPHDano) + "%.";
+  else
+    s = std::string(L("Sin puntos. Ganas 1 por victoria y 2 más al cerrar una saga.", "No points left. You earn 1 per win and 2 more for clearing a saga.",
+                      "Plus de points. 1 par victoire et 2 de plus par saga terminée.", "Keine Punkte. 1 pro Sieg und 2 mehr pro abgeschlossener Saga.",
+                      "Nessun punto. 1 per vittoria e altri 2 completando una saga."));
+  if (PuedeDeshacerPH())
+    s += std::string("\n") + L("A: recupera el último punto gastado.", "A: take back the last point spent.", "A : récupère le dernier point dépensé.",
+                               "A: letzten Punkt zurücknehmen.", "A: recupera l'ultimo punto speso.");
+  return s;
 }
+// El nombre por defecto se guarda sin tilde ("Heroe", "Heroe 2", "Heroe x2"): se traduce al mostrarlo, la ficha no cambia.
+std::string NombreMostrado(const std::string& nombre) {
+  for (const std::string_view base : {std::string_view("Heroe"), std::string_view("Héroe")})
+    if (nombre.starts_with(base) && nombre.find_first_not_of(" x0123456789", base.size()) == std::string::npos)
+      return T::T("Héroe", "Hero") + nombre.substr(base.size());
+  return nombre;
+}
+std::string NombreMostrado() { return NombreMostrado(g_nombre); }
 // Vista previa del estilo elegido en la creacion (bocadillo): bonus, tecnicas, nivel y la saga siguiente.
 std::string Detalle() {
-  return DetalleEstilo(EstiloId()) + "\n" + LineaNivel(0) + "  -  " + NombreSaga(g_saga);
+  return DetalleEstilo(EstiloId()) + "\n" + LineaNivel(0) + "  -  " + NombreSagaEnCurso();
+}
+
+// DU prepara su selección directamente, sin pasar por Reglas. Compartir la
+// validación sin volver a vestir al personaje ni aplicar bonificaciones de reto.
+static std::array<int, 4> EquipoDeCombate(int marea) {
+  std::array<int, 4> equipo{marea, 0, 0, 0};
+  const bool sin_raza = TecnicasSinRaza();
+  const int donante = DonanteEfectivo();
+  const bool validar_hueco = sin_raza || (REXCVAR_GET(dbz3_heroe_tc) && TiposListos());
+  for (int k = marea ? 1 : 0; k < 4; ++k) {
+    const int cap = CapsulaEnHueco(k);
+    if (cap > 0 && TecnicaPermitida(cap) && (k == 3 ? TecnicasV2On() : TecnicaActiva(cap)) &&
+        (!validar_hueco || TipoTecnica(cap, donante) == k) &&
+        (!sin_raza || !TecnicaFormaBloqueada(cap)))
+      equipo[k] = cap;
+  }
+  return equipo;
+}
+
+std::array<int, 4> EquipoDu() {
+  return EquipoDeCombate(CapsulaMarea());
 }
 
 // Reglas del combate (bonus del estilo si es maestro + nivel) y el modelo del cuerpo puesto al estilo.
@@ -2224,7 +3491,7 @@ M::Reglas Reglas(int estilo, int extra, int traje) {
   M::Reglas g;
   // studies 5 frente 04: crecimiento por nivel (dano) y mitigacion que sube con el nivel (suelo 40%).
   // A nivel alto el ki sin coste negativo se recarga solo (mas ritmo en las sagas tardias).
-  g.dano_hecho = (x.id >= 0 ? x.dano : 100) + 2 * (Nivel() - 1) + Nivel() / 4 + kPHDano * g_ph_dano;
+  g.dano_hecho = DanoHeroe(x);
   g.dano_recibido = std::max(40, (x.id >= 0 ? x.recibido : 100) - (Nivel() - 1));
   g.ki_drena = x.id >= 0 ? (x.ki == 0 && Nivel() >= 8 ? -1 : x.ki) : 0;
   if (x.hab) {
@@ -2233,16 +3500,16 @@ M::Reglas Reglas(int estilo, int extra, int traje) {
   }
   // Maestros entrenados (g_maestros): la capsula de tecnica de cada uno (kEstilos[i].hab), hasta 7 y sin repetir.
   // PM-32 TC-01: con dbz3_heroe_tc, antes de los maestros se reservan los huecos de las tecnicas equipadas y como mucho 3 maestros
-  const bool sin_raza = TecnicasSinRaza();
-  const int donante_equipo = DonanteEfectivo();
-  const bool validar_hueco = sin_raza || (REXCVAR_GET(dbz3_heroe_tc) && TiposListos());
-  bool equipables[4] = {};
-  for (int k = 0; k < 4; ++k) {
-    const int cap = g_equipo[k];
-    equipables[k] = cap > 0 && TecnicaPermitida(cap) && (k == 3 ? TecnicasV2On() : TecnicaActiva(cap)) &&
-                    (!validar_hueco || TipoTecnica(cap, donante_equipo) == k) &&
-                    (!sin_raza || !TecnicaFormaBloqueada(cap));
+  const int marea = propio >= 0 ? CapsulaMarea() : 0;
+  if (marea) {
+    // Garantizar un hueco incluso con seis maestros y el talento de estilo.
+    if (g.ncaps == 1) g.caps[1] = g.caps[0];
+    g.ncaps = g.ncaps == 1 ? 2 : 1;
+    g.caps[0] = marea;
+    g.caps_prioritarias = 1;
   }
+  auto equipables = EquipoDeCombate(marea);
+  if (marea) equipables[0] = 0;   // ya es la primera cápsula prioritaria
   int reservados = 0, habs_m = 0;
   const bool prioridad = REXCVAR_GET(dbz3_heroe_tc);
   const auto maestros = [&] {
@@ -2263,8 +3530,8 @@ M::Reglas Reglas(int estilo, int extra, int traje) {
     const int antes = std::max(g.ncaps, 0);
     int n = antes;
     for (int k = 0; k < 4; ++k) {
-      const int cap = g_equipo[k];
-      if (n >= 7 || !equipables[k]) continue;
+      const int cap = equipables[k];
+      if (n >= 7 || !cap) continue;
       bool dup = false;
       for (int j = 0; j < n; ++j) dup = dup || g.caps[j] == cap;
       if (!dup) g.caps[n++] = cap;
@@ -2272,7 +3539,7 @@ M::Reglas Reglas(int estilo, int extra, int traje) {
     if (n > antes) g.ncaps = n;
     if (prioridad) {
       reservados = n - antes;
-      if (std::any_of(std::begin(equipables), std::end(equipables), [](bool ok) { return ok; }))
+      if (std::any_of(equipables.begin(), equipables.end(), [](int cap) { return cap > 0; }))
         g.caps_prioritarias = n;   // incluye la capsula de estilo, anterior al equipo
       maestros();
       if (static int ult_m = -1, ult_r = -1; ult_m != habs_m || ult_r != reservados) {
@@ -2281,11 +3548,11 @@ M::Reglas Reglas(int estilo, int extra, int traje) {
       }
     }
     static int ultimo_eq[5] = {-1, -1, -1, -1, -1};
-    const int firma[5] = {g_equipo[0], g_equipo[1], g_equipo[2], g_equipo[3], DonanteEfectivo()};
+    const int firma[5] = {CapsulaEnHueco(0), CapsulaEnHueco(1), CapsulaEnHueco(2), CapsulaEnHueco(3), DonanteEfectivo()};
     if (std::memcmp(ultimo_eq, firma, sizeof firma) != 0) {
       std::memcpy(ultimo_eq, firma, sizeof firma);
       REXLOG_INFO("dbz3 heroe: tecnicas equipadas en el combate: +{} (equipo {} {} {} {}; donante {}; capsulas {} {} {} {} {} {} {})",
-                  n - antes, g_equipo[0], g_equipo[1], g_equipo[2], g_equipo[3], DonanteEfectivo(), g.caps[0], g.caps[1],
+                  n - antes, firma[0], firma[1], firma[2], firma[3], firma[4], g.caps[0], g.caps[1],
                   g.caps[2], g.caps[3], g.caps[4], g.caps[5], g.caps[6]);
     }
   }
@@ -2296,7 +3563,7 @@ M::Reglas Reglas(int estilo, int extra, int traje) {
   // donante cuyas capsulas por defecto se suman: el moveset elegido; con heroe propio, el de ahora si no es el del montaje
   int don = g_moveset >= 0 && g_moveset != estilo ? g_moveset : -1;
   if (propio >= 0) {
-    don = g_moveset >= 0 && g_moveset != estilo ? g_moveset : estilo;
+    don = NimbaTaller() ? 35 : g_moveset >= 0 && g_moveset != estilo ? g_moveset : estilo;
     if (don == Propio().donante) don = -1;
   }
   if (b && don >= 0 && MovesetValido(don)) {
@@ -2306,7 +3573,14 @@ M::Reglas Reglas(int estilo, int extra, int traje) {
     const int base = n;
     for (uint32_t k = 0, nc = std::min<uint32_t>(Be16(c96 + 80), 7); k < nc && n < 7; ++k) {
       const uint16_t cap = Be16(c96 + 82 + 2 * k);
-      if (cap == 0 || cap == tapon) continue;
+      if (cap == 0 || cap == tapon || CapsulaAjenaLince(cap)) continue;
+      if (EsLince()) {
+        const auto* fila = b + kChar372 + uint32_t(don) * 372;
+        bool forma = false;
+        for (uint32_t f = 1; f < 8; ++f)
+          if (Be16(fila + 212 + 20 * f) == cap) forma = true;
+        if (forma) continue;
+      }
       bool dup = false;
       for (int i = 0; i < n; ++i) dup = dup || g.caps[i] == cap;
       if (!dup) g.caps[n++] = cap;
@@ -2347,7 +3621,6 @@ void Mision(int saga, int k, int estilo, int cuerpo, int* rival, int* vida, int*
 // Texto del combate k: la historia del rival de la saga; si por el estilo o el cuerpo salio otro (`rival`), no se
 // nombra a uno que no va a salir.
 std::string MisionTexto(int saga, int k, int rival) {
-  const SagaDef& sg = SagaDe(saga);
   const Lucha& p = LuchaDe(saga, k);
   return std::string(NombreSaga(saga)) + ": " +
          (rival == p.rival ? Hist(p.en, L(p.es.c_str(), p.en.c_str(), p.fr.c_str(), p.de.c_str(), p.it.c_str()))
@@ -2380,7 +3653,9 @@ std::string TextoJefe(int saga, int k) {
 std::vector<std::string> Epilogo() {
   Sagas();   // se lee con las sagas
   const bool es = std::string(T::T("1", "0")) == "1";
-  return es && !g_epilogo_es.empty() ? g_epilogo_es : es ? g_epilogo_en : HistLineas(g_epilogo_en);
+  std::vector<std::string> v = es && !g_epilogo_es.empty() ? g_epilogo_es : es ? g_epilogo_en : HistLineas(g_epilogo_en);
+  if (g_busqueda.decision == 2 && v.size() > 1) v.resize(1);   // seguiste sin revivir: la segunda frase cuenta el otro deseo
+  return v;
 }
 // PRUEBA (studies 8 H6, DBZ3_TEST_HEROE_PERDER=1): a los ~6 s de pelea gana el rival (aviso de ring out con el hueco
 // del ganador + 1 = 2, como DBZ3_TEST_RINGOUT en tagteam.cpp pero al reves). Para probar la nota "pierde" del guion.
@@ -2409,18 +3684,50 @@ void PruebaPerder(bool en_combate) {
 
 void ComprobarDesbloqueos(int rival, int forma);
 
+// Lo ganado con los maestros desde la ultima foto (se toma antes de cada cobro): el % de cada uno y quien te acepta ahora.
+static int g_foto_entreno[kNumEstilos] = {};
+static uint32_t g_foto_puede = ~0u;   // sin foto: nada es nuevo
+static bool g_foto = false;
+void FotoGanado() {
+  PremiosAvisoVaciar();   // un cobro repetido no vuelve a anunciar lo de antes
+  g_foto = true, g_foto_puede = 0;
+  for (int i = 0; i < kNumEstilos; ++i) g_foto_entreno[i] = g_entreno[i], g_foto_puede |= uint32_t(PuedeCambiarA(i)) << i;
+}
+std::vector<std::string> Ganado() {
+  std::vector<std::string> v;
+  if (!g_foto) return v;
+  std::string por;
+  for (int i = 0; i < kNumEstilos; ++i) {
+    const std::string quien = M::Nombre(kEstilos[i].id);
+    if (g_entreno[i] > g_foto_entreno[i]) {
+      std::string m = T::T("Maestro {m}", "Master {m}");
+      if (const size_t p = m.find("{m}"); p != std::string::npos) m.replace(p, 3, quien);
+      por += (por.empty() ? "" : "  ·  ") + m + ": " + std::to_string(g_foto_entreno[i]) + " % → " + std::to_string(g_entreno[i]) + " %";
+    }
+    if (!(g_foto_puede >> i & 1) && PuedeCambiarA(i)) {
+      std::string s = T::T("¡{m} ya acepta entrenarte! Elígelo en la Habitación.", "{m} will train you now! Pick them in the Room.");
+      if (const size_t p = s.find("{m}"); p != std::string::npos) s.replace(p, 3, quien);
+      v.push_back(std::move(s));
+    }
+  }
+  if (!por.empty()) v.insert(v.begin(), por);
+  return v;
+}
+
 static void ProgresoRun(int ganados) {
+  g_ph_gastados.clear();
+  RetosLista();
   const int n = std::max(ganados, 0);
   g_exp += n;
   g_ph += n;
-  if (const int i = MaestroIndice(kEstilos[g_estilo].id); i >= 0 && n > 0) {
+  if (const int i = MaestroActual(); i >= 0 && n > 0) {
     g_entreno[i] = std::min(100, g_entreno[i] + kEntrenoPorCombate * n);
     if (g_entreno[i] >= 100) g_maestros |= 1 << i;
   }
 }
 
 // Inicio o reanudacion de una partida de Empezar: limpia avisos de premios previos para acumular toda la saga.
-void EmpezarRun() { PremiosAvisoVaciar(); }
+void EmpezarRun() { g_ph_gastados.clear(), FotoGanado(); }
 
 // Las victorias intermedias cuentan una vez, al observar el contador del reto avanzar.
 void VictoriaRun(int rival, int forma) {
@@ -2429,6 +3736,7 @@ void VictoriaRun(int rival, int forma) {
   TecnicasV2Victoria();
   ComprobarDesbloqueos(rival, forma);
   EvaluarRecompensas(-1, rival, forma);
+  EvaluarRetos(MaestroActual());
   REXLOG_INFO("dbz3 heroe: Empezar victoria intermedia: rival {}, forma {}", rival, forma);
 }
 
@@ -2452,6 +3760,7 @@ void FinRun(int ganados, bool victoria, int pendientes, int rival, int forma, in
   }
   // Una sola evaluacion: una condicion puede exigir tanto el tramo como el rival (en vueltas 2+, tramo canonico).
   if (victoria || rival >= 0) EvaluarRecompensas(victoria ? g_saga % NumSagas() : -1, rival, forma);
+  if (rival >= 0) EvaluarRetos(MaestroActual());
   if (victoria) ++g_saga;
   REXLOG_INFO("dbz3 heroe: fin de saga ({} ganados, {}): exp {}, nivel {} -> {}, PH {} -> {} (+{}), maestros {:02X}, "
               "saga siguiente {}",
@@ -2559,7 +3868,7 @@ int IdHeroeCargado() {   // roster.toml: "# Nombre (mod heroe_propio)" + "id = N
 // Tras una victoria contra `rival` (en la forma `forma`): lo que el % de cada maestro y esa victoria abren.
 // ---- Evolucion por raza (dbz3_heroe_evolucion, apagado de serie): tipo "forma" de desbloqueos.toml; regla en heroe_formas.h ----
 bool EvolucionOn() { return rex::cvar::GetFlagByName("dbz3_heroe_evolucion") == "true"; }
-// ---- Rutas (dbz3_heroe_rutas, apagado de serie; DISENO 12/11 §1, maqueta 1): tramo en curso, semilla y marcas ----
+// ---- Rutas (dbz3_heroe_rutas, activo de serie; DISENO 12/11 §1, maqueta 1): tramo en curso, semilla y marcas ----
 // Por ficha, aparte del guardado del juego: heroe/ruta_<ficha>.toml en los datos del usuario. Regla pura en heroe_rutas.h.
 // Un tramo se juega entero; al ganar su ultimo combate la etapa siguiente queda PENDIENTE y se elige al lanzar la intro
 // siguiente (campaigns.cpp), para que cuente el maestro que tengas en ese momento (rama del Acto 2).
@@ -2572,12 +3881,13 @@ static void AplicarDecisionHistoria() {
   if (g_busqueda.decision == 1) g_marcas.insert("deseo_revivir");
 }
 static std::vector<int> g_cruce;            // tramos del cruce del mapa (2+) hasta que se toca uno
+static int g_avance = 0;                    // combates ya ganados del tramo en curso (0 = desde el principio, como siempre)
 static int g_vuelta_ruta = 1;               // NHER4: numero de vuelta de rutas (1..N)
 static std::set<std::string> g_finales;     // NHER4: finales alcanzados en esta ficha ("torneo", "omega", "juegos_cell")
 static void RegistrarRutaEnFicha() {
   g_desbloqueos.erase(std::remove_if(g_desbloqueos.begin(), g_desbloqueos.end(), [](const std::string& s) {
     return s.rfind("h02_r1:", 0) == 0 || s.rfind("h02_rm:", 0) == 0 || s.rfind("h02_rc:", 0) == 0 ||
-           s.rfind("h02_lap_", 0) == 0 || s.rfind("h02_fin_", 0) == 0;
+           s.rfind("h02_lap_", 0) == 0 || s.rfind("h02_fin_", 0) == 0 || s.rfind("h02_av:", 0) == 0;
   }), g_desbloqueos.end());
   std::vector<std::string> ruta;
   ruta.push_back("h02_r1:" + std::to_string(g_tramo) + ":" + std::to_string(g_etapa_sig) + ":" + std::to_string(g_semilla));
@@ -2585,6 +3895,7 @@ static void RegistrarRutaEnFicha() {
   for (const auto& f : g_finales) ruta.push_back(rutas::RegistroFinal(f));
   for (const auto& m : g_marcas) ruta.push_back("h02_rm:" + m);
   for (int t : g_cruce) ruta.push_back("h02_rc:" + std::to_string(t));
+  if (g_avance > 0) ruta.push_back("h02_av:" + std::to_string(g_tramo) + ":" + std::to_string(g_avance));   // la saga a medias
   HacerSitioDesbloqueos(ruta.size());
   g_desbloqueos.insert(g_desbloqueos.begin(), ruta.begin(), ruta.end());
 }
@@ -2607,6 +3918,9 @@ static bool RutaDeFicha() {
         tramo < -1 || tramo >= NumTramos() || etapa < -1 || etapa > 6) return false;
     g_tramo = tramo, g_etapa_sig = etapa, g_semilla = semilla;
     for (const auto& marca : g_desbloqueos) {
+      // solo vale para el tramo en que se gano; una partida sin este dato empieza el tramo como siempre
+      if (int at = -1, ak = 0; std::sscanf(marca.c_str(), "h02_av:%d:%d", &at, &ak) == 2 && at == tramo && at >= 0 && etapa < 0 &&
+                               ak > 0 && ak < int(TramoDe(at).combates.size())) g_avance = ak;
       if (marca.rfind("h02_rm:", 0) == 0) g_marcas.insert(marca.substr(7));
       if (marca.rfind("h02_rc:", 0) == 0) {
         const int t = std::atoi(marca.c_str() + 7);
@@ -2631,7 +3945,10 @@ static std::filesystem::path RutaPath() {
 static void GuardarRuta() {
   std::error_code ec;
   std::filesystem::create_directories(RutaPath().parent_path(), ec);
-  std::ofstream o(RutaPath(), std::ios::binary | std::ios::trunc);
+  // B2-03: .tmp + rename; un cierre a media escritura dejaba la ruta truncada y se tomaba por nueva
+  auto tmp = RutaPath();
+  tmp += ".tmp";
+  std::ofstream o(tmp, std::ios::binary | std::ios::trunc);
   o << "# Modo Heroe, rutas (dbz3_heroe_rutas): tramo en curso, semilla y marcas de esta ficha\ntramo = " << g_tramo
     << "\netapa_pendiente = " << g_etapa_sig << "\nsemilla = " << g_semilla << "\nmarcas = [";
   const char* sep = "";
@@ -2647,18 +3964,26 @@ static void GuardarRuta() {
     for (const std::string& f : g_finales) o << sep << '"' << f << '"', sep = ", ";
     o << "]\n";
   }
+  o.close();
+  if (o) std::filesystem::rename(tmp, RutaPath(), ec);
 }
-void GuardarRutaActual() { if (RutasOn()) GuardarRuta(); }
-static void RutaLista();
+void GuardarRutaActual() {
+  if (g_cobro_du.pendiente) ConfirmarCobroDu();
+  if (RutasOn()) GuardarRuta();
+}
 bool RutaCompletada() {
   if (!ColeccionVueltasOn() || !RutasOn()) return false;
   RutaLista();
   return rutas::EstaCompletada(g_tramo, g_etapa_sig, g_busqueda);
 }
+static uint32_t SemillaRuta() {
+  const char* e = std::getenv("DBZ3_TEST_HEROE_SEMILLA");
+  return e ? uint32_t(std::strtoul(e, nullptr, 10)) : uint32_t(std::random_device{}());
+}
 bool NuevaVueltaRuta() {
   if (!RutaCompletada()) return false;
-  const char* e = std::getenv("DBZ3_TEST_HEROE_SEMILLA");
-  const uint32_t nueva_sem = e ? uint32_t(std::strtoul(e, nullptr, 10)) : uint32_t(std::random_device{}());
+  const uint32_t nueva_sem = SemillaRuta();
+  g_avance = 0;
   if (!rutas::IniciarNuevaVuelta(TablaTramos(), g_tramo, g_etapa_sig, g_semilla, g_busqueda, g_esferas,
                                  g_shenron_abierto, g_marcas, g_cruce, g_vuelta_ruta, nueva_sem))
     return false;
@@ -2671,9 +3996,32 @@ int EtapaRuta() {
   if (!RutasOn()) return -1;
   RutaLista();
   if (rutas::EstaCompletada(g_tramo, g_etapa_sig, g_busqueda)) return 6;
+  if (g_etapa_sig >= 0) return std::clamp(g_etapa_sig, 0, 6);   // saga cerrada: manda la que toca, no la del tramo viejo
   if (g_tramo >= 0 && g_tramo < NumTramos()) return std::clamp(TramoDe(g_tramo).ruta.etapa, 0, 5);
-  if (g_etapa_sig >= 0) return std::clamp(g_etapa_sig, 0, 6);
   return 0;
+}
+// 24/12 (E7): con rutas la fila del mapa es una ETAPA y el tramo depende del camino; antes se usaba la etapa como indice de
+// saga y desde la etapa 3 salia la saga equivocada (y dos filas de mas).
+static bool MapaPorEtapas() { return ColeccionVueltasOn() && RutasOn(); }
+int SagasDelMapa() {
+  if (!MapaPorEtapas()) return NumSagas();
+  int n = 0;
+  for (int t = 0; t < NumTramos(); ++t) n = std::max(n, TramoDe(t).ruta.etapa + 1);
+  return n;
+}
+int TramoDelMapa(int fila) {
+  if (!MapaPorEtapas()) return fila;
+  RutaLista();
+  if (g_tramo >= 0 && g_tramo < NumTramos() && TramoDe(g_tramo).ruta.etapa == fila) return g_tramo;
+  int primero = -1, abierto = -1;
+  for (int t = 0; t < NumTramos(); ++t) {
+    const auto& r = TramoDe(t).ruta;
+    if (r.etapa != fila) continue;
+    if (!r.marca.empty() && g_marcas.count(r.marca)) return t;
+    if (primero < 0) primero = t;
+    if (abierto < 0 && rutas::Cumple(r.condicion, g_marcas)) abierto = t;
+  }
+  return abierto >= 0 ? abierto : std::max(0, primero);
 }
 int VidaExtraDu() {
   return (ColeccionVueltasOn() && RutasOn()) ? rutas::VidaExtraVuelta(VueltaRuta()) : 0;
@@ -2714,7 +4062,7 @@ static std::string TextoMarcas() {
 static void ElegirTramo(int desde) {   // la regla pura sobre los tramos de sagas.toml y las marcas de ahora
   AplicarDecisionHistoria();   // la decision guardada en la ficha prevalece sobre el cache de ruta
   const rutas::Siguiente s = rutas::Elegir(TablaTramos(), desde, g_marcas);
-  g_etapa_sig = -1;
+  g_etapa_sig = -1, g_avance = 0;
   if (s.tramo < 0) {
     REXLOG_INFO("dbz3 heroe: ruta: no quedan tramos desde la etapa {} (final); marcas {}", desde, TextoMarcas());
     g_tramo = -1, g_cruce.clear();
@@ -2727,11 +4075,36 @@ static void ElegirTramo(int desde) {   // la regla pura sobre los tramos de saga
   REXLOG_INFO("dbz3 heroe: ruta: tramo {} '{}' (etapa {}){}{}; marcas {}", g_tramo, TramoDe(g_tramo).es, TramoDe(g_tramo).ruta.etapa,
               g_cruce.empty() ? "" : ", CRUCE:", cr, TextoMarcas());
 }
+// Antes del primer guardado se podia grabar tramo 0 sin cruce ni camino. Una
+// semilla 0 con cruce o con eleccion es perfectamente valida y se conserva.
+static void PrepararEtapaRuta(int etapa) {
+  const int m = etapa >= 2 ? MaestroActual() : -1;
+  const int inicio = g_tramo >= 0 && TramoDe(g_tramo).ruta.etapa == 0 ? g_tramo : 0;
+  rutas::PrepararEtapa(etapa, TramoDe(inicio).ruta.marca,
+                       m >= 0 && m < kNumMaestros ? kMarcaMaestro[m] : "", g_marcas);
+}
+static void RecuperarInicioRuta() {
+  if (g_busqueda.decision || g_tramo < 0 || g_tramo >= NumTramos()) return;
+  const int etapa = TramoDe(g_tramo).ruta.etapa;
+  if (etapa == 0 && !(g_busqueda.cobrados & 31) && g_etapa_sig < 0 && g_cruce.empty() &&
+      g_marcas.empty() && g_exp == 0 && g_saga == 0) {
+    if (!g_semilla) g_semilla = SemillaRuta();
+    ElegirTramo(0);
+    return;
+  }
+  if (!REXCVAR_GET(dbz3_heroe_ruta_inicial)) return;   // solo la reparacion de partidas antiguas es opcional
+  const int falta = rutas::RecuperarEtapa(etapa, g_etapa_sig, g_busqueda);
+  if (falta >= 0) {
+    PrepararEtapaRuta(falta);
+    ElegirTramo(falta);
+    REXLOG_INFO("dbz3 heroe: ruta recuperada: etapa {}, cierres {}, posesion {:02X}", falta, g_busqueda.cobrados & 31, g_esferas);
+  }
+}
 static bool g_ruta_cargada = false;
 static void CargarRuta() {
   if (!RutasOn()) return;
   g_ruta_cargada = true;
-  g_marcas.clear(), g_cruce.clear(), g_etapa_sig = -1, g_tramo = 0;
+  g_marcas.clear(), g_cruce.clear(), g_etapa_sig = -1, g_tramo = 0, g_avance = 0;
   std::error_code ec;
   // ruta nueva (semilla nueva) sin archivo o si la ficha tiene menos experiencia que al guardarla (aventura nueva).
   // PRUEBA: DBZ3_TEST_HEROE_RUTA_NUEVA=1 fuerza UNA ruta nueva por arranque (luego se carga la guardada)
@@ -2740,6 +4113,7 @@ static void CargarRuta() {
   forzada = true;
   bool desde_cero = forzar || (g_saga == 0 && g_exp == 0);
   if (!forzar && RutaDeFicha()) {
+    RecuperarInicioRuta();
     REXLOG_INFO("dbz3 heroe: ruta atomica de la ficha {}: tramo {}, etapa pendiente {}, semilla {}, marcas {}", FichaNumero(),
                 g_tramo, g_etapa_sig, g_semilla, TextoMarcas());
     return;
@@ -2761,6 +4135,7 @@ static void CargarRuta() {
         for (const auto& m : *a)
           if (auto x = m.value<std::string>(); x && col_io::IdValido(*x)) g_finales.insert(*x);
       AplicarDecisionHistoria();
+      RecuperarInicioRuta();
       REXLOG_INFO("dbz3 heroe: ruta de la ficha {}: tramo {}, etapa pendiente {}, semilla {}, marcas {}", FichaNumero(), g_tramo,
                   g_etapa_sig, g_semilla, TextoMarcas());
       return;
@@ -2769,10 +4144,10 @@ static void CargarRuta() {
       desde_cero = true;
     }
   }
-  const char* e = std::getenv("DBZ3_TEST_HEROE_SEMILLA");   // PRUEBA: misma semilla = misma partida
-  g_semilla = e ? uint32_t(std::strtoul(e, nullptr, 10)) : uint32_t(std::random_device{}());
+  g_semilla = SemillaRuta();
   if (!desde_cero) {   // ficha con progreso de antes de las rutas: sigue por la saga de siempre en la que iba
     g_tramo = std::min(g_saga, NumSagas() - 1);
+    RecuperarInicioRuta();
   } else {
     ElegirTramo(0);
   }
@@ -2813,8 +4188,10 @@ std::set<std::string> TieneTodos() {
   return s;
 }
 void ComprobarFormas(int rival) {
-  if (!EvolucionOn()) return;
-  for (const std::string& id : formas::NuevasAbiertas(FormasTabla(), RazaEvo(), TieneTodos(), MarcasHeroe(), rival)) {
+  if (!EvolucionOn() || EsLince()) return;
+  // Lo ganado de verdad, sin DBZ3_TEST_HEROE_FORMAS: una forma de prueba no debe abrir (y guardar) la siguiente.
+  const std::set<std::string> ganadas(g_desbloqueos.begin(), g_desbloqueos.end());
+  for (const std::string& id : formas::NuevasAbiertas(FormasTabla(), RazaEvo(), ganadas, MarcasHeroe(), rival)) {
     g_desbloqueos.push_back(id);
     REXLOG_INFO("dbz3 heroe: DESBLOQUEO {} (forma de la raza {}): victoria contra {}", id, RazaEvo(), rival);
   }
@@ -2836,6 +4213,8 @@ void ComprobarDesbloqueos(int rival, int forma) {
   ComprobarFormas(rival);
 }
 #include "heroe_recompensas.inl"   // HEROE-REC: premios y Coleccion (dbz3_heroe_recompensas)
+#include "heroe_retos.inl"         // cinco retos por maestro (dbz3_heroe_retos)
+#include "heroe_puntos_premio.inl"  // puntos de interes del mapa (dbz3_heroe_puntos)
 #include "heroe_tecnicas_v2.inl"    // HEROE-TEC: tecnicas v2 (dbz3_heroe_tecnicas_v2)
 
 // Evolucion por raza: formas de la raza `raza` con su estado para la pantalla (heroe_api.h InfoForma)
@@ -2845,7 +4224,13 @@ std::vector<std::string> MarcasRuta() {
   return std::vector<std::string>(m.begin(), m.end());
 }
 bool EvolucionActiva() { return EvolucionOn(); }
-const std::vector<int> kSsjCaps[3] = {{2, 35, 45, 18, 23, 32, 50}, {3, 36, 19, 24}, {4}};   // SSJ1, SSJ2, SSJ3 de cada donante
+// Trunks comparte modelo entre sus dos niveles, pero pide 45 y 46 respectivamente.
+// La ficha de Evolucion y el permiso en combate deben usar las mismas equivalencias.
+const auto& CapsulasSsj() {
+  static const std::vector<int> anteriores[3] = {{2, 35, 45, 18, 23, 32, 50}, {3, 36, 19, 24}, {4}};
+  static const std::vector<int> nativas[3] = {anteriores[0], {3, 36, 19, 24, 46}, anteriores[2]};
+  return FormasB3(Cuerpo()) ? nativas : anteriores;
+}
 // R23 CAC: capsulas de las formas del heroe de combate (char372 +212+20f, las del donante). Si el heroe de ESTA ficha esta
 // montado, las suyas; si no (se monta al confirmar y vale al reiniciar), la prevision con las reglas de vista_heroe.py:
 //  - cuerpo nativo no Saiyan con su propio estilo: todas las formas del cuerpo (formas_cuerpo_nativo, razas_b3, originales);
@@ -2857,11 +4242,21 @@ std::vector<int> CapsulasHeroe(bool* sabido) {
   const uint8_t* b = Base();
   *sabido = b != nullptr;
   if (!b) return v;
+  const auto& receta20 = C::Slot(C::SlotActivo()).mod20;
+  const bool modular = C::mod20::Habilitado() && !receta20.empty();
+  if (EsLince() || (modular && !receta20.starts_with("1:saiyan:"))) return v;
+  const bool formas_b3 = !modular && FormasB3(Cuerpo());
   auto de = [&](int id, uint32_t hasta) {
     const uint8_t* r = b + kChar372 + uint32_t(id) * 372;
     const uint32_t nf = std::clamp<uint32_t>(Be32(r + 0xD0), 1, 8);
-    for (uint32_t f = 1; f < nf && f <= hasta; ++f)
-      if (const int c = Be16(r + 212 + 20 * f)) v.push_back(c);
+    for (uint32_t f = 1; f < nf && f <= hasta; ++f) {
+      if (formas_b3 && r[218 + 20 * f] == 8) continue;  // invitado de una tecnica
+      const int c = Be16(r + 212 + 20 * f);
+      if (c && (!formas_b3 || std::find(v.begin(), v.end(), c) == v.end())) v.push_back(c);
+    }
+    // Con el montaje de las ocho filas, Bu sigue declarando una sola forma
+    // ordinaria en char372. La definitiva conserva la primera fila especial.
+    if (formas_b3 && nf == 1 && hasta && Be16(r + 232) == 123 && r[238] == 7) v.push_back(123);
   };
   if (const int id = IdPropio(); id >= 0 && id < 64) {
     de(id, 7);
@@ -2871,7 +4266,10 @@ std::vector<int> CapsulasHeroe(bool* sabido) {
   const int cuerpo = Cuerpo(), don = DonanteCombate();
   const bool saiyan = cuerpo == 0 || cuerpo == 7 || cuerpo == 8 || cuerpo == 39 || g_raza == 7 || g_raza == 8;
   const bool xv2_una = g_raza >= 10 && g_raza <= 12;
-  if (cuerpo < 44 && !saiyan && don == cuerpo) {
+  if (formas_b3 && cuerpo >= 0 && cuerpo < 44 && don == cuerpo) {
+    // Limites de las filas que admite forms_config, no los invitados de char372.
+    de(cuerpo, cuerpo == 0 ? 4 : cuerpo == 7 ? 3 : 7);
+  } else if (cuerpo < 44 && !saiyan && don == cuerpo) {
     de(cuerpo, 7);
   } else if ((saiyan || xv2_una) && kSsjIdx.count(don) && don < 64) {
     const auto& ix = kSsjIdx.at(don);
@@ -2885,13 +4283,14 @@ int FormaEnCombate(int cap, const std::vector<int>& caps, bool sabido) {
   if (cap <= 0) return 0;
   for (int c : caps) {
     if (c == cap) return 1;
-    for (const auto& s : kSsjCaps)
+    for (const auto& s : CapsulasSsj())
       if (std::find(s.begin(), s.end(), c) != s.end() && std::find(s.begin(), s.end(), cap) != s.end()) return 1;
   }
   return 0;
 }
 std::vector<InfoForma> FormasDeRaza(int raza) {
   std::vector<InfoForma> v;
+  if (raza == 5 && EsLince()) return v;
   const std::set<std::string> tiene = TieneTodos(), marcas = MarcasHeroe();
   bool sabido = false;
   const std::vector<int> caps = CapsulasHeroe(&sabido);
@@ -2918,13 +4317,15 @@ std::vector<InfoForma> FormasDeRaza(int raza) {
 // Ahora por capsula: Super Saiyan por nivel, igual en cualquier donante Saiyan (form_caps de roster_build), y las formas
 // abiertas en la Evolucion por su capsula nativa (Freezer 96..99, Cooler 133, Cell 114..116, Absorcion 123...).
 uint32_t FormasCombate(const uint16_t* caps, int n) {
-  const auto& kSsj = kSsjCaps;
+  if (EsLince()) return 0;
+  const auto& kSsj = CapsulasSsj();
   std::set<int> abiertas;
   for (int k = 0; k < SsjNivel() && k < 3; ++k) abiertas.insert(kSsj[k].begin(), kSsj[k].end());
   if (EvolucionOn()) {
     const std::set<std::string> tiene = TieneTodos();
     for (const Desbloqueo& d : TablaDesbloqueos()) {
       if (d.tipo != "forma" || d.raza != RazaEvo() || d.capsula <= 0 || !tiene.count(d.id)) continue;
+      if (FormasB3(Cuerpo()) && ReglasRaza().lista && !ReglasRaza().Forma(d.raza, d.id)) continue;
       abiertas.insert(d.capsula);
       for (const auto& s : kSsj)
         if (std::find(s.begin(), s.end(), d.capsula) != s.end()) abiertas.insert(s.begin(), s.end());
@@ -2939,31 +4340,75 @@ std::vector<InfoDesbloqueo> Desbloqueos() {
   std::vector<InfoDesbloqueo> v;
   for (const Desbloqueo& d : TablaDesbloqueos())
     if (d.tipo != "forma") v.push_back({d.id, d.tipo, T::T(d.nombre_es.c_str(), d.nombre_en.c_str()), d.color, d.capsula, TieneDesbloqueo(d.id)});
+  ColoresDeRetos(v);
   return v;
 }
 
 // C3: el Heroe puede entrar en Dragon Universe: su cuerpo propio (ID 63) esta montado en esta sesion y la historia de sus sagas
 // (mods/historia_heroe, heroe_sagas_a_du.py --montar) esta instalada. Si no, el mapa del Heroe sigue siendo el de misiones.
 int CasillaDu() { return 34 + std::clamp(FichaNumero(), 1, 3); }   // C4: ficha 1 = casilla 35, 2 = 36, 3 = 37 (libres en DU)
-bool HistoriaMontada() {
+// Una historia del Heroe montada por otra version puede colgar la carga de DU (medido 13/12): sin la linea de formato de
+// campana.py no se carga y cuenta como no montada (el menu del Heroe la rehace).
+// Con .montando (heroe_sagas_a_du.py) sus archivos se estan reescribiendo, quiza por un juego ya cerrado: tampoco vale.
+bool HistoriaVigente(const std::filesystem::path& mod) {
   std::error_code ec;
+  if (std::filesystem::exists(mod / ".montando", ec)) return false;
+  std::ifstream f(mod / "campana.toml");
+  std::string l;
+  for (int i = 0; i < 4 && std::getline(f, l); ++i)
+    if (l.rfind("# formato = 6", 0) == 0) return true;
+  return false;
+}
+bool HistoriaMontada() {
   for (int c = 35; c <= 37; ++c)
-    if (!std::filesystem::exists(dbz3::ModsRoot() / ("historia_heroe_" + std::to_string(c)) / "campana.toml", ec)) return false;
+    if (!HistoriaVigente(dbz3::ModsRoot() / ("historia_heroe_" + std::to_string(c)))) return false;
   return true;
 }
 bool DuDisponible() {
   static const bool forzar = std::getenv("DBZ3_TEST_DU_HEROE_FORZAR") != nullptr;   // PRUEBA: sin la ficha montada al dia
-  return (forzar || IdPropio() >= 0) && HistoriaMontada();
+  return (forzar || IdPropio() >= 0) && HistoriaMontada() && dbz3::campaigns::HistoriaHeroeCargada(CasillaDu());
 }
+
+// El camino entrena a un segundo maestro sin cambiar el estilo activo ni la rama del acto 2.
+// El mismo calculo alimenta el cruce y el cierre. No hace falta otra marca de guardado.
+struct ApoyoRuta {
+  int maestro = -1, entreno = 0, ph = 0;
+};
+static ApoyoRuta ApoyoDelCamino(const SagaDef& s, bool opcional) {
+  if (!RecompensasOn() || s.ruta.cruce.empty() || s.ruta.opcionales < 1) return {};
+  const int m = rutas::MaestroDeApoyo(s.ruta.etapa, s.marca_opcional, s.ruta.marca);
+  if (m < 0 || m == s.maestro) return {};
+  // Los dos opcionales en la misma vuelta dan PH adicionales al cerrar la Tierra.
+  const int cadena = opcional && s.ruta.etapa == 1 && g_marcas.count("opc_namek") ? 2 : 0;
+  if ((g_maestros & (1 << m)) || g_entreno[m] >= 100) return {m, 0, cadena + (opcional ? 2 : 1)};
+  const int puntos = kEntrenoPorCombate + (opcional ? kEntrenoMaestro : 0);
+  return {m, std::min(puntos, 100 - g_entreno[m]), cadena};
+}
+static void EntrenarApoyo(const SagaDef& s) {
+  if (!g_marcas.count(s.ruta.marca)) return;
+  const ApoyoRuta a = ApoyoDelCamino(s, g_marcas.count(s.marca_opcional) != 0);
+  if (a.maestro < 0) return;
+  g_entreno[a.maestro] += a.entreno;
+  if (g_entreno[a.maestro] >= 100) g_maestros |= 1 << a.maestro;
+  g_ph += a.ph;
+  REXLOG_INFO("dbz3 heroe: apoyo {} maestro {} +{}% +{} PH (pendiente de guardar)", s.ruta.marca, a.maestro, a.entreno, a.ph);
+}
+
 // C3: victoria de un combate de la saga en el mapa de Dragon Universe (campaigns.cpp -> rpg::DuVictoria). Lo mismo que FinRun
 // pero por combate: experiencia, PH y % de entrenamiento del maestro de ESA saga (sagas.toml `maestro`; el cambio de maestro es
 // libre y el progreso va por maestro); al ganar el ultimo combate de la saga: bonus, maestro entrenado y la saga siguiente.
 void DuVictoria(int saga, int k) {
-  PremiosAvisoVaciar();   // HEROE-REC: los premios de ESTA victoria
-  TecnicasV2Victoria();   // HEROE-TEC T6: victorias con las tecnicas equipadas (niveles)
+  g_ph_gastados.clear();
+  RetosLista();
+  const bool confirmar = REXCVAR_GET(dbz3_heroe_confirmar_du);
+  if (!confirmar) {
+    PremiosAvisoVaciar();
+    TecnicasV2Victoria(MaestriaVictoria::Nativas);
+  }
   const bool rutas_on = RutasOn();   // rutas: `saga` es el TRAMO (0-7 las de siempre, 8+ variantes)
   if (saga < 0 || saga >= (rutas_on ? NumTramos() : NumSagas())) return;
   const SagaDef& tramo = TramoDe(saga);
+  if (confirmar && (k < 0 || tramo.combates.empty() || (rutas_on && saga != g_tramo))) return;
   const int etapa = tramo.ruta.etapa;
   const bool cierre = k >= 0 && k + 1 == int(tramo.combates.size());
   const bool fin_ya_cerrado = ColeccionVueltasOn() ? (g_tramo < 0) : (g_saga >= 6);
@@ -2971,11 +4416,18 @@ void DuVictoria(int saga, int k) {
     REXLOG_INFO("dbz3 heroe: H02 cierre repetido de etapa {} ignorado", etapa);
     return;
   }
+  if (confirmar) {
+    PremiosAvisoVaciar();
+    g_cobro_du.pendiente = true;
+  }
+  TecnicasV2Victoria(MaestriaVictoria::Sdbh);   // viaja en la misma ficha que el resto del cobro
   if (k >= int(tramo.combates.size())) {   // marca de maestro del mapa (detras de los combates de la saga): solo entrena
     const int m = tramo.maestro;
     if (rutas_on && !(m >= 0 && m < kNumMaestros && k == int(tramo.combates.size()))) {   // opcional sorteado (detras del maestro)
       ++g_exp, ++g_ph;
       if (!tramo.marca_opcional.empty()) g_marcas.insert(tramo.marca_opcional);
+      const int oi = k - int(tramo.combates.size()) - (m >= 0 && m < kNumMaestros ? 1 : 0);
+      if (oi >= 0 && oi < int(tramo.opc_rivales.size())) ComprobarDesbloqueos(tramo.opc_rivales[size_t(oi)], 0);
       EvaluarRecompensas(-1, -1, -1);   // HEROE-REC: premios de punto opcional (marca)
       REXLOG_INFO("dbz3 heroe: ruta: opcional ganado en el tramo {} (combate {}): marcas {}, exp {}, PH {}", saga, k, TextoMarcas(), g_exp, g_ph);
       return;
@@ -2986,6 +4438,7 @@ void DuVictoria(int saga, int k) {
       if (g_entreno[m] >= 100) g_maestros |= 1 << m;
       ComprobarDesbloqueos(kEstilos[m].id, 0);
       EvaluarRecompensas(-1, -1, -1);   // HEROE-REC: premios por % de maestro
+      EvaluarRetos(m);
     }
     REXLOG_INFO("dbz3 heroe: DU saga {}: entrenamiento con el maestro {} ganado: {}%, exp {}, PH {}", saga, m, m >= 0 && m < kNumMaestros ? g_entreno[m] : -1, g_exp, g_ph);
     return;
@@ -2997,13 +4450,18 @@ void DuVictoria(int saga, int k) {
     g_entreno[m] = std::min(100, g_entreno[m] + kEntrenoPorCombate);
     if (g_entreno[m] >= 100) g_maestros |= 1 << m;
   }
+  if (g_estilo >= kNumMaestros) {   // los 17 de detras no tienen saga: entrenan mientras los lleves de maestro
+    g_entreno[g_estilo] = std::min(100, g_entreno[g_estilo] + kEntrenoPorCombate);
+    if (g_entreno[g_estilo] >= 100) g_maestros |= 1 << g_estilo;
+  }
   if (ultimo) {
     g_ph += 2;
     if (m >= 0 && m < kNumMaestros) g_maestros |= 1 << m;
     if (rutas_on) {   // H02: cinco cierres y dos marcas, nunca Esfera por indice de variante
-      if (etapa >= 0 && etapa < 5) CobrarEsferaRuta(etapa);
+      // Solo al primer cierre confirmado por H02, antes de evaluar tecnicas y desbloqueos.
+      if (etapa >= 0 && etapa < 5 && CobrarEsferaRuta(etapa)) EntrenarApoyo(tramo);
       ++g_saga;
-      g_etapa_sig = tramo.ruta.etapa + 1;
+      g_etapa_sig = REXCVAR_GET(dbz3_heroe_ruta_inicial) ? rutas::TrasCierre(etapa, g_busqueda.cobrados) : etapa + 1;
     } else if (g_saga <= saga) {
       GanarEsfera(saga);
       g_saga = saga + 1;
@@ -3014,6 +4472,7 @@ void DuVictoria(int saga, int k) {
     const int rival = lucha.rival, forma = std::clamp(lucha.forma, 0, 7);
     ComprobarDesbloqueos(rival, forma);
     EvaluarRecompensas(ultimo ? saga : -1, rival, forma);   // HEROE-REC: tramo cerrado, jefe, maestro
+    EvaluarRetos(m);
     if (rutas_on) {
       g_marcas.insert("vence_" + std::to_string(rival));   // afinidad: "Cell si venciste a Cell" (vence_33)
       REXLOG_INFO("dbz3 heroe: ruta: tramo {} combate {} ganado{}; marcas {}", saga, k, ultimo ? " (ULTIMO: etapa siguiente pendiente)" : "", TextoMarcas());
@@ -3024,11 +4483,25 @@ void DuVictoria(int saga, int k) {
               g_maestros, g_saga);
   // La ultima variante puede ir directamente a los creditos, sin otra intro que resuelva la ruta.
   // Confirmar el cierre junto con la victoria y su premio en la misma escritura de la ficha.
+  if (rutas_on && saga == g_tramo) g_avance = ultimo ? 0 : std::max(g_avance, k + 1);   // viaja en la ficha, con la experiencia
   if (rutas_on && ultimo && etapa == 5) {
+#ifdef _WIN32
+    // PRUEBA: el CRT abre sin FILE_SHARE_DELETE. Puede leerse y copiarse a .bak,
+    // pero el rename final de cac::Guardar debe fallar. Solo en la ficha sintetica.
+    if (const char* e = std::getenv("DBZ3_TEST_HEROE_BLOQUEAR_CIERRE"); confirmar && e && std::string(e) == "1" &&
+        std::getenv("DBZ3_TEST_DU_HEROE") && dbz3::cac::Slot(dbz3::cac::SlotActivo()).id == "hf_cierre") {
+      std::FILE* f = nullptr;
+      if (_wfopen_s(&f, (dbz3::settings::UserDataRoot() / "cac.toml").c_str(), L"rbN") == 0) {
+        g_cobro_du.bloqueo.reset(f);
+        REXLOG_INFO("dbz3 heroe: prueba 7: cac.toml abierto sin reemplazo en el cierre");
+      }
+    }
+#endif
     if (ColeccionVueltasOn()) {
       if (const char* fin = rutas::NombreFinalDeTramo(saga); fin && *fin) {
         g_finales.insert(fin);
-        RegistrarFinalColeccion(fin);
+        if (confirmar) g_cobro_du.final = fin;
+        else RegistrarFinalColeccion(fin);
         REXLOG_INFO("dbz3 heroe: NHER4 final archivado '{}' (vuelta {}, total ficha {})", fin, g_vuelta_ruta, g_finales.size());
       }
     }
@@ -3037,20 +4510,58 @@ void DuVictoria(int saga, int k) {
 }
 
 // studies 8 H4 (heroe_api.h): datos de cada maestro para la pantalla Select Master.
-static_assert(kMaestros == kNumMaestros, "heroe_api.h kMaestros");
 InfoMaestro Maestro(int i) {
   InfoMaestro m;
-  if (i < 0 || i >= kNumMaestros) return m;
+  if (i < 0 || i >= kNumEstilos) return m;
   const Estilo& x = kEstilos[i];
   m.id = x.id, m.dano = x.dano, m.recibido = x.recibido, m.vida = x.vida, m.ki = x.ki;
-  m.capsula = x.hab, m.capsula_n = x.hab_n ? x.hab_n : "", m.tecnicas = x.tec ? x.tec : "";
+  m.capsula = x.hab, m.capsula_n = x.hab_n ? T::Tecnica(x.hab_n) : "", m.tecnicas = x.tec ? TecnicasEstilo(x) : "";
   m.entrenado = ((g_maestros >> i) & 1) != 0;
   m.entreno = m.entrenado ? 100 : g_entreno[i];   // entrenado por su saga: 100 %
+  m.crece_vida = x.crece_vida, m.crece_dano = x.crece_dano;
+  const Crece c = CreceMaestro(i);
+  m.crece_vida_ya = c.vida, m.crece_dano_ya = c.dano;
   m.desbloqueado = Desbloqueado(x.id);
-  m.saga = i == 0 ? -1 : SagaDelMaestro(i);
+  m.saga = i == 0 ? -1 : i < kNumMaestros ? SagaDelMaestro(i) : SagaDelRival(x.id);
   return m;
 }
-int MaestroActual() { return MaestroIndice(kEstilos[g_estilo].id); }
+int MaestroActual() { return g_estilo; }   // todos los estilos se entrenan
+std::string BloqueoMaestro(int i) {
+  const InfoMaestro m = Maestro(i);
+  if (m.desbloqueado) return {};
+  if (m.saga < 0) return std::string(T::T("Se desbloquea en el nivel ", "Unlocks at level ")) + std::to_string(kNivelMaestro);
+  return std::string(i < kNumMaestros ? T::T("Se desbloquea al llegar a: ", "Unlocks when you reach: ")
+                                      : T::T("Se desbloquea al completar: ", "Unlocks when you clear: ")) + NombreSaga(m.saga);
+}
+std::string CapsulaMaestro(int i) {
+  const InfoMaestro m = Maestro(i);
+  if (!m.capsula) return T::T("Sus técnicas ya vienen con su estilo", "Their techniques already come with their style");
+  return std::string(T::T("Cápsula ", "Capsule ")) + m.capsula_n + ": " +
+         (m.entrenado ? T::T("desbloqueada", "unlocked") : T::T("se desbloquea al 100 %", "unlocks at 100%"));
+}
+// El siguiente premio por entrenar con el maestro i: desbloqueos.toml y, al 100 %, su capsula.
+// ponytail: recompensas.toml tambien admite maestro/entreno, pero hoy no hay ninguna entrada; sumarla aqui si se anade.
+std::string ProximoPremioMaestro(int i) {
+  if (i < 0 || i >= kNumEstilos) return {};
+  const InfoMaestro m = Maestro(i);
+  int pct = m.entrenado ? 101 : 100;
+  std::string premio;
+  if (!m.entrenado)
+    premio = m.capsula ? std::string(T::T("cápsula ", "capsule ")) + m.capsula_n
+                       : std::string(T::T("vida +", "health +")) + std::to_string(m.crece_vida) + T::T(" y daño +", " and damage +") +
+                             std::to_string(m.crece_dano) + " %";
+  for (const Desbloqueo& d : TablaDesbloqueos())
+    if (d.maestro == m.id && d.tipo != "forma" && d.entreno < pct && !TieneDesbloqueo(d.id))
+      pct = d.entreno, premio = T::T(d.nombre_es.c_str(), d.nombre_en.c_str());
+  if (premio.empty()) return L("Entrenamiento completo: ya tienes todos sus premios.", "Training complete: you have every reward.",
+                               "Entraînement terminé : tu as toutes ses récompenses.", "Training abgeschlossen: du hast alle Belohnungen.",
+                               "Allenamento completo: hai tutti i suoi premi.");
+  std::string s = std::string(L("Próximo premio, al ", "Next reward, at ", "Prochaine récompense, à ", "Nächste Belohnung, bei ", "Prossimo premio, al ")) +
+                  std::to_string(pct) + "%";
+  if (const int n = (pct - m.entreno + kEntrenoPorCombate - 1) / kEntrenoPorCombate; n > 0)
+    s += std::string(" (") + L("victorias que faltan: ", "wins to go: ", "victoires restantes : ", "fehlende Siege: ", "vittorie mancanti: ") + std::to_string(n) + ")";
+  return s + ": " + premio;
+}
 // ---- Rutas: lo que usa campaigns.cpp (solo con el ajuste encendido) ----
 bool Rutas() { return RutasOn(); }
 static void RutaLista() {   // la entrada directa a DU (prueba) no pasa por la ficha: se carga la ruta al primer uso
@@ -3059,6 +4570,32 @@ static void RutaLista() {   // la entrada directa a DU (prueba) no pasa por la f
 int Tramo() {
   RutaLista();
   return g_tramo;
+}
+// Combates ya ganados del tramo en curso: al reabrir la partida el mapa pone la marca del siguiente (campaigns.cpp).
+int AvanceTramo() {
+  RutaLista();
+  return g_tramo >= 0 && g_etapa_sig < 0 && g_cruce.size() < 2 && g_avance < int(TramoDe(g_tramo).combates.size()) ? g_avance : 0;
+}
+int IdDeMod(const std::string& mod);
+int AcompananteDu(int slot, int cual) {
+  // Consulta de solo lectura. Ni la pantalla de selección ni el dibujo inicializan una partida.
+  if (!REXCVAR_GET(dbz3_heroe_acompanante) || !RutasOn() || !g_ruta_cargada ||
+      !rutas::PuedeAcompanar(slot, CasillaDu(), g_tramo, NumTramos(), g_etapa_sig, g_cruce.size())) return -1;
+  const SagaDef& s = TramoDe(g_tramo);
+  if (s.acompanante.empty() || s.planeta != 0 || s.relevo >= 0) return -1;
+  const int m = rutas::Acompanante(s.acompanante, s.ruta.etapa, s.marca_opcional, s.ruta.marca,
+                                   s.ruta.condicion, g_marcas, kMarcaMaestro);
+  if (m < 0 || m >= kNumMaestros) return -1;
+  const int id = kEstilos[m].id;
+  if (!rutas::SinConflictos(id, s.combates)) return -1;
+  const int propio = IdPropio();
+  if (propio < 0 || propio == id || propio != IdHeroeCargado()) return -1;
+  if (cual == 0) return id;
+  int otro = s.acompanante2_mod.empty() ? -1 : IdDeMod(s.acompanante2_mod);
+  if (otro >= 0 && std::any_of(s.combates.begin(), s.combates.end(),
+                               [&](const Lucha& l) { return l.rival_mod == s.acompanante2_mod; })) otro = -1;
+  if (otro < 0 && s.acompanante2 < 38) otro = s.acompanante2;
+  return otro != id && otro != propio && rutas::SinConflictos(otro, s.combates) ? otro : -1;
 }
 int NumTramosRuta() { return NumTramos(); }
 // Intro siguiente: si el tramo acabo, se elige ahora (la rama del Acto 2 = el maestro que tienes al empezarlo). -1 = final.
@@ -3073,10 +4610,12 @@ int ResolverRuta() {
                 __builtin_popcount(unsigned(g_esferas)));
     return -4;
   }
-  bool con_rama = false;
-  for (const std::string& m : g_marcas) con_rama |= m.rfind("maestro_", 0) == 0;
-  if (g_etapa_sig >= 2 && !con_rama && MaestroActual() >= 0) g_marcas.insert(std::string("maestro_") + kMarcaMaestro[MaestroActual()]);
+  // Incluso una configuración anterior con la reparación apagada debe poder
+  // terminar una ficha nueva. La elección real de maestro/camino tiene prioridad.
+  PrepararEtapaRuta(g_etapa_sig);
   ElegirTramo(g_etapa_sig);
+  if (REXCVAR_GET(dbz3_heroe_ruta_inicial) && g_tramo >= 0 && TramoDe(g_tramo).ruta.etapa == 4 &&
+      (g_busqueda.cobrados & 16)) g_etapa_sig = 5;   // mapa recuperado: solo quedan las dos marcas o el deseo
   return g_tramo;
 }
 // Se toca una marca de camino: t = su tramo (-1 = el de la intro, el primero del cruce). Devuelve el tramo que se juega.
@@ -3084,7 +4623,7 @@ int ElegirCamino(int t) {
   RutaLista();
   if (g_cruce.size() < 2) return g_tramo;
   if (std::find(g_cruce.begin(), g_cruce.end(), t) == g_cruce.end()) t = g_tramo;
-  g_tramo = t;
+  g_tramo = t, g_avance = 0;
   if (!TramoDe(t).ruta.marca.empty()) g_marcas.insert(TramoDe(t).ruta.marca);
   g_cruce.clear();
   REXLOG_INFO("dbz3 heroe: ruta: CRUCE elegido: tramo {} '{}' ({}); marcas {}", t, TramoDe(t).es, TramoDe(t).ruta.cruce, TextoMarcas());
@@ -3110,10 +4649,39 @@ bool NaveEnMapa() {
   RutaLista();
   return g_tramo >= 0 && TramoDe(g_tramo).planeta == 1;
 }
+// Lo mismo al crear el mapa, que ocurre antes de anotar la victoria: si `k` (combate recien ganado, -1 = ninguno) cierra
+// el tramo, manda el planeta de la etapa siguiente. La etapa 4 se queda en su mapa hasta el deseo.
+bool NaveAlCrearMapa(int k) {
+  const bool nave = NaveEnMapa();
+  if (!RutasOn() || g_tramo < 0) return nave;
+  const auto& t = TramoDe(g_tramo);
+  const int etapa = t.ruta.etapa;
+  if (k < 0 || k + 1 != int(t.combates.size()) || etapa < 0 || etapa >= 4) return nave;
+  const int sig = REXCVAR_GET(dbz3_heroe_ruta_inicial) ? rutas::TrasCierre(etapa, g_busqueda.cobrados | (1 << etapa)) : etapa + 1;
+  for (int i = 0; i < NumTramos(); ++i)
+    if (TramoDe(i).ruta.etapa == sig) return TramoDe(i).planeta == 1;
+  return nave;
+}
+// Rival del combate k de un tramo, para la guia del vuelo; "" si no existe.
+std::string RivalDelTramo(int tramo, int k) {
+  RutaLista();
+  if (tramo < 0 || tramo >= NumTramos() || k < 0 || k >= int(TramoDe(tramo).combates.size())) return {};
+  const Lucha& l = TramoDe(tramo).combates[size_t(k)];
+  const int id = l.rival_mod.empty() ? l.rival : IdDeMod(l.rival_mod);
+  // un luchador del juego se llama siempre como en el juego; `nombre` solo vale para el del mod (sin el se lucha contra el nativo)
+  return !l.rival_mod.empty() && !l.nombre.empty() && id >= 0 ? l.nombre : M::Nombre(id >= 0 ? id : l.rival);
+}
 // Tramo del camino i del cruce abierto (0 = el de la intro), o -1.
 int CaminoDelCruce(int i) {
   RutaLista();
   return g_cruce.size() >= 2 && i >= 0 && i < int(g_cruce.size()) ? g_cruce[size_t(i)] : -1;
+}
+// La placa explica el orden de las dos cifras. Si ya se gano el opcional solo queda un premio posible.
+static std::string TextoApoyo(const ApoyoRuta& a) {
+  std::string s;
+  if (a.entreno) s = "+" + std::to_string(a.entreno) + "%";
+  if (a.ph) s += "+" + std::to_string(a.ph) + " PH";
+  return s;
 }
 // Lo que pinta el cruce del mapa (heroe_v2_cruce.inl, maqueta 1): caminos, pregunta, opcional pendiente y Esferas.
 bool CruceRuta(InfoCruce& o) {
@@ -3130,6 +4698,11 @@ bool CruceRuta(InfoCruce& o) {
       const Lucha &x = TramoDe(t).combates[i], &y = a.combates[i];
       if (x.rival != y.rival || x.rival_mod != y.rival_mod || x.escenario != y.escenario) k = i;
     }
+  const bool opcional_hecho = g_marcas.count(a.marca_opcional) != 0;
+  const bool apoyo = std::all_of(g_cruce.begin(), g_cruce.end(), [&](int t) {
+    const SagaDef& s = TramoDe(t);
+    return s.marca_opcional == a.marca_opcional && ApoyoDelCamino(s, false).maestro >= 0;
+  });
   for (int t : g_cruce) {
     const SagaDef& s = TramoDe(t);
     InfoCamino c;
@@ -3137,9 +4710,15 @@ bool CruceRuta(InfoCruce& o) {
     c.nombre = T::T(s.ruta.cruce.c_str(), s.cruce_en.empty() ? s.ruta.cruce.c_str() : s.cruce_en.c_str());
     c.escenario = s.combates[std::min(k, s.combates.size() - 1)].escenario;   // el del combate que distingue el camino
     c.lugar = T::T(s.lugar_es.c_str(), s.lugar_en.empty() ? s.lugar_es.c_str() : s.lugar_en.c_str());
+    if (apoyo) {
+      const ApoyoRuta base = ApoyoDelCamino(s, false), extra = ApoyoDelCamino(s, true);
+      c.lugar = M::Nombre(kEstilos[base.maestro].id) + " ";
+      if (!opcional_hecho) c.lugar += TextoApoyo(base) + " / ";
+      c.lugar += TextoApoyo(extra);
+    }
     const Lucha& l = s.combates[std::min(k, s.combates.size() - 1)];
     c.rival = l.rival;
-    c.rival_nombre = l.nombre;   // el nombre de sagas.toml manda (la maqueta: "Recoome"); si no, el del juego
+    if (!l.rival_mod.empty()) c.rival_nombre = l.nombre;   // el nombre de sagas.toml solo para los de mod; el nativo, como en el juego
     if (!l.rival_mod.empty()) {   // villano revivido: su ID si el mod esta montado; su retrato lo deja el montaje
       if (const int id = IdDeMod(l.rival_mod); id >= 0) {
         c.rival = id;
@@ -3151,12 +4730,22 @@ bool CruceRuta(InfoCruce& o) {
     o.caminos.push_back(c);
   }
   o.pregunta = T::T(a.pregunta_es.c_str(), a.pregunta_en.empty() ? a.pregunta_es.c_str() : a.pregunta_en.c_str());
-  if (a.ruta.opcionales > 0 && !g_marcas.count(a.marca_opcional)) {
+  if (apoyo) {
+    o.pregunta = opcional_hecho ? T::T("Apoyo al ganar la saga", "Support for clearing the saga")
+                                : T::T("Al ganar sin / con el opcional", "Clear without / with the optional fight");
+  }
+  if (a.ruta.opcionales > 0 && !opcional_hecho) {
     for (const std::string& n : a.opc_nombres) o.opcional += (o.opcional.empty() ? "" : T::T(" o ", " or ")) + n;
     if (o.opcional.empty()) o.opcional = "?";
   }
   o.esferas = __builtin_popcount(unsigned(g_esferas));
   return true;
+}
+// El opcional del tramo en curso ya se gano (marca guardada en la ficha): ni en el cruce ni en el mapa se ofrece otra vez.
+bool OpcionalHecho() {
+  if (!RutasOn() || g_tramo < 0) return false;
+  const std::string& m = TramoDe(g_tramo).marca_opcional;
+  return !m.empty() && g_marcas.count(m) != 0;
 }
 // Combate opcional sorteado del tramo t: su k (detras de los combates y del maestro), o -1.
 int OpcionalRuta(int t) {
@@ -3182,17 +4771,35 @@ bool AfinidadRuta(int i) {
   }
 }
 int EntrenoMinimo() { return kEntrenoMinimo; }
+// Que falta para poder elegir al maestro i: las mismas condiciones que AfinidadRuta (cambiar las dos a la vez).
+std::string MotivoMaestro(int i) {
+  if (PuedeCambiarA(i)) return {};
+  switch (AfinidadRuta(i) ? -1 : i) {
+    case 1: return L("Para entrenar con Vegeta: en Namek, sigue a Vegeta o gana el combate opcional.", "To train with Vegeta: on Namek, follow Vegeta or win the optional fight.",
+                     "Pour t'entraîner avec Vegeta : sur Namek, suis Vegeta ou gagne le combat optionnel.", "Training mit Vegeta: folge ihm auf Namek oder gewinne den optionalen Kampf.",
+                     "Per allenarti con Vegeta: su Namek, segui Vegeta o vinci lo scontro opzionale.");
+    case 2: case 3: return L("Gana el combate opcional de la Saga de los Androides.", "Win the optional fight of the Androids Saga.",
+                             "Gagne le combat optionnel de la saga des Cyborgs.", "Gewinne den optionalen Kampf der Cyborg-Saga.",
+                             "Vinci lo scontro opzionale della saga dei Cyborg.");
+    case 4: return L("Para entrenar con Freezer: en Namek, elige el camino de su nave.", "To train with Frieza: on Namek, take the path to his ship.",
+                     "Pour t'entraîner avec Freezer : sur Namek, prends le chemin de son vaisseau.", "Training mit Freezer: nimm auf Namek den Weg zu seinem Raumschiff.",
+                     "Per allenarti con Freezer: su Namek, scegli la via della sua nave.");
+    case 5: return L("Para entrenar con Cell, primero tienes que vencerlo.", "To train with Cell, you must defeat him first.",
+                     "Pour t'entraîner avec Cell, tu dois d'abord le vaincre.", "Um mit Cell zu trainieren, musst du ihn erst besiegen.",
+                     "Per allenarti con Cell devi prima sconfiggerlo.");
+  }
+  return L("Aún no has llegado a la saga de este maestro.", "You have not reached this master's saga yet.", "Tu n'as pas encore atteint la saga de ce maître.",
+           "Du hast die Saga dieses Meisters noch nicht erreicht.", "Non hai ancora raggiunto la saga di questo maestro.");
+}
 bool PuedeCambiarA(int i) {
-  return i >= 0 && i < kNumMaestros && Desbloqueado(kEstilos[i].id) && AfinidadRuta(i);
+  return i >= 0 && i < kNumEstilos && Desbloqueado(kEstilos[i].id) && (i >= kNumMaestros || AfinidadRuta(i));
 }
 bool ElegirMaestro(int i) {
   if (!PuedeCambiarA(i)) {
-    g_bloqueo_maestro = 1;
-    if (i >= 0 && i < kNumMaestros)
+    if (i >= 0 && i < kNumEstilos)
       REXLOG_INFO("dbz3 heroe: maestro {} ({}) bloqueado por progreso o afinidad", i, M::Nombre(kEstilos[i].id));
     return false;
   }
-  g_bloqueo_maestro = 0;
   g_estilo = i;
   Ajustar();
   REXLOG_INFO("dbz3 heroe: maestro elegido {} ({}), entrenamiento {}%", i, M::Nombre(kEstilos[i].id), g_entreno[i]);

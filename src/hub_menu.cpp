@@ -21,6 +21,7 @@
 
 #include <algorithm>
 #include <atomic>
+#include <bit>
 #include <chrono>
 #include <cstdlib>
 #include <cstring>
@@ -37,10 +38,20 @@
 #include "ingame/menu_pilot.h"
 #include "ingame/online_panel.h"
 #include "ingame/tagteam_panel.h"
+
+namespace dbz3::hub {
+extern std::atomic<bool> g_vuelta_combate;  // hub.cpp
+}
 #include "ingame/tutorial.h"
 #include "launcher/i18n.h"
 #include "launcher/launcher_state.h"
+#include "launcher/novas_mods.h"
 #include "pasarela.h"
+#include "whatif.h"
+
+namespace dbz3::i18n {
+const char* Teclas(const char* s);   // i18n.cpp
+}
 
 REXCVAR_DEFINE_BOOL(dbz3_hub_enabled, true, "DBZ3/Mods", "HUB row in the main menu (Tag Team, Online, quick battle...)");
 REXCVAR_DECLARE(bool, dbz3_tag_team_enabled);   // online_panel.cpp
@@ -71,6 +82,9 @@ constexpr int kSeMove = 2, kSeOk = 3, kSeBack = 5;               // los del prop
 // texto de la cinta "Menu principal" (sprite +80, lo dibuja sub_8218B3F0 con la cinta +76; medido
 // ocultando cada sprite del menu, 2026-10-15): fuera en la pantalla HUB, la cinta se queda
 constexpr uint32_t kTitleSlot = 80;
+// ventana de ayuda del juego (BACK): H = *(0x8245F224); sub_82187078 carga sus dos recursos en H+0/H+4 y
+// sub_82186C38 los suelta y pone 0 al cerrarse (H+40 no sirve: vuelve a 1 despues de cerrar)
+constexpr dbz3::GA kHelpWin = kMenuMgr + -12;
 // IDs jugables de serie (los de tagteam_panel.cpp) para el combate rapido
 constexpr int kFighters[] = {0,  1,  2,  3,  4,  5,  6,  7,  8,  9,  10, 11, 12, 13, 14, 15, 16, 17, 18,
                              19, 20, 21, 27, 28, 29, 30, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43};
@@ -90,13 +104,13 @@ const Texts kNames[kEntries] = {
     {"Escenarios", "Stages", "Arènes", "Arenen", "Arene"},
     {"Pasarela", "Gateway", "Passerelle", "Portal", "Passerella"},
     {"Minijuegos", "Minigames", "Mini-jeux", "Minispiele", "Minigiochi"},
-    {"Leyenda de Mr. Satán", "Legend of Hercule", "Légende d'Hercule", "Mr. Satans Legende", "Leggenda di Mr. Satan"}};
+    {"Leyenda de Mr. Satán", "Legend of Mr. Satan", "Légende de Mr. Satan", "Mr. Satans Legende", "Leggenda di Mr. Satan"}};
 const Texts kHelps[kEntries] = {
-    {"Equipos de 2 o 3 luchadores. Pulsa SELECT en el combate para relevar al compañero.",
-     "Teams of 2 or 3 fighters. Press SELECT in battle to switch partners.",
-     "Équipes de 2 ou 3 combattants. Appuie sur SELECT en combat pour changer de partenaire.",
-     "Teams aus 2 oder 3 Kämpfern. Drücke im Kampf SELECT, um den Partner zu wechseln.",
-     "Squadre di 2 o 3 lottatori. Premi SELECT in combattimento per cambiare compagno."},
+    {"Combates por equipos. Pulsa SELECT en el combate para relevar al compañero.",
+     "Team battles. Press SELECT in battle to switch partners.",
+     "Combats par équipes. Appuie sur SELECT en combat pour changer de partenaire.",
+     "Teamkämpfe. Drücke SELECT im Kampf, um den Partner zu wechseln.",
+     "Combattimenti a squadre. Premi SELECT in combattimento per cambiare compagno."},
     {"Juega contra otra persona por internet desde el menú de Duelo.",
      "Play against another person over the internet from the Duel menu.",
      "Affronte une autre personne sur Internet depuis le menu Duel.",
@@ -145,7 +159,7 @@ const Texts kHelps[kEntries] = {
      "Prove brevi da giocare tra uno scontro e l'altro."},
     {"La historia de Mr. Satán en los Juegos de Cell: 11 retadores. Necesita tu copia de Budokai 1.",
      "Mr. Satan's story at the Cell Games: 11 challengers. Needs your Budokai 1 copy.",
-     "L'histoire d'Hercule aux Jeux de Cell : 11 adversaires. Nécessite ta copie de Budokai 1.",
+     "L'histoire de Mr. Satan aux Jeux de Cell : 11 adversaires. Nécessite ta copie de Budokai 1.",
      "Mr. Satans Geschichte bei den Cell-Spielen: 11 Herausforderer. Braucht deine Kopie von Budokai 1.",
      "La storia di Mr. Satan ai Giochi di Cell: 11 sfidanti. Serve la tua copia di Budokai 1."}};
 
@@ -161,6 +175,7 @@ Mode g_modes[kMaxEntries];   // inicializacion constante: valen los registros de
 // puede registrar antes de que este fichero inicialice sus globales) y solo crecen.
 struct Extra {
   std::string key, name[5], help[5];
+  bool (*visible)() = nullptr;
 };
 struct Extras {
   std::mutex mu;
@@ -226,15 +241,17 @@ std::atomic<bool> g_mouse_a{false}, g_mouse_b{false};
 
 bool OwnsBubble() { return g.focus || g.open || g.leaving || (g.back && g.armed) || g.fade != Fade::kNone; }
 
-bool OtherScreen() {
-  using namespace dbz3::ingame;
-  if (TagTeamWanted() || TagTeamGate() || TagTeamMode() || pilot::Busy() || OnlinePanel::IsOpen() || Online()) {
-    return true;
-  }
+bool ModeBusy() {
   for (const Mode& m : g_modes) {
     if (bool (*busy)() = m.busy.load(); busy && busy()) return true;
   }
   return false;
+}
+
+bool OtherScreen() {
+  using namespace dbz3::ingame;
+  return TagTeamWanted() || TagTeamGate() || TagTeamMode() || pilot::Busy() || OnlinePanel::IsOpen() || Online() ||
+         ModeBusy();
 }
 
 float LoadF32(uint8_t* base, uint32_t addr) {
@@ -423,6 +440,8 @@ bool Launch(PPCContext& ctx, uint8_t* base, uint32_t obj, uint32_t pad) {
     default: {
       const Mode& m = g_modes[e];
       PlaySe(ctx, base, kSeOk);
+      // Another Road se descarga aparte: sin sus archivos se ofrece bajarlos y el menu sigue como estaba.
+      if (std::string_view(EntryKey(e)) == "another_road" && dbz3::launcher::PedirAnotherRoad()) break;
       away(m.busy.load() != nullptr);
       m.open.load()();
       REXLOG_INFO("dbz3 hub: modo {}", EntryKey(e));
@@ -447,6 +466,7 @@ void Move(int step, int page_step) {
     pos = std::min(page * kPerPage + pos % kPerPage, n - 1);
   }
   g.cursor = vis[pos];
+  if (std::getenv("DBZ3_TEST_RADIO")) REXLOG_INFO("dbz3 hub: cursor radio-prueba {}", EntryKey(g.cursor));
 }
 
 // Mando del menu con la fila o la pantalla HUB: true = el HUB se lo queda (el menu no lo ve).
@@ -575,7 +595,7 @@ const char* EntryName(int e) {
   return r.name[Lang()].empty() ? r.name[1].c_str() : r.name[Lang()].c_str();
 }
 
-const char* EntryHelp(int e) {
+static const char* AyudaCruda(int e) {
   if (e >= 0 && e < kEntries) return Tr(kHelps[e]);
   Extras& x = Ext();
   if (e < kEntries || e >= kEntries + x.n.load()) return "";
@@ -584,7 +604,10 @@ const char* EntryHelp(int e) {
   return r.help[Lang()].empty() ? r.help[1].c_str() : r.help[Lang()].c_str();
 }
 
-bool RegisterEntry(const char* key, const Texts& name, const Texts& help, void (*open)(), bool (*busy)()) {
+// con teclado, el boton que nombra la ayuda sale como su tecla
+const char* EntryHelp(int e) { return dbz3::i18n::Teclas(AyudaCruda(e)); }
+
+bool RegisterEntry(const char* key, const Texts& name, const Texts& help, void (*open)(), bool (*busy)(), bool (*visible)()) {
   if (!key || !*key || !open) return false;
   Extras& x = Ext();
   {
@@ -594,6 +617,7 @@ bool RegisterEntry(const char* key, const Texts& name, const Texts& help, void (
       if (n >= kMaxEntries - kEntries) return false;
       Extra& r = x.e[n];
       r.key = key;
+      r.visible = visible;
       const char* const nm[5] = {name.es, name.en, name.fr, name.de, name.it};
       const char* const hp[5] = {help.es, help.en, help.fr, help.de, help.it};
       for (int l = 0; l < 5; ++l) {
@@ -635,7 +659,7 @@ bool EntryReady(int e) {
     case kOnline: return REXCVAR_GET(dbz3_online_enabled);
     case kQuick: return true;
     default: {
-      if (e <= kQuick || e >= kMaxEntries || g_modes[e].open.load() == nullptr) return false;
+      if (e <= kQuick || !EntryVisible(e) || g_modes[e].open.load() == nullptr) return false;
       bool (*ready)() = g_modes[e].ready.load();
       return !ready || ready();
     }
@@ -643,7 +667,12 @@ bool EntryReady(int e) {
 }
 
 bool EntryVisible(int e) {
-  return e >= 0 && e < EntryCount() && (e < kAlwaysShown || g_modes[e].open.load() != nullptr);
+  if (e < 0 || e >= EntryCount()) return false;
+  if (e >= kEntries) {
+    const auto visible = Ext().e[e - kEntries].visible;
+    if (visible && !visible()) return false;
+  }
+  return e < kAlwaysShown || g_modes[e].open.load() != nullptr;
 }
 
 int VisibleEntries(int* out) {
@@ -734,6 +763,7 @@ void Frame(PPCContext& ctx, uint8_t* base, uint32_t obj) {
   PlayQueuedSe(ctx, base);   // el de una pantalla propia (QueueSe)
   const bool other = OtherScreen();
   if (g.fade == Fade::kNone) {
+    if (g.open && !EntryVisible(g.cursor)) g.cursor = kTagTeam;
     if (g.back && !g.armed && state != 3) g.armed = true;   // ya se fue del menu: al volver, el HUB
     if (state == 3 && !other && g.back && g.armed) {
       g.back = g.armed = g.leaving = false;
@@ -744,16 +774,23 @@ void Frame(PPCContext& ctx, uint8_t* base, uint32_t obj) {
       g.focus = true;
     }
     const uint32_t pad = kPad + REX_LOAD_U32(kPadIdx) * 184;
-    if (state == 3 && !other && Input(ctx, base, obj, pad)) {
+    // Vuelta de un combate de un modo: su pantalla bloquea el mando desde el hilo de la interfaz, unos cuadros despues
+    // de nacer el menu. Una A en ese hueco abria Dragon Universe debajo y el modo se quedaba esperando (M36, 22/12).
+    static int vuelta = 0;
+    if (g_vuelta_combate.exchange(false)) vuelta = 60;   // ponytail: ~1 s fijo; el modo tapa el menu mucho antes
+    const bool hueco = state == 3 && vuelta > 0 && vuelta-- && ModeBusy() && !dbz3::ingame::pilot::Busy();
+    if (hueco || (state == 3 && !other && Input(ctx, base, obj, pad))) {
       REX_STORE_U16(pad + 14, 0);
       REX_STORE_U16(pad + 18, 0);
       REX_STORE_U16(pad + 114, 0);
     }
   }
   if (OwnsBubble()) Bubble(base, -1);
+  const uint32_t ayuda = REX_LOAD_U32(kHelpWin);
+  const bool en_ayuda = ayuda && REX_LOAD_U32(ayuda) != 0;   // con ella delante, nada del HUB encima
   {
     std::lock_guard<std::mutex> lock(g_mu);
-    g_view = View{true,  state, other,    g.focus, g.open, g.leaving || (g.back && g.armed), g.cursor, g.fade,
+    g_view = View{true,  state, other || en_ayuda, g.focus, g.open, g.leaving || (g.back && g.armed), g.cursor, g.fade,
                   g.to_hub, g.t0, REX_LOAD_U8(obj + 151)};
   }
   g_seen_ms = NowMs();
@@ -768,8 +805,27 @@ bool Screen() { return g.open || g.leaving || (g.back && g.armed); }
 // Fondo del menu principal: lo primero que dibuja sub_8218BBC0. Aqui decide el HUB (mando, fundido).
 DBZ3_HOOK_EU(sub_8218B2F0) {
   using namespace dbz3::hub;
-  if (Enabled() && ctx.r3.u32) Frame(ctx, base, ctx.r3.u32);
+  const uint32_t obj = ctx.r3.u32;
+  if (dbz3::whatif::Vista()) dbz3::whatif::Terminar(base);   // un What-If que acaba saliendo al menu principal
+  if (Enabled() && obj) Frame(ctx, base, obj);
   orig(ctx, base);
+}
+
+// Las dos llamadas de B550 apilan una transformacion por etiqueta y por franja. El marco usa
+// otra ruta. La fila HUB comparte el marco con las seis o siete filas nativas.
+static thread_local bool g_ajustar_filas_hub = false;
+DBZ3_HOOK(sub_820ABE28, dbz3eu_sub_820ABDB8) {
+  const uint32_t retorno = uint32_t(ctx.lr) + (dbz3::g_guest_eu ? 0x38u : 0u);
+  const bool fila = g_ajustar_filas_hub && (retorno == 0x8218B658 || retorno == 0x8218B76C);
+  orig(ctx, base);
+  if (!fila) return;
+  // La pila de transformaciones esta en la misma direccion en US y EU (ABE28/ABDB8).
+  const uint32_t dibujo = REX_LOAD_U32(0x823959A8);
+  const float y = std::bit_cast<float>(REX_LOAD_U32(dibujo + 4));
+  const float sy = std::bit_cast<float>(REX_LOAD_U32(dibujo + 52));
+  constexpr float kVertical = 0.875f;
+  REX_STORE_U32(dibujo + 4, std::bit_cast<uint32_t>(y * kVertical + 9.0f));
+  REX_STORE_U32(dibujo + 52, std::bit_cast<uint32_t>(sy * kVertical));
 }
 
 // Filas del menu principal: el juego dibuja sin sus etiquetas (+151 a 0) en la pantalla HUB y sin franja
@@ -784,13 +840,21 @@ DBZ3_HOOK_EU(sub_8218B550) {
   const uint8_t rows = REX_LOAD_U8(obj + 151);
   const uint32_t stripe = REX_LOAD_U32(obj + 120);
   const uint8_t row = REX_LOAD_U8(obj + 150);
+  const uint32_t back = REX_LOAD_U32(obj + 136);   // "BACK : Ayuda" (visto en juego 2026-12-27)
   if (Screen() || g.focus) {   // ninguna fila nativa elegida: ni franja ni etiqueta a pleno brillo
     REX_STORE_U32(obj + 120, 0);
     REX_STORE_U8(obj + 150, 0xFF);
   }
-  if (Screen()) REX_STORE_U8(obj + 151, 0);
+  if (Screen()) {
+    REX_STORE_U8(obj + 151, 0);
+  }
+  // En las listas con HUB, hub_panel.cpp dibuja la ayuda con la tecla o el botón configurado.
+  if (Screen() || g.focus || rows == 6 || rows == 7) REX_STORE_U32(obj + 136, 0);
+  g_ajustar_filas_hub = (rows == 6 || rows == 7) && !Screen();
   orig(ctx, base);
+  g_ajustar_filas_hub = false;
   REX_STORE_U32(obj + 120, stripe);
+  REX_STORE_U32(obj + 136, back);
   REX_STORE_U8(obj + 151, rows);
   REX_STORE_U8(obj + 150, row);
 }

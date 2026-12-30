@@ -397,6 +397,8 @@ def build_bank(bank, sounds):
             struct.pack_into(">I", head, r + 0xDC, 0)              # inicio
             struct.pack_into(">I", head, r + 0xE0, max(1, len(s))) # duracion
             struct.pack_into(">II", head, r + 0xE4, 0, 0)          # sin bucle
+            # el banco ingles va a 18000 Hz en 36-42 huecos (y 11000 en otros): sin esto, x9/8 de agudo
+            struct.pack_into(">I", head, r + 0xC0, RATE)
         struct.pack_into(">II", head, r + 0x14, len(blob), len(data))
         data += blob
     struct.pack_into(">I", head, 0x14, len(data))
@@ -548,6 +550,47 @@ def wav_pool(folder, rms=7000.0):
     if not pool:
         raise ValueError("sin .wav de 16 bits en %s" % folder)
     return norm_pool(pool, rms)
+
+
+# segundos por hueco: percentil 90 de los 47 bancos nativos
+TOPE = (.46, .5, .53, .56, .53, .52, .57, .53, .88, .85, .9, .81, 1.21, 1.28, 1.31, 1.25, 1.27, 1.54,
+        .55, .56, .81, .79, 1.07, 1.15, 1.3, 1.42, 1.14, 1.32, .49, .63, .73, 1.04, 1.12, .84, .94, 1.09, 1.2,
+        .62, .67, 1.26, 1.11, 1.18, 1.61, 1.36, 1.31, 1.82, 1.32, 1.63, 1.12, 1.55, 1.41, 1.22, 1.95, 1.98, 1.39)
+
+
+def wav_sounds(folder, lens):
+    """Sonidos del banco desde los .wav de `folder`. Con nombres "NN_loquesea.wav" cada uno va a su hueco NN
+    (0-17 dano, 18-27 ataque, 28-36 esquiva, 39 carga, 41 transformacion, 42/44/46/47 tecnica, 54 burla) y los
+    huecos sin archivo conservan el del donante. Sin numeros, se reparten por duracion."""
+    import glob  # noqa: PLC0415
+    import os  # noqa: PLC0415
+    import re  # noqa: PLC0415
+    ficheros = [f for f in sorted(glob.glob(os.path.join(folder, "*.wav")))]
+    num = [re.match(r"(\d\d)_", os.path.basename(f)) for f in ficheros]
+    pool = wav_pool(folder)
+    if not ficheros or not all(num) or len(pool) != len(ficheros):
+        return assign(lens, pool)
+    sitio = {}
+    for m, s in zip(num, pool):
+        k = int(m[1])
+        if k < len(lens) and lens[k] > SILENT_MAX:
+            sitio[k] = s
+    # cada hueco puede durar lo de los nativos mas largos, pero el banco entero no crece (memoria del juego)
+    base = {k: int(lens[k] * 1.1) for k in sitio}
+    quiere = {k: min(len(s), max(base[k], int(TOPE[k] * RATE) if k < len(TOPE) else 0)) for k, s in sitio.items()}
+    extra = sum(max(0, quiere[k] - base[k]) for k in sitio)
+    libre = sum(max(0, base[k] - quiere[k]) for k in sitio)
+    parte = min(1.0, libre / extra) if extra else 0.0
+    out = [None] * len(lens)
+    for k, s in sitio.items():
+        lim = quiere[k] if quiere[k] <= base[k] else base[k] + int((quiere[k] - base[k]) * parte)
+        if len(s) > lim:
+            s = s[:lim].astype(np.float64)
+            f = min(800, lim // 4)
+            s[-f:] *= np.linspace(1, 0, f)
+            s = s.astype(np.int16)
+        out[k] = s
+    return out
 
 
 def norm_pool(pool, rms=7000.0):

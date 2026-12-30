@@ -2,26 +2,14 @@
 
 Port nativo de *Dragon Ball Z: Budokai 3 HD Collection* (Xbox 360) con ReXGlue SDK. Este índice reúne guías del jugador, documentación técnica e historial del proyecto.
 
-**[Descargar v1.5.7 — última versión](https://github.com/novapowers0/DBZ-Budokai-3-HD-Collection/releases/tag/v1.5.7)** · **[Vídeo de lanzamiento](https://youtu.be/47XrgFQ8zaQ)** · [Guía de instalación y preguntas frecuentes](../RELEASE_README.md)
+**[Descargar](https://github.com/novapowers0/DBZ-Budokai-3-HD-Collection/releases/latest)** · [Instalar](../RELEASE_README.md#instalar-en-windows) · [Actualizar](../RELEASE_README.md#actualizar) · [Partida completa](../RELEASE_README.md#partida-completa) · [Novedades de la 1.5.8](../RELEASE_NOTES_v1.5.8.md#español)
 
-## Empieza aquí
+## Guías para jugar y crear mods
 
-- **Descargas:** en **Assets** están el ZIP de Windows x64 y el Kit de Modding opcional. Linux amd64 (Vulkan, BETA) y Mac con Apple Silicon (EXPERIMENTAL, SIN PROBAR) aún no tienen un archivo adjunto; consulta Assets.
-- **Instalación:** necesitas tu propia copia legal de Budokai 3 HD Collection; el paquete no trae sus datos. En Windows, extrae el ZIP entero, abre `dbz3.exe`, selecciona tu ISO completa o la carpeta con `default.xex` y sus datos `us/` o `eu/`, y pulsa **JUGAR**. Para los modos de PS2 que requieren otro disco, usa **Juego → Elegir ISO** con tu propia copia.
-- **Actualización:** respalda los ajustes, partidas y mods; sustituye juntos el ejecutable y las DLL con el ZIP completo. Solo se migran los ajustes listados que aún tienen el valor anterior de serie. Los archivos obsoletos de la lista pasan a `_respaldo_actualizacion/` sin borrarse.
-- **Mods:** se gestionan en **Mods** del launcher o en `mods/` junto al ejecutable. Extrae el Kit opcional sobre la instalación de Windows y abre `DBZ3_ModKit.bat`. [Guía rápida del Kit](02_mods/KIT_GUIA_RAPIDA.md).
-
-## Modos en v1.5.7
-
-- **Dragon HUB:** más allá de la última fila del menú principal. Admite ratón; Retos clásicos mantiene su entrada.
-- **Dragon Budokai Survivors (BETA):** hordas, cartas, ocho luchadores, seis escenarios, mejoras permanentes y récords locales.
-- **Dragon Rogue (BETA):** ocho caminos, cartas, guardado y reanudación, entrenamiento de Kami y reto diario de El Abismo.
-- **Modo Héroe y creador de personajes (BETA):** Habitación, Técnicas, Evolución y Colección renovadas; atuendos por forma compatible.
-- **Dragon Tactics (EXPERIMENTAL):** tienda, carrusel e historial por rival al reanudar.
-- **Dragon World (EXPERIMENTAL)** y **Nave de Babidi (BETA):** mejoras de tablero y diálogo. Llanura de Budokai 2 cambia de zona durante el combate local con núcleo HD USA y el escenario convertido desde tu propia copia.
-- **Infinite World (EXPERIMENTAL):** mejoras de mapa y minijuegos; ruta traducida de arranque y dibujo en cursos compatibles.
-- **Leyenda de Mr. Satán (BETA):** voces y música de la escena larga de la primera ronda si están disponibles en tu copia de Budokai 1.
-- **Tag Team (BETA)** y **Online (BETA):** protección de relevos en las formas más altas e informes de conexión más claros. Las partidas largas entre dos PC y la compatibilidad Windows/Linux no están confirmadas.
+- [Instalación en Windows](../RELEASE_README.md#instalar-en-windows) · [Linux](LINUX.md)
+- [Desbloquear personajes y recuperar la partida](../RELEASE_README.md#partida-completa)
+- [Modos y retos](jugador/MODOS_Y_RETOS.md) · [Dragon Rogue](jugador/DRAGON_ROGUE.md)
+- [Kit de Modding](02_mods/KIT_GUIA_RAPIDA.md) · [Compilar el port](05_build/COMO_COMPILAR.md)
 
 ---
 
@@ -29,7 +17,7 @@ Port nativo de *Dragon Ball Z: Budokai 3 HD Collection* (Xbox 360) con ReXGlue S
 
 | Carpeta | Contenido |
 |---|---|
-| [HOJA_DE_RUTA_ACELERADA](HOJA_DE_RUTA_ACELERADA.md) | Hoja de ruta de septiembre (histórica; la vigente es `studies 5/01_ROADMAP.md`): ejecución acelerada (swap-first, reader-first, corpus, roster por memoria) con sprints S0-S4 y automatización |
+| [HOJA_DE_RUTA_ACELERADA](HOJA_DE_RUTA_ACELERADA.md) | Hoja de ruta histórica de septiembre: ejecución acelerada (swap-first, reader-first, corpus, roster por memoria) con sprints S0-S4 y automatización |
 | [HOJA_DE_RUTA_2026_09](HOJA_DE_RUTA_2026_09.md) | Madurez post-1.1.1 (superseded por la acelerada) |
 | [EVALUACION_2026_09_PLAN_DEPURACION](EVALUACION_2026_09_PLAN_DEPURACION.md) | **Evaluación del proyecto + plan de depuración soberbia** (crash EU #4, issues, D0-D4) |
 | [RE_MASTER_2026_09](RE_MASTER_2026_09.md) | **Plan rector de RE extremo a extremo**: laboratorio, capas, fases y validación |
@@ -89,8 +77,6 @@ Port nativo de *Dragon Ball Z: Budokai 3 HD Collection* (Xbox 360) con ReXGlue S
 | [jugador/CARGA_TACTICS_Y_SURVIVORS.md](jugador/CARGA_TACTICS_Y_SURVIVORS.md) | Guía del jugador (12/11): por qué Dragon Tactics y Dragon Budokai Survivors cargan mucho más rápido (y qué esperar la primera vez) |
 | [02_mods/PLUGINS.md](02_mods/PLUGINS.md) | Plugins de código (DLL en `plugins/`, API `rex_mod_init`): vía oficial para mods como Budokai3Access |
 
-En el árbol interno, `studies 5/01_ROADMAP.md` recoge la planificación; `docs/07_ports/` reúne las notas técnicas de conversión de modelos. Esas rutas no se incluyen en el espejo público.
-
 ---
 
 ## PUNTOS CLAVE DEL PROYECTO
@@ -106,27 +92,4 @@ En el árbol interno, `studies 5/01_ROADMAP.md` recoge la planificación; `docs/
 
 ## Referencias de la versión
 
-Consulta las notas completas y los límites en la página de v1.5.7 y el [historial de cambios](../CHANGELOG.md) para versiones anteriores. El corte interno R23 se conserva en `studies 5/ENTREGAS/R23/`: describe pruebas previas y no acredita por sí mismo la versión publicada.
-
-[Créditos del proyecto](../README_ES.md#créditos-y-apoyo) · [Ko-fi de NovaPowers](https://ko-fi.com/novapowers)
-
----
-
-## MANTENIMIENTO DE LA DOCUMENTACIÓN
-
-**Regla de oro**: `AGENTS.md` (lo que se carga en cada sesión) se mantiene
-**≤ 60 KB** y solo con lo OPERATIVO (estado, offsets, constraints, comandos).
-Todo relato histórico o blow-by-blow se mueve a los históricos, no se borra.
-
-- **Archivos históricos** (no se cargan por defecto):
-  `01_estructura/HISTORICO_AGENTS.md` (hasta 2026-09-02) y
-  `01_estructura/HISTORICO_RELEASES.md` (§A releases, §B port, §C launcher,
-  §D snapshot verbatim del AGENTS previo a la compactación 2026-09-26).
-- **Ciclo de compaction**: cada release que engorde `AGENTS.md` por encima de
-  ~60 KB → mover el detalle de esa release a `HISTORICO_RELEASES.md` §A y dejar
-  una fila en la tabla §3.0 + los invariantes en §3.0b.
-- **Sesiones**: cada release/sesión relevante tiene su `SESION_*_2026-09-*.md`;
-  enlazarlo desde `AGENTS.md` §3.0 (columna "Doc de sesión") y desde este índice.
-- **Verificación tras compactar**: (1) `AGENTS.md` ≤ 60 KB; (2) grep de tokens
-  operativos (hashes, offsets, cvars, comandos) presentes; (3) sync con
-  `tools/sync_github.ps1` y commit en `github/`.
+[Notas de la 1.5.8](../RELEASE_NOTES_v1.5.8.md#español) · [Historial de versiones](../CHANGELOG.md)

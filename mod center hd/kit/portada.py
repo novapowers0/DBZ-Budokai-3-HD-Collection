@@ -68,6 +68,12 @@ TAREAS = [
      "Guided: see what is inside, install it and build it if needed. With a copy and 'Undo'."),
     ("create", "Crear con mis modelos", "Create from my models",
      "Un personaje nuevo con tus propios archivos de modelo.", "A new character from your own model files."),
+    ("image", "Traje o personaje desde una imagen", "Costume or character from an image",
+     "Eliges una imagen, el Kit lee los colores, tú los corriges con un clic y sale el mod.",
+     "Pick a picture, the Kit reads its colours, you fix them with a click and the mod comes out."),
+    ("voices", "Poner voces", "Add voices",
+     "Las frases de tu personaje: oír, cambiar por las tuyas e igualar el volumen.",
+     "Your character's lines: listen, replace with yours and even out the volume."),
     ("stories", "Hacer una historia o un reto", "Make a story or challenge",
      "Tu campaña, torre, supervivencia o kumite.", "Your campaign, tower, survival or kumite."),
     ("diag", "Algo no va bien", "Something is wrong",
@@ -76,6 +82,9 @@ TAREAS = [
      "Python, librerías y carpeta del juego, con botón para instalar lo que falte.",
      "Python, libraries and game folder, with a button to install what is missing."),
 ]
+
+if not os.path.isfile(os.path.join(os.path.dirname(__file__), "paginas", "pagina_imagen.py")):
+    TAREAS = [t for t in TAREAS if t[0] != "image"]
 
 
 def _rejilla(parent, g, items, self, cols=4):
@@ -188,7 +197,7 @@ def _poner(self, g, key, png):
         caja = base.getbbox()          # recorta el aire alrededor del cuerpo
         if caja:
             base = base.crop(caja)
-        base.thumbnail((170, 168))
+        base.thumbnail((130, 168))      # 130: con 170 la foto ancha del escenario cortaba el texto de su tarjeta
         lbl.foto = ImageTk.PhotoImage(base)
         lbl.configure(image=lbl.foto)
     except (OSError, ImportError, g.tk.TclError):
@@ -221,7 +230,8 @@ def _acceso(self, g, fila, i, item):
     T, C, F, tk = g.T, g.C, g.F, g.tk
     key, es, en, des, den = item
     b = tk.Frame(fila, bg=C["card"], highlightthickness=1, highlightbackground=C["line"])
-    b.grid(row=0, column=i, sticky="nsew", padx=(0 if i == 0 else 6, 0 if i == len(PEQUENOS) - 1 else 6))
+    b.grid(row=i // 3, column=i % 3, sticky="nsew", padx=(0 if i % 3 == 0 else 6, 0 if i % 3 == 2 else 6),
+           pady=(0, 8))                              # 3 por fila: con 6 se cortaba el texto
     tk.Label(b, text=g.icon(key), bg=C["card"], fg=C["accent"], font=F["icon_sm"]).pack(side="left", padx=(10, 6),
                                                                                        pady=12)
     tf = tk.Frame(b, bg=C["card"])
@@ -231,7 +241,8 @@ def _acceso(self, g, fila, i, item):
     sub.pack(fill="x")
     if key == "mods":
         self.mis_mods_sub = sub
-    g.make_clickable(b, lambda k=key: self.app.goto(k), C["card"], C["card_hi"])
+    # «Probar en el juego» va a Mis mods, donde esta el boton (su pagina propia solo decia «En construccion»)
+    g.make_clickable(b, lambda k="mods" if key == "obra_probar" else key: self.app.goto(k), C["card"], C["card_hi"])
 
 
 def _mas(self, g, abrir=None):
@@ -285,7 +296,7 @@ def construir(self, g):
         _tarjeta(self, g, grid, i, item)
     fila = tk.Frame(body, bg=C["bg"])
     fila.pack(fill="x", pady=(8, 4))
-    for c in range(len(PEQUENOS)):
+    for c in range(3):
         fila.columnconfigure(c, weight=1, uniform="peq")
     for i, item in enumerate(PEQUENOS):
         _acceso(self, g, fila, i, item)

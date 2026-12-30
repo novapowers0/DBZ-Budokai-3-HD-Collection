@@ -4,8 +4,10 @@
 
   python tools/novas_mods.py clave
       Pide la clave de solo lectura del repo (fine-grained, Contents: read) y escribe
-      novas_mods.key en la raiz del proyecto (make_release la copia junto al exe). La clave
-      va en hex con XOR 0x5A, como la lee src/launcher/novas_mods.cpp.
+      novas_mods.key para uso local privado. El lanzador espera el archivo junto al ejecutable.
+
+  python tools/novas_mods.py comprobar [--repo DIR]
+      Comprueba los ZIP y los identificadores de las partes del catálogo local.
 
   python tools/novas_mods.py publicar [--mods DIR] [--solo id ...]
       Empaqueta los mods de tools/novas_mods.toml (carpeta mods/ del juego), escribe la
@@ -19,7 +21,7 @@
       `autor` y `enlaces = ["https://..."]` salen en la ficha con botones clicables.
 
       Mods que necesitan un exe nuevo (`exe_nuevo = true`): su zip va a mods/nuevos/ y el catalogo lo da como
-      `archivo` en vez de `zip`, asi los launchers de antes (que solo leen `zip`) no los ven. Para tener las dos
+      `archivo` en vez de `zip` o `partes_nuevas` en vez de `partes`. Para tener las dos
       versiones de un mod, dos entradas con el mismo id: la de antes con `congelado = true` (no se vuelve a
       empaquetar: se queda su zip publicado) y despues la nueva con `exe_nuevo = true` (el launcher nuevo se queda
       con la ultima entrada de cada id).
@@ -33,6 +35,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import tomllib
 import zipfile
 
@@ -41,6 +44,10 @@ REPO = "novapowers0/DBZ3HD-Novas-Mods"
 LIST = os.path.join(ROOT, "tools", "novas_mods.toml")
 KEY = os.path.join(ROOT, "novas_mods.key")
 WORK = os.path.join(ROOT, "novas_mods_repo")
+if not os.path.isdir(WORK):
+    compartido = os.path.join(os.path.dirname(ROOT), "novas_mods_repo")
+    if os.path.isdir(compartido):
+        WORK = compartido
 BIG = os.path.join(ROOT, "novas_mods_grandes")    # zips de las releases (fuera del repo git)
 MODS = os.path.join(ROOT, "out", "build", "win-amd64-release", "mods")
 PART = 1900 * 1024 * 1024                           # GitHub: < 2 GiB por asset de release
@@ -166,83 +173,161 @@ def upload_release(tag, title, parts):
     if subprocess.run(gh + ["view", tag, "-R", REPO], capture_output=True).returncode:
         subprocess.run(gh + ["create", tag, "-R", REPO, "--title", title, "--notes",
                              "Nova's Mods: zip partido, lo descarga y une el launcher."], check=True)
-    subprocess.run(gh + ["upload", tag, "-R", REPO, "--clobber"] + parts, check=True)
-    rel = json.loads(subprocess.run(["gh", "api", "repos/%s/releases/tags/%s" % (REPO, tag)],
-                                    check=True, capture_output=True, text=True).stdout)
-    ids = {a["name"]: a["id"] for a in rel["assets"]}
-    return [ids[os.path.basename(p)] for p in parts]
+
+    def assets():
+        result = subprocess.run(["gh", "api", "repos/%s/releases/tags/%s" % (REPO, tag)],
+                                check=True, capture_output=True, text=True, encoding="utf-8")
+        return {a["name"]: a for a in json.loads(result.stdout)["assets"]}
+
+    previos = assets()
+    pendientes = []
+    for path in parts:
+        previo = previos.get(os.path.basename(path))
+        if previo is None:
+            pendientes.append(path)
+        elif previo.get("state") != "uploaded" or previo.get("size") != os.path.getsize(path) or (
+            previo.get("digest") != "sha256:" + sha256_file(path)
+        ):
+            sys.exit("Ya existe un archivo distinto en %s: %s" % (tag, os.path.basename(path)))
+    if pendientes:
+        subprocess.run(gh + ["upload", tag, "-R", REPO] + pendientes, check=True)
+    reales = assets() if pendientes else previos
+    ids = []
+    for p in parts:
+        a = reales[os.path.basename(p)]
+        if a["state"] != "uploaded" or a["size"] != os.path.getsize(p):
+            sys.exit("Subida incompleta: " + p)
+        ids.append(a["id"])
+    return ids
+
+
+def variante(mod):
+    return mod["id"], bool(mod.get("exe_nuevo") or "archivo" in mod or "partes_nuevas" in mod)
+
+
+def leer_mods(ruta):
+    if not os.path.isfile(ruta):
+        return []
+    with open(ruta, "rb") as f:
+        return tomllib.load(f).get("mod", [])
+
+
+def texto_catalogo(mods):
+    # La variante nueva va después de la antigua del mismo id.
+    orden = dict.fromkeys(mid for mid, _ in mods)
+    out = ["# Nova's Mods. Generado por tools/novas_mods.py.", ""]
+    for mid in orden:
+        for nueva in (False, True):
+            if (mid, nueva) not in mods:
+                continue
+            out.append("[[mod]]")
+            out.extend("%s = %s" % (k, json.dumps(v, ensure_ascii=False)) for k, v in mods[mid, nueva].items())
+            out.append("")
+    return "\n".join(out)
+
+
+def comprobar_catalogo(repo):
+    rows = leer_mods(os.path.join(repo, "catalogo.toml"))
+    if not rows:
+        sys.exit("Falta catalogo.toml o está vacío")
+    variantes = set()
+    completos = 0
+    troceados = 0
+    for m in rows:
+        clave = variante(m)
+        if clave in variantes:
+            sys.exit("Variante repetida: %s (%s)" % clave)
+        variantes.add(clave)
+        huella = m.get("sha256", "")
+        if len(huella) != 64 or any(c not in "0123456789abcdef" for c in huella) or m["size"] <= 0:
+            sys.exit("Tamaño o SHA-256 incorrectos: " + m["id"])
+        partes = m.get("partes_nuevas", m.get("partes", []))
+        ruta = m.get("archivo", m.get("zip", ""))
+        if partes:
+            if ruta or len(set(partes)) != len(partes) or any(type(p) is not int or p <= 0 for p in partes):
+                sys.exit("Partes incorrectas: " + m["id"])
+            troceados += 1
+        else:
+            segmentos = ruta.split("/")
+            if len(segmentos) not in (2, 3) or segmentos[0] != "mods" or (
+                len(segmentos) == 3 and segmentos[1] != "nuevos"
+            ) or not segmentos[-1].endswith(".zip") or any(c in ruta for c in "\\:#?") or ".." in segmentos:
+                sys.exit("Ruta ZIP incorrecta: " + m["id"])
+            f = os.path.join(repo, *segmentos)
+            if not os.path.isfile(f) or os.path.getsize(f) != m["size"] or sha256_file(f) != huella:
+                sys.exit("Falta el ZIP o difiere del catálogo: " + ruta)
+            completos += 1
+    print("%d ZIP con SHA-256 OK, %d variantes por partes (identificadores verificados)"
+          % (completos, troceados))
 
 
 def cmd_publicar(a):
-    cfg = tomllib.load(open(LIST, "rb"))
+    config = leer_mods(LIST)
+    if a.solo:
+        pedidos = set(a.solo)
+        desconocidos = pedidos - {m["id"] for m in config}
+        if desconocidos:
+            sys.exit("Mods no declarados: " + ", ".join(sorted(desconocidos)))
+        config = [m for m in config if m["id"] in pedidos]
+    config = [m for m in config if not m.get("congelado")]
     if not os.path.isdir(os.path.join(WORK, ".git")):
-        subprocess.run(["gh", "repo", "clone", REPO, WORK], check=True)
-    os.makedirs(os.path.join(WORK, "mods"), exist_ok=True)
+        sys.exit("Falta el repositorio de mods: " + WORK)
     cat = os.path.join(WORK, "catalogo.toml")
-    publicado = {m["id"]: m for m in tomllib.load(open(cat, "rb")).get("mod", [])} if os.path.isfile(cat) else {}
-    out = ["# Nova's Mods: lo lee el launcher (src/launcher/novas_mods.cpp). Generado por tools/novas_mods.py.", ""]
-    for m in cfg["mod"]:
-        mid = m["id"]
+    publicado = {variante(m): m for m in leer_mods(cat)}
+    pendientes = []
+    for m in config:
+        mid, nueva = variante(m)
+        anterior = publicado.get((mid, nueva))
+        if anterior and tuple(map(int, m["version"].split("."))) <= tuple(map(int, anterior["version"].split("."))):
+            continue
         src = os.path.join(a.mods, mid)
         if not os.path.isdir(src) and os.path.isdir(src + ".disabled"):
             src += ".disabled"
-        big = "release" in m
-        nuevo = m.get("exe_nuevo", False)
-        zrel = ("mods/nuevos/%s.zip" if nuevo else "mods/%s.zip") % mid
-        zpath = os.path.join(BIG if big else WORK, zrel)
-        os.makedirs(os.path.dirname(zpath), exist_ok=True)
-        ids_file = zpath + ".ids.json"    # ids de los assets subidos (para regenerar el catalogo)
-        if m.get("congelado"):
-            if not os.path.isfile(zpath):
-                sys.exit("El mod congelado %s no tiene su zip publicado en %s" % (mid, zpath))
-        elif a.solo and mid not in a.solo and not os.path.isfile(zpath) and not big:
-            print("sin publicar todavia (fuera del catalogo): %s" % mid)   # p. ej. uno preparado para mas tarde
-            continue
-        elif not a.solo or mid in a.solo:
-            if not os.path.isdir(src):
-                sys.exit("No encuentro el mod %s en %s" % (mid, a.mods))
-            pack(src, mid, m["version"], m["nombre_es"], zpath, m.get("autor"))
-            print("empaquetado %s v%s (%.1f MB)" % (mid, m["version"], os.path.getsize(zpath) / 1048576))
-            if big:
-                parts = split(zpath)
-                ids = upload_release(m["release"], m["nombre_es"], parts)
-                json.dump(ids, open(ids_file, "w"))
-                print("subido como release %s: %d trozos" % (m["release"], len(ids)))
-        out.append("[[mod]]")
-        for k in ("id", "version", "tipo"):
-            out.append("%s = %s" % (k, toml_str(m[k])))
-        ya = publicado.get(mid) if big and not os.path.isfile(zpath) else None   # zip grande ya publicado y sin copia local
-        if big:
-            ids = ya["partes"] if ya else json.load(open(ids_file))
-            out.append("partes = [%s]" % ", ".join(str(i) for i in ids))
-        else:
-            out.append(("archivo = " if nuevo else "zip = ") + toml_str(zrel))
-        out.append("size = %d" % (ya["size"] if ya else os.path.getsize(zpath)))
-        out.append('sha256 = "%s"' % (ya["sha256"] if ya else sha256_file(zpath)))    # el zip entero (en los partidos, ya unido)
-        if "autor" in m:
-            out.append("autor = " + toml_str(m["autor"]))
-        if "excluye" in m:    # otra version del mismo mod (pack HD V1/V2): el launcher la aparta al instalar esta
-            out.append("excluye = [%s]" % ", ".join(toml_str(x) for x in m["excluye"]))
-        if "enlaces" in m:
-            out.append("enlaces = [%s]" % ", ".join(toml_str(u) for u in m["enlaces"] if u.startswith("https://")))
-        for k, v in m.items():
-            if k.startswith(("nombre_", "descripcion_")):
-                out.append("%s = %s" % (k, toml_str(v)))
-        out.append("")
-    open(os.path.join(WORK, "catalogo.toml"), "w", encoding="utf-8", newline="\n").write("\n".join(out))
-    tomllib.load(open(os.path.join(WORK, "catalogo.toml"), "rb"))     # se lee bien
-    git = ["git", "-C", WORK]
-    subprocess.run(git + ["add", "-A"], check=True)
-    if subprocess.run(git + ["diff", "--cached", "--quiet"]).returncode:
-        # H8 24/10: confirmacion antes de subir al repo (--si la omite)
-        if not a.si and input("¿Publicar en Nova's Mods? s/N ").strip().lower() != "s":
-            print("cancelado: no se ha subido nada (el catalogo queda en %s)" % WORK)
-            return
-        subprocess.run(git + ["commit", "-q", "-m", a.mensaje], check=True)
-        subprocess.run(git + ["push", "-q", "origin", "HEAD"], check=True)
-        print("subido a", REPO)
-    else:
+        if not os.path.isdir(src):
+            sys.exit("No encuentro el mod %s en %s" % (mid, a.mods))
+        pendientes.append((m, src))
+    if not pendientes:
         print("sin cambios")
+        return
+    if not a.si and input("¿Publicar %d variantes en Nova's Mods? s/N " % len(pendientes)).strip().lower() != "s":
+        print("cancelado")
+        return
+
+    archivos_git = ["catalogo.toml"]
+    for m, src in pendientes:
+        mid, nueva = variante(m)
+        zrel = ("mods/nuevos/%s.zip" if nueva else "mods/%s.zip") % mid
+        grande = "release" in m
+        destino = os.path.join(BIG if grande else WORK, zrel)
+        os.makedirs(os.path.dirname(destino), exist_ok=True)
+        with tempfile.TemporaryDirectory(prefix="nova_", dir=os.path.dirname(destino)) as temp:
+            zpath = os.path.join(temp, os.path.basename(destino))
+            pack(src, mid, m["version"], m["nombre_es"], zpath, m.get("autor"))
+            fila = {k: m[k] for k in ("id", "version", "tipo")}
+            fila.update(size=os.path.getsize(zpath), sha256=sha256_file(zpath))
+            if grande:
+                partes = split(zpath)
+                tag = "%s-%s" % (m["release"], m["version"])
+                fila["partes_nuevas" if nueva else "partes"] = upload_release(tag, m["nombre_es"], partes)
+            else:
+                fila["archivo" if nueva else "zip"] = zrel
+                os.replace(zpath, destino)
+                archivos_git.append(zrel)
+            fila.update({k: v for k, v in m.items() if k in ("autor", "excluye")
+                         or k.startswith(("nombre_", "descripcion_"))})
+            if "enlaces" in m:
+                fila["enlaces"] = [url for url in m["enlaces"] if url.startswith("https://")]
+        publicado[(mid, nueva)] = fila
+
+    texto = texto_catalogo(publicado)
+    tomllib.loads(texto)
+    with open(cat, "w", encoding="utf-8", newline="\n") as f:
+        f.write(texto)
+    git = ["git", "-C", WORK]
+    subprocess.run(git + ["add", "--", *archivos_git], check=True)
+    subprocess.run(git + ["commit", "-q", "--only", "-m", a.mensaje, "--", *archivos_git], check=True)
+    subprocess.run(git + ["push", "-q", "origin", "HEAD"], check=True)
+    print("subido a", REPO)
 
 
 def prueba():
@@ -269,12 +354,14 @@ def main():
     sub.add_parser("clave")
     p = sub.add_parser("publicar")
     p.add_argument("--mods", default=MODS)
-    p.add_argument("--solo", nargs="*")
+    p.add_argument("--solo", nargs="+")
     p.add_argument("--mensaje", default="Actualiza Nova's Mods")
     p.add_argument("--si", action="store_true", help="publicar sin preguntar")
+    p = sub.add_parser("comprobar")
+    p.add_argument("--repo", default=WORK)
     sub.add_parser("prueba")
     a = ap.parse_args()
-    {"clave": cmd_clave, "publicar": cmd_publicar, "prueba": lambda _a: prueba()}[a.cmd](a)
+    {"clave": cmd_clave, "publicar": cmd_publicar, "comprobar": lambda a: comprobar_catalogo(a.repo), "prueba": lambda _a: prueba()}[a.cmd](a)
 
 
 if __name__ == "__main__":

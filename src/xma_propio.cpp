@@ -175,7 +175,7 @@ std::atomic<int> g_log{0};
 
 bool Cargar(const std::filesystem::path& afs, int entrada, int i, Sonido& s) {
   const std::string k = afs.string();
-  std::vector<uint8_t>* amb = nullptr;
+  const std::vector<uint8_t>* amb = nullptr;
   {
     std::lock_guard<std::mutex> lk(g_mx);
     if (auto it = g_cache.find({k, entrada, i}); it != g_cache.end()) { s = it->second; return !s.pcm.empty(); }
@@ -184,8 +184,10 @@ bool Cargar(const std::filesystem::path& afs, int entrada, int i, Sonido& s) {
   if (!amb) {
     std::vector<uint8_t> d = dbz3::ingame::native_ui::LeerEntrada(afs, entrada);
     std::lock_guard<std::mutex> lk(g_mx);
-    amb = &(g_amb[{k, entrada}] = std::move(d));
-    if (g_log++ < 20)
+    // Si otro hilo publicó el banco, usarlo sin reemplazar los bytes que ya puede estar leyendo.
+    const auto [it, nuevo] = g_amb.try_emplace({k, entrada}, std::move(d));
+    amb = &it->second;
+    if (nuevo && g_log++ < 20)
       REXLOG_INFO("dbz3 xma: banco {} {}: {} B, {} sonidos", afs.filename().string(), entrada, amb->size(), SonidosEnBanco(*amb));
   }
   Sonido n;

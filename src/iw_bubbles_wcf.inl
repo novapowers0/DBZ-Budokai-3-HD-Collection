@@ -12,6 +12,9 @@ inline bool Backend::Load(const std::uint8_t* b,std::size_t size,Bounds bounds){
   const std::uint32_t root=U(12),count=U(8)>>16;
   if(!count||!root||!range(root,std::size_t(count)*0x90))return fail("Tabla de nodos fuera de rango");
   nodes_.resize(count);
+  // 898/0 y 907/0 son arboles con hijos posteriores al padre.
+  std::vector<unsigned> profundidad(count);
+  profundidad[0]=1;
   for(unsigned i=0;i<count;++i){
     const std::size_t o=root+std::size_t(i)*0x90;Node& n=nodes_[i];n.off=std::uint32_t(o);
     //897 usa hueso0 en los218 nodos. No inventar matrices de otro campo/actor.
@@ -20,17 +23,26 @@ inline bool Backend::Load(const std::uint8_t* b,std::size_t size,Bounds bounds){
     if(n.tile>8)return fail("Indice de copia WCF desconocido");
     const auto ch=U(o+0x2c);
     if(n.count){if(ch<root||(ch-root)%0x90||!range(ch,std::size_t(n.count)*0x90)||std::size_t(ch-root)+std::size_t(n.count)*0x90>std::size_t(count)*0x90)return fail("Hijos invalidos");n.child=(ch-root)/0x90;}
+    if(!profundidad[i] || profundidad[i]>256)return fail("Jerarquia WCF invalida");
+    for(unsigned j=0;j<n.count;++j){
+      auto& nivel=profundidad[n.child+j];
+      if(nivel)return fail("Hijo WCF ciclico o repetido");
+      nivel=profundidad[i]+1;
+    }
     for(unsigned k=0;k<16;++k)n.matrix[k]=F(o+0x50+4*k);
     //BuildPartMatrices: u32*+0xC/+0x10 = BYTES+30/+40; salidas+0/+10.
     const V localSphere=Vec(o+0x30),localSummary=Vec(o+0x40);
     n.sphere=n.tile?Transform(n,localSphere):Vec(o);
     n.summary=n.tile?Transform(n,localSummary):Vec(o+0x10);
     n.radius=F(o+0x0c);n.summaryRadius=F(o+0x1c);
+    if(!Finito(n.sphere)||!Finito(n.summary)||!std::isfinite(n.radius)||!std::isfinite(n.summaryRadius))
+      return fail("Esfera WCF no finita");
     const auto table=U(o+0x28);const unsigned planes=b[o+0x24];
     if(planes&&!range(table,std::size_t(planes)*32))return fail("Planos invalidos");
     for(unsigned j=0;j<planes;++j){
       const auto q=table+32*j;Plane p;p.off=q;p.normal=Vec(q);p.d=F(q+12);p.mask=U(q+20);
       std::uint32_t g=U(q+16);unsigned guard=0;
+      if(!g||!range(g,8)||!Finito(p.normal)||!std::isfinite(p.d))return fail("Plano WCF invalido");
       while(range(g,8)&&guard++<size/8){
         const unsigned nt=H(g+2);const auto mask=H(g+4);
         if(!nt||!(mask&7u))break; //las consultas Bubbles solo usan2/7; no seguir datos ajenos.
@@ -39,7 +51,9 @@ inline bool Backend::Load(const std::uint8_t* b,std::size_t size,Bounds bounds){
         for(unsigned t=0;t<nt;++t){
           const auto e=g+8+16*t;const auto va=U(e),vb=U(e+4),vc=U(e+8);
           if(!range(va,16)||!range(vb,16)||!range(vc,16))return fail("Vertice WCF invalido");
-          group.triangles.push_back({Vec(va),Vec(vb),Vec(vc),F(e+12),e});++triangles_;
+          const Triangle tri{Vec(va),Vec(vb),Vec(vc),F(e+12),e};
+          if(!Finito(tri.a)||!Finito(tri.b)||!Finito(tri.c)||!std::isfinite(tri.area))return fail("Triangulo WCF no finito");
+          group.triangles.push_back(tri);++triangles_;
         }
         p.groups.push_back(std::move(group));g+=8+16*nt;
       }
@@ -130,7 +144,8 @@ inline V Backend::Merge(V old,V candidate){
   return Add(old,side);
 }
 inline Result Backend::Ray(V from,V to,unsigned mask,bool trace){
-  Result result;result.point=to;if(nodes_.empty())return result;
+  Result result;if(!Finito(from)||!Finito(to))return result;
+  result.point=to;if(nodes_.empty())return result;
   Copies(from);std::vector<Candidate> candidates;RootsRay(from,to,candidates);mask&=0x7fff;
   const float full=Len(Sub(to,from));
   for(const Candidate& cn:candidates){const Node& n=nodes_[cn.index];
@@ -157,7 +172,8 @@ inline Result Backend::Ray(V from,V to,unsigned mask,bool trace){
   return result;
 }
 inline Result Backend::Sweep(V from,V to,float radius,unsigned mask,bool trace){
-  Result result;result.point=to;if(nodes_.empty()||radius<0)return result;
+  Result result;if(!Finito(from)||!Finito(to)||!std::isfinite(radius))return result;
+  result.point=to;if(nodes_.empty()||radius<0)return result;
   Copies(to);std::vector<unsigned> candidates;RootsSphere(to,radius,candidates);mask&=0x7fff;
   V totalCorrection{};float selectedScore=-1;bool selectedFace=false;
   for(unsigned ni:candidates){const Node& n=nodes_[ni];

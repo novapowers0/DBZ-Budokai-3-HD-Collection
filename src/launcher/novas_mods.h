@@ -12,6 +12,9 @@
 
 #pragma once
 
+#include <functional>
+#include <map>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -56,6 +59,7 @@ struct VideosHdEstado {
   bool lista = false;        // videos_hd.toml leido
   bool fallo_lista = false;
   bool instalados = false;   // todos los de la lista (o, sin lista, alguno en disco)
+  bool hay_nueva = false;    // instalados, pero alguno no mide lo que dice la lista: hay otra version
   bool trabajando = false;
   long long total = 0, hecho = 0;   // bytes de la lista / ya descargados
   long long en_disco = 0;
@@ -65,5 +69,50 @@ VideosHdEstado GetVideosHd();
 void VideosHdLeerLista();    // una vez; no bloquea
 void VideosHdInstalar();     // descarga lo que falte (sigue los trozos), comprueba SHA-256 y coloca
 void VideosHdDesinstalar();  // aparta la carpeta a mods_respaldo
+
+// Paquetes aparte (paquetes.inl): personajes de Heroes y Another Road. Un catalogo, un archivo por personaje.
+struct Paquete {
+  std::string id, nombre, saga, sha256;
+  long long asset = 0, size = 0, instalado = 0;   // asset de la release; bytes a bajar / colocados
+};
+struct PaquetesSaga {
+  std::string id, es, en;
+};
+struct PaquetesCatalogo {
+  std::vector<PaquetesSaga> sagas;
+  std::vector<Paquete> paquetes;   // "another_road" va aqui, sin saga
+};
+struct PaquetesEstado {
+  bool leyendo = false, trabajando = false, cancelando = false;
+  bool another_road = false;   // el trabajo (o el ultimo mensaje) es de esa tarjeta
+  bool conversion = false;     // muestra el progreso en Herramientas, no en Personajes
+  bool ok = false;
+  int k = 0, n = 0;            // paquete actual / cuantos
+  long long hecho = 0, total = 0;
+  int generacion = 0;          // cambia al instalar o quitar: hay que volver a mirar la carpeta
+  std::string paso, mensaje;
+  std::string codigo;          // por que fallo: espacio, danado, red, ocupado, disco u otro
+  long long pide = 0;          // MB libres que hacen falta (espacio)
+};
+// ponytail: la compresion de Windows deja los personajes en un 53 % (medido); es una estimacion para el aviso.
+inline long long PaqueteEnDisco(const Paquete& p) { return p.id == "another_road" ? p.instalado : p.instalado * 53 / 100; }
+void PaquetesLeerCatalogo(bool otra_vez = false);   // no bloquea
+std::shared_ptr<const PaquetesCatalogo> PaquetesLista();
+PaquetesEstado GetPaquetes();
+std::map<std::string, std::string> PaquetesInstalados();   // id -> sha256 del paquete ("" = puesto a mano)
+void PaquetesInstalar(const std::vector<std::string>& ids);
+void PaquetesInstalarArchivo(const std::string& zip);      // el paquete unico bajado a mano
+void PaquetesQuitar(const std::vector<std::string>& ids);
+void PaquetesCancelar();
+// Personajes que pide una historia What-If: mod center hd/campanas/descargas.toml, con los [[paquete]] de paquetes.toml y
+// `origen` = https://… o una carpeta de este PC. Vacio = sin origen o falta alguno: aun no se pueden descargar.
+std::vector<Paquete> DescargasHistoria(const std::vector<std::string>& ids);
+void DescargasHistoriaInstalar(const std::vector<std::string>& ids);   // GetPaquetes cuenta como va
+void CompactarRoster();        // comprime mods/_roster en segundo plano (paquetes.py compactar)
+bool AnotherRoadInstalado();
+bool ConversionInstalada();    // conversores de otros juegos y sus datos (paquete «conversion»)
+bool PedirAnotherRoad();       // el modo se elige sin tenerlo: abre el launcher en su tarjeta. true = faltaba
+bool TomarPedidoAnotherRoad();
+void SetAbrirLauncher(std::function<void()> abrir);
 
 }  // namespace dbz3::launcher

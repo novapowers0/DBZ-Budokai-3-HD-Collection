@@ -439,7 +439,92 @@ def _deformar(L, N, cp):
     return L, N
 
 
-def _grupos_receta(host, rec, afs):
+def _ajustar_anclajes(clave, host, wh, idx, P, H):
+    """Ajuste en reposo. No usar la longitud del pecho para medir muñecas o clavículas."""
+    def centro(nombre):
+        return wh[idx[nombre], :3, 3]
+
+    if clave == 'n_capa':
+        # El borde del cuello debe quedar entre NECK y HEAD incluso en la talla grande.
+        cuello = centro('NECK')[1]
+        altura = P[:, 1] - cuello
+        P[:, 1] -= .52 * np.maximum(altura, 0.)
+    elif clave.endswith('_brazaletes_broly'):
+        from skin_slots import SkinSlots
+        paleta = SkinSlots(host.avb).slot_of
+        p = host.posed()[0]
+        vs = np.unique(host.tris)
+        for lado in 'LR':
+            brazo = lado + 'ARM2'
+            if brazo not in idx or lado + 'HANDROT' not in idx:
+                continue
+            sel = H == idx[brazo]
+            if not sel.any():
+                continue
+            origen = centro(brazo)
+            eje = centro(lado + 'HANDROT') - origen
+            largo = np.linalg.norm(eje)
+            eje /= max(largo, 1.e-6)
+            local = P[sel] - origen
+            x = local @ eje
+            # Recentrar el aro en la línea codo-muñeca y ceñirlo al radio real.
+            radial = local - x[:, None] * eje
+            radial -= (radial.min(0) + radial.max(0)) / 2
+            anclas = [idx[brazo]]
+            if idx[brazo] not in paleta:
+                # El antebrazo extensible no tiene slot ARM2. Subir al padre
+                # deja el aro anclado por encima del codo al entrar en guardia.
+                tramos = [i for k, i in idx.items() if k.startswith(lado+'ZARM') and i in paleta
+                          and .0 < (wh[i, :3, 3]-origen) @ eje <= largo]
+                if tramos:
+                    anclas = tramos
+                    H[sel] = min(tramos, key=lambda i: abs((wh[i, :3, 3]-origen) @ eje - .8*largo))
+            ref = p[vs[np.isin(host.vbone[vs], anclas)]] - origen
+            t = ref @ eje
+            radio = np.linalg.norm(ref - t[:, None] * eje, axis=1)[(t > .45*largo) & (t < .97*largo)]
+            escala = 1.
+            if len(radio):
+                r = np.median(np.linalg.norm(radial, axis=1))
+                escala = np.clip((np.median(radio) + .05) / max(r, 1.e-6), .65, 1.15)
+            ancho = max(np.ptp(x), 1.e-6)
+            t = .94*largo + (x - x.max()) * min(.36*largo/ancho, 1.)
+            P[sel] = origen + t[:, None]*eje + radial*escala
+    elif clave == 'f_hombreras_ginyu':
+        for lado, signo in [('L', 1), ('R', -1)]:
+            sel = P[:, 0]*signo > 0
+            if not sel.any() or lado+'ARM1' not in idx:
+                continue
+            hombro = centro(lado+'ARM1')
+            # Asentar la raíz, no la punta, sobre la unión de brazo y clavícula.
+            P[sel, 0] += .78*hombro[0] - signo*np.min(P[sel, 0]*signo)
+            P[sel, 1] += hombro[1] - np.quantile(P[sel, 1], .23)
+            # Una placa rígida por lado. Evitar que la clavícula tire de
+            # la raíz mientras la punta se queda con el pecho.
+            from skin_slots import SkinSlots
+            slots = SkinSlots(host.avb).slot_of
+            for nombre in (lado+'SPAT', lado+'CHN', lado+'ARM1'):
+                if idx.get(nombre) in slots:
+                    H[sel] = idx[nombre]
+                    break
+            P[sel, 2] += np.clip(hombro[2] - np.median(P[sel, 2]), -.35, .35)
+    elif clave == 'n_fajin_kaioshin':
+        # Es una sola hoja. La costura central CSKIRT oscila unas centésimas
+        # alrededor de x=0: partirla por signo estira las caras entre muslos.
+        y = P[:, 1] - centro('WAIST')[1]
+        cadera = abs(centro('LLEG1')[0]) if 'LLEG1' in idx else 1.
+        bajo = (y < 0) & (P[:, 2] < 0)
+        centro_hoja = bajo & (np.abs(P[:, 0]) < .5*cadera)
+        H[centro_hoja] = idx['WAIST']
+        # Acercar el bajo al contorno trasero en lugar de dejarlo proyectado
+        # hacia atrás en el marco original de SKIRT.
+        P[bajo, 2] += np.minimum(-y[bajo] * .18, .52*cadera)
+        for lado, signo in [('L', 1), ('R', -1)]:
+            if lado+'LEG1' in idx:
+                sel = bajo & (P[:, 0]*signo >= .5*cadera)
+                H[sel] = idx[lado+'LEG1']
+
+
+def _grupos_receta(host, rec, afs, *, pulido=False):
     """Como vista_heroe._grupos_accesorio, con la seleccion y el ajuste de la receta (escala/desplazamiento en el marco
     de cada hueso, escalado ademas por el esqueleto del cuerpo frente al del donante)."""
     import model_render as mr
@@ -499,13 +584,38 @@ def _grupos_receta(host, rec, afs):
             L0 = P3 - Wa[:3, 3]
             N0 = N3.copy()
             Ps, Ns, Us, Hs = [], [], [], []
-            for cp in copias:
+            anclar_cola = pulido and rec.get('clave') == 'f_cola_puas'
+            if anclar_cola:
+                # El desplazamiento de la receta es para una longitud de cola
+                # concreta. Elegir un aro real y seguir su mismo hueso aun
+                # cuando la cadena se doble sobre sí misma en la guardia.
+                cuerpo = host.posed()[0]
+                usados = np.unique(host.tris)
+                cola = np.array(['TAIL' in lab for lab in host.labels])
+                usados = usados[cola[host.vbone[usados]]]
+                if not len(usados):
+                    raise ValueError('no hay cola donde anclar las púas')
+                centros = wh[host.vbone[usados], :3, 3]
+                dorso = usados[cuerpo[usados, 1] > centros[:, 1]]
+                if not len(dorso):
+                    raise ValueError('la cola no tiene borde superior')
+                z = cuerpo[dorso, 2]
+                destinos = np.linspace(np.max(z), np.min(z), len(copias)+2)[1:-1]
+            for j, cp in enumerate(copias):
                 L, N_ = _deformar(L0, N0, dict(cp, pivote=np.asarray(cp.get("pivote", (0, 0, 0)), float) * s,
                                                 desplaza=np.asarray(cp.get("desplaza", (0, 0, 0)), float) * s))
                 Ps.append(L @ Wa[:3, :3].T + Wa[:3, 3])
                 Ns.append(N_ @ Wa[:3, :3].T)
                 Us.append(np.asarray(U3, float))
                 Hs.append(np.full(len(L), hidx[cp["hueso"]]) if cp.get("hueso") in hidx else H3)
+                if anclar_cola:
+                    v = dorso[np.argmin((z-destinos[j])**2 + cuerpo[dorso, 0]**2)]
+                    h = host.vbone[v]
+                    q = Ps[-1]
+                    pie = (q.min(0) + q.max(0)) / 2
+                    pie[1] = q[:, 1].min() + .22*np.ptp(q[:, 1])
+                    q += np.array([wh[h, 0, 3], cuerpo[v, 1], cuerpo[v, 2]]) - pie
+                    Hs[-1] = np.full(len(q), h)
             P3, N3, U3, H3 = np.concatenate(Ps), np.concatenate(Ns), np.concatenate(Us), np.concatenate(Hs)
             tt = tt * len(copias)
         if rec.get("simetrico"):   # la misma pieza al otro lado: X reflejada, triangulos al reves, hueso del cuerpo mas cercano
@@ -521,7 +631,10 @@ def _grupos_receta(host, rec, afs):
             U3 = np.concatenate([np.asarray(U3, float), np.asarray(U3, float)[orden]])
             H3 = np.concatenate([H3, Hq[orden]])
             tt = tt * 2
-        P3 = vh._sobre_el_cuerpo(host, None, np.asarray(P3), holgura=rec.get("holgura", .06))
+        if pulido or rec.get('clave') in ('n_capa', 'n_fajin_kaioshin', 'f_hombreras_ginyu', 'n_brazaletes_broly'):
+            _ajustar_anclajes(rec['clave'], host, wh, hidx, P3, H3)
+        if not (pulido and rec['clave'] == 'f_cola_puas'):
+            P3 = vh._sobre_el_cuerpo(host, None, np.asarray(P3), holgura=rec.get("holgura", .06), rapido=pulido)
         U3 = np.asarray(U3, float)
         th, tw = donor.tex[donor.mats[mat]["tex"]].shape[:2] if donor.mats[mat]["tex"] < len(donor.tex) else (4, 4)
         bx0 = min(tw // 4 - 1, int(np.floor(U3[:, 0].min() * tw / 4)))
@@ -559,6 +672,9 @@ def aplicar_nativas(amb, ficha, claves, afs):
     from injertar_pelo import triangulos_por_draw
     salida = bytes(amb)
     host = mr.Model(salida)
+    injertar = ip.injertar_nativo
+    if ficha.get('dbz3_cac100_pulido') == 1:
+        from atlas_pulido import injertar
     recs = [dict(cargar(c), _s=1.0) for c in claves]
     dib = np.asarray([di for di, _ in triangulos_por_draw(host)])
     quitar = _quitar(host, recs, dib)
@@ -568,10 +684,11 @@ def aplicar_nativas(amb, ficha, claves, afs):
         host = mr.Model(salida)
     resumen = {}
     for r in recs:
-        donor, grupos, s = _grupos_receta(host, dict(r["nativa"], clave=r["clave"]), afs)
+        donor, grupos, s = _grupos_receta(host, dict(r["nativa"], clave=r["clave"]), afs,
+                                         pulido=ficha.get('dbz3_cac100_pulido') == 1)
         for g in grupos:
-            nuevo, info = ip.injertar_nativo(salida, g["ex"], bytes(donor.data), g["ddraw"], recorte=g["recorte"],
-                                             rampa_nueva=True, ramp_forzada=g["rampa_piel"])
+            nuevo, info = injertar(salida, g["ex"], bytes(donor.data), g["ddraw"], recorte=g["recorte"],
+                                   rampa_nueva=True, ramp_forzada=g["rampa_piel"])
             if nuevo == salida:
                 raise ValueError("%s material %d: %s" % (r["clave"], g["mat"], info.get("scouter")))
             salida = nuevo
@@ -583,11 +700,87 @@ def aplicar_nativas(amb, ficha, claves, afs):
     return salida, dict(nativas=resumen, colapsadas=colapsadas)
 
 
+def _antenas_articuladas(m, clave):
+    """Diseño propio para este proyecto: lanza o botón, dos cadenas, 34 caras por lado.
+
+    Usa exclusivamente los pivotes de bind para montar el perfil; no escala la cabeza
+    ni la malla de cada falange alrededor de un origen diferente.
+    """
+    idx = _indices(m)
+    w = np.asarray(m.worlds())
+    pos, normales, huesos, tris = [], [], [], []
+
+    def unidad(v):
+        n = np.linalg.norm(v)
+        if not np.isfinite(n) or n < 1e-6:
+            raise ValueError('Cadena de antena sin longitud')
+        return v / n
+
+    for lado in ('L', 'R'):
+        cadena = [idx.get(lado + 'HAIR' + str(j)) for j in (1, 2, 3)]
+        if None in cadena or not np.isin(m.vbone[m.tris], cadena).any():
+            raise ValueError('El traje no tiene antenas sustituibles')
+        a, b, c = w[cadena, :3, 3]
+        largo = np.linalg.norm(b - a)
+        u, v = unidad(b - a), unidad(c - b)
+        # Sección hexagonal, radio de referencia ~0,06 para un primer tramo de 0,7.
+        radio = largo / 12
+        if clave == 'n_antenas_largas':
+            centros = (a - u * radio, b, c, c + (c - b) * .55)
+            radios = (1.3, 1, .7)
+        else:
+            centros = (a - u * radio, a + .65 * (b - a), b, b + (c - b) * .3)
+            radios = (1.3, .9, 1.65)
+        inicio = len(pos)
+        lateral = unidad(np.cross(u, v))
+        for j, (centro, factor) in enumerate(zip(centros, radios)):
+            eje = unidad(centros[j + 1] - centros[max(0, j - 1)])
+            for ang in np.arange(6) * (np.pi / 3):
+                normal = lateral * np.cos(ang) + np.cross(eje, lateral) * np.sin(ang)
+                pos.append(centro + radio * factor * normal)
+                normales.append(normal)
+                huesos.append((idx['HEAD'], cadena[0], cadena[1])[j])
+        pos.append(centros[3])
+        normales.append(v)
+        huesos.append(cadena[1])
+        for j in range(6):
+            x, y = inicio + j, inicio + (j + 1) % 6
+            for k in (0, 6):
+                tris.extend(((x+k, y+k, x+k+6), (x+k+6, y+k, y+k+6)))
+            tris.append((x+12, y+12, inicio+18))
+        tris.extend((inicio, inicio+j+1, inicio+j) for j in range(1, 5))
+    return dict(clave=clave, _P=np.asarray(pos), _N=np.asarray(normales), _B=np.asarray(huesos),
+                _s=1., region=['piel'] * len(pos), tris=np.asarray(tris), quita={'huesos': ['LHAIR', 'RHAIR']})
+
+
+def _ya_en_modelo(amb, clave, afs):
+    """No recortar ni volver a insertar el mismo draw. Admitir sólo cambios de atlas."""
+    rec = cargar(clave).get('nativa')
+    if not rec or not afs or any(rec.get(k) for k in ('copias', 'simetrico', 'ajuste', 'mapa')):
+        return False
+    origen = afs.entry(int(rec['fid']))
+    fin = origen.find(b'#AZT')
+    return fin > 0 and amb.find(b'#AZT') == fin and amb[:fin] == origen[:fin]
+
+
 def aplicar(amb, ficha, afs=None):
     """#AMB del cuerpo (base o forma) + las piezas elegidas (mallas propias y recetas nativas). (bytes, resumen)."""
     claves = seleccion(ficha)
     if not claves:
         return bytes(amb), {}
+    nuevas = ficha.get('_formas_b3') == 1
+    pulido = ficha.get('dbz3_cac100_pulido') == 1
+    presentes, antenas = [], []
+    if nuevas:
+        presentes = [c for c in claves if _ya_en_modelo(amb, c, afs)]
+        claves = [c for c in claves if c not in presentes]
+        # El tocado sustituye las antenas, también al importar una ficha antigua.
+        if any(cargar(c)['zona'] == 'tocado' for c in claves + presentes):
+            claves = [c for c in claves if not c.startswith('n_antenas_')]
+        antenas = [c for c in claves if c.startswith('n_antenas_')]
+        claves = [c for c in claves if c not in antenas]
+        if not claves and not antenas:
+            return bytes(amb), dict(piezas_propias=presentes, ya_nativas=presentes)
     rn = {}
     # "region" en la receta: la geometria nativa (remodelada) toma el material del PROPIO cuerpo con ese papel
     # (cuernos y puas en la concha blanca), sin copiar textura del donante; va por el camino de las mallas propias.
@@ -598,23 +791,42 @@ def aplicar(amb, ficha, afs=None):
             raise ValueError("las piezas sobre partes nativas necesitan el AFS del jugador")
         amb, rn = aplicar_nativas(amb, ficha, nativas, afs)
         claves = [c for c in claves if c not in nativas]
-        if not claves:
-            return amb, dict(rn, piezas_propias=nativas)
+        if not claves and not antenas:
+            return amb, dict(rn, piezas_propias=nativas + presentes)
     claves = [c for c in claves if c not in con_region]
     import model_render as mr
     import injertar_ropa as ir
     import texture_b3 as tb
     raza = CUERPOS[int(ficha["cuerpo"])]
     m = mr.Model(bytes(amb))
-    piezas = []
+    piezas = [_antenas_articuladas(m, c) for c in antenas]
     for c in claves:
         pz = dict(cargar(c))
+        if nuevas and c.startswith('mj_coleta_'):
+            # La coleta es una pieza de cabeza. Al girar el cuello, sus vértices
+            # de pecho/clavícula tiraban de ella en sentido contrario al cráneo.
+            # Absorciones de Bu: la cadena HAIR es mucho mas larga que la de la pieza y su punta salia como una pua.
+            rigidos = ('CHEST', 'LCHN', 'RCHN') + (('HAIR', 'HAIR1', 'HAIR2', 'HAIR3') if '_raza_modelo_forma' in ficha else ())
+            pz['hueso'] = ['HEAD' if b in rigidos else b for b in pz['hueso']]
         P, N, B, s = ajustar(pz, m)
+        if c == 'mj_cuello_d':
+            # El aro rígido anterior abrazaba también los hombros y se despegaba
+            # al levantar los brazos. Mantener el escote en el pecho.
+            # El patrón abre los picos hasta el hombro. Ceñir la boca al
+            # cuello y adaptar la caída y los adornos juntos, sin aplanarlos.
+            cuello = m.worlds()[_indices(m)['NECK']][:3, 3]
+            altura = np.clip((cuello[1] - P[:, 1]) / (2.4*s), 0., 1.)
+            escala = np.column_stack((.79 + .05*altura, .80 + .11*altura))
+            P[:, [0, 2]] *= escala
+            P[:, 1] += (.06 + .36*altura)*s
+            N[:, [0, 2]] /= escala
+            N /= np.maximum(np.linalg.norm(N, axis=1, keepdims=True), 1.e-9)
+            P = _separar(P, pz['holgura'] * s, m, m.posed()[0], pz['tris'])
         pz.update(_P=P, _N=N, _B=B, _s=s)
         piezas.append(pz)
     for c in con_region:
         rec = cargar(c)
-        _d, grupos, s = _grupos_receta(m, dict(rec["nativa"], clave=c), afs)
+        _d, grupos, s = _grupos_receta(m, dict(rec["nativa"], clave=c), afs, pulido=pulido)
         P = np.concatenate([g["ex"]["P"] for g in grupos])
         N = np.concatenate([g["ex"]["N"] for g in grupos])
         B = np.concatenate([np.asarray(g["ex"]["huesos"], int) for g in grupos])
@@ -632,6 +844,11 @@ def aplicar(amb, ficha, afs=None):
     claves = claves + con_region
     regiones = sorted({r for pz in piezas for r in pz["region"]})
     host_de, info, dib = anfitriones(m, regiones, raza)
+    if pulido and raza == 'majin' and 'capa' in host_de and 'clara' in host_de:
+        # En los delgados la capa se resolvía a un negro sin margen de sombra.
+        # Recuperar el material de tela del mismo traje y su rampa de luz.
+        if host_de['capa'] == host_de.get('faja'):
+            host_de['capa'] = host_de['clara']
     quitar = _quitar(m, piezas, dib, host_de)
     # un anfitrion por textura (el injertador no admite dos zonas en la misma textura)
     por_tex = {}
@@ -665,6 +882,11 @@ def aplicar(amb, ficha, afs=None):
                                bones=np.concatenate(g["bones"]), tris=np.concatenate(g["tris"]),
                                rgba=np.rint(m.tex[tex] * 255).astype(np.uint8), tex_destino=tex,
                                zona="+".join(g["zonas"])))
+    if pulido:
+        from detalle_raza import ajustar_presupuesto
+        detalle = ajustar_presupuesto(m, preparados, quitar, dib)
+        if detalle:
+            rn['detalle'] = detalle
     nuevo, resumen = ir.injertar_ropa_multi(bytes(amb), m, preparados)
     # el injertador recomprime la textura anfitriona: se devuelven los DDS nativos exactos (no se repinta nada)
     _, antes = tb.parse_azt(bytes(amb))
@@ -676,6 +898,11 @@ def aplicar(amb, ficha, afs=None):
         na, nb = a["bitmap_abs"] - 128, b["bitmap_abs"] - 128
         data[nb:nb + b["size"]] = amb[na:na + a["size"]]
     resumen.update(rn)
+    if nuevas or pulido:
+        from b3_gateway import WINDOW_BUDGET
+        if mr.Model(bytes(data)).avb.n > WINDOW_BUDGET:
+            raise ValueError('las piezas superan el tope de ventanas')
+        claves = presentes + antenas + nativas + claves
     resumen.update(piezas_propias=claves, quitados=int(quitar.sum()),
                    anfitriones={r: int(d) for r, d in host_de.items()},
                    escala={pz["clave"]: round(pz["_s"], 3) for pz in piezas})
@@ -684,12 +911,21 @@ def aplicar(amb, ficha, afs=None):
 
 def aplicar_seguro(amb, ficha, afs=None):
     """Como aplicar, pero si no caben todas prueba quitando piezas desde la ultima (nunca un modelo a medias)."""
+    if ficha.get('_formas_b3') == 1 and ficha.get('cuerpo') in (34, 35, 36):
+        import razas_b3
+        if not razas_b3.experimental() and '_raza_modelo_forma' not in ficha and razas_b3.explicita(ficha):
+            # Los dos conjuntos curados usan esqueletos distintos. Resolver la talla
+            # antes de leer las claves _d/_g, sin cambiar el cuerpo guardado.
+            _, valores = razas_b3.seleccion(ficha)
+            ficha = dict(ficha, cuerpo={128: 34, 133: 35}[razas_b3.CUERPOS['majin'][valores[2]]])
     claves = seleccion(ficha)
     if not claves:
         return bytes(amb), {}
     try:
         return aplicar(amb, ficha, afs)
     except Exception as e:   # noqa: BLE001
+        if ficha.get('dbz3_cac100_pulido') == 1:
+            raise
         primero = "%s: %s" % (type(e).__name__, e)
     raza, zonas = decodificar(ficha)
     for z in reversed(list(zonas)):

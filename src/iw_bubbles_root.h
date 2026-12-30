@@ -24,6 +24,7 @@ inline float ClockAdd(float a,float b){volatile double v=static_cast<double>(a)+
 inline float ClockMul(float a,float b){volatile double v=static_cast<double>(a)*static_cast<double>(b);return ClockTrunc(v);}
 struct ClockPaso {float avanzado=0,siguiente=0;bool fin=false;};
 inline ClockPaso AvanzarClock(float cuadro,float paso,float longitud){
+  if(!std::isfinite(cuadro)||!std::isfinite(paso)||!std::isfinite(longitud)||paso<0)return {};
   const float avanzado=ClockAdd(cuadro,paso);const bool fin=longitud>0&&avanzado>=longitud;
   return {avanzado,fin?0.f:avanzado,fin}; //sin fmod ni coeficientes adicionales.
 }
@@ -175,7 +176,7 @@ template<class Rng> inline Tarea5 PrepararTarea5(V normalContacto,int dificultad
 }
 template<class Anim,class Esqueleto> inline bool MuestrearLocal(const Anim& clip,const Esqueleto& esq,
                                     unsigned indice,float cuadro,V& salida){
-  if(indice>=esq.local.size())return false;
+  if(indice>=esq.local.size()||!std::isfinite(cuadro))return false;
   salida={esq.local[indice].m[3],esq.local[indice].m[7],esq.local[indice].m[11]};
   if(indice>=clip.pos.size()||clip.pos[indice].empty())return true;
   const auto& ks=clip.pos[indice];std::size_t i=0;
@@ -183,7 +184,9 @@ template<class Anim,class Esqueleto> inline bool MuestrearLocal(const Anim& clip
   const std::size_t j=i+1<ks.size()?i+1:i;
   const float d=ks[j][0]-ks[i][0];
   float t=d>0?(cuadro-ks[i][0])/d:0;if(t<0)t=0;if(t>1)t=1;
-  salida={ks[i][1]+t*(ks[j][1]-ks[i][1]),ks[i][2]+t*(ks[j][2]-ks[i][2]),ks[i][3]+t*(ks[j][3]-ks[i][3])};
+  const V p{ks[i][1]+t*(ks[j][1]-ks[i][1]),ks[i][2]+t*(ks[j][2]-ks[i][2]),ks[i][3]+t*(ks[j][3]-ks[i][3])};
+  if(!std::isfinite(p.x)||!std::isfinite(p.y)||!std::isfinite(p.z))return false;
+  salida=p;
   return true;
 }
 } // namespace dbz3::iwbubbles::noche

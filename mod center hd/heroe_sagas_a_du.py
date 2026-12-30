@@ -13,6 +13,7 @@ Los combates reutilizan los #BPC sin usar del juego (data_cmn 627-653, 27: uno p
 Los retratos de los rivales son los de data_cmn 1416-1499 (los de B3), el del heroe el de su estilo (1416 por defecto).
 """
 import argparse
+import contextlib
 import json
 import os
 import re
@@ -23,19 +24,33 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 RAIZ = os.path.dirname(HERE)
 # ID de luchador -> retrato de dialogo (data_cmn). Medido mirando 1416-1499 (hoja de contacto, 22/10).
 RETRATO = {0: 1416, 7: 1436, 10: 1447, 11: 1449, 12: 1450, 18: 1459, 20: 1461, 21: 1462, 27: 1466, 29: 1469, 30: 1471, 33: 1477,
+           34: 1478, 35: 1479, 36: 1483, 37: 1484, 40: 1489,   # Buu, Super Buu, Kid Buu, Dabra y Broly (24/12)
            38: 1485, 41: 1490, 42: 1491, 43: 1492, 64: 1494, 70: 1497, 72: 1498}
 # Marcas del mapa de Namek (zona 2): las de la historia de Goku del juego (medidas en 5100.x)
 MARCAS = [(4918, 67, -4916), (5010, 20, -5399), (5517, 39, -5053), (2060, 45, -982), (2090, 45, 40), (3384, 45, 6021),
           (4682, 45, 2366), (-4510, 45, 354), (-379, 45, -956), (2000, 45, -801), (-4735, 45, 4170)]
 # H3: marcas medidas en el mapa de la Tierra (historia de Freezer / 104.0): zona, x, y, z
 MARCAS_TIERRA = [(25, 3213, 48, -6083), (4, 1821, 20, 2954), (25, 3213, 48, -6083)]
+# Cruce DU: puntos de evento del mapa nativo, no desplazamientos de la otra marca.
+# En Namek se reutilizan puntos de 5100.x; en la Tierra, de 104.0.
+ICONOS_CRUCE_DU = (0x245, 0x645)  # balizas roja y dorada, con el bit nativo de contacto 0x4
+MARCAS_CRUCE_DU = {
+    "camino_nave": (2, *MARCAS[0], 1000),
+    "camino_vegeta": (2, *MARCAS[3], 1000),
+    "camino_puro": (2, *MARCAS[0], 1000),      # el mismo par de sitios del primer cruce, ya probado
+    "camino_maldad": (2, *MARCAS[3], 1000),
+    "camino_lab": (*MARCAS_TIERRA[0], 1500),
+    "camino_ciudad": (*MARCAS_TIERRA[1], 1500),
+}
+LUCES = {"fr": "%s\nLumière rouge : %s. Lumière dorée : %s.", "de": "%s\nRotes Licht: %s. Goldenes Licht: %s.",
+         "it": "%s\nLuce rossa: %s. Luce dorata: %s.", "pt": "%s\nLuz vermelha: %s. Luz dourada: %s.", "ja": "%s\n赤い光：%s。金色の光：%s。"}
 SAGA0 = 1          # bloque de codigos 5100 (Namek): 5000 + 100*SAGA0 + casilla
 MAX_SAGAS = 8      # 3 con codigos del juego (5100-5300 mapa, 5500-5700 combate, 5900-6100 dialogo) + 5 virtuales (campana.py)
 BPC0 = 627         # #BPC sin usar del juego (data_cmn 627-653)
 
 
 def q(s):
-    return '"' + str(s).replace("\\", "\\\\").replace('"', '\\"') + '"'
+    return json.dumps(str(s), ensure_ascii=False)
 
 
 def lst(xs):
@@ -129,12 +144,21 @@ NOMBRES_RESPALDO = {21: ("Recoome", "Recoome"), 38: ("Cooler", "Cooler"),
                     42: ("Saibaman", "Saibaman"), 43: ("Cell Jr.", "Cell Jr.")}
 
 
-def texto_rival(c, ids_mod):
-    """El dialogo debe nombrar al rival instalado o a su sustituto nativo real."""
-    if c.get("rival_mod") and c["rival_mod"] not in (ids_mod or {}):
-        es, en = NOMBRES_RESPALDO.get(int(c["rival"]), ("Un rival", "An opponent"))
-        return es + " sale al paso.", en + " blocks the way."
-    return c.get("es", "..."), c.get("en", "...")
+def texto_rival(c, ids_mod, k=0):
+    """Lo dice el rival, con su retrato: «X sale al paso.» es narracion y se cambia por una frase suya."""
+    es, en = c.get("es", "..."), c.get("en", "...")
+    if c.get("rival_mod") and c["rival_mod"] not in (ids_mod or {}) or re.search(r" blocks (the|your) way\.$", en):
+        voces = VOZ_RESPALDO.get(c.get("rival"))   # sin el mod sale otro luchador: habla el que sale, no una frase comun
+        return voces[k % len(voces)] if voces else VOZ_RIVAL["fiera" if re.search(r"Saibaman|Cell Jr|Great Ape", en) else "normal"]
+    return es, en
+VOZ_RIVAL = {"normal": ("¡Alto ahí! ¡De aquí no pasas!", "Stop right there! You're not getting past me!"),
+             "fiera": ("¡Grrr...! ¡Kiiiaaa!", "Grrr...! Kyaaah!")}
+VOZ_RESPALDO = {
+    42: [('¡Grrr...! ¡Kiiiaaa!', 'Grrr...! Kyaaah!'), ('¡Kiii! ¡Kii, kii, kiii!', 'Kiii! Kii, kii, kiii!')],
+    43: [('¡Ji, ji! ¡Ahora me toca a mí!', 'Hee hee! My turn now!'), ('¡Kii! ¡Tú serás mi juguete!', "Kii! You'll be my toy!")],
+    21: [('¡Recoome te va a hacer pedazos!', 'Recoome is gonna break you to bits!')],
+    38: [('Mi hermano era demasiado blando. Yo no.', 'My brother was too soft. I am not.')],
+}
 MARCA_OPC_NAMEK = (2, 3384, 45, 6021)    # marcador "?" del opcional en Namek (zona, x, y, z: una marca de Goku sin usar aqui)
 MARCA_OPC_TIERRA = (33, 3726, 70, 3151)  # en la Tierra (la del opcional 2402 del juego)
 
@@ -219,15 +243,17 @@ def rutas_extra(sg, casilla):
     return ext
 
 
-def rutas_marcas(sg, casilla, ext, rival_de, retrato_heroe, ids_mod=None):
+def rutas_marcas(sg, casilla, ext, rival_de, retrato_heroe, ids_mod=None, cruce_du=False, puntos_color=False, *, frase):
     """[[marca_extra]] (caminos del cruce y "?" del opcional, en la intro de su tramo) y los combates opcionales ocultos
     ([[maestro_marca]] con oculta: van detras del maestro del tramo; campaigns.cpp lanza el que sorteo la semilla)."""
     out = []
     for a, v in grupos_cruce(sg).items():
-        zona, x, y, z, esc = ext["primera"][a]
         for j, t in enumerate(v[1:], 1):
+            icono, zona, x, y, z, esc = ext["primera"][t if cruce_du else a]
+            if not cruce_du:
+                x += 1500 * j
             out += ["[[marca_extra]]", "saga = %d" % a, "palabra = %d" % palabra_cruce(sg, t, casilla),
-                    "marca = [0, 1, %d, %d, %d, %d, %d]" % (zona, x + 1500 * j, y, z, esc), ""]
+                    "marca = %s" % [0, icono, zona, x, y, z, esc], ""]
     opc = ((5400 + casilla) << 16) | ENT_OPC
     for i, t in enumerate(sg):
         if not t.get("opcional"):
@@ -235,16 +261,18 @@ def rutas_marcas(sg, casilla, ext, rival_de, retrato_heroe, ids_mod=None):
         tierra = int(t.get("planeta", 1)) == 0
         zona, x, y, z = MARCA_OPC_TIERRA if tierra else MARCA_OPC_NAMEK
         out += ["[[marca_extra]]", "saga = %d" % i, "palabra = %d" % opc, "marca = [0, 577, %d, %d, %d, %d, 1000]" % (zona, x, y, z), ""]
-        for o in t["opcional"]:
+        for j, o in enumerate(t["opcional"]):
             r = rival_de(o)
-            es, en = texto_rival(o, ids_mod)
-            out += ["[[maestro_marca]]", "saga = %d" % i, "oculta = true", "quitar = [%d]" % opc, "rival = %d" % r,
+            es, en = texto_rival(o, ids_mod, i + j)
+            (re_es, re_en), (hg_es, hg_en), (vm_es, vm_en) = (frase(g, i + 5 * j, t) for g in (RESPUESTA, HEROE_GANA, VUELTA_MAPA))
+            rc_es, rc_en = cae_rival(o, r, ids_mod) or frase(RIVAL_CAE, i + 5 * j, t)
+            out += ["[[maestro_marca]]", "musica_dialogo = 4196", "saga = %d" % i, "oculta = true", "quitar = [%d]" % opc, "rival = %d" % r,
                     "escenario = %d" % int(o.get("escenario", 7)), "plantilla = %d" % (717 if tierra else 709),
                     "fondo_dialogo = %d" % (1549 if tierra else 1536), "retratos = [%d, %d]" % (RETRATO.get(r, 1416), retrato_heroe),
                     "marca = [577, %d, %d, %d, %d, 1000]" % (zona, x, y, z),
-                    "dialogo_es = %s" % lst([es, "Apartate."]), "dialogo_en = %s" % lst([en, "Out of my way."]),
-                    "victoria_es = %s" % lst(["Maldicion...", "Un rival menos."]), "victoria_en = %s" % lst(["Damn it...", "One less rival."]),
-                    "mapa_es = %s" % lst(["Sigamos."]), "mapa_en = %s" % lst(["Onwards."]), ""]
+                    "dialogo_es = %s" % lst([es, re_es]), "dialogo_en = %s" % lst([en, re_en]),
+                    "victoria_es = %s" % lst([rc_es, hg_es]), "victoria_en = %s" % lst([rc_en, hg_en]),
+                    "mapa_es = %s" % lst([vm_es]), "mapa_en = %s" % lst([vm_en]), ""]
     return out
 
 
@@ -266,14 +294,41 @@ def ids_de_mods(mods):
 
 
 def rutas_activas(juego=None):
-    """Ajuste dbz3_heroe_rutas (dbz3_user.toml junto al juego); HEROE_RUTAS=1/0 lo fuerza en pruebas."""
+    """Ajuste dbz3_heroe_rutas (ON por defecto en el juego); HEROE_RUTAS=1/0 lo fuerza en pruebas."""
     e = os.environ.get("HEROE_RUTAS")
     if e not in (None, ""):
         return e.strip().lower() not in ("0", "false", "off", "no")
     try:
         with open(os.path.join(juego or "", "dbz3_user.toml"), "rb") as f:
-            return bool(tomllib.load(f).get("dbz3_heroe_rutas", False))
-    except Exception:   # noqa: BLE001 (sin fichero o sin la clave: apagado)
+            return bool(tomllib.load(f).get("dbz3_heroe_rutas", True))
+    except (OSError, ValueError):
+        return juego is not None   # sin juego elegido, la generación de TOML suelto conserva el modo clásico
+
+
+ICONO_JEFE = 0x841   # tipo nativo 4 (bits 9-11 = 0x800): ultimo combate de la saga; PS2 FUN_00296880 solo admite tipos 1..5
+
+
+def puntos_color_activo(juego=None):
+    """dbz3_heroe_puntos_color (OFF de serie) o HEROE_PUNTOS_COLOR=1: icono nativo distinto para el jefe de cada saga."""
+    e = os.environ.get("HEROE_PUNTOS_COLOR")
+    if e not in (None, ""):
+        return e.strip().lower() not in ("0", "false", "off", "no")
+    try:
+        with open(os.path.join(juego or "", "dbz3_user.toml"), "rb") as f:
+            return bool(tomllib.load(f).get("dbz3_heroe_puntos_color", False))
+    except (OSError, ValueError):
+        return False
+
+
+def cruce_du_activo(juego=None):
+    """El montaje y el juego comparten cvar; HEROE_CRUCE_DU permite generar semillas aisladas."""
+    e = os.environ.get("HEROE_CRUCE_DU")
+    if e not in (None, ""):
+        return e.strip().lower() not in ("0", "false", "off", "no")
+    try:
+        with open(os.path.join(juego or "", "dbz3_user.toml"), "rb") as f:
+            return bool(tomllib.load(f).get("dbz3_heroe_cruce_du", False))
+    except (OSError, ValueError):
         return False
 
 
@@ -338,6 +393,10 @@ TRAD_PLANTILLAS = {
     # R23: frases de cada rival al caer (CAE_POR_RIVAL)
     'Impossible! A fighter of your level...?': ('Impossible ! Un guerrier de ton niveau... ?', 'Unmöglich! Ein Kämpfer deines Niveaus...?', 'Impossibile! Un guerriero del tuo livello...?'),
     'Well done. Keep it up.': ('Bien joué. Continue comme ça.', 'Gut gemacht. Weiter so.', 'Ben fatto. Continua così.'),
+    'Buu tired... Buu angry!': ('Boo fatigué... Boo fâché !', 'Boo müde... Boo wütend!', 'Bu stanco... Bu arrabbiato!'),
+    'You... will be mine too!': ('Toi aussi... tu seras à moi !', 'Auch du... wirst mir gehören!', 'Anche tu... sarai mio!'),
+    'Graaah...! Buu...!': ('Graaah... ! Boo... !', 'Graaah...! Boo...!', 'Graaah...! Bu...!'),
+    'The king of demons... humbled!': ('Le roi des démons... humilié !', 'Der Dämonenkönig... gedemütigt!', 'Il re dei demoni... umiliato!'),
     'Your technique is flawless.': ('Ta technique est impeccable.', 'Deine Technik ist makellos.', 'La tua tecnica è impeccabile.'),
     'Curse you... worm!': ('Maudit... vermisseau !', 'Verfluchter... Wurm!', 'Maledetto... verme!'),
     'The Ginyu Force... defeated!': ('Le commando Ginyu... vaincu !', 'Das Ginyu-Sonderkommando... besiegt!', 'La Squadra Ginew... sconfitta!'),
@@ -402,6 +461,10 @@ CAE_POR_RIVAL = {
     29: ('Vaya, eso no me lo esperaba.', "Well, didn't see that coming."),
     30: ('Tch. Esta vez ganas tú.', 'Tch. You win this time.'),
     33: ('¡Mi cuerpo perfecto...!', 'My perfect body...!'),
+    34: ('¡Buu cansado... Buu enfadado!', 'Buu tired... Buu angry!'),
+    35: ('¡Tú... también serás mío!', 'You... will be mine too!'),
+    36: ('¡Graaah...! ¡Buu...!', 'Graaah...! Buu...!'),
+    37: ('¡El rey de los demonios... humillado!', 'The king of demons... humbled!'),
     38: ('Eres más molesto que mi hermano.', "You're more annoying than my brother."),
     41: ('¡Las Esferas... me abandonan!', 'The Dragon Balls... are leaving me!'),
     42: ('¡Kiii...!', 'Kiii...!'),
@@ -409,6 +472,59 @@ CAE_POR_RIVAL = {
     64: ('¡Eh, que se nos acaba la fusión!', "Hey, our fusion's wearing off!"),
     70: ('Estás listo para Omega.', "You're ready for Omega."),
     72: ('Te has ganado la Esfera.', "You've earned the Dragon Ball."),
+    40: ('¡KAKA... ROT...!', 'KAKA... ROT...!'),
+    'cut_dodoria': ('¡Un bicho... me ha aplastado!', 'Squashed... by a bug!'),
+    'cut_zarbon': ('¡Mi rostro no...! ¡Mi precioso rostro!', 'Not my face...! My beautiful face!'),
+    'cut_guldo': ('¡Se me ha escapado... el aire!', 'I ran... out of breath!'),
+    'cut_jeice': ('¡El Huracán Rojo... se apaga!', 'The Red Magma... burns out!'),
+    'cut_janemba': ('Ja... nem... ba...', 'Ja... nem... ba...'),
+}
+
+
+def cae_rival(c, rival, ids_mod):
+    """Frase al caer del luchador que sale de verdad: el del mod si esta montado; si no, el nativo que lo sustituye."""
+    mod = c.get("rival_mod")
+    return CAE_POR_RIVAL.get(mod if mod and mod in (ids_mod or {}) else rival)
+
+
+# Voz de cada maestro (indice de kEstilos): saludo, respuesta del heroe, al perder, respuesta y ya en el mapa. La segunda de Goku
+# es la de la etapa 2 (Villanos revividos). Sin nombres ni sagas dentro: las traducciones van tal cual en sagas_i18n.toml.
+VOZ_MAESTRO = {
+    0: [[('¡Hola! Se te ve fuerte. ¿Peleamos un rato?', 'Hey! You look strong. Want to spar for a bit?'),
+         ('¡Cuando quieras, Goku!', 'Any time, Goku!'),
+         ('¡Qué divertido! ¡Otra vez cuando quieras!', "That was fun! Let's do it again sometime!"),
+         ('Gracias, Goku. He aprendido mucho.', 'Thanks, Goku. I learned a lot.'),
+         ('Goku pelea sonriendo. Tomo nota.', 'Goku smiles when he fights. Noted.')],
+        [('¡Han vuelto los malos! Habrá que entrenar más, ¿no?', "The bad guys are back! Guess we'd better train more, huh?"),
+         ('Entonces no te contengas.', "Then don't hold back."),
+         ('¡Ya casi no puedo seguirte! ¡Qué emoción!', 'I can barely keep up with you! This is exciting!'),
+         ('Y eso que ibas en serio.', 'And you were going all out.'),
+         ('Ahora, a devolverlos al infierno.', "Now, let's send them back to Hell.")]],
+    1: [[('¿Y tú pretendes luchar? Demuéstramelo, insecto.', 'You think you can fight? Prove it, insect.'),
+         ('Te vas a tragar esas palabras, Vegeta.', "You'll eat those words, Vegeta."),
+         ('Hmpf. No ha sido del todo patético.', 'Hmph. Not entirely pathetic.'),
+         ('Viniendo de ti, es un halago.', "Coming from you, that's praise."),
+         ('El orgullo también se entrena.', 'Pride takes training too.')]],
+    2: [[('Peleas sin pensar. Ven, voy a corregirte.', "You fight without thinking. Come, I'll fix that."),
+         ('Te escucho, Piccolo.', "I'm listening, Piccolo."),
+         ('Bien. Por fin usas la cabeza.', "Good. You're finally using your head."),
+         ('Y me duele todo lo demás.', 'And everything else hurts.'),
+         ('Primero pensar. Después, golpear.', 'Think first. Then strike.')]],
+    3: [[('¡Eh, espera! Un combate rápido, pero sin pasarse, ¿vale?', 'Hey, wait up! A quick match, but go easy, okay?'),
+         ('Prometido, Krilin. Más o menos.', 'I promise, Krilin. More or less.'),
+         ('¡Ay, ay...! ¡Eso no era ir con cuidado!', 'Ow, ow...! That was not going easy!'),
+         ('Es que tú tampoco aflojabas.', "Well, you weren't easing up either."),
+         ('Krilin es más duro de lo que admite.', 'Krillin is tougher than he admits.')]],
+    4: [[('Qué osadía. Te concederé una lección... dolorosa.', 'Such nerve. I shall grant you a lesson... a painful one.'),
+         ('Acepto la lección, Freezer.', "I'll take that lesson, Frieza."),
+         ('Fascinante. Casi consigues que me esfuerce.', 'Fascinating. You almost made me try.'),
+         ('La próxima vez, sin el «casi».', 'Next time, without the "almost".'),
+         ('Aprender de un tirano. Quién lo diría.', "Learning from a tyrant. Who'd have thought.")]],
+    5: [[('Lo perfecto también necesita un rival. ¿Servirás tú?', 'Even perfection needs a rival. Will you do?'),
+         ('Averígualo, Cell.', 'Find out, Cell.'),
+         ('Excelente. Aún puedes crecer, y quiero verlo.', 'Excellent. You can still grow, and I want to see it.'),
+         ('Lo verás de muy cerca.', "You'll see it up close."),
+         ('Ni lo perfecto es invencible.', 'Not even perfection is invincible.')]],
 }
 HEROE_GANA = [("Sigo mi camino.", "I'll be on my way."), ("Buen combate.", "Good fight."), ("Aún queda mucho camino.", "There's still a long way to go."),
               ("Eso ha sido solo el calentamiento.", "That was just the warm-up."), ("Entrena más y vuelve.", "Train harder and come back."),
@@ -428,16 +544,76 @@ def _idioma_img():
         return 1
 
 
+def _titulo_img(s):
+    """Nombre de la saga para el rotulo pintado. El japones, en ingles: la fuente del rotulo no trae kana."""
+    en = s.get("nombre_en", "Saga")
+    if _idioma_img() == 5:
+        return s.get("nombre_es", "Saga")
+    return _trad().get(en, {}).get({4: "fr", 3: "de", 6: "it"}.get(_idioma_img()), en)
+
+
 def idioma_juego(juego):
-    """user_language de <juego>/dbz3_user.toml (1 si no esta)."""
+    """Idioma con el que arranca el juego (id Xbox), en el orden de settings.cpp: REX_DBZ3_LANGUAGE, `dbz3_language` de
+    <juego>/dbz3_user.toml y, sin ese archivo (primer arranque), el de Windows. `user_language` no se escribe nunca ahi: el
+    rotulo y el pie salian siempre en ingles."""
+    env = os.environ.get("REX_DBZ3_LANGUAGE", "")
+    if env.isdigit():
+        return int(env)
     try:
-        m = re.search(r"^user_language\s*=\s*(\d+)", open(os.path.join(juego, "dbz3_user.toml"), encoding="utf-8").read(), re.M)
-        return int(m.group(1)) if m else 1
+        t = open(os.path.join(juego, "dbz3_user.toml"), encoding="utf-8").read()
     except OSError:
-        return 1
+        try:
+            import ctypes
+            return {0x0A: 5, 0x10: 6, 0x07: 3, 0x0C: 4, 0x11: 2}.get(ctypes.windll.kernel32.GetUserDefaultUILanguage() & 0x3FF, 1)
+        except (ImportError, AttributeError):
+            return 1
+    m = re.search(r"^(?:dbz3|user)_language\s*=\s*(\d+)", t, re.M)
+    return int(m.group(1)) if m else 1
 
 
-def generar(sagas, casilla=36, heroe_id=63, retrato_heroe=1416, nombre=None, n_sagas=MAX_SAGAS, heroe=None, rutas=False, ids_mod=None):
+def fondos_instalados(sagas, us):
+    """Un perfil separado puede leer los fondos de su propia instalación de datos."""
+    if not us or not os.path.isfile(os.path.join(us, "data_cmn.afs")):
+        return {}
+    region = os.path.abspath(us)
+    if os.path.basename(region).lower() not in ("us", "eu"):
+        return {}
+    carpeta = os.path.join(os.path.dirname(region), "mod center hd", "campanas", "heroe_fondos")
+    if not os.path.isdir(carpeta) or os.path.normcase(os.path.realpath(carpeta)) != os.path.normcase(carpeta):
+        return {}
+    fondos = {}
+    for tramo in tramos(sagas):
+        for clave in ("fondo", "fondo_cierre"):
+            nombre = tramo.get(clave)
+            if not nombre or not re.fullmatch(r"[a-zA-Z0-9_-]+", nombre):
+                continue
+            archivo = nombre + ".png"
+            ruta = os.path.join(carpeta, archivo)
+            # El arte junto al generador mantiene la prioridad y su ruta relativa.
+            if os.path.isfile(os.path.join(HERE, "campanas", "heroe_fondos", archivo)):
+                continue
+            if os.path.isfile(ruta) and not os.path.islink(ruta):
+                fondos[nombre] = ruta.replace(os.sep, "/")
+    return fondos
+
+
+def sello_fondos(fondos):
+    """Invalidar la historia al cambiar, completar o retirar los fondos externos."""
+    if not fondos:
+        return ""
+    import hashlib
+    h = hashlib.sha256()
+    for nombre, ruta in sorted(fondos.items()):
+        h.update(nombre.encode() + b"\0")
+        with open(ruta, "rb") as f:
+            h.update(hashlib.file_digest(f, "sha256").digest())
+    return "+arte=" + h.hexdigest()[:16]
+
+
+MUSICA = ("musica_narracion", "musica_dialogo")   # por [[saga.combate]] en sagas.toml: ids nativos (SONIDO48/RECETA.md)
+
+
+def generar(sagas, casilla=36, heroe_id=63, retrato_heroe=1416, nombre=None, n_sagas=MAX_SAGAS, heroe=None, rutas=False, ids_mod=None, cruce_du=False, puntos_color=False, fondos=None):
     """rutas: con el ajuste dbz3_heroe_rutas se generan TODOS los tramos (variantes incluidas) y los cruces/opcionales del
     mapa (ver rutas_extra). ids_mod: {mod: ID de luchador} de los villanos revividos montados (rival_mod)."""
     nombre = nombre or "historia_heroe_%d" % casilla
@@ -451,6 +627,8 @@ def generar(sagas, casilla=36, heroe_id=63, retrato_heroe=1416, nombre=None, n_s
     """sagas: dict de res/heroe/sagas.toml. Devuelve (texto del .toml de campana.py, [(saga, combate, rival)])."""
     sg = tramos(sagas) if rutas else canon(sagas)[:n_sagas]
     FONDOS = fondos_activos()
+    def fondo(nombre):
+        return (fondos or {}).get(nombre, "heroe_fondos/%s.png" % nombre)
     rival_de = lambda c: int((ids_mod or {}).get(c.get("rival_mod"), c["rival"]))   # villano revivido montado, o su respaldo nativo
     out = ["# GENERADO por heroe_sagas_a_du.py desde res/heroe/sagas.toml (no editar a mano: se rehace).",
            "[campana]", 'nombre = "Modo Heroe en Dragon Universe"', "mod = %s" % q(nombre),
@@ -467,30 +645,44 @@ def generar(sagas, casilla=36, heroe_id=63, retrato_heroe=1416, nombre=None, n_s
            '[[panel_limpio]]', "cmn = 1411", "filas = 17", ""]
     plan, k = [], 0
     ext = rutas_extra(sg, casilla) if rutas else {}
+    cruces_du = grupos_cruce(sg) if rutas and cruce_du else {}
+    compuestas, tr = {}, lambda x, lg: _trad().get(x, {}).get(lg, x)   # frases hechas de varias: se traducen por trozos
+    destinos_du = {t: MARCAS_CRUCE_DU[sg[t]["marca"]] for grupo in cruces_du.values() for t in grupo}
+    alternas_du = {t for grupo in cruces_du.values() for t in grupo[1:]}
     for si, s in enumerate(sg):
         for ci, c in enumerate(s["combate"]):
             x, y, z = MARCAS[k % len(MARCAS)]
             tierra = int(s.get("planeta", 1)) == 0   # H3: sagas en la Tierra (planeta = 0 en sagas.toml)
             zona = 2
+            icono = ICONOS_CRUCE_DU[int(si in alternas_du)] if ci == 0 and si in destinos_du else 1
+            if puntos_color and icono == 1 and ci == len(s["combate"]) - 1:
+                icono = ICONO_JEFE
+            esc = 1500 if tierra else 1000
             if tierra:
                 zona, x, y, z = MARCAS_TIERRA[ci % len(MARCAS_TIERRA)]
+            if ci == 0 and si in destinos_du:
+                zona, x, y, z, esc = destinos_du[si]
             if os.environ.get("HEROE_MARCA_FIJA"):   # C7: prueba (todas las marcas en el mismo punto)
                 x, y, z = [int(v) for v in os.environ["HEROE_MARCA_FIJA"].split(",")]
             rival = rival_de(c)
-            es, en = texto_rival(c, ids_mod)
+            es, en = texto_rival(c, ids_mod, k)
+            if ci == 0 and si in destinos_du:
+                # El primer rival puede coincidir; la escena nativa identifica el tramo desde su primera réplica.
+                compuestas[f"{s['cruce_en']}. {en}"] = {lg: f"{tr(s['cruce_en'], lg)}. {tr(en, lg)}" for lg in LUCES}
+                es, en = f"{s['cruce_es']}. {es}", f"{s['cruce_en']}. {en}"
             r_es, r_en = frase(RESPUESTA, k, s)
-            rc_es, rc_en = CAE_POR_RIVAL[rival] if rival in CAE_POR_RIVAL and not c.get("rival_mod") else frase(RIVAL_CAE, k, s)
+            rc_es, rc_en = cae_rival(c, rival, ids_mod) or frase(RIVAL_CAE, k, s)
             hg_es, hg_en = frase(HEROE_GANA, k, s)
             vm_es, vm_en = frase(VUELTA_MAPA, k, s)
             sin_mod = c.get("rival_mod") and c["rival_mod"] not in (ids_mod or {})
             boss_es, boss_en = (None, None) if sin_mod else (c.get("jefe_es"), c.get("jefe_en"))
-            out += ["[[capitulo]]", "combate = %d" % (-1 if s.get("variante") else BPC0 + k), "rival = %d" % rival,   # -1: #BPC nuevo (campana.py)
+            out += ["[[capitulo]]", *("%s = %d" % (m, c[m]) for m in MUSICA if m in c), "combate = %d" % (-1 if s.get("variante") else BPC0 + k), "rival = %d" % rival,   # -1: #BPC nuevo (campana.py)
                     *(["quitar = %s" % ext["quitar"][si]] if ci == 0 and si in ext.get("quitar", {}) else []),   # rutas: el cruce elegido borra los otros caminos
                     *(["planeta_siguiente = %d" % ext["planeta_sig"][si]] if ci + 1 == len(s["combate"]) and si in ext.get("planeta_sig", {}) else []),
                     "escenario = %d" % int(c.get("escenario", 7)),
                     *(["plantilla = 717"] if tierra and not (ci == 0 and si > 0) else []),   # H3: #BPC de la Tierra (escenario 8); con 709 (Namek) toda pelea salia en Namek
                     "retratos = [%d, %d]" % (RETRATO.get(rival, 1416), retrato_heroe),
-                    "marca = [1, %d, %d, %d, %d, %d]" % (zona, x, y, z, 1500 if tierra else 1000),
+                    "marca = %s" % [icono, zona, x, y, z, esc],
                     "dialogo_es = %s" % lst([boss_es or es, r_es]),
                     "dialogo_en = %s" % lst([boss_en or en, r_en]),
                     "victoria_es = %s" % lst([rc_es, hg_es]),
@@ -503,8 +695,8 @@ def generar(sagas, casilla=36, heroe_id=63, retrato_heroe=1416, nombre=None, n_s
                     if tierra:   # receta de historia_freezer.toml (sin objetos_mapa_de, R1 en la Tierra cerraba el juego)
                         out += ["objetos_mapa_de = \"104.0\""]
                     if FONDOS and prev.get("fondo_cierre"):
-                        out.append("cierre_imagen = %s" % q("heroe_fondos/%s.png" % prev["fondo_cierre"]))
-                        out.append("cierre_imagen_titulo = %s" % q(("Fin de la " + prev.get("nombre_es", "Saga").lower()) if _idioma_img() == 5 else ("End of the " + prev.get("nombre_en", "Saga"))))
+                        out.append("cierre_imagen = %s" % q(fondo(prev["fondo_cierre"])))
+                        out.append("cierre_imagen_titulo = %s" % q({5: "Fin de la ", 4: "Fin : ", 3: "Ende: ", 6: "Fine: "}.get(_idioma_img(), "End of the ") + _titulo_img(prev).replace("Saga de ", "saga de " if _idioma_img() == 5 else "Saga de ")))
                     sin_cierre = rutas and si >= 4   # rutas: en las intros virtuales el tramo anterior de la lista no es el jugado
                     out += ["cierre_es = %s" % lst([] if sin_cierre else prev.get("cierre_es", ["..."])),
                             "cierre_en = %s" % lst([] if sin_cierre else prev.get("cierre_en", ["..."]))]
@@ -512,17 +704,33 @@ def generar(sagas, casilla=36, heroe_id=63, retrato_heroe=1416, nombre=None, n_s
                     nativo = s.get("fondo_nativo") if os.environ.get("HEROE_FONDOS_B3") == "1" else None
                     raiz_nativa = os.environ.get("HEROE_FONDOS_B3_DIR", "")
                     candidato = os.path.join(raiz_nativa, nativo + ".png") if nativo and raiz_nativa else ""
-                    imagen = candidato if os.path.isfile(candidato) else "heroe_fondos/%s.png" % s["fondo"]
+                    imagen = candidato if os.path.isfile(candidato) else fondo(s["fondo"])
                     out.append("imagen = %s" % q(imagen.replace("\\", "/")))
-                    out.append("imagen_titulo = %s" % q(s.get("nombre_es", "Saga") if _idioma_img() == 5 else s.get("nombre_en", "Saga")))
-                out += ["salida = [5700, 100, 1700]" if tierra else "salida = [%d, %d, 600]" % (x, z + int(os.environ.get("HEROE_SALIDA_DIST", "500"))),
-                        "es = %s" % lst(s.get("intro_es", ["..."])), "en = %s" % lst(s.get("intro_en", ["..."])),
-                        "llegada_es = %s" % lst(["%s, %s." % (s.get("nombre_es", "Saga"), "aquí empieza" if si == 0 else "allá voy")]),
-                        "llegada_en = %s" % lst(["%s: %s." % (s.get("nombre_en", "Saga"), "here it begins" if si == 0 else "here I come")])]
+                    out.append("imagen_titulo = %s" % q(_titulo_img(s)))
+                    if s.get("escena"):   # escena 3D propia (escenas3d.toml); sin ella vale la que se llame como el fondo
+                        out.append("imagen_escena = %s" % q(s["escena"]))
+                salida = [5700, 100, 1700] if tierra else [x, z + int(os.environ.get("HEROE_SALIDA_DIST", "500")), 600]
+                if si in cruces_du:
+                    # Aparece entre las dos rutas, sin tocar ninguna; el guion 2899 habla en el mapa.
+                    xs = [destinos_du[t][1] for t in cruces_du[si]]
+                    zs = [destinos_du[t][3] for t in cruces_du[si]]
+                    salida = [(min(xs) + max(xs)) // 2, (min(zs) + max(zs)) // 2, 600]
+                llegada_es = s.get("pregunta_es") if si in cruces_du else None
+                llegada_en = s.get("pregunta_en") if si in cruces_du else None
+                if si in cruces_du:
+                    otra = sg[cruces_du[si][1]]
+                    llegada_es = "%s\nLuz roja: %s. Luz dorada: %s." % (llegada_es, s["cruce_es"], otra["cruce_es"])
+                    trozos = (llegada_en, s["cruce_en"], otra["cruce_en"])
+                    llegada_en = "%s\nRed light: %s. Golden light: %s." % trozos
+                    compuestas[llegada_en] = {lg: luz % tuple(tr(x, lg) for x in trozos) for lg, luz in LUCES.items()}
+                out += ["salida = %s" % salida,
+                         "es = %s" % lst(s.get("intro_es", ["..."])), "en = %s" % lst(s.get("intro_en", ["..."])),
+                         "llegada_es = %s" % lst([llegada_es or "%s, %s." % (s.get("nombre_es", "Saga"), "aquí empieza" if si == 0 else "allá voy")]),
+                         "llegada_en = %s" % lst([llegada_en or "%s: %s." % (s.get("nombre_en", "Saga"), "here it begins" if si == 0 else "here I come")])]
             out.append("")
             plan.append((si, ci, rival))
             if ci == 0:
-                ext.setdefault("primera", {})[si] = (zona, x, y, z, 1500 if tierra else 1000)
+                ext.setdefault("primera", {})[si] = (icono, zona, x, y, z, esc)
             k += 1
     for si, s in enumerate(sg):
         m = int(s.get("maestro", -1))
@@ -534,16 +742,15 @@ def generar(sagas, casilla=36, heroe_id=63, retrato_heroe=1416, nombre=None, n_s
             cx, y, z = [int(v) for v in os.environ["HEROE_PUNTOS_CERCA"].split(",")]
             x = cx + 2500
         rival = MAESTROS[m]
-        out += ["[[maestro_marca]]", "saga = %d" % si, "rival = %d" % rival, "escenario = %d" % int(s["combate"][0].get("escenario", 8 if tierra else 7)),
+        v = VOZ_MAESTRO[m][-1 if int(s.get("etapa", 0)) >= 2 else 0]
+        out += ["[[maestro_marca]]", "musica_dialogo = 4196", "saga = %d" % si, "rival = %d" % rival, "escenario = %d" % int(s["combate"][0].get("escenario", 8 if tierra else 7)),
                 "plantilla = %d" % (717 if tierra else 709), "fondo_dialogo = %d" % (1549 if tierra else 1536),
                 "retratos = [%d, %d]" % (RETRATO[rival], retrato_heroe), "marca = [1601, %d, %d, %d, %d, 1000]" % (zona, x, y, z),   # icono nativo de 2400.3
-                "dialogo_es = %s" % lst(["%s, antes de seguir con la %s, entrena conmigo." % (h_es, s.get("nombre_es", "saga")), "De acuerdo, maestro."]),
-                "dialogo_en = %s" % lst(["%s, before you go on with the %s, train with me." % (h_en, s.get("nombre_en", "saga")), "All right, master."]),
-                "victoria_es = %s" % lst(["Has mejorado mucho, %s." % h_es, "Gracias, maestro."]),
-                "victoria_en = %s" % lst(["You've improved a lot, %s." % h_en, "Thank you, master."]),
-                "mapa_es = %s" % lst(["A seguir entrenando."]), "mapa_en = %s" % lst(["Back to training."]), ""]
+                "dialogo_es = %s" % lst([v[0][0], v[1][0]]), "dialogo_en = %s" % lst([v[0][1], v[1][1]]),
+                "victoria_es = %s" % lst([v[2][0], v[3][0]]), "victoria_en = %s" % lst([v[2][1], v[3][1]]),
+                "mapa_es = %s" % lst([v[4][0]]), "mapa_en = %s" % lst([v[4][1]]), ""]
     if rutas:
-        out += rutas_marcas(sg, casilla, ext, rival_de, retrato_heroe, ids_mod)
+        out += rutas_marcas(sg, casilla, ext, rival_de, retrato_heroe, ids_mod, cruce_du, frase=frase)
     nt = nn = 0
     for si, s in enumerate(sg):   # la saga 8 no lleva Esfera: se ganan 7
         tierra = int(s.get("planeta", 1)) == 0
@@ -558,7 +765,12 @@ def generar(sagas, casilla=36, heroe_id=63, retrato_heroe=1416, nombre=None, n_s
             out += ["[[punto_mapa]]", "saga = %d" % si, "palabra = %s" % q(p[0]), "marca = %s" % list(p[1:]), ""]
     last = canon(sagas)[-1] if rutas else sg[-1]   # rutas: el texto final es el de siempre (el ultimo de la lista es una variante)
     out += ["[[capitulo]]", "es = %s" % lst(last.get("cierre_es", ["Fin."])), "en = %s" % lst(last.get("cierre_en", ["The end."])), ""]
-    return "\n".join(_con_idiomas(out, _extra(h_en, [x.get("nombre_en", "Saga") for x in sg]))), plan
+    if rutas:   # la historia acaba en un tramo distinto segun la ruta: cada uno con su texto
+        for si, s in enumerate(sg):
+            if s.get("etapa") == last.get("etapa") and s is not last:
+                out += ["[[final_ruta]]", "saga = %d" % (si + 1), "es = %s" % lst(s.get("final_es") or s["cierre_es"]),
+                        "en = %s" % lst(s.get("final_en") or s["cierre_en"]), ""]
+    return "\n".join(_con_idiomas(out, {**_extra(h_en, [x.get("nombre_en", "Saga") for x in sg]), **compuestas})), plan
 
 
 def comprobar():
@@ -609,11 +821,11 @@ def comprobar():
     for p in cfg["punto_mapa"]:
         assert int(str(p["palabra"]).split(".")[0]) in ev, (p["saga"], p["palabra"])
     # HER08: recompensa declarada = alcanzable: todo desbloqueo con `entreno` apunta a un
-    # maestro que se puede entrenar en el mapa. Broly (40) queda declarado y pendiente.
+    # maestro que se puede entrenar en el mapa. Broly (40) ya no es maestro: se le vence.
     desb = leer(os.path.join(RAIZ, "res", "heroe", "desbloqueos.toml"))
     fuera = sorted({int(e["maestro"]) for e in desb.get("desbloqueo", [])
                     if "maestro" in e and "entreno" in e and int(e["maestro"]) not in MAESTROS})
-    assert fuera == [40], "desbloqueo con maestro no entrenable: %s" % fuera
+    assert fuera == [], "desbloqueo con maestro no entrenable: %s" % fuera
     print("heroe_sagas_a_du: autocomprobacion OK (%d combates, %d sagas)" % (len(plan), min(MAX_SAGAS, len(d["saga"]))))
     comprobar_rutas(todo)
 
@@ -644,10 +856,10 @@ def comprobar_rutas(d):
     ts = tramos(d)
     nombre = {s["nombre_es"]: i for i, s in enumerate(ts)}
     G, A, P, B, O, R, T, F3 = range(8)
-    G2, A_CIU, A_CELL, A_CIU_CELL, VILL, JC = (nombre[n] for n in ("Saga de Ginyu: tras Vegeta", "Saga de los Androides: la Ciudad",
+    G2, A_CIU, A_CELL, A_CIU_CELL, VILL, JC, BUU = (nombre[n] for n in ("Saga de Ginyu: tras Vegeta", "Saga de los Androides: la Ciudad",
                                                                    "Saga de los Androides: Cell", "Saga de los Androides: la Ciudad y Cell",
-                                                                   "Villanos revividos", "Juegos de Cell"))
-    assert len(ts) == 14 and canon(d) == ts[:8], "8 tramos de siempre (indices 0-7) + 6 variantes"
+                                                                   "Villanos revividos", "Juegos de Cell", "Saga de Buu"))
+    assert len(ts) == 15 and canon(d) == ts[:8], "8 tramos de siempre (indices 0-7) + 7 variantes"
     TABLA = [   # (etapa desde, marcas, tramo, cruce)
         (0, set(), G, [G, G2]),
         (1, {"camino_vegeta"}, A, [A, A_CIU]),
@@ -655,8 +867,8 @@ def comprobar_rutas(d):
         (2, {"maestro_piccolo"}, P, []), (2, {"maestro_krilin"}, P, []),
         (2, {"maestro_vegeta"}, B, []), (2, {"maestro_freezer"}, B, []),
         (2, {"maestro_goku"}, VILL, []), (2, {"maestro_cell"}, VILL, []),
-        (2, set(), O, []),   # sin rama no hay Acto 2 (heroe.cpp siempre pone una)
-        (3, set(), O, []), (4, set(), R, []),
+        (2, set(), O, [O, BUU]),   # sin rama no hay Acto 2 (heroe.cpp siempre pone una)
+        (3, set(), O, [O, BUU]), (4, set(), R, []),
         (5, {"maestro_vegeta"}, F3, []), (5, {"maestro_cell"}, JC, []), (5, {"maestro_goku"}, JC, []),
         (5, {"deseo_revivir", "maestro_cell"}, T, []),
         (6, set(), -1, []),
@@ -665,21 +877,21 @@ def comprobar_rutas(d):
         assert ruta_siguiente(ts, etapa, marcas) == (tramo, cruce), (etapa, marcas, ruta_siguiente(ts, etapa, marcas))
     assert cumple("a|!b", {"b"}) is False and cumple("a|!b", set()) is True and cumple("", set()) is True
     # dos partidas guiadas de ejemplo (DISENO §1.6): caminos distintos
-    pa, ma = simular(ts, 1, {"camino_nave", "camino_lab"}, "cell")
-    pb, mb = simular(ts, 2, {"camino_vegeta", "camino_ciudad"}, "vegeta")
+    pa, ma = simular(ts, 1, {"camino_nave", "camino_lab", "camino_puro"}, "cell")
+    pb, mb = simular(ts, 2, {"camino_vegeta", "camino_ciudad", "camino_maldad"}, "vegeta")
     assert pa == [G, A_CELL, VILL, O, R, JC], pa
-    assert pb == [G2, A_CIU, B, O, R, F3], pb
+    assert pb == [G2, A_CIU, B, BUU, R, F3], pb
     assert {"camino_nave", "camino_lab", "opc_namek", "maestro_cell"} <= ma and {"camino_vegeta", "camino_ciudad", "maestro_vegeta"} <= mb
     # semilla -> opcional sorteado: determinista y reparte los dos rivales
     MEZCLA = [(0, 0, mezcla(0, 0)), (1, 0, mezcla(1, 0)), (12345, 8, mezcla(12345, 8)), (0xFFFFFFFF, 13, mezcla(0xFFFFFFFF, 13))]
     assert mezcla(12345, 8) == mezcla(12345, 8) and {opcional_de(ts[G], s, G) for s in range(1, 30)} == {0, 1}
-    # el generador con rutas: los 14 tramos, combates nuevos (-1) solo en las variantes, cruces y opcionales
+    # el generador con rutas: los 15 tramos, combates nuevos (-1) solo en las variantes, cruces y opcionales
     txt, plan = generar(d, rutas=True, casilla=36)
     cfg = tomllib.loads(txt)
     caps = [c for c in cfg["capitulo"] if "combate" in c]
-    assert len({si for si, _, _ in plan}) == 14 and len(caps) == sum(len(t["combate"]) for t in ts)
+    assert len({si for si, _, _ in plan}) == 15 and len(caps) == sum(len(t["combate"]) for t in ts)
     assert [c["combate"] for c in caps[:27]] == list(range(BPC0, BPC0 + 27)) and all(c["combate"] == -1 for c in caps[27:])
-    assert sum(1 for c in cfg["capitulo"] if c.get("saga")) == 13 and cfg["historia"]["entradas_propias"] >= 128
+    assert sum(1 for c in cfg["capitulo"] if c.get("saga")) == 14 and cfg["historia"]["entradas_propias"] >= 128
     extra = cfg.get("marca_extra", [])
     camino = [m for m in extra if m["palabra"] & 0xFFFF == ENT_CRUCE + 2 * G2]
     assert len(camino) == 1 and camino[0]["saga"] == G and camino[0]["palabra"] >> 16 == 5436, "el camino B sale en la intro de Ginyu"
@@ -701,8 +913,28 @@ def comprobar_rutas(d):
             ult[si] = c
     assert all(ult[k]["planeta_siguiente"] == int(ts[k].get("planeta", 1)) for k in (G2, A_CIU, VILL, JC)), "cada tramo se cierra en su planeta (HER-13)"
     assert generar(d)[0] == generar(dict(d, saga=canon(d)))[0], "apagado: las variantes no cambian nada"
+    comprobar_cruce_du(d, ts)
     rutas_cpp(ts, TABLA, MEZCLA)
-    print("heroe_sagas_a_du: rutas OK (14 tramos, %d casos, partidas %s / %s)" % (len(TABLA), pa, pb))
+    print("heroe_sagas_a_du: rutas OK (15 tramos, %d casos, partidas %s / %s)" % (len(TABLA), pa, pb))
+
+
+def comprobar_cruce_du(d, ts):
+    for cas in CASILLAS:
+        cfg = tomllib.loads(generar(d, casilla=cas, rutas=True, cruce_du=True)[0])
+        primeros = [c for i, c in enumerate(cfg["capitulo"]) if i == 0 or c.get("saga")]
+        for a, grupo in grupos_cruce(ts).items():
+            marcas = [primeros[a]["marca"]] + [next(m["marca"][1:] for m in cfg["marca_extra"]
+                       if m["saga"] == a and m["palabra"] == palabra_cruce(ts, t, cas)) for t in grupo[1:]]
+            opc = [m["marca"][1:] for m in cfg["marca_extra"] if m["saga"] == a and m["palabra"] & 0xFFFF == ENT_OPC]
+            assert len(opc) == 1 and len({(m[2], m[4]) for m in marcas + opc}) == len(grupo) + 1
+            assert [m[0] for m in marcas + opc] == [*ICONOS_CRUCE_DU, 577]
+            assert primeros[a]["llegada_es"][0].split("\n")[0] == ts[a]["pregunta_es"]
+            assert primeros[a]["llegada_en"][0].split("\n")[0] == ts[a]["pregunta_en"]
+            for t in grupo:
+                borradas = set(primeros[t]["quitar"]) | {bcode_de(t, cas) << 16}
+                assert {palabra_cruce(ts, otro, cas) for otro in grupo} <= borradas
+                assert (((5400 + cas) << 16) | ENT_OPC) not in borradas
+    print("heroe_sagas_a_du: Cruce DU OK (marcas, pregunta y cierre de caminos; casillas 35/36/37)")
 
 
 def rutas_cpp(ts, tabla, mezclas):
@@ -722,6 +954,7 @@ def rutas_cpp(ts, tabla, mezclas):
         for t in ts:
             f.write("T %d %s %s %d %d\n" % (int(t.get("etapa", -1)), v(t.get("condicion", "")), v("x" if t.get("cruce_es") else ""),
                                             int(t.get("prioridad", 0)), len(t.get("opcional", []))))
+        f.write("S %d\n" % len(canon({"saga": ts})))
         for etapa, marcas, tramo, cruce in tabla:
             f.write("C %d %s %d %s\n" % (etapa, v(",".join(sorted(marcas))), tramo, v(",".join(map(str, cruce)))))
         for s, t, x in mezclas:
@@ -736,14 +969,13 @@ def rutas_cpp(ts, tabla, mezclas):
 
 PLANTILLAS = ("Template warrior.png", "Template warrior female.png")   # pack opcional Dragon HUB del autor (no se reparte)
 PLANTILLAS_HUB = ("plantilla_guerrero.png", "plantilla_guerrera.png")   # como las deja el pack en ingame_ui/hub/
-PACK_AUTOR = os.path.join("E:\\", "Videos", "Efectos Canal", "MATERIAL DE EDICI\u00d3N",
-                          "DRAGON BALL Z (Auras, Sprites, Paneles...)", "Dragon HUB (pack opcional)")
+PACK_AUTOR = os.environ.get("DBZ3_PACK_HUB", "")   # carpeta con el pack, si no esta en los sitios de siempre
 MUJERES = (101, 103, 105)   # [H] cuerpos UT con la cara B (la femenina del catalogo); sin dato medido todavia
 
 
 def buscar_plantilla(mods, mujer):
     """Silueta del pack Dragon HUB (nunca se reparte): ingame_ui/hub/ junto al juego, assets_propios del proyecto o la
-    carpeta del autor. None si el pack no esta (el retrato sale vacio: sin cara)."""
+    carpeta de DBZ3_PACK_HUB. None si el pack no esta (el retrato sale vacio: sin cara)."""
     juego = os.path.dirname(os.path.abspath(mods))
     k = 1 if mujer else 0
     for d, n in ((os.path.join(juego, "ingame_ui", "hub"), PLANTILLAS_HUB[k]),
@@ -751,7 +983,7 @@ def buscar_plantilla(mods, mujer):
                  (os.path.join(RAIZ, "assets_propios", "png", "add", "dragon_hub"), PLANTILLAS[k]),
                  (PACK_AUTOR, PLANTILLAS[k])):
         p = os.path.join(d, n)
-        if os.path.isfile(p):
+        if d and os.path.isfile(p):
             return p
     return None
 
@@ -778,7 +1010,48 @@ def sello(sagas_toml, extra=""):
     return h.hexdigest()[:16]
 
 
-def montar_si_hace_falta(mods, us=None, sagas_toml=None, casilla=None, cuerpo=0, nombre=None):
+def bloques_pisados(mods, casillas):
+    """Casillas cuyo bloque de contenedores o de textos (campana.toml) pisa el de otra anterior: montadas a la vez, dos
+    podrian haber elegido el mismo hueco. Normalmente, ninguna (cada una empieza en un sitio que depende de su nombre)."""
+    vistos, mal = [], []
+    for cas in casillas:
+        try:
+            t = tomllib.loads(open(os.path.join(mods, "historia_heroe_%d" % cas, "campana.toml"), encoding="utf-8").read())
+        except (OSError, tomllib.TOMLDecodeError):
+            continue
+        mios = [(k, int(t[k]["base"]), int(t[k]["base"]) + int(t[k]["entradas"])) for k in ("contenedores", "textos") if "base" in t.get(k, {})]
+        if any(k == k2 and a < b2 and a2 < b for k, a, b in mios for k2, a2, b2 in vistos):
+            mal.append(cas)
+        vistos += mios
+    return mal
+
+
+@contextlib.contextmanager
+def turno_montaje(mods):
+    """Un solo montaje de historias a la vez: el del juego anterior puede seguir vivo. Windows suelta el cerrojo si el proceso muere."""
+    import msvcrt  # noqa: PLC0415
+    import time  # noqa: PLC0415
+    with open(os.path.join(mods, ".historia_heroe.lock"), "a+b") as f:
+        while True:
+            try:
+                f.seek(0)
+                msvcrt.locking(f.fileno(), msvcrt.LK_NBLCK, 1)
+                break
+            except OSError:
+                time.sleep(0.5)
+        try:
+            yield
+        finally:
+            f.seek(0)
+            msvcrt.locking(f.fileno(), msvcrt.LK_UNLCK, 1)
+
+
+def montar_si_hace_falta(mods, *a, **k):
+    with turno_montaje(mods):
+        return _montar_si_hace_falta(mods, *a, **k)
+
+
+def _montar_si_hace_falta(mods, us=None, sagas_toml=None, casilla=None, cuerpo=0, nombre=None):
     """C4: lo llama vista_heroe.py --combate (el mismo momento en que se monta heroe_propio). Monta las historias de las
     casillas 35-37 que falten o esten desfasadas; la de `casilla` (la ficha que se acaba de confirmar) lleva el retrato
     de plantilla segun el `cuerpo`. Devuelve 0 si quedan montadas."""
@@ -817,6 +1090,7 @@ def montar_si_hace_falta(mods, us=None, sagas_toml=None, casilla=None, cuerpo=0,
     # Mismo directorio que usa main para las fotos; la presencia o cambio invalida la cache.
     raiz_nativa = os.path.join(juego, "ingame_ui", "heroe_fondos_b3")
     sello_b3 = ""
+    sello_local = sello_fondos(fondos_instalados(leer(sagas_toml), us)) if fondos_activos(juego) else ""
     if fondos_activos(juego) and os.environ.get("HEROE_FONDOS_B3") == "1":
         import hashlib  # noqa: PLC0415
         fotos = sorted({s["fondo_nativo"] for s in tramos(leer(sagas_toml)) if s.get("fondo_nativo")})
@@ -828,6 +1102,7 @@ def montar_si_hace_falta(mods, us=None, sagas_toml=None, casilla=None, cuerpo=0,
                 with open(ruta_foto, "rb") as f:
                     huella.update(hashlib.sha256(f.read()).digest())
         sello_b3 = "+b3=" + huella.hexdigest()[:16]
+    faenas = []   # (casilla, orden, marca, sello)
     for cas in CASILLAS:
         d = os.path.join(mods, "historia_heroe_%d" % cas)
         marca = os.path.join(d, ".sello")
@@ -860,22 +1135,47 @@ def montar_si_hace_falta(mods, us=None, sagas_toml=None, casilla=None, cuerpo=0,
             previo = open(marca, encoding="utf-8").read().strip()
         except OSError:
             previo = ""
-        faltan = not os.path.isfile(os.path.join(d, "campana.toml"))
+        faltan = not os.path.isfile(os.path.join(d, "campana.toml")) or os.path.exists(os.path.join(d, ".montando"))   # .montando: se corto
         base_s = sello(sagas_toml)
-        if rutas_activas(juego):   # rutas: otra historia (tramos y cruces); el sello obliga a remontar al cambiar el ajuste
+        rutas = rutas_activas(juego)
+        cruce_du = rutas and cruce_du_activo(juego)
+        if rutas:   # rutas: otra historia (tramos y cruces); el sello obliga a remontar al cambiar el ajuste
             base_s += "+rutas"
+        if cruce_du:
+            base_s += "+cruce_du"
+        puntos = puntos_color_activo(juego)
+        if puntos:
+            base_s += "+puntos"
         if fondos_activos(juego):
-            base_s += "+fondos" + sello_b3
+            base_s += "+fondos" + sello_b3 + sello_local
         actual = base_s + "|" + sello(sagas_toml, extra)
         if not faltan and (previo == actual if propia else previo.split("|")[0] == base_s):
             continue
         cmd = [sys.executable, "-X", "utf8", os.path.abspath(__file__), "--montar", "--casilla", str(cas), "--mods", mods,
-               "--sagas", sagas_toml] + (["--rutas"] if rutas_activas(juego) else []) + (["--fondos"] if fondos_activos(juego) else []) + (["--us", us] if us else []) + (["--plantilla", pl] if pl else []) + (["--heroe", nombre] if propia and nombre else [])
-        r = subprocess.run(cmd, env=dict(os.environ, HEROE_IDIOMA=str(idioma_juego(juego)))).returncode
-        if r == 0:
+               "--sagas", sagas_toml] + (["--rutas"] if rutas else []) + (["--cruce-du"] if cruce_du else []) + (["--puntos-color"] if puntos else []) + (["--fondos"] if fondos_activos(juego) else []) + (["--us", us] if us else []) + (["--plantilla", pl] if pl else []) + (["--heroe", nombre] if propia and nombre else [])
+        faenas.append((cas, cmd, marca, actual))
+    entorno = dict(os.environ, HEROE_IDIOMA=str(idioma_juego(juego)))
+    correr = lambda f: subprocess.run(f[1], env=entorno).returncode   # noqa: E731
+    from concurrent.futures import ThreadPoolExecutor  # noqa: PLC0415
+    for cas, *_ in faenas:   # el juego no usa la historia mientras este (heroe.cpp HistoriaVigente); si algo falla, se queda y se rehace
+        d = os.path.join(mods, "historia_heroe_%d" % cas)
+        os.makedirs(d, exist_ok=True)
+        open(os.path.join(d, ".montando"), "w").close()
+    with ThreadPoolExecutor(len(CASILLAS)) as ex:   # a la vez: cada una es un proceso y una carpeta aparte
+        res = dict(zip([f[0] for f in faenas], ex.map(correr, faenas)))
+    pisadas = bloques_pisados(mods, CASILLAS)
+    for f in faenas:
+        if f[0] in pisadas:   # ahora ve los bloques de las otras y coge uno libre
+            res[f[0]] = correr(f)
+    for cas, _cmd, marca, actual in faenas:
+        if res[cas] == 0:
             with open(marca, "w", encoding="utf-8") as f:
                 f.write(actual + "\n")
-        rc = r or rc
+            os.remove(os.path.join(os.path.dirname(marca), ".montando"))
+        rc = res[cas] or rc
+    if casilla and not rc:   # heroe_ui.cpp: si el jugador cambia de idioma, el rotulo pintado se rehace
+        with open(os.path.join(mods, "historia_heroe_%d" % casilla, ".idioma"), "w", encoding="utf-8") as f:
+            f.write("%d\n" % idioma_juego(juego))
     return rc
 
 
@@ -893,20 +1193,26 @@ def main():
     p.add_argument("--us", help="carpeta us/ (se pasa a campana.py)")
     p.add_argument("--comprobar", action="store_true")
     p.add_argument("--rutas", action="store_true", help="tramos y cruces del ajuste dbz3_heroe_rutas (o HEROE_RUTAS=1)")
+    p.add_argument("--puntos-color", action="store_true", help="Icono nativo de jefe en el ultimo combate de cada saga (dbz3_heroe_puntos_color o HEROE_PUNTOS_COLOR=1)")
+    p.add_argument("--cruce-du", action="store_true", help="Cruce en el mapa nativo (dbz3_heroe_cruce_du o HEROE_CRUCE_DU=1; requiere rutas)")
     p.add_argument("--fondos", action="store_true", help="dibujo grande de la narracion (dbz3_heroe_fondos_historia o HEROE_FONDOS=1)")
     a = p.parse_args()
     if a.fondos:
         os.environ["HEROE_FONDOS"] = "1"
     if a.comprobar:
         return comprobar()
-    if a.mods:
-        juego = os.path.dirname(os.path.abspath(a.mods))
+    juego = os.path.dirname(os.path.abspath(a.mods)) if a.mods else None
+    if juego:
         os.environ["HEROE_FONDOS_B3_DIR"] = os.path.join(juego, "ingame_ui", "heroe_fondos_b3")
     sagas = leer(a.sagas)
+    fondos = fondos_instalados(sagas, a.us) if fondos_activos() and not a.salida else {}
     rc = 0
     for cas in ([a.casilla] if a.casilla else CASILLAS):
-        rutas = a.rutas or rutas_activas()
-        txt, plan = generar(sagas, cas, a.id, a.retrato, heroe=a.heroe, rutas=rutas, ids_mod=ids_de_mods(a.mods) if rutas and a.mods else None)
+        rutas = a.rutas or rutas_activas(juego)
+        cruce_du = a.cruce_du or cruce_du_activo(juego)
+        if a.cruce_du and not rutas:
+            p.error("--cruce-du requiere --rutas o dbz3_heroe_rutas")
+        txt, plan = generar(sagas, cas, a.id, a.retrato, heroe=a.heroe, rutas=rutas, ids_mod=ids_de_mods(a.mods) if rutas and a.mods else None, cruce_du=cruce_du, puntos_color=a.puntos_color or puntos_color_activo(juego), fondos=fondos)
         salida = a.salida if a.casilla and a.salida else os.path.join(HERE, "campanas", "historia_heroe_%d.toml" % cas)
         os.makedirs(os.path.dirname(salida), exist_ok=True)
         png = os.path.splitext(salida)[0] + "_retrato.png"

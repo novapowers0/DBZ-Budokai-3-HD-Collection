@@ -2,6 +2,8 @@
 #include "modo_interno.h"
 
 #include <atomic>
+#include <charconv>
+#include <map>
 #include <cstdlib>
 #include <cstring>
 
@@ -11,7 +13,7 @@
 #include "../region.h"
 #include "../xma_propio.h"
 
-// A16 (P3): los dos ajustes de la ronda comercial se definen aqui (el coordinador los declara en modo_interno.h si los necesita).
+// Audio y contenido v2 encendidos de serie. Las dos opciones pueden desactivarse por separado.
 REXCVAR_DEFINE_BOOL(dbz3_survivors_audio_v2, true, "DBZ3/Mods",
                     "Dragon Budokai Survivors: musica de batalla de B3 por escenario, sonidos de recogida y golpes del juego (sustituye a dbz3_survivors_sonido_combate)")
     .lifecycle(rex::cvar::Lifecycle::kHotReload);
@@ -32,7 +34,7 @@ namespace {
 
 // ---- SUR-07: bancos del juego leidos de los AFS del jugador. data_cmn 3983 = banco 2 del combate (el de kSeImpacto); la voz de cada
 // luchador es su banco de gritos de lang_usa/lang_jpn (char372 +0x24 & 0xFFFF, la misma entrada que carga el combate).
-constexpr int kBancoCombate = 3983;
+constexpr int kBancoCombate = 3983, kBancoComun = 2198;   // bancos 2 y 1 del combate (SonarCombate con b3 = -1 y -2)
 std::filesystem::path CarpetaRegion() {
   return dbz3::HostDataRoot() / (dbz3::settings::Region() == "eu" ? "eu" : "us");
 }
@@ -54,18 +56,60 @@ bool SilencioPrueba() {
 
 // ---- musica: pistas de adx_usa.afs de B3 HD (las 25 de 48 kHz estereo, entradas 122..146, de 77 a 287 s; el juego solo las usa en menus y
 // escenas, no en el combate). Misma via que el selector de escenarios (OirMusicaPs2: reproductor propio, bucle de pista completa, en otro hilo).
-// ponytail: tabla fija por id de escenario; el reparto es a ojo (no se ha escuchado) y se cambia aqui o con DBZ3_TEST_SURVIVORS_PISTA.
+// Reparto pendiente de escucha A/B en US y EU (DBZ3_TEST_SURVIVORS_PISTA fuerza una entrada).
+constexpr int kPistaRespaldo = 126;
 struct PistaEsc { const char* escenario; int normal, jefe; };
 constexpr PistaEsc kPistas[] = {{"llanura", 126, 124}, {"desierto", 128, 132}, {"ruinas", 130, 145}, {"glaciar", 133, 146},
                                 {"nave", 135, 132},    {"planeta", 127, 145}};
 int g_musica = -1;     // entrada de adx_usa.afs que suena (-1 = ninguna)
 int g_musica_log = 0;
 
+// El reproductor y la validacion deben buscar en la misma region si existen las dos.
+const std::filesystem::path& RaizMusica() {
+  static const auto raiz = [] {
+    std::error_code ec;
+    const auto region = CarpetaRegion();
+    return std::filesystem::is_regular_file(region / "adx_usa.afs", ec) ? region : dbz3::HostDataRoot();
+  }();
+  return raiz;
+}
+
+bool PistaValida(int id) {
+  if (id < 0 || id >= 65536) return false;   // limite de AfsPs2
+  dbz3::pasarela::AfsPs2 afs;
+  if (!afs.Abrir(RaizMusica(), "adx_usa.afs") || size_t(id) >= afs.Cuantas()) return false;
+  // Las pistas de musica tienen cabecera ADX y al menos un bloque completo en los primeros 4 KiB.
+  const auto h = afs.Entrada(size_t(id), 4096);
+  if (h.size() < 32 || h[0] != 0x80 || h[1] != 0 || h[5] < 3 || h[7] < 1 || h[7] > 2) return false;
+  const size_t inicio = 4 + (size_t(h[2]) << 8) + h[3];
+  return inicio >= 18 && inicio + h[5] * h[7] <= h.size() &&
+         (h[8] | h[9] | h[10] | h[11]) != 0 && (h[12] | h[13] | h[14] | h[15]) != 0;
+}
+
 int PistaDe(const char* esc, bool jefe) {
-  if (const char* v = std::getenv("DBZ3_TEST_SURVIVORS_PISTA")) return std::atoi(v);
-  for (const PistaEsc& p : kPistas)
-    if (esc && std::strcmp(p.escenario, esc) == 0) return jefe ? p.jefe : p.normal;
-  return jefe ? 124 : 126;
+  int id = jefe ? 124 : kPistaRespaldo;
+  if (const char* v = std::getenv("DBZ3_TEST_SURVIVORS_PISTA")) {
+    const char* fin = v + std::strlen(v);
+    const auto res = std::from_chars(v, fin, id);
+    if (res.ec != std::errc{} || res.ptr != fin) id = -1;
+  } else {
+    for (const auto& pista : kPistas)
+      if (esc && std::strcmp(pista.escenario, esc) == 0) {
+        id = jefe ? pista.jefe : pista.normal;
+        break;
+      }
+  }
+
+  // Solo AudioCuadro (hilo de dibujo). Tambien se recuerdan los fallos para no repetir E/S ni avisos.
+  static std::map<int, int> pistas;
+  const auto [it, nueva] = pistas.try_emplace(id, id);
+  if (nueva && !PistaValida(id)) {
+    static const bool hay_respaldo = PistaValida(kPistaRespaldo);
+    it->second = hay_respaldo ? kPistaRespaldo : -1;
+    REXLOG_WARN("dbz3 survivors: audio: pista ADX {} ausente o invalida en adx_usa.afs; {}", id,
+                hay_respaldo ? "se usa la pista 126" : "tampoco hay pista 126, se omite la musica");
+  }
+  return it->second;
 }
 
 // ---- gema: tic en cadena (la racha de recogidas seguidas). Sin tono variable (el gestor de efectos no lo expone): la cadena cambia de id.
@@ -116,7 +160,7 @@ void AudioCuadro(bool partida, const char* esc, bool jefe) {
   if (g_musica_log++ < 40)
     REXLOG_INFO("dbz3 survivors: audio: suena musica {} escenario {} (adx_usa {}, vol {:.2f}{})", jefe ? "jefe" : "batalla", esc ? esc : "?", quiero, vol,
                 SilencioPrueba() ? ", silenciado" : "");
-  if (!SilencioPrueba()) dbz3::pasarela::OirMusicaPs2(dbz3::HostDataRoot(), "adx_usa.afs", quiero, vol);
+  if (!SilencioPrueba()) dbz3::pasarela::OirMusicaPs2(RaizMusica(), "adx_usa.afs", quiero, vol);
 }
 
 void AudioFin() { AudioCuadro(false, nullptr, false); }
@@ -156,7 +200,7 @@ void Modo::SonarCombate(const char* cual, tactics::PrioSe prio, double dura, int
   if (SePropio()) {
     if (!se_.Pedir(t_, prio, dura)) return;   // misma mezcla de voces (6 a la vez)
     ultimo = t_;
-    const int entrada = b3 < 0 ? kBancoCombate : EntradaVoz(b3);
+    const int entrada = b3 == -2 ? kBancoComun : b3 < 0 ? kBancoCombate : EntradaVoz(b3);
     const std::filesystem::path afs = CarpetaRegion() / (b3 < 0 ? "data_cmn.afs" : VocesJaponesas() ? "lang_jpn.afs" : "lang_usa.afs");
     const float vol = dbz3::settings::AudioMute() ? 0.0f : float(dbz3::settings::MasterVolume()) * 0.8f;
     const bool ok = entrada >= 0 && dbz3::xma::Oir(afs, entrada, id, vol);
@@ -165,7 +209,7 @@ void Modo::SonarCombate(const char* cual, tactics::PrioSe prio, double dura, int
     return;
   }
   if (!combate_) return;
-  const int banco = b3 < 0 ? kSeImpacto : Ranura(b3);
+  const int banco = b3 == -2 ? 1 : b3 < 0 ? kSeImpacto : Ranura(b3);
   if (banco < 0 || !se_.Pedir(t_, prio, dura)) return;   // limite de voces a la vez (MezclaSe: 6, con sitio reservado a tecnicas y KO)
   ultimo = t_;
   if (n_se_combate_++ < 30) REXLOG_INFO("dbz3 survivors: sonido combate {} banco {} id {}", cual, banco, id);

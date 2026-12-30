@@ -1,0 +1,685 @@
+# What-If: El guerrero mas fuerte (Gohan Black). Receta en WHATIF.md.
+# NO PUBLICA: los bustos de Zamasu y Zamasu Fusionado (bustos/zamasu.png, bustos/zamasu_fusion.png) son de los mods locales sdbh_zamasu y sdbh_zamasu_fusion (SDBH), y bustos/gohan_black.png es el retrato nativo 1429 repintado. Solo uso local.
+# Version puesta al dia el 28/12 en WHATIF41 (kit HISTORIA40: fondo_dialogo por capitulo, salida a 500 de
+# la marca donde se peleo, traje_companero, traje_rival). En cada charla habla primero la cara de la izquierda.
+# Rivales (GBLACK55, 29/12): traje_rival = carpeta de un traje de mod; son trajes solo de imagen (golpes del luchador del juego).
+#   27 = Freezer (C1 nativo; C2 traje_whatif_golden_freezer, forma final)
+#    4 = Gohan adulto (C3 y C5: traje_whatif_gohan_black)
+#   16 = Kaioshin (C4 traje_whatif_zamasu; C6 y C7 traje_whatif_zamasu_fusion)
+# Sin companero en combate: en What-If el companero es parte fija de la historia, no un ajuste del jugador
+# (campaigns.cpp ignora dbz3_historia_companero en What-If). Trunks sigue en la historia: escenas, Mafuba (C4) y charlas.
+[campana]
+nombre = "What-If: El guerrero más fuerte"
+mod = "whatif_gohan_black"
+descripcion = "What-If de Universo Dragon: Gohan enfrenta a Freezer y a Gohan Black."
+
+[whatif]
+capsulas = [23, 24, 26]
+personajes = [4]
+jugador = 4
+retrato = 1429
+busto_catalogo = 1429
+busto_premio = "gohan_black"
+orden = 12
+dificultad = 5
+escena = "whatif_gohan_black_mini"
+# traje_puesto desactivado: Gohan lleva su traje normal y el de Gohan Black queda como premio
+titulo_es = "El guerrero más fuerte"
+titulo_en = "The Strongest Warrior"
+titulo_fr = "Le guerrier le plus fort"
+titulo_de = "Der stärkste Krieger"
+titulo_it = "Il guerriero più forte"
+titulo_pt = "O guerreiro mais forte"
+titulo_ja = "最強の戦士"
+subtitulo_es = "Gohan contra Gohan Black"
+subtitulo_en = "Gohan vs. Gohan Black"
+subtitulo_fr = "Gohan contre Gohan Black"
+subtitulo_de = "Gohan gegen Gohan Black"
+subtitulo_it = "Gohan contro Gohan Black"
+subtitulo_pt = "Gohan contra Gohan Black"
+subtitulo_ja = "悟飯対ゴハン・ブラック"
+descripcion_es = "Gohan frena a Freezer solo y sigue entrenando. Un dios le roba el cuerpo y nace Gohan Black."
+descripcion_en = "Gohan stops Frieza alone and keeps training. A god steals his body, birthing Gohan Black."
+descripcion_fr = "Gohan arrête Freezer seul et continue de s'entraîner. Un dieu lui vole son corps et Gohan Black naît."
+descripcion_de = "Gohan hält Freezer allein auf und trainiert weiter. Ein Gott stiehlt seinen Körper und Gohan Black wird geboren."
+descripcion_it = "Gohan ferma Freezer da solo e continua ad allenarsi. Un dio gli ruba il corpo e nasce Gohan Black."
+descripcion_pt = "Gohan detém Freeza sozinho e continua a treinar. Um deus rouba-lhe o corpo e nasce Gohan Black."
+descripcion_ja = "悟飯は一人でフリーザを止め、修行を続ける。神がその体を奪い、ゴハン・ブラックが生まれる。"
+recompensa_es = "Traje: Gohan Black"
+recompensa_en = "Costume: Gohan Black"
+recompensa_fr = "Tenue : Gohan Black"
+recompensa_de = "Kostüm: Gohan Black"
+recompensa_it = "Costume: Gohan Black"
+recompensa_pt = "Traje: Gohan Black"
+recompensa_ja = "コスチューム：ゴハン・ブラック"
+
+# Retratos locales ya entregados. Gohan adulto usa el retrato nativo 1429.
+[bustos]
+zamasu = { png = "bustos/zamasu.png", nativo = 1456 }
+zamasu_fusion = { png = "bustos/zamasu_fusion.png", nativo = 1456 }
+gohan_black = { png = "bustos/gohan_black.png", nativo = 1429 }
+
+# --- Saga 1: Tierra - La defensa sin rescate (2 combates) ---
+[[capitulo]]
+
+forma_jugador = 0
+rival = 27
+forma_rival = 0
+escenario = 4
+fondo_dialogo = 1528    # las rocas
+nivel = 2
+imagenes = [{ imagen = "whatif_gohan_black_invasion", paginas = 2 }, { imagen = "whatif_gohan_black_juramento" }]
+es = [
+  "Freezer ha vuelto a la Tierra y ni Goku ni Vegeta están aquí.",
+  "Esta vez, Gohan no piensa esperar un rescate: entrena cada día para esto.",
+  "Videl y Pan dependen de él; si cae hoy, no habrá mañana.",
+]
+en = [
+  "Frieza has returned to Earth, and neither Goku nor Vegeta is here.",
+  "This time, Gohan won't wait for a rescue: he trains every day for this.",
+  "Videl and Pan depend on him; if he falls today, tomorrow dies.",
+]
+fr = [
+  "Freezer est revenu sur Terre, et ni Goku ni Vegeta ne sont là.",
+  "Cette fois, Gohan n'attend pas de secours : il s'entraîne chaque jour pour ça.",
+  "Videl et Pan comptent sur lui ; s'il tombe aujourd'hui, il n'y aura pas de lendemain.",
+]
+de = [
+  "Freezer ist zur Erde zurückgekehrt, und weder Goku noch Vegeta sind hier.",
+  "Diesmal wartet Gohan nicht auf Rettung: Er trainiert jeden Tag dafür.",
+  "Videl und Pan verlassen sich auf ihn; fällt er heute, gibt es kein Morgen.",
+]
+it = [
+  "Freezer è tornato sulla Terra, e né Goku né Vegeta sono qui.",
+  "Stavolta Gohan non aspetta soccorsi: si allena ogni giorno per questo.",
+  "Videl e Pan contano su di lui; se cade oggi, non ci sarà domani.",
+]
+pt = [
+  "Freeza voltou à Terra e nem Goku nem Vegeta estão aqui.",
+  "Desta vez, Gohan não espera resgate: treina todos os dias para isto.",
+  "Videl e Pan dependem dele; se cair hoje, não haverá amanhã.",
+]
+ja = [
+  "フリーザが地球に戻った。悟空もベジータもいない。",
+  "今度の悟飯は助けを待たない。この日のために毎日修行している。",
+  "ビーデルとパンが彼を頼りにしている。今日倒れれば、明日はない。",
+]
+llegada_es = ["Mi padre no llega a tiempo. Hoy me toca sostener este mundo."]
+llegada_en = ["Dad won't make it in time. Today it's on me to hold this world."]
+llegada_fr = ["Mon père n'arrivera pas. Aujourd'hui, c'est moi qui porte ce monde."]
+llegada_de = ["Mein Vater kommt zu spät. Heute trage ich diese Welt."]
+llegada_it = ["Mio padre non arriverà in tempo. Oggi tocca a me reggere questo mondo."]
+llegada_pt = ["O meu pai não chega. Hoje sou eu que seguro este mundo."]
+llegada_ja = ["父さんは間に合わない。今日は俺がこの世界を支える。"]
+retratos = [1463, 1429]
+dialogo_es = [
+  "El hijo de Goku... Mi ejército arrasará la Tierra. ¿Bastas tú solo?",
+  "No tocarás ni una casa. Entrené para no volver a perder a nadie.",
+]
+dialogo_en = [
+  "Goku's son... My army will raze Earth. Think you're enough alone?",
+  "You won't touch a single home. I trained so I'd never lose anyone again.",
+]
+dialogo_fr = [
+  "Le fils de Goku… Mon armée va raser la Terre. Tu suffis seul ?",
+  "Pas une maison touchée. Je m'entraîne pour ne plus perdre personne.",
+]
+dialogo_de = [
+  "Gokus Sohn… meine Armee vernichtet die Erde. Reichst du allein?",
+  "Du rührst kein Haus an. Ich trainierte, um keine zu verlieren.",
+]
+dialogo_it = [
+  "Figlio di Goku… il mio esercito raderà la Terra. Basti da solo?",
+  "Non toccherai una casa. Mi allenai per non perdere più nessuno.",
+]
+dialogo_pt = [
+  "Filho do Goku… o meu exército arrasa a Terra. Chegas sozinho?",
+  "Não tocarás numa única casa. Treinei para nunca mais perder ninguém.",
+]
+dialogo_ja = [
+  "悟空の息子か…俺の軍が地球を更地にする。一人で足りると思うか？",
+  "一軒も触らせない。誰も失わないために修行してきた。",
+]
+retratos_victoria = [1463, 1429]
+victoria_es = [
+  "Imposible... Me has golpeado antes de calentar siquiera.",
+  "Se acabó el juego, Freezer. No pienso bajar la guardia.",
+]
+victoria_en = [
+  "Impossible... You struck me before I even warmed up.",
+  "The game is over, Frieza. I won't drop my guard again.",
+]
+victoria_fr = [
+  "Impossible… Tu m'as frappé avant même que je m'échauffe.",
+  "La partie est finie, Freezer. Je ne baisserai plus ma garde.",
+]
+victoria_de = [
+  "Unmöglich… Du hast mich getroffen, bevor ich mich aufwärmte.",
+  "Das Spiel ist aus, Freezer. Ich senke meine Deckung nicht mehr.",
+]
+victoria_it = [
+  "Impossibile… Mi hai colpito prima ancora di riscaldarmi.",
+  "Il gioco è finito, Freezer. Non abbasserò più la guardia.",
+]
+victoria_pt = [
+  "Impossível… Atingiste-me antes de eu aquecer.",
+  "O jogo acabou, Freeza. Não volto a baixar a guarda.",
+]
+victoria_ja = [
+  "ありえない…ウォーミングアップもせずに殴られた。",
+  "遊びは終わりだ、フリーザ。もう油断はしない。",
+]
+retrato_mapa = 1449
+mapa_es = ["¡Cuidado, Gohan! Ese ki dorado acaba de multiplicar su fuerza."]
+mapa_en = ["Watch out, Gohan! That golden ki just multiplied his power."]
+mapa_fr = ["Attention, Gohan ! Ce ki doré vient de multiplier sa force."]
+mapa_de = ["Pass auf, Gohan! Dieses goldene Ki hat eben seine Kraft vervielfacht."]
+mapa_it = ["Attento, Gohan! Quel ki dorato ha appena moltiplicato la sua forza."]
+mapa_pt = ["Cuidado, Gohan! Aquele ki dourado acabou de multiplicar a força."]
+mapa_ja = ["気をつけろ、悟飯！あの金色の気、力を何倍にもしたぞ。"]
+
+# Cap. 2: el ki dorado del aviso de Piccolo es la forma dorada de Freezer (traje local traje_whatif_golden_freezer).
+[[capitulo]]
+
+forma_jugador = 0
+rival = 27
+traje_rival = "traje_whatif_golden_freezer"
+forma_rival = 3
+escenario = 4
+fondo_dialogo = 1528
+nivel = 4
+retratos = [1466, 1429]
+dialogo_es = [
+  "Te presento el fruto de meses de odio: ¡mi forma dorada! ¡Tu familia caerá!",
+  "¡No pronuncies sus nombres! ¡Esta promesa no cae: verás mi poder!",
+]
+dialogo_en = [
+  "Behold months of pure hatred: my golden form! Your family will fall!",
+  "Don't speak their names! This promise holds: now see my power!",
+]
+dialogo_fr = [
+  "Voici des mois de haine pure : ma forme dorée ! Ta famille va tomber !",
+  "Ne prononce pas leurs noms ! Cette promesse tient : vois mon pouvoir !",
+]
+dialogo_de = [
+  "Monatelanger Hass: meine goldene Form! Deine Familie wird fallen!",
+  "Sprich ihre Namen nicht aus! Dieses Versprechen hält: Sieh meine Kraft!",
+]
+dialogo_it = [
+  "Il frutto di mesi di odio: la forma dorata! La tua famiglia cadrà!",
+  "Non pronunciare i loro nomi! La promessa regge: il mio potere!",
+]
+dialogo_pt = [
+  "O fruto de meses de ódio: a forma dourada! A tua família cairá!",
+  "Não pronuncies os nomes! A promessa aguenta: vê o meu poder!",
+]
+dialogo_ja = [
+  "何ヶ月もの憎しみの結晶、これが俺の黄金形態だ！家族もろとも消えるがいい！",
+  "二人の名を口にするな！この約束は破らせん、俺の力を見せてやる！",
+]
+retratos_victoria = [1466, 1429]
+victoria_es = [
+  "No... ¿Cómo ha podido un simple mortal superarme solo?",
+  "Porque nunca más volveré a confiar mi deber a otro.",
+]
+victoria_en = [
+  "No... How could a mere mortal surpass me on his own?",
+  "Because I'll never leave my duty to anyone else again.",
+]
+victoria_fr = [
+  "Non… Comment un simple mortel a-t-il pu me surpasser seul ?",
+  "Parce que je ne confierai plus jamais mon devoir à un autre.",
+]
+victoria_de = [
+  "Nein… Wie konnte ein bloßer Sterblicher mich allein übertreffen?",
+  "Weil ich meine Pflicht nie wieder einem anderen überlasse.",
+]
+victoria_it = [
+  "No… Come ha potuto un semplice mortale superarmi da solo?",
+  "Perché non affiderò mai più il mio dovere a nessun altro.",
+]
+victoria_pt = [
+  "Não… Como pôde um mero mortal superar-me sozinho?",
+  "Porque nunca mais voltarei a entregar o meu dever a outro.",
+]
+victoria_ja = [
+  "ありえない…ただの人間が一人で俺を超えたのか？",
+  "もう二度と、誰かに自分の務めを任せないからだ。",
+]
+
+# --- Saga 2: Futuro en ruinas - El espejo oscuro (3 combates) ---
+[[capitulo]]
+
+saga = true
+planeta = 0
+premio = 27
+forma_jugador = 0
+rival = 4
+traje_rival = "traje_whatif_gohan_black"
+escenario = 12
+fondo_dialogo = 1539    # ciudad (respaldo nativo de la ciudad en ruinas; ver FALTA.md)
+nivel = 4
+imagenes = [{ imagen = "whatif_gohan_black_zamasu_mira", paginas = 2 }, { imagen = "whatif_gohan_black_encuentro", paginas = 2 }]
+es = ["Desde lo alto, un aprendiz de dios observa a Gohan con odio.", "Un mortal alzado por un Kaioshin que ahora supera a Freezer solo.", "En otra línea temporal, Zamasu roba su cuerpo: nace Gohan Black.", "Años después, Trunks pide auxilio... y Gohan se ve en el espejo."]
+en = ["From above, a god in training watches Gohan with disgust.", "A mortal raised by a Kai who now tops Frieza on his own.", "In another timeline, Zamasu steals his body: Gohan Black is born.", "Years later, Trunks begs for help... and Gohan stares at his own mirror."]
+fr = ["D'en haut, un apprenti dieu observe Gohan avec haine.", "Un mortel élevé par un Kaioshin qui dépasse désormais Freezer seul.", "Dans une autre ligne temporelle, Zamasu vole son corps : Gohan Black naît.", "Des années plus tard, Trunks appelle à l'aide… et Gohan se voit dans le miroir."]
+de = ["Von oben beobachtet ein angehender Gott Gohan voller Hass.", "Ein Sterblicher, von einem Kaioshin erhoben, der jetzt Freezer allein übertrifft.", "In einer anderen Zeitlinie stiehlt Zamasu seinen Körper: Gohan Black wird geboren.", "Jahre später bittet Trunks um Hilfe… und Gohan sieht sich im Spiegel."]
+it = ["Dall'alto, un dio in erba osserva Gohan con odio.", "Un mortale cresciuto da un Kaioshin che ora supera Freezer da solo.", "In un'altra linea temporale, Zamasu gli ruba il corpo: nasce Gohan Black.", "Anni dopo, Trunks chiede aiuto… e Gohan si specchia."]
+pt = ["Lá de cima, um deus em treino observa Gohan com ódio.", "Um mortal criado por um Kaioshin que agora supera Freeza sozinho.", "Noutra linha temporal, Zamasu rouba-lhe o corpo: nasce Gohan Black.", "Anos depois, Trunks pede ajuda… e Gohan vê-se ao espelho."]
+ja = ["はるか上空から、神の見習いが悟飯を憎しみの目で見つめる。", "界王神に育てられ、今や一人でフリーザを超えた人間。", "別の時間軸でザマスがその体を奪い、ゴハン・ブラックが生まれる。", "数年後、トランクスが助けを求める…悟飯は鏡に映る自分を見る。"]
+llegada_es = ["¿Trunks...? Esta ciudad arde... y ese ki se parece al mío."]
+llegada_en = ["Trunks...? This city is burning... and that ki feels like mine."]
+llegada_fr = ["Trunks… ? Cette ville brûle… et ce ki ressemble au mien."]
+llegada_de = ["Trunks…? Diese Stadt brennt… und dieses Ki fühlt sich wie meins an."]
+llegada_it = ["Trunks…? Questa città brucia… e quel ki assomiglia al mio."]
+llegada_pt = ["Trunks…? Esta cidade arde… e esse ki parece-se com o meu."]
+llegada_ja = ["トランクス…？街が燃えている…この気は俺のようだ。"]
+retratos = ["gohan_black", 1429]
+dialogo_es = [
+  "Por fin llega el original. Soy tu poder libre: ¡la justicia divina!",
+  "¿Quién eres? No manches con mi nombre la esperanza de Trunks.",
+]
+dialogo_en = [
+  "The original arrives at last. I am your power freed: divine justice!",
+  "Who are you? You won't stain Trunks's hope with my name.",
+]
+dialogo_fr = [
+  "L'original arrive enfin. Je suis ta puissance libérée : la justice divine !",
+  "Qui es-tu ? Tu ne terniras pas l'espoir de Trunks avec mon nom.",
+]
+dialogo_de = [
+  "Endlich das Original. Ich bin deine Kraft: göttliche Gerechtigkeit!",
+  "Wer bist du? Trunks' Hoffnung wirst du nicht mit mir beflecken.",
+]
+dialogo_it = [
+  "Ecco l'originale. Il tuo potere libero: la giustizia divina!",
+  "Chi sei? Non sporcherai la speranza di Trunks con il mio nome.",
+]
+dialogo_pt = [
+  "Chega o original. Sou o teu poder libertado: a justiça divina!",
+  "Quem és tu? Não vais manchar a esperança do Trunks com o meu nome.",
+]
+dialogo_ja = [
+  "やっと本物が来たな。俺は解き放たれた力、神の正義だ！",
+  "何者だ？トランクスの希望を俺の名で汚すな。",
+]
+retratos_victoria = ["gohan_black", 1429]
+victoria_es = [
+  "Nada mal... Me obligas a llamar a mi otra mitad.",
+  "¡Espera! Entre las ruinas hay otro ki igual de frío.",
+]
+victoria_en = [
+  "Not bad... You force me to summon my other half.",
+  "Wait! Among these ruins there's another ki just as cold.",
+]
+victoria_fr = [
+  "Pas mal… Tu m'obliges à appeler mon autre moitié.",
+  "Attends ! Parmi les ruines, il y a un autre ki tout aussi froid.",
+]
+victoria_de = [
+  "Nicht übel… Du zwingst mich, meine andere Hälfte zu rufen.",
+  "Warte! Zwischen den Ruinen ist ein ebenso kaltes Ki.",
+]
+victoria_it = [
+  "Niente male… Mi costringi a chiamare la mia altra metà.",
+  "Aspetta! Tra le rovine c'è un altro ki altrettanto freddo.",
+]
+victoria_pt = [
+  "Nada mal… Obrigas-me a chamar a minha outra metade.",
+  "Espera! Entre as ruínas há outro ki igualmente frio.",
+]
+victoria_ja = [
+  "悪くない…もう一つの半身を呼ぶしかないな。",
+  "待て！廃墟の中にもう一つ、同じくらい冷たい気がある。",
+]
+retrato_mapa = 1441
+mapa_es = ["¡Gohan, ese segundo enemigo no envejece y cura todas sus heridas!"]
+mapa_en = ["Gohan, that second foe never ages and heals every wound!"]
+mapa_fr = ["Gohan, ce second ennemi ne vieillit pas et guérit toutes ses blessures !"]
+mapa_de = ["Gohan, dieser zweite Gegner altert nicht und heilt jede Wunde!"]
+mapa_it = ["Gohan, quel secondo nemico non invecchia e guarisce ogni ferita!"]
+mapa_pt = ["Gohan, aquele segundo inimigo não envelhece e cura todas as feridas!"]
+mapa_ja = ["悟飯、あの二人目の敵は老いず、傷もすべて癒える！"]
+
+[[capitulo]]
+
+premio = 25
+forma_jugador = 0
+rival = 16
+traje_rival = "traje_whatif_zamasu"
+escenario = 12
+fondo_dialogo = 1539
+nivel = 5
+retratos = ["zamasu", 1429]
+dialogo_es = ["Qué ironía: te quejas de mí, pero te dio poder un dios. ¡Soy inmortal!", "El Anciano Kaioshin confió en mí. ¡Aunque no caigas, lo sellaremos!"]
+dialogo_en = ["How ironic: you scold me, yet a god gave you power. I'm immortal!", "Elder Kai trusted me. Even if you don't fall now, we'll seal you!"]
+dialogo_fr = ["Quelle ironie : un dieu t'a donné ce pouvoir. Je suis immortel !", "L'Ancien Kaioshin m'a fait confiance. Nous te scellerons ensemble !"]
+dialogo_de = ["Welche Ironie: ein Gott gab dir Kraft. Ich bin unsterblich!", "Alter Kaioshin vertraute mir. Wir siegeln dich zusammen!"]
+dialogo_it = ["Che ironia: un dio ti ha dato il potere. Sono immortale!", "L'Anziano Kaioshin si fidava di me. Anche se non cadi, ti sigilleremo!"]
+dialogo_pt = ["Que ironia: um deus deu-te poder. Sou imortal!", "O Ancião Kaioshin confiou em mim. Vamos selar-te juntos!"]
+dialogo_ja = ["皮肉だな、俺を責めても力は神が与えた。俺は不死身だ！", "老界王神は俺を信じた。今倒れなくとも、俺たちが封印してみせる！"]
+retratos_victoria = ["zamasu", 1429]
+victoria_es = [
+  "Cierra todas mis heridas cuanto quieras. Tu esfuerzo es inútil.",
+  "¡Trunks, el Mafuba! Mientras tanto, yo freno al otro.",
+]
+victoria_en = [
+  "Close all my wounds if you like. Your struggle is pointless.",
+  "Trunks, the Mafuba! I'll hold the other one off meanwhile.",
+]
+victoria_fr = [
+  "Soigne toutes mes blessures si tu veux. Tes efforts sont inutiles.",
+  "Trunks, le Mafuba ! Pendant ce temps, je retiens l'autre.",
+]
+victoria_de = [
+  "Heile ruhig alle meine Wunden. Deine Mühe ist vergeblich.",
+  "Trunks, das Mafuba! Ich halte solange den anderen auf.",
+]
+victoria_it = [
+  "Rimargina tutte le mie ferite quanto vuoi. Il tuo sforzo è inutile.",
+  "Trunks, il Mafuba! Intanto io trattengo l'altro.",
+]
+victoria_pt = [
+  "Cura todas as minhas feridas à vontade. O teu esforço é inútil.",
+  "Trunks, o Mafuba! Entretanto, eu contenho o outro.",
+]
+victoria_ja = [
+  "傷はいくらでも癒せ。努力は無駄だ。",
+  "トランクス、魔封波だ！その間、俺がもう一人を止める。",
+]
+retrato_mapa = 1429
+mapa_es = ["¡Falta el talismán y el sello falló! Pero ya sé qué proteger."]
+mapa_en = ["No talisman—the seal failed! But now I know what to protect."]
+mapa_fr = ["Il manque le talisman et le sceau a échoué ! Mais je sais quoi protéger."]
+mapa_de = ["Talisman fehlt, Siegel versagt! Ich schütze, was zählt."]
+mapa_it = ["Manca il talismano e il sigillo ha fallito! Ma ora so cosa proteggere."]
+mapa_pt = ["Falta o talismã e o selo falhou! Mas já sei o que proteger."]
+mapa_ja = ["お札がなくて封印は失敗した！でも守るべきものは分かった。"]
+
+# Cap. 5: Trunks pelea al lado de Gohan (por eso companero = 8 aqui y en C6-C7, no antes).
+[[capitulo]]
+
+obligadas = [23, 24, 25]
+forma_jugador = 3
+rival = 4
+forma_rival = 3
+traje_rival = "traje_whatif_gohan_black"
+escenario = 12
+fondo_dialogo = 1539
+nivel = 5
+retratos = ["gohan_black", 1429]
+dialogo_es = [
+  "¡Mírame! Este estado definitivo, sin familia ni miedo, es perfecto.",
+  "Te equivocas: sin los míos eres un vacío. ¡Y por ellos te voy a vencer!",
+]
+dialogo_en = [
+  "Look at me! This ultimate state, with no family and no fear, is perfect.",
+  "Wrong: without my loved ones you're hollow. I'll beat you for them!",
+]
+dialogo_fr = [
+  "Regarde-moi ! Cet état ultime, sans famille ni peur, est parfait.",
+  "Tu te trompes : sans les miens, tu es vide. Pour eux, je vais te vaincre !",
+]
+dialogo_de = [
+  "Sieh mich an! Ohne Familie und Angst ist dieser Zustand perfekt.",
+  "Du irrst: ohne meine Lieben bist du leer. Ich besiege dich für sie!",
+]
+dialogo_it = [
+  "Guardami! Questo stato definitivo, senza famiglia né paura, è perfetto.",
+  "Ti sbagli: senza i miei cari sei vuoto. E per loro ti batto!",
+]
+dialogo_pt = [
+  "Olha para mim! Sem família nem medo, este estado é perfeito!",
+  "Enganas-te: sem os meus és só um vazio. E é por eles que te vou vencer!",
+]
+dialogo_ja = [
+  "見ろ！家族も恐れもないこの究極の姿こそ完璧だ。",
+  "間違いだ。大切な者がいなければ、お前はただの空洞だ。そのために勝つ！",
+]
+retratos_victoria = [1443, 1429]
+victoria_es = [
+  "¡Lo has acorralado! ¡Pero está juntando sus pendientes Potara!",
+  "¡Es demasiado tarde para frenarlo! ¡Prepárate, Trunks!",
+]
+victoria_en = [
+  "You cornered him! Wait, he's grabbing his Potara earrings!",
+  "We're too late to stop it! Get ready, Trunks!",
+]
+victoria_fr = [
+  "Tu l'as acculé ! Mais il rassemble ses boucles d'oreilles Potara !",
+  "Il est trop tard pour l'arrêter ! Prépare-toi, Trunks !",
+]
+victoria_de = [
+  "Du hast ihn in die Enge getrieben! Er nimmt die Potara!",
+  "Es ist zu spät, ihn aufzuhalten! Mach dich bereit, Trunks!",
+]
+victoria_it = [
+  "Lo hai messo alle strette! Ma sta prendendo gli orecchini Potara!",
+  "È troppo tardi per fermarlo! Preparati, Trunks!",
+]
+victoria_pt = [
+  "Encurralaste-o! Mas ele está a juntar os brincos Potara!",
+  "É tarde demais para o parar! Prepara-te, Trunks!",
+]
+victoria_ja = [
+  "追い詰めたぞ！だがポタラを集めている！",
+  "止めるには遅すぎる！構えろ、トランクス！",
+]
+
+# --- Saga 3: El futuro confiado (2 combates) ---
+[[capitulo]]
+retrato_llegada = 1429
+saga = true
+planeta = 0
+obligadas = [23, 24, 25]
+forma_jugador = 3
+rival = 16
+traje_rival = "traje_whatif_zamasu_fusion"
+escenario = 9
+fondo_dialogo = 1540    # Mundo de los Kaioshin
+nivel = 6
+imagen_escena = "whatif_gohan_black_fusion"
+es = ["Acorralados, Zamasu y Gohan Black se funden en un solo ser.", "Su voz suena a dios... pero golpea con la fuerza de Gohan.", "El falso dios abre una grieta al Mundo de los Kaioshin; Shin los guía tras él."]
+en = ["Cornered, Zamasu and Gohan Black fuse into a single being.", "His voice sounds divine... yet he strikes with Gohan's might.", "The false god tears a rift to the Kai World; Shin guides them after him."]
+fr = ["Acculés, Zamasu et Gohan Black fusionnent en un seul être.", "Sa voix sonne divine… mais il frappe avec la force de Gohan.", "Le faux dieu ouvre une faille vers le monde des Kaioshin ; Shin les guide derrière lui."]
+de = ["In die Enge getrieben, verschmelzen Zamasu und Gohan Black zu einem Wesen.", "Seine Stimme klingt göttlich… doch er schlägt mit Gohans Kraft.", "Der falsche Gott reißt einen Spalt zur Kaioshin-Welt auf; Shin führt sie hinter ihm her."]
+it = ["Accerchiati, Zamasu e Gohan Black si fondono in un solo essere.", "La sua voce suona divina… ma colpisce con la forza di Gohan.", "Il falso dio apre una fenditura verso il Mondo dei Kaioshin; Shin li guida dietro di lui."]
+pt = ["Encurralados, Zamasu e Gohan Black fundem-se num só ser.", "A sua voz soa divina… mas ele bate com a força de Gohan.", "O falso deus abre uma fresta para o Mundo dos Kaioshin; Shin guia-os atrás dele."]
+ja = ["追い詰められたザマスとゴハン・ブラックは一つの存在に融合する。", "その声は神のよう…だが殴る力は悟飯のものだ。", "偽りの神は界王神界への裂け目を開き、界王神が二人を導いて追う。"]
+llegada_es = ["Mi cuerpo usado contra este mundo... Basta ya."]
+llegada_en = ["My own body turned into a weapon against this world. No more."]
+llegada_fr = ["Mon propre corps utilisé contre ce monde… Assez."]
+llegada_de = ["Mein eigener Körper als Waffe gegen diese Welt… Es reicht."]
+llegada_it = ["Il mio stesso corpo usato contro questo mondo… Basta."]
+llegada_pt = ["O meu próprio corpo usado contra este mundo… Chega."]
+llegada_ja = ["俺の体がこの世界への武器に…もうたくさんだ。"]
+retratos = ["zamasu_fusion", 1429]
+dialogo_es = [
+  "Contemplad al alma eterna unida al mortal más temible. ¡Os juzgo!",
+  "Solo un cobarde tras otro poder. ¡El futuro es de quien lucha por vivir!",
+]
+dialogo_en = [
+  "An eternal soul fused with the fiercest mortal. I'll judge you here!",
+  "A coward behind power. The future belongs to those who fight to live!",
+]
+dialogo_fr = [
+  "Une âme éternelle unie au pire mortel. Je vous juge ici !",
+  "Lâche caché derrière le pouvoir. L'avenir est à qui lutte pour vivre !",
+]
+dialogo_de = [
+  "Ewige Seele und der schlimmste Sterbliche. Ich richte euch hier!",
+  "Nur ein Feigling hinter Kraft. Die Zukunft gehört denen, die leben!",
+]
+dialogo_it = [
+  "Ammirate l'anima eterna unita al mortale più temibile. Vi giudico qui!",
+  "Codardo dietro la forza altrui. Il futuro è di chi lotta per vivere!",
+]
+dialogo_pt = [
+  "Contemplai a alma eterna unida ao mortal mais temível. Julgo-vos aqui!",
+  "Covarde atrás do poder de outro. O futuro é de quem luta para viver!",
+]
+dialogo_ja = [
+  "永遠の魂と最も恐るべき人間の結合を見よ。ここで裁いてやる！",
+  "他人の力に隠れた臆病者にすぎない。未来は生きようと戦う者のものだ！",
+]
+retratos_victoria = ["zamasu_fusion", 1429]
+victoria_es = [
+  "¡Mi mitad mortal se resquebraja! ¡No puede ser...!",
+  "Es el precio de robar lo que nunca fue tuyo.",
+]
+victoria_en = [
+  "My mortal half is cracking! That cannot be...!",
+  "It's the price of stealing what was never yours to take.",
+]
+victoria_fr = [
+  "Ma moitié mortelle se brise ! Ce n'est pas possible… !",
+  "C'est le prix de voler ce qui n'a jamais été à toi.",
+]
+victoria_de = [
+  "Meine sterbliche Hälfte zerbricht! Das kann nicht sein…!",
+  "Das ist der Preis dafür, zu stehlen, was nie deins war.",
+]
+victoria_it = [
+  "La mia metà mortale si sgretola! Non può essere…!",
+  "È il prezzo di rubare ciò che non è mai stato tuo.",
+]
+victoria_pt = [
+  "A minha metade mortal está a desmoronar-se! Não pode ser…!",
+  "É o preço de roubar o que nunca foi teu.",
+]
+victoria_ja = [
+  "人間の半身が崩れていく！そんなはずが…！",
+  "奪うべきでないものを奪った代償だ。",
+]
+retrato_mapa = 1443
+mapa_es = ["¡Su cuerpo se deforma! ¡Está cayendo sobre la ciudad!"]
+mapa_en = ["His body is breaking apart! He's falling onto the city!"]
+mapa_fr = ["Son corps se déforme ! Il tombe sur la ville !"]
+mapa_de = ["Sein Körper verformt sich! Er fällt auf die Stadt!"]
+mapa_it = ["Il suo corpo si deforma! Sta cadendo sulla città!"]
+mapa_pt = ["O corpo dele deforma-se! Está a cair sobre a cidade!"]
+mapa_ja = ["体が歪んでいる！街に落ちてくるぞ！"]
+
+[[capitulo]]
+
+premio = 28
+
+obligadas = [23, 24, 25]
+forma_jugador = 3
+rival = 16
+traje_rival = "traje_whatif_zamasu_fusion"
+escenario = 12
+fondo_dialogo = 1539
+nivel = 7
+retratos = ["zamasu_fusion", 1429]
+dialogo_es = ["¡Aunque me desgarre, purificaré hasta el último aliento mortal!", "No lucho para gobernar ni destruir, sino como hijo, alumno y padre."]
+dialogo_en = ["Even if I tear apart, I'll cleanse every last mortal breath!", "I don't fight to rule or destroy—I fight as a son, student, and father."]
+dialogo_fr = ["Même si je me déchire, je purifierai jusqu'au dernier souffle mortel !", "Je ne combats pas pour régner ni détruire, mais comme fils, élève et père."]
+dialogo_de = ["Selbst wenn ich zerreiße, reinige ich noch den letzten sterblichen Atem!", "Nicht für Macht oder Zerstörung. Als Sohn, Schüler und Vater."]
+dialogo_it = ["Anche se mi squarcio, purificherò fino all'ultimo respiro mortale!", "Non lotto per governare né distruggere, ma come figlio, allievo e padre."]
+dialogo_pt = ["Mesmo que me rasgue, purificarei até ao último fôlego mortal!", "Não luto para governar nem destruir, mas como filho, aluno e pai."]
+dialogo_ja = ["この身が裂けても、人間の息の根を最後まで絶ってみせる！", "支配も破壊のためでもない。息子として、弟子として、父として戦う。"]
+retratos_victoria = [1443, 1429]
+victoria_es = [
+  "¡Se ha desvanecido! Gracias, Gohan... De verdad.",
+  "Tu mundo vuelve a amanecer, Trunks. Cuídalo por los dos.",
+]
+victoria_en = [
+  "He's finally gone! Thank you, Gohan... Truly.",
+  "Dawn is returning to your world, Trunks. Keep it safe for both of us.",
+]
+victoria_fr = [
+  "Il s'est enfin dissipé ! Merci, Gohan… Vraiment.",
+  "Ton monde revoit l'aube, Trunks. Garde-le pour nous deux.",
+]
+victoria_de = [
+  "Er ist endlich verschwunden! Danke, Gohan… Wirklich.",
+  "Deine Welt wird hell, Trunks. Beschütz sie für uns beide.",
+]
+victoria_it = [
+  "È svanito! Grazie, Gohan… Davvero.",
+  "Il tuo mondo torna a sorgere, Trunks. Proteggilo per tutti e due.",
+]
+victoria_pt = [
+  "Desvaneceu-se! Obrigado, Gohan… A sério.",
+  "O teu mundo volta a amanhecer, Trunks. Cuida dele por nós dois.",
+]
+victoria_ja = [
+  "消え去った！ありがとう、悟飯…本当に。",
+  "トランクスの世界に夜明けが戻る。二人の分、守ってくれ。",
+]
+
+# --- Final y epilogo emotivo ---
+[[capitulo]]
+
+es = [
+  "El Kamehameha de Gohan atravesó la ceniza y borró al falso dios.",
+  "Aquel día, Gohan no luchó por gloria: luchó por dejar un mañana.",
+]
+en = [
+  "Gohan's Kamehameha tore through the ash and erased the false god.",
+  "That day, Gohan did not fight for glory: he fought for a tomorrow.",
+]
+cierre_imagenes = [{ imagen = "whatif_gohan_black_despedida", paginas = 2 }, { imagen = "whatif_gohan_black_casa", paginas = 2 }]
+cierre_es = [
+  "Antes de partir, Trunks miró a Gohan con la paz de su maestro.",
+  "«No eres solo fuerte, Gohan. Nos devolviste un futuro.»",
+  "De vuelta en casa, Videl lo esperaba en silencio.",
+  "Gohan sonrió: entrenar cada día era su forma de decir «aquí estoy».",
+]
+cierre_en = [
+  "Before leaving, Trunks saw his old master's calm in Gohan's eyes.",
+  "\"You're not just strong, Gohan. You gave us back a future.\"",
+  "Back home, Videl had been quietly waiting for him.",
+  "Gohan smiled: training each day was how he said, \"I'm right here.\"",
+]
+cierre_fr = [
+  "Avant de partir, Trunks vit dans les yeux de Gohan le calme de son maître.",
+  "« Tu n'es pas seulement fort, Gohan. Tu nous as rendu un avenir. »",
+  "De retour à la maison, Videl l'attendait en silence.",
+  "Gohan sourit : s'entraîner chaque jour était sa façon de dire « je suis là ».",
+]
+cierre_de = [
+  "Vor dem Abschied sah Trunks in Gohans Augen die Ruhe seines alten Meisters.",
+  "„Du bist nicht nur stark, Gohan. Du hast uns eine Zukunft zurückgegeben.“",
+  "Wieder zu Hause wartete Videl schweigend auf ihn.",
+  "Gohan lächelte: Jeden Tag zu trainieren war seine Art zu sagen: „Ich bin hier.“",
+]
+cierre_it = [
+  "Prima di partire, Trunks vide negli occhi di Gohan la calma del suo maestro.",
+  "«Non sei solo forte, Gohan. Ci hai ridato un futuro.»",
+  "Di nuovo a casa, Videl lo aspettava in silenzio.",
+  "Gohan sorrise: allenarsi ogni giorno era il suo modo di dire «sono qui».",
+]
+cierre_pt = [
+  "Antes de partir, Trunks viu nos olhos de Gohan a paz do seu mestre.",
+  "«Não és só forte, Gohan. Devolveste-nos um futuro.»",
+  "De volta a casa, Videl esperava-o em silêncio.",
+  "Gohan sorriu: treinar todos os dias era a forma de dizer «estou aqui».",
+]
+cierre_ja = [
+  "去る前、トランクスは悟飯の目に師の穏やかさを見た。",
+  "「強いうえに、あなたは私たちに未来を返してくれた。」",
+  "家に戻ると、ビーデルが静かに待っていた。",
+  "悟飯は微笑んだ。毎日の修行は「ここにいる」という言葉だった。",
+]
+fr = [
+  "Le Kamehameha de Gohan a traversé la cendre et effacé le faux dieu.",
+  "Ce jour-là, Gohan n'a pas combattu pour la gloire : pour laisser un lendemain.",
+]
+de = [
+  "Gohans Kamehameha durchbrach die Asche und löschte den falschen Gott.",
+  "An jenem Tag kämpfte Gohan nicht um Ruhm: Er kämpfte für ein Morgen.",
+]
+it = [
+  "Il Kamehameha di Gohan ha attraversato la cenere e cancellato il falso dio.",
+  "Quel giorno Gohan non ha lottato per la gloria: per lasciare un domani.",
+]
+pt = [
+  "O Kamehameha do Gohan atravessou as cinzas e apagou o falso deus.",
+  "Naquele dia, Gohan não lutou pela glória: lutou para deixar um amanhã.",
+]
+ja = [
+  "悟飯のカメハメハ波が灰を貫き、偽りの神を消し去った。",
+  "あの日、悟飯は栄光のためでなく、明日を残すために戦った。",
+]

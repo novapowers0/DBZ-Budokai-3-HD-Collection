@@ -8,6 +8,9 @@
 // A+0x608 (cuadro, float) avanza; al pasar de A+0x60C (cuadros) vuelve a 0, A+0x614 = 1 y A+0x618 cuenta las vueltas.
 // IW tiene la misma cadena con +0x10 menos (AnimationsStatic/Animations, decomp EU 0x207CE0/0x207E90).
 #include "anim_iw.h"
+#include "ingame/native_ui.h"
+#include "launcher/settings.h"
+#include "region.h"
 #include "iw_anim_intro7db.h"
 #include "boca.h"   // R23 BOCA-02
 #include "iw_gs_traductor.h"   // R23 BOCA-02: TomarBoca
@@ -47,6 +50,9 @@
 #include "roster_ext.h"
 #include <rex/cvar.h>
 
+REXCVAR_DEFINE_BOOL(dbz3_iw_modelos_b3hd, false, "DBZ3/IW",
+                    "IW: modelos de la region B3 HD y ajuste de sus pistas de movimiento (prueba A/B).");
+
 REXCVAR_DEFINE_BOOL(dbz3_lim_iw_claves, true, "DBZ3/Dev",
                     "R23 LIM: admite hasta 8192 claves por pista en clips importados de IW");
 
@@ -64,9 +70,19 @@ REXCVAR_DEFINE_BOOL(dbz3_iw_7e1_raiz_original, true,  // 12/11 encendido de seri
 
 namespace dbz3::iwmini {
 float CuadroCuerpoIntroD5(uint32_t x, uint32_t codigo);
+bool EntradaNB014();   // iw_mini_botones.cpp
+}
+
+namespace dbz3::iwcuerpo {
+std::vector<uint8_t> LeerModeloB3HD(int fid) {
+  const auto raiz=HostDataRoot();
+  if (fid<=0 || raiz.empty() || !anim::ModelosB3HD()) return {};
+  return ingame::native_ui::LeerEntrada(raiz/(settings::Region()=="eu" ? "eu" : "us")/"data_cmn.afs",fid);
+}
 }
 
 namespace dbz3::anim {
+bool ModelosB3HD() { return REXCVAR_GET(dbz3_iw_modelos_b3hd); }
 namespace {
 
 namespace P = dbz3::pasarela;
@@ -155,7 +171,8 @@ constexpr Extra kExtras[] = {{0x11D, 204}, {0x51, 922},  {0x53, 922},  {0x118, 9
                              // indice 10 (Nave de Freezer), reposo propio
                              {0x44D, 922, kNamekReposo}, {0x44E, 922, kNamekReposo2},
                              {0x320, 915}, {0x321, 915}, {0x322, 915}, {0x32D, 915}, {0x323, 915}, {0x324, 915}, {0x328, 915}, {0x329, 915},
-                              {0x32A, 915}, {0x32C, 915}, {0x32E, 915}, {0x32F, 915}, {0x330, 915},
+                             {0x325, 915}, {0x326, 915}, {0x327, 915}, {0x32A, 915}, {0x32B, 915},
+                             {0x32C, 915}, {0x32E, 915}, {0x32F, 915}, {0x330, 915},
                              // DS116: animaciones de actor de la intro del vuelo (DS113 las dejo en [H]). Cutscene_GotoLine
                              // (EU 0x3424F0) pide 880/885/870/881/882 = 0x370/0x375/0x366/0x371/0x372. Estan en el #BSK
                              // (hijo 0) de DATA_CMN 931 (Vegeta: 0x370 = anim 57) y 924 (Krilin: 0x375 = anim 11,
@@ -316,6 +333,8 @@ std::atomic<int> g_vista{kApagado};   // fase del scatto que se ve
 // quieta aunque X+2928 tuviera el codigo de IW). La tabla y el #CSK se cachean por #ACM porque cada cuerpo puede
 // usar un almacen distinto. g_cache[0] es el cuerpo A (el de CrearTransicion/PrepararTransicion).
 struct CacheCuerpo {
+  struct Canal { uint32_t campo, pista, valor; };
+  std::vector<Canal> transicion;
   uint32_t acm = 0, tabla = 0, base_idx = 0;
   std::vector<std::array<uint32_t, 2>> reservas;   // eANI2: [direccion, bytes] de tabla y bloques (se liberan al reinstalar)
 };
@@ -345,9 +364,7 @@ uint16_t Le16(const std::vector<uint8_t>& b, size_t o) {
   return v;
 }
 std::string Sufijo(const char* s, size_t n) {
-  std::string t(s, strnlen(s, n));
-  const size_t p = t.find('_');
-  return p == std::string::npos ? t : t.substr(p + 1);
+  return std::string(retarget::Hueso(std::string_view(s,strnlen(s,n))));
 }
 // Valores del #ACM cargado: reubicados (direccion) o relativos al #ACM.
 uint32_t Abs(uint32_t v, uint32_t acm) { return v && v < 0x01000000u ? acm + v : v; }
@@ -563,12 +580,10 @@ void CerrarRaiz(uint8_t* base, const Anim& an) {
 bool g_callada = false;   // Leer: sin una linea de registro por animacion (las 113 de los botones)
 bool Copiar(uint8_t* base, Anim& an, const std::vector<uint8_t>& bsk, uint32_t codigo, const std::vector<uint8_t>& global,
             const std::vector<uint8_t>& propio, bool girar, uint32_t cmn) {
-  if (bsk.size() < 0x20 || std::memcmp(bsk.data(), "#BSK", 4) != 0 || codigo >= Le32(bsk, 0x10)) return false;
-  const uint32_t blk = Le32(bsk, Le32(bsk, 0x14) + 4 * codigo), k = Le16(bsk, blk), alm = Le16(bsk, blk + 2);
-  const std::vector<uint8_t>& a = alm == 0 ? global : propio;
-  if (!blk || (alm != 0 && alm != 3) || a.size() < 0x20 || std::memcmp(a.data(), "#AMM", 4) != 0) return false;
-  const uint32_t n_anim = Le32(a, 0x10), tbl = Le32(a, 0x14), nb = Le32(a, 0x18), nombres = Le32(a, 0x1C);
-  if (k >= n_anim || nb == 0 || nb > 128 || nombres + 32 * nb > a.size()) return false;
+  retarget::Clip clip;
+  if (!retarget::Resolver(bsk,codigo,global,propio,clip)) return false;
+  const uint32_t blk=clip.bloque, k=clip.indice, alm=clip.almacen, nb=clip.huesos, nombres=clip.nombres;
+  const auto& a = alm == 0 ? global : propio;
   an.codigo = codigo;
   an.cmn = cmn;
   for (uint32_t w = 0; w < 11; ++w) an.bloque[w] = Le32(bsk, blk + 4 + 4 * w);
@@ -616,12 +631,11 @@ bool Copiar(uint8_t* base, Anim& an, const std::vector<uint8_t>& bsk, uint32_t c
   const uint32_t extra_iw5 = an.bloque[5], extra_iw6 = an.bloque[6], extra_iw7 = an.bloque[7];
   an.bloque[6] = 0xFFFFFFFFu;   // A+0x62C: sin clip secundario
   an.bloque[7] = 0xFFFFFFFFu;   // A+0x638: sin tercer clip
-  const size_t e = tbl + 16 * k;
+  const size_t e = clip.registro;
   an.flags = Le32(a, e) & ~0x10u;
   an.var = Le32(a, e + 4);
   an.cuadros = Le32(a, e + 8);
   const uint32_t off = Le32(a, e + 12), per = (Le32(a, e) & 0x10) ? 3 : 2;
-  if (off + 4 * per * nb > a.size()) return false;
   // Las #AMM de IW SI tienen la 3a pista (flag 0x10 del registro: 165 de las 472.502 animaciones del DATA_CMN), pero
   // NINGUNA de las alcanzables desde los #BSK de los minijuegos la lleva: barridas las tablas de codigos de 204, 912,
   // 915, 920, 921, 922, 925, 928 y 931 (ambos almacenes: propio, pool 3, y el global de 204/0), 0 animaciones con 0x10.
@@ -706,6 +720,11 @@ bool Copiar(uint8_t* base, Anim& an, const std::vector<uint8_t>& bsk, uint32_t c
 // de antes. Tasas leidas (Viewer_StateFlyUpdate0, 431615-431800): al reposo 0x800 1/10; 0x329/0x32A 1/15; 0x328 1/20;
 // 0x324 1/18; desde 0x330 siempre 1/15; el resto de llamadas usa 1/15 (o 1/5). La transicion lleva una clave por cuadro.
 constexpr uint32_t kTransicion = 0x7FE, kMaxMezcla = 20;
+bool Locomocion(uint32_t c) {
+  return (c>=kPrimero && c<kPrimero+kN) || (c>=0x800 && c<=0x841) ||
+         (c>=0x970 && c<=0x99B) || (c>=kSaltoPrep && c<=kDespegueVuelo) ||
+         (c>=kCellQuieto && c<=kCellParar) || c==kCorredor || c==0x8F1;
+}
 // 06: tasas de IW (peso += 1/n por cuadro; 1 = corte seco, sin rampa). Del visor de vuelo
 // (iw_sles55347.c): ->0x800 1/10 (Viewer_StateFlyUpdate0 431700-431705); ->0x329/0x32A 1/15
 // (431708, 431713); ->0x328 1/20 (431717-431725); ->0x324 1/18 (431735-431741); ->0x32D 1/10
@@ -713,6 +732,7 @@ constexpr uint32_t kTransicion = 0x7FE, kMaxMezcla = 20;
 // ->0x323 1/5 (Viewer_StatePoseDive 430795-430800); ->0x321 1/10 (Viewer_StatePoseTurn
 // 430742-430749); desde 0x330 SIEMPRE 1/15 (los `if (iVar1 == 0x330) f = 15` de todos).
 uint32_t CuadrosMezcla(uint32_t de, uint32_t a) {
+  if (ModelosB3HD() && Locomocion(a) && (Locomocion(de) || de==kTransicion)) return 4;
   if (de == 0x330) return 15;
   switch (a) {
     case 0x320: return 10;   // original800 DECIMAL; 0x800 es el reposo de campo
@@ -758,6 +778,7 @@ uint32_t CuadrosMezcla(uint32_t de, uint32_t a) {
 bool CorteMezcla(uint32_t de, uint32_t a) {
   if ([] { static const bool v = std::getenv("DBZ3_MEZCLA_FORZADA") != nullptr; return v; }()) return false;   // prueba: fundir aunque IW corte
   if (de == 0x330) return false;                          // de 0x330 siempre hay rampa (1/15)
+  if (ModelosB3HD() && (Locomocion(de) || de==kTransicion) && Locomocion(a)) return false;
   if (de >= kQteBase || a >= kQteBase) return true;       // poses de los minijuegos: corte
   // PUL-IW-ANIM (dbz3_iw_mezcla_entrada_vuelo_original): de los 38 CharModel_SetAnimBlend del visor (EU 0x33EB30-0x341770)
   // el unico que parte de una animacion ajena al visor es la entrada FlyingMinigameCharacterHeightPosition EU 0x341770
@@ -889,16 +910,29 @@ void RegistrarVisemas(uint8_t* base) {
   }
 }
 // R23 BOCA-02: banco #AMK del actor IW (ADX_USA/JPN.AFS, entrada BancoActor-1, como Bubbles) -> boca::Hablar.
+struct PistaBocaIW {
+  int entrada = -1;
+  std::vector<uint8_t> datos;
+};
+const PistaBocaIW& PistaBoca(uint32_t cmn, bool japones) {
+  static const auto iw = P::BuscarIW();
+  static const auto elf = P::LeerElf(iw);
+  static std::map<std::pair<uint32_t, bool>, PistaBocaIW> amks;
+  auto [it, nueva] = amks.try_emplace({cmn, japones});
+  auto& pista = it->second;
+  if (nueva) pista.entrada = apev::BancoBoca(elf, cmn);
+  if (pista.datos.empty() && pista.entrada >= 0) {
+    P::AfsPs2 afs;
+    if (afs.Abrir(iw, japones ? "ADX_JPN.AFS" : "ADX_USA.AFS"))
+      pista.datos = afs.Entrada(size_t(pista.entrada));
+  }
+  return pista;
+}
 bool HablarIW(uint8_t* base,uint32_t x,uint32_t cmn,int clip,bool japones,bool intro7db=false) {
-  static const auto iw=P::BuscarIW();
-  static const auto elf=P::LeerElf(iw);
-  static std::map<std::pair<uint32_t,bool>,std::vector<uint8_t>> amks;
-  auto [it,nueva]=amks.try_emplace({cmn,japones});
-  const int entrada=apev::BancoBoca(elf,cmn);
-  if(nueva && entrada>=0){P::AfsPs2 afs;if(afs.Abrir(iw,japones?"ADX_JPN.AFS":"ADX_USA.AFS"))it->second=afs.Entrada(size_t(entrada));}
-  const bool ok=boca::Hablar(base,x,it->second,clip,!intro7db,intro7db);
+  const auto& pista = PistaBoca(cmn, japones);
+  const bool ok=boca::Hablar(base,x,pista.datos,clip,!intro7db,intro7db);
   if(ok)AnotarHablante(x);
-  REXLOG_INFO("dbz3 boca: IW AP8 luchador 0x{:08X} CMN{} AMK {} ({} B) clip {} -> {}",x,cmn,entrada,it->second.size(),clip,
+  REXLOG_INFO("dbz3 boca: IW AP8 luchador 0x{:08X} CMN{} AMK {} ({} B) clip {} -> {}",x,cmn,pista.entrada,pista.datos.size(),clip,
               ok?"habla":"no");
   return ok;
 }
@@ -1039,6 +1073,13 @@ void Muestra(uint8_t* base, uint32_t trk, bool angular, float f, float out[3]) {
   while (a + 1 < nk && cuadro(a + 1) <= f) ++a;
   const uint32_t b = a + 1 < nk ? a + 1 : a;
   const float fa = cuadro(a), fb = cuadro(b), u = fb > fa ? std::clamp((f - fa) / (fb - fa), 0.0f, 1.0f) : 0.0f;
+  if (angular && u>0 && u<1) {
+    retarget::Giro ga{},gb{},g{};
+    for (int c=0;c<3;++c) { ga[c+1]=uint16_t(valor(a,c)); gb[c+1]=uint16_t(valor(b,c)); }
+    retarget::EscribirGiro(g,retarget::Interpolar(retarget::Orientacion(ga),retarget::Orientacion(gb),u),ga);
+    for (int c=0;c<3;++c) out[c]=float(g[c+1]);
+    return;
+  }
   for (int c = 0; c < 3; ++c) {
     float d = valor(b, c) - valor(a, c);
     if (angular) d = float(int16_t(uint16_t(int32_t(d))));   // por el camino corto
@@ -1102,11 +1143,16 @@ void CrearTransicion(uint8_t* base) {
   for (uint32_t c = 0; c < Total(); ++c) {
     const Anim& a = AnimN(c);
     for (size_t w = 0; w < a.sufijos.size(); ++w) {
-      if (std::find(t.sufijos.begin(), t.sufijos.end(), a.sufijos[w]) != t.sufijos.end()) continue;
-      std::array<uint32_t, 2> pj{0, 0};
+      const auto it=std::find(t.sufijos.begin(), t.sufijos.end(), a.sufijos[w]);
+      const size_t idx=size_t(it-t.sufijos.begin());
+      if (it==t.sufijos.end()) {
+        t.sufijos.push_back(a.sufijos[w]);
+        t.pistas.push_back({});
+      }
+      auto& pj=t.pistas[idx];
       for (uint32_t i = 0; i < 2; ++i) {
         const uint32_t src = a.pistas[w][i], tam = 12 + (kMaxMezcla + 1) * (i == 0 ? 8 : 16);
-        if (!src) continue;
+        if (!src || pj[i]) continue;
         const uint32_t g = dbz3::roster::GuestAlloc(tam);
         if (!g) return;
         for (uint32_t q = 0; q < 8; q += 4) REX_STORE_U32(g + q, REX_LOAD_U32(src + q));   // cabecera de la pista
@@ -1114,8 +1160,6 @@ void CrearTransicion(uint8_t* base) {
         for (uint32_t q = 12; q < tam; ++q) REX_STORE_U8(g + q, REX_LOAD_U8(src + 12 + (q - 12) % (i == 0 ? 8 : 16)));
         pj[i] = g;
       }
-      t.sufijos.push_back(a.sufijos[w]);
-      t.pistas.push_back(pj);
     }
   }
   g_ex.push_back(std::move(t));
@@ -1169,20 +1213,8 @@ void CuaternionDeMatriz(const Mat3& R, double q[4]) {
   }
 }
 void Slerp(const double q0[4], const double q1[4], double t, double out[4]) {
-  double b[4];
-  std::copy(q1, q1 + 4, b);
-  double d = q0[0] * b[0] + q0[1] * b[1] + q0[2] * b[2] + q0[3] * b[3];
-  if (d < 0) {
-    for (double& x : b) x = -x;
-    d = -d;
-  }
-  if (d > 0.9995) {
-    std::copy(q0, q0 + 4, out);
-    return;
-  }
-  const double th0 = std::acos(std::clamp(d, -1.0, 1.0)), th = th0 * t;
-  const double s0 = std::sin(th0 - th) / std::sin(th0), s1 = std::sin(th) / std::sin(th0);
-  for (int i = 0; i < 4; ++i) out[i] = s0 * q0[i] + s1 * b[i];
+  const auto q=retarget::Interpolar({q0[0],q0[1],q0[2],q0[3]},{q1[0],q1[1],q1[2],q1[3]},t);
+  std::copy(q.begin(),q.end(),out);
 }
 void MatrizDeCuaternion(const double q[4], Mat3& R) {
   const double w = q[0], x = q[1], y = q[2], z = q[3];
@@ -1199,6 +1231,12 @@ void MatrizDeCuaternion(const double q[4], Mat3& R) {
 void EulerDeMatriz(const Mat3& R, double out[3]) {
   constexpr double kU = 3.14159265358979323846 / 32768.0;
   out[1] = std::asin(std::clamp(-R.m[2][0], -1.0, 1.0)) / kU;
+  if (std::abs(R.m[2][0])>1.-1.e-10) {
+    // Con Y a +/-90 solo queda determinado X-/+Z. Elegir Z=0.
+    out[0]=std::atan2(-R.m[1][2],R.m[1][1])/kU;
+    out[2]=0;
+    return;
+  }
   out[0] = std::atan2(R.m[2][1], R.m[2][2]) / kU;
   out[2] = std::atan2(R.m[1][0], R.m[0][0]) / kU;
 }
@@ -1206,13 +1244,20 @@ void EulerDeMatriz(const Mat3& R, double out[3]) {
 // Rellena la transicion: de `de` en su cuadro `f` a `a` en su cuadro 0. false si alguna no es de IW.
 bool PrepararTransicion(uint8_t* base, uint32_t de, float f, uint32_t a) {
   const Anim *A = AnimDe(de), *B = AnimDe(a), *T = AnimDe(kTransicion);
-  if (!A || !B || !T) return false;
-  const uint32_t n = CuadrosMezcla(de, a);
+  if (!A || !B || !T || !std::isfinite(f) || !B->cuadros) return false;
+  const bool suave=ModelosB3HD();
+  if (B->cuadros<3 && !(suave && Locomocion(a))) return false;
+  // La caida 915/0x22 solo tiene dos cuadros. Intercalar un paso de
+  // mezcla sin avanzar el reloj del destino mas alla de su ultima clave.
+  const uint32_t n = std::min(CuadrosMezcla(de,a),std::max(2u,B->cuadros-1));
   g_mezcla = n;
   for (size_t w = 0; w < T->sufijos.size(); ++w) {
     auto pista = [&](const Anim* x, uint32_t i) -> uint32_t {
       for (size_t k = 0; k < x->sufijos.size(); ++k)
-        if (x->sufijos[k] == T->sufijos[w]) return x->pistas[k][i];
+        if (x->sufijos[k] == T->sufijos[w]) {
+          const uint32_t p=x->pistas[k][i];
+          return p && REX_LOAD_U32(p+8) ? p : 0;
+        }
       return 0;
     };
     for (uint32_t i = 0; i < 2; ++i) {
@@ -1220,7 +1265,8 @@ bool PrepararTransicion(uint8_t* base, uint32_t de, float f, uint32_t a) {
       if (!dst) continue;
       const bool ang = i == 0;
       const uint32_t pa = pista(A, i), pb = pista(B, i);
-      if (!pa && !pb) continue;   // ninguna la mueve: se queda como estaba
+      // 7FE se reutiliza. No heredar una pista de otro actor/mezcla.
+      if (!pa && !pb) { std::memset(base+dst+8,0,4); continue; }
       // pose de partida: A en su cuadro f (sin pista o sin claves en A: la de B, nunca ceros)
       float va[3] = {}, vb0[3] = {};
       Muestra(base, pb ? pb : pa, ang, pb ? 0.0f : f, vb0);
@@ -1241,8 +1287,9 @@ bool PrepararTransicion(uint8_t* base, uint32_t de, float f, uint32_t a) {
       for (uint32_t k = 0; k <= n; ++k) {   // clave por cuadro: B avanza (su cuadro k) y el peso sube k/n
         float vb[3];
         std::copy(va, va + 3, vb);
-        if (pb) Muestra(base, pb, ang, float(k), vb);
-        const float w = float(k) / float(n);
+        if (pb) Muestra(base, pb, ang, float(std::min(k,B->cuadros-1)), vb);
+        const float u = float(k) / float(n);
+        const float w = suave ? u*u*(3-2*u) : u;
         const uint32_t e = dst + 12 + paso * k;
         if (ang && k > 0) {
           double qb[4] = {}, qm[4] = {}, v[3] = {};
@@ -1294,6 +1341,24 @@ bool PrepararTransicion(uint8_t* base, uint32_t de, float f, uint32_t a) {
           }
         }
       }
+      if (ang && suave) {
+        std::array<retarget::Giro,kMaxMezcla+1> giros{};
+        for (size_t j=0;j<=n;++j) for (size_t c=0;c<4;++c)
+          giros[j][c]=REX_LOAD_U16(dst+12+8*j+2*c);
+        bool salto=false;
+        for (size_t j=1;j<=n;++j)
+          salto |= std::abs(retarget::Dot(retarget::Orientacion(giros[j-1]),retarget::Orientacion(giros[j])))<=.5001;
+        if (salto) {
+          const auto inicial=retarget::Orientacion(giros[0]),fin=retarget::Orientacion(giros[n]);
+          for (size_t j=1;j<n;++j) {
+            retarget::EscribirGiro(giros[j],retarget::Interpolar(inicial,fin,double(j)/n),giros[j-1]);
+            for (size_t c=1;c<4;++c) {
+              const auto v=std::byteswap(giros[j][c]);
+              std::memcpy(base+dst+12+8*j+2*c,&v,2);
+            }
+          }
+        }
+      }
     }
   }
   // R6 (NB014): la transicion llevaba el bloque y las banderas del reposo comun (0x800); con las poses de los minijuegos de
@@ -1312,6 +1377,12 @@ bool PrepararTransicion(uint8_t* base, uint32_t de, float f, uint32_t a) {
     // eANI2: cada luchador puede llevar su almacen propio (AlmacenIw): la fila va en todos los #ACM instalados vivos.
     for (const CacheCuerpo& q : g_cache) {
       if (q.acm < 0x10000000u || q.acm >= 0xF0000000u || REX_LOAD_U32(q.acm + 0x14) != q.tabla) continue;
+      // El lector de B3 espera al menos una clave si hay puntero. Publicar
+      // NULL en los canales inactivos y restaurar el enlace al reutilizarlos.
+      for (const auto& canal:q.transicion) {
+        const uint32_t v=REX_LOAD_U32(canal.pista+8) ? std::byteswap(canal.valor) : 0;
+        std::memcpy(base+canal.campo,&v,4);
+      }
       for (uint32_t c = 0; c < Total(); ++c)
         if (AnimN(c).codigo == kTransicion) {
           const uint32_t e = Abs(q.tabla, q.acm) + 16 * (q.base_idx + c);
@@ -1393,8 +1464,8 @@ bool Leer(uint8_t* base) {
     // 915 (el modelo del visor de vuelo) lleva el #BSK en el hijo 3 y su #AMM en el 0; 922/914, en el 0 y el 1
     const bool ok = e.entrada == kIwFid    ? Copiar(base, an, comun, e.codigo, global, {}, e.girar, uint32_t(e.entrada))
                     // en el visor de vuelo el "almacen 0" es su propio #AMM (hijo 0), no el global de 204
-                    // y sus poses van de lado como el scatto (+X): con la raiz girada
-                    : e.entrada == kIwVuelo ? Copiar(base, an, P::HijoAmb(amb, 3), e.codigo, P::HijoAmb(amb, 0), P::HijoAmb(amb, 0), e.codigo >= 0x320 && e.codigo <= 0x330, uint32_t(e.entrada))
+                    // y sus poses ya miran a +Z (girarlas segun la inclinacion torcia ~85 grados las erguidas)
+                    : e.entrada == kIwVuelo ? Copiar(base, an, P::HijoAmb(amb, 3), e.codigo, P::HijoAmb(amb, 0), P::HijoAmb(amb, 0), false, uint32_t(e.entrada))
                                            : Copiar(base, an, P::HijoAmb(amb, 0), e.codigo, global, P::HijoAmb(amb, 1), false, uint32_t(e.entrada));
     // DS89: el salto de Cell (914 0x1F-0x24 y la frenada 0x18) tambien lleva la cadera en coordenadas de IW; se le quita
     // el origen XZ como a las entradas/finales y la mueve la fisica del port.
@@ -1494,6 +1565,30 @@ bool Leer(uint8_t* base) {
     g_callada = false;
     REXLOG_INFO("dbz3 anim: {} poses de botones de IW leidas", leidas);
   }
+  if (ModelosB3HD()) {
+    // Trabajar en las copias privadas, despues de los giros de WAIST. Las
+    // claves se almacenan BE. Los originales y los tiempos AP quedan intactos.
+    std::vector<retarget::Giro> pista;
+    for (uint32_t j=0;j<Total();++j) {
+      const auto& a=AnimN(j);
+      const bool ciclo=retarget::Ciclo(a.cmn,CodigoOriginalIW(a.codigo));
+      if (ciclo && (a.codigo==0x1A || a.codigo==0x1D || a.codigo==kCellScatto+1 || a.codigo==kCellScatto+4))
+        CerrarRaiz(base,a);
+      for (const auto& par:a.pistas) {
+        const uint32_t p=par[0], n=p ? REX_LOAD_U32(p+8) : 0;
+        if (n<2 || n>8192) continue;
+        pista.resize(n);
+        for (size_t i=0;i<n;++i) for (size_t k=0;k<4;++k)
+          pista[i][k]=REX_LOAD_U16(p+12+8*i+2*k);
+        retarget::Suavizar(pista,ciclo);
+        for (size_t i=0;i<n;++i) for (size_t k=1;k<4;++k) {
+          const uint16_t v=std::byteswap(pista[i][k]);
+          std::memcpy(base+p+12+8*i+2*k,&v,2);
+        }
+        RefrescarGuarda(base,p,n,true);
+      }
+    }
+  }
   CrearTransicion(base);
   // s10 (G01_iw_cam): dejar en el registro de que copia se leyeron los clips y en que region. Es la comprobacion de
   // que USA/EU no se mezclan: la misma `iw` sirve DATA_CMN y DATA_ENG (europea, SLES_553.47) o DATA_USA (americana,
@@ -1510,11 +1605,13 @@ bool Leer(uint8_t* base) {
 }
 
 // Bloque de huesos de una animacion para el #ACM global de B3, casando los huesos por nombre sin prefijo.
-uint32_t Bloque(uint8_t* base, uint32_t acm, const Anim& an, bool relativo) {
+uint32_t Bloque(uint8_t* base, uint32_t acm, const Anim& an, bool relativo,CacheCuerpo& cache) {
   const uint32_t nb = REX_LOAD_U32(acm + 0x18), nombres = Abs(REX_LOAD_U32(acm + 0x1C), acm);
-  if (nb == 0 || nb > 128) return 0;
+  if (nb == 0 || nb > 128 || nombres<0x10000000u || nombres>0xF0000000u-32*nb) return 0;
   const uint32_t g = dbz3::roster::GuestAlloc(8 * nb);
   if (!g) return 0;
+  // GuestAlloc puede reciclar un bloque. Un canal ausente debe quedar a cero.
+  std::memset(base+g,0,8*nb);
   for (uint32_t j = 0; j < nb; ++j) {
     char n[32];
     for (uint32_t k = 0; k < 32; ++k) n[k] = char(REX_LOAD_U8(nombres + 32 * j + k));
@@ -1522,8 +1619,13 @@ uint32_t Bloque(uint8_t* base, uint32_t acm, const Anim& an, bool relativo) {
     size_t w = 0;
     while (w < an.sufijos.size() && an.sufijos[w] != s) ++w;
     if (w == an.sufijos.size()) continue;
-    for (uint32_t i = 0; i < 2; ++i)
-      if (const uint32_t p = an.pistas[w][i]) REX_STORE_U32(g + 4 * (2 * j + i), relativo ? p - acm : p);
+    for (uint32_t i = 0; i < 2; ++i) {
+      const uint32_t p=an.pistas[w][i];
+      if (!p) continue;
+      const uint32_t campo=g+4*(2*j+i), valor=relativo ? p-acm : p;
+      if (an.codigo==kTransicion) cache.transicion.push_back({campo,p,valor});
+      REX_STORE_U32(campo,valor);
+    }
   }
   return g;
 }
@@ -1570,7 +1672,8 @@ uint32_t AlmacenIw(uint8_t* base, uint32_t modelo) {
   const uint32_t h = REX_LOAD_U32(modelo + 4);
   if (global || !ok(h)) return 0;
   const uint32_t mg = REX_LOAD_U32(h) & 0x00FFFFFFu;
-  const uint32_t nh = REX_LOAD_U32(h + ((mg == 0x00415747u || mg == 0x00414D47u) ? 0x10 : 0x20));   // #AWG/#AMG o #AWO
+  const bool awo=mg==0x0041574Fu;
+  const uint32_t nh = REX_LOAD_U32(h + ((awo || mg == 0x00415747u || mg == 0x00414D47u) ? 0x10 : 0x20));
   if (!nh || nh > 256) return 0;
   uint32_t mejor = 0, cubre0 = 0, cubre_mejor = 0;
   for (uint32_t k = 0; k < 8; ++k) {
@@ -1621,6 +1724,7 @@ bool InstalarCuerpo(uint8_t* base, uint32_t A, uint32_t& csk, uint32_t& hueco, u
     for (const auto& r : c->reservas)
       if (!sin_liberar) dbz3::roster::GuestFree(r[0]), g_bytes_iw -= r[1];
     c->reservas.clear();
+    c->transicion.clear();
     c->acm = 0;
     const uint32_t nt = dbz3::roster::GuestAlloc(16 * (n + Total()));
     if (!nt) return fallo("sin memoria (#ACM)", n, Total());
@@ -1628,7 +1732,7 @@ bool InstalarCuerpo(uint8_t* base, uint32_t A, uint32_t& csk, uint32_t& hueco, u
     g_bytes_iw += 16 * (n + Total());
     for (uint32_t k = 0; k < 4 * n; ++k) REX_STORE_U32(nt + 4 * k, REX_LOAD_U32(tbl + 4 * k));
     for (uint32_t q = 0; q < Total(); ++q) {
-      const uint32_t b = Bloque(base, acm, AnimN(q), rel), e = nt + 16 * (n + q);
+      const uint32_t b = Bloque(base, acm, AnimN(q), rel,*c), e = nt + 16 * (n + q);
       if (!b) return fallo("sin bloque de animacion", AnimN(q).codigo, 0);
       c->reservas.push_back({b, 8 * REX_LOAD_U32(acm + 0x18)});
       g_bytes_iw += 8 * REX_LOAD_U32(acm + 0x18);
@@ -1937,14 +2041,21 @@ void Reproducir(uint32_t x, uint32_t codigo, bool sujetar, uint32_t tope, uint32
   g_pose = codigo ? 1 : 0;
   Pedir({x, kModoPose, codigo ? 1 : 0, false, codigo, sujetar, tope, luego});
 }
+OrigenIW OrigenCodigoIW(uint32_t codigo,uint32_t actor) {
+  if (actor==912) return {912,codigo};
+  if (codigo>=kPrimero && codigo<kPrimero+kN) return {915,codigo};
+  if (codigo==kCorredor) return {925,4};
+  if (codigo==0xF20) return {915,0x57A};
+  for (const Extra& e:kExtras)
+    if ((e.como ? e.como : e.codigo)==codigo) return {uint32_t(e.entrada),e.codigo};
+  if (codigo>=kQteBase) for (const auto& q:kQte)
+    if (AliasQte(q.cmn,q.codigo)==codigo) return {q.cmn,q.codigo};
+  return {actor,codigo};
+}
 uint32_t CodigoOriginalIW(uint32_t codigo) {
   // Los modelos IW consumen el #BSK original, no el #CSK con alias de B3.
   // como==0 significa «sin alias»: el codigo0 no es la entrada0x11D.
-  for (const Extra& e : kExtras) if (e.como && e.como == codigo) return e.codigo;
-  for (const QteAnim& q : kQte) if (AliasQte(q.cmn, q.codigo) == codigo) return q.codigo;
-  if (codigo == 0xF20) return 0x57A;   // reposo propio de NB013
-  if (codigo == kCorredor) return 4;   // carrera del #BSK de Piccolo925
-  return codigo;
+  return OrigenCodigoIW(codigo,0).codigo;
 }
 void ReiniciarPose(uint32_t x,uint32_t codigo,bool sujetar) {
   if(!codigo){Reproducir(x,0);return;}
@@ -2054,7 +2165,8 @@ void VolcarHuesos(uint8_t* base) {
     const uint32_t h = REX_LOAD_U32(modelo + 4);
     if (!valido(h, 0x28)) continue;
     const bool awg = (REX_LOAD_U32(h) & 0x00FFFFFFu) == 0x00415747u || (REX_LOAD_U32(h) & 0x00FFFFFFu) == 0x00414D47u;  // #AWG/#AMG
-    const uint32_t nh = REX_LOAD_U32(h + (awg ? 0x10 : 0x20)), nombres = Abs(REX_LOAD_U32(h + (awg ? 0x1C : 0x24)), h),
+    const bool awo=(REX_LOAD_U32(h)&0x00FFFFFFu)==0x0041574Fu;
+    const uint32_t nh = REX_LOAD_U32(h + (awg || awo ? 0x10 : 0x20)), nombres = Abs(REX_LOAD_U32(h + (awg ? 0x1C : 0x24)), h),
                    mats = REX_LOAD_U32(modelo + 0x408);
     if (!nh || nh > 256 || !valido(nombres, size_t(nh) * 32) || !valido(mats, size_t(nh) * 64)) continue;
     auto fl = [&](uint32_t a) { const uint32_t u = REX_LOAD_U32(a); float v; std::memcpy(&v, &u, 4); return v; };
@@ -2134,6 +2246,18 @@ void Tick(PPCContext& ctx, uint8_t* base) {
   // precede. DBZ3_IW_LEER_TARDE=1: como antes.
   static const bool leer_tarde = [] { const char* v = std::getenv("DBZ3_IW_LEER_TARDE"); return v && *v == '1'; }();
   if (!leer_tarde && !g_leida && dbz3::iwmini::Activo()) Leer(base);
+  // NB014: leer los AMK durante el paisaje 877, en el mismo hilo que HablarIW.
+  // El primer acceso en la orden E5 bloqueaba el dibujo hasta el paso 7 de 4B0.
+  // Solo se preparan datos. Cada boca sigue arrancando con la orden del ELF.
+  if (!leer_tarde && dbz3::iwmini::EntradaNB014() && boca::Activo() && dbz3::iwtrad::Activo()) {
+    static bool leidos[2]{};
+    const bool japones = REX_LOAD_U8(dbz3::GA(0x824BA110) + 0x2C0C9) == 0;
+    if (!leidos[japones]) {
+      PistaBoca(922, japones);
+      PistaBoca(920, japones);
+      leidos[japones] = true;
+    }
+  }
   // Solo identifica los reinicios realmente consumidos en ESTE despacho.
   uint64_t reinicios[2] = {};
   Prueba(base);
@@ -2174,6 +2298,20 @@ void Tick(PPCContext& ctx, uint8_t* base) {
       REXLOG_INFO("dbz3 boca: original MinigameMouthAnimations lado {} clip 0x{:X}", lado, clip);
       HablarIW(base, x, apev::CmnActor(REX_LOAD_U32(x + 7420)), clip,
                REX_LOAD_U8(dbz3::GA(0x824BA110) + 0x2C0C9) == 0);
+    }
+  }
+  // IW2: las frases de NB014, con la linea y el luchador que pide el original
+  if (dbz3::iwtrad::Activo()) {
+    const uint32_t mgr = REX_LOAD_U32(kMgrPtr);
+    for (int lado = 0, linea = 0; dbz3::iwtrad::TomarFrase(lado, linea);) {
+      if (lado < 0 || lado > 1 || mgr < 0x10000000u || mgr >= 0xF0000000u) continue;
+      static const auto elf = P::LeerElf(P::BuscarIW());
+      const int perfil = apev::PerfilAdx(apev::CmnActor(REX_LOAD_U32(mgr + kX0 + uint32_t(lado) * kXPaso + 7420)));
+      const int entrada = apev::EntradaAdxPerfil(elf, perfil, linea);
+      REXLOG_INFO("dbz3 iw2: frase NB014 lado {} linea 0x{:X} perfil {} -> ADX {}", lado, linea, perfil, entrada);
+      if (entrada >= 0 && !dbz3::settings::AudioMute())
+        P::OirAdxPs2(P::BuscarIW(), REX_LOAD_U8(dbz3::GA(0x824BA110) + 0x2C0C9) == 0 ? "ADX_JPN.AFS" : "ADX_USA.AFS",
+                     entrada, float(dbz3::settings::MasterVolume()));
     }
   }
   // R23 prueba: DBZ3_TEST_BOCA="cmn,clip" hace hablar al jugador 1 cada 4 s con el AMK de ese actor IW (el mismo camino
@@ -2329,27 +2467,30 @@ void Tick(PPCContext& ctx, uint8_t* base) {
       std::memcpy(&fm, &cm, 4);
       // El destino avanza durante el fundido. Sus AP no estan en el clip
       // sintetico 7FE: consumirlas aqui antes de salir por continue.
-      AvanzarEventos(ctx, base, l.x, codigo, l.cuadro_ev, std::min(fm, float(g_mezcla)));
+      const Anim* b=AnimDe(codigo);
+      const float sigue=b && b->cuadros ? float(std::min(g_mezcla,b->cuadros-1)) : 0.f;
+      if (!std::isfinite(fm)) fm=float(g_mezcla);
+      AvanzarEventos(ctx, base, l.x, codigo, l.cuadro_ev, std::clamp(fm,0.f,sigue));
       if (fm + 0.5f < float(g_mezcla) && ++l.t_mezcla < 4 * int(g_mezcla) + 8) continue;
-      AvanzarEventos(ctx, base, l.x, codigo, l.cuadro_ev, float(g_mezcla));
+      AvanzarEventos(ctx, base, l.x, codigo, l.cuadro_ev, sigue);
       l.destino = 0;
       Arrancar(ctx, base, l.x, codigo, false);
       armaB(codigo);
-      l.cuadro = 0;
-      if (const Anim* b = AnimDe(codigo); b && b->cuadros > g_mezcla) {   // B ya avanzo g_mezcla cuadros en la mezcla
-        const float sigue = float(g_mezcla);
-        uint32_t u;
-        std::memcpy(&u, &sigue, 4);
-        REX_STORE_U32(l.x + kAnimObj + 0x608, u);
-      }
+      l.cuadro = std::bit_cast<uint32_t>(sigue);
+      REX_STORE_U32(l.x + kAnimObj + 0x608, l.cuadro);
       l.puesto = codigo;
-      l.reloj[0] = float(g_mezcla);   // DS103: el reloj propio sigue donde acabo la mezcla
-      l.cuadro_ev = float(g_mezcla);   // 06: B ya avanzo g_mezcla cuadros en la mezcla: sin repetir sus eventos
+      l.reloj[0] = sigue;
+      l.cuadro_ev = sigue;   // no repetir las AP del destino al salir de 7FE
       continue;
     }
-    // de una animacion de IW (la que se ve) a otra: primero la transicion (no en el scatto, que va por cuadros)
-    if (ahora != codigo && ahora == (l.puesto & 0xFFF) && l.modo != kModoScatto && ![] { static const bool v = std::getenv("DBZ3_SIN_MEZCLA") != nullptr; return v; }()) {
+    // 7FE es unico. Nunca reescribir una mezcla en curso del otro actor.
+    const bool ocupado=std::any_of(std::begin(g_l),std::end(g_l),[&](const Luchador& otro) {
+      return &l!=&otro && otro.modo!=kNada && otro.puesto==kTransicion;
+    });
+    if (!ocupado && ahora != codigo && ahora == (l.puesto & 0xFFF) &&
+        (l.modo != kModoScatto || ModelosB3HD()) && ![] { static const bool v = std::getenv("DBZ3_SIN_MEZCLA") != nullptr; return v; }()) {
       if (CorteMezcla(ahora, codigo)) {   // 06: IW cambia esta animacion sin rampa (ver CorteMezcla)
+        if (l.modo==kModoScatto) g_vista=l.fase;
         Arrancar(ctx, base, l.x, codigo, false);
         armaB(codigo);
         l.cuadro = 0;
@@ -2362,6 +2503,7 @@ void Tick(PPCContext& ctx, uint8_t* base) {
       float f;
       std::memcpy(&f, &cu, 4);
       if (PrepararTransicion(base, l.puesto, f, codigo)) {
+        if (l.modo==kModoScatto) g_vista=l.fase;
         PrepararContextoAp(l.x,codigo); // el destino, no el clip sintetico7FE
         Arrancar(ctx, base, l.x, kTransicion, false);
         // el cuerpo B no tiene la transicion generada (vive en el #ACM del A): va directo a la animacion destino.

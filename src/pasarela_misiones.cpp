@@ -18,8 +18,10 @@
 #include "reloj_prueba.h"
 #include "pasarela.h"
 #include "historia_b1_progreso.h"   // TRG1-F2: progreso de capitulos B1 (logica pura, verificable sin juego)
+#include "historia_b1_regiones.h"   // region de la ISO aceptada para el plan PAL de la historia (logica pura)
 #include "iw_nave_hud_b2.h"
 #include "pasarela_iw.h"
+#include "iw_mini_reglas.h"
 #include "iw_minijuegos.h"
 #include "iw_mini_vuelo.h"
 #include "cinematica.h"
@@ -55,6 +57,7 @@
 #include <sstream>
 #include <string>
 #include <thread>
+#include <optional>
 #include <vector>
 
 #include "generated/dbz3_init.h"
@@ -65,13 +68,92 @@
 #include "launcher/settings.h"
 
 #include <rex/cvar.h>
+#include "diag_lista_dibujo.h"
+REXCVAR_DEFINE_BOOL(dbz3_diag_lista_dibujo, false, "DBZ3/Dev", "Registro por dibujo para comparar con PS2 (pruebas.py)");
 #include <future>
+// OPUS-B1R (4/12): restos B1-10/11 de las escenas de B1, cada uno apagado hasta ser identico al par PCSX2 (fabrica/B1R).
+REXCVAR_DEFINE_BOOL(dbz3_historia_b1_escala, true, "DBZ3/Dev",
+                   "Escenas de B1: aplica la pista de escala del #AMM (placas PEFT de fondo, polvo, nubes).");
+REXCVAR_DEFINE_BOOL(dbz3_historia_b1_bilineal, true, "DBZ3/Dev",
+                   "Escenas de B1: filtro bilineal de texturas como el GS (nubes y placas sin pixelar).");
+REXCVAR_DEFINE_BOOL(dbz3_historia_b1_voz_ventana, true, "DBZ3/Dev",
+                   "Escenas de B1: corta cada voz donde el guion SPX reusa su canal o al acabar el fundido final.");
+REXCVAR_DEFINE_BOOL(dbz3_historia_b1_roll_pal, true, "DBZ3/Dev",
+                   "Escenas de B1: aplica el giro de la camara en la misma direccion que en PS2 PAL.");
+REXCVAR_DEFINE_BOOL(dbz3_historia_b1_salida_pal, true, "DBZ3/Dev",
+                   "Escenas de B1: mezcla la imagen final sobre negro con el brillo de salida de PS2 PAL.");
+REXCVAR_DEFINE_BOOL(dbz3_historia_b1_pos_reposo, true, "DBZ3/Dev",
+                   "Escenas de B1: la posicion de cada clave del #AMM se suma a la de reposo del modelo (escenarios en su sitio).");
+REXCVAR_DEFINE_BOOL(dbz3_historia_b1_cuaternion, true, "DBZ3/Dev",
+                   "Escenas de B1: interpola el giro entre claves del #AMM como cuaternion (como el original), no por angulos.");
+REXCVAR_DEFINE_BOOL(dbz3_historia_b1_pantalla_pal, true, "DBZ3/Dev",
+                   "Escenas de B1: coloca la imagen 1 px a la derecha y 2 px mas abajo, como la salida PAL de PS2.");
+REXCVAR_DEFINE_BOOL(dbz3_historia_b1_fundido_entrada, true, "DBZ3/Dev",
+                   "Escenas de B1: fundido desde negro al empezar (fundido_entrada del guion, 1 cuadro PAL = +0,01).");
+REXCVAR_DEFINE_BOOL(dbz3_historia_b1_camara_pal, true, "DBZ3/Dev",
+                   "Escenas de B1: cada camara empieza cuando acaba la anterior del mismo hilo (reloj PAL), no al plazo de la receta.");
+REXCVAR_DEFINE_BOOL(dbz3_historia_b1_hilos_pal, true, "DBZ3/Dev",
+                   "Escenas de B1: luces y animaciones encadenadas en un hilo siguen el reloj PAL de su clip, como las camaras.");
+REXCVAR_DEFINE_BOOL(dbz3_historia_b1_retardo_pal, true, "DBZ3/Dev",
+                   "Escenas de B1: la imagen va un cuadro PAL por detras del reloj, como la salida de PS2 (buffer anterior).");
+REXCVAR_DEFINE_BOOL(dbz3_historia_b1_capas, true, "DBZ3/Dev",
+                   "Escenas de B1: capas de color a pantalla completa del guion (fundidos a negro y destellos blancos entre tomas).");
+REXCVAR_DEFINE_BOOL(dbz3_historia_b1_nodos, true, "DBZ3/Dev",
+                   "Escenas de B1: el selector 0x38 tambien vale para nodos sin variantes (escenarios); un valor sin malla oculta el nodo.");
+REXCVAR_DEFINE_BOOL(dbz3_historia_b1_eje_cero, true, "DBZ3/Dev",
+                   "Escenas de B1: piezas de huesos con escala de reposo 0 (efectos de luz) se animan desde su malla local, no quedan en un punto.");
+REXCVAR_DEFINE_BOOL(dbz3_historia_b1_ct32, true, "DBZ3/Dev",
+                   "Escenas de B1: lee las texturas de 32 bits del #AMT (resplandores de efectos), antes quedaban sin textura.");
+REXCVAR_DEFINE_BOOL(dbz3_historia_b1_niebla_bgr, true, "DBZ3/Dev",
+                   "Escenas de B1: el color de niebla del guion va en orden azul-verde-rojo, como lo carga el original en el GS.");
+REXCVAR_DEFINE_BOOL(dbz3_historia_b1_niebla_gs, true, "DBZ3/Dev",
+                   "Escenas de B1: la niebla crece con la distancia y la densidad solo la recorta (como el VU1 del original).");
+REXCVAR_DEFINE_BOOL(dbz3_historia_b1_reloj_ee, false, "DBZ3/Dev",
+                   "Escenas de B1: aplica el reloj EE a los hilos visuales compatibles (requiere hilos_pal y tiene prioridad sobre tics_spx). OFF: con ON 1985c26 y 1985c32 empeoran; solo se enciende si el juez de 91 cortes no empeora ninguno.");
+REXCVAR_DEFINE_BOOL(dbz3_historia_b1_sombra_pal, false, "DBZ3/Dev",
+                   "Escena B1 1910: proyecta la sombra de Raditz desde el anclaje del modelo PAL.");
+REXCVAR_DEFINE_BOOL(dbz3_b1_cine_rapido, true, "DBZ3/Dev",
+                   "Escenas de B1: repartir el dibujo por franjas sin cambiar el reloj ni la resolucion.");
+#define DBZ3_B1_CVARS
+#include "escena_b1_perfil.h"
+#if REX_PLATFORM_WIN32
+#include <execution>
+#include <immintrin.h>
+#include "escena_b1_filtro.h"
+#define DBZ3_B1_FRANJAS
+#endif
+namespace dbz3::pasarela::cine1910 {
+inline bool EscalaB1() { return REXCVAR_GET(dbz3_historia_b1_escala); }
+inline bool BilinealB1() { return REXCVAR_GET(dbz3_historia_b1_bilineal); }
+inline bool VentanaVozB1() { return REXCVAR_GET(dbz3_historia_b1_voz_ventana); }
+inline bool RollPalB1() { return REXCVAR_GET(dbz3_historia_b1_roll_pal); }
+inline bool PosReposoB1() { return REXCVAR_GET(dbz3_historia_b1_pos_reposo); }
+inline bool CuaternionB1() { return REXCVAR_GET(dbz3_historia_b1_cuaternion); }
+inline bool PantallaPalB1() { return REXCVAR_GET(dbz3_historia_b1_pantalla_pal); }
+inline bool FundidoEntradaB1() { return REXCVAR_GET(dbz3_historia_b1_fundido_entrada); }
+inline bool CamaraPalB1() { return REXCVAR_GET(dbz3_historia_b1_camara_pal); }
+inline bool HilosPalB1() { return REXCVAR_GET(dbz3_historia_b1_hilos_pal); }
+inline bool RetardoPalB1() { return REXCVAR_GET(dbz3_historia_b1_retardo_pal); }
+inline bool CapasB1() { return REXCVAR_GET(dbz3_historia_b1_capas); }
+inline bool NodosB1() { return REXCVAR_GET(dbz3_historia_b1_nodos); }
+inline bool EjeCeroB1() { return REXCVAR_GET(dbz3_historia_b1_eje_cero); }
+inline bool Ct32B1() { return REXCVAR_GET(dbz3_historia_b1_ct32); }
+inline bool NieblaBgrB1() { return REXCVAR_GET(dbz3_historia_b1_niebla_bgr); }
+inline bool NieblaGsB1() { return REXCVAR_GET(dbz3_historia_b1_niebla_gs); }
+inline bool RelojEeB1() { return REXCVAR_GET(dbz3_historia_b1_reloj_ee); }
+inline bool SombraPalB1() { return REXCVAR_GET(dbz3_historia_b1_sombra_pal); }
+REXCVAR_DEFINE_BOOL(dbz3_historia_b1_tics_spx, true, "DBZ3/Dev",
+                   "Escena B1 1985: usa los tics PAL del SPX para las cadenas contrastadas de camara y actores.");
+inline bool TicsSpxB1() { return REXCVAR_GET(dbz3_historia_b1_tics_spx); }
+}
 #include "escena_b1_1910.inl"
 
 namespace dbz3::net {
 void InyectarPad(uint32_t usuario, int32_t botones);   // net/netplay_hooks.cpp (-1 = el mando de verdad)
 }
 namespace dbz3::hub {
+bool RequestBattleIW(int id1, int id2, int stage, bool p2_com, int time_s, int hp1, int hp2,
+                     int form1, int form2, std::vector<int> caps);
 void CustomCapsulesNext(bool on);   // hub.cpp: el siguiente combate con la lista Custom del jugador 1
 bool RequestBattleEx(int id1, int id2, int stage, bool p2_com, int time_s, int hp1, int hp2, int form1, int form2);
 bool RequestBattleB2(int id1, int id2, int stage, int hp1, int hp2, int form1, int form2, int suit1, int suit2, int cap1);
@@ -99,6 +181,7 @@ void PilotarAlDuelo(int fila);                                // tagteam_panel.h
 void RegistrarEleccion(void (*aviso)(int jugador, int id));  // tagteam_panel.h (personaje confirmado en la rueda)
 }
 #include "ingame/menu_pilot.h"
+#include "iw_gs_traductor.h"
 bool dbz3_select_live();   // select_ext.cpp: la rueda del select en pantalla
 namespace dbz3::ingame {
 uint32_t MainMenuObj();
@@ -134,7 +217,8 @@ bool Siguiente(int out[7], int vida);
 void Seguido(int vida);
 bool Encadenado();
 bool Seguir();
-void Levantado();   // prueba I sin cadena: el rival se levanta en el mismo combate (cuenta uno mas)
+bool RivalKO();
+void Levantado(bool contado);   // prueba I sin cadena: el rival se levanta en el mismo combate
 int ListaCapsulas();   // 0 Normal, 1 Custom (menu de la rueda)
 int DibujarPrincipalB2(ImDrawList* dl, const dbz3::ingame::style::Area& a, float t, uint16_t pressed, int& cursor);
 }  // namespace dbz3::pasarela::nave
@@ -143,12 +227,15 @@ namespace dbz3::pasarela {
 // DS135: datos de la tabla de IW que resuelve pasarela_iw.cpp (mismo namespace dbz3::pasarela).
 int VarianteB3IW(int id_iw, int variante);                 // traje/variante de IW -> forma inicial de B3
 int TecnicasMisionIW(int mision, int* salida, int max);    // tecnicas equipadas (IDs de capsula IW, SCD ya resueltos)
+std::optional<std::vector<int>> TomarEquipoIW();
 int PropiedadZeniCapsulaIW(int mision);                    // +5 de la capsula de Zeni equipada (0 = sin capsula)
 }  // namespace dbz3::pasarela
 
 // S3 (IW-A03 + IW-D01): resultado de mision con la formula original del ELF (rango con los contadores reales, Zenie
 // con las 6 dificultades y la capsula de Zeni, sin SCORE inventado ni BEST SCORE). Apagada: de serie sigue el
 // comportamiento anterior. Ver tools/iw_mips/mapa_recompensas.py (0 DIF contra el ELF EU y USA).
+REXCVAR_DEFINE_BOOL(dbz3_iw_entreno5, false, "DBZ3/IW",
+                    "Training No.5 con recuperacion de B3 (pruebas).");
 REXCVAR_DEFINE_BOOL(dbz3_iw_resultado_original, true, "DBZ3/IW",
                     "IW resultado de mision: rango, Zenie (6 dificultades y capsula) y TIME/RANK con la logica del ELF");
 
@@ -164,7 +251,9 @@ REXCVAR_DEFINE_BOOL(dbz3_iw_rango_fight40, true, "DBZ3/IW",
 REXCVAR_DEFINE_BOOL(dbz3_iw_rango_contadores, true, "DBZ3/IW",
                     "IW rango de mision: cuenta esquivas, teletransportes y carga de ki como el original; requiere resultado original");
 
+namespace dbz3::hub { void QueueSe(int); }
 namespace dbz3::combate { int PalabraIW(int lado, int k); }   // combate.h
+namespace dbz3::iwtrad { void LimpiarLatidoB2(); }             // iw_trad_bucle.cpp
 namespace dbz3::pasarela {
 #include "historia_b1_cache.inl"   // TRG1-ABRIR12: cache de escenas B1 desde la ISO del jugador
 }  // namespace dbz3::pasarela
@@ -196,11 +285,12 @@ struct Texto {
   const char *es = "", *en = "";
   const char* operator()() const { return T::T(es, en); }
 };
-REXCVAR_DEFINE_BOOL(dbz3_historia_b1, false, "DBZ3/Dev",
-                   "Historia de Budokai 1 experimental: titulos y prologo leidos de tu copia.");
+REXCVAR_DEFINE_BOOL(dbz3_b2_menu_replica, false, "DBZ3/Dev",   // decision del usuario 12/12: el menu principal es el de B3
+                    "Al salir de la Nave, mostrar la replica del menu principal de B2 (apagado: se vuelve a la Pasarela)");
+REXCVAR_DEFINE_BOOL(dbz3_historia_b1, false, "DBZ3/Mods", "Budokai 1 story in the HUB Gateway (beta)");
 
-REXCVAR_DEFINE_BOOL(dbz3_historia_b1_cine, false, "DBZ3/Dev",
-                   "Escena 3D de Saiyan 1 en Windows (requiere la cache PAL de la escena 1910).");
+REXCVAR_DEFINE_BOOL(dbz3_historia_b1_cine, true, "DBZ3/Dev",
+                   "Escenas 3D de la historia de B1 (se rehacen desde tu ISO PAL); solo con dbz3_historia_b1.");
 
 // TRG1-F2-PANO: la escena 3D de B1 llena la ventana 16:9 / 21:9 ensanchando el campo horizontal (misma FOV vertical, sin
 // estirar); el 2D (subtitulos, titulos, fundidos) no cambia. Un corte con huecos en los bordes vuelve a 4:3 con pilares.
@@ -208,11 +298,14 @@ REXCVAR_DEFINE_BOOL(dbz3_historia_b1_cine, false, "DBZ3/Dev",
 REXCVAR_DEFINE_BOOL(dbz3_historia_b1_panoramico, true, "DBZ3/Dev",
                    "Escenas 3D de la historia de B1 en panoramico (ensancha el campo, no estira); apagado = 4:3 con pilares.");
 
-// La historia de B1 no sale en 1.5.7. Un TOML antiguo no basta para abrirla:
-// solo el arnés de misiones, con el interruptor explícito, puede recuperarla.
-bool HistoriaB1Activa() {
-  return std::getenv("DBZ3_TEST_MISIONES") && REXCVAR_GET(dbz3_historia_b1);
-}
+// Historia B1 P1 (G7): la ISO PAL europea es la unica medida (43 registros, SLES_512.33).
+// Otra region (USA...) puede traer otra tabla: solo se acepta si el jugador lo pide, y el
+// plan de combates/escenas sigue siendo el PAL (se avisa en el registro).
+REXCVAR_DEFINE_BOOL(dbz3_historia_b1_otra_region, false, "DBZ3/Dev",
+                   "Historia de B1 con una ISO que no es la PAL europea (USA...): se acepta la lectura con aviso; el plan de combates y escenas solo esta verificado en PAL.");
+
+// D1: la historia de B1 es una opcion BETA del jugador (apagada de serie).
+bool HistoriaB1Activa() { return REXCVAR_GET(dbz3_historia_b1); }
 
 enum TipoPaso : int { kCharla, kCombate, kEleccion, kFinal, kInforme };
 struct Paso {
@@ -221,6 +314,7 @@ struct Paso {
   std::shared_ptr<cine1910::Player> cine_b1;
   int cine_spx = 0;        // escena 3D B1 por cargar al llegar a este paso (TRG1-ABRIR12); 0 = ninguna
   int salto_cine = 0;      // pasos que se saltan tras la escena (Saiyan 1: sus 8 laminas de subtitulos)
+  bool cine_fallo = false; // la escena no se pudo preparar: aviso en pantalla antes de seguir
   int lamina_b1 = -1;     // titulo o prologo B1; -1: charla habitual
   int quien = -1;          // charla/final: quien habla (su cara)
   bool derecha = false;    // charla: cara a la derecha (el rival)
@@ -228,6 +322,7 @@ struct Paso {
   std::string texto_propio;   // en lugar de `texto` (charlas armadas con nombres)
   int jugador = 0, forma1 = 0, rival = 0, forma2 = 0, mapa = kMapaPradera, tiempo = 0, vida2 = 0;
   int vida1_b1 = 0;       // solo vida inicial, no cambia el maximo de B3
+  bool arrastra_vida_b1 = false, arrastra_ki_b1 = false;   // B1: entra con lo que le quedo (0xFFFF, rivales seguidos)
   Reglas reglas;
   int desbloquea = -1;     // Bu: absorcion que gana al vencer (bit)
   int informe = -1;        // IW: mision (indice de g_iw) cuyo titulo y texto se ensenan
@@ -238,6 +333,8 @@ struct Paso {
   // (rec+26 = 1; -1 = COM, docs/12_conectores/10_arranque_combate_nativo.md s2.2) via hub::RequestBattleEx(p2_com=false),
   // que es el mismo que usa el Duelo 1P VS 2P. Apagado = todo como antes.
   bool p2_humano = false;
+  std::optional<std::vector<int>> equipo_iw;
+  int musica_b1 = -1;      // B1: indice de tema del registro (0..16)
 };
 
 // --- Saga de B1: los combates de la historia de Budokai 1 de la ISO del jugador ---
@@ -292,10 +389,10 @@ struct Absorcion {
   const char* carpeta;   // mod del traje ("" = el traje normal)
   Texto nombre;
 };
-const Absorcion kAbsorciones[] = {{"", {"Súper Bu", "Super Buu"}},
-                                  {"bu_absorbido_piccolo", {"Bu (Piccolo absorbido)", "Buu (Piccolo absorbed)"}},
-                                  {"bu_absorbido_gotenks", {"Bu (Gotenks absorbido)", "Buu (Gotenks absorbed)"}},
-                                  {"bu_absorbido_gohan", {"Bu (Gohan absorbido)", "Buu (Gohan absorbed)"}}};
+const Absorcion kAbsorciones[] = {{"", {"Súper Buu", "Super Buu"}},
+                                  {"bu_absorbido_piccolo", {"Buu (Piccolo absorbido)", "Buu (Piccolo absorbed)"}},
+                                  {"bu_absorbido_gotenks", {"Buu (Gotenks absorbido)", "Buu (Gotenks absorbed)"}},
+                                  {"bu_absorbido_gohan", {"Buu (Gohan absorbido)", "Buu (Gohan absorbed)"}}};
 constexpr int kNAbsorciones = int(std::size(kAbsorciones));
 int TrajeBu(int k) { return k <= 0 ? 0 : TrajeExtra(kSuperBu, kAbsorciones[k].carpeta); }
 constexpr int kFormaGotenSsj = 1, kFormaGohanDefinitivo = 3, kFormaGokuSsj3 = 4;   // tabla de formas (medida)
@@ -381,58 +478,26 @@ const char* FaltaIW(int id_iw) {
   }
   return it->second.c_str();
 }
-// Por que un entrenamiento de mandos de IW sigue en gris: la accion que pide no tiene equivalente medido en B3 (sondeo
-// de iw_fix 2026-10-17 con PilotoSecuencia, studies legacy/studies 6 .../informes/iw_INFORME.md §3). Se dice cual, en
-// vez del aviso generico; el vigilante solo puede contar lo que ya esta identificado con la sonda.
-const char* EntrenoSinPortar(int numero) {
-  // DS135: los cuatro que faltan, con el dato exacto de IW. La meta y el tiempo salen del registro de la mision
-  // (condicion -1, +0x0C = 3 -> 180 s) y del texto de DATA_USA (131 + numero); la accion, del decomp EU:
-  //  - voltereta: RollAndEvadeForward/Back/Left/Right 0x3E/0x3F/0x40/0x41 (EU 0x210030/0x20FB30/0x20F7D0/0x20F500)
-  //  - carrera/vuelo: DashForward..Right 0x3A-0x3D (EU 0x210E40..0x210310)
-  //  - burla: Taunt_35 (EU 0x213880);  item: ScriptCmd_ItemActivationDisplay (EU 0x25E450)
-  //  - persecucion: la misma que el Aura Burning (Dragon Rush en B3, 0x400-0x43F, medido en iw_fix 2026-10-17)
-  // B3 HD no tiene medido ninguno de esos codigos (los 0x3A-0x41 son de IW; el port solo tiene medidos 26 guardia,
-  // 38 esquiva, 39 teletransporte, 0x90/0x12D recuperacion y 0x400-0x43F Dragon Rush), asi que se dice cual falta.
-  switch (numero) {
-    case 3:   // DATA_USA 134: "Blow Away (P+K) + 3 persecuciones, x3" en 180 s
-      return T::T("Entrenamiento No.3 (3 veces: golpe fuerte P+K que manda lejos y 3 persecuciones): en IW el golpe es "
-                  "el ataque fuerte y la persecución su secuencia; en B3 solo está medido el Dragon Rush "
-                  "(0x400-0x43F) y no se ha medido el golpe que manda lejos. Sin portar.",
-                  "Training No.3 (3 times: P+K blow away and 3 pursuits): in IW the blow is the heavy attack and the "
-                  "pursuit its sequence; in Budokai 3 only the Dragon Rush (0x400-0x43F) is measured, not the "
-                  "blow-away. Not ported.");
-    case 5:   // DATA_USA 136: "voltereta al caer (G antes del suelo) y voltereta con direccion, x3"
-      return T::T("Entrenamiento No.5 (3 veces: voltereta con G antes de tocar el suelo y voltereta con dirección): IW "
-                  "usa las acciones 0x3E-0x41; en B3 HD no se ha medido ninguna voltereta voluntaria (al caer salen "
-                  "22 → 33/0x090 → 34/0x12D → 18/19, la recuperación automática). Sin portar.",
-                  "Training No.5 (3 times: roll with G before landing and a directional roll): IW uses actions "
-                  "0x3E-0x41; no voluntary roll has been measured in Budokai 3 HD (on landing it plays 22 → 33/0x090 "
-                  "→ 34/0x12D → 18/19, the automatic recovery). Not ported.");
-    case 7:   // DATA_USA 138: "ataque en vuelo rapido, x5"
-      return T::T("Entrenamiento No.7 (5 ataques en carrera o vuelo): IW los cuenta con el dash 0x3A-0x3D y el ataque "
-                  "encadenado; en B3 HD no se ha medido ningún código de ataque en dash o vuelo. Sin portar.",
-                  "Training No.7 (5 attacks while dashing or flying): IW counts them with dash 0x3A-0x3D and the "
-                  "chained attack; no dashed or flight attack code has been measured in Budokai 3 HD. Not ported.");
-    case 10:  // DATA_USA 141: "objetos y burla, x3"
-      return T::T("Entrenamiento No.10 (3 veces: usar un objeto y burlarse): IW usa Taunt_35 (0x35) y la activación "
-                  "de objeto; B3 HD no tiene burla ni objetos de combate medidos (sus cápsulas son habilidades). Sin "
-                  "portar.",
-                  "Training No.10 (3 times: use an item and taunt): IW uses Taunt_35 (0x35) and item activation; "
-                  "Budokai 3 HD has no measured taunt or battle items (its capsules are skills). Not ported.");
-    default:
-      return T::T("entrenamiento de mandos de IW: sin portar.", "IW controls training: not ported.");
-  }
+// DATA_ENG 136. IW usa RollAndEvadeForward/Back/Left/Right (0x3E-0x41).
+const char* AvisoEntreno5() {
+  return T::T("Entrenamiento No.5 (3 veces: voltereta con G antes de tocar el suelo y voltereta con dirección): IW "
+              "usa las acciones 0x3E-0x41; en B3 HD no se ha medido ninguna voltereta voluntaria (al caer salen "
+              "22 → 33/0x090 → 34/0x12D → 18/19, la recuperación automática). Sin portar.",
+              "Training No.5 (3 times: roll with G before landing and a directional roll): IW uses actions "
+              "0x3E-0x41; no voluntary roll has been measured in Budokai 3 HD (on landing it plays 22 → 33/0x090 "
+              "→ 34/0x12D → 18/19, the automatic recovery). Not ported.");
 }
+constexpr int kEntrenoObjetoBurla = 8, kEntrenoPersecuciones = 9, kEntrenoCarrera = 10;
 const char* MotivoIW(const MisionTablaIW& t) {
   if (t.numero > kMisionesDM)   // Fighter's Road: el jugador es el elegido; solo cuenta el rival
     return IWaB3(t.rival) < 0 ? FaltaIW(t.rival) : nullptr;
   // Entrenamientos de mandos: 1 (30 golpes), 2 (guardia/esquiva/teletransporte), 4 (agarres), 6 (solo ki), 8 (Aura
   // Burning + 3 Dragon Rush, VigilarEntrenoIW(6): los 3 Dragon Rush se cuentan con el código 0x400-0x43F medido) y 9
-  // (transformarse) se juegan. 3, 5, 7 y 10 piden una acción que B3 no tiene medida (ver EntrenoSinPortar).
-  // DBZ3_R1_TRAZA sigue abriéndolos para medir con la sonda.
-  if (t.condicion == -1 && (t.numero == 3 || t.numero == 5 || t.numero == 7 || t.numero == 10) &&
+  // (transformarse) se juegan. La 5 ofrece una adaptación opcional. Los entrenamientos 3, 7 y 10 usan las acciones nativas de B3.
+  // DBZ3_R1_TRAZA permite abrir la misión 5 para medir con la sonda.
+  if (t.condicion == -1 && t.numero == 5 && !REXCVAR_GET(dbz3_iw_entreno5) &&
       !std::getenv("DBZ3_R1_TRAZA"))
-    return EntrenoSinPortar(t.numero);
+    return AvisoEntreno5();
   if (t.condicion < -1 || t.condicion > 3) return T::T("regla de IW sin descifrar", "IW rule not decoded");
   // R9 (cuarta y quinta vuelta): las definitivas de IW van sobre el guion del donante (roster_build iw_guion_donante,
   // IW_TECNICAS_DONANTE para Baby); Goku GT, Baby, Vegeta GT y Pan pasan combates con definitivas.
@@ -450,6 +515,21 @@ Paso PasoIW(const MisionTablaIW& t, std::string& regla) {
   } else if (t.condicion == -1 && t.numero == 2) {   // "Training No.2" (DATA_USA 133): guardia, esquiva, teletransporte
     std::snprintf(txt, sizeof(txt), "%s", T::T("Para 5 golpes (G), esquiva 5 (G justo al golpe) y teletranspórtate 5 (G + izquierda/derecha justo al golpe) en 180 s.",
                                                "Guard 5 attacks (G), dodge 5 (G right at the hit) and teleport 5 times (G + left/right at the hit) in 180 s."));
+  } else if (t.condicion == -1 && t.numero == 5 && REXCVAR_GET(dbz3_iw_entreno5)) {
+    std::snprintf(txt, sizeof(txt), "%s", T::T("Pulsa G justo antes de tocar el suelo. Haz 3 recuperaciones sin dirección y 3 con dirección en 180 s.",
+                                              "Tap G just before landing. Recover 3 times without a direction and 3 with a direction in 180 s."));
+  } else if (t.condicion == -1 && t.numero == 3) {
+    std::snprintf(txt, sizeof(txt), "%s",
+                  T::T("Expulsa con P+K y encadena tres golpes de persecución con E. Completa tres series.",
+                       "Use P+K to launch and chain three pursuit hits with E. Complete three sequences."));
+  } else if (t.condicion == -1 && t.numero == 7) {
+    std::snprintf(txt, sizeof(txt), "%s",
+                  T::T("Toca dos veces hacia el rival y pulsa P, K, E o P+K durante la carrera. Encadena cinco ataques en 180 s.",
+                       "Tap toward the opponent twice, then press P, K, E or P+K during the dash. Chain five attacks in 180 seconds."));
+  } else if (t.condicion == -1 && t.numero == 10) {
+    std::snprintf(txt, sizeof(txt), "%s",
+                  T::T("Mantén G y toca abajo dos veces para usar el objeto. Repite el gesto para hacer tres burlas y derrota al rival en 180 s.",
+                       "Hold G and tap down twice to use the item. Repeat the input for three taunts and defeat your opponent in 180 seconds."));
   } else if (t.condicion == -1 && t.numero == 4) {   // "Training No.4" (DATA_USA 135): agarres (VigilarEntrenoIW)
     std::snprintf(txt, sizeof(txt), "%s", T::T("Haz 3 agarres (P + G junto al rival) en 180 s.",
                                                "Perform 3 throws (P + G next to your opponent) in 180 s."));
@@ -492,6 +572,15 @@ Paso PasoIW(const MisionTablaIW& t, std::string& regla) {
     // por la tabla para que el dato quede conectado y en el registro (no se inventa forma).
     x.forma1 = FormaFusionIW(t.jugador) ? FormaFusionIW(t.jugador) : VarianteB3IW(t.jugador, t.forma1);
     x.forma2 = FormaFusionIW(t.rival) ? FormaFusionIW(t.rival) : VarianteB3IW(t.rival, t.forma2);
+    // CIERRE34 lote E: misiones que en IW empiezan transformadas (APOYO34/B variantes.tsv, vistas en video). Indice de
+    // forma de B3: Goku SSJ 2 y SSJ2 3, Vegeta SSJ 1, Goku GT importado de IW SSJ4 3. El Buuhan de la 69 es un traje.
+    switch (t.numero) {
+      case 38: x.forma1 = 2; break;
+      case 49: x.forma1 = 1; break;
+      case 63: x.forma1 = 3; break;
+      case 69: x.reglas.traje_rival = std::max(0, TrajeBu(3)); break;
+      case 76: x.forma1 = 3; break;
+    }
   }
   x.mapa = MapaIW(t.escenario);
   x.texto = {"Misión de Infinite World.", "Infinite World mission."};
@@ -501,6 +590,10 @@ Paso PasoIW(const MisionTablaIW& t, std::string& regla) {
     x.tiempo = std::getenv("DBZ3_R1_ENTRENO2_TIEMPO") ? std::atoi(std::getenv("DBZ3_R1_ENTRENO2_TIEMPO")) : 180;   // prueba
     x.reglas.nivel_com = 1;   // que ataque
     x.iw = 4;
+  } else if (t.condicion == -1 && t.numero == 5 && REXCVAR_GET(dbz3_iw_entreno5)) {
+    x.tiempo = 180;
+    x.reglas.nivel_com = 2;
+    x.iw = 7;
   } else if (t.condicion == -1 && (t.numero == 4 || t.numero == 8)) {   // Training No.4 / No.8: VigilarEntrenoIW
     x.tiempo = 180;
     x.reglas.nivel_com = 0;
@@ -513,6 +606,14 @@ Paso PasoIW(const MisionTablaIW& t, std::string& regla) {
     x.tiempo = 180;
     x.reglas.nivel_com = 0;
     x.iw = 3;
+  } else if (t.condicion == -1 && t.numero == 3) {
+    x.reglas.nivel_com = 0;
+    x.iw = kEntrenoPersecuciones;
+  } else if (t.condicion == -1 && t.numero == 7) {
+    x.reglas.nivel_com = 0;
+    x.iw = kEntrenoCarrera;
+  } else if (t.condicion == -1 && t.numero == 10) {
+    x.iw = kEntrenoObjetoBurla;
   } else if (t.condicion == -1 && t.numero <= kMisionesDM) {
     x.tiempo = 180;
     x.reglas.golpes = 30;
@@ -671,6 +772,7 @@ std::atomic<int> g_hud_tipo{0}, g_hud_meta{0}, g_hud_golpes{0};
 std::atomic<bool> g_panel{false};
 // tablero: vida que le queda al del jugador en el combate pedido (0 = llena)
 int g_vida = 0;
+int g_b1_vida = 0, g_b1_ki = -1;   // historia B1: lo que le quedo al ganar el combate anterior del capitulo
 int g_nave_prueba = -1;   // prueba de la nave en curso (CombateNave c[5])
 // B2-09: NaveReviveRival() lo llama el hilo del juego en cada golpe que hace dano (sub_8211A5A8) y en Tick; alli no
 // se puede tomar g_mu (bloquearia el combate mientras el UI dibuja). Este atomico es la copia lista para leer.
@@ -681,6 +783,8 @@ bool g_nave_encadenada = false;  // el combate de la nave lo pidio la cadena: La
 // Bu
 int g_absorbidos = 1;    // bit por absorcion (la 0, Super Bu, siempre)
 int g_forma_bu = 0;
+
+std::atomic<bool> g_pausa_mision_iw{false};
 
 void Publicar(int fase) {   // con g_mu
   if (fase != g_fase || fase == kPantalla) {
@@ -694,6 +798,8 @@ void Publicar(int fase) {   // con g_mu
                 g_paso + 1, g_pasos.size(), que, kFaseNombre[fase]);
   }
   g_fase = fase;
+  g_pausa_mision_iw = fase == kLuchando && g_modo == kIW && g_paso >= 0 &&
+      g_paso < int(g_pasos.size()) && g_pasos[size_t(g_paso)].informe >= 0;
   g_fase_pub = fase;
   ActualizarReviveNave();
   ++g_cambio;
@@ -708,6 +814,8 @@ bool Listo(int m, std::string* motivo) {
   if (m == kSagaB1) {
     if (!HistoriaB1Activa()) return false;
     const auto d = DatosLeidos();
+    if (!d && LeyendoDatosB1() && !IsoPs2(0).empty())
+      return no("Leyendo tu ISO de Budokai 1...", "Reading your Budokai 1 ISO...");
     if (!d) return no("Necesita tu copia de Dragon Ball Z Budokai (PS2).",
                       "Needs your copy of Dragon Ball Z Budokai (PS2).");
     if (!g_b1_directo) {   // Contents: basta la ISO (cada capitulo comprueba sus luchadores)
@@ -731,7 +839,7 @@ bool Listo(int m, std::string* motivo) {
   if (m == kBuu) {
     for (int k = 1; k < kNAbsorciones; ++k) {
       if (TrajeBu(k) < 0)
-        return no("Instala los trajes de Bu absorbido (Mod Kit: mods de mod center hd/campanas/trajes_bu).",
+        return no("Instala los trajes de Buu absorbido (Mod Kit: mods de mod center hd/campanas/trajes_bu).",
                   "Install the absorbed Buu costumes (Mod Kit: mods in mod center hd/campanas/trajes_bu).");
     }
   }
@@ -749,23 +857,23 @@ bool Listo(int m, std::string* motivo) {
   return true;
 }
 
-const Texto kTitulos[kModos] = {{"Saga de Vegeta en Namek (Budokai 1)", "Vegeta's Namek saga (Budokai 1)"},
+const Texto kTitulos[kModos] = {{"Historia de Budokai 1 - BETA", "Budokai 1 Story - BETA"},
                                 {"Dragon World (Budokai 2)", "Dragon World (Budokai 2)"},
                                 {"¡Fusión fallida! (Gotenks gordo)", "Failed fusion! (Fat Gotenks)"},
-                                {"Las absorciones de Súper Bu", "Super Buu's absorptions"},
-                                {"Misiones del Dragón (Infinite World)", "Dragon Mission (Infinite World)"},
+                                {"Las absorciones de Súper Buu", "Super Buu's absorptions"},
+                                {"Historia de Infinite World", "Infinite World Story"},
                                 {"Nave de Babidi (Budokai 2) - BETA", "Babidi's Spaceship (Budokai 2) - BETA"}};
 const Texto kAyudas[kModos] = {
-    {"Los combates de la historia de Budokai 1 de tu copia del juego, con Zarbon importado de Budokai 1.",
-     "The story battles from your copy of Budokai 1, with Zarbon imported from Budokai 1."},
+    {"La historia de tu copia de Budokai 1, capitulo a capitulo. Las escenas necesitan la version europea.",
+     "The story from your copy of Budokai 1, chapter by chapter. Cutscenes need the European version."},
     {"El tablero de Budokai 2 de tu copia: mueve a Goku y a su compañero casilla a casilla, busca objetos y lucha al tocar a un rival.",
      "The Budokai 2 board from your copy: move Goku and his partner space by space, search for items and fight when you touch a rival."},
     {"Una misión nueva: la fusión sale mal, pero la Tierra no puede esperar.",
      "A new mission: the fusion goes wrong, but the Earth can't wait."},
-    {"Bu absorbe a quien vence. Antes de cada combate, elige con qué absorción luchar.",
+    {"Buu absorbe a quien vence. Antes de cada combate, elige con qué absorción luchar.",
      "Buu absorbs whoever he beats. Before each fight, choose which absorption to fight with."},
-    {"El mapa de Dragon Mission de tu copia de Infinite World: elige una misión en el mapa y cúmplela.",
-     "The Dragon Mission map from your copy of Infinite World: pick a mission on the map and clear it."},
+    {"El modo historia de tu copia de Infinite World: recorre el mapa y revive las sagas entre combates y minijuegos.",
+     "The story mode from your copy of Infinite World: explore the map and relive the sagas through fights and minigames."},
     {"Las 4 pruebas de la nave de Budokai 2: gana Kili y consigue los premios de Babidi.",
      "The 4 trials of the Budokai 2 ship: earn Kili and get Babidi's prizes."}};
 
@@ -821,16 +929,19 @@ std::vector<Paso> PasosDe(int m) {
         charla(j, false, f.jugador);
         charla(r, true, f.rival);
       }
-      Paso* x = combate(j, FormaB3(j, c.forma_jugador), r, FormaB3(r, c.forma), 0, {});
-      x->mapa = -1;   // el escenario de B1 (EscenarioB3 con su nombre)
-      x->texto_propio = c.escenario_nombre;
-      x->tiempo = c.tiempo > 0 ? (c.tiempo + 30) / 60 : c.tiempo == -1 ? -1 : 0;
-      x->vida2 = c.vida_rival > 0 && c.vida_rival != 3000 ? c.vida_rival : 0;
-      x->reglas.ki_rival = float(c.ki_rival) / 100.0f;
-      if (namek_d5) {
+      for (int v = 0; v < std::max(1, c.cantidad); ++v) {   // Cell Jr.: rivales seguidos
+        Paso* x = combate(j, FormaB3(j, c.forma_jugador), r, FormaB3(r, c.forma), 0, {});
+        x->mapa = -1;   // el escenario de B1 (EscenarioB3 con su nombre)
+        x->texto_propio = c.escenario_nombre;
+        x->tiempo = c.tiempo > 0 ? (c.tiempo + 30) / 60 : c.tiempo == -1 ? -1 : 0;
+        x->vida2 = c.vida_rival > 0 && c.vida_rival != 3000 ? c.vida_rival : 0;
+        x->reglas.ki_rival = float(c.ki_rival) / 100.0f;
+        // vida y ki iniciales del registro, en todos los capitulos (antes solo en Namek)
         if (c.vida_jugador > 0 && c.vida_jugador < 3000) x->vida1_b1 = -c.vida_jugador;
-        if (c.ki_jugador > 0 && c.ki_jugador != 0xFFFF)
-          x->reglas.ki_jugador = float(c.ki_jugador) / 100.0f;
+        if (c.ki_jugador > 0 && c.ki_jugador != 0xFFFF) x->reglas.ki_jugador = float(c.ki_jugador) / 100.0f;
+        x->arrastra_vida_b1 = c.arrastra_vida || v > 0;
+        x->arrastra_ki_b1 = c.ki_jugador == 0xFFFF || v > 0;
+        x->musica_b1 = c.musica;   // CIERRE34 lote D
       }
     }
     if (g_regs_cap.empty())
@@ -840,13 +951,13 @@ std::vector<Paso> PasosDe(int m) {
     const int fat = IdGotenksGordo();
     charla(kPiccolo, true, {"¡Os habéis equivocado de postura! ¡Los dedos no se tocaban!",
                             "You got the pose wrong! Your fingers weren't touching!"});
-    charla(fat, false, {"¡Uf, uf...! ¡Da igual! ¡Con este cuerpo también vamos a ganar a Bu!",
+    charla(fat, false, {"¡Uf, uf...! ¡Da igual! ¡Con este cuerpo también vamos a ganar a Buu!",
                         "Huff, huff...! Who cares! We'll beat Buu even with this body!"});
-    combate(fat, 0, kMajinBu, 0, kMapaCiudad, {"¡Gotenks gordo contra Majin Bu en la ciudad!",
+    combate(fat, 0, kMajinBu, 0, kMapaCiudad, {"¡Gotenks gordo contra Majin Buu en la ciudad!",
                                                "Fat Gotenks versus Majin Buu in the city!"});
-    charla(kPiccolo, true, {"No me lo puedo creer... ¡Está aguantando! Pero Bu ha cambiado...",
+    charla(kPiccolo, true, {"No me lo puedo creer... ¡Está aguantando! Pero Buu ha cambiado...",
                             "I can't believe it... He's holding on! But Buu has changed..."});
-    charla(kSuperBu, true, {"Ji, ji. Bu quiere jugar con el gordito en la sala del tiempo.",
+    charla(kSuperBu, true, {"Ji, ji. Buu quiere jugar con el gordito en la sala del tiempo.",
                             "Hee hee. Buu wants to play with the chubby one in the time chamber."});
     combate(fat, 0, kSuperBu, 0, kMapaCamara, {"¡Aguanta en la sala del espíritu y del tiempo!",
                                                "Hold on in the Hyperbolic Time Chamber!"});
@@ -901,26 +1012,26 @@ std::vector<Paso> PasosDe(int m) {
   } else if (m == kBuu) {
     Paso e;
     e.tipo = kEleccion;
-    charla(kSuperBu, false, {"Bu tiene hambre... ¡Bu se va a comer a los más fuertes de la Tierra!",
+    charla(kSuperBu, false, {"Buu tiene hambre... ¡Buu se va a comer a los más fuertes de la Tierra!",
                              "Buu is hungry... Buu is going to eat the strongest on Earth!"});
     charla(kPiccolo, true, {"No te dejaré pasar, monstruo. ¡Aquí se acaba todo!", "I won't let you through, monster. This ends here!"});
-    combate(kSuperBu, 0, kPiccolo, 0, kMapaCamara, {"Vence a Piccolo y Bu lo absorberá.", "Beat Piccolo and Buu will absorb him."})
+    combate(kSuperBu, 0, kPiccolo, 0, kMapaCamara, {"Vence a Piccolo y Buu lo absorberá.", "Beat Piccolo and Buu will absorb him."})
         ->desbloquea = 1;
     p.push_back(e);
     charla(kGoten, true, {"¡Trunks, la fusión! ...¡Demasiado tarde, ya está aquí!", "Trunks, the fusion! ...Too late, he's here!"});
-    combate(kSuperBu, 0, kGoten, kFormaGotenSsj, kMapaPradera, {"Vence a Goten y Bu absorberá a Gotenks.",
+    combate(kSuperBu, 0, kGoten, kFormaGotenSsj, kMapaPradera, {"Vence a Goten y Buu absorberá a Gotenks.",
                                                                 "Beat Goten and Buu will absorb Gotenks."})
         ->desbloquea = 2;
     p.push_back(e);
-    charla(kGohan, true, {"¡Bu! ¡Devuélveme a mis amigos ahora mismo!", "Buu! Give my friends back right now!"});
-    combate(kSuperBu, 0, kGohan, kFormaGohanDefinitivo, kMapaRocas, {"Vence a Gohan y Bu lo absorberá.",
+    charla(kGohan, true, {"¡Buu! ¡Devuélveme a mis amigos ahora mismo!", "Buu! Give my friends back right now!"});
+    combate(kSuperBu, 0, kGohan, kFormaGohanDefinitivo, kMapaRocas, {"Vence a Gohan y Buu lo absorberá.",
                                                                      "Beat Gohan and Buu will absorb him."})
         ->desbloquea = 3;
     p.push_back(e);
     charla(kGoku, true, {"Así que has absorbido a todos... Pues yo no me voy a dejar.",
                          "So you've absorbed everyone... Well, I won't let you have me."});
     combate(kSuperBu, 0, kGoku, kFormaGokuSsj3, kMapaKaio, {"El último: Goku en Súper Saiyan 3.", "The last one: Super Saiyan 3 Goku."});
-    final(kSuperBu, {"¡Ja, ja! ¡Bu es el más fuerte! ...Bu tiene hambre otra vez.",
+    final(kSuperBu, {"¡Ja, ja! ¡Buu es el más fuerte! ...Buu tiene hambre otra vez.",
                      "Ha ha! Buu is the strongest! ...Buu is hungry again."});
   }
   return p;
@@ -1070,9 +1181,12 @@ void CombateNave(const int c[7]) {   // con g_mu
 int g_iw_vista = 0;          // en kMapaIW: 0 mapa, 1 ficha, 2 resultado
 std::atomic<bool> g_iw_vuelta_combate{false};   // H03: se vuelve de un combate/derrota; el mapa no repite la intro
 int g_iw_mision = 0;         // mision donde poner el cursor (-1 = la abierta); 0 = donde estaba
-int64_t g_iw_t0 = 0;         // cuando se pidio el combate (TIME de las misiones sin tiempo)
+std::atomic<int64_t> g_iw_t0{0}, g_iw_t1{0};   // TIME de las misiones sin tiempo: solo la pelea (estado 4)
 ResultadoDM g_iw_res;
-bool g_iw_final = false;    // superada la 96: creditos al cerrar el resultado
+enum AccionPausaIW { kPausaContinuar, kPausaReintentar, kPausaMapa };
+std::atomic<AccionPausaIW> g_iw_accion_pausa{kPausaContinuar};
+bool g_iw_reintento_pausa = false;  // bajo g_mu; se lanza al recuperar el menú
+bool g_iw_creditos_pendientes = false;   // Dragon Mission: tras el resultado y el epilogo de la 77
 std::atomic<bool> g_iw_eligiendo{false};   // Fighter's Road: eligiendo en la rueda del juego (la pasarela se oculta)
 std::atomic<int> g_iw_elegido{-1};
 bool g_iw_road = false;     // en Fighter's Road (mapa del #DMD 1092)
@@ -1100,6 +1214,29 @@ void VigilarFormaIW() {
     }
   }).detach();
 }
+// El reloj de TIME cuenta solo la pelea (mgr +35128 = 4): ni carga, ni entrada, ni pose de victoria.
+void ArrancarRelojIW() {
+  g_iw_t0 = g_iw_t1 = NowMs();
+  std::thread([] {
+    constexpr dbz3::GA kMgrPtr = 0x823D6CF4;
+    rex::Runtime* rt = rex::Runtime::instance();
+    uint8_t* base = rt ? rt->virtual_membase() : nullptr;
+    bool visto = false;
+    for (int64_t fin = NowMs() + 120000; base && NowMs() < fin; std::this_thread::sleep_for(std::chrono::milliseconds(50))) {
+      const uint32_t mgr = dbz3::hub::OwnBattle() ? REX_LOAD_U32(kMgrPtr) : 0;
+      const uint32_t estado = mgr ? REX_LOAD_U32(mgr + 35128) : 0;
+      if (estado == 4) {
+        const int64_t t = NowMs();
+        if (!visto) g_iw_t0 = t, visto = true;
+        g_iw_t1 = t;
+        fin = t + 120000;
+      } else if (visto && estado > 4) {
+        break;
+      }
+    }
+  }).detach();
+}
+
 // Training No.2 ("Guard 5 attacks, dodge 5 and teleport 5 times", DATA_USA 133): cuenta, por cambio de la ACCION del jugador
 // (X+3244), lo que mide la sonda DBZ3_R1_ENTRENO2_SONDA (iw_fix, 2026-10-17: barrido del retraso y la direccion de G
 // contra los ataques del rival): guardia = 26 (golpe parado), esquiva = 38 (la "Dodge_26" de IW: salio con G sola y con
@@ -1246,6 +1383,7 @@ void VigilarEntrenoIW(int iw) {
     constexpr uint32_t kX0 = 2096, kXPaso = 8240, kVida = 6080, kKi = 6100, kKiMax = 6104;
     rex::Runtime* rt = rex::Runtime::instance();
     uint8_t* base = rt ? rt->virtual_membase() : nullptr;
+    dbz3::iw::Recuperacion rec;
     int cuenta = 0;
     bool en = false, dentro = false;
     for (int64_t fin = NowMs() + 400000; base && NowMs() < fin; std::this_thread::sleep_for(std::chrono::milliseconds(8))) {
@@ -1270,6 +1408,23 @@ void VigilarEntrenoIW(int iw) {
         if (mx > 0 && ki < mx * 0.5f) REX_STORE_U32(x + kKi, u);
       }
       const uint32_t c = REX_LOAD_U32(x + 2928) & 0xFFF;
+      if (iw == 7) {
+        constexpr dbz3::GA pad = 0x8238B780;
+        const bool g = (REX_LOAD_U16(pad + 12) & 0x4000) != 0;
+        const uint16_t dd = REX_LOAD_U16(pad + 108) >> 12;
+        const int ax = int(int8_t(REX_LOAD_U8(pad + 26)));
+        const int ay = int(int8_t(REX_LOAD_U8(pad + 27)));
+        const bool dir = ((dd ^ (dd >> 2)) & 3) || std::abs(ax) > 32 || std::abs(ay) > 32;
+        if (rec.Paso(REX_LOAD_U16(x + 3244), c, g, dir, NowMs()))
+          REXLOG_INFO("dbz3 misiones: iw: entrenamiento 5 simples {}/3 dirigidas {}/3", rec.simples, rec.dirigidas);
+        if (rec.Completa() && !g_iw_entreno.exchange(true)) {
+          REXLOG_INFO("dbz3 misiones: iw: entrenamiento 5 cumplido: el rival cae");
+          REX_STORE_U8(mgr + 35569, 1);
+          REX_STORE_U32(mgr + kX0 + kXPaso + kVida, 0u);
+          break;
+        }
+        continue;
+      }
       const bool ahora = REX_LOAD_U16(x + 3244) == 15 &&
                          (iw == 5 ? (c & 0xFF0) == 0x480 : (c & 0xFC0) == 0x400);
       static int64_t t_ultimo = 0;   // un Dragon Rush pasa por varios tramos de codigos: uno cada 3 s como mucho
@@ -1288,6 +1443,153 @@ void VigilarEntrenoIW(int iw) {
     }
   }).detach();
 }
+// M03: el golpe P+K de Goku usa 0x23E (0x33E en el otro banco). La expulsión
+// abre el permiso 8215 y deja al rival en 20. El motor cobra el ki al pasar por
+// 40 e incrementa 8218 al empezar el golpe que sigue. Solo cuenta si impacta.
+struct PersecucionesIW {
+  int cadena = -2;   // -2 sin golpe, -1 P+K pendiente, 0..2 persecuciones que impactaron.
+  float vida_ant = -1.f;
+  float vida_antes_de_expulsar = -1.f;
+
+  bool Paso(unsigned accion, unsigned clip, unsigned rival, bool permiso, unsigned numero,
+            bool hiper, float vida) {
+    const float previa = vida_ant;
+    const bool impacto = previa >= 0.f && vida < previa;
+    vida_ant = vida;
+    if (hiper) {
+      cadena = -2;
+      return false;
+    }
+    const bool expulsion = accion == 15 && (clip & 0xEFF) == 0x23E && numero == 0;
+    if (expulsion && cadena == -2) {
+      vida_antes_de_expulsar = previa;
+      cadena = -1;
+    }
+    if (cadena == -1) {
+      if (permiso && rival == 20 && vida < vida_antes_de_expulsar && numero == 0) cadena = 0;
+      else if (!expulsion && accion != 40) cadena = -2;
+    }
+    if (cadena < 0) return false;
+    if (rival != 20 || int(numero) < cadena || int(numero) > cadena + 1) {
+      cadena = -2;
+      return false;
+    }
+    if (int(numero) != cadena + 1 || (accion != 15 && accion != 40) || !impacto) return false;
+    if (++cadena != 3) return false;
+    cadena = -2;
+    return true;
+  }
+};
+
+void VigilarPersecucionesIW(std::shared_ptr<std::atomic<int>> avance) {
+  std::thread([avance] {
+    constexpr dbz3::GA kMgrPtr = 0x823D6CF4;
+    rex::Runtime* rt = rex::Runtime::instance();
+    uint8_t* base = rt ? rt->virtual_membase() : nullptr;
+    PersecucionesIW persecuciones;
+    bool en = false;
+    for (int64_t fin = NowMs() + 400000; base && NowMs() < fin && *avance >= 0;
+         std::this_thread::sleep_for(std::chrono::milliseconds(8))) {
+      const bool propio = dbz3::hub::OwnBattle();
+      if (en && !propio) break;
+      en = en || propio;
+      const uint32_t mgr = propio ? REX_LOAD_U32(kMgrPtr) : 0;
+      if (!mgr || REX_LOAD_U32(mgr + 35128) != 4) continue;
+      const uint32_t x = mgr + 2096, rival = x + 8240;
+      const uint32_t raw = REX_LOAD_U32(rival + 6080);
+      float vida;
+      std::memcpy(&vida, &raw, 4);
+      if (!persecuciones.Paso(REX_LOAD_U16(x + 3244), REX_LOAD_U32(x + 2928) & 0xFFF,
+                             REX_LOAD_U16(rival + 3244), REX_LOAD_U8(x + 8215) != 0,
+                             REX_LOAD_U8(x + 8218), REX_LOAD_U8(x + 8208) != 0, vida))
+        continue;
+      int series = avance->load();
+      if (series < 0 || !avance->compare_exchange_strong(series, series + 1)) break;
+      REXLOG_INFO("dbz3 misiones: iw: entrenamiento 3: serie {}/3", series + 1);
+      if (series == 2 && REX_LOAD_U32(mgr + 35128) == 4) {
+        REX_STORE_U8(mgr + 35569, 1);
+        REX_STORE_U32(rival + 6080, 0u);
+        break;
+      }
+    }
+  }).detach();
+}
+
+// M10: sub_8211ABB0 cambia el reloj del objeto (8180) al consumir el pendiente (8174).
+// Una Senzu limpia el campo de efecto (8176) en la misma llamada. La burla es la
+// acción 49 (sub_82108F98), que usa el mismo gesto con el objeto agotado.
+void VigilarObjetoBurlaIW(std::shared_ptr<std::atomic<int>> avance) {
+  std::thread([avance] {
+    constexpr dbz3::GA kMgrPtr = 0x823D6CF4;
+    rex::Runtime* rt = rex::Runtime::instance();
+    uint8_t* base = rt ? rt->virtual_membase() : nullptr;
+    bool en = false, objeto = false;
+    uint16_t anterior = 0, objeto_pendiente = 0;
+    uint32_t aplicacion = 0;
+    for (int64_t fin = NowMs() + 400000; base && NowMs() < fin && *avance >= 0;
+         std::this_thread::sleep_for(std::chrono::milliseconds(8))) {
+      const bool propio = dbz3::hub::OwnBattle();
+      if (en && !propio) break;
+      en = en || propio;
+      const uint32_t mgr = propio ? REX_LOAD_U32(kMgrPtr) : 0;
+      if (!mgr || REX_LOAD_U32(mgr + 35128) != 4) continue;
+      const uint32_t x = mgr + 2096;
+      const uint16_t accion = REX_LOAD_U16(x + 3244);
+      const uint16_t pendiente = REX_LOAD_U16(x + 8174);
+      const uint32_t reloj = REX_LOAD_U32(x + 8180);
+      if (accion == 48) {
+        if (anterior != 48) aplicacion = reloj;
+        if (pendiente) objeto_pendiente = pendiente;
+      }
+      if (objeto_pendiente && !pendiente && reloj != aplicacion) {
+        objeto = true;
+        REXLOG_INFO("dbz3 misiones: iw: entrenamiento 10: objeto {} aplicado", objeto_pendiente);
+        objeto_pendiente = 0;
+      }
+      if (accion == 49 && anterior != 49 && objeto) {
+        int burlas = avance->load();
+        if (burlas < 0 || !avance->compare_exchange_strong(burlas, burlas + 1)) break;
+        REXLOG_INFO("dbz3 misiones: iw: entrenamiento 10: burla {}/3", burlas + 1);
+        if (burlas == 2) break;
+      }
+      if (accion != 48 && !pendiente) objeto_pendiente = 0;
+      anterior = accion;
+    }
+  }).detach();
+}
+
+// M07: el motor conserva en 3246 la acción que se interrumpió al iniciar la 15.
+void VigilarCarreraIW(std::shared_ptr<std::atomic<int>> avance) {
+  std::thread([avance] {
+    constexpr dbz3::GA kMgrPtr = 0x823D6CF4;
+    rex::Runtime* rt = rex::Runtime::instance();
+    uint8_t* base = rt ? rt->virtual_membase() : nullptr;
+    bool en = false, dentro = false;
+    for (int64_t fin = NowMs() + 400000; base && NowMs() < fin && *avance >= 0;
+         std::this_thread::sleep_for(std::chrono::milliseconds(8))) {
+      const bool propio = dbz3::hub::OwnBattle();
+      if (en && !propio) break;
+      en = en || propio;
+      const uint32_t mgr = propio ? REX_LOAD_U32(kMgrPtr) : 0;
+      if (!mgr || REX_LOAD_U32(mgr + 35128) != 4) continue;
+      const uint32_t x = mgr + 2096;
+      const uint16_t anterior = REX_LOAD_U16(x + 3246);
+      const bool ataque = (anterior == 5 || anterior == 9) && REX_LOAD_U16(x + 3244) == 15;
+      const bool nuevo = ataque && !dentro;
+      dentro = ataque;
+      if (!nuevo) continue;
+      int cuenta = avance->load();
+      if (cuenta < 0 || !avance->compare_exchange_strong(cuenta, cuenta + 1)) break;
+      REXLOG_INFO("dbz3 misiones: iw: entrenamiento 7: ataque de carrera {}/5", cuenta + 1);
+      if (cuenta == 4 && REX_LOAD_U32(mgr + 35128) == 4) {
+        REX_STORE_U8(mgr + 35569, 1);
+        REX_STORE_U32(x + 8240 + 6080, 0u);
+        break;
+      }
+    }
+  }).detach();
+}
+
 // SONDA de los entrenamientos 2-10 (DBZ3_R1_TRAZA=1): mientras dura el combate pedido, cada cambio de la accion
 // (X+3244) y del codigo de animacion (X+2928 & 0xFFF) de los dos luchadores, con el estado del combate, al registro
 // ("iw traza"): para saber que valores son guardia, esquiva, teletransporte, persecucion... y contarlos despues.
@@ -1509,7 +1811,8 @@ void VolverAlMapa() {   // con g_mu
 //    Defeat/FR, y (+0x1c != 0) + 2*(+0x2c >= 3) + 1*(+0x20 >= 1) + 2*(+0x24 >= 5) + 1*(+0x28 > 499) en Fight.
 //    +0x1c = Fin::golpes > 0 (golpe directo), +0x24 = Fin::rival_ki_max (racha de carga del rival) y +0x28 =
 //    Fin::rival_combo_dano_max (mayor combo del rival), medidos en pasarela.cpp. +0x20/+0x2c = 0 (guiones MMI2).
-int RangoIW(const MisionTablaIW& t, const Fin& f, int segundos, bool exacto) {
+int RangoIW(const MisionTablaIW& t, const Fin& f, int segundos, bool exacto, std::array<int, 3>& notas) {
+  if (t.notas < 1 || t.notas > 4) return -1;
   auto escala = [](int v, std::initializer_list<int> cortes) {
     int n = 0;
     for (const int c : cortes) n += v >= c;
@@ -1534,22 +1837,25 @@ int RangoIW(const MisionTablaIW& t, const Fin& f, int segundos, bool exacto) {
   if (exacto && REXCVAR_GET(dbz3_iw_rango_contadores)) {   // IWFIN/HUECOS-08: los once contadores, cortes del ELF
     const int w30 = f.iw_palabra[0], w2c = f.iw_palabra[1], w34 = f.iw_palabra[2], w20 = f.iw_palabra[3];
     const int directo = f.golpes > 0, vida_n = escala(vida, {25, 35, 45, 55, 65, 75, 85});
-    int suma = 0;
+    notas[0] = vida_n;
     if (t.notas == 1) {
-      suma = vida_n + 7 - escala(segundos, {60, 75, 90, 120, 150, 180}) + directo + 2 * (w20 >= 1) + 2 * ki_rival + 2 * dano_rival;
+      notas[1] = 7 - escala(segundos, {60, 75, 90, 120, 150, 180});
+      notas[2] = directo + 2 * (w20 >= 1) + 2 * ki_rival + 2 * dano_rival;
     } else if (t.notas == 2) {
-      suma = vida_n + escala(pct(f.vida_max[1] - std::max(0, f.vida[1]), f.vida_max[1] - objetivo), {40, 50, 60, 70, 80, 90, 100}) +
-             directo + 2 * (w2c >= 3) + (w20 >= 1) + 2 * ki_rival + dano_rival;
+      notas[1] = escala(pct(f.vida_max[1] - std::max(0, f.vida[1]), f.vida_max[1] - objetivo), {40, 50, 60, 70, 80, 90, 100});
+      notas[2] = directo + 2 * (w2c >= 3) + (w20 >= 1) + 2 * ki_rival + dano_rival;
     } else if (t.notas == 3) {
-      suma = 1 + escala(100 - pct(f.vida_max[0] - std::max(0, f.vida[0]), f.vida_max[0] - objetivo), {15, 30, 45, 60, 75, 90}) +
-             escala(pct(std::max(0, f.vida[1]), f.vida_max[1]), {40, 70, 75, 85, 90, 95, 100}) + (w30 > 4) + (w2c >= 3) +
-             (w34 >= 10) + 2 * (f.ki_max < 5) + 2 * (f.combo_dano_max < 301);
+      notas[0] = 1 + escala(100 - pct(f.vida_max[0] - std::max(0, f.vida[0]), f.vida_max[0] - objetivo), {15, 30, 45, 60, 75, 90});
+      notas[1] = escala(pct(std::max(0, f.vida[1]), f.vida_max[1]), {40, 70, 75, 85, 90, 95, 100});
+      notas[2] = (w30 > 4) + (w2c >= 3) + (w34 >= 10) + 2 * (f.ki_max < 5) + 2 * (f.combo_dano_max < 301);
     } else if (t.notas == 4) {
-      suma = vida_n + directo + 2 * (w20 >= 1) + 2 * ki_rival + 2 * dano_rival;
+      notas[2] = directo + 2 * (w20 >= 1) + 2 * ki_rival + 2 * dano_rival;
+      const int suma = notas[0] + notas[2];
       return suma >= 13 ? 4 : suma >= 11 ? 3 : suma >= 8 ? 2 : suma >= 5 ? 1 : 0;
     } else {
       return -1;
     }
+    const int suma = notas[0] + notas[1] + notas[2];
     REXLOG_INFO("dbz3 misiones: iw rango contadores: nota {} suma {} (esquivas {}, teletransportes {}, accion 1E {}, ataques tele {}, "
                 "ki jugador {}, ki rival {}, combo {}/{}; rival: {} {} {} {})", t.notas, suma, w30, w2c, w34, w20, f.ki_max, f.rival_ki_max,
                 f.combo_dano_max, f.rival_combo_dano_max, dbz3::combate::PalabraIW(1, 0), dbz3::combate::PalabraIW(1, 1),
@@ -1577,11 +1883,14 @@ int RangoIW(const MisionTablaIW& t, const Fin& f, int segundos, bool exacto) {
     // Con los no medidos a 0: 2 + 2*(combo_dano_max < 301). El valor medio 3 anterior no era el del ELF.
     g2 = exacto ? 2 + 2 * (f.combo_dano_max < 301) : 3;
   } else if (t.notas == 4) {   // Fighter's Road: vida + contadores (la 3.a nota vale 0 en Char_ComputeStatGrade)
-    const int suma = escala(vida, {25, 35, 45, 55, 65, 75, 85}) + contadores(false);
+    notas[0] = escala(vida, {25, 35, 45, 55, 65, 75, 85});
+    notas[2] = contadores(false);
+    const int suma = notas[0] + notas[2];
     return suma >= 13 ? 4 : suma >= 11 ? 3 : suma >= 8 ? 2 : suma >= 5 ? 1 : 0;
   } else {
     return -1;   // entrenamientos y "dejar ganar": el rango de los puntos
   }
+  notas = {g0, g1, g2};
   const int suma = g0 + g1 + g2;
   return suma >= 19 ? 4 : suma >= 16 ? 3 : suma >= 12 ? 2 : suma >= 7 ? 1 : 0;
 }
@@ -1661,7 +1970,7 @@ void GanarIW(const Paso& p, const Fin& f) {   // con g_mu
   const bool exacto = REXCVAR_GET(dbz3_iw_resultado_original);
   ResultadoDM r;
   r.mision = n;
-  r.segundos = p.tiempo > 0 && f.segundos >= 0 ? p.tiempo - f.segundos : int((NowMs() - g_iw_t0) / 1000);
+  r.segundos = p.tiempo > 0 && f.segundos >= 0 ? p.tiempo - f.segundos : int((g_iw_t1.load() - g_iw_t0.load()) / 1000);
   // Los combates de la historia de IW NO tienen puntos: Battle_ComputeRankAndRecord (EU 0x28A5E0) llama a SetScore
   // (EU 0x2AE040) solo para elegir el hueco del record (param_1 == 1 -> +20) y guarda el mejor RANGO de la mision; el
   // resultado ensena TIME y RANK. Este `puntos` es del port (marcador propio; el umbral 3600 es el rango Z del #MSS)
@@ -1679,8 +1988,13 @@ void GanarIW(const Paso& p, const Fin& f) {   // con g_mu
     // aproximados con Fin (ver el comentario de RangoIW).
     constexpr int kZeni[6] = {50, 80, 100, 130, 160, 200}, kExtra[5] = {0, 20, 40, 60, 100};
     constexpr int kZeniCapsula[6] = {100, 110, 120, 130, 150, 200};   // +5 del registro de capsulas (1..5)
-    if (n >= 1 && n - 1 < int(g_iw_tabla.size()))
-      r.rango = RangoIW(g_iw_tabla[size_t(n - 1)], f, r.segundos, exacto);
+    if (n >= 1 && n - 1 < int(g_iw_tabla.size())) {
+      const auto& mision = g_iw_tabla[size_t(n - 1)];
+      r.rango = RangoIW(mision, f, r.segundos, exacto, r.notas);
+      if (r.rango >= 0) r.tipo_notas = mision.notas;
+    }
+    REXLOG_INFO("dbz3 iw resultado combate: mision {} tiempo {} tipo {} notas {} {} {} rango {}",
+                r.mision, r.segundos, r.tipo_notas, r.notas[0], r.notas[1], r.notas[2], r.rango);
     const int rango = r.rango >= 0 ? r.rango : PantallaDM::Rango(r.score);
     if (n >= 1 && n - 1 < int(g_iw_tabla.size())) {
       if (exacto) {
@@ -1731,18 +2045,8 @@ void GanarIW(const Paso& p, const Fin& f) {   // con g_mu
   // DOS monederos de la campaña (iRam005c154c y iRam005c1550) con tope 0xF41DC = 999900. El monedero del port es el
   // común del proyecto (rpg.cpp, tope propio): `iw_zeni` lleva lo acumulado por la campaña de IW para no pasar del tope
   // del original; el resultado enseña el premio entero, como el juego, aunque ya no quepa.
-  int a_monedero = r.zeni;
-  {
-    const int acumulado = LeerProgreso("iw_zeni", 0);
-    constexpr int kTopeIW = 999900;
-    if (acumulado + a_monedero > kTopeIW) {
-      a_monedero = std::max(0, kTopeIW - acumulado);
-      REXLOG_INFO("dbz3 misiones: iw: monedero de IW en el tope {}: entran {} de {} Zenie", kTopeIW, a_monedero, r.zeni);
-    }
-    if (a_monedero > 0) GuardarProgreso("iw_zeni", acumulado + a_monedero);
-    r.saldo = acumulado + a_monedero;   // TOTAL ZENI (monedero ya sumado; Battle_ApplyResultRewards 0x28A020)
-  }
-  dbz3::rpg::Premio(a_monedero);
+  r.saldo = AbonarPremioIW(r.zeni);
+  if (r.saldo < 0) REXLOG_WARN("dbz3 misiones: iw: premio sin confirmar");
   // Tecnicas/capsulas equipadas del jugador en la mision (DS135). El registro guarda 8 INDICES SCD por luchador
   // (+0x1E/+0x20/+0x22 y +0x2C..+0x34; EU 0x2AC9C0 DragonMissionCapsulesCapsuleActivation/SkillMenuCapsuleSelection)
   // y TablaMisionesIW los convierte a ID de capsula con la tabla EU 0x474340. NO son recompensas: Battle_ApplyResultRewards
@@ -1767,29 +2071,23 @@ void GanarIW(const Paso& p, const Fin& f) {   // con g_mu
     REXLOG_INFO("dbz3 misiones: iw: tecnicas equipadas de la mision {}: {} (en B3: {})", n,
                 iw_caps.empty() ? "ninguna" : iw_caps, b3_caps.empty() ? "ninguna" : b3_caps);
   }
-  // Bolas del dragon del mapa: son una mascara de 7 bits (una por Bola). Minigame_StartButton_PauseMenu (EU 0x289880)
-  // hace `+0x16c |= tabla[FUN_0011fb78() % 7]` al ganar un combate y Battle_ApplyResultRewards (EU 0x28A020) copia ese
-  // byte a bRam005c1d78 (CloudSprites_SavedDragonballs, EU 0x2FFAB0, pinta un sprite por bit). Al cerrar la historia
-  // FUN_00133cd0(7) pone la mascara a 0x7F (las 7). El port guarda la mascara en `iw_bolas` y, como IW, enciende una
-  // Bola al azar (FUN_0011fb78 = rand de newlib; puede caer en una que ya tiene); al acabar la 96 enciende las 7.
-  // IW no entra en online (sin lockstep), asi que el azar local no desincroniza. Fighter's Road no toca esta mascara (su
-  // guardado es aparte, 0x5c518c) [VERIFICAR] que el original tampoco la cambie en el Road.
+  // El premio normal de un combate de Dragon Mission (EU 0x28A020, tipo 1) no fuerza las siete Bolas.
+  // Se conserva la Bola al azar del port y el guardado existente. Fighter's Road usa su propio avance.
   if (n >= 1 && n <= kMisionesDM) {
-    int bolas = LeerProgreso("iw_bolas", 0) & 0x7F;
-    if (n == kMisionesDM) {
-      bolas = 0x7F;
-    } else {
-      static std::mt19937 azar{std::random_device{}()};
-      bolas |= 1 << (azar() % 7);
-    }
+    static std::mt19937 azar{std::random_device{}()};
+    const int bolas = (LeerProgreso("iw_bolas", 0) & 0x7F) | (1 << (azar() % 7));
     GuardarProgreso("iw_bolas", bolas);
     REXLOG_INFO("dbz3 misiones: iw: Bolas del dragon {:#04x} (mision {})", bolas, n);
   }
   if (const auto dm = DM()) g_iw_despues = VideoIW(*dm, 1, n - 1, true);   // FD02 tras la 11...
-  if (n == kMisionesDM) g_iw_final = true;   // la ultima de Dragon Mission: los creditos (ENDING.SFD, R7)
   const char* clave_hecho = n > kMisionesDM ? "iw_road_hecho" : "iw_hecho";   // Fighter's Road: su avance
   const int hecho = std::max(LeerProgreso(clave_hecho, n > kMisionesDM ? kMisionesDM : 0), n);
-  GuardarProgreso(clave_hecho, hecho);
+  if (n == 77 && LeerProgreso("iw_creditos", -1) != 2) {
+    GuardarProgresoBatch({{clave_hecho, hecho}, {"iw_creditos", 1}});
+    g_iw_creditos_pendientes = true;
+  } else {
+    GuardarProgreso(clave_hecho, hecho);
+  }
   REXLOG_INFO("dbz3 misiones: iw: avance {} = {} (mision {})", clave_hecho, hecho, n);   // PAQ_MUNDO/2.B
   if (exacto)
     REXLOG_INFO("dbz3 misiones: iw: mision {} superada: {} s, rango {} (record {}), {} Zenie, hechas hasta la {}",
@@ -1822,14 +2120,17 @@ void CapituloSuperado() {   // con g_mu: abre el siguiente capitulo de la saga
 // Filas (base 1) del ELF del jugador. Para las colas D0 resueltas hasta el
 // retorno (pantalla 5/6), se conservan los combates normales en orden. En
 // 1/2/22/27 solo se porta el primer combate: no se simulan sus salidas.
-// Namekian 1 (global 8) usa reglas especiales y solo muestra el titulo.
+// Namekian 1 (global 8) usa reglas especiales: sin combate, escena 1930 (con dbz3_historia_b1_cine) y titulo.
 constexpr int kPal[kCapsB1][3] = {
       {2}, {6}, {34, 7}, {3}, {4}, {5}, {35, 36, 37},
       {}, {13, 14}, {8, 9, 41}, {15}, {16}, {10}, {11}, {12}, {17, 18, 19}, {20},
       {42}, {27, 28}, {21}, {22}, {29}, {30}, {23}, {24}, {43, 25}, {26}, {31, 32}, {33}};
 
 bool HistoriaPal(const DatosB1& d) {
-  return d.historia.size() == 43 && std::filesystem::path(d.elf).filename() == "sles_512.33";
+  // Region aceptada (historia_b1_regiones.h): la PAL medida, u otra si el jugador lo pide.
+  return dbz3::pasarela::HistoriaRegionAceptada(
+      d.historia.size(), std::filesystem::path(d.elf).filename().string(),
+      REXCVAR_GET(dbz3_historia_b1_otra_region));
 }
 
 bool PlanNamekD5(int c, const DatosB1& d) {
@@ -1882,6 +2183,8 @@ std::shared_future<std::shared_ptr<cine1910::Player>> CargarCineB1(int spx, cons
   const auto recetas = dbz3::ModsRoot().parent_path() / "mod center hd" / "historia_b1";
   std::packaged_task<std::shared_ptr<cine1910::Player>()> cargar(
       [cache, nombre, recetas, spx, iso, idioma = dbz3::settings::Language()]() -> std::shared_ptr<cine1910::Player> {
+        using Perfil = cine1910::PerfilB1;
+        const auto inicio = Perfil::Reloj::now();
         std::error_code ec;
         if (!std::filesystem::is_regular_file(cache / (nombre + ".toml"), ec)) {
           std::string error;
@@ -1892,7 +2195,22 @@ std::shared_future<std::shared_ptr<cine1910::Player>> CargarCineB1(int spx, cons
           }
           REXLOG_INFO("dbz3 historia B1: cache de la escena {} rehecha desde la ISO del jugador", spx);
         }
-        return cine1910::Cargar(cache, iso, idioma, (nombre + ".toml").c_str());
+        const auto lectura = Perfil::Reloj::now();
+        auto p = cine1910::Cargar(cache, iso, idioma, (nombre + ".toml").c_str());
+        if (p && (p->perfil.activo = Perfil::Habilitado())) {
+          size_t mascara = 0;
+#if REX_PLATFORM_WIN32
+          DWORD_PTR sistema = 0;
+          GetProcessAffinityMask(GetCurrentProcess(), &mascara, &sistema);
+#ifdef DBZ3_B1_FILTRO_FMA
+          REXLOG_INFO("B1fma disponible={}", int(cine1910::FiltroFmaB1()));
+#endif
+#endif
+          REXLOG_INFO("B1carga {} cache_ms={:.3f} recursos_ms={:.3f} salida_ms={:.3f} afinidad={}",
+                      spx, Perfil::Ms(inicio,lectura), Perfil::Ms(lectura,Perfil::Reloj::now()),
+                      p->salida*1000/cine1910::kRate, mascara);
+        }
+        return p;
       });
   auto f = cargar.get_future().share();
   std::thread(std::move(cargar)).detach();
@@ -1915,7 +2233,7 @@ void EntrarCapitulo(int c) {   // con g_mu: lanza el capitulo c (global 0..28) d
   int laminas = pal ? PrepLaminasB1(c, saiyan1) : 0;
   if (!laminas && saiyan1) laminas = PrepLaminasB1(c, false);
   // En Namek 2..4 el titulo es opcional, la cadena de combates no.
-  if ((laminas || namek_d5) && kPal[c][0] && (c != 0 || saiyan1)) {
+  if ((pal || namek_d5) && kPal[c][0] && (c != 0 || saiyan1)) {
     std::vector<int> plan;
     for (int r : kPal[c]) if (r) {
       const auto& b = datos->historia[size_t(r - 1)];
@@ -1935,16 +2253,11 @@ void EntrarCapitulo(int c) {   // con g_mu: lanza el capitulo c (global 0..28) d
     }
   }
   g_intentos = 0;
-  if (g_regs_cap.empty() && !laminas) {   // sin combate ni titulo disponible: comportamiento anterior
-    REXLOG_INFO("dbz3 misiones: contents: capitulo {} sin combate (solo escena): visto", c + 1);
-    CapituloSuperado();
-    g_cap_actual = -1;
-    return;
-  }
+  g_b1_vida = 0, g_b1_ki = -1;
   // No llamar a PasosDe con registros vacios: eso cargaria la saga directa de Vegeta.
   g_pasos = g_regs_cap.empty() ? std::vector<Paso>{} : PasosDe(kSagaB1);
   if (namek_d5 && std::count_if(g_pasos.begin(), g_pasos.end(),
-                                [](const Paso& p) { return p.tipo == kCombate; }) != int(g_regs_cap.size())) {
+                                [](const Paso& p) { return p.tipo == kCombate; }) < int(g_regs_cap.size())) {
     REXLOG_WARN("dbz3 misiones: historia B1: capitulo {} faltan pasos de combate", c + 1);
     return VolverAContents();
   }
@@ -1986,6 +2299,22 @@ void EntrarCapitulo(int c) {   // con g_mu: lanza el capitulo c (global 0..28) d
       g_pasos.insert(g_pasos.begin() + std::ptrdiff_t(donde), std::move(cine));
       REXLOG_INFO("dbz3 misiones: historia B1: capitulo {} escena {} en el paso {}", c + 1, e.spx, donde);
     }
+  }
+  // F1C (B1-03): camino "solo escena" para un capitulo sin combates portados (Namekian 1: sus filas 38-40 llevan reglas
+  // especiales). La cadena del original (abrir12/cadena.json) es SPX 1930 -> titulo 2464 -> guiones de combate: la escena
+  // de entrada va delante del titulo.
+  if (pal && REXCVAR_GET(dbz3_historia_b1_cine) && n_pal == 0 && g_regs_cap.empty() && !g_pasos.empty() &&
+      kCinesB1[c][0].spx) {
+    Paso cine;
+    cine.cine_spx = kCinesB1[c][0].spx;
+    g_pasos.insert(g_pasos.begin(), std::move(cine));
+    REXLOG_INFO("dbz3 misiones: historia B1: capitulo {} solo escena {}", c + 1, kCinesB1[c][0].spx);
+  }
+  if (g_regs_cap.empty()) {   // CIERRE34 lote D: capitulo sin combates (Namekian 1): se avisa antes de darlo por visto
+    Paso aviso;
+    aviso.texto = {"Este capítulo aún no tiene combates en esta versión.", "This chapter has no battles yet in this version."};
+    g_pasos.push_back(aviso);
+    REXLOG_INFO("dbz3 misiones: contents: capitulo {} sin combate: aviso", c + 1);
   }
   g_paso = 0;
   REXLOG_INFO("dbz3 misiones: contents: capitulo {} ({} pasos, registros {})", c + 1, g_pasos.size(), g_regs_cap.size());
@@ -2170,7 +2499,12 @@ void Entrar(int m) {   // con g_mu: desde el menu
   if (m == kIW && DM()) {   // Dragon Mission: el mapa del mundo de IW, con el cursor en la mision abierta
     g_iw_vista = 0;
     g_iw_mision = -1;
-    REXLOG_INFO("dbz3 misiones: iw: mapa de Dragon Mission (hechas hasta la {})", LeerProgreso("iw_hecho", 0));
+    const int hecho = LeerProgreso("iw_hecho", 0);
+    const int creditos = LeerProgreso("iw_creditos", -1);
+    // Las partidas anteriores no registraban el video. El rango de la 77 acredita la victoria;
+    // iw_hecho puede ser mayor por haber ganado una mision extra antes de la 77.
+    g_iw_creditos_pendientes = creditos == 1 || (creditos < 0 && hecho >= 77 && LeerProgreso("iw_rango_77", 0) > 0);
+    REXLOG_INFO("dbz3 misiones: iw: mapa de Dragon Mission (hechas hasta la {})", hecho);
     VideoAperturaIW();   // M2 (mod opcional iw.video_apertura)
     return VolverAlMapa();
   }
@@ -2223,6 +2557,7 @@ bool Lanzar() {   // con g_mu
   }
   const int forma1 = p.forma1;
   Reglas reglas = p.reglas;
+  if (p.arrastra_ki_b1 && g_b1_ki >= 0) reglas.ki_jugador = float(g_b1_ki) / 1000.0f;   // 1000 de ki = 1 barra
   g_hud_golpes = 0;
   g_hud_tipo = p.reglas.golpes > 0 ? 1 : p.reglas.sin_atacar ? 2 : 0;
   g_hud_meta = p.reglas.golpes > 0 ? p.reglas.golpes : p.vida_minima;
@@ -2231,6 +2566,7 @@ bool Lanzar() {   // con g_mu
   g_iw_t0 = NowMs();
   int vida1 = (g_modo == kTablero || g_modo == kNave) && g_vida > 0 ? -g_vida : 0;   // la vida que le quedo (tablero)
   if (p.vida1_b1 < 0) vida1 = p.vida1_b1;
+  if (p.arrastra_vida_b1 && g_b1_vida > 0) vida1 = -g_b1_vida;
   if (g_modo == kNave && g_nave_prueba == 1) vida1 = 1000;   // Prueba II de B2: el jugador tambien con una sola barra
   if (p.p2_humano && g_modo == kNave) vida1 = g_nave_prueba == 1 ? 1000 : 0;   // 2P: cada pelea empieza entera
   // Nave 2P: P2 humano = el registro de mando del lado 2 (rec+26 = 1) en vez de COM (-1); es el camino nativo del
@@ -2245,6 +2581,11 @@ bool Lanzar() {   // con g_mu
     const int cap = p.jugador == 72 && forma1 == 2 && reglas.traje_jugador == 2 ? 187 : 0;
     if (!dbz3::hub::RequestBattleB2(p.jugador, p.rival, escenario, vida1, p.vida2, forma1, p.forma2,
                                    reglas.traje_jugador, reglas.traje_rival, cap)) return false;
+  } else if (g_modo == kIW && p.equipo_iw) {
+    dbz3::hub::CustomCapsulesNext(false);
+    if (!dbz3::hub::RequestBattleIW(p.jugador, p.rival, escenario, p2_com, p.tiempo, vida1, p.vida2,
+                                  forma1, p.forma2, *p.equipo_iw))
+      return false;
   } else if (dbz3::hub::CustomCapsulesNext(g_modo == kNave && nave::ListaCapsulas() == 1),
              !dbz3::hub::RequestBattleEx(p.jugador, p.rival, escenario, p2_com, p.tiempo, vida1, p.vida2, forma1, p.forma2)) {
     return false;
@@ -2253,6 +2594,15 @@ bool Lanzar() {   // con g_mu
               "vida {} / {}, ki del rival {:.1f}, P2 {}{}", kClaves[g_modo], p.jugador, forma1, reglas.traje_jugador, p.rival,
               p.forma2, escenario, p.tiempo, vida1, p.vida2, reglas.ki_rival, p2_com ? "COM" : "humano",
               p.p2_humano ? " (2P)" : "");
+  // CIERRE34 lote D: el tema del registro de B1, como su Duelo de la pasarela (pasarela.cpp, misma tabla BGM).
+  // ponytail: copia de kBgm (17 entradas, fijas); si B1 usa mas sitios, exportarla en pasarela.h.
+  if (g_modo == kSagaB1 && p.musica_b1 >= 0 && p.musica_b1 < 17) {
+    constexpr int kBgm[17] = {70, 71, 72, 73, 74, 75, 76, 77, 78, 62, 63, 64, 79, 80, 81, 82, 83};
+    const auto d = DatosLeidos();
+    const float vol = dbz3::settings::AudioMute() ? 0.0f : float(dbz3::settings::MasterVolume()) * 0.8f;
+    REXLOG_INFO("dbz3 misiones: historia B1: musica {} (ADX_JP {}, volumen {:.2f})", p.musica_b1, kBgm[p.musica_b1], vol);
+    OirMusicaPs2(d ? d->ruta : IsoPs2(0), "ADX_JP.AFS", kBgm[p.musica_b1], std::getenv("DBZ3_TEST_MUSICA") ? 0.001f : vol);
+  }
   // H7: el combate de mision de IW no trae musica de B3 (pasarela.cpp, S5-A3: 0 streams de musica en pelea). El
   // original sortea en MISSION START una variante (EU 0x1FC660) que indexa la lista de temas (EU 0x1FCE00) y suena en
   // ADX_CMN; se reproduce aqui y el mapa la corta al volver (MusicaIW).
@@ -2261,6 +2611,17 @@ bool Lanzar() {   // con g_mu
     if (pista >= 0) MusicaIW(pista);
     else REXLOG_INFO("dbz3 misiones: iw: el combate de la mision {} no tiene tema sorteado (pista -1)", p.informe);
   }
+  if (g_modo == kIW) ArrancarRelojIW();
+  if (g_modo == kIW && p.iw == 7) VigilarEntrenoIW(7);
+  std::shared_ptr<std::atomic<int>> objetivo;
+  if (g_modo == kIW && (p.iw == kEntrenoObjetoBurla || p.iw == kEntrenoPersecuciones || p.iw == kEntrenoCarrera)) {
+    objetivo = std::make_shared<std::atomic<int>>(0);
+    if (p.iw == kEntrenoObjetoBurla) VigilarObjetoBurlaIW(objetivo);
+    else if (p.iw == kEntrenoPersecuciones) VigilarPersecucionesIW(objetivo);
+    else VigilarCarreraIW(objetivo);
+  }
+  g_iw_accion_pausa = kPausaContinuar;
+  if (g_modo == kTablero) dbz3::iwtrad::LimpiarLatidoB2();
   Publicar(kLuchando);
   const uint64_t cambio = g_cambio;
   // en el registro, cada combate con su nombre (el tablero repite pasos: tambien el turno)
@@ -2268,9 +2629,11 @@ bool Lanzar() {   // con g_mu
                             std::string() + " paso " +
                             std::to_string(g_paso + 1);
   VigilarCombate(quien.c_str(), reglas,
-                 [cambio](const Fin& f) {
+                 [cambio, objetivo](const Fin& f) {
+    const int hechas = objetivo ? objetivo->exchange(-1) : 0;
     std::lock_guard<std::mutex> lk(g_mu);
     if (g_fase != kLuchando || g_cambio != cambio) return;
+    if (g_modo == kSagaB1) CallarMusicaPs2();
     REXLOG_INFO("dbz3 misiones: fin del combate ({} paso {}): gana el lado {}, vida {}", kClaves[g_modo], g_paso + 1,
                 f.ganador + 1, f.vida[0]);
     if (g_modo == kTablero) {   // Dragon World: el resultado lo aplica pasarela_b2.cpp y se vuelve al tablero
@@ -2283,7 +2646,19 @@ bool Lanzar() {   // con g_mu
     }
     // H03: al volver al mapa (resultado o derrota) no se repite Story_MapIntroDelayTick; las esperas del resultado
     // (Story_MapResultDelayTick y Story_MapReloadAfterDelayTick) las lleva PantallaDM::VolverDelCombate.
-    if (g_modo == kIW && DM()) g_iw_vuelta_combate = true;
+    if (g_modo == kIW && DM()) {
+      g_iw_vuelta_combate = true;
+      const auto accion = g_iw_accion_pausa.exchange(kPausaContinuar);
+      if (accion == kPausaMapa) {
+        REXLOG_INFO("dbz3 iw combate: salir desde pausa al mapa");
+        return Salir();
+      }
+      if (accion == kPausaReintentar) {
+        REXLOG_INFO("dbz3 iw combate: reintentar desde pausa");
+        g_iw_reintento_pausa = true;
+        return Publicar(kPerdido);
+      }
+    }
     const Paso& reto = g_pasos[size_t(g_paso)];
     bool gana = f.ganador == 0;
     if (reto.reglas.golpes > 0) gana = f.golpes >= reto.reglas.golpes;
@@ -2294,7 +2669,10 @@ bool Lanzar() {   // con g_mu
     if (reto.iw == 2) gana = f.ganador == 1;                                // IW: dejar ganar al rival
     if (reto.iw == 3) gana = gana && g_iw_transformo.load();               // IW Training No.9: transformado
     if (reto.iw == 4) gana = g_iw_entreno2.load();                         // IW Training No.2: 5 + 5 + 5
-    if (reto.iw == 5 || reto.iw == 6) gana = g_iw_entreno.load();          // IW Training No.4 / No.8 (R7)
+    if (reto.iw == 5 || reto.iw == 6 || reto.iw == 7) gana = g_iw_entreno.load();          // IW Training No.4 / No.8 (R7)
+    if (reto.iw == kEntrenoObjetoBurla) gana = gana && hechas >= 3 && (f.segundos > 0 || f.vida[1] <= 0);
+    if (reto.iw == kEntrenoPersecuciones) gana = hechas >= 3;
+    if (reto.iw == kEntrenoCarrera) gana = hechas >= 5;
     if (reto.reglas.golpes > 0 || reto.reglas.sin_atacar) {
       REXLOG_INFO("dbz3 misiones: reto {}: {} golpes, ataco {}, {} s de sobra, vida {} (minimo {})",
                   gana ? "cumplido" : "fallado", f.golpes, f.ataco, f.segundos, f.vida[0], reto.vida_minima);
@@ -2303,6 +2681,7 @@ bool Lanzar() {   // con g_mu
       ++g_intentos;
       return Publicar(kPerdido);
     }
+    if (g_modo == kSagaB1) g_b1_vida = f.vida[0], g_b1_ki = f.ki[0];
     const Paso& p = g_pasos[size_t(g_paso)];
     if (g_modo == kBuu && p.desbloquea > 0) {
       g_absorbidos |= 1 << p.desbloquea;
@@ -2447,7 +2826,7 @@ class Panel : public rex::ui::ImGuiDialog {
       return;
     }
     const int v0 = dl->VtxBuffer.Size;
-    S::Backdrop(dl, a, S::Img("hub/fondo") ? "hub/fondo" : "fondo_duelo");   // el del HUB, como sus modos
+    S::Backdrop(dl, a, S::Img("hub/fondo_mision") ? "hub/fondo_mision" : S::Img("hub/fondo") ? "hub/fondo" : "fondo_duelo");
     S::Sides(dl, a);
     const bool auto_on = g_auto.load() && t - cambio_at_ > kAutoSeg;
     if (g_fase == kMenu) {
@@ -2463,7 +2842,10 @@ class Panel : public rex::ui::ImGuiDialog {
     } else if (g_fase == kMapaIW) {
       DrawMapaIW(dl, io, t, pressed, auto_on);
     } else if (g_fase == kPerdido) {
-      DrawCombate(dl, a, t, pressed, auto_on, true);
+      if (g_modo == kIW && DM())
+        DrawDerrotaIW(dl, a, pressed, auto_on);
+      else
+        DrawCombate(dl, a, t, pressed, auto_on, true);
     } else if (g_paso < int(g_pasos.size())) {
       const Paso& p = g_pasos[size_t(g_paso)];
       if (p.tipo == kCharla) DrawCharla(dl, a, t, pressed, auto_on);
@@ -2551,24 +2933,49 @@ class Panel : public rex::ui::ImGuiDialog {
   // Menu de la pasarela: los cuatro modos en el marco del juego; los que no estan listos, en gris con el motivo.
   void DrawMenu(ImDrawList* dl, const S::Area& a, float t, uint16_t pressed, bool auto_on) {
     S::Banner(dl, a, T::T("Pasarela", "Gateway"));
-    // Gohan del Futuro (pack Dragon HUB) es quien habla en el bocadillo: de pie a la izquierda y el marco a su lado
-    const bool gohan = bool(S::Img("hub/anfitrion_gohan_futuro"));
-    if (gohan) S::Host(dl, a, "hub/anfitrion_gohan_futuro", S::mode::kHostX, S::mode::kHostY, false);
-    const float fx0 = gohan ? S::mode::kX0 : 150.0f, fx1 = gohan ? S::mode::kX1 : 1050.0f;
-    const int primero = HistoriaB1Activa() ? kSagaB1 : kTablero;
-    const int n = kModos - primero;
+    // Kaio del Duelo, extraído de data_usi por native_ui.
+    constexpr const char* anfitrion = "anfitrion_tagteam_a";
+    const bool hay_anfitrion = bool(S::Img(anfitrion));
+    if (hay_anfitrion) S::Host(dl, a, anfitrion, S::mode::kHostX, S::mode::kHostY, false);
+    const float fx0 = hay_anfitrion ? S::mode::kX0 : 150.0f, fx1 = hay_anfitrion ? S::mode::kX1 : 1050.0f;
+    // Las filas no son indices de progreso. El anuncio no es un modo jugable.
+    constexpr int anuncio = kModos;
+    constexpr int filas[] = {kSagaB1, kTablero, kIW, kNave, anuncio};
+    const int primero = HistoriaB1Activa() ? 0 : 1;
+    const int n = int(std::size(filas)) - primero;
     const float y0 = 140, paso = 470.0f / float(n);   // el marco acaba antes del bocadillo (640)
     S::Frame(dl, a.At(fx0, y0), a.At(fx1, y0 + 30 + paso * float(n)), a.s);
     std::string motivo[kModos];
     bool listo[kModos]{};
-    for (int m = primero; m < kModos; ++m) listo[m] = Listo(m, &motivo[m]);
-    g_cursor = std::clamp(g_cursor, primero, int(kModos) - 1);
-    if (pressed & kUp) g_cursor = primero + (g_cursor - primero + n - 1) % n;
-    if (pressed & kDown) g_cursor = primero + (g_cursor - primero + 1) % n;
-    for (int m = primero; m < kModos; ++m) {
-      const float y = y0 + 15 + paso * (float(m - primero) + 0.5f);
+    int fila = 0;
+    for (int i = 0; i < n; ++i) {
+      const int m = filas[primero + i];
+      if (m != anuncio) listo[m] = Listo(m, &motivo[m]);
+      if (m == g_cursor) fila = i;
+    }
+    if (pressed & kUp) fila = (fila + n - 1) % n;
+    if (pressed & kDown) fila = (fila + 1) % n;
+    g_cursor = filas[primero + fila];
+    for (int i = 0; i < n; ++i) {
+      const int m = filas[primero + i];
+      const float y = y0 + 15 + paso * (float(i) + 0.5f);
       if (m == g_cursor) S::Highlight(dl, a.At(fx0 + 15, y - paso * 0.5f + 6), a.At(fx1 - 15, y + paso * 0.5f - 6), t);
-      S::MenuText(dl, a.At((fx0 + fx1) * 0.5f, y), 40 * a.s, kTitulos[m](), m == g_cursor, !listo[m]);
+      if (m == anuncio) {
+        const float x = (fx0 + fx1) * 0.5f, ancho = (fx1 - fx0 - 50) * a.s;
+        S::MenuText(dl, a.At(x, y - 14), 36 * a.s, T::T("Dragon World GT", "Dragon World GT"), m == g_cursor, false, ancho);
+        S::MenuText(dl, a.At(x, y + 20), 26 * a.s, T::T("Próximamente", "Coming soon"), true, false, ancho);
+      } else {
+        S::MenuText(dl, a.At((fx0 + fx1) * 0.5f, y), 40 * a.s, kTitulos[m](), m == g_cursor, !listo[m]);
+      }
+    }
+    if (g_cursor == anuncio) {
+      S::Speech(dl, a.At(60, 640), a.At(1140, 840), a.s,
+                T::T("Dragon World GT estará disponible en una próxima versión.",
+                     "Dragon World GT will be available in a future release."), hay_anfitrion ? 0.12f : -1.0f);
+      Ayuda(dl, a, {{"B", T::T("Volver", "Back")}});
+      if (pressed & kB) return Publicar(kNada);
+      if (pressed & (kA | kStart)) dbz3::hub::QueueSe(5);
+      return;
     }
     // sin la ISO de PS2 que pide la campana: A abre el dialogo para elegirla (en un hilo; el juego sigue)
     const int falta = listo[g_cursor] ? -1
@@ -2576,13 +2983,18 @@ class Panel : public rex::ui::ImGuiDialog {
                       : g_cursor == kNave || g_cursor == kTablero ? (IsoPs2(1).empty() ? 1 : -1)
                       : g_cursor == kIW ? (IsoPs2(2).empty() ? 2 : -1) : -1;
     std::string texto = listo[g_cursor] ? std::string(kAyudas[g_cursor]()) : motivo[g_cursor];
+    if (g_cursor == kSagaB1 && listo[g_cursor]) {
+      if (const auto d = DatosLeidos(); d && !HistoriaPal(*d))
+        texto = T::T("Tu ISO de Budokai 1 no es la europea (PAL): se juega sin escenas ni titulos.",
+                     "Your Budokai 1 ISO is not the European (PAL) one: it plays without cutscenes or titles.");
+    }
     if (falta >= 0) {
       texto += "\n";
       const std::string av = AvisoEleccionPs2();
       texto += av.empty() ? T::T("Pulsa A para elegir su ISO (no se copia nada).", "Press A to pick its ISO (nothing is copied).")
                           : av.c_str();
     }
-    S::Speech(dl, a.At(60, 640), a.At(1140, 840), a.s, texto.c_str(), 0.12f);
+    S::Speech(dl, a.At(60, 640), a.At(1140, 840), a.s, texto.c_str(), hay_anfitrion ? 0.12f : -1.0f);
     Ayuda(dl, a, {{"A", falta >= 0 ? T::T("Elegir ISO", "Pick ISO") : T::T("Elegir", "Select")},
                   {"B", T::T("Volver", "Back")}});
     if ((pressed & (kA | kStart)) && falta >= 0) ElegirIsoPs2EnSegundoPlano(falta);
@@ -2687,6 +3099,7 @@ class Panel : public rex::ui::ImGuiDialog {
     auto& p = paso.cine_b1;
     if (pressed & kB) return Salir();
     auto avanzar = [&](bool omitir_laminas) {
+      paso.cine_fallo = false;
       paso.carga_cine_b1 = {};
       paso.cine_spx = 0;
       p.reset();
@@ -2694,6 +3107,16 @@ class Panel : public rex::ui::ImGuiDialog {
       Siguiente();
     };
     if (!REXCVAR_GET(dbz3_historia_b1) || !REXCVAR_GET(dbz3_historia_b1_cine)) return avanzar(false);
+    if (paso.cine_fallo) {   // faltan datos para la escena: se dice, nunca una pantalla negra ni un salto mudo
+      const S::Area a = S::GameArea(ImGui::GetIO());
+      dl->AddRectFilled({}, pantalla, IM_COL32_BLACK);
+      S::Speech(dl, a.At(60, 330), a.At(1140, 560), a.s,
+                T::T("No se pudo preparar esta escena 3D: esta version del juego no trae sus datos o tu ISO de Budokai 1 no es la europea original. Puedes seguir sin ella.",
+                     "Could not prepare this 3D cutscene: this version of the game does not include its data, or your Budokai 1 ISO is not the original European one. You can go on without it."), -1);
+      Ayuda(dl, a, {{"A", T::T("Continuar", "Continue")}, {"B", T::T("Salir", "Quit")}});
+      if (g_auto.load() || (pressed & (kA | kStart))) return avanzar(false);
+      return;
+    }
     if (pressed & kStart) return avanzar(true);
     if (!p && !paso.carga_cine_b1.valid()) {   // TRG1-ABRIR12: la escena se carga al llegar a su paso
       const auto fuente = DatosLeidos();
@@ -2709,22 +3132,42 @@ class Panel : public rex::ui::ImGuiDialog {
       try { p = paso.carga_cine_b1.get(); }
       catch (const std::exception& e) { REXLOG_WARN("dbz3 historia B1: {}",e.what()); }
       paso.carga_cine_b1 = {};
-      if (!p) return avanzar(false);
+      if (!p) { paso.cine_fallo = true; return; }
     }
     if (!p->preparado) {
       if (!p->Preparar(dbz3::settings::AudioMute() ? 0.f : float(dbz3::settings::MasterVolume())))
-        return avanzar(false);
+      { p.reset(); paso.cine_fallo = true; return; }
       REXLOG_INFO("dbz3 historia B1: reproduciendo escena {}", p->escena);
     }
+    p->perfil.Empezar();
     p->Pausa(false);
     {   // TRG1-F2-PANO: ancho del buffer 3D = 448 x aspecto de la ventana (640 si es 4:3 o mas estrecha; tope 1280 = ~2,86:1)
       const float asp = pantalla.y > 0 ? pantalla.x / pantalla.y : 0.f;
       p->ancho = REXCVAR_GET(dbz3_historia_b1_panoramico) && asp > 640.f / 448.f
                      ? std::min(1280, int(std::lround(448.f * asp)) & ~1) : 640;
     }
-    const double u = p->Reloj();
-    if (u >= p->salida) { p->Avanzar(u); return avanzar(true); }
-    p->Pintar(dl,u,pantalla);
+    double u = p->Reloj();
+    p->perfil.Paso(cine1910::PerfilB1::Audio);
+    // Captura de pruebas: A avanza de campo en una serie creciente.
+    if (p->tic_cursor && (pressed & kA)) {
+      const char* sig=std::strchr(p->tic_cursor,',');
+      if (sig && std::atoi(sig+1)>std::atoi(p->tic_cursor)) p->tic_cursor=sig+1;
+    }
+    const int tic_prueba = p->tic_cursor ? std::atoi(p->tic_cursor) : 0;
+    if (tic_prueba>0) u = std::min(p->fin,tic_prueba*6./5.);
+    if (u >= p->salida) { p->perfil.Fin(p->escena,u,p->salida); p->Avanzar(u); return avanzar(true); }
+    const double v = p->Visto(u);   // instante que se ve (retardo PAL opcional); la salida sigue al reloj real
+    p->dibujo.rapido = REXCVAR_GET(dbz3_b1_cine_rapido);
+    p->Pintar(dl,v,pantalla);
+    p->perfil.Registrar(p->escena,p->toma,u,p->dibujo.W,p->dibujo.tris.size(),p->dibujo.rapido);
+    if (tic_prueba>0) {
+      if (p->ultimo_tic_prueba != tic_prueba && p->cuadro_3d) {
+        p->ultimo_tic_prueba = tic_prueba;
+        REXLOG_INFO("dbz3 B1 {}: prueba tic {} toma {} cvar {} pose7 {:.2f} pose26 {:.2f} pose28 {:.2f}",
+                    p->escena,tic_prueba,p->toma,int(cine1910::TicsSpxB1()),
+                    p->actores[7].Cuadro(v),p->actores[26].Cuadro(v),p->actores[28].Cuadro(v));
+      }
+    }
     if (p->subtitular && p->subtitulo >= 0 && size_t(p->subtitulo)<p->subs_tex.size()) {
       const auto& im = p->subs_tex[p->subtitulo];
       const float s = std::min(pantalla.x/640.f,pantalla.y/448.f);
@@ -2732,10 +3175,16 @@ class Panel : public rex::ui::ImGuiDialog {
       const float y = pantalla.y*.5f+(p->pos_sub.y-224.f)*s;
       dl->AddImage(im.id(), {x-im.w*s*.5f,y-im.h*s*.5f}, {x+im.w*s*.5f,y+im.h*s*.5f});
     }
-    if (u > p->fin) {
-      const int alpha = int(255*std::clamp((u-p->fin)/p->fade,0.,1.));
+    if (const float negro = p->NegroEntrada(v); negro > 0.f)
+      dl->AddRectFilled({},pantalla,IM_COL32(0,0,0,int(std::lround(255.f*negro))));
+    if (v > p->fin) {
+      const int alpha = int(255*std::clamp((v-p->fin)/p->fade,0.,1.));
       dl->AddRectFilled({},pantalla,IM_COL32(0,0,0,alpha));
     }
+    // FUN_001556d0 copia PMODE del par de buffers al GS. Los estados PAL
+    // medidos tienen 0xE5A1 (ALP 0xE5, sobre negro). Va tras todos los pases.
+    if (REXCVAR_GET(dbz3_historia_b1_salida_pal))
+      dl->AddRectFilled({},pantalla,IM_COL32(0,0,0,255-cine1910::kAlpSalidaPal));
   }
 
   void DrawCharla(ImDrawList* dl, const S::Area& a, float t, uint16_t pressed, bool auto_on) {
@@ -2766,6 +3215,81 @@ class Panel : public rex::ui::ImGuiDialog {
     if (pressed & kB) return Salir();
     if (pressed & (kA | kStart)) Siguiente();
   }
+
+  static const char* IdiomaIW(const char* es, const char* en, const char* fr, const char* de,
+                              const char* it, const char* pt, const char* ja) {
+    const std::string_view idioma = T::LangCode();
+    return idioma == "es" ? es : idioma == "fr" ? fr : idioma == "de" ? de :
+           idioma == "it" ? it : idioma == "pt" ? pt : idioma == "ja" ? ja : en;
+  }
+
+  static int MenuCombateIW(ImDrawList* dl, const S::Area& a, const char* titulo,
+                           const char* const* opciones, int total, int seleccion, uint16_t pulsado) {
+    if (pulsado & kUp) seleccion = (seleccion + total - 1) % total;
+    if (pulsado & kDown) seleccion = (seleccion + 1) % total;
+    const float y = 450.0f - 33.0f * (total - 1);
+    dl->AddRectFilled(a.At(220,190), a.At(980,710), IM_COL32(9,24,42,255), 20*a.s);
+    dl->AddRect(a.At(220,190), a.At(980,710), IM_COL32(96,182,214,220), 20*a.s, 0, 2*a.s);
+    S::MenuText(dl, a.At(600,280), 53*a.s, titulo, true, false, 700*a.s);
+    for (int i = 0; i < total; ++i) {
+      const float fila = y + 66.0f*i;
+      if (seleccion == i)
+        dl->AddRectFilled(a.At(276,fila-29), a.At(924,fila+29), IM_COL32(33,88,122,255), 10*a.s);
+      S::MenuText(dl, a.At(600,fila), 39*a.s, opciones[i], seleccion == i, false, 626*a.s);
+    }
+    S::mode::Help(dl, a, {{"A", IdiomaIW("Elegir", "Select", "Choisir", "Auswählen", "Scegli", "Escolher", "選択")}});
+    return seleccion;
+  }
+
+  static const char* ReintentarIW() {
+    return IdiomaIW("Reintentar", "Retry", "Réessayer", "Erneut versuchen", "Riprova", "Tentar de novo", "リトライ");
+  }
+  static const char* AlMapaIW() {
+    return IdiomaIW("Volver al mapa", "Return to map", "Retour à la carte", "Zur Karte zurück",
+                    "Torna alla mappa", "Voltar ao mapa", "マップに戻る");
+  }
+
+  void DrawDerrotaIW(ImDrawList* dl, const S::Area& a, uint16_t pulsado, bool auto_on) {
+    if (g_iw_reintento_pausa) {
+      g_iw_reintento_pausa = false;
+      if (Lanzar()) return;
+    }
+    if (derrota_iw_cambio_ != g_cambio) {
+      derrota_iw_cambio_ = g_cambio;
+      opcion_derrota_iw_ = 0;
+      REXLOG_INFO("dbz3 iw combate: resultado de derrota");
+    }
+    if (pulsado & (kUp | kDown)) opcion_derrota_iw_ = 1 - opcion_derrota_iw_;
+    const char* opciones[] = {ReintentarIW(), AlMapaIW()};
+    // El fondo de misión usa el centro 4:3. El oscurecido pertenece a la
+    // ventana entera y mantiene los laterales bajo el mismo velo.
+    dl->PushClipRectFullScreen();
+    dl->AddRectFilled(ImVec2(), ImGui::GetIO().DisplaySize, IM_COL32(2, 6, 12, 208));
+    dl->PopClipRect();
+    S::Frame(dl, a.At(290, 270), a.At(910, 622), a.s);
+    S::MenuText(dl, a.At(600, 346), 58 * a.s,
+                IdiomaIW("Misión fallida", "Mission failed", "Mission échouée", "Mission gescheitert",
+                         "Missione fallita", "Missão fracassada", "ミッション失敗"),
+                true, false, 930 * a.s);
+    dl->AddLine(a.At(381, 405), a.At(819, 405), IM_COL32(151, 185, 202, 180), 2 * a.s);
+    for (int i = 0; i < 2; ++i) {
+      const float y = 476.0f + 84.0f * i;
+      const bool elegida = opcion_derrota_iw_ == i;
+      if (elegida) S::Highlight(dl, a.At(360, y - 30), a.At(840, y + 30), float(ImGui::GetTime()));
+      S::MenuText(dl, a.At(600, y), 38 * a.s, opciones[i], elegida, false, 550 * a.s);
+    }
+    S::mode::Help(dl, a, {{"A", IdiomaIW("Elegir", "Select", "Choisir", "Auswählen", "Scegli", "Escolher", "選択")}});
+    if (pulsado & kB || ((pulsado & kA) && opcion_derrota_iw_ == 1)) return EjecutarDerrotaIW(false);
+    if (auto_on || (pulsado & (kA | kStart))) EjecutarDerrotaIW(true);
+  }
+
+  void EjecutarDerrotaIW(bool reintentar) {
+    if (reintentar) Lanzar();
+    else Salir();
+  }
+
+  int opcion_derrota_iw_ = 0;
+  uint64_t derrota_iw_cambio_ = ~0ull;
 
   // Tarjeta del combate (y la de reintentar tras perder): las dos caras, "VS" y el aviso.
   void DrawCombate(ImDrawList* dl, const S::Area& a, float t, uint16_t pressed, bool auto_on, bool perdido) {
@@ -2955,17 +3479,8 @@ class Panel : public rex::ui::ImGuiDialog {
       // (iRam005c154c/iRam005c1550) con tope 0xF41DC = 999900. `iw_zeni` es la bolsa del port; a rpg::Premio entra solo
       // lo que cabe. `saldo` = lo que ensena la fila TOTAL (el monedero ya sumado).
       // EU 0x28A020 Battle_ApplyResultRewards
-      constexpr int kTopeIW = 999900;
-      const int acumulado = LeerProgreso("iw_zeni", 0);
-      int a_monedero = std::max(0, zeni);
-      if (acumulado + a_monedero > kTopeIW) {
-        a_monedero = std::max(0, kTopeIW - acumulado);
-        REXLOG_INFO("dbz3 misiones: iw: monedero de IW en el tope {}: entran {} de {} Zenie", kTopeIW, a_monedero, zeni);
-      }
-      const int saldo = acumulado + a_monedero;
-      if (a_monedero > 0) GuardarProgreso("iw_zeni", saldo);
-      r.saldo = saldo;
-      dbz3::rpg::Premio(a_monedero);
+      r.saldo = AbonarPremioIW(rango < 0 ? 0 : zeni);
+      if (r.saldo < 0) REXLOG_WARN("dbz3 misiones: iw: premio sin confirmar");
       pantalla_.GuardarRegistro(info_);   // Save_UpdateRecordIfChanged (EU 0x2B81D0): el bloque del registro, ya con el monedero
       for (const CasillaDM& c : dm->casillas) {   // su escena de despues (FD08B tras el 10, la nave de Namek)
         if (c.tipo == 0 && c.clave == mr.clave && mr.superado) g_iw_despues = VideoIW(*dm, 0, c.indice, true);
@@ -2975,7 +3490,7 @@ class Panel : public rex::ui::ImGuiDialog {
       g_iw_vista = 2;
       ++g_cambio;
       REXLOG_INFO("dbz3 misiones: iw: minijuego {:#x} acabado: {} (TIME {} cs, score {}, zeni {}, monedero {})",
-                  mr.clave, mr.superado ? "superado" : "no superado", r.centesimas, score, zeni, saldo);
+                  mr.clave, mr.superado ? "superado" : "no superado", r.centesimas, score, zeni, r.saldo);
     }
     // PRUEBA (F5): DBZ3_TEST_IW_RESMINI=1 ensena una vez, al abrir el mapa, un resultado de minijuego de muestra. DS153:
     // 0x7D0 (MSNMW) porque es de los que NO tienen panel propio y usa el del mapa (TIME/RANK/OBJETOS %/SCORE/EARNED/TOTAL);
@@ -2985,7 +3500,7 @@ class Panel : public rex::ui::ImGuiDialog {
       ResultadoDM r;
       r.segundos = 95, r.centesimas = 9500;   // TIME con centesimas (M'SS"CC)
       r.puntos = r.score = r.zeni = 4200;    // SCORE/TOTAL SCORE y EARNED (premio)
-      r.saldo = LeerProgreso("iw_zeni", 0) + r.zeni;   // TOTAL ZENI (monedero + premio)
+      r.saldo = SaldoPrevistoIW(r.zeni);   // TOTAL ZENI (monedero + premio)
       r.rango = 3, r.objetos = 37, r.objetos_total = 100, r.nuevo_record = true;   // 37 % de objetos (0x7D0)
       r.clave_mini = 0x7D0;   // s1 F04.3: con su titulo (Go after Raditz!)
       g_iw_res = r;
@@ -2995,6 +3510,17 @@ class Panel : public rex::ui::ImGuiDialog {
     }
     if (g_iw_vista == 3) return DrawElegirRoad(dl, io, t, pressed);
     if (g_iw_vista == 0) {
+      // EU 0x289E68: los creditos siguen al epilogo de la 77. Si falta el video, reintentar al volver al modo.
+      if (g_iw_creditos_pendientes && !g_iw_road && !en_video && !pantalla_.Contando() && !dbz3::iwmini::Activo()) {
+        g_iw_creditos_pendientes = false;
+        const bool iniciado = dbz3::video::ReproducirIW(dbz3::video::kFinalIW);
+        REXLOG_INFO("dbz3 misiones: iw: final de Dragon Mission: creditos (ENDING.SFD): {}",
+                    iniciado ? "reproduciendo" : "no esta");
+        if (iniciado) {
+          GuardarProgreso("iw_creditos", 2);
+          return;
+        }
+      }
       dbz3::iwmini::Dificultad(pantalla_.Dificultad());   // la ficha fija el nivel al arrancar el minijuego
       // R12: el personaje que se lleva en el mapa (IW: el de la ultima mision, DM+0x374; el vuelo lo compara con 2 / 9)
       dbz3::iwvuelo::PersonajeDelMapa(info_.hecho >= 1 && info_.hecho <= int(tabla_iw_.size()) ? tabla_iw_[size_t(info_.hecho - 1)].jugador : -1);
@@ -3030,6 +3556,8 @@ class Panel : public rex::ui::ImGuiDialog {
         g_iw_vista = 0;
         ++g_cambio;
       } else if (ac == PantallaDM::kEmpezar) {
+        // El paso conserva la selección aunque se redibuje el mapa durante el vídeo previo.
+        x.equipo_iw = TomarEquipoIW();
         if (x.reglas.nivel_com < 0) x.reglas.nivel_com = pantalla_.NivelCom();
         g_iw_dificultad = pantalla_.Dificultad();
         g_pasos = {x};
@@ -3070,10 +3598,6 @@ class Panel : public rex::ui::ImGuiDialog {
                     size_t(g_iw_despues) < dm->subtitulos.size() ? dm->subtitulos[size_t(g_iw_despues)].size() : 0);
         pantalla_.Contar(g_iw_despues);
         g_iw_despues = -1;
-      } else if (g_iw_final) {   // creditos del final de IW tras la mision 96 (el mando lo bloquea el video)
-        g_iw_final = false;
-        REXLOG_INFO("dbz3 misiones: iw: final de Dragon Mission: creditos (ENDING.SFD): {}",
-                    dbz3::video::ReproducirIW(dbz3::video::kFinalIW) ? "reproduciendo" : "no esta");
       }
     }
   }
@@ -3258,7 +3782,7 @@ class Panel : public rex::ui::ImGuiDialog {
       if (k == g_forma_bu) S::Highlight(dl, a.At(485, y - paso * 0.5f + 6), a.At(1095, y + paso * 0.5f - 6), t);
       S::MenuText(dl, a.At(790, y), 38 * a.s, tiene ? kAbsorciones[k].nombre() : "???", k == g_forma_bu, !tiene);
     }
-    Bocadillo(dl, a, t, T::T("¿Con qué absorción lucha Bu en el siguiente combate?",
+    Bocadillo(dl, a, t, T::T("¿Con qué absorción lucha Buu en el siguiente combate?",
                              "Which absorption does Buu fight with in the next battle?"), 0.22f);
     Ayuda(dl, a, {{"A", T::T("Elegir", "Select")}, {"B", T::T("Salir", "Quit")}});
     if (auto_on) {   // prueba: la absorcion mas nueva
@@ -3306,6 +3830,7 @@ class Panel : public rex::ui::ImGuiDialog {
       using namespace dbz3::ingame::pilot;
       b2_nativo_ = true;
       b2_fuera_ = false;
+      dbz3::iwtrad::LimpiarLatidoB2();
       dbz3::hub::EditSkillsB2(true);
       dbz3::ingame::SetMainMenuRow(4);
       Run({Poke(obj + 150, uint8_t(4)), PressToLeave(kA, kMainScreen)});
@@ -3321,6 +3846,10 @@ class Panel : public rex::ui::ImGuiDialog {
     if (r == 1) {
       g_pasos.clear();
       g_paso = 0;
+      if (!REXCVAR_GET(dbz3_b2_menu_replica)) {
+        REXLOG_INFO("dbz3 misiones: salida de la nave a la Pasarela");
+        return Salir();
+      }
       g_cursor_b2 = 6;
       g_desde_menu_b2 = true;
       REXLOG_INFO("dbz3 misiones: salida de la nave al menu principal B2");
@@ -3349,6 +3878,7 @@ class Panel : public rex::ui::ImGuiDialog {
       using namespace dbz3::ingame::pilot;
       b2_nativo_ = true;
       b2_fuera_ = false;
+      dbz3::iwtrad::LimpiarLatidoB2();
       dbz3::ingame::SetMainMenuRow(fila);
       Run({Poke(obj + 150, uint8_t(fila)), PressToLeave(kA, kMainScreen)});
       REXLOG_INFO("dbz3 misiones: menu principal B2 fila {} -> equivalente nativo B3", g_cursor_b2);
@@ -3394,6 +3924,22 @@ const char* Por() {
               "Stories and missions from Budokai 2 and Infinite World. Some need your copy of the game: pick its ISO in the campaign (A button) or in the launcher (Game tab).");
 }
 const bool g_hub = dbz3::hub::RegisterMode("pasarela", &Abrir, &Busy) && dbz3::hub::RegisterGate("pasarela", &Lista, &Por);
+
+// El controlador de combate consulta el resultado de la pausa una vez por cuadro.
+// Dejar en B3 todas las entradas, submenus, confirmaciones, sonidos y transiciones.
+DBZ3_HOOK(sub_820DF568, dbz3eu_sub_820DF5C8) {
+  const bool consulta = ctx.lr == dbz3::GuestAddr(0x821004B8, 0x821005B8);
+  orig(ctx, base);
+  if (!consulta || ctx.r3.s32 < 0 || !g_pausa_mision_iw.load() || !dbz3::hub::OwnBattle()) return;
+  const int salida = ctx.r3.s32;
+  if (salida != 0 && salida != 2 && salida != 3) return;
+  const auto accion = salida == 2 ? kPausaReintentar : salida == 3 ? kPausaMapa : kPausaContinuar;
+  g_iw_accion_pausa = accion;
+  // El conector vuelve al mapa por la salida normal al menu en ambos casos.
+  // El fin de combate consume la accion antes de evaluar premios y rango.
+  if (salida == 3) ctx.r3.u64 = 2;
+  REXLOG_INFO("dbz3 iw combate: accion de pausa {} (B3 {})", int(accion), salida);
+}
 
 // ---- Nave de Babidi: prueba I encadenada (frente 08). En B2 el rival cae y se levanta y el combate sigue, sin pantalla
 // VS; aqui el combate siguiente se pide en el fin del actual. sub_820FE9B0 (b2.c: dentro del fin de combate de B3,
@@ -3541,8 +4087,11 @@ const bool g_test = [] {
           for (const char* k : {"tablero_b2_partida", "tablero_b2_fase", "tablero_b2_bolas"}) GuardarProgreso(k, 0);
           GuardarProgreso("tablero_b2_snap_version", 0);   // R21: sin esto un reset reanuda el tablero de la corrida anterior
           // deseos de Shenron ya pedidos (pasarela_b2.cpp SortearDeseos): la prueba empieza como una partida nueva
-          for (int f : {503, 505, 506, 507, 508, 509, 237, 266, 279, 290, 301}) GuardarProgreso("tablero_b2_dw" + std::to_string(f), 0);
-          for (int f = 314; f <= 342; ++f) GuardarProgreso("tablero_b2_dw" + std::to_string(f), 0);
+          auto borrar_deseo = [](int f) {
+            GuardarProgresoBatch({{"tablero_b2_dw" + std::to_string(f), 0}, {"nave_b2_" + std::to_string(f), 0}});
+          };
+          for (int f : {503, 505, 506, 507, 508, 509, 237, 266, 279, 290, 301}) borrar_deseo(f);
+          for (int f = 314; f <= 342; ++f) borrar_deseo(f);
           GuardarProgreso("tablero_b2_nave", 0);
         }
         if (modo == kBuu) GuardarProgreso("buu_absorbidos", 1);
@@ -3550,6 +4099,7 @@ const bool g_test = [] {
         if (modo == kNave) GuardarProgreso("tablero_b2_nave", 1);   // la prueba entra como si ya se hubiera pedido el deseo
         if (modo == kIW) {   // la campana de IW vuelve a empezar: Bolas del mapa, monedero y eventos de desbloqueo
           GuardarProgreso("iw_bolas", 0);
+          GuardarProgreso("iw_creditos", 0);
           GuardarProgreso("iw_zeni", 0);
           GuardarProgreso("iw_eventos", 0);
           GuardarProgreso("iw_esferas", 0);
@@ -3608,6 +4158,10 @@ const bool g_test = [] {
 
 }  // namespace
 
+bool PausaNativaIW() {
+  return g_pausa_mision_iw.load() && dbz3::hub::OwnBattle();
+}
+
 // Llamado por pasarela_b2.cpp; requiere enlace externo.
 void PruebaShenronManual() {
   if (std::getenv("DBZ3_TEST_B2_SHENRON_MANUAL")) g_auto = false;
@@ -3621,5 +4175,6 @@ bool NaveReviveRival() {
   return g_nave_revive.load() && dbz3::hub::OwnBattle() && !nave::DosJugadores();
 }
 // Sin g_mu: Levantado() solo suma su contador atomico y registra; antes tomaba g_mu y podia esperar al UI.
-void NaveRivalLevantado() { nave::Levantado(); }
+void NaveRivalLevantado(bool contado) { nave::Levantado(contado); }
+bool NaveRivalKO() { return nave::RivalKO(); }
 }  // namespace dbz3::pasarela::misiones

@@ -1,0 +1,84 @@
+# Lo genera catalogo.py (CONTRATO_VESTUARIO.md). Solo piezas y cuerpos aprobados.
+revision = 155948359
+
+[[pieza]]
+id = "ronda"
+zona = "torso"
+familia = "ronda"
+nombre = ["Chaleco cruzado", "Wrap Vest", "Gilet croisé", "Wickelweste", "Gilet incrociato", "打ち合わせベスト", "Colete cruzado"]
+cuerpos = [0, 10, 11, 27, 29, 34, 35, 38]
+canales = ["Chaleco|Vest", "Mangas|Sleeves", "Ribete|Trim", "Faja|Sash"]
+rgb = ["#1A6268", "#54304E", "#CEC4A6", "#962C22"]
+
+[[pieza]]
+id = "ronda"
+zona = "piernas"
+familia = "ronda"
+nombre = ["Pantalón bombacho", "Baggy Pants", "Pantalon bouffant", "Pluderhose", "Pantaloni a sbuffo", "ワイドパンツ", "Calças bufantes"]
+cuerpos = [0, 10, 11, 27, 29, 34, 35, 38]
+canales = ["Pantalón|Pants"]
+rgb = ["#BAA480"]
+
+[[pieza]]
+id = "ronda"
+zona = "pies"
+familia = "ronda"
+nombre = ["Botas blandas", "Soft Boots", "Bottes souples", "Weiche Stiefel", "Stivali morbidi", "ソフトブーツ", "Botas macias"]
+cuerpos = [0, 10, 11, 27, 29, 34, 35, 38]
+canales = ["Botas|Boots", "Correas|Straps"]
+rgb = ["#5C3C2C", "#962C22"]
+
+[[pieza]]
+id = "ronda"
+zona = "manos"
+familia = "ronda"
+nombre = ["Vendas", "Hand Wraps", "Bandages", "Bandagen", "Bende", "バンテージ", "Bandagens"]
+cuerpos = [0, 10, 11, 27, 29, 34, 35, 38]
+canales = ["Vendas|Wraps"]
+rgb = ["#CEC4A6"]
+
+[[pieza]]
+id = "viento"
+zona = "torso"
+familia = "viento"
+nombre = ["Cazadora corta", "Short Jacket", "Blouson court", "Kurze Jacke", "Giubbotto corto", "ショートジャケット", "Jaqueta curta"]
+cuerpos = [0, 10, 11, 27, 29, 34, 35, 38]
+canales = ["Cazadora|Jacket", "Cuello y cinto|Collar & Belt", "Camiseta|Shirt", "Hebilla|Buckle"]
+rgb = ["#C48028", "#4A342E", "#D8D0BE", "#C4C8CE"]
+
+[[pieza]]
+id = "viento"
+zona = "piernas"
+familia = "viento"
+nombre = ["Pantalón recto", "Straight Pants", "Pantalon droit", "Gerade Hose", "Pantaloni dritti", "ストレートパンツ", "Calças retas"]
+cuerpos = [0, 10, 11, 27, 29, 34, 35, 38]
+canales = ["Pantalón|Pants"]
+rgb = ["#424E6C"]
+
+[[pieza]]
+id = "viento"
+zona = "pies"
+familia = "viento"
+nombre = ["Botas de cordones", "Lace-up Boots", "Bottes à lacets", "Schnürstiefel", "Stivali con lacci", "編み上げブーツ", "Botas de cadarço"]
+cuerpos = [0, 10, 11, 27, 29, 34, 35, 38]
+canales = ["Botas|Boots", "Suela y cordones|Sole & Laces", "Vuelta|Cuff"]
+rgb = ["#3A3840", "#BEB4A0", "#4A342E"]
+
+[[pieza]]
+id = "viento"
+zona = "manos"
+familia = "viento"
+nombre = ["Brazaletes", "Bracers", "Brassards", "Armschienen", "Bracciali", "リストガード", "Braçadeiras"]
+cuerpos = [0, 10, 11, 27, 29, 34, 35, 38]
+canales = ["Cuero|Leather", "Ribetes|Trim"]
+rgb = ["#704228", "#4A342E"]
+
+[[conjunto]]
+nombre = ["Caminante", "Wanderer", "Voyageur", "Wanderer", "Viandante", "旅人", "Andarilho"]
+vestuario = "torso:ronda+piernas:ronda+manos:ronda+pies:ronda"
+cuerpos = [0, 10, 11, 27, 29, 34, 35, 38]
+
+[[conjunto]]
+nombre = ["Viento", "Gale", "Vent", "Wind", "Vento", "疾風", "Vento"]
+vestuario = "torso:viento+piernas:viento+manos:viento+pies:viento"
+cuerpos = [0, 10, 11, 27, 29, 34, 35, 38]

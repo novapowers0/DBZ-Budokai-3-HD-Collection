@@ -1,0 +1,121 @@
+[campana]
+nombre = "El acta torcida"
+mod = "whatif_videl_acta"
+descripcion = "¿Y si Videl tuviera que demostrar que su padre amañó un torneo benéfico?"
+
+[whatif]
+personajes = [15]
+jugador = 15
+orden = 55
+capsulas = [74, 75]
+dificultad = 3
+escena = "whatif_videl_acta_mini"
+titulo_es = "El acta torcida"
+titulo_en = "The Altered Scorecard"
+subtitulo_es = "El precio de una firma"
+subtitulo_en = "The Price of a Signature"
+descripcion_es = "¿Y si Videl tuviera que demostrar que su padre amañó un torneo benéfico?"
+descripcion_en = "What if Videl had to prove her father fixed a charity tournament?"
+
+[[capitulo]]
+rival = 13
+escenario = 0
+nivel = 1
+imagen_escena = "whatif_videl_acta_toma1"
+es = ["El premio del torneo pagaría el tejado del gimnasio vecinal. Yamcha cayó antes de que sonara la campana."]
+en = ["The tournament purse would pay for the community gym roof. Yamcha fell before the bell."]
+mapa_es = ["Krilin arbitró el combate. Quiero ver su acta."]
+mapa_en = ["Krillin was the referee. I want to see his scorecard."]
+llegada_es = ["Me sé esa caída. Papá la ensaya delante del espejo."]
+llegada_en = ["I know that fall. Dad practises it in the mirror."]
+dialogo_es = ["¡Eh, la exhibición ha terminado!", "Pues repítela. Esta vez voy a intentar darte."]
+dialogo_en = ["Hey, the exhibition's over!", "Do it again. This time I'll try to hit you."]
+victoria_es = ["Vale, me pagaron. El sobre sigue en mi taquilla.", "¿Un cheque? Qué raro. Esto deja rastro."]
+victoria_en = ["OK, I got paid. The envelope's still in my locker.", "A cheque? That's odd. Anyone could trace it."]
+
+[[capitulo]]
+rival = 10
+escenario = 0
+nivel = 1
+premio = 76
+dialogo_es = ["Si pierdo, te llevas el acta. Pero la lees aquí.", "¿Te preocupa que la rompa al ver la firma?"]
+dialogo_en = ["If I lose, you get the scorecard. But you read it here.", "Afraid I'll tear it up when I see who signed?"]
+victoria_es = ["Mira el acta. La semana pasada ya ponía que habías ganado.", "Y el cheque lo firma mi padre."]
+victoria_en = ["Look at the scorecard. It already had you winning last week.", "And my father signed the cheque."]
+
+[[capitulo]]
+rival = 4
+escenario = 3
+nivel = 2
+saga = true
+imagenes = [{ imagen = "whatif_videl_acta_toma2", paginas = 1 }, { imagen = "whatif_videl_acta_toma3", paginas = 1 }]
+es = ["En el acta, bajo el nombre de Videl, ya constaba el minuto exacto del triunfo.", "Gohan había fotografiado las cuentas del torneo. Videl lo encontró fuera del ring."]
+en = ["Under Videl’s name the scorecard even gave the exact minute of her victory.", "Gohan had photographed the tournament accounts. Videl found him away from the ring."]
+mapa_es = ["Piccolo custodia el libro original. Tendré que llevármelo."]
+mapa_en = ["Piccolo guards the original ledger. I need to get it."]
+llegada_es = ["Gohan, sé que hiciste fotos."]
+llegada_en = ["Gohan, I know you took photos."]
+dialogo_es = ["Tu padre me pidió que te mantuviera aquí diez minutos.", "Te quedan nueve. Guarda bien la cámara."]
+dialogo_en = ["Your dad asked me to keep you here for ten minutes.", "You've got nine left. Keep that camera safe."]
+victoria_es = ["¡Cuidado con el carrete! Ahí está el pago al techador.", "Ese hombre murió el año pasado. Yo fui al entierro."]
+victoria_en = ["Watch the film! That shows the payment to the roofer.", "He died last year. I went to his funeral."]
+
+[[capitulo]]
+rival = 11
+escenario = 5
+nivel = 2
+dialogo_es = ["El último mensajero salió de aquí con dos costillas rotas.", "Atácame. Si me quitas el libro, se queda contigo."]
+dialogo_en = ["The last courier left here with two broken ribs.", "Attack me. If you take the ledger, it stays with you."]
+victoria_es = ["Has protegido el libro con el brazo. ¿Puedes moverlo?", "El izquierdo no. Con el derecho aún puedo firmar."]
+victoria_en = ["You shielded the ledger with your arm. Can you move it?", "Not my left. I can still sign with my right."]
+
+[[capitulo]]
+rival = 30
+escenario = 0
+nivel = 3
+saga = true
+imagenes = [{ imagen = "whatif_videl_acta_toma4", paginas = 1 }, { imagen = "whatif_videl_acta_toma5", paginas = 1 }]
+es = ["Piccolo ajustó el vendaje. Videl metió el libro bajo el brazo sano.", "A-18 regresó al ring con su cheque intacto. Videl inclinó el micrófono del árbitro hacia las dos."]
+en = ["Piccolo tightened the bandage. Videl tucked the book under her good arm.", "18 came back into the ring with her cheque uncashed. Videl tilted the referee's microphone towards them."]
+mapa_es = ["Papá, te espero en el centro del ring."]
+mapa_en = ["Dad, meet me in the middle of the ring."]
+llegada_es = ["La luz roja sigue encendida."]
+llegada_en = ["The red light's still on."]
+dialogo_es = ["Te han comprado la copa. ¿Vas a devolverla?", "Si me ganas, es tuya. Acércate al micro y di la cifra."]
+dialogo_en = ["They bought you the trophy. Giving it back?", "Beat me and it's yours. Tell the microphone how much."]
+victoria_es = ["¡El doble del premio si perdía! Aquí está el cheque.", "Ya lo habéis oído. Papá, sube."]
+victoria_en = ["Twice the prize money to throw the fight! I kept the cheque.", "You all heard her. Dad, get up here."]
+
+[[capitulo]]
+rival = 14
+escenario = 0
+nivel = 4
+dialogo_es = ["El promotor robó la colecta. ¡Los cheques eran la prueba!", "Eran tuyos. Si querías que investigara, ¿por qué hacerme ganar?"]
+dialogo_en = ["The promoter stole the donations. The cheques were proof!", "They were yours. Why fix it for me if you wanted me to dig?"]
+victoria_es = ["Porque sabía que tú serías la única en protestar.", "Te equivocaste. A-18 ha hablado primero."]
+victoria_en = ["Because I knew you'd be the only one to object.", "You were wrong. 18 spoke up first."]
+
+[[punto]]
+saga = 0
+retratos = [1446, 1454]
+dialogo_es = ["¿Tú también firmas los autógrafos de tu padre?", "Desde pequeña. Esta firma es suya. A mí me sale mejor."]
+dialogo_en = ["Do you sign your dad's autographs too?", "Since I was little. This one's his. Mine looks better."]
+
+[[punto]]
+saga = 1
+retratos = [1429, 1454]
+dialogo_es = ["Me queda una foto. ¿Qué quieres que saque?", "El techo. Que se vea el cielo por el agujero."]
+dialogo_en = ["One shot left. What do you want me to take?", "The roof. Make sure you get the sky through the hole."]
+
+[[punto]]
+saga = 2
+retratos = [1471, 1454]
+dialogo_es = ["Si te digo la cifra, ¿me pagas tú?", "Te consigo una copia de la grabación. Tú negocias la exclusiva."]
+dialogo_en = ["If I tell you the amount, will you pay me?", "I'll get you the tape. Sell the exclusive yourself."]
+
+[[capitulo]]
+cierre_imagenes = [{ imagen = "whatif_videl_acta_final", paginas = 2 }, { imagen = "whatif_videl_acta_regreso", paginas = 2 }]
+cierre_es = ["Videl entregó el acta junto con las facturas falsas del promotor.", "A su padre le retiraron el título. Vendió su gimnasio para pagar las obras.", "El día de la reapertura, Mr. Satán hizo cola para apuntarse a boxeo.", "Videl le pasó el formulario por debajo de la ventanilla."]
+cierre_en = ["Videl handed over the scorecard along with the promoter's false invoices.", "Her dad lost his title. He sold his own gym to pay for the repairs.", "On opening day, Hercule queued up to join the boxing class.", "Videl slid the form across the counter."]
+es = ["«Fírmame aquí, papá».", "«¿Y si firmas tú por mí?» «Esta vez no»."]
+en = ["“Sign here, Dad.”", "“Could you sign it for me?” “Not this time.”"]

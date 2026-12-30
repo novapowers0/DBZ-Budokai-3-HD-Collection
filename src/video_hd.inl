@@ -6,6 +6,10 @@
 // Aqui solo se cambian los pixeles: se agrandan las texturas Y/U/V que crea sub_82091DA8 y, tras la copia del fotograma
 // original (sub_820914D8), se copia encima el fotograma HD del mismo instante por la misma funcion del juego (vtable +12).
 // Decodifica Media Foundation (de Windows: GPU si la hay, si no CPU); si no abre o no hay H.264, sigue el original.
+#if !defined(_WIN32)
+#error "video_hd.inl usa Media Foundation de Windows y solo se incluye desde video_sfd.cpp en Windows"
+#endif
+
 #include <d3d10_1.h>
 #include <d3d11.h>
 #include <initguid.h>

@@ -103,7 +103,7 @@ def blocks(b, base=0):
 def _dds_retint(dds, hue):
     """DDS (DXT3 o A8R8G8B8, sin mipmaps) con otro tono; None si es gris o de otro formato."""
     from PIL import Image  # noqa: PLC0415
-    from sb_tecnicas import hue_image, img_saturated  # noqa: PLC0415
+    from b3_formato import hue_image, img_saturated  # noqa: PLC0415
     from texture_b3 import encode_dxt3  # noqa: PLC0415
     fourcc, bits = dds[84:88], struct.unpack_from("<I", dds, 88)[0]
     h, w = struct.unpack_from("<II", dds, 12)
@@ -211,7 +211,7 @@ def recolor_regiones(hd_bin, regiones):
     """Recolorea por region. `regiones` = [{textura: N | "todas", tono: grados (giro), sat: factor, val: factor}]; opcionales
     `rango` = [desde, hasta] (grados del tono original: solo esos pixeles) y `caja` = [x0, y0, x1, y1] (fracciones de la textura), `tono_fijo` = grados (destino absoluto en vez de giro).
     El tono solo gira los pixeles con saturacion >= 0,15 (lo gris no cambia, como retint_modelo); sat y val multiplican.
-    El alfa no se toca (en B3 elige la banda del sombreado toon). -> (bin, texturas cambiadas)."""
+    El alfa no se toca (en B3 marca lo que no se sombrea). -> (bin, texturas cambiadas)."""
     from PIL import Image  # noqa: PLC0415
     from texture_b3 import encode_dxt3  # noqa: PLC0415
     b, k = bytearray(hd_bin), 0
@@ -295,12 +295,127 @@ def retint(hd_bin, hue):
     return bytes(b), cnt
 
 
+# ---------------------------------------------------------------- un color por transformacion
+# AMB1 del aura, igual en todos los donantes: tipo de aura -> sus dos particulas (llama y brillo). 9 = rayos de los
+# tipos 5 y 6, 15 = los del 7; los dos usan la textura numero 0.
+AURA_HIJOS = {2: (1, 2), 3: (3, 4), 4: (5, 6), 5: (7, 8), 6: (11, 12), 7: (13, 14)}
+
+
+def rgb_de(v):
+    """'#RRGGBB' | nombre | tono -> (r, g, b) de 0 a 1; a diferencia de tono(), admite blanco y grises."""
+    s = str(v).strip().lower()
+    if s == "blanco":
+        return 1.0, 1.0, 1.0
+    if s.startswith("#") and len(s) == 7:
+        return tuple(int(s[i:i + 2], 16) / 255 for i in (1, 3, 5))
+    return colorsys.hsv_to_rgb(tono(v) / 360.0, 0.8, 1.0)
+
+
+def _azt_gris(b, z, num):
+    """Pasa a gris (mismo brillo) la textura `num` del #AZT en b[z]: asi el color lo pone la particula."""
+    from PIL import Image  # noqa: PLC0415
+    from texture_b3 import encode_dxt3  # noqa: PLC0415
+    n, idx = struct.unpack_from(">II", b, z + 0x10)
+    for t in range(n):
+        o = struct.unpack_from(">I", b, z + idx + 4 * t)[0]
+        if not o or struct.unpack_from(">I", b, z + o)[0] != num:
+            continue
+        do, dl = struct.unpack_from(">II", b, z + o + 0x14)
+        p = z + do
+        if b[p + 84:p + 88] == b"DXT3":
+            img = np.array(Image.open(io.BytesIO(bytes(b[p:p + dl]))).convert("RGBA"))
+            img[..., :3] = img[..., :3].max(-1, keepdims=True)
+            data = encode_dxt3(img)
+        else:
+            h, w = struct.unpack_from("<II", b, p + 12)
+            img = np.frombuffer(bytes(b[p + 128:p + 128 + w * h * 4]), np.uint8).reshape(h, w, 4).copy()
+            img[..., :3] = img[..., :3].max(-1, keepdims=True)
+            data = img.tobytes()
+        if 128 + len(data) > dl:
+            raise ValueError("la textura %d del aura no cabe" % num)
+        b[p + 128:p + 128 + len(data)] = data
+        return
+    raise ValueError("el aura no tiene la textura %d" % num)
+
+
+def aura_por_tipo(hd_bin, por_tipo):
+    """Aura con el color de cada tipo {2..7: color}; los demas tipos quedan como estaban.
+    ponytail: los estallidos de AMB0 son comunes a todas las formas y no cambian."""
+    b = bytearray(hd_bin)
+    t = struct.unpack_from(">I", b, 0x14)[0]
+    amb1 = struct.unpack_from(">I", b, t + 16)[0]
+    n, t = struct.unpack_from(">II", b, amb1 + 0x10)
+    sitio = [struct.unpack_from(">II", b, amb1 + t + 16 * k) for k in range(n)]
+    azt = amb1 + sitio[0][0]
+
+    def nodos(k):
+        p, s = amb1 + sitio[k][0], sitio[k][1]
+        if b[p:p + 4] != b"#ACE":
+            return []
+        return [p + o for o in _ace_nodes(bytes(b[p:p + s])) if struct.unpack_from(">H", b, p + o + 4)[0] == 2]
+
+    def pinta(o, ini, fin):
+        struct.pack_into(">3f", b, o + 0x80, *ini)
+        struct.pack_into(">3f", b, o + 0x90, *fin)
+        if struct.unpack_from(">H", b, o + 6)[0] == 2:      # segunda pareja: cada llama sale con una u otra al azar
+            struct.pack_into(">3f", b, o + 0xA0, *ini)
+            struct.pack_into(">3f", b, o + 0xB0, *fin)
+
+    for tipo, color in por_tipo.items():
+        rgb = rgb_de(color)
+        claro = tuple(0.45 + 0.55 * x for x in rgb)
+        llama, brillo = AURA_HIJOS[tipo]
+        num = {2: 17, 3: 16}.get(tipo)          # estas dos llamas traen el color en la textura
+        if num:
+            _azt_gris(b, azt, num)
+            for k in range(1, n):
+                p, s = amb1 + sitio[k][0], sitio[k][1]
+                if b[p:p + 4] != b"#ACE":
+                    continue
+                for o in nodos(k):
+                    sub = struct.unpack_from(">H", b, o + 6)[0]
+                    if sub < 4 and struct.unpack_from(">I", b, o + (0xC4 if sub == 2 else 0xA4))[0] == num:
+                        pinta(o, rgb, rgb)
+        for o in nodos(llama):
+            pinta(o, rgb, rgb)
+        for o in nodos(brillo):
+            pinta(o, claro, claro)
+    if any(k >= 5 for k in por_tipo):            # rayos: textura gris y el amarillo de serie donde no se pide color
+        _azt_gris(b, azt, 0)
+        amarillo = "#FFF050"
+        for hijo, c in ((9, por_tipo.get(5) or por_tipo.get(6)), (15, por_tipo.get(7))):
+            rgb = rgb_de(c or amarillo)
+            for o in nodos(hijo):
+                pinta(o, tuple(1.4 * (0.3 + 0.7 * x) if c else 1.4 * x for x in rgb), rgb)
+    return bytes(b)
+
+
+def awo_retint(b, hue, tex=lambda i: i):
+    """#AWO HD de efecto en `b`: color de cada vertice (44 B, ARGB en +32; el alfa no se toca) y textura de cada
+    material (0x50 B, indice en +0x30) con otro tono. -> vertices cambiados."""
+    p, k = 0, 0
+    while (p := b.find(b"#AWG", p)) >= 0:
+        mats, nm, vert, size = struct.unpack_from(">4I", b, p + 0x20)
+        for m in range(p + mats, p + mats + 0x50 * nm, 0x50):
+            t = struct.unpack_from(">I", b, m + 0x30)[0]
+            if t != 0xFFFFFFFF:
+                struct.pack_into(">I", b, m + 0x30, tex(t))
+        for v in range(p + vert + 33, p + vert + size - 10, 44):
+            rgb = bytes(b[v:v + 3])
+            new = bytes(min(255, max(0, round(255 * x))) for x in hue_rgb([c / 255 for c in rgb], hue))
+            if new != rgb:
+                b[v:v + 3] = new
+                k += 1
+        p += 4
+    return k
+
+
 # ---------------------------------------------------------------- una sola tecnica
 def retint_tecnica(bsp, hue, ast_codes=(), ase_codes=()):
     """BSP HD con SOLO los efectos de una tecnica en otro tono: sus #CST (codigo +0x12) y #CSE
     (codigo de inicio +0x6A) enlazan copias recoloreadas de sus #ACE y texturas (anadidas al final:
     lo compartido con otras tecnicas no cambia). -> (bin, informe)."""
-    from sb_tecnicas import amb_hd, azt_append, azt_entries, azt_image, hue_image, img_saturated, kids
+    from b3_formato import amb_hd, azt_append, azt_entries, azt_image, hue_image, img_saturated, kids
     top = kids(bsp, ">")
     ambs = [list(kids(top[0][0], ">")), list(kids(top[1][0], ">"))]
     # el #AZT grande (texturas de rayos y particulas): arriba o dentro de un #AMB (Gotenks)
@@ -323,29 +438,43 @@ def retint_tecnica(bsp, hue, ast_codes=(), ase_codes=()):
                 tmap[i] = i
         return tmap[i]
 
+    # tipo de enlace -> lista de recursos: 0 = #AMB de los #CSE, 1 = primer nivel del BSP, 2 = #AMB de los #CST
+    donde = {0: ambs[1], 1: top, 2: ambs[0]}
+
     def ace(a, i):
         if (a, i) not in cmap:
-            src = ambs[a][i][0]
+            if not i or i >= len(donde[a]):              # sin enlace, o a un hijo que no existe
+                return i
+            src = donde[a][i][0]
+            if src[:4] == b"#CWV":                       # onda que tine toda la pantalla: color RGB en +0x50 de cada tramo (Broly: verde)
+                b = bytearray(src)
+                for k in range(struct.unpack_from(">I", b, 8)[0]):
+                    o = 0x50 + 0xB0 * k
+                    struct.pack_into(">3f", b, o, *hue_rgb(struct.unpack_from(">3f", b, o), hue))
+                donde[a].append((bytes(b), 0xFFFFFFFF))
+                cmap[(a, i)] = len(donde[a]) - 1
+                return cmap[(a, i)]
+            if src[:4] == b"#AWO":                       # modelo (disco, anillo): el color va en sus vertices
+                b = bytearray(src)
+                awo_retint(b, hue, tex)
+                donde[a].append((bytes(b), donde[a][i][1]))      # conserva el tipo (1): sin el, el juego no carga el modelo
+                cmap[(a, i)] = len(donde[a]) - 1
+                return cmap[(a, i)]
             if src[:4] != b"#ACE":
                 return i
             b = bytearray(src)
             ame_retint(b, 0, len(b), hue)
-            for o in _ace_nodes(b):                      # texturas de sus particulas: copias tenidas
-                if struct.unpack_from(">H", b, o + 4)[0] != 2:
-                    continue
-                cnt, t = struct.unpack_from(">II", b, o + 0xA0)
-                if cnt == 1 and t < 0x10000:
-                    struct.pack_into(">I", b, o + 0xA4, tex(t))
-                elif o + 0xC8 <= len(b):
-                    cnt2, t2 = struct.unpack_from(">II", b, o + 0xC0)
-                    if cnt2 in (0, 1) and t2 < 0x100:
-                        struct.pack_into(">I", b, o + 0xC4, tex(t2))
-            ambs[a].append((bytes(b), 0xFFFFFFFF))
-            cmap[(a, i)] = len(ambs[a]) - 1
+            for p, mezcla, t in ace_texturas(b):         # texturas de sus particulas: copias tenidas
+                if mezcla < 2:                           # la mezcla que resta no lleva el tono
+                    struct.pack_into(">I", b, p, tex(t))
+            donde[a].append((bytes(b), 0xFFFFFFFF))
+            cmap[(a, i)] = len(donde[a]) - 1
         return cmap[(a, i)]
 
     rep, hit = [], set()
-    for a, size, links in ((0, 0xF0, (0x34, 0x5C, 0x68, 0x78, 0xB4)), (1, 0xD0, (0x5C,))):
+    # cada ficha guarda primero los TIPOS y despues los INDICES de sus enlaces: (sitio del tipo, sitio del indice) de sus #ACE
+    for a, size, links in ((0, 0xF0, ((0x30, 0x36), (0x58, 0x5E), (0x5A, 0x60), (0x64, 0x6A), (0x72, 0x7A), (0x8E, 0x96), (0xAE, 0xB6))),
+                           (1, 0xD0, ((0x54, 0x5E), (0x56, 0x60), (0x5A, 0x64)))):
         tab = bytearray(ambs[a][0][0])
         n, s0 = struct.unpack_from(">II", tab, 8)
         for k in range(n):
@@ -354,14 +483,10 @@ def retint_tecnica(bsp, hue, ast_codes=(), ase_codes=()):
             if code not in (ast_codes if a == 0 else ase_codes):
                 continue
             hit.add((a, code))
-            typ = struct.unpack_from(">H", tab, o + 0x10)[0]
-            for lk in links:
-                src, idx = struct.unpack_from(">HH", tab, o + lk)
-                if lk == 0x68 and typ != 1:
-                    continue                             # solo la bola usa el 2o enlace
-                # origen 2 = hijo del propio #AMB; 1 = del #AMB de los #CSE
-                if src in (1, 2):
-                    struct.pack_into(">H", tab, o + lk + 2, ace(a if src == 2 else 1, idx))
+            for lt, lk in links:
+                src, idx = (struct.unpack_from(">H", tab, o + x)[0] for x in (lt, lk))
+                if src in donde:
+                    struct.pack_into(">H", tab, o + lk, ace(src, idx))
             if a == 0:
                 for lk in (0x48, 0x4A):
                     t = struct.unpack_from(">H", tab, o + lk)[0]
@@ -387,7 +512,7 @@ def efectos_capsula(anms, cam, cap, bsp):
     #CCM con esa capsula -> codigos de ataque -> lineas AP7 de clase 4 (efecto del BSP) en el #CSK
     de cada moveset (HD, BE). 0x10 (comun a todas) no cuenta."""
     import capsulas  # noqa: PLC0415
-    from sb_tecnicas import kids  # noqa: PLC0415
+    from b3_formato import kids  # noqa: PLC0415
     o, s = capsulas.ccm_child(cam)
     ccm = cam[o:o + s]
     codes = {c for b, _ in capsulas.ccm_blocks(ccm) if capsulas.w(ccm, b, 8) == cap
@@ -468,6 +593,22 @@ def _ace_nodes(b):
         seen.append(o)
         todo += struct.unpack_from(">II", b, o + 0x24)
     return seen
+
+
+def ace_texturas(b):
+    """[(sitio del numero de textura, mezcla, numero)] de las particulas de un #ACE. Mezcla: 0 normal
+    (humo), 1 suma, 2 resta. El sitio lo da el subtipo: 0, 1 y 3 en +0xA0/+0xA4; 2 en +0xC0/+0xC4;
+    4 lleva un #AWO, sin textura propia. Comprobado en los 37 donantes."""
+    r = []
+    for o in _ace_nodes(b):
+        clase, sub = struct.unpack_from(">HH", b, o + 4)
+        if clase == 2 and sub < 4:
+            p = o + (0xC0 if sub == 2 else 0xA0)
+            mezcla, t = struct.unpack_from(">II", b, p)
+            if mezcla > 2:
+                raise ValueError("particula con mezcla %#x" % mezcla)
+            r.append((p + 4, mezcla, t))
+    return r
 
 
 # ---------------------------------------------------------------- CLI

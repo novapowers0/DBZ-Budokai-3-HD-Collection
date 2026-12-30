@@ -65,7 +65,7 @@ class Galeria(tk.Frame):
         base.thumbnail((self.lado, self.lado))
         fondo = damero(base.size)
         if sum(base.getchannel("A").getdata()) < 40 * base.width * base.height:
-            base.putalpha(255)    # en estas texturas el alfa elige la sombra, no la transparencia: se ve opaca
+            base.putalpha(255)    # en estas texturas el alfa marca sin sombrear, no transparencia: se ve opaca
         fondo.alpha_composite(base)
         foto = ImageTk.PhotoImage(fondo)
         self.fotos.append(foto)

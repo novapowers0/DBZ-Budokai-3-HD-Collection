@@ -98,6 +98,12 @@ class CommandProcessor {
   Shader* active_vertex_shader() const { return active_vertex_shader_; }
   Shader* active_pixel_shader() const { return active_pixel_shader_; }
 
+  // DBZ3 B2-26: the game marks a Base robot draw with PS c240.w == 4242 and the
+  // toon PS 5F27AACEB38B1088 is then replaced by its multiplicative variant.
+  // Dbz3ToonMulUcode returns the patched ucode in guest (big-endian) order.
+  bool Dbz3ToonMulMarked(const Shader* pixel_shader) const;
+  static bool Dbz3ToonMulUcode(const Shader& toon, std::vector<uint32_t>& guest_ucode);
+
   virtual bool Initialize();
   virtual void Shutdown();
 

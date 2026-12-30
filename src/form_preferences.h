@@ -1,5 +1,6 @@
 // Preferencias independientes de las partidas/mods; publicación recuperable.
 #pragma once
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <filesystem>
@@ -9,6 +10,8 @@
 #include <sstream>
 #include <stdexcept>
 #include <string>
+#include <utility>
+#include <vector>
 
 namespace dbz3::forms {
 using Preferences = std::map<std::string, int>;
@@ -34,6 +37,27 @@ inline std::string EncodePreferences(const Preferences& values) {
   for (const auto& [key, value] : values) out << std::quoted(key) << ' ' << value << '\n';
   std::istringstream verify(out.str()); ParsePreferences(verify);
   return out.str();
+}
+// Deja las 3 operaciones terminadas más recientes. Las que no acabaron se conservan para recuperar.
+// Un fallo aquí nunca afecta al guardado, que ya está publicado.
+inline void PrunePreferenceBackups(const std::filesystem::path& path) noexcept {
+  namespace fs = std::filesystem;
+  try {
+    const auto prefix = path.filename().string() + ".backup.";
+    std::vector<std::pair<fs::file_time_type, fs::path>> done;
+    std::error_code ec;
+    for (fs::directory_iterator it(path.parent_path(), ec), end; !ec && it != end; it.increment(ec)) {
+      std::error_code e;
+      if (!it->path().filename().string().starts_with(prefix) || it->is_symlink(e) || !it->is_directory(e) ||
+          !fs::is_directory(it->path() / "lock.completed", e))
+        continue;
+      const auto when = fs::last_write_time(it->path(), e);
+      if (!e) done.emplace_back(when, it->path());
+    }
+    if (done.size() <= 3) return;
+    std::sort(done.begin(), done.end(), [](const auto& a, const auto& b) { return a.first > b.first; });
+    for (size_t i = 3; i < done.size(); ++i) fs::remove_all(done[i].second, ec);
+  } catch (...) {}
 }
 // Clang 22.1.8 crashes in InstCombine for this filesystem publication routine
 // at -O3. Keep the workaround local: this cold UI persistence path is not a
@@ -67,6 +91,7 @@ inline void SavePreferences(const std::filesystem::path& path, const Preferences
     fs::create_hard_link(op / "candidate.txt", path); published = true;
     { std::ofstream journal(op / "journal.txt", std::ios::app); journal << "published\n"; }
     fs::rename(lock, op / "lock.completed");
+    PrunePreferenceBackups(path);
   } catch (...) {
     if (moved && !published && !fs::exists(path)) {
       std::error_code ec; fs::copy_file(op / "previous.txt", path, fs::copy_options::none, ec);

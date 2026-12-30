@@ -58,8 +58,10 @@ import tempfile
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 sys.path[:0] = [HERE, os.path.join(ROOT, "awo_tools")]
+import conversion  # noqa: E402  (aviso claro si falta el paquete de conversion)
 
-PS2 = os.environ.get("DBZ3_PS2_GAMES") or os.path.join(ROOT, "ps2_games")
+import iso  # noqa: E402
+PS2 = iso.ps2_root()
 RESOURCES = os.path.join(ROOT, "modding resources")
 PORTS = os.path.join(RESOURCES, "Infinite World to Budokai 3 Moveset Ports")
 CACHE = os.path.join(HERE, "__pycache__", "importar_cache.json")
@@ -128,7 +130,7 @@ def sdbh_dir():
 def sdbh_cpks():
     """Los data_*_win.cpk de Heroes (voces en data_07): carpeta de recursos o instalacion de Steam."""
     steam = "steamapps/common/SUPER DRAGON BALL HEROES WORLD MISSION"
-    dirs = [sdbh_dir()] + ["%s:/SteamLibrary/%s" % (c, steam) for c in "CDEFGHIJ"] + [
+    dirs = [os.environ.get('DBZ3_SDBH'), sdbh_dir()] + ["%s:/SteamLibrary/%s" % (c, steam) for c in "CDEFGHIJ"] + [
         os.path.join(os.environ.get("ProgramFiles(x86)", "C:/Program Files (x86)"), "Steam", "steamapps", "common",
                      "SUPER DRAGON BALL HEROES WORLD MISSION")]
     for dd in dirs:
@@ -138,14 +140,14 @@ def sdbh_cpks():
     return []
 
 
-def sdbh_gritos(clave, d):
+def sdbh_gritos(clave, d, alias=(), max_ms=None):
     """Voces del personaje de Heroes (CueSheet_BC<clave>) -> <mod>/gritos/*.wav (16 kHz). Devuelve cuantas."""
     import wave  # noqa: PLC0415
     import cri  # noqa: PLC0415  (awo_tools/cri.py, ya en sys.path)
     cpks = sdbh_cpks()
     if not cpks:
         return 0
-    voices = cri.voces_sdbh(cpks, clave)
+    voices = cri.voces_sdbh(cpks, clave, alias=alias, max_ms=max_ms)
     if voices:
         os.makedirs(os.path.join(d, "gritos"), exist_ok=True)
     for name, x in voices:
@@ -331,8 +333,8 @@ def group_by_character(models):
 
 def amb_pair(amo, amt):
     """#AMB PS2 de un modelo a partir de su AMO y su AMT (como los de Budokai 1)."""
-    import b1port  # noqa: PLC0415
-    return b1port.amb_build([(amo, 1), (amt, 2)])
+    import b3_formato  # noqa: PLC0415
+    return b3_formato.amb_build([(amo, 1), (amt, 2)])
 
 
 # ---------------------------------------------------------------- colecciones (b3)
@@ -441,6 +443,8 @@ def iso_list(iw):
     """Lista de IW leida del disco (como community_list; ref de cada forma = ('iw', #AMO, #AMT))."""
     import voces  # noqa: PLC0415
     v = voces.IwVoices(iw)
+    if not os.path.isfile(IW_NAMES):
+        raise SystemExit(conversion.FALTA)
     names = json.load(open(IW_NAMES, encoding="utf-8"))
     afs = iw_afs(iw)
     items = []
@@ -516,7 +520,7 @@ SB_MODELOS_B3 = {
 SB_MODELO_V = 2
 SB_NEW = {"GHF", "TRF", "GGT", "VTO", "GTX", "JNB", "PKH", "GKB", "KMS", "BLS", "ZMS", "ZMU"}  # sin casilla en B3
 # El resto de SDBH (solo modelo; golpes del donante). Nombres identificados mirando el render de cada codigo
-# (2026-10-15, hojas en E:\DBZ3HD_trabajo\modkit\sdbh\hoja_*.png); variantes dudosas = "Personaje (CODIGO)". Los que
+# (2026-10-15, hojas en <trabajo>\modkit\sdbh\hoja_*.png); variantes dudosas = "Personaje (CODIGO)". Los que
 # no estan salen como "Heroes CODIGO" con Goku de donante. Donante: el de su familia (cuerpo y agarre parecidos).
 SDBH_CHARS = {
     "16G": ("Android 16", 28), "17G": ("Android 17", 29), "20G": ("Dr. Gero", 32), "21G": ("Android 21", 30),
@@ -526,15 +530,15 @@ SDBH_CHARS = {
     "S13": ("Super Android 13", 28), "S17": ("Super 17", 29), "ARL": ("Arale", 1), "BAB": ("Babidi", 14),
     "BIB": ("Bibidi", 14), "BLM": ("Bulma", 15), "BGN": ("Gine", 15), "BVK": ("King Vegeta", 7), "CAB": ("Cabba", 7),
     "CHI": ("Chilled", 27), "CLD": ("King Cold", 27), "CLI": ("Cheelai", 15), "CLJ": ("Cell Jr.", 43),
-    "CLO": ("Cell (CLO)", 33), "CLX": ("Cell (CLX)", 33), "DBX": ("Dabura (Xeno)", 37), "DDR": ("Dodoria", 19),
-    "DMG": ("Demigra", 37), "DSP": ("Dyspo", 0), "FUU": ("Fu", 0), "GAS": ("Gas", 0), "GNY": ("Ginyu", 20),
+    "CLO": ("Cell (CLO)", 33), "CLX": ("Cell X", 33), "DBX": ("Dabura (Xeno)", 37), "DDR": ("Dodoria", 19),
+    "DMG": ("Demigra", 37), "DSP": ("Dyspo", 0), "FUU": ("Fu", 0), "GAS": ("Spice", 0), "GNY": ("Ginyu", 20),
     "GRD": ("Guldo", 21), "JES": ("Jeice", 20), "ZBN": ("Zarbon", 38), "GS3": ("Great Saiyaman 3", 5),
     "GS4": ("Great Saiyaman 4", 5), "GTN": ("Goten", 6), "GHS": ("Kid Gohan", 2), "GHG": ("Gohan (GHG)", 4),
     "HDG": ("Hirudegarn", 40), "HIT": ("Hit", 0), "HOI": ("Hoi", 32), "JAK": ("Jaco", 10), "JKC": ("Jackie Chun", 10),
     "JNO": ("Xeno Janemba", 10), "JNH": ("Janemba (JNH)", 10), "JBB": ("Janemba (JBB)", 10),
     "JBH": ("Janemba (JBH)", 10), "JBY": ("Janemba (JBY)", 10), "KBT": ("Kibito", 16), "MAI": ("Mai", 15),
-    "MRK": ("Marcarita", 15), "NAP": ("Nappa", 19), "PAN": ("Pan", 15), "PCK": ("King Piccolo", 11),
-    "PC3": ("King Piccolo (PC3)", 11), "PKK": ("Pikkon (PKK)", 11), "PUI": ("Pui Pui", 10), "QUI": ("Cui", 7),
+    "MRK": ("Marcarita", 15), "NAP": ("Nappa", 19), "PAN": ("Pan", 15), "PCK": ("Kami", 11),
+    "PC3": ("Demon King Piccolo", 11), "PKK": ("Super Pikkon", 11), "PUI": ("Pui Pui", 10), "QUI": ("Cui", 7),
     "RAD": ("Raditz", 18), "RCM": ("Recoome", 21), "RUM": ("Rumsshi", 16), "SBM": ("Saibaman", 42),
     "STN": ("Hercule", 14), "TAP": ("Tapion", 8), "TLH": ("Turles", 0), "TLO": ("Turles (TLO)", 0),
     "TLS": ("Turles (TLS)", 0), "TOP": ("Toppo", 21), "TPC": ("Cyborg Tao", 12), "TPI": ("Tao Pai Pai", 12),
@@ -542,10 +546,10 @@ SDBH_CHARS = {
     "TWA": ("Towa", 15), "UUB": ("Uub", 17), "UBL": ("Uub (UBL)", 17), "VBY": ("Baby Vegeta", 7), "VDL": ("Videl", 15),
     "VGO": ("Vegeta (VGO)", 7), "VGS": ("Vegeta (VGS)", 7), "VGX": ("Vegeta (VGX)", 7), "VTX": ("Vegito (VTX)", 7),
     "WIS": ("Whis", 16), "YMC": ("Yamcha", 13), "ZGY": ("Zangya", 15), "ZNO": ("Zeno", 2), "ZRN": ("Jiren", 21),
-    "BGK": ("Goku (BGK)", 0), "GKG": ("Goku (GKG)", 0), "GKM": ("Goku (GKM)", 0), "GKO": ("Goku (GKO)", 0),
+    "BGK": ("Goku (BGK)", 0), "GKG": ("Goku (GKG)", 0), "GKM": ("Goku (GKM)", 0), "GKO": ("Goku Xeno", 0),
     "GKS": ("Goku (GKS)", 0), "KSA": ("Bardock (KSA)", 39), "KSB": ("Bardock (KSB)", 39), "BRH": ("Broly (BRH)", 40),
-    "BUO": ("Super Buu (BUO)", 35), "CBU": ("Kid Buu (CBU)", 36), "FRF": ("Frieza (FRF)", 27),
-    "FRO": ("Frieza (FRO)", 27), "FST": ("Frieza (FST)", 27), "GGO": ("Gogeta (GGO)", 7),
+    "BUO": ("Dark Demon God Buu", 35), "CBU": ("Kid Buu (CBU)", 36), "FRF": ("Frieza (FRF)", 27),
+    "FRO": ("Frieza (FRO)", 27), "FST": ("Frost", 27), "GGO": ("Gogeta Xeno", 7),
     **{"SD%d" % n: ("Shadow Dragon %d-Star" % n, 41) for n in range(1, 8)},
     **{"OS" + c: ("Great Ape (OS%s)" % c, 40) for c in "ABDGHKLMRSTX"},
 }
@@ -639,6 +643,25 @@ def sdbh_list():
     return out
 
 
+def sdbh_formas(e, seleccion, limite):
+    """bCT: C es la serie de vestuario, T la variante. No saltar a otra serie."""
+    if seleccion and '+' in seleccion:
+        series = seleccion.split('+')
+        if (len(series) > MAX_COSTUMES or len({s[0] for s in series if s}) != len(series)
+                or len({len(s.split(',')) for s in series}) != 1):
+            raise SystemExit('Heroes: hasta %d trajes distintos con el mismo numero de formas.' % MAX_COSTUMES)
+        return [f for s in series for f in sdbh_formas(e, s, limite)]
+    por_id = {os.path.basename(d)[-2:]: d for d in e['carpetas']}
+    ids = seleccion.split(',') if seleccion else [k for k in por_id if k[0] == min(por_id)[0]][:limite]
+    if not ids or any(k not in por_id for k in ids) or len({k[0] for k in ids}) != 1 or len(set(ids)) != len(ids):
+        raise SystemExit('Heroes: elige formas distintas de un solo traje con --opcion formas=NN,NN. Disponibles: '
+                         + ','.join(por_id))
+    if len(ids) > limite:
+        raise SystemExit('Heroes: el donante admite %d formas, pediste %d. Elige otro donante o menos formas.' %
+                         (limite, len(ids)))
+    return [por_id[k] for k in ids]
+
+
 def sb_moveset_ready():
     return awo_tool("sbport.py") is not None
 
@@ -661,7 +684,7 @@ def voice_key(sb_game, code):
     return '"%s:%s"' % (sb_game, code) if sb_game in ("sb1", "sb2") and code else None
 
 
-def sb_import(game, e, donor, work, us, solo_modelos=False):
+def sb_import(game, e, donor, work, us, solo_modelos=False, golpes_sb=None):
     """Modelos (+ golpes, camara y tecnicas de SB si sbport esta listo) -> (modelos, formas,
     claves toml, {ruta en el mod: fichero})."""
     import roster_build as rb  # noqa: PLC0415
@@ -690,10 +713,11 @@ def sb_import(game, e, donor, work, us, solo_modelos=False):
         tpl = os.path.join(work, "plantilla.bin")      # esqueleto y materiales HD del donante
         with open(tpl, "wb") as fh:
             fh.write(bytes(afs_pair.hd(dn["models"][0], region=us or afs_pair.HD_US)))
-        for k, folder in enumerate(e["carpetas"][:MAX_FORMS]):
+        for k, folder in enumerate(e["carpetas"]):
             out = os.path.join(work, "traje%d.bin" % (k + 1))
             # manos en reposo (studies 6/04): el horneado de pose abria la muneca
-            run_tool(conv, ["convertir", folder, tpl, out, "--manos", "reposo"], "sdbh_model")
+            extra = ["--manga-lisa"] if e.get("manga_lisa") else []
+            run_tool(conv, ["convertir", folder, tpl, out, "--manos", "reposo", *extra], "sdbh_model")
             models.append(out)
     else:
         import psp_amo  # noqa: PLC0415
@@ -710,13 +734,20 @@ def sb_import(game, e, donor, work, us, solo_modelos=False):
             models.append(out)
         if nat:
             rb.log("modelo de Budokai 3 HD (%s) con los golpes de Shin Budokai" % nat[:len(models)])
+    # SB solo necesita los modelos del primer traje; los demas comparten su moveset.
+    extras = []
+    if game == 'sdbh' and 'por_traje' in e:
+        models, extras = models[:e['por_traje']], models[e['por_traje']:]
     keys, files = {}, {}
-    sbg = (game if game != "sdbh" else sb_game_of(e["clave"])) if sb_moveset_ready() else None
+    code = golpes_sb or e["clave"]
+    sbg = (game if game != "sdbh" else sb_game_of(code)) if sb_moveset_ready() and not solo_modelos else None
+    if golpes_sb and not sbg:
+        raise SystemExit('Heroes: no encuentro los golpes de %s. Comprueba lista sb2 o lista sb1.' % code)
     modelo_b3 = {"modelo_b3": "true"} if game != "sdbh" and not solo_modelos and SB_MODELOS_B3.get(e["clave"]) else {}
     if sbg:
         try:
             out = os.path.join(work, "sbport")
-            run_tool(awo_tool("sbport.py"), ["--juego", sbg, "--personaje", e["clave"], "--donante", donor,
+            run_tool(awo_tool("sbport.py"), ["--juego", sbg, "--personaje", code, "--donante", donor,
                                              "--salida", out, "--modelos"] + models, "sbport")
             anm, cam = os.path.join(out, "anm_forma1.bin"), os.path.join(out, "camara.bin")
             if not (os.path.isfile(anm) and os.path.isfile(cam)):
@@ -725,7 +756,7 @@ def sb_import(game, e, donor, work, us, solo_modelos=False):
             if tec:
                 try:
                     t = os.path.join(work, "tecnicas")
-                    run_tool(tec, ["aplicar", "--personaje", e["clave"], "--juego", sbg, "--donante", donor,
+                    run_tool(tec, ["aplicar", "--personaje", code, "--juego", sbg, "--donante", donor,
                                    "--moveset", out, "--salida", t], "sb_tecnicas")
                     got = [os.path.join(t, n) for n in ("tecnicas.bin", "anm_forma1.bin", "camara.bin")]
                     if not all(os.path.isfile(p) for p in got):
@@ -763,19 +794,21 @@ def sb_import(game, e, donor, work, us, solo_modelos=False):
                 keys.update(formas=str(len(models)), transformacion='"donante"')
             keys["fisica"] = '"donante"'    # colas del cinturon y pelo con la fisica del donante
             keys.update(modelo_b3)
-            vk = voice_key(sbg, e["clave"])
+            vk = voice_key(sbg, code) if code == e['clave'] else None
             if vk:
                 keys["voces"] = vk
             rb.log("golpes, combos y camara de %s (%s)" % ("Shin Budokai" if sbg == "sb1" else "Another Road",
-                                                           e["clave"]))
-            return models, len(models), keys, files
+                                                           code))
+            return models + extras, len(models), keys, files
         except Exception as ex:  # noqa: BLE001
+            if golpes_sb:
+                raise SystemExit('Heroes: no se pudo montar el moveset pedido de %s: %s' % (code, ex)) from ex
             rb.log("aviso: golpes de SB sin portar (%s): se usan los del donante" % ex)
             keys, files = {}, {}
     forms = max(1, min(len(models), int(dn.get("forms") or 1)))   # el runtime solo reduce las del donante
     if forms < len(models):
         rb.log("el donante tiene %d formas: se usan los %d primeros modelos" % (forms, forms))
-    return models[:forms], forms, dict(keys, **modelo_b3), files
+    return models[:forms] + extras, forms, dict(keys, **modelo_b3), files
 
 
 def iw_donor_forms(donor, fnames):
@@ -822,7 +855,7 @@ def iw_best_donor(donor, fnames):
     return best[3], best[4]
 
 
-def sb_transform_caps(donor, forms):
+def sb_transform_caps(donor, forms, nombres=()):
     """Texto TOML de las [[capsula]] de transformacion (formas 1..n-1) con el nombre de las del donante
     (lista de B3); sin `ki`: la plantilla es la capsula nativa del donante para esa forma (sus barras)."""
     import roster_build as rb  # noqa: PLC0415
@@ -833,6 +866,8 @@ def sb_transform_caps(donor, forms):
     out = []
     for k in range(1, forms):
         nm = names.get(ids[k - 1] if k - 1 < len(ids) else None) or "Form %d" % (k + 1)
+        if nombres:
+            nm = nombres[k - 1]
         out.append('\n[[capsula]]\nnombre = %s\ntipo = "transformacion"\nforma = %d\n' % (json.dumps(nm), k))
         rb.log("capsula de transformacion: %s (forma %d)" % (nm, k))
     return "".join(out)
@@ -957,14 +992,15 @@ def iw_tables(elf, afs):
     return rec, best
 
 
-def iw_movesets(iw=None):
+def iw_movesets(iw=None, *, pulido=False):
     """{ID de IW: {"cam": fid, "anm": [fid por forma], "bsp": fid o None}} (cualquier region,
     carpeta o ISO)."""
     iw = iw or source_path("iw")
     if not iw:
         return {}
-    if iw in _IW_CACHE:
-        return _IW_CACHE[iw]
+    cache_key = (iw, 'pulido') if pulido else iw
+    if cache_key in _IW_CACHE:
+        return _IW_CACHE[cache_key]
     import voces  # noqa: PLC0415
     files = voces.GameFiles(iw)
     elf = files.elf()
@@ -974,8 +1010,13 @@ def iw_movesets(iw=None):
     afs = iw_afs(iw)
     rec, bsp_t = iw_tables(d, afs)
     out = {}
-    for cid in range(IW_IDS):
+    # La fila del moveset k precede a la ficha k+1 (iw_form_data). Para
+    # Goku, ficha 0, la primera cámara está antes del ancla, no en la fila
+    # vacía 0. Solo el banco v2 amplía la tabla; no desplazar las otras claves.
+    for cid in range(-1 if pulido else 0, IW_IDS):
         r = rec + IW_REC_SIZE * cid
+        if cid < 0 and (r < 0 or bsp_t is None or bsp_t < 4):
+            continue
         cam = struct.unpack_from("<I", d, r + 0x140)[0]
         # por forma (como el anm de B3: la 1a completa, las demas solo #BSK con los golpes que
         # cambian sobre ella); un hueco en medio = la de la forma 1
@@ -986,16 +1027,19 @@ def iw_movesets(iw=None):
         if not (0 < cam < afs.n and anm) or b"#AMC" not in afs.head(cam, 0x200):
             continue
         bsp = struct.unpack_from("<I", d, bsp_t + 4 * cid)[0] if bsp_t is not None else 0
+        if cid < 0 and (not anm[0] or b"#BSK" not in _kid_magics(afs, anm[0]) or
+                        not 0 < bsp < afs.n or b"#AME" not in _kid_magics(afs, bsp)):
+            continue
         out[cid] = {"cam": cam, "anm": anm, "bsp": bsp if 0 < bsp < afs.n else None}
-    _IW_CACHE[iw] = out
+    _IW_CACHE[cache_key] = out
     return out
 
 
 def iw_id_of_model(model, iw=None, ms=None):
     """ID de IW de un modelo de la coleccion (#AMB [AMO, AMT]): su #AMO esta en DATA_CMN justo
     antes de la camara de su personaje (modelos, camara, bocas, moveset)."""
-    import b1port  # noqa: PLC0415
-    amo = next((k for k, t in b1port.amb_kids(model) if k[:4] == b"#AMO"), None)
+    import b3_formato  # noqa: PLC0415
+    amo = next((k for k, t in b3_formato.amb_kids(model) if k[:4] == b"#AMO"), None)
     iw = iw or source_path("iw")
     if amo is None or not iw:
         return None
@@ -1050,6 +1094,38 @@ def iw_fila_fusion(cid, iw=None):
     r = iw_tables(d, iw_afs(iw))[0] + IW_REC_SIZE * cid
     return next((f for f in range(min(8, struct.unpack_from("<H", d, r + 6)[0]))
                  if d[r + 8 + 16 * f + 6] == 3), None)
+
+
+def iw_ayudantes(cid, iw=None):
+    """[(ID, forma)] de los que ayudan en la definitiva del personaje `cid`: sus filas de tipo 8, como Gohan y el Gran
+    Saiyaman en la de Videl. Solo personajes de una forma (en las fusiones el tipo 8 es otra cosa). La de Pan es Giru (106)."""
+    iw = iw or source_path("iw")
+    import voces  # noqa: PLC0415
+    d = voces.IwVoices(iw).elf
+    r = iw_tables(d, iw_afs(iw))[0] + IW_REC_SIZE * cid
+    filas = [struct.unpack_from("<HHHB", d, r + 8 + 16 * f) for f in range(8)]
+    filas = filas[:next((f for f, x in enumerate(filas) if f and not any(x)), 8)]
+    if filas[0] != (0, cid, 0, 6) or any(t != 8 for _, _, _, t in filas[1:]):
+        return []
+    return [(i, forma) for _, i, forma, _ in filas[1:]]
+
+
+def iw_poner_ayudantes(rb, d, k):
+    """Claves `ayudantes` (y `ayudante`, el modelo que B3 no tiene, sacado del disco) del port de IW con moveset k."""
+    ay = iw_ayudantes(k + 1)
+    pares, claves = [], {}
+    for i, forma in ay:
+        if rb.IDS.get(i, {}).get("models"):
+            pares += [i, forma]
+        elif "ayudante" not in claves:
+            import voces  # noqa: PLC0415
+            v = voces.IwVoices(source_path("iw"))
+            amo, amt = iw_model_sets(v.elf, v._seg)[i][forma]
+            with open(os.path.join(d, "modelos", "ayudante.amb"), "wb") as fh:
+                fh.write(community_model(("iw", amo, amt)))
+            claves["ayudante"] = "modelos/ayudante.amb"
+            pares += [-1, 0]
+    return dict(claves, ayudantes=pares)
 
 
 def iw_fx_tabla(cid, iw=None):
@@ -1182,6 +1258,17 @@ def iw_actualizar_mods(srcs):
             cfg["_capsulas"] = capsulas_sb   # source_mods ya habia leido los nombres viejos: usar los nuevos AHORA
         if c.get("origen_fuente") in ("sb1", "sb2") and "colas_colgadas" not in c:
             colgar_colas(rb, d, c, toml)
+        if (c.get("origen_fuente") == "iw" and "ayudantes" not in c and c.get("tecnicas") and c.get("modelos")
+                and source_path("iw")):
+            with open(os.path.join(d, c["modelos"][0]), "rb") as fh:
+                k = IW_MOVESET_DE.get(c.get("origen_clave"))
+                k = iw_id_of_model(fh.read()) if k is None else k
+            claves = iw_poner_ayudantes(rb, d, k) if k is not None else {}
+            if claves:
+                rb.set_toml_keys(toml, {x: json.dumps(v) for x, v in claves.items()})
+                cfg.update(claves)
+                if claves["ayudantes"]:
+                    rb.log("   %s: ayudantes de su definitiva: %s" % (name, claves["ayudantes"]))
         if (c.get("origen_fuente") != "iw" or ("iw_ajenos" in c and "fx_tabla" in c) or not c.get("modelos")
                 or not source_path("iw")):
             continue
@@ -1308,12 +1395,12 @@ def iw_bsp_del_guion(cam, bsp, iw):
     return best
 
 
-def iw_moveset_files(cid, work, iw=None):
+def iw_moveset_files(cid, work, iw=None, *, pulido=False):
     """Bins PS2 del moveset de IW del personaje en work -> {"anm": [...], "cam": p, "bsp": p}
     (lo mismo que port_files de un port de la comunidad)."""
-    import b1port  # noqa: PLC0415
+    import b3_formato  # noqa: PLC0415
     iw = iw or source_path("iw")
-    m = iw_movesets(iw).get(cid)
+    m = iw_movesets(iw, pulido=pulido).get(cid)
     if not m:
         return {}
     afs = iw_afs(iw)
@@ -1322,11 +1409,11 @@ def iw_moveset_files(cid, work, iw=None):
         p = os.path.join(work, "iw_anm_%d.bin" % f)
         open(p, "wb").write(afs.entry(f))
         out["anm"].append(p)
-    ks = b1port.amb_kids(afs.entry(m["cam"]))
+    ks = b3_formato.amb_kids(afs.entry(m["cam"]))
     if not any(d[:4] == b"#AML" for d, _ in ks):        # B3 lee los hijos de la camara por posicion
         ks = ks[:1] + [(AML, 6)] + ks[1:]
     ks = [(iw_spx_sonidos(d)[0], t) if d[:4] == b"#SPX" else (d, t) for d, t in ks]
-    cam = b1port.amb_build(ks)
+    cam = b3_formato.amb_build(ks)
     out["cam"] = os.path.join(work, "iw_camara.bin")
     open(out["cam"], "wb").write(cam)
     bsp = iw_bsp_del_guion(cam, m["bsp"], iw) if m["bsp"] else None
@@ -1502,6 +1589,27 @@ def preset_options(game, name=None, overrides=()):
         opt[k] = {"true": True, "false": False}.get(v.lower(), v)
     # una opcion mal escrita no se ignora en silencio (el personaje saldria distinto de lo pedido)
     for k, v in opt.items():
+        if game == 'sdbh' and k in ('formas', 'golpes_sb'):
+            if not isinstance(v, str) or not re.fullmatch(r'\d\d(?:[,+]\d\d)*' if k == 'formas' else r'[A-Za-z0-9]{3}', v):
+                raise SystemExit('Heroes: usa --opcion formas=00,01 o --opcion golpes_sb=XXX')
+            continue
+        if game == 'sdbh' and k in ('adelante', 'atras', 'definitiva', 'transformaciones', 'alias_voz',
+                                    'ki_base', 'aura_formas', 'gritos_ms', 'halos', 'escenas', 'manga', 'poses', 'poses_banco'):
+            if not isinstance(v, str) or not v or ';' in v:
+                raise SystemExit('Heroes: falta un valor valido en ' + k)
+            if k == 'poses' and v != 'no' and not set(v.split(',')) <= {'reposo', 'entrada', 'victoria'}:
+                raise SystemExit('Heroes: poses = no o lista de reposo,entrada,victoria')
+            if k == 'alias_voz' and not re.fullmatch(r'[A-Za-z0-9_]+(?:,[A-Za-z0-9_]+)*', v):
+                raise SystemExit('Heroes: usa alias_voz=XXX,YYY')
+            if k == 'gritos_ms' and not (v.isdecimal() and 100 <= int(v) <= 5000):
+                raise SystemExit('Heroes: gritos_ms debe estar entre 100 y 5000')
+            if k == 'manga' and v not in ('lisa', 'original'):
+                raise SystemExit('Heroes: usa manga=lisa o manga=original')
+            if k == 'escenas' and v != 'original':
+                raise SystemExit('Heroes: usa escenas=original para convertir el guion de los ataques plus')
+            if k == 'halos' and not re.fullmatch(r'(?:-|[A-Za-z0-9_]+(?:\+[A-Za-z0-9_]+)?)(?:,(?:-|[A-Za-z0-9_]+(?:\+[A-Za-z0-9_]+)?))*', v):
+                raise SystemExit('Heroes: usa halos=-,ARGOK_L01,ARTRF_NEW+SPKTRF_NEW')
+            continue
         vals = PRESET_VALUES.get(k, ())
         # booleanos de verdad: un 0/1 del TOML pasaria por `in` (0 == False) y luego se perderia
         ok = isinstance(v, bool) if True in vals else (not isinstance(v, bool) and v in vals)
@@ -1537,6 +1645,17 @@ def do_import(a):
     import roster_build as rb  # noqa: PLC0415
     game = a.fuente
     opt = preset_options(game, getattr(a, "preset", None), getattr(a, "opcion", None))
+    ataques = {}
+    if game == 'sdbh' and any(k in opt for k in ('adelante', 'atras', 'definitiva')):
+        import sdbh_ataques
+        try:
+            ataques = sdbh_ataques.cargar(sdbh_cpks(), a.clave, opt)
+        except (ValueError, OSError, IndexError, struct.error) as ex:
+            raise SystemExit('Heroes: %s' % ex) from ex
+    if opt.get('golpes_sb'):
+        if a.golpes_donante:
+            raise SystemExit('Heroes: elige --golpes-donante o golpes_sb, no ambos.')
+        opt['golpes'] = 'fuente'
     if opt.get("golpes") == "donante":
         a.golpes_donante = True
     pname = preset_name(game, getattr(a, "preset", None))
@@ -1575,7 +1694,45 @@ def do_import(a):
             open(p, "wb").write(amb_pair(b1.entry(m), b1.entry(m + 1)))
             models.append(p)
     elif game in ("sb1", "sb2", "sdbh", "xv2"):  # PSP / Heroes: formas de un traje (+ golpes de SB)
-        models, forms, sb_keys, sb_files = sb_import(game, e, donor, work, a.us, opt.get("golpes") == "donante" or a.golpes_donante)
+        if game == 'sdbh':
+            if donor not in rb.IDS:
+                raise SystemExit('Heroes: donante desconocido: %s' % donor)
+            limite = min(MAX_FORMS, int(rb.IDS[donor].get('forms') or 1))
+            e = dict(e, carpetas=sdbh_formas(e, opt.get('formas'), limite))
+            e['por_traje'] = len(e['carpetas']) // (1 + opt.get('formas', '').count('+'))
+            if 'transformaciones' in opt:
+                nombres = opt['transformaciones'].split(',')
+                if len(nombres) != e['por_traje'] - 1 or any(not 1 <= len(s.strip()) <= 40 for s in nombres):
+                    raise SystemExit('Heroes: da un nombre de 1..40 caracteres por transformacion, separados por comas.')
+            for campo, mx in [('ki_base', 7), ('aura_formas', 5)]:
+                if campo in opt:
+                    valores = opt[campo].split(',')
+                    if len(valores) != e['por_traje'] or any(not x.isdecimal() or int(x) > mx for x in valores):
+                        raise SystemExit('Heroes: %s requiere un numero de 0 a %d por forma.' % (campo, mx))
+                    keys[campo] = str(list(map(int, valores)))
+            rb.log('Heroes: formas ' + ','.join(os.path.basename(f)[-2:] for f in e['carpetas']))
+            e['manga_lisa'] = opt.get('manga') == 'lisa'
+            if 'halos' in opt and len(opt['halos'].split(',')) != e['por_traje']:
+                raise SystemExit('Heroes: indica un halo por forma o - para conservar el del donante')
+            if 'escenas' in opt and not ataques:
+                raise SystemExit('Heroes: escenas requiere al menos un ataque plus')
+        models, forms, sb_keys, sb_files = sb_import(game, e, donor, work, a.us, a.golpes_donante,
+                                                   (opt.get('golpes_sb') or '').upper() or None)
+        if game == 'sdbh':
+            sb_keys.update(formas=str(forms), modelo_forma=str(list(range(forms))))
+            if forms > 1:
+                sb_keys['transformacion'] = '"donante"'
+            if ataques:
+                try:
+                    sdbh_ataques.montar(ataques, donor, forms, work, a.us, sb_keys, sb_files, models[0])
+                except (ValueError, OSError, KeyError, IndexError, StopIteration, struct.error) as ex:
+                    raise SystemExit('Heroes: no se pudo adaptar el ataque al donante %d: %s' % (donor, ex)) from ex
+            if 'escenas' in opt or 'halos' in opt:
+                import sdbh_escena
+                try:
+                    sdbh_escena.montar(sdbh_cpks(), e['clave'], opt, forms, work, sb_files, ataques, models[0])
+                except (ValueError, OSError, KeyError, IndexError, RuntimeError, struct.error) as ex:
+                    raise SystemExit('Heroes: error en la escena: %s' % ex) from ex
     elif e.get("ficheros"):            # colecciones: modelo base y sus formas (un traje)
         for f in e["ficheros"][:6]:
             p = os.path.join(work, "traje%d.amb" % (len(models) + 1))
@@ -1595,8 +1752,8 @@ def do_import(a):
                 p = os.path.join(work, "traje%d.amb" % (len(models) + 1))
                 data = afs.entry(m)
                 if a.clave in BU_ABSORBIDO:   # el primer #AMO grande del paquete es Bu absorbido; su #AMT le sigue
-                    import b1port  # noqa: PLC0415
-                    h = [x for x, _ in b1port.amb_kids(data)]
+                    import b3_formato  # noqa: PLC0415
+                    h = [x for x, _ in b3_formato.amb_kids(data)]
                     k = next(i for i, x in enumerate(h) if x[:4] == b"#AMO" and len(x) > 100000)
                     data = amb_pair(h[k], h[k + 1])
                 ps2_bodies.append(data)   # el puerto de golpes lee el esqueleto PS2 (sin peluca)
@@ -1768,15 +1925,16 @@ def do_import(a):
         if vn:
             keys["voces"] = '"iw:%s"' % vn
             rb.log("voces y gritos de Infinite World: %s" % vn)
-    if game == "sdbh" and "gritos" not in keys:   # voces de Heroes (data_07_win.cpk) -> gritos de los golpes
+    if game == "sdbh" and opt['voces'] == 'fuente' and "gritos" not in keys:
         try:
-            n = sdbh_gritos(e["clave"], d)
+            n = sdbh_gritos(e["clave"], d, opt['alias_voz'].split(',') if 'alias_voz' in opt else (),
+                            int(opt['gritos_ms']) if 'gritos_ms' in opt else None)
             if n:
                 keys["gritos"] = '"wav:gritos"'
                 rb.log("gritos de Heroes: %d voces de %s" % (n, e["clave"]))
         except Exception as ex:  # noqa: BLE001
             rb.log("aviso: gritos del donante (voces de Heroes no leidas: %s)" % ex)
-    keys = apply_preset(keys, opt)
+    keys = apply_preset(keys, dict(opt, golpes='fuente') if ataques else opt)
     # de que preset sale el personaje (y lo que se cambio con --opcion): asi se puede rehacer igual
     keys["preset"] = json.dumps("%s.%s" % (game, pname))
     if getattr(a, "opcion", None):
@@ -1787,19 +1945,116 @@ def do_import(a):
         keys["origen_despues_de"] = str(a.despues_de)
     if getattr(a, "golpes_donante", False) and opt.get("golpes") != "donante":   # --golpes-donante a mano
         keys["origen_golpes_donante"] = "true"
+    umbral = getattr(a, "calibrar_altura", None)
+    if umbral:
+        keys["origen_calibrar_altura"] = str(umbral)
     if keys:
         rb.set_toml_keys(toml, keys)
+    if game in ('sdbh', 'sb1', 'sb2', 'b1', 'iw') and keys.get('moveset') and opt.get('altura', True):
+        # Solo sobre las copias nuevas del kit; nunca sobre los archivos del donante.
+        from pathlib import Path
+        import comprobar_anims as control
+        carpeta = Path(d)
+        if game == 'sdbh' and opt.get('autor', 'destino') == 'destino':
+            # NATIVO 3.1: el motor multiplica la cadera por H[yo]/H[autor]. El kit ya deja la cadera a la altura del
+            # destino, asi que autor = la propia casilla (factor 1); si no, los clips del donante 8 suben un 18 %.
+            import tomllib
+            ficha = tomllib.loads(Path(toml).read_text(encoding='utf-8-sig'))['personaje']
+            # Sin id fijo (casilla >= 64 o automatica) la pone el montaje: aqui 44 (H 1) y roster_build reetiqueta el
+            # autor con la casilla final (solo el numero; la altura del donante ya va horneada).
+            yo, bancos = ficha.get('id', 44), ficha.get('moveset', [])
+            for rel in sorted({bancos} if isinstance(bancos, str) else set(bancos)):
+                if yo is not None and (carpeta / rel).exists():
+                    nuevo, cambios, avisos = control.altura.autor_destino(
+                        (carpeta / rel).read_bytes(), int(yo), donor, cero_calibrado=bool(opt.get('golpes_sb')))
+                    (carpeta / rel).write_bytes(nuevo)
+                    rb.log('Autor de cadera %s: %s -> %s, cadera con la altura del donante %s%s' % (
+                        rel, cambios, yo, donor, ('; ' + '; '.join(avisos[:5])) if avisos else ''))
+            # Golpes del donante con la cadera de SUS piernas: Garlic (pierna corta) con la de Piccolo flotaba al correr.
+            # Misma correccion que roster_build.donor_moveset_fixed (largo de pierna + tobillo en reposo), banco a banco con
+            # el modelo de SU forma (moveset[f] <-> modelos[f] del traje 1): con el de la forma 1, Garlic gigante quedaba de
+            # rodillas. roster_build no vuelve a subir esas formas (forms_height_fixed salta los Heroes con un banco por forma).
+            dn = rb.IDS.get(donor) or {}
+            modelos = ficha.get('modelos') or []
+            lista = [bancos] if isinstance(bancos, str) else list(bancos)
+            if dn.get('models') and dn.get('anm') and 0 < dn['anm'][0] < 0xFFFFFFFF and modelos:
+                cmn = rb.Afs(os.path.join(a.us or rb.default_us(), 'data_cmn.afs'), rb.work_dir('altura_'))
+                d_sk = control.altura.skeleton(cmn.entry(dn['models'][0]))
+                d_idle = control.altura.any_tracks(cmn.entry(dn['anm'][0]))
+                hechos_b, s1 = set(), None
+                for f, rel in enumerate(lista):
+                    sf, dyf = control.altura.correccion(
+                        control.altura.skeleton((carpeta / modelos[min(f, len(modelos) - 1)]).read_bytes()), d_sk, d_idle)
+                    s1 = (sf, dyf) if s1 is None else s1
+                    if rel in hechos_b or not (carpeta / rel).exists() or not (abs(sf - 1) >= .03 or abs(dyf) >= .15):
+                        continue
+                    hechos_b.add(rel)
+                    (carpeta / rel).write_bytes(control.altura.scale_hips((carpeta / rel).read_bytes(), sf, dyf))
+                    rb.log('Cadera del donante %s al largo de pierna (%s): x%.3f %+.2f' % (donor, rel, sf, dyf))
+                s, dy = s1
+                if abs(s - 1) >= .03 or abs(dy) >= .15:
+                    # Camara del donante (victoria, agarres, tecnicas) encuadrada para SUS piernas: King Cold (x1,4) en la
+                    # de Cooler solo dejaba ver el pecho. Igual que roster_build.donor_cam_scaled (#36).
+                    cam_rel = ficha.get('camara')
+                    if cam_rel and (carpeta / cam_rel).exists():
+                        try:
+                            sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(rb.__file__)), 'studio'))
+                            import studio_core  # noqa: PLC0415
+                            cam = studio_core.CamBin((carpeta / cam_rel).read_bytes())
+                            for clip in cam.clips:
+                                for t in studio_core.VEC:
+                                    for k in clip.keys.get(t, []):
+                                        if len(k) >= 4:
+                                            k[1], k[2], k[3] = k[1] * s, k[2] * s + dy, k[3] * s
+                            (carpeta / cam_rel).write_bytes(cam.build())
+                            rb.log('Camara del donante escalada x%.3f %+.2f (%d clips)' % (s, dy, len(cam.clips)))
+                        except Exception as ex:  # noqa: BLE001
+                            rb.log('aviso: camara del donante sin escalar (%s)' % ex)
+        pasos = [control.asentar, control.ajustar_apoyos] if game == 'sdbh' else [control.ajustar_apoyos]
+        for paso in pasos:
+            informes = control.personaje(carpeta)
+            for rel in sorted({fila['banco'] for fila in informes}):
+                ruta = carpeta / rel
+                anm = ruta.read_bytes()
+                propuestas = []
+                for fila in informes:
+                    if fila['banco'] == rel:
+                        skel = control.altura.skeleton((carpeta/fila['modelo']).read_bytes())
+                        propuestas.append(paso(anm, skel, fila))
+                nuevo, cambios = propuestas[0]
+                # Trajes que comparten banco: exigir que el ajuste sirva a todos.
+                if cambios and all(c.keys() == cambios.keys() and all(abs(c[k]-v) < .05 for k,v in cambios.items())
+                                   for _, c in propuestas):
+                    ruta.write_bytes(nuevo)
+                    rb.log('%s %s: cadera %s' % (paso.__name__, rel, cambios))
+        # ASTRA-31: pulido de reposo/guardia/victoria de Heroes (pies clavados, bucle sin salto) sobre el import recien hecho.
+        if game == 'sdbh' and opt.get('poses', '') != 'no':
+            import sdbh_idle  # noqa: PLC0415  (awo_tools, ya en sys.path)
+            for mensaje in sdbh_idle.pulir_mod(carpeta, us=a.us):
+                rb.log(mensaje)
+        # Fallos repetidos (comprobar_anims): pies flotando o hundidos, tobillo girado, escena que se cortaria.
+        for mensaje in sorted({'aviso: %s %s codigo %#x cuadro %d (%.2f): revisar' % (
+                x['tipo'], fila['banco'], x['codigos'][0], x['cuadro'], x['valor'])
+                for fila in control.personaje(carpeta) for x in fila['avisos']
+                if x['tipo'].startswith(('pies_', 'tobillo_', 'indice_'))}):
+            rb.log(mensaje)
+    if umbral and keys.get('moveset'):   # --calibrar-altura (apagado por defecto): guardia a la altura de Goku HD
+        import calibrar_postura  # noqa: PLC0415  (awo_tools, ya en sys.path)
+        try:
+            calibrar_postura.calibrar_mod(d, us=a.us, umbral=umbral, log=rb.log)
+        except (ValueError, KeyError, OSError, IndexError) as ex:
+            rb.log('aviso: altura en guardia sin calibrar (%s)' % ex)
     sb_caps = False
     if game in ("sb1", "sb2", "sdbh", "xv2"):    # capsulas: tecnicas con nombre oficial (sb_tecnicas) + formas
         extra = ""
-        if sb_files.get("capsulas.toml") and not a.golpes_donante:
+        if sb_files.get("capsulas.toml") and (ataques or not a.golpes_donante):
             with open(sb_files["capsulas.toml"], encoding="utf-8") as fh:
                 extra += "\n" + fh.read().strip() + "\n"
             sb_caps = True
-            rb.log("capsulas de las tecnicas de SB: nombres oficiales (sb_tecnicas)")
+            rb.log('capsulas de Heroes' if ataques else 'capsulas de las tecnicas de SB: nombres oficiales (sb_tecnicas)')
         if sb_keys.get("transformacion"):
             try:
-                extra += sb_transform_caps(donor, forms)
+                extra += sb_transform_caps(donor, forms, opt['transformaciones'].split(',') if 'transformaciones' in opt else ())
             except Exception as ex:  # noqa: BLE001
                 rb.log("aviso: capsulas de transformacion sin crear (%s)" % ex)
         if extra:
@@ -1844,7 +2099,8 @@ def receta(toml_path):
     return dict(fuente=c["origen_fuente"], clave=c["origen_clave"], donante=int(c["origen_donante"]),
                 id=c.get("id"), nombre=c.get("nombre", ""), preset=pre or None, opcion=ops,
                 despues_de=c.get("origen_despues_de", c.get("despues_de")),
-                golpes_donante=bool(c.get("origen_golpes_donante", False)))
+                golpes_donante=bool(c.get("origen_golpes_donante", False)),
+                calibrar_altura=c.get("origen_calibrar_altura"))
 
 
 def reimportar(mods, ns):
@@ -1886,7 +2142,8 @@ def rehacer(a):
     ns = argparse.Namespace(fuente=rec["fuente"], clave=rec["clave"], mod=a.mod, nombre=rec["nombre"] or a.mod,
                             donante=rec["donante"], id=rec["id"], despues_de=rec["despues_de"], carpeta=a.carpeta, mods=mods,
                             us=a.us, golpes_donante=rec["golpes_donante"], preset=a.preset or rec["preset"],
-                            opcion=rec["opcion"] if a.opcion is None else a.opcion)
+                            opcion=rec["opcion"] if a.opcion is None else a.opcion,
+                            calibrar_altura=getattr(a, "calibrar_altura", None) or rec["calibrar_altura"])
     rc = reimportar(mods, ns)
     # un port oficial rehecho conserva sus retoques de ports_oficiales.toml (fisica, formas, ki...), que la
     # receta de personaje.toml no guarda
@@ -2039,6 +2296,8 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
     sub.add_parser("fuentes")
+    p = sub.add_parser('ataques-sdbh', help='ataques de Heroes que puedes poner en adelante, atras o definitiva')
+    p.add_argument('clave', help='codigo de lista sdbh')
     p = sub.add_parser("lista")
     p.add_argument("fuente")
     p.add_argument("--carpeta")
@@ -2058,6 +2317,10 @@ def main():
     i.add_argument("--preset", help="preset de presets_importar.toml (por defecto, el primero de la fuente)")
     i.add_argument("--opcion", action="append", default=[], metavar="CLAVE=VALOR",
                    help="cambia una opcion del preset (golpes, voces, fisica, altura, pose_select...)")
+    calibrar = dict(type=float, nargs="?", const=1.5, metavar="UMBRAL",
+                    help="iguala la altura en guardia a Goku HD si la cabeza se desvia mas de UMBRAL %% (1.5); "
+                         "solo para complexiones parecidas a la suya")
+    i.add_argument("--calibrar-altura", **calibrar)
     p = sub.add_parser("presets")
     p.add_argument("fuente")
     r = sub.add_parser("rehacer", help="vuelve a importar un personaje con su receta (personaje.toml)")
@@ -2068,6 +2331,7 @@ def main():
     r.add_argument("--preset", help="otro preset (por defecto, el que uso)")
     r.add_argument("--opcion", action="append", default=None, metavar="CLAVE=VALOR",
                    help="sustituye las opciones guardadas")
+    r.add_argument("--calibrar-altura", **calibrar)
     lo = sub.add_parser("oficiales", help="lista los ports oficiales (ports_oficiales.toml)")
     lo.add_argument("--recetas", help="otro catalogo de recetas (p. ej. ports_vision.toml)")
     lo.add_argument("--mods", help="carpeta de mods donde mirar si ya esta instalado")
@@ -2091,6 +2355,19 @@ def main():
     if getattr(a, "recetas", None):
         global OFICIALES
         OFICIALES = a.recetas if os.path.isabs(a.recetas) else os.path.join(HERE, a.recetas)
+    if a.cmd == 'ataques-sdbh':
+        import sdbh_ataques as sa
+        try:
+            with sa.abrir(sdbh_cpks()) as cpk:
+                cat = sa.catalogo(cpk, a.clave)
+                if not cat:
+                    raise SystemExit('No hay bancos waza propios con esa clave. Consulta lista sdbh.')
+                for code, (path, cam) in sorted(cat.items()):
+                    print('%s  %s' % (code, 'con camara de Heroes' if cam else 'camara de B3'))
+                print('Usa --opcion adelante=ID, --opcion atras=ID o --opcion definitiva=ID. Opcional: ID:ki:dano:tono:nombre')
+        except (ValueError, OSError) as ex:
+            raise SystemExit('Heroes: %s' % ex) from ex
+        return
     if a.cmd == "rehacer":
         return rehacer(a)
     if a.cmd == "traje":
@@ -2117,7 +2394,10 @@ def main():
         return 0
     if a.cmd == "fuentes":
         for g, nm, st in GAMES:
-            path = source_path(g)
+            try:
+                path = source_path(g)
+            except ModuleNotFoundError:     # el conversor de ese juego no esta en este Kit
+                path = None
             if g == "sdbh" and path and not awo_tool("sdbh_model.py"):
                 st = "desarrollo"         # el conversor de modelos de Heroes aun no tiene linea de comandos
             emit("fuente", g, nm, st if path else "falta", path or "", NOTES[g])

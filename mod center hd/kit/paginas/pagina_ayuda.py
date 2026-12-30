@@ -5,7 +5,7 @@ Sacado tal cual de modkit_gui.py (KIT-05). Los nombres comunes (C, F, T, Page, w
 kit/nucleo.py; el idioma vivo es nucleo.LANG y el modulo del Kit (el `g` de las piezas de kit/) es nucleo.G."""
 from __future__ import annotations
 
-from kit import nucleo
+from kit import ayudas, nucleo
 from kit.nucleo import *  # noqa: F401,F403
 from kit.paginas.dialogos import DocViewer  # noqa: E402
 
@@ -14,6 +14,9 @@ from kit.paginas.dialogos import DocViewer  # noqa: E402
 DOCS = [
     ("Léeme del kit", "Kit readme", "Instalación y contenido del kit.", "Kit install and contents.",
      ["LEEME_KIT.txt", "tools/modpacks/LEEME_KIT.txt"]),
+    ("Quiero hacer…", "I want to make…", "Por objetivo: traje, personaje, técnica, escenario... y qué hacer si falla.",
+     "By goal: costume, character, technique, stage... and what to do if it fails.",
+     ["docs/QUIERO_HACER.md", "docs/02_mods/QUIERO_HACER.md"]),
     ("Cómo hacer mods", "How to make mods", "Tipos de mod, override por entrada, activar/desactivar.",
      "Mod types, per-entry override, enable/disable.", ["docs/COMO_HACER_MODS.md", "docs/02_mods/COMO_HACER_MODS.md"]),
     ("Cambio de modelo", "Model swap", "Cómo funciona el swap de modelos B3 → B3.", "How B3 → B3 model swaps work.",
@@ -39,6 +42,17 @@ DOCS = [
      ["docs/formatos/STAGES_FORMAT.md", "docs/03_formatos/STAGES_FORMAT.md"]),
     ("Guía de swaps y ports", "Swaps & ports guide", "Principios de los swaps y ports entre juegos.",
      "Principles of cross-game swaps and ports (technical notes, Spanish only).", ["mod center hd/GUIA_SWAPS_Y_PORTS.md"]),
+    ("Fábrica SDBH (Heroes)", "SDBH factory (Heroes)", "Personajes y transformaciones de World Mission.",
+     "World Mission characters and transformations (Spanish only).", ["docs/02_mods/FABRICA_SDBH.md"]),
+    ("Xenoverse 2", "Xenoverse 2", "Modelos y piezas de tu copia de Steam.",
+     "Models and parts from your Steam copy (Spanish only).", ["docs/02_mods/XENOVERSE_2.md"]),
+    ("Retratos de diálogo", "Dialogue portraits", "Tamaño, colocación y uso en campañas.",
+     "Size, placement and use in campaigns (Spanish only).", ["docs/02_mods/RETRATOS_DIALOGO.md"]),
+    ("Definitivas: gramática", "Ultimates: grammar", "Cómo se monta una definitiva y cómo revisarla.",
+     "How an ultimate is built and checked (Spanish only).", ["docs/07_ports/GRAMATICA_DEFINITIVAS_B3HD.md"]),
+    ("Trampas verificadas", "Verified pitfalls", "Errores ya medidos al modificar y publicar.",
+     "Measured pitfalls when modding and publishing (Spanish only).",
+     ["docs/formatos/TRAMPAS_VERIFICADAS.md", "docs/03_formatos/TRAMPAS_VERIFICADAS.md"]),
     ("Inventario de herramientas", "Tools inventory", "Todas las herramientas del proyecto.",
      "Every tool in the project (technical list, Spanish only).", ["docs/04_herramientas/TOOLS.md"]),
 ]
@@ -72,17 +86,27 @@ class HelpPage(Page):
             found += 1
             row = tk.Frame(g.body, bg=C["card"])
             row.pack(fill="x", pady=3)
-            tf = tk.Frame(row, bg=C["card"])
-            tf.pack(side="left", fill="x", expand=True)
-            label(tf, T(es, en), font=F["bold"], bg=C["card"]).pack(fill="x")
-            label(tf, T(des, den), fg=C["dim"], font=F["small"], bg=C["card"]).pack(fill="x")
             ttk.Button(row, text=T("Abrir", "Open"), style="Small.TButton",
                        command=lambda q=p: open_path(q)).pack(side="right")
             ttk.Button(row, text=T("Leer", "Read"), style="Small.TButton",
                        command=lambda q=p, t=T(es, en): DocViewer(self.app, q, t)).pack(side="right", padx=6)
+            tf = tk.Frame(row, bg=C["card"])
+            tf.pack(side="left", fill="x", expand=True)
+            label(tf, T(es, en), font=F["bold"], bg=C["card"]).pack(fill="x")
+            label(tf, T(des, den), fg=C["dim"], font=F["small"], bg=C["card"], wrap=380).pack(fill="x")
         if not found:
             label(g.body, T("No hay guías junto al kit.", "No guides next to the kit."), fg=C["dim"],
                   bg=C["card"]).pack(fill="x")
+        q = Card(left, T("Guías rápidas", "Quick guides"), T("Cuatro pasos y un consejo sobre lo más nuevo.",
+                                                            "A few steps and a tip on the newest features."))
+        q.pack(fill="x", pady=(0, 12))
+        for clave in (k for k in ayudas.COMO if k.startswith("g_")):
+            row = tk.Frame(q.body, bg=C["card"])
+            row.pack(fill="x", pady=3)
+            label(row, T(*ayudas.COMO[clave][:2]), font=F["bold"], bg=C["card"]).pack(side="left", fill="x",
+                                                                                      expand=True)
+            ttk.Button(row, text=T("Leer", "Read"), style="Small.TButton",
+                       command=lambda k=clave: ayudas.abrir_como(self, nucleo.G, k)).pack(side="right")
         docs = first_existing(os.path.join(KIT, "docs"))
         if docs:
             ttk.Button(g.body, text=T("Abrir carpeta docs", "Open docs folder"), style="Small.TButton",

@@ -18,12 +18,17 @@ El juego la carga con S::Img("heroe_vista/<id>_<traje>"). Si falta, la pantalla 
 segundo plano (`--faltan`) y dibuja el retrato mientras tanto.
 
 Uso:
-  python vista_heroe.py --juego D:\\DBZ3HD\\heroe_s8 [--faltan] [--size 384] [--giros 12] [--solo 0_0]
+  python vista_heroe.py --juego <juegos>\\heroe_s8 [--faltan] [--size 384] [--giros 12] [--solo 0_0]
 """
 import argparse
+from collections import OrderedDict
+import functools
+import hashlib
 import json
 import os
 import re
+import shutil
+import struct
 import sys
 import tempfile
 import time
@@ -33,32 +38,9 @@ if __name__ == "__main__":   # una sola copia del modulo: razas_b3 y otros hacen
     sys.modules.setdefault("vista_heroe", sys.modules[__name__])
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-for p in (HERE, os.path.join(HERE, "..")):
+for p in (HERE, os.path.join(HERE, ".."), os.path.join(HERE, "..", "..", "awo_tools")):
     if os.path.isdir(p) and p not in sys.path:
         sys.path.append(p)
-
-import numpy as np                 # noqa: E402
-from PIL import Image              # noqa: E402
-
-import swap_b3                     # noqa: E402  (L03: localiza us/ y el awo_tools del proyecto)
-_us = swap_b3.find_us()
-if _us:
-    _awo = os.path.join(os.path.dirname(_us), "awo_tools")
-    if os.path.isdir(_awo) and _awo not in sys.path:
-        sys.path.insert(0, _awo)
-
-import model_render as mr          # noqa: E402
-
-if __name__ == "__main__" and os.environ.get("DBZ3_CAC_SCIPY_PRECARGA", "1") != "0":
-    # CAC-13: importar scipy.spatial cuesta ~1-3 s; se carga en un hilo mientras se lee/descomprime el AFS.
-    import threading               # noqa: E402
-    def _precarga_scipy():
-        try:
-            import scipy.spatial   # noqa: F401
-        except Exception:
-            pass
-    threading.Thread(target=_precarga_scipy, daemon=True).start()
-import roster_build as rb          # noqa: E402
 
 # (id del cuerpo) -> fids por traje (forma 0). Medido en out/analysis/guest_image/dbz3_us_image.bin (char96).
 KFID = {
@@ -89,14 +71,178 @@ KFID = {
 }
 
 
+PROGRESO = None   # CAC-13: ruta de <clave>.progreso (--progreso); None = sin barra
+
+
+def progreso(n, total, texto):
+    """Escribe {"n","total","texto"} (tmp + os.replace): la barra del juego lo lee. Un fallo no para el montaje."""
+    if not PROGRESO:
+        return
+    try:
+        with open(PROGRESO + ".tmp", "w", encoding="utf-8") as fh:
+            json.dump({"n": n, "total": total, "texto": texto}, fh)
+        os.replace(PROGRESO + ".tmp", PROGRESO)
+    except OSError:
+        pass
+
+
+def leer_ficha(txt):
+    """--ficha "cuerpo=0;traje=2;partes=30,20,20|0,0,0|0,0,0|0,0,0;pelo=1;c1=60,0,0;c2=0,0,0;logo=1;scouter=1"."""
+    f = {}
+    for par in txt.split(";"):
+        if "=" not in par:
+            continue
+        k, v = par.split("=", 1)
+        k = k.strip()
+        if k in f and k in ('mod20', 'banco20', 'taller20', 'tintes25', 'cuerpo', 'traje', 'cac100', 'nimba21'):
+            raise ValueError('Campo de identidad repetido ' + k)
+        if k == "partes":
+            f[k] = [tuple(int(x) for x in p.split(",")) for p in v.split("|")]
+        elif k in ("c1", "c2", "ojos", "piel"):
+            f[k] = tuple(int(x) for x in v.split(","))
+        elif k in ("nombre", "xv2", "aura_col", "ki_col", "capsulas", "excluidas", "ocultar", "texcol", "material17", "pintura17", "pelo_r17", "postura18", "cac100", "sello100", "mod20", "banco20", "taller20", "tintes25", "vest") or k.startswith("capa") or k == "cv" or re.fullmatch(r"(?:forma|estallido)[1-7]", k):
+            f[k] = v
+        else:
+            try:
+                f[k] = int(v)
+            except ValueError as e:
+                raise ValueError("Valor no numérico o clave no reconocida en ficha: %s" % k) from e
+    if 'mod20' in f:
+        import modular20
+        f['mod20'] = modular20.normalizar(f['mod20'])
+        if f.get('cac100') or (f.get('cuerpo'), f['mod20'].split(':')[1]) not in modular20.REGISTRO:
+            raise ValueError('Anfitrión modular o proveedor incompatible')
+    elif 'banco20' in f or 'taller20' in f:
+        raise ValueError('Índice modular o modelo del taller sin receta')
+    if 'tintes25' in f:
+        import taller_puente
+        taller_puente.tintes_de(f['tintes25'], f.get('taller20'))
+        if f.get('vest'):
+            raise ValueError('El vestuario por zonas y los tintes del Taller requieren modelos distintos')
+    if f.get('cuerpo') == 35 and 'taller20' in f:   # Nimba del taller pelea siempre con el 35; la galería manda el estilo del héroe activo
+        f.update({k: 35 for k in ('donante', 'modelo_donante', 'postura18_estilo') if k in f})
+    if 'nimba21' in f:
+        import nimba_editor21
+        nimba_editor21.validar(f)
+    if f.get('vest'):   # la previa del Vestuario siempre es el modelo montado de combate
+        f['_modelo_b3'] = 1
+    return f
+
+
+def limpiar_fichas(salida, guardar=12):
+    """Las vistas de ficha (f_*.malla) se acumulan al editar: deja las `guardar` mas nuevas."""
+    fs = sorted((os.path.join(salida, n) for n in os.listdir(salida) if n.startswith("f_") and n.endswith(".malla")),
+                key=os.path.getmtime, reverse=True)
+    for p in fs[guardar:]:
+        for q in (p, p + ".crc", os.path.splitext(p)[0] + ".texcol", p + ".postura", os.path.splitext(p)[0] + ".json"):
+            try:
+                os.remove(q)
+            except OSError:
+                pass
+
+
+def ficha_de_archivo(path):
+    # Base más siete recetas de 4096 B codificadas en hex y su metadato.
+    with open(path, "rb") as fh:
+        datos = fh.read(65537)
+    if not datos or len(datos) > 65536:
+        raise ValueError("Ficha vacía o mayor de 65536 bytes")
+    return datos.decode("utf-8")
+
+
+def _crc_vista(ruta):
+    import zlib
+    crc = 0
+    with open(ruta, 'rb') as archivo:
+        while bloque := archivo.read(128 << 10):
+            crc = zlib.crc32(bloque, crc)
+    return crc
+
+
+def _publicar_vista(origen, destino):
+    # Una sola señal de listo. La firma de los dos ficheros evita mostrar
+    # geometría de otra generación con un presupuesto de ventanas anterior.
+    from pathlib import Path
+    sello = Path(origen + '.crc')
+    sello.write_text('%d %d' % (_crc_vista(origen), _crc_vista(os.path.splitext(origen)[0]+'.json')), encoding='ascii')
+    if os.path.isfile(destino):
+        os.replace(destino, destino + ".anterior")
+    base_o, base_d = os.path.splitext(origen)[0], os.path.splitext(destino)[0]
+    for src, dst in [(base_o + x, base_d + x) for x in (".json", ".png", ".texcol")] + [
+            (origen + x, destino + x) for x in (".postura",)]:
+        if os.path.isfile(src):
+            os.replace(src, dst)
+        elif os.path.isfile(dst):
+            os.replace(dst, dst + ".anterior")
+    sello.replace(destino + ".crc")
+    os.replace(origen, destino)
+
+
+def _recuperar_vista(cache, dst, destino, t0, salida):
+    import cache_montaje
+    if cache and cache_montaje.restaurar(cache, dst):
+        progreso(5, 6, "verificando la vista")
+        p = cache_montaje.archivos(dst)[1]
+        info = json.loads(p.read_bytes())
+        info.update(montaje_cache=True, ms=int((time.time()-t0)*1000))
+        p.write_text(json.dumps(info, ensure_ascii=False), encoding='utf8')
+        _publicar_vista(dst, destino)
+        progreso(6, 6, "guardado")
+        print("CAC-13: vista verificada en caché", info['ms'], "ms")
+        limpiar_fichas(salida)
+        return True
+    return False
+
+
+if __name__ == "__main__" and "--ficha-archivo" in sys.argv and "--clave" in sys.argv:
+    import cache_montaje
+    if cache_montaje.temprana(sys.modules[__name__], sys.argv[1:]):
+        sys.exit(0)
+
+
+import numpy as np                 # noqa: E402
+from PIL import Image              # noqa: E402
+
+import swap_b3                     # noqa: E402  (L03: localiza us/ y el awo_tools del proyecto)
+_us = swap_b3.find_us()
+if _us:
+    _awo = os.path.join(os.path.dirname(_us), "awo_tools")
+    if os.path.isdir(_awo) and _awo not in sys.path:
+        sys.path.insert(0, _awo)
+import afs_pair                    # noqa: E402,F401  (rutas_locales.ruta en copia de desarrollo)
+
+import model_render as mr          # noqa: E402
+
+if (__name__ == "__main__" and "--paleta-rapida" not in sys.argv
+        and os.environ.get("DBZ3_CAC_SCIPY_PRECARGA", "1") != "0"
+        and not any("dbz3_cac100_piezas=1" in arg for arg in sys.argv)):
+    # Una vista en caché no usa SciPy. Evitar la precarga si se pidió el montaje rápido.
+    import threading               # noqa: E402
+    def _precarga_scipy():
+        try:
+            import scipy.spatial   # noqa: F401
+        except Exception:
+            pass
+    threading.Thread(target=_precarga_scipy, daemon=True).start()
+import roster_build as rb          # noqa: E402
+import recetas                     # noqa: E402
+
 # CAC-02: trajes extra de mods (traje.toml -> mods/_roster/roster.toml, `traje_formas`). El creador (heroe.cpp TrajesDe)
 # los cuenta desde la tabla del select, detras de los del juego y en el orden del roster.toml; aqui se anaden a KFID con
 # ese mismo indice para que vista previa, miniatura, combate y formas usen SU modelo (antes: el ultimo traje nativo).
 EXTRA_FORMAS = {}        # (cuerpo, traje) -> fids por forma
+_KFID_NATIVO = {cid: tuple(fids) for cid, fids in KFID.items()}
 _ROSTER_US = [None]      # <juego>/mods/_roster/us: entradas nuevas del roster (fids por encima del data_cmn.afs del disco)
 
 
 def cargar_trajes_extra(juego):
+    seguro = recetas.robusto(juego)
+    if seguro:
+        # Las casillas se vuelven a asignar al reconstruir el roster. Una
+        # segunda lectura no recicla las formas de otro mod o instalación.
+        EXTRA_FORMAS.clear()
+        _ROSTER_US[0] = None
+        KFID.update((cid, list(fids)) for cid, fids in _KFID_NATIVO.items())
     ruta = os.path.join(juego or "", "mods", "_roster", "roster.toml")
     if not juego or not os.path.isfile(ruta):
         return 0
@@ -109,8 +255,14 @@ def cargar_trajes_extra(juego):
     _ROSTER_US[0] = os.path.join(juego, "mods", "_roster", "us")
     n = 0
     vistos = {}
-    for p in doc.get("personaje", []):
+    filas = doc.get("personaje", [])
+    for p in ([] if seguro and not isinstance(filas, list) else filas):
+        if seguro and not isinstance(p, dict):
+            continue
         cid, fids = p.get("id"), p.get("traje_formas")
+        if seguro and (type(cid) is not int or not isinstance(fids, list)
+                       or any(type(fid) is not int or fid < 0 for fid in fids)):
+            continue
         if not isinstance(cid, int) or not fids or cid not in KFID or cid not in rb.IDS:
             continue
         t = int(rb.IDS[cid]["costumes"]) + vistos.get(cid, 0)
@@ -128,8 +280,27 @@ class AfsRoster(rb.Afs):
     """data_cmn.afs del jugador + las entradas que roster_build escribio en mods/_roster/us (trajes extra)."""
 
     def raw(self, n):
-        if _ROSTER_US[0] and n >= len(self.index):
-            f = os.path.join(_ROSTER_US[0], "data_cmn.afs", str(n), "geom.bin")
+        datos = self._raw(n)
+        if getattr(self, 'revision_cache', None):
+            from hashlib import sha256
+            self.fuentes_cache[int(n)] = sha256(datos).hexdigest()
+        return datos
+
+    def entry(self, n):
+        if not getattr(self, 'revision_cache', None):
+            return super().entry(n)
+        if not hasattr(self, '_entradas'):
+            self._entradas = {}
+        if n not in self._entradas:
+            if len(self._entradas) >= 48:
+                self._entradas.clear()
+            self._entradas[n] = bytes(super().entry(n))
+        return self._entradas[n]
+
+    def _raw(self, n):
+        roster_us = getattr(self, "roster_us", _ROSTER_US[0])
+        if roster_us and n >= len(self.index):
+            f = os.path.join(roster_us, "data_cmn.afs", str(n), "geom.bin")
             if os.path.isfile(f):
                 with open(f, "rb") as fh:
                     return fh.read()
@@ -139,7 +310,11 @@ class AfsRoster(rb.Afs):
 def abrir_afs(us, work, juego=None):
     if juego:
         cargar_trajes_extra(juego)
-    return AfsRoster(os.path.join(rb.us_dir(us), "data_cmn.afs"), work)
+    afs = AfsRoster(os.path.join(rb.us_dir(us), "data_cmn.afs"), work)
+    afs.seguro = recetas.robusto(juego)
+    if afs.seguro:
+        afs.roster_us = _ROSTER_US[0] if juego else None
+    return afs
 
 
 def pose_de(model):
@@ -185,43 +360,41 @@ def _textura_cocida(model, mat, rampa=None):
     rgb = base[..., :3].copy()
     if mat["shader"] != 0xFFFFFFFF and mat["shader"] < len(model.tex):
         ramp = model.tex[mat["shader"]] if rampa is None else rampa
-        rh, rw = ramp.shape[:2]
-        band = np.clip(np.round(base[..., 3] * 15), 0, 15)
-        yi = np.clip(((band + 0.5) * rh / 16).astype(int), 0, rh - 1)
-        r3 = ramp[yi, rw - 1, :3]
-        shaded = np.clip(rgb - mr.RAMP_K * r3, 0, 1) if mr.RAMP_MODE == "resta" else rgb * (1 - mr.RAMP_K * r3)
-        rgb = np.where(band[..., None] >= 15, rgb, shaded)
+        r3 = ramp[mr.FILA_TOON, ramp.shape[1] - 1, :3]
+        shaded = np.clip(rgb - mr.RAMP_K * r3, 0, 1) if mat.get("ramp_mode", mr.RAMP_MODE) == "resta" else rgb * (1 - mr.RAMP_K * r3)
+        rgb = np.where(base[..., 3:4] > 0.99, rgb, shaded)
     a = np.full(rgb.shape[:2] + (1,), mr.BLEND_ALPHA if mat["blend"] else 1.0, np.float32)
     return np.concatenate([rgb, a], 2)
 
 
-def tramos_rampa(m, mat, max_tramos=4):
+def tramos_rampa(m, mat, max_tramos=4, *, cocida=None):
     """25/10 (usuario: "las figuras de B3 salen con el sombreado de B2"): la rampa toon REAL de B3 del material en tramos
     de luz. [(l_desde, rgba float)] de menor a mayor luz (l = 0,5 + 0,5 n.l, columna = l * (ancho - 1), como
-    model_render._shade): cada tramo es la textura base menos la columna de la rampa de ese tramo, en la banda (alfa DXT3)
-    de cada texel; la banda 15 no se sombrea. Una sola entrada (la cocida a plena luz) si no hay rampa."""
-    cocida = _textura_cocida(m, mat)
+    model_render._shade): cada tramo es la textura base menos la columna de la fila 0 de la rampa (la unica que lee el
+    motor); los texels sin sombrear (alfa > 0,99) no cambian. Una sola entrada (la cocida a plena luz) si no hay rampa."""
+    if cocida is None:
+        cocida = _textura_cocida(m, mat)
     if mat["tex"] >= len(m.tex) or mat["env"] or mat["shader"] == 0xFFFFFFFF or mat["shader"] >= len(m.tex):
         return [(0.0, cocida)]
     base, ramp = m.tex[mat["tex"]], m.tex[mat["shader"]]
-    rh, rw = ramp.shape[:2]
-    band = np.clip(np.round(base[..., 3] * 15), 0, 15)
+    rw = ramp.shape[1]
+    plano = base[..., 3:4] > 0.99
+    fila = ramp[mr.FILA_TOON, :, :3]
     cambios = {}
-    for bd in np.unique(band[band < 15]).astype(int):
-        fila = ramp[int(np.clip((bd + 0.5) * rh / 16, 0, rh - 1)), :, :3]
+    if not plano.all():
         for x in range(1, rw):
             salto = float(np.abs(fila[x] - fila[x - 1]).sum())
             if salto > 0.03:
-                cambios[x] = max(cambios.get(x, 0.0), salto)
+                cambios[x] = salto
     cols = sorted(sorted(cambios, key=lambda x: -cambios[x])[:max_tramos - 1])
     if not cols:
         return [(0.0, cocida)]
-    yi = np.clip(((band + 0.5) * rh / 16).astype(int), 0, rh - 1)
     out = []
     for desde, hasta in zip([0] + cols, cols + [rw]):
         c = min(rw - 1, (desde + hasta - 1) // 2)
-        rgb = np.clip(base[..., :3] - mr.RAMP_K * ramp[yi, c, :3], 0, 1)
-        rgb = np.where(band[..., None] >= 15, base[..., :3], rgb)
+        rgb = (base[..., :3] * (1 - mr.RAMP_K * fila[c]) if mat.get("ramp_mode") == "producto"
+               else np.clip(base[..., :3] - mr.RAMP_K * fila[c], 0, 1))
+        rgb = np.where(plano, base[..., :3], rgb)
         out.append((desde / float(rw - 1), np.concatenate([rgb, cocida[..., 3:4]], 2)))
     return out
 
@@ -252,6 +425,7 @@ def _unidades_vista(cid):
 
 CACHE_HIT = False    # CAC-13: el ultimo bloque_anims salio de la cache
 CACHE_ANIMS = None   # CAC-13: carpeta de la cache de animaciones (main la pone junto a la vista previa); None = sin cache
+CACHE_TEXCOL = None  # mismo destino incluso si la previa se monta en una carpeta provisional
 
 
 def _huella_codigo():
@@ -266,13 +440,105 @@ def _huella_codigo():
     return h.hexdigest()
 
 
-def bloque_anims(model, pose, huesos, puntos, off, afs, cid):
+def _huella_anims(model, pose, huesos, puntos, off, afs, cid):
+    import hashlib
+    from pathlib import Path
+    studio = os.path.join(HERE, "..", "studio")
+    if studio not in sys.path:
+        sys.path.append(studio)
+    import altura
+    import studio_core
+    import awg_vertex_buffer
+
+    h = hashlib.sha256(b"ANI1-solcac-v2")
+    def sumar(datos):
+        h.update(struct.pack("<Q", len(datos)))
+        h.update(datos)
+    sumar(repr((int(cid), np.__version__, sys.version_info[:3])).encode())
+    for nombre in (__file__, mr.__file__, altura.__file__, studio_core.__file__, awg_vertex_buffer.__file__,
+                   os.path.join(HERE, "..", "tactics_manifest.toml")):
+        sumar(Path(nombre).read_bytes())
+    sumar(repr(altura.skeleton(bytes(model.data))).encode())
+    sumar(repr(getattr(model, "parents", ())).encode())
+    for x in (model.worlds(pose), huesos, puntos, off):
+        x = np.asarray(x)
+        sumar(repr((x.shape, x.dtype.str)).encode())
+        sumar(x.tobytes())
+    for fid in _bancos_anims(cid):
+        sumar(afs.raw(fid))
+    return h.hexdigest()
+
+
+def _clips_anims(cid):
+    unis = _unidades_vista(int(cid))
+    uni = unis[0] if unis else None
+    for tipo, nom in enumerate(ANIMS_VISTA):
+        if nom in COMUNES_VISTA:
+            if nom == "transformacion" and len(unis) < 2:
+                continue
+            anim, bucle = COMUNES_VISTA[nom]
+            yield tipo, (BANCO_COMUN_VISTA, anim, bucle, 0)
+        else:
+            c = (uni or {}).get("clips", {}).get(nom)
+            if c and c.get("estado") != "pendiente" and c.get("frames"):
+                yield tipo, (c.get("banco", uni["banco"]), int(c["anim"]), bool(c.get("bucle")), int(c["frames"]))
+
+
+def _bancos_anims(cid):
+    return sorted({int(p[0]) for _, p in _clips_anims(cid)})
+
+
+def bloque_anims(model, pose, huesos, puntos, off, afs, cid, ficha=None, path=None):
     """CAC-13: cache en disco del bloque ANI1. La clave es el esqueleto y la malla (huesos, puntos, off, pose), no los
     colores: cambiar un color reutiliza las animaciones (~1,5 s). Un fallo de la cache = se calcula como antes."""
+    global CACHE_HIT
+    import vestuario
+    calc = functools.partial(_bloque_anims_calc, faja=vestuario.con_cinturon(ficha, afs))
+    pulido = ((ficha or {}).get('dbz3_cac100_pulido') == 1 and not (ficha or {}).get('postura18_estilo')
+              and getattr(model, 'cuerpo_vista', None) is None)
+    seguro = pulido or getattr(afs, "seguro", False)
+    if seguro:
+        CACHE_HIT = False
+    if 'nimba21' in (ficha or {}) and afs is not None:
+        import nimba_editor21
+        nimba_editor21.validar(ficha, afs)
+        CACHE_HIT = False
+        espera = rb.cac18_idle(nimba_editor21.banco(afs.entry(140), rb.acm_append))
+        bloque = calc(model, pose, huesos, puntos, off, afs, cid, espera=espera)
+        if not bloque:
+            raise ValueError('Vista de Nimba sin reposo')
+        return bloque
+    estilo = (ficha or {}).get("postura18_estilo")
+    if not pulido and estilo is not None and afs is not None:
+        editables, espera = set(), None
+        try:
+            import altura
+            dn = rb.IDS[int(estilo)]
+            original = afs.entry(dn["anm"][0])
+            giros = rb.cac18_giros(ficha.get("postura18"), ficha.get("giro_pecho", 0))
+            anm, editables = rb.cac18_postura(original, giros)
+            skel = altura.skeleton(bytes(model.data))
+            editables &= {altura.suffix(h[0]) for h in skel}
+            s, dy = altura.correccion(skel, altura.skeleton(afs.entry(dn["models"][0])), altura.any_tracks(original))
+            if abs(s - 1.0) >= 0.03 or abs(dy) >= 0.15:
+                anm = altura.scale_hips(anm, s, dy)
+            espera = rb.cac18_idle(anm)
+            print(f"CAC18 previa: estilo {estilo}, banco {dn['anm'][0]}, {len(editables)} huesos, giros {giros}")
+        except (ValueError, StopIteration, KeyError, IndexError, struct.error) as e:
+            print(f"CAC18 previa: reposo no editable ({e})")
+            editables = set()
+        if path:
+            with open(path + ".postura.tmp", "w", encoding="ascii") as fh:
+                print(" ".join(sorted((n for n in editables if re.fullmatch(r"[A-Z0-9_]{1,31}", n)),
+                                     key=lambda n: (n != "CHEST", n))), file=fh)
+            os.replace(path + ".postura.tmp", path + ".postura")
+        return calc(model, pose, huesos, puntos, off, afs, cid, espera=espera)
     import hashlib  # noqa: PLC0415
-    clave = None
+    clave = firma = None
     if CACHE_ANIMS and afs is not None and cid is not None:
         try:
+            if seguro and getattr(model, "cuerpo_vista", None) is not None:
+                return calc(model, pose, huesos, puntos, off, afs, cid)
             h = hashlib.sha1(_huella_codigo().encode())
             h.update(repr(int(cid)).encode())
             for k_ in sorted(pose or {}):   # pose = {hueso: matriz}; np.asarray(dict) hashearia un puntero
@@ -283,29 +549,106 @@ def bloque_anims(model, pose, huesos, puntos, off, afs, cid):
             h.update(np.asarray(off, np.float64).tobytes())
             if os.environ.get("DBZ3_CAC13_DEBUG"):
                 print("vista_heroe: CAC-13 clave", [hashlib.sha1(np.asarray(x).tobytes()).hexdigest()[:6] for x in (model.worlds(pose), huesos, puntos, off)], pose)
-            clave = os.path.join(CACHE_ANIMS, h.hexdigest() + ".ani1")
+            if seguro:
+                firma = bytes.fromhex(_huella_anims(model, pose, huesos, puntos, off, afs, cid))
+                if pulido:
+                    from pathlib import Path
+                    lector = Path(HERE).parent.parent / 'tools' / 'cac3' / 'vista100.py'
+                    h = hashlib.sha256(b'pulido-c1:' + firma + lector.read_bytes())
+                    if int(cid) == 34:
+                        h.update(afs.raw(rb.IDS[34]['anm'][0]))
+                        h.update(Path(rb.__file__).read_bytes())
+                    firma = h.digest()
+                prefijo = 'pulido' if pulido else 'v2'
+                clave = os.path.join(CACHE_ANIMS, "%s-%02x.ani1" % (prefijo, firma[0] % 64))
+            else:
+                clave = os.path.join(CACHE_ANIMS, h.hexdigest() + ".ani1")
             with open(clave, "rb") as fh:
                 datos = fh.read()
-            if datos[:4] == b"ANI1":
-                global CACHE_HIT
+            valido = not seguro or (datos[:32] == firma and hashlib.sha256(datos[64:]).digest() == datos[32:64])
+            if seguro:
+                datos = datos[64:]
+            if valido and datos[:4] == b"ANI1":
                 CACHE_HIT = True
                 print("vista_heroe: CAC-13: cache anims %s" % os.path.basename(clave)[:10])
                 return datos
         except Exception:   # noqa: BLE001 (sin cache o ilegible: se calcula)
             pass
-    datos = _bloque_anims_calc(model, pose, huesos, puntos, off, afs, cid)
-    if clave and datos:
+    datos = calc(model, pose, huesos, puntos, off, afs, cid, pulido=pulido)
+    if clave and datos and not (ficha or {}).get('vest'):   # calcularlo cuesta menos que guardarlo en disco
         try:
             os.makedirs(CACHE_ANIMS, exist_ok=True)
-            with open(clave + ".tmp", "wb") as fh:
-                fh.write(datos)
-            os.replace(clave + ".tmp", clave)
+            if seguro:
+                recetas._atomico(clave, firma + hashlib.sha256(datos).digest() + datos)
+            else:
+                with open(clave + ".tmp", "wb") as fh:
+                    fh.write(datos)
+                os.replace(clave + ".tmp", clave)
         except OSError:
             pass
     return datos
 
 
-def _bloque_anims_calc(model, pose, huesos, puntos, off, afs, cid):
+# Copia de pista y mundos de tools/cac3/vista100.py: esa carpeta no se instala con el juego y sin ella la vista quedaba quieta.
+def _pista_vista(acm, endian, offset, frames, giro):
+    import struct  # noqa: PLC0415
+    n, = struct.unpack_from(endian+'I',acm,offset+8)
+    dtype = np.dtype([('f',endian+('u2' if giro else 'u4')),
+                      ('v',endian+('u2' if giro else 'f4'),(3,))])
+    datos = np.frombuffer(acm,dtype,n,offset+12)
+    tiempos = datos['f'].astype(float)
+    valores = datos['v'].astype(float)
+    if not n or np.any(np.diff(tiempos)<0):
+        raise ValueError('pista vacía o desordenada')
+    j = np.searchsorted(tiempos,frames).clip(0,n-1)
+    i = (j-1).clip(0)
+    t = ((frames-tiempos[i])/np.maximum(1,tiempos[j]-tiempos[i])).clip(0,1)
+    delta = valores[j]-valores[i]
+    if giro:
+        delta = (delta+32768)%65536-32768
+    return valores[i]+delta*t[:,None]
+
+
+def _mundos_vista(model, skel, acm, e, anim, cuadros):
+    """Equivalente a anim_locals + worlds sin decodificar claves en cada cuadro."""
+    import struct  # noqa: PLC0415
+    import altura  # noqa: PLC0415
+    from awg_vertex_buffer import qmat
+    n, tabla, nb, nombres = struct.unpack_from(e+'4I',acm,16)
+    if not 0 <= anim < n or nombres+32*nb>len(acm):
+        raise ValueError('clip inválido')
+    flags,_,nf,off = struct.unpack_from(e+'4I',acm,tabla+16*anim)
+    frames = np.arange(cuadros)%max(1,nf)
+    bind = np.array([qmat(*q,*p) for _,q,p,_ in skel])
+    ws = np.broadcast_to(bind,(cuadros,*bind.shape)).copy()
+    por_nombre = {altura.suffix(s[0]):i for i,s in enumerate(skel)}
+    per = 3 if flags&16 else 2
+    for j in range(nb if off else 0):
+        at = nombres+32*j
+        i = por_nombre.get(altura.suffix(acm[at:at+32].split(b'\0')[0].decode('latin1')))
+        if i is None:
+            continue
+        rot,pos = struct.unpack_from(e+'2I',acm,off+4*per*j)
+        ws[:,i] = bind[i]
+        if rot:
+            a = _pista_vista(acm,e,rot,frames,True)*np.pi/32768
+            x,y,z = np.sin(a).T
+            X,Y,Z = np.cos(a).T
+            # Rz Ry Rx, como altura.euler. No interpolar matrices.
+            ws[:,i,:3,:3] = np.stack((Z*Y,Z*y*x-z*X,Z*y*X+z*x,
+                                      z*Y,z*y*x+Z*X,z*y*X-Z*x,
+                                      -y,Y*x,Y*X),axis=-1).reshape(-1,3,3)
+        if pos:
+            ws[:,i,:3,3] += _pista_vista(acm,e,pos,frames,False)
+    for i,p in enumerate(model.parent):
+        if 0 <= p < i:
+            ws[:,i] = ws[:,p] @ ws[:,i]
+    if not np.isfinite(ws).all():
+        raise ValueError('pose no finita')
+    return ws
+
+
+def _bloque_anims_calc(model, pose, huesos, puntos, off, afs, cid, clips_propios=None, espera=None, pulido=False, faja=False):
     """Bytes del bloque ANI1 (b"" si no hay banco o el esqueleto no cuadra: la vista sigue quieta)."""
     import struct  # noqa: PLC0415
     if afs is None or cid is None:
@@ -321,7 +664,7 @@ def _bloque_anims_calc(model, pose, huesos, puntos, off, afs, cid):
         if len(skel) != nb or nb > 255:
             print("vista_heroe: sin animaciones (esqueleto %d / %d huesos)" % (len(skel), nb))
             return b""
-        unis = _unidades_vista(int(cid))
+        unis = _unidades_vista(int(cid)) if clips_propios is None else []
         uni = unis[0] if unis else None
         W0 = np.array(model.worlds(pose))
         inv0 = np.linalg.inv(W0)
@@ -331,8 +674,18 @@ def _bloque_anims_calc(model, pose, huesos, puntos, off, afs, cid):
         cad = next((i for i, s in enumerate(skel) if altura.suffix(s[0]) == "WAIST"), 0)
         off = np.asarray(off, float)
         bancos, clips = {}, []
-        for tipo, nom in enumerate(ANIMS_VISTA):
-            if nom in COMUNES_VISTA:
+        if int(cid)==34 and espera is None and not (uni or {}).get('clips',{}).get('espera'):
+            try:
+                espera = rb.cac18_idle(afs.entry(rb.IDS[34]['anm'][0]))
+            except (KeyError,ValueError,IndexError,struct.error):
+                pass
+        for tipo, nom in (enumerate(ANIMS_VISTA) if clips_propios is None else clips_propios.items()):
+            if nom == "espera" and espera is not None:
+                banco, anim, bucle, cuadros = -1, espera[1], True, 0
+                bancos[banco] = (espera[0], ">")
+            elif clips_propios is not None:
+                banco, anim, bucle, cuadros = nom
+            elif nom in COMUNES_VISTA:
                 if nom == "transformacion" and len(unis) < 2:   # sin formas en el manifiesto: no hay transformacion
                     continue
                 banco, (anim, bucle), cuadros = BANCO_COMUN_VISTA, COMUNES_VISTA[nom], 0
@@ -350,12 +703,15 @@ def _bloque_anims_calc(model, pose, huesos, puntos, off, afs, cid):
             _n, tbl, _nb, _names = struct.unpack_from(e + "4I", acm, 0x10)
             cuadros = cuadros or struct.unpack_from(e + "4I", acm, tbl + 16 * anim)[2]
             cuadros = max(1, min(int(cuadros), 240))
-            mats = np.empty((cuadros, nvista, 3, 4), np.float32)
-            guardado = model.local
-            try:
-                for f in range(cuadros):
-                    model.local = [np.vstack([L[:3, :4], [0, 0, 0, 1]]) for L in sc.anim_locals(skel, acm, e, anim, f)]
-                    worlds = np.array(model.worlds(None))
+            if pulido:
+                tools = os.path.abspath(os.path.join(HERE,'..','..','tools','cac3'))
+                if tools not in sys.path:
+                    sys.path.append(tools)
+                from vista100 import matrices
+                mats = matrices(model,skel,acm,e,anim,cuadros,W0,inv0,cad,off)
+            else:
+                mats = np.empty((cuadros, nvista, 3, 4), np.float32)
+                for f, worlds in enumerate(_mundos_vista(model, skel, acm, e, anim, cuadros)):
                     D = cuerpo.matrices(worlds) @ inv_cuerpo0 if cuerpo is not None else worlds @ inv0
                     s = D[cad, :3, :3] @ W0[cad, :3, 3] + D[cad, :3, 3] - W0[cad, :3, 3]   # avance de la cadera
                     D[:, 0, 3] -= s[0]
@@ -363,8 +719,9 @@ def _bloque_anims_calc(model, pose, huesos, puntos, off, afs, cid):
                     # en el marco de la .malla (centrada): T(-off) D T(off)
                     D[:, :3, 3] += np.einsum("bij,j->bi", D[:, :3, :3], off) - off
                     mats[f] = D[:, :3, :4]
-            finally:
-                model.local = guardado
+            if faja:   # sin la física del combate, el cabo ya plegado de la faja acompaña a la cadera y a su muslo
+                suf = [altura.suffix(l) for l in model.labels]
+                mats[:, [suf.index('LOBI%d' % i) for i in (1, 2, 3, 4)]] = mats[:, [suf.index(p) for p in ('STMC', 'LLEGROT', 'LLEGROT', 'LLEGROT')]]
             h = np.asarray(huesos, int)
             q0 = np.einsum("vij,vj->vi", mats[0][h][:, :, :3], puntos) + mats[0][h][:, :, 3]
             mats[:, :, 1, 3] -= q0[:, 1].min()   # los pies del primer cuadro en el suelo de la malla (y = 0)
@@ -373,7 +730,8 @@ def _bloque_anims_calc(model, pose, huesos, puntos, off, afs, cid):
             return b""
         hv = np.asarray(huesos, np.uint8).tobytes()
         hv += b"\0" * ((-len(hv)) % 4)
-        print("vista_heroe: animaciones de la vista (cuerpo %s): %s" % (cid, ", ".join(ANIMS_VISTA[struct.unpack_from("<I", c)[0]] for c in clips)))
+        nombres = ANIMS_VISTA if clips_propios is None else {k: str(k) for k in clips_propios}
+        print("vista_heroe: animaciones de la vista (cuerpo %s): %s" % (cid, ", ".join(nombres[struct.unpack_from("<I", c)[0]] for c in clips)))
         return b"ANI1" + struct.pack("<II", nvista, len(huesos)) + hv + struct.pack("<I", len(clips)) + b"".join(clips)
     except Exception as ex:   # noqa: BLE001 (sin animaciones la vista previa sigue quieta)
         print("vista_heroe: sin animaciones: %s" % ex)
@@ -415,11 +773,53 @@ def bloque_tiras(model):
     return _drw1(tiras) if tiras else b""
 
 
-def exportar_malla(model, pose, path, afs=None, cid=None):
+_MATERIALES_HMV = OrderedDict()
+_PALETAS_HMV = OrderedDict()
+
+
+def _rgba_hmv(t):
+    img = (np.clip(t, 0, 1) * 255 + 0.5).astype(np.uint8)
+    while max(img.shape[:2]) > 256:
+        img = img[::2, ::2]
+    return struct.pack("<II", img.shape[1], img.shape[0]) + img.tobytes()
+
+
+def _material_hmv(model, mat, max_tramos, reutilizar):
+    # La luz de una prenda no depende del resto del traje. Conservar RGBA8,
+    # no los modelos mutables ni las matrices temporales de cada rampa.
+    if reutilizar:
+        h = hashlib.sha256()
+        for i in (mat['tex'], mat['shader']):
+            if i < len(model.tex):
+                a = np.ascontiguousarray(model.tex[i])
+                h.update(repr((a.dtype.str, a.shape)).encode())
+                h.update(a)
+        key = (h.digest(), mat['tex'], mat['shader'], mat['env'], mat['blend'],
+               mat.get('ramp_mode'), tuple(mat['diffuse']), max_tramos, mr.RAMP_MODE, mr.RAMP_K, mr.BLEND_ALPHA)
+        if key in _MATERIALES_HMV:
+            _MATERIALES_HMV.move_to_end(key)
+            return _MATERIALES_HMV[key][0]
+    cocida = _textura_cocida(model, mat)
+    tramos = tramos_rampa(model, mat, max_tramos, cocida=cocida)
+    rgba = _rgba_hmv(cocida)
+    partes = [(l, _rgba_hmv(t)) for l, t in tramos] if len(tramos) > 1 else []
+    if reutilizar:
+        tam = len(rgba) + sum(len(t) for _, t in partes)
+        _MATERIALES_HMV[key] = (rgba, partes), tam
+        while len(_MATERIALES_HMV) > 256 or sum(x[1] for x in _MATERIALES_HMV.values()) > 64 << 20:
+            _MATERIALES_HMV.popitem(last=False)
+    return rgba, partes
+
+
+def exportar_malla(model, pose, path, afs=None, cid=None, animador=None, ficha=None, *, tiras_vista=None, fuente_texcol=None):
     """Malla posada para la vista previa 3D EN EL JUEGO (heroe_ui.cpp -> ps2::Escena, el pintor ImGui de los modelos de
     IW/B2): HMV1, n texturas, n triangulos, alto; texturas (w, h, RGBA); triangulos (3 x pos, normal, uv; textura,
     banderas). Little endian. Centrada en x/z, pies en y = 0. Con `afs` y `cid` (luchador de B3 del banco), + ANI1."""
     import struct  # noqa: PLC0415
+    if ficha and ficha.get('vest'):
+        import vestuario  # noqa: PLC0415
+    if ficha and ficha.get('vest') and vestuario.con_cinturon(ficha, afs):   # el cabo de la faja reposa hacia delante (ver vestuario.acostar): en la vista cuelga
+        pose = {**(pose or {}), model.bone('LOBI1'): np.array([[1, 0, 0], [0, 0, -1], [0, 1, 0.]])}
     P, N = model.posed(pose)
     tris = model.tris
     usados = np.unique(tris.reshape(-1)) if len(tris) else np.arange(len(P))
@@ -427,15 +827,17 @@ def exportar_malla(model, pose, path, afs=None, cid=None):
     off = np.array([(lo[0] + hi[0]) / 2, lo[1], (lo[2] + hi[2]) / 2])
     P = P - off
     texs, clave_tex = [], {}
-    tri_tex, tramos = [], []
-    for mi in model.tri_mat:
+    tramos, por_material = [], {}
+    for mi in dict.fromkeys(model.tri_mat):
         mat = model.mats[mi]
         k = (mat["tex"], mat["shader"], mat["env"], tuple(np.round(mat["diffuse"], 3)), mat["blend"])
         if k not in clave_tex:
             clave_tex[k] = len(texs)
-            texs.append(_textura_cocida(model, mat))
-            tramos.append(tramos_rampa(model, mat))
-        tri_tex.append(clave_tex[k])
+            rgba, tr = _material_hmv(model, mat, 8 if (ficha or {}).get('dbz3_cac100_pulido') else 4,
+                                     bool(getattr(afs, 'revision_cache', None)))
+            texs.append(rgba)
+            tramos.append(tr)
+        por_material[mi] = clave_tex[k]
     # 25/10: + las texturas cocidas de cada tramo de la rampa toon de B3 y, al final, la tabla "RMP1" (los lectores viejos
     # de HMV1 se paran tras los triangulos y no la ven)
     n_orig, tabla = len(texs), []
@@ -447,16 +849,17 @@ def exportar_malla(model, pose, path, afs=None, cid=None):
         texs.extend(rgba for _, rgba in tr)
     out = bytearray(b"HMV1")
     out += struct.pack("<IIf", len(texs), len(tris), float(hi[1] - lo[1]))
-    for t in texs:
-        img = (np.clip(t, 0, 1) * 255 + 0.5).astype(np.uint8)
-        while max(img.shape[:2]) > 256:   # piezas XV2 de 1024: la vista previa no las necesita (un .malla llego a 252 MB)
-            img = img[::2, ::2]
-        out += struct.pack("<II", img.shape[1], img.shape[0]) + img.tobytes()
-    blend = [model.mats[mi]["blend"] for mi in model.tri_mat]
-    for i, tri in enumerate(tris):
-        for v in tri:
-            out += struct.pack("<8f", *P[v], *N[v], *model.uv[v])
-        out += struct.pack("<iI", tri_tex[i], 1 if blend[i] else 0)
+    for bloque in texs:
+        out += bloque
+    inicio_manto = getattr(model, 'inicio_manto', len(tris))
+    # HMV1: tres vértices contiguos (pos, normal, UV) y dos enteros de 32 bits.
+    caras = np.empty(len(tris), dtype=[('v', '<f4', (3, 8)), ('tex', '<i4'), ('flags', '<u4')])
+    if len(tris):
+        caras['v'] = np.column_stack((P, N, model.uv))[tris]
+        caras['tex'] = [por_material[mi] for mi in model.tri_mat]
+        caras['flags'] = [bool(model.mats[mi]['blend']) for mi in model.tri_mat]
+        caras['flags'][inicio_manto:] |= 2
+        out += caras.tobytes()
     out += b"RMP1" + struct.pack("<I", n_orig)
     for fila in tabla:
         out += struct.pack("<I", len(fila))
@@ -464,9 +867,33 @@ def exportar_malla(model, pose, path, afs=None, cid=None):
             out += struct.pack("<fI", l0, ti)
     cuerpo = getattr(model, "cuerpo_vista", None)
     huesos = cuerpo.indices if cuerpo is not None else model.vbone
-    out += bloque_anims(model, pose, huesos[tris].reshape(-1), P[tris].reshape(-1, 3), off, afs, cid)
-    out += bloque_tiras(model)
-    escribir_texcol(model, zonas_ficha(model, P), path)   # CAC-17
+    args = (model, pose, huesos[tris].reshape(-1), P[tris].reshape(-1, 3), off, afs, cid)
+    if animador is None:
+        out += bloque_anims(*args, ficha=ficha, path=path)
+        if tiras_vista is None:
+            out += bloque_tiras(model)
+        else:
+            # Una tabla de dibujos físicos, otra de selecciones de edición.
+            # El manto sintético sólo existe en la vista, tras la última cara del AMB.
+            fisicas = _tiras_de(model)
+            if fisicas is None and inicio_manto < len(tris):
+                fisicas = _tiras_de(mr.Model(bytes(model.data)))
+                if fisicas is not None:
+                    fisicas += [255] * (len(tris)-inicio_manto)
+            if fisicas is None:
+                out += _drw1(tiras_vista)
+            else:
+                if len(fisicas) != len(tris) or len(tiras_vista) != len(tris):
+                    raise ValueError('Número de caras incompatible con DRW1/EDT1')
+                out += _drw1(fisicas)
+                out += b'EDT1' + _drw1(tiras_vista)[4:]
+        if not (ficha and ficha.get('cac100') and ficha.get('dbz3_cac100_piezas') == 1):
+            escribir_texcol(model, zonas_ficha(model, P, afs=afs), path, fuente_texcol,
+                        prendas=ficha.get('_lista_prendas', ()) if ficha else ())   # CAC-17
+    else:
+        bloque, alto_animado = animador(huesos[tris].reshape(-1), off)
+        struct.pack_into("<f", out, 12, max(hi[1] - lo[1], alto_animado))
+        out += bloque
     tmp = path + ".tmp"
     with open(tmp, "wb") as fh:
         fh.write(out)
@@ -503,12 +930,10 @@ def zona_de(label):
 
 
 def zonas_triangulos(model):
-    import collections  # noqa: PLC0415
-    out = []
-    for tri in model.tris:
-        c = collections.Counter(zona_de(model.labels[b] if b < len(model.labels) else "") for b in model.vbone[tri])
-        out.append("pelo" if c.get("pelo") else c.most_common(1)[0][0])
-    return out
+    sufijos = [zona_de(l) for l in model.labels]
+    zonas = [sufijos[b] if b < len(sufijos) else zona_de('') for b in model.vbone]
+    return ['pelo' if 'pelo' in (zonas[a], zonas[b], zonas[c]) else
+            zonas[b] if zonas[b] == zonas[c] else zonas[a] for a, b, c in model.tris.tolist()]
 
 
 def _rgb_hsv(rgb):
@@ -687,7 +1112,8 @@ def buscar_pelo(juego, pelo):
     dirs = [os.path.join(juego, "cac_piezas", "pelo")] if juego else []
     if os.environ.get("DBZ3_CAC_PIEZAS"):
         dirs.insert(0, os.path.join(os.environ["DBZ3_CAC_PIEZAS"], "pelo"))
-    dirs.append(r"E:\DBZ3HD_trabajo\ut\cac\convertidas\pelo")
+    if os.environ.get("DBZ3_CAC_PIEZAS_DEV"):   # copia de desarrollo (rutas_locales.ruta)
+        dirs.append(os.path.join(os.environ["DBZ3_CAC_PIEZAS_DEV"], "pelo"))
     for d in dirs:
         p = os.path.join(d, "avatar_%s_b3.bin" % nombres[pelo - 1])
         if os.path.exists(p):
@@ -723,11 +1149,11 @@ def ajustar_pelo(model, P, zonas, pieza, pose, pelo_nativo=None, usados=None):
     return pm, PP, PN, u, esc, Q
 
 
-def escribir_texcol(model, zonas, path, fuente=None, paletas=None):
+def escribir_texcol(model, zonas, path, fuente=None, paletas=None, *, prendas=()):
     """CAC-17: <path>.texcol = las texturas del cuerpo y las 6 entradas de cada una (la UI: filas Textura / Entrada)."""
     import collections  # noqa: PLC0415
     try:
-        lin = []
+        lin = list(prendas)
         fuente = model.tex if fuente is None else fuente
         paletas = {} if paletas is None else paletas
         for ti in sorted({model.mats[m]["tex"] for m in set(int(x) for x in model.tri_mat)}):
@@ -748,19 +1174,16 @@ def escribir_texcol(model, zonas, path, fuente=None, paletas=None):
         print("vista_heroe: texcol sin lista: %s" % e)
 
 
-PROGRESO = None   # CAC-13: ruta de <clave>.progreso (--progreso); None = sin barra
-
-
-def progreso(n, total, texto):
-    """Escribe {"n","total","texto"} (tmp + os.replace): la barra del juego lo lee. Un fallo no para el montaje."""
-    if not PROGRESO:
-        return
-    try:
-        with open(PROGRESO + ".tmp", "w", encoding="utf-8") as fh:
-            json.dump({"n": n, "total": total, "texto": texto}, fh)
-        os.replace(PROGRESO + ".tmp", PROGRESO)
-    except OSError:
-        pass
+def linea_mixto(resumen, ficha):
+    """CAC-11: texto del montaje mixto (pieza propia 3000+ y pieza B3 en otra zona) para el registro del juego; None si no lo es."""
+    pb = (resumen or {}).get("piezas_b3") if isinstance(resumen, dict) else None
+    if not isinstance(pb, dict) or not pb.get("originales"):
+        return None
+    b3 = ["%s=%s" % (z, v["pieza"]) for z, v in pb.items() if isinstance(v, dict) and "pieza" in v]
+    if not b3:
+        return None
+    orig = ["orig%d=%d" % (k, int(ficha.get("orig%d" % k, -1))) for k in range(1, 5) if int(ficha.get("orig%d" % k, -1)) >= 0]
+    return "originales [%s]; piezas_b3 [%s]" % (", ".join(orig), ", ".join(b3))
 
 
 def tope_info(resumen):
@@ -792,6 +1215,13 @@ def tope_info(resumen):
     return total, tope, degradado or total > tope
 
 
+def tope_real_cac13(data, resumen):
+    from awg_vertex_buffer import AwgVertexBuffer
+    n = AwgVertexBuffer._parse(data).n
+    vent, tope, exc = tope_info(resumen)
+    return max(vent, n), min(3261, tope), exc or not 0 < n <= min(3261, tope)
+
+
 def _pelo_r17_solicitado(ficha):
     if os.environ.get("DBZ3_CAC_PELO_R17") != "1" or not ficha.get("pelo_r17"):
         return False
@@ -808,49 +1238,176 @@ def pelo_cac2(ficha):
             and not ficha.get("_ssj") and fid in PELOS_CAC2 else None)
 
 
-def ficha_malla(model, ficha, juego, path, afs=None):
+def _tiras_montaje(model, mapa):
+    """DRW1: traducir cada triángulo final al selector que lo oculta en combate.
+
+    Los injertos añaden draws al final de BODY y desplazan los de otros huesos.
+    La clave (hueso, ordinal local) sigue siendo la de antes de ocultar. Las capas
+    son listas en orden de componente; si la soldadura ha eliminado triángulos,
+    no asignar un mechón ajeno. 255 = no seleccionable (también tapa de cráneo).
+    """
+    from injertar_pelo import triangulos_por_draw
+
+    tiras, cursor = [], {}
+    for di, _ in triangulos_por_draw(model):
+        d = model.table.draws[di]
+        original = mapa['base'].get((d['group_bone'], d['k']))
+        if original is not None:
+            tiras.append(original if original < TIRA_CAPA0 else 255)
+            continue
+        a, n = d['A']
+        ids = mapa['capas'].get(a + n)
+        if ids is None or d['prim'] != 4 or d['B'][1] != len(ids):
+            tiras.append(255)
+            continue
+        i = cursor.get(di, 0)
+        tiras.append(ids[i])
+        cursor[di] = i + 1
+    if len(tiras) != len(model.tris):
+        raise ValueError('tabla DRW1 incompleta en el montaje B3')
+    return tiras
+
+
+def _estilo_conjunto(ficha):
+    # El FID del traje no identifica el banco. En particular 184 se puede
+    # vestir sobre el estilo 38. El motor mueve el esqueleto por nombre.
+    if ficha.get('dbz3_cac100_pulido') != 1:
+        # La capa usa el reposo del propio Buu también en el creador básico.
+        return 34 if ficha['cuerpo'] == 34 else None
+    return int(ficha.get('modelo_donante', ficha.get('donante', ficha['cuerpo'])))
+
+
+def _malla_de_miniatura(vista_publicada, modelo_sha256):
+    # La miniatura sigue montando y comprobando proveedor y prendas.
+    # Sólo se reutiliza el HMV1 de la misma receta y del mismo AMB.
+    if os.environ.get('DBZ3_CAC_TOPE_TEST'):
+        return False
+    destino, ficha_sha256 = vista_publicada
+    meta = os.path.splitext(destino)[0] + '.json'
+    try:
+        import zlib
+        with open(meta, 'rb') as archivo:
+            datos = archivo.read(65536)
+        info = json.loads(datos)
+        if (info.get('ficha_sha256') != ficha_sha256 or not modelo_sha256 or
+                info.get('modelo_b3_sha256') != modelo_sha256 or info.get('excedido') is not False):
+            return False
+        with open(destino + '.crc', encoding='ascii') as archivo:
+            firma = archivo.read(64).split()
+        if len(firma) != 2 or firma[1] != str(zlib.crc32(datos)):
+            return False
+        return os.path.getsize(destino) <= (320 << 20) and firma[0] == str(_crc_vista(destino))
+    except (OSError, ValueError, AttributeError):
+        return False
+
+
+def ficha_malla(model, ficha, juego, path, afs=None, *, montaje_combate=None, miniatura_ropa=False,
+                vista_publicada=None):
     """Exporta la malla HMV1 de la ficha (mismo formato que exportar_malla). Devuelve un resumen para el log."""
+    # Solo se comparte el bin exacto del mismo pedido. Las previas simplificadas
+    # no pueden sustituir el cálculo del presupuesto de combate.
+    def compartir(data, resumen):
+        if montaje_combate is not None:
+            montaje_combate.append((data, resumen))
+
+    if 'mod20' in ficha:
+        data, resumen = combate_bin(bytes(model.data), ficha, juego, afs)
+        m = mr.Model(data)
+        if not (vista_publicada and _malla_de_miniatura(vista_publicada, resumen.get('modelo_b3_sha256'))):
+            exportar_malla(m, pose_de(m), path, afs, int(ficha['cuerpo']), ficha=ficha)
+        if miniatura_ropa or not ficha.get('vest'):   # La galería usa el PNG, la vista de Vestuario solo la malla.
+            tira(m, 512, 1).save(os.path.splitext(path)[0] + '.png')
+        compartir(data, resumen)
+        return resumen
+    if afs is not None and ficha.get('_modelo_b3') == 1:
+        # Una sola resolución de reservas, materiales y huesos, incluso si un
+        # injerto no cabe. Las tiras y los mechones aún se ocultan en vivo.
+        progreso(3, 6, 'montaje B3')
+        mapa = {}
+        data, resumen = _combate_con_cache(bytes(model.data), ficha, juego, afs, mapa)
+        m = mr.Model(data)
+        cid = int(ficha.get('cuerpo', 0))
+        nativo = resumen.get('piezas_b3', {}).get('nativas', {})
+        if nativo.get('conjunto_nativo') and 'postura18_estilo' not in ficha:
+            cid = _estilo_conjunto(ficha)
+        progreso(4, 6, 'malla de combate')
+        if ficha.get('_piezas_b3') == 1:
+            import unidades_b3
+            ficha = dict(ficha, _lista_prendas=unidades_b3.catalogo(sys.modules[__name__], model, ficha, afs))
+        if resumen.get('nuevas'):
+            ficha = dict(ficha, _lista_prendas=resumen['nuevas']['paleta'] + list(ficha.get('_lista_prendas', ())))
+        exportar_malla(m, pose_de(m), path, afs, cid, ficha=ficha,
+                       tiras_vista=_tiras_montaje(m, mapa) if mapa else None, fuente_texcol=model.tex)
+        import cache_montaje
+        import hashlib
+        resumen['modelo_b3_sha256'] = hashlib.sha256(data).hexdigest()
+        if ficha.get('vest') and not miniatura_ropa:
+            compartir(data, resumen)
+            return resumen
+        miniatura = cache_montaje.etapa(afs, 'pre_vista', 'png512', resumen['modelo_b3_sha256'])
+        png = miniatura.leer() if miniatura else None
+        ruta = os.path.splitext(path)[0] + '.png'
+        if png is None:
+            tira(m, 512, 1).save(ruta)
+            if miniatura:
+                with open(ruta, 'rb') as imagen:
+                    miniatura.guardar(imagen.read())
+        else:
+            with open(ruta, 'wb') as imagen:
+                imagen.write(png)
+        compartir(data, resumen)
+        return resumen
+
     if afs is not None and _pelo_r17_solicitado(ficha) and not _hay_pelo_capa(ficha):
         data, resumen = combate_bin(bytes(model.data), ficha, juego, afs)
         if resumen.get("pelo_r17") == "montado":
             m = mr.Model(data)
-            exportar_malla(m, pose_de(m), path, afs, int(ficha.get("cuerpo", 0)))
+            exportar_malla(m, pose_de(m), path, afs, int(ficha.get("cuerpo", 0)), ficha=ficha)
             tira(m, 512, 1).save(os.path.splitext(path)[0] + ".png")
+            compartir(data, resumen)
             return resumen
     if afs is not None and pelo_cac2(ficha) and not _hay_pelo_capa(ficha):
         data, resumen = combate_bin(bytes(model.data), ficha, juego, afs)
         m = mr.Model(data)
-        exportar_malla(m, pose_de(m), path, afs, int(ficha.get("cuerpo", 0)))
+        exportar_malla(m, pose_de(m), path, afs, int(ficha.get("cuerpo", 0)), ficha=ficha)
         tira(m, 512, 1).save(os.path.splitext(path)[0] + ".png")
+        compartir(data, resumen)
         return resumen
     if ficha.get("material17") or ficha.get("pintura17"):
         # Misma composición que combate; ocultar a mano sigue en la UI (sus índices son los de la malla).
         data, resumen = combate_bin(bytes(model.data), ficha, juego, afs)
         m = mr.Model(data)
-        exportar_malla(m, pose_de(m), path, afs, int(ficha["cuerpo"]))
+        exportar_malla(m, pose_de(m), path, afs, int(ficha["cuerpo"]), ficha=ficha)
         tira(m, 512, 1).save(os.path.splitext(path)[0] + ".png")
+        compartir(data, resumen)
         return resumen
     import razas_b3
     if razas_b3.seleccion(ficha):
-        data, summary = razas_b3.aplicar(bytes(model.data), ficha, juego, afs)
-        import piezas_raza   # CACPIEZAS: la previa monta lo mismo que el combate
-        data, propias = piezas_raza.aplicar_seguro(data, ficha, afs)
-        if propias:
-            summary = dict(summary, piezas_propias=propias)
+        data, base = combate_bin_base(bytes(model.data), ficha, juego, afs)
+        summary = base['piezas_b3']['nativas']
+        if 'piezas_propias' in base:
+            summary = dict(summary, piezas_propias=base['piezas_propias'])
         original = mr.Model(data)
         # El banco del anfitrion no corresponde siempre al conjunto completo
         # (Freezer IV con banco de forma II sacaba la figura del encuadre).
-        cid_vista = None if summary.get('conjunto_nativo') else int(ficha['cuerpo'])
-        exportar_malla(original, pose_de(original), path, afs, cid_vista)
+        cid_vista = _estilo_conjunto(ficha) if summary.get('conjunto_nativo') and 'postura18_estilo' not in ficha else int(ficha['cuerpo'])
+        exportar_malla(original, pose_de(original), path, afs, cid_vista, ficha=ficha)
         tira(original, 512, 1).save(os.path.splitext(path)[0] + '.png')
+        # En razas nativas combate_bin descarta capas y accesorio. El
+        # presupuesto sí requiere los pasos finales (ocultas, paleta, etc.).
+        if (montaje_combate is not None and not razas_b3.experimental()
+                and not any(2800 <= int(ficha.get('orig%d' % i, -1)) < 2860 for i in range(1, 5))):
+            limpia = _sin_capas_raza(ficha)
+            compartir(*_combate_con_capas(bytes(model.data), limpia, juego, afs, base=(data, base)))
         return {'piezas_b3': {'nativas': summary}}
     import arcosiano_original
     if arcosiano_original.seleccion(ficha):
         import partes_nativas
         data, summary = partes_nativas.aplicar_b3(bytes(model.data), ficha, juego)
         original = mr.Model(data)
-        exportar_malla(original, pose_de(original), path, afs, int(ficha.get("donante", ficha["cuerpo"])))
+        exportar_malla(original, pose_de(original), path, afs, int(ficha.get("donante", ficha["cuerpo"])), ficha=ficha)
         tira(original, 512, 1).save(os.path.splitext(path)[0] + ".png")
+        # H-07: no se comparte; combate_bin puede anadir capas/accesorio/texcol/materiales.
         return {"piezas_b3": {"originales": summary}}
     import partes_majin
     if partes_majin.seleccion_b3(ficha):
@@ -858,16 +1415,18 @@ def ficha_malla(model, ficha, juego, path, afs=None):
         original = mr.Model(data)
         # El modelo conserva el esqueleto del cuerpo. Otro donante puede tener
         # el mismo número de huesos con distinto orden y romper la pose.
-        exportar_malla(original, pose_de(original), path, afs, int(ficha["cuerpo"]))
+        exportar_malla(original, pose_de(original), path, afs, int(ficha["cuerpo"]), ficha=ficha)
         tira(original, 512, 1).save(os.path.splitext(path)[0] + ".png")
+        # H-07: no se comparte; combate_bin puede anadir capas/accesorio/texcol/materiales.
         return {"piezas_b3": {"originales": summary}}
     import namek_original
     if namek_original.seleccion(ficha):
         # La previa usa el mismo #AMB que combate; no superponer rostros/pelo nativos.
         data, summary = namek_original.aplicar_b3(bytes(model.data), ficha, juego)
         original = mr.Model(data)
-        exportar_malla(original, pose_de(original), path, afs, int(ficha.get("donante", 11)))
+        exportar_malla(original, pose_de(original), path, afs, int(ficha.get("donante", 11)), ficha=ficha)
         tira(original, 512, 1).save(os.path.splitext(path)[0] + ".png")
+        # H-07: no se comparte; combate_bin puede anadir capas/accesorio/texcol/materiales.
         return {"piezas_b3": {"originales": summary}}
     import struct  # noqa: PLC0415
     fuente_texcol = list(model.tex)  # paleta de la textura sin teñir ni deformar
@@ -1126,7 +1685,7 @@ def ficha_malla(model, ficha, juego, path, afs=None):
         huesos[3 * t:3 * t + 3] = hs
     puntos = np.array([pp for (pp, *_r) in tris]).reshape(-1, 3) - off
     progreso(5, 6, "animaciones")
-    out += bloque_anims(model, pose, huesos, puntos, off, afs, ficha.get("cuerpo", 0))
+    out += bloque_anims(model, pose, huesos, puntos, off, afs, ficha.get("cuerpo", 0), ficha=ficha, path=path)
     if tira_de:
         ids = tb + [255] * (len(tris) - len(tb))
         for t_, v_ in tira_capa.items():
@@ -1154,29 +1713,56 @@ def _marco_cara(model, P, hface):
     return c, f, lado, P[hv, 1].min(), P[hv, 1].max(), float(np.ptp((P[hv] - c) @ lado))
 
 
-def zonas_ficha(model, P, pelo_color=False):
+def zonas_ficha(model, P, pelo_color=False, *, rapido=False, afs=None):
     """zonas_triangulos + el pelo pegado al hueso de la cabeza (triangulos oscuros por encima de los ojos)."""
     zonas = zonas_triangulos(model)
     cara = [i for i, z in enumerate(zonas) if z == "cara"]
+    cache = None
+    if cara and getattr(afs, 'revision_cache', None):
+        import cache_montaje
+        # Dos variantes pueden usar el mismo AMB y otra topología. Incluir
+        # también las rampas y los cambios de textura aplicados en memoria.
+        h = hashlib.sha256(model.data)
+        for a in (P, model.tris, model.tri_mat, model.vbone, model.uv):
+            h.update(repr((a.shape, a.dtype.str)).encode())
+            h.update(np.ascontiguousarray(a))
+        for mi in sorted(set(model.tri_mat[cara])):
+            mat = model.mats[mi]
+            h.update(repr((mat['tex'], mat['shader'], mat['env'], mat['blend'],
+                           mat.get('ramp_mode'), tuple(map(float, mat['diffuse'])))).encode())
+            for ti in (mat['tex'], mat['shader']):
+                if 0 <= ti < len(model.tex):
+                    t = np.ascontiguousarray(model.tex[ti])
+                    h.update(repr((t.shape, t.dtype.str)).encode())
+                    h.update(t)
+        cache = cache_montaje.etapa(afs, 'pre_color', 'zonas', h.hexdigest(), bool(pelo_color), bool(rapido))
+        item = cache.leer()
+        if isinstance(item, list) and len(item) == len(zonas):
+            return item
     if cara:
         vs = np.unique(model.tris[cara].reshape(-1))
         ylo, yhi = P[vs, 1].min(), P[vs, 1].max()
-        cocidas, info = {}, []
-        px_de, piel_de = {}, {}
-        for i in cara:
-            mat = model.mats[model.tri_mat[i]]
-            if mat["tex"] not in cocidas:
-                cocidas[mat["tex"]] = _textura_cocida(model, mat)
-            t = cocidas[mat["tex"]]
+        # La primera aparición de cada textura fija su material. Muestrear en
+        # bloque, conservando el orden de los triángulos para los desempates.
+        por_material, cocidas = {}, {}
+        for j, i in enumerate(cara):
+            por_material.setdefault(model.mats[model.tri_mat[i]]['tex'], []).append(j)
+        uv_cara = model.uv[model.tris[cara]].mean(1)
+        pixels = None
+        for tex, indices in por_material.items():
+            t = cocidas[tex] = _textura_cocida(model, model.mats[model.tri_mat[cara[indices[0]]]])
+            if pixels is None:
+                pixels = np.empty((len(cara), 3), dtype=t.dtype)
             h, w = t.shape[:2]
-            uv = model.uv[model.tris[i]].mean(0)
-            px = t[int(np.clip((uv[1] % 1) * h, 0, h - 1)), int(np.clip((uv[0] % 1) * w, 0, w - 1)), :3]
-            hh, s, v = (float(np.ravel(x)[0]) for x in _rgb_hsv(px[None, :3]))
-            piel = 10 <= hh <= 50 and 0.12 <= s <= 0.62 and v > 0.45
-            color = not piel and s > 0.05 and v >= 0.22          # ni piel, ni blanco de ojos, ni linea
-            alto = P[model.tris[i], 1].min() > ylo + (yhi - ylo) * 0.62
-            px_de[i], piel_de[i] = px, piel
-            info.append((i, mat["tex"], px.max() < 0.22, color, alto))
+            x, y = np.clip((uv_cara[indices] % 1) * (w, h), 0, (w-1, h-1)).astype(int).T
+            pixels[indices] = t[y, x, :3]
+        hh, s, v = (x.astype(float) for x in _rgb_hsv(pixels))
+        piel = (hh >= 10) & (hh <= 50) & (s >= .12) & (s <= .62) & (v > .45)
+        color = ~piel & (s > .05) & (v >= .22)
+        alto = P[model.tris[cara], 1].min(1) > ylo + (yhi-ylo)*.62
+        px_de, piel_de = dict(zip(cara, pixels)), dict(zip(cara, piel.tolist()))
+        info = [(i, model.mats[model.tri_mat[i]]['tex'], oscuro, col, arriba)
+                for i, oscuro, col, arriba in zip(cara, pixels.max(1) < .22, color, alto)]
         # pelo oscuro (Goku, Vegeta): lo alto y oscuro. Pelo de color pegado a HEAD (Trunks del futuro, lila, sin huesos
         # HAIR: antes solo salian 7 triangulos): toda la parte de color de las texturas que lo traen en lo alto. Solo para
         # el DONANTE de pelo (pelo_color): en un cuerpo calvo o alien la cupula de color de la cabeza no es pelo.
@@ -1184,9 +1770,13 @@ def zonas_ficha(model, P, pelo_color=False):
         por_tex = _col.defaultdict(list)
         for i, tex, _, _, _ in info:
             por_tex[tex].append(i)
+        piel_por_tex = ({t: sum(bool(piel_de[j]) for j in idx) for t, idx in por_tex.items()}
+                        if pelo_color else {})
+        def piel_en(tex):
+            return piel_por_tex[tex]
         # Excluir texturas de rostro (>25 % piel): en SSJ las cejas/ojos de color en la textura de cara no son pelo.
         tex_pelo = ({tex for _, tex, _, color, alto in info
-                     if color and alto and sum(bool(piel_de[j]) for j in por_tex[tex]) <= 0.25 * len(por_tex[tex])}
+                     if color and alto and piel_en(tex) <= 0.25 * len(por_tex[tex])}
                     if pelo_color else set())
         if pelo_color and tex_pelo:
             # 26/10 DS94 (coordinador: "Trunks sale con la melena incompleta"): la melena larga de Trunks usa OTRA
@@ -1199,14 +1789,14 @@ def zonas_ficha(model, P, pelo_color=False):
             for tex, idx in por_tex.items():
                 if tex in tex_pelo or len(idx) < 4:
                     continue
-                if sum(bool(piel_de[i]) for i in idx) > 0.25 * len(idx):
+                if piel_en(tex) > 0.25 * len(idx):
                     continue
                 med = np.median([px_de[i] for i in idx], 0)
                 if min(float(np.abs(med - pal).sum()) for pal in paleta) <= 0.08:
                     tex_pelo.add(tex)
         # donante: lo oscuro DETRAS de la cara tambien es pelo (la melena baja de Bardock y Goten; con solo "lo alto" la
         # nuca del peinado se perdia y asomaba la calva). Delante (cejas, ojos) no se toca.
-        c, f, _, _, _, ancho = _marco_cara(model, P, cara) if pelo_color else (None,) * 6
+        c, f, lado, _, _, ancho = _marco_cara(model, P, cara) if pelo_color else (None,) * 6
         for i, tex, oscuro, color, alto in info:   # bien detras (no las cejas, que quedan cerca del centro)
             detras = pelo_color and oscuro and (P[model.tris[i]].mean(0) - c) @ f < -0.15 * ancho
             if (oscuro and alto) or detras or (color and tex in tex_pelo):
@@ -1220,16 +1810,17 @@ def zonas_ficha(model, P, pelo_color=False):
             def es_piel(i):
                 hh_, s_, v_ = tono[i]
                 return 10 <= hh_ <= 50 and 0.12 <= s_ <= 0.62 and v_ > 0.45
-            for i in cara:
-                mat = model.mats[model.tri_mat[i]]
-                t = cocidas[mat["tex"]]
+            # Los tres vértices y el centro de cada cara se muestrean en su textura original.
+            for tex, idx in por_tex.items():
+                t = cocidas[tex]
                 h, w = t.shape[:2]
-                uvs = model.uv[model.tris[i]] % 1
-                pts = np.vstack([uvs, uvs.mean(0)[None]])
-                vals = [t[int(np.clip(v * h, 0, h - 1)), int(np.clip(u * w, 0, w - 1)), :3].max() for u, v in pts]
-                claro[i] = float(np.median(vals))
-                px = t[int(np.clip(pts[-1][1] * h, 0, h - 1)), int(np.clip(pts[-1][0] * w, 0, w - 1)), :3]
-                tono[i] = tuple(float(np.ravel(x)[0]) for x in _rgb_hsv(px[None, :3]))
+                uvs = model.uv[model.tris[idx]] % 1
+                pts = np.concatenate((uvs, uvs.mean(1, keepdims=True)), axis=1)
+                x = np.clip(pts[..., 0] * w, 0, w - 1).astype(int)
+                y = np.clip(pts[..., 1] * h, 0, h - 1).astype(int)
+                valores = t[y, x, :3]
+                claro.update(zip(idx, np.median(valores.max(-1), axis=1).tolist()))
+                tono.update(zip(idx, zip(*(canal.tolist() for canal in _rgb_hsv(valores[:, -1])))))
             key = np.round(P, 3)
             _, vid = np.unique(key, axis=0, return_inverse=True)
             vid = vid.ravel()
@@ -1240,7 +1831,7 @@ def zonas_ficha(model, P, pelo_color=False):
             frente = set()
             for i in cara:
                 cc = P[model.tris[i]].mean(0)
-                if (cc - c) @ f > 0.1 * ancho and abs((cc - c) @ _marco_cara(model, P, cara)[2]) < 0.42 * ancho:
+                if (cc - c) @ f > 0.1 * ancho and abs((cc - c) @ lado) < 0.42 * ancho:
                     frente.add(i)
             # y todo lo oscuro de la TEXTURA del pelo (la que llevan casi todos los triangulos de pelo ya hallados;
             # Krilin con pelo: 36 triangulos de su nuca en esa textura no tocaban al resto)
@@ -1270,6 +1861,8 @@ def zonas_ficha(model, P, pelo_color=False):
                         if zonas[b] != "pelo" and b not in frente and claro.get(b, 1.0) < 0.3                                 and P[model.tris[b], 1].mean() > ylo - 0.15 * (yhi - ylo):
                             zonas[b] = "pelo"
                             pila.append(b)
+    if cache:
+        cache.guardar(zonas)
     return zonas
 
 
@@ -1546,11 +2139,11 @@ def _zonas_pieza_b3_calc(model):
     zona es esa para todos sus triangulos (el cinturon de Goku va en la textura del pantalon, el bajo del pantalon en la
     de las botas). Asi cada pieza se cambia entera, sin restos de la vieja ni texturas pisadas a medias."""
     from collections import Counter  # noqa: PLC0415
-    out = []
-    for tri in model.tris:
-        c = Counter(_zona_hueso_b3(model.labels[b]) if b < len(model.labels) else "accesorios"
-                    for b in model.vbone[tri])
-        out.append(c.most_common(1)[0][0])
+    # Mayoría de tres, con el primer vértice como desempate (Counter).
+    zonas = [_zona_hueso_b3(l) for l in model.labels]
+    por_vertice = [zonas[b] if b < len(zonas) else 'accesorios' for b in model.vbone]
+    out = [por_vertice[b] if por_vertice[b] == por_vertice[c] else por_vertice[a]
+           for a, b, c in model.tris.tolist()]
     _botas_por_color(model, out)
     por_tex = {}
     for i, z in enumerate(out):
@@ -1579,10 +2172,12 @@ def _color_tri(model, i):
 def _botas_por_color(model, out):
     """La caña de la bota cuelga del hueso de la espinilla (LEG2), como el bajo del pantalon: si su color se parece al
     del pie (botas) mas que al del muslo (piernas), es bota. Sin esto las botas blancas de Vegeta iban con su pantalon."""
-    def clave(i):
-        from collections import Counter  # noqa: PLC0415
-        return Counter(_clave_hueso_b3(model.labels[b]) for b in model.vbone[model.tris[i]] if b < len(model.labels)).most_common(1)[0][0]
-    claves = [clave(i) for i in range(len(model.tris))]
+    huesos = [_clave_hueso_b3(l) for l in model.labels]
+    if np.all(model.vbone < len(huesos)):
+        a, b, c = np.asarray(huesos, dtype=object)[model.vbone[model.tris]].T
+        claves = np.where(b == c, b, a)
+    else:
+        claves = [_clave_tri(model, i) for i in range(len(model.tris))]
     pie = [_color_tri(model, i) for i in range(len(out)) if out[i] == "botas" and "FOOT" in claves[i]]
     muslo = [_color_tri(model, i) for i in range(len(out)) if out[i] == "piernas" and "LEG1" in claves[i]]
     if not pie or not muslo:
@@ -1598,9 +2193,17 @@ def _botas_por_color(model, out):
 
 
 def _clave_tri(model, i):
-    from collections import Counter  # noqa: PLC0415
-    return Counter(_clave_hueso_b3(model.labels[b]) for b in model.vbone[model.tris[i]]
-                   if b < len(model.labels)).most_common(1)[0][0]
+    # La mayoría de tres sólo puede diferir del primero si los dos últimos
+    # coinciden. En empate se conserva el primero, como Counter.most_common.
+    a, b, c = model.vbone[model.tris[i]]
+    if max(a, b, c) < len(model.labels):
+        if a == b or a == c or b == c:
+            return _clave_hueso_b3(model.labels[b if b == c else a])
+        k = _clave_hueso_b3(model.labels[b])
+        return k if k == _clave_hueso_b3(model.labels[c]) else _clave_hueso_b3(model.labels[a])
+    from collections import Counter
+    return Counter(_clave_hueso_b3(model.labels[j]) for j in (a, b, c)
+                   if j < len(model.labels)).most_common(1)[0][0]
 
 
 def _alinear_zonas(donor, dz, host, hz):
@@ -1641,7 +2244,7 @@ def _textura_donante_b3(donor, tri_idx, width, height):
 
 
 def _resize_rgba_b3(img, width, height):
-    """Redimensiona cada canal DXT3 por separado: alfa es banda toon, no transparencia premultiplicada."""
+    """Redimensiona cada canal DXT3 por separado: el alfa marca sin sombrear, no es transparencia premultiplicada."""
     if img.shape[1] == width and img.shape[0] == height:
         return np.asarray(img, np.uint8)
     chans = []
@@ -1656,13 +2259,14 @@ def _media_rampa(model, r):
 
 
 def _filas_rampa(model, r):
-    """Color de la rampa toon por banda (16 filas; columna clara, como _textura_cocida) o None."""
+    """Resta toon a plena luz para cada nivel de alfa (16 entradas) o None: fila 0 en 0..14 (el alfa no elige
+    fila) y cero en el 15 (sin sombrear: ni se resta ni se compensa)."""
     if not 0 <= r < len(model.tex):
         return None
     ramp = np.asarray(model.tex[r], np.float32)
-    rh, rw = ramp.shape[:2]
-    yi = np.clip(((np.arange(16) + 0.5) * rh / 16).astype(int), 0, rh - 1)
-    return ramp[yi, rw - 1, :3]
+    out = np.tile(ramp[mr.FILA_TOON, -1, :3], (16, 1))
+    out[15] = 0.0
+    return out
 
 
 def _piel_rampa(model):
@@ -1716,8 +2320,8 @@ def _textura_atlas_b3(donor, tris, mats, uv, width, height, rampa_host=None, pie
         else:
             c = np.clip(np.asarray(diffuse if diffuse else (0.65, 0.65, 0.65), np.float32), 0, 1)
             f = np.tile(np.append(c, 1.0)[None, None, :], (4, 4, 1)).astype(np.float32)
-        # por BANDA (el alfa): base' = base - rampa_donante[banda] + rampa_anfitrion[banda]; la piel del donante (rampa de
-        # color) se cuece con la rampa de la piel del HEROE: su tono
+        # por nivel de alfa (0..14 = fila 0; 15 = sin sombrear): base' = base - donante + anfitrion; la piel del
+        # donante (rampa de color) se cuece con la rampa de la piel del HEROE: su tono
         rd = _filas_rampa(donor, shader)
         es_piel_k = True if piel_keys is None else (k in piel_keys)
         if piel_host is not None and rd is not None and not _rampa_gris(donor, shader) and es_piel_k:
@@ -2009,7 +2613,29 @@ def _soldar_bordes(Q, Qd, tris, host, hz, zona, conservar=None, objetivo=None, y
                     vec[a] += mov[b] * 0.5
                     cuenta[a] += 1
     vec[cuenta > 0] /= cuenta[cuenta > 0][:, None]
-    return Q + mov + vec
+    return _desplazar_sin_pliegues(Q, mov + vec, tris, vi)
+
+
+def _desplazar_sin_pliegues(p, delta, caras, soldadura):
+    """Retrocede en las costuras que colapsarían al proyectarse al mismo punto."""
+    if not len(caras):
+        return p + delta
+    t = np.asarray(caras)
+    def normales(q):
+        a, b, c = q[t].transpose(1, 0, 2)
+        return np.cross(b-a, c-a)
+    n = normales(p)
+    umbral = .25 * (n*n).sum(1)
+    # Una sola influencia para las copias UV de cada vértice.
+    factor = np.ones(len(p))
+    for _ in range(6):
+        actual = normales(p + delta * factor[:, None])
+        mal = (n * actual).sum(1) < umbral
+        if not mal.any():
+            break
+        ids = np.unique(soldadura[t[mal]])
+        factor[np.isin(soldadura, ids)] *= .5
+    return p + delta * factor[:, None]
 
 
 def _es_piel(model, cache=None):
@@ -2374,6 +3000,43 @@ def _texturas_usadas_b3(amb):
     return usadas
 
 
+def _reserva_atlas(amb, adicionales=()):
+    """Añade un destino BC2 propio sin repintar una textura de cara o mano auxiliar."""
+    import zlib
+    import texture_b3 as tb
+    from b3_gateway import replace_azt, clamp_awg_textures
+    base, texs = tb.parse_azt(amb)
+    n = len(texs)
+    total = n + (len(adicionales) or 1)
+    if not 0 < n < total <= 255 or amb[base:base+4] != b'#AZT':
+        raise ValueError('tabla AZT no ampliable')
+    plantillas = [t for t in texs if t['size'] == 128+t['w']*t['h'] and
+                  amb[t['bitmap_abs']-44:t['bitmap_abs']-40] == b'DXT3']
+    if not plantillas:
+        raise ValueError('sin patrón de atlas BC2')
+    molde = max(plantillas, key=lambda t: t['w']*t['h'])
+    entradas = [(amb, base, t) for t in texs]
+    entradas.extend(adicionales or [(amb, base, molde)])
+    inicio = 32 + 4*total
+    pool = (inicio + 48*total + 31) & ~31
+    tabla, bloques = bytearray(pool), bytearray()
+    tabla[:32] = amb[base:base+32]
+    struct.pack_into('>II', tabla, 16, total, 32)
+    for i, (datos, azt, t) in enumerate(entradas):
+        off = inicio + 48*i
+        struct.pack_into('>I', tabla, 32 + 4*i, off)
+        src = azt+t['off']
+        tabla[off:off+48] = datos[src:src+48]
+        struct.pack_into('>I', tabla, off, i)
+        struct.pack_into('>I', tabla, off+20, pool+len(bloques))
+        start = t['bitmap_abs']-128
+        bloques.extend(datos[start:start+t['size']])
+    struct.pack_into('>I', tabla, 28, zlib.crc32(bloques))
+    out = replace_azt(amb, tabla+bloques)
+    clamp_awg_textures(out, total)
+    return bytes(out)
+
+
 def _textura_libre_b3(amb):
     """(indice, ancho, alto) de la textura MAS GRANDE del #AZT que ningun material referencia.
 
@@ -2502,7 +3165,7 @@ def _alargar_boca_guante_b3(P, aro):
     return P
 
 
-def _injertar_pieza_b3(amb, fid, zona, afs, color=None, host=None, host_zones=None, td_h=None, preparar=False):
+def _injertar_pieza_b3(amb, fid, zona, afs, color=None, host=None, host_zones=None, td_h=None, preparar=False, *, prendas=None):
     """Sustituye una zona del #AMB base por la zona medida de un donante B3, vía injertar_ropa."""
     import injertar_ropa as ir  # noqa: PLC0415
     import injertar_pelo as ip  # noqa: PLC0415
@@ -2519,6 +3182,10 @@ def _injertar_pieza_b3(amb, fid, zona, afs, color=None, host=None, host_zones=No
     dp, dn = donor.posed()
     hz = host_zones if host_zones is not None else _zonas_pieza_b3(host)
     dz = _alinear_zonas(donor, _zonas_pieza_b3(donor), host, hz)
+    if prendas:
+        import unidades_b3
+        donor = unidades_b3.donante(sys.modules[__name__], donor, prendas)
+        color = None  # ya teñido por prenda antes de empaquetar el atlas
     td_h = td_h if td_h is not None else ip.triangulos_por_draw(host)
     por_draw = {}
     for i, (draw, _) in enumerate(td_h):
@@ -2907,6 +3574,8 @@ def _injertar_pieza_b3(amb, fid, zona, afs, color=None, host=None, host_zones=No
             piel_h &= ~(cuello_h & (hp0_[host.tris].mean(1)[:, 1] < y_corte))
     piel_d = _es_piel(donor)[src_tri_idx]
     quedan = np.ones(len(src_original), bool)
+    # Un cuerpo de manga larga puede no exponer nada de piel en ARM2.
+    tela_arm = tela_t = np.empty(0, int)
     if piel_molde.any():
         from scipy.spatial import cKDTree  # noqa: PLC0415
         tv = host.tris[piel_molde]
@@ -3086,6 +3755,9 @@ def _injertar_pieza_b3(amb, fid, zona, afs, color=None, host=None, host_zones=No
             if len(hv_) and mano_guante:
                 piv = W_[hd_[0], :3, 3]
                 placed[hv_] = piv + (placed[hv_] - piv) * np.array([0.70, 1.0, 1.0])
+    if zone in ('torso', 'piernas') and ajeno[donor.vbone[used]].any():
+        import costuras_b3
+        costuras_b3.heredar_tela(host, donor, used, placed, bone_out, host_suf, _clave_hueso_b3)
     vertex_of = {int(v): i for i, v in enumerate(used)}
     corner_keys, tris_out = {}, []
     P_out, N_out, B_out, U_out = [], [], [], []
@@ -3289,6 +3961,9 @@ def _injertar_pieza_b3(amb, fid, zona, afs, color=None, host=None, host_zones=No
             P_arr[ids_] += (nivel_dst - tv[grupo])[:, None] * ax_[None, :]
         P_out = P_arr
     quitar = (np.asarray([z == zone for z in hz], bool) & ~piel_h) | tapada
+    if zona == "torso" and host.labels[0] == "X18G_BODY":
+        import costuras_b3
+        costuras_b3.recortar_restos(host, quitar, 'NECK')
     if zona == "guantes" and fid in (128, 129):
         # DS192: la mano nativa bajo el guante no puede quedar dibujada
         # junto con su reserva L00 (doble mano en golpe/caida).
@@ -3439,7 +4114,7 @@ def _injertar_pieza_b3(amb, fid, zona, afs, color=None, host=None, host_zones=No
     return out, summary
 
 
-def _sobre_el_cuerpo(host, pose, P, cerca=1.2, holgura=0.06, *, excluir=None):
+def _sobre_el_cuerpo(host, pose, P, cerca=1.2, holgura=0.06, *, excluir=None, rapido=False):
     """Los vertices del accesorio que quedan DENTRO o rozando el cuerpo (a menos de `cerca` de su superficie) salen hasta
     `holgura` por fuera, por la normal del vertice del cuerpo mas cercano: la correa de la espada de Trunks iba por dentro
     del gi de Goku (mas ancho) y solo asomaba la hebilla (usuario 21/11). Lo lejano (hoja, puno) no se toca.
@@ -3451,6 +4126,20 @@ def _sobre_el_cuerpo(host, pose, P, cerca=1.2, holgura=0.06, *, excluir=None):
     usados = np.unique(tris.reshape(-1))
     ref, nref = hp[usados], hn[usados]
     out = P.copy()
+    if rapido:
+        from scipy.spatial import cKDTree
+        # La misma esquina puede tener dos normales (arista dura). Conservar
+        # el primer índice como en argmin, incluso en los empates exactos.
+        d, k = cKDTree(ref).query(P, k=2)
+        empates = np.flatnonzero(d[:, 0] == d[:, 1])
+        for i in empates:
+            k[i, 0] = np.argmin(((ref-P[i])**2).sum(1))
+        n = nref[k[:, 0]]
+        n = n / np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-9)
+        h = ((P-ref[k[:, 0]]) * n).sum(1)
+        mueve = (d[:, 0] < cerca) & (h < holgura)
+        out[mueve] += (holgura-h[mueve])[:, None] * n[mueve]
+        return out
     for i in range(0, len(P), 256):
         d2 = ((P[i:i + 256, None, :] - ref[None, :, :]) ** 2).sum(2)
         k = d2.argmin(1)
@@ -3514,7 +4203,7 @@ def componentes_capa(donor, idx):
     return num
 
 
-def _ajustar_cabeza_capa(host, pose, donor, dz, hz, mapa, wh, wd, dp, P3, idx, quitar_host):
+def _ajustar_cabeza_capa(host, pose, donor, dz, hz, mapa, wh, wd, dp, P3, idx, quitar_host, pulido=False):
     """CAC-15: la cabeza del donante y la del cuerpo no miden lo mismo (el flequillo de Goku SSJ3 sobre Vegeta dejaba la frente
     al aire): el pelo de capa se ajusta eje a eje de la caja de la cara del donante (ya en el marco del cuerpo) a la del
     cuerpo. ponytail: solo cajas; no sigue la forma del craneo."""
@@ -3524,17 +4213,12 @@ def _ajustar_cabeza_capa(host, pose, donor, dz, hz, mapa, wh, wd, dp, P3, idx, q
     hi_ = [i for i, z in enumerate(hz) if z == "cara" and not quitar_host[i]]
     if not ci or not hi_:
         return P3
-    pts = []
-    for t in ci:
-        for v in donor.tris[t]:
-            m = mapa(donor.vbone[v])
-            if m is None:
-                continue
-            M = wh[m[1]] @ np.linalg.inv(wd[m[0]])
-            pts.append(M[:3, :3] @ dp[v] + M[:3, 3])
-    if not pts:
+    # En una capa de pelo mapa() fija todo a HEAD, incluida la caja de la cara.
+    m = mapa(donor.vbone[donor.tris[ci[0], 0]])
+    if m is None:
         return P3
-    pts = np.asarray(pts)
+    M = wh[m[1]] @ np.linalg.inv(wd[m[0]])
+    pts = dp[np.unique(donor.tris[ci])] @ M[:3, :3].T + M[:3, 3]
     dl, dh = pts.min(0), pts.max(0)
     q = hp[np.unique(host.tris[hi_].reshape(-1))]
     hl, hh = q.min(0), q.max(0)
@@ -3543,6 +4227,14 @@ def _ajustar_cabeza_capa(host, pose, donor, dz, hz, mapa, wh, wd, dp, P3, idx, q
     ch = (hl + hh) / 2
     out = (P3 - c) * k + ch
     out[:, 1] = hl[1] + (P3[:, 1] - dl[1]) * k[1]   # la altura, desde la barbilla
+    # Un flequillo bajo en una cara más larga no debe tapar los ojos.
+    # Desplazar toda la parte por igual; no partir mechones ni mover la nuca por vértice.
+    mechones = dp[np.unique(donor.tris[idx])] @ M[:3, :3].T + M[:3, 3]
+    frente = ((mechones[:, 2] > c[2] + .24 * (dh[2] - dl[2])) &
+              (abs(mechones[:, 0] - c[0]) < .32 * (dh[0] - dl[0])))
+    if frente.any():
+        bajo = (mechones[frente, 1].min() - dl[1]) * k[1]
+        out[:, 1] += np.clip(.52 * (hh[1] - hl[1]) - bajo, 0., .32 * (hh[1] - hl[1]))
     return out
 
 
@@ -3609,7 +4301,7 @@ def _seleccion_pelo_b3(donor, fid, zonas):
     return np.flatnonzero(mask)
 
 
-def _grupos_accesorio(host, fid, afs, pose=None, parte="accesorios", quitar=()):
+def _grupos_accesorio(host, fid, afs, pose=None, parte="accesorios", quitar=(), *, prendas=None):
     """CAC-07a: los ACCESORIOS del donante `fid` (zona "accesorios": hombreras SPAT, faldones WPAT, funda, alas...) en el
     espacio del cuerpo `host` (model_render.Model; con `pose`, ya posados para la vista previa): cada vertice rigido al
     ancestro de su hueso que el cuerpo si tiene (marco de ese ancestro en los dos esqueletos, como el injerto de torso).
@@ -3619,12 +4311,27 @@ def _grupos_accesorio(host, fid, afs, pose=None, parte="accesorios", quitar=()):
     dz = _alinear_zonas(donor, _zonas_pieza_b3(donor), host, hz)
     # ropa del donante que cuelga de huesos propios (cuello de la chaqueta de Trunks COLLAR, tiras del cinturon del gi
     # WCLOTH) no es un accesorio: va con su torso (usuario 21/11: "se le puso parte de la chaqueta de Trunks")
-    idx = _seleccion_pelo_b3(donor, fid, dz) if parte == "pelo" else _tris_parte(donor, dz, parte)
+    if prendas:
+        import unidades_b3
+    if parte == 'pelo' and prendas:
+        idx = unidades_b3.seleccion(sys.modules[__name__], donor, fid, dz)
+        corte_host = unidades_b3.corte(sys.modules[__name__], host)
+    else:
+        idx = _seleccion_pelo_b3(donor, fid, dz) if parte == "pelo" else _tris_parte(donor, dz, parte)
+        corte_host = _pelo_recortable(host) if parte == 'pelo' else None
+        if prendas and parte == 'accesorios' and fid in (410, 411):
+            idx = np.setdiff1d(idx, unidades_b3.seleccion(sys.modules[__name__], donor, fid, dz))
     if not len(idx):
         raise ValueError("el donante %d no tiene %s" % (fid, parte))
-    corte_host = _pelo_recortable(host) if parte == "pelo" else None
     ajuste_idx = idx  # quitar mechones no cambia la caja facial ni recoloca el resto
     num_all = componentes_capa(donor, idx)   # numero de mechon, estable aunque se quiten otros
+    if prendas:
+        if parte == 'pelo':
+            if donor.bone('HEAD') is None or host.bone('HEAD') is None:
+                raise ValueError('pelo sin ancla HEAD')
+            num_all = unidades_b3.mandos(donor, idx, num_all, TIRAS_POR_CAPA)
+        else:
+            donor = unidades_b3.donante(sys.modules[__name__], donor, prendas)
     if quitar:   # CAC-16: tiras quitadas (no se borra nada: la pieza se monta sin ellas)
         keep = ~np.isin(num_all, list(quitar))
         idx, num_all = idx[keep], num_all[keep]
@@ -3636,6 +4343,8 @@ def _grupos_accesorio(host, fid, afs, pose=None, parte="accesorios", quitar=()):
     # como en combate; la vista previa lo lleva a su pose al final, hueso a hueso (antes se ajustaba con cajas alineadas a los ejes
     # sobre la cabeza YA inclinada: la melena salia ladeada, corrida y mas grande que en combate)
     wd, wh, whp = np.asarray(donor.worlds()), np.asarray(host.worlds()), np.asarray(host.worlds(pose))
+    if prendas and parte == 'pelo' and fid == 411:
+        dp, dn = unidades_b3.reposo_coletas(donor, dp, dn, wd)
     host_suf = {_clave_hueso_b3(l): i for i, l in enumerate(host.labels)}
     par = donor.parent
     cabeza_d, cabeza_h = donor.bone("HEAD"), host.bone("HEAD")
@@ -3656,6 +4365,8 @@ def _grupos_accesorio(host, fid, afs, pose=None, parte="accesorios", quitar=()):
         return None
     grupos = []
     rp_don, rp_host = _piel_rampa(donor), _piel_rampa(host)   # la piel de una capa lleva la rampa de piel del cuerpo (mano = brazo)
+    pulido = (prendas or {}).get('dbz3_cac100_pulido') == 1
+    marcos = {}
     for mat in sorted({int(donor.tri_mat[i]) for i in idx}):
         tt = [int(i) for i in idx if int(donor.tri_mat[i]) == mat]
         comps = [comp_de[t] for t in tt]
@@ -3665,7 +4376,9 @@ def _grupos_accesorio(host, fid, afs, pose=None, parte="accesorios", quitar=()):
                 m = mapa(donor.vbone[v])
                 if m is None:
                     raise ValueError("hueso del accesorio sin ancestro en el cuerpo")
-                M = wh[m[1]] @ np.linalg.inv(wd[m[0]])   # marco del ancestro: donante -> cuerpo (rigido)
+                if m not in marcos:
+                    marcos[m] = wh[m[1]] @ np.linalg.inv(wd[m[0]])
+                M = marcos[m]
                 P3.append(M[:3, :3] @ dp[v] + M[:3, 3])
                 n_ = M[:3, :3] @ dn[v]
                 N3.append(n_ / max(np.linalg.norm(n_), 1e-9))
@@ -3673,7 +4386,22 @@ def _grupos_accesorio(host, fid, afs, pose=None, parte="accesorios", quitar=()):
                 H3.append(m[1])
         P3 = np.asarray(P3)
         if parte == "pelo":
-            P3 = _ajustar_cabeza_capa(host, None, donor, dz, hz, mapa, wh, wd, dp, P3, ajuste_idx, corte_host)
+            P3 = _ajustar_cabeza_capa(host, None, donor, dz, hz, mapa, wh, wd, dp, P3, ajuste_idx, corte_host,
+                                       (prendas or {}).get('dbz3_cac100_pulido') == 1)
+            if host.labels[0] == 'X18G_BODY' and fid == 299:
+                # La mecha de delante del 299 roza el ojo al girar el
+                # retrato. Rotar sólo la punta en torno a HEAD, con una
+                # transición continua hasta la raíz y sin levantar la nuca.
+                centro = wh[cabeza_h, :3, 3]
+                q = P3 - centro
+                peso = np.clip((q[:, 2]-.8)/.5, 0., 1.) * np.clip((.90-q[:, 1])/.35, 0., 1.)
+                angulo = .13*peso
+                co, si = np.cos(angulo), np.sin(angulo)
+                N3 = np.asarray(N3)
+                for v in (q, N3):
+                    y, z = v[:, 1].copy(), v[:, 2].copy()
+                    v[:, 1], v[:, 2] = co*y+si*z, co*z-si*y
+                P3 = q + centro
             if fid == 307:
                 P3[:, 1] += 0.24  # Blender: 42 -> 12 caras en contacto con el rostro (host 264)
         if parte == "pelo":
@@ -3682,9 +4410,21 @@ def _grupos_accesorio(host, fid, afs, pose=None, parte="accesorios", quitar=()):
             # Yamcha 446: Blender midió 10 -> 6 intersecciones con una
             # búsqueda de 0,38 y una separación en la línea sobre la oreja.
             cerca, holgura = (0.38, 0.035) if fid == 446 else (0.28, 0.018)
-            P3 = _sobre_el_cuerpo(host, None, P3, cerca=cerca, holgura=holgura, excluir=corte_host)
+            P3 = _sobre_el_cuerpo(host, None, P3, cerca=cerca, holgura=holgura, excluir=corte_host, rapido=pulido)
         else:
-            P3 = _sobre_el_cuerpo(host, None, P3)
+            correa = pulido and parte == 'accesorios' and any(p == 'armadura' for _, p, _ in capas_de(prendas))
+            fuera = _sobre_el_cuerpo(host, None, P3, holgura=.20 if correa else .06, rapido=pulido)
+            delta = fuera - P3
+            if parte == 'accesorios':
+                # Funda, hebilla y placas son rígidas. Trasladar cada isla
+                # en conjunto y dejar flexible la correa que abraza el pecho.
+                comp = np.repeat(comps, 3)
+                for c in np.unique(comp):
+                    sel = comp == c
+                    if sel.sum() <= 36 or np.ptp(P3[sel], axis=0).max() > 5.:
+                        delta[sel] = np.median(delta[sel], axis=0)
+            soldadura = np.unique(P3.round(5),axis=0,return_inverse=True)[1].reshape(-1)
+            P3 = _desplazar_sin_pliegues(P3, delta, np.arange(len(P3)).reshape(-1, 3), soldadura)
         if pose is not None:   # de reposo a la pose de la vista previa: cada vertice con SU hueso del cuerpo
             T = {b: whp[b] @ np.linalg.inv(wh[b]) for b in set(H3)}
             N3 = [T[b][:3, :3] @ n_ for b, n_ in zip(H3, N3)]
@@ -3697,11 +4437,20 @@ def _grupos_accesorio(host, fid, afs, pose=None, parte="accesorios", quitar=()):
         bx1 = max(int(np.ceil(U3[:, 0].max() * tw / 4)), bx0 + 1)
         by1 = max(int(np.ceil(U3[:, 1].max() * th / 4)), by0 + 1)
         es_piel = rp_don is not None and rp_host is not None and donor.mats[mat]["shader"] == rp_don
+        caras = np.arange(len(P3)).reshape(-1, 3)
+        if parte == 'accesorios' and fid == 390:
+            import costuras_b3
+            costuras_b3.unir(P3, caras, H3, host.labels, correa=True)
+        if parte == 'armadura':
+            # Conservar hacia fuera las caras de las placas retargeteadas.
+            a, b, c = P3.reshape(-1, 3, 3).transpose(1, 0, 2)
+            invertir = (np.cross(b-a, c-a) * np.asarray(N3).reshape(-1, 3, 3).sum(1)).sum(1) < 0
+            caras[invertir] = caras[invertir][:, [0, 2, 1]]
         grupos.append({"mat": mat, "rampa_piel": rp_host if es_piel else None,
                        "ddraw": next(i for i, d in enumerate(donor.table.draws) if d["material"] == mat),
                        "recorte": (bx0, by0, bx1 - bx0, by1 - by0),
                        "ex": {"P": np.asarray(P3), "N": np.asarray(N3), "UV": U3, "huesos": H3,
-                              "tris": [(3 * i, 3 * i + 1, 3 * i + 2) for i in range(len(tt))], "comp": comps}})
+                              "tris": caras.tolist(), "comp": comps}})
     return donor, grupos
 
 
@@ -3739,6 +4488,10 @@ def capas_de(ficha):
             if p == "pelo" and int(f) in PELOS_RECHAZADOS:
                 continue  # 29/11: veredicto del usuario (coleta despegada, nuca con piel)
             if int(f) >= 0 and p in CAPA_PARTES:
+                # La última elección de una misma zona sustituye a la anterior.
+                zona = _zona_de_capa(p)
+                if zona is not None:
+                    out = [x for x in out if _zona_de_capa(x[1]) != zona]
                 out.append((int(f), p, k))
         except ValueError:
             pass
@@ -3764,7 +4517,19 @@ def _pelo_recortable(model):
     hb = np.array([l.endswith("_HEAD") or "HAIR" in l for l in labels], bool)
     b = model.vbone[model.tris]
     en_craneo = np.all((b >= 0) & (b < len(hb)) & hb[np.clip(b, 0, len(hb) - 1)], axis=1)
-    return (np.asarray(z) == "pelo") & en_craneo
+    corte = (np.asarray(z) == "pelo") & en_craneo
+    if model.labels[0] == 'X18G_BODY':
+        # Los pendientes comparten HEAD con el pelo. El reflejo cambia de
+        # color con la paleta y hacía desaparecer sólo el pendiente derecho.
+        from injertar_pelo import triangulos_por_draw
+        dibujos = np.asarray([d for d, _ in triangulos_por_draw(model)])
+        pendientes = dibujos == 9
+        if pendientes.sum() == 24 and en_craneo[pendientes].all():
+            corte[pendientes] = False
+    if model.labels[0] == 'XGOK_BODY' and corte.any():
+        import costuras_b3
+        costuras_b3.recortar_restos(model, corte, 'HEAD')
+    return corte
 
 
 def _tris_propios_por_parte(model, partes):
@@ -3931,9 +4696,10 @@ def _craneo_bajo_pelo(q, centro, mechones):
     return q
 
 
-def _craneo_capa(model, afs, pelo, pose=None):
+def _craneo_capa(model, afs, pelo, pose=None, *, corte=None):
     """Reconstruye el soporte de piel que el pelo nativo ocultaba (sin otro pelo)."""
-    corte = _pelo_recortable(model)
+    if corte is None:
+        corte = _pelo_recortable(model)
     if not corte.any():
         return None
     h = model.bone("HEAD")
@@ -3951,8 +4717,8 @@ def _craneo_capa(model, afs, pelo, pose=None):
     tris = np.asarray(alto + bajo, int)
     if not len(tris):
         return None
-    # Elegir un texel interior de piel viva del mismo modelo. Así el tono, la
-    # banda toon (alfa) y las sombras siguen a las de la cara, sin grabar el AZT.
+    # Elegir un texel interior de piel viva del mismo modelo. Así el tono, el
+    # alfa (sin sombrear o no) y las sombras siguen a los de la cara, sin grabar el AZT.
     mejor = None
     for i, z in enumerate(zonas):
         if z != "cara" or _clave_tri(model, i) != "HEAD":
@@ -4027,17 +4793,44 @@ def _preparar_capas_vista(model, capas, afs, ficha):
     return ok, avisos
 
 
-def injertar_capas_b3(amb, capas, afs, ficha=None):
+def injertar_capas_b3(amb, capas, afs, ficha=None, *, tiras=None, inicio_accesorio=None):
     """Monta cada capa de forma atomica: injerto y sustitucion se aceptan juntos."""
     from injertar_pelo import triangulos_por_draw
 
     bruto = out = bytes(amb)
     res, entraron, recorte = [], set(), {}
+    unidades = ficha if ficha and ficha.get('_piezas_b3') == 1 else None
+    liberadas = 0
     partes = {p for _f, p, _n in capas} & {"pelo", "torso", "armadura"}
     if partes:
         try:
             base = mr.Model(bruto)
             por_parte = _tris_propios_por_parte(base, partes)
+            if unidades and 'pelo' in partes:
+                import unidades_b3
+                por_parte['pelo'] = unidades_b3.corte(sys.modules[__name__], base)
+            if ((ficha or {}).get('dbz3_cac100_pulido') == 1 and 'armadura' in partes
+                    and int(ficha.get('b3_torso', -1)) >= 0):
+                # El peto sustituye al pecho de la prenda, no al pantalón ni
+                # al inicio de las mangas. Los tres pueden usar STMC/CHN.
+                p = base.posed()[0][base.tris]
+                w = np.asarray(base.worlds())
+                cintura, hombro = base.bone('STMC'), base.bone('LARM1')
+                if cintura is not None and hombro is not None:
+                    ancho = abs(w[hombro, 0, 3])
+                    mascara = por_parte['armadura']
+                    # El borde del pantalón sustituido acaba justo bajo STMC.
+                    # En el 228 son 26 caras de cintura que cierran la cadera.
+                    mascara &= p[:, :, 1].max(1) > w[cintura, 1, 3]
+                    lateral = np.abs(p[:, :, 0]).mean(1) > .76*ancho
+                    manga = np.any(p[:, :, 1] < w[hombro, 1, 3] + .12*ancho, axis=1)
+                    mascara &= ~(lateral & manga)
+            if inicio_accesorio is not None:
+                # El injerto añade ventanas al final del pool (los números de
+                # draw, en cambio, cambian). La funda no es ropa del torso.
+                ropa_base = np.all(base.tris < inicio_accesorio, axis=1)
+                for mascara in por_parte.values():
+                    mascara &= ropa_base
             por_draw = triangulos_por_draw(base)
             if len(por_draw) != len(base.tris):
                 raise ValueError("mapa de triangulos del cuerpo incompleto")
@@ -4052,28 +4845,75 @@ def injertar_capas_b3(amb, capas, afs, ficha=None):
         try:
             # Se ajusta siempre contra el cuerpo sin recortes. El nuevo candidato
             # repite el recorte acumulado antes de sustituir la salida anterior.
-            nuevo, r = injertar_accesorio_b3(bruto, fid, afs, parte, libre=True,
+            componentes = {} if tiras is not None else None
+            nuevo, r = injertar_accesorio_b3(bruto, fid, afs, parte, libre=True, componentes=componentes,
+                                            prendas=unidades, reservar_al_recortar=bool(unidades),
                                             quitar=quitar_de(ficha, n) if ficha else (),
                                             tinte=_tinte_capa(ficha, fid, parte))
             nuevas = entraron | {parte}
             candidato, ocultos = _recortar_base_capas(nuevo, base, por_parte, nuevas, por_draw)
+            if unidades and 'pelo' in nuevas and r['ventanas'] > 3261:
+                # Sólo el resultado recortado se entrega. Conservar bruto para
+                # ajustar la próxima capa en el sistema de índices original.
+                import unidades_b3
+                candidato, liberadas = unidades_b3.liberar_pelo(sys.modules[__name__], candidato, base, ocultos, 3261)
+                r['ventanas'] -= liberadas
+                ocultos['ventanas_recuperadas'] = liberadas
             bruto, out, entraron, recorte = nuevo, candidato, nuevas, ocultos
+            if tiras is not None:
+                inicio = TIRA_CAPA0 + TIRAS_POR_CAPA * (n - 1)
+                for fin, ids in componentes.items():
+                    tiras[fin] = [inicio + i if 0 <= i < TIRAS_POR_CAPA else 255 for i in ids]
             res.append(dict(r, parte=parte, numero=n))
         except Exception as e:   # noqa: BLE001
             res.append("capa %d:%s FALLO %s: %s" % (fid, parte, type(e).__name__, e))
+    if liberadas and tiras is not None:
+        ajustadas = {fin - liberadas: ids for fin, ids in tiras.items()}
+        tiras.clear()
+        tiras.update(ajustadas)
     if recorte:
         res.append(recorte)
     return out, res
 
 
-def injertar_accesorio_b3(amb, fid, afs, parte="accesorios", libre=False, quitar=(), tinte=None):
+def _armadura_articulada(amb):
+    """El último dibujo de BODY combina placas con marcos distintos.
+    Guardarlo como tira con TABLE explícita para que todos los lectores apliquen
+    el hueso de cada extremo también en los triángulos entre hombro y pecho.
+    """
+    import struct
+    from awg_vertex_buffer import AwgVertexBuffer
+    from b3_gateway import DrawTable, stripify, check_strip
+    avb = AwgVertexBuffer._parse(amb)
+    d = [x for x in DrawTable(avb).draws if x['group_bone'] == 0][-1]
+    s, c = d['B']
+    if d['prim'] != 4 or not c or s+3*c > avb.n_ib or d['A'][0]+d['A'][1]!=avb.n:
+        raise ValueError('La placa no ocupa la última lista del cuerpo')
+    ib = avb.indices()[s:s+3*c]
+    tris = [tuple(ib[i:i+3]) for i in range(0, len(ib), 3)]
+    tira = stripify(tris)
+    if check_strip(tira, tris) != (True, 0, 0):
+        raise ValueError('La tira de armadura alteraría las caras')
+    s = avb.n_ib  # el IB nativo puede tener relleno al final
+    obj = avb.grow(avb.n, s+len(tira))
+    struct.pack_into('>%dH' % len(tira), obj.data, obj.ib_abs+2*s, *tira)
+    struct.pack_into('>I', obj.data, d['abs']+0x30, 5)
+    struct.pack_into('>2I', obj.data, d['abs']+0x40, s, len(tira)-2)
+    return bytes(obj.data)
+
+
+def injertar_accesorio_b3(amb, fid, afs, parte="accesorios", libre=False, quitar=(), tinte=None, *, componentes=None,
+                           prendas=None, reservar_al_recortar=False):
     """CAC-07a: ANADE al cuerpo los accesorios del donante `fid` sin quitar nada: un draw NUEVO por material del donante con
     su textura (solo el trozo que usa la pieza, copiado a un hueco libre) y su rampa (injertar_pelo.injertar_nativo).
     Los draws nuevos van al final del grupo BODY: los indices de draw de despues se desplazan (ocultar= va antes).
     Devuelve (bytes, resumen); sin hueco / sin rampa identica / sin accesorios: ValueError (nunca a medias)."""
     import injertar_pelo as ip  # noqa: PLC0415
     host = mr.Model(bytes(amb))
-    donor, grupos = _grupos_accesorio(host, fid, afs, parte=parte, quitar=quitar)
+    donor, grupos = _grupos_accesorio(host, fid, afs, parte=parte, quitar=quitar, prendas=prendas)
+    injertar = ip.injertar_nativo
+    if (prendas or {}).get('dbz3_cac100_pulido') == 1:
+        from atlas_pulido import injertar
     salida, resumen, r = bytes(amb), [], {}
     for g in grupos:
         tinte_g = tinte if tinte is not None else _tinte_capa(None, fid, parte) if libre else None
@@ -4102,21 +4942,29 @@ def injertar_accesorio_b3(amb, fid, afs, parte="accesorios", libre=False, quitar
                     db = bytearray(donor_bytes)
                     db[a_d:fin_d] = materiales.reempacar(donor_bytes[a_d:fin_d], antes_d, desp_d)
                     donor_bytes = bytes(db)
-        nuevo, r = ip.injertar_nativo(salida, g["ex"], donor_bytes, g["ddraw"], recorte=g["recorte"], rampa_nueva=libre,
-                                        tinte=tinte_g,
-                                        ramp_forzada=g["rampa_piel"] if libre else None)
+        # Algunas formas no tienen la rampa exacta del accesorio de la base.
+        # Recalcular sus tonos para la rampa destino como en las capas libres.
+        adaptar = libre or (prendas or {}).get('dbz3_cac100_pulido') == 1
+        nuevo, r = injertar(salida, g["ex"], donor_bytes, g["ddraw"], recorte=g["recorte"], rampa_nueva=adaptar,
+                            tinte=tinte_g, ramp_forzada=g["rampa_piel"] if libre else None)
         if nuevo == salida:
             raise ValueError("accesorio %d material %d: %s" % (fid, g["mat"], r.get("scouter")))
-        if not r.get("rampa_identica") and not libre:   # el color de B3 sale de la rampa: con otra, la pieza sale de otro color
+        if not r.get("rampa_identica") and not adaptar:
             raise ValueError("accesorio %d material %d: el cuerpo no tiene su rampa (saldria de otro color)" % (fid, g["mat"]))
-        salida = nuevo
+        salida = _armadura_articulada(nuevo) if parte == 'armadura' and len(set(g['ex']['huesos'])) > 1 else nuevo
+        if componentes is not None:
+            componentes[r['ventanas_total']] = g['ex']['comp']
         resumen.append("mat %d: %d triangulos, %s" % (g["mat"], len(g["ex"]["tris"]), r.get("scouter")))
     if parte == "pelo":
-        cap = _craneo_capa(host, afs, [g["ex"] for g in grupos])
+        corte = None
+        if prendas:
+            import unidades_b3
+            corte = unidades_b3.corte(sys.modules[__name__], host)
+        cap = _craneo_capa(host, afs, [g["ex"] for g in grupos], corte=corte)
         if cap is not None:
             mi, ex = cap
             nuevo, rc = ip.injertar_nativo(salida, ex, b"", 0, material_host=mi)
-            if nuevo == salida or rc["ventanas_total"] > max(3261, host.avb.n):
+            if nuevo == salida or (not reservar_al_recortar and rc["ventanas_total"] > max(3261, host.avb.n)):
                 raise ValueError("la tapa de cráneo no cabe o no se pudo montar: %s" % rc.get("scouter"))
             salida, r = nuevo, rc
             resumen.append(rc["scouter"])
@@ -4191,8 +5039,18 @@ def _aplicar_piezas_b3(amb, ficha, juego, afs, tintar=False):
     todas = os.environ.get("DBZ3_CAC_B3_TEST_TODOS") == "1"
     catalogo = _cargar_catalogo_b3()
     actual = bytes(amb)
+    pulido = ficha.get('dbz3_cac100_pulido') == 1
+    if pulido and seleccion.get('guantes', -1) >= 0 and not _textura_libre_b3(actual):
+        actual = _reserva_atlas(actual)
+    amb = actual
     base_model = mr.Model(actual)
-    base_zones = _zonas_pieza_b3(base_model)
+    # Teñir puede hacer que se confundan piel y tela. Resolver la propiedad
+    # sobre el AMB anterior al tinte sólo si conserva todos los índices.
+    original = ficha.get('_modelo_sin_tinte') if pulido else None
+    if original is not None and np.array_equal(base_model.tris, original.tris):
+        base_zones = _zonas_pieza_b3(original)
+    else:
+        base_zones = _zonas_pieza_b3(base_model)
     import injertar_pelo as ip  # noqa: PLC0415
     import injertar_ropa as ir  # noqa: PLC0415
     base_draws = ip.triangulos_por_draw(base_model)
@@ -4206,15 +5064,23 @@ def _aplicar_piezas_b3(amb, ficha, juego, afs, tintar=False):
         if opcion is None:
             resumen[z] = "Base (donante no compatible o no verificado)"
             continue
-        if anfitrion != "0_0" and not todas and anfitrion not in opcion.get("aprobada_en", []):
+        # Sólo para recuperar los dos cruces de guantes de fichas antiguas.
+        # No modifica el catálogo de elecciones ni sus destinos aprobados.
+        recuperable = pulido and z == 'guantes' and (anfitrion, fid) in {('10_0', 420), ('30_0', 416)}
+        if anfitrion != "0_0" and not todas and not recuperable and anfitrion not in opcion.get("aprobada_en", []):
             resumen[z] = "Base (pieza no aprobada en el cuerpo y traje %s)" % anfitrion
             continue
         try:
             color = colores[B3_ZONAS[z]] if tintar and len(colores) > B3_ZONAS[z] else None
-            item = _injertar_pieza_b3(actual, fid, z, afs, color, base_model, base_zones, base_draws, preparar=True)
+            from cache_montaje import pieza
+            prendas = ficha if tintar and ficha.get('_piezas_b3') == 1 else None
+            item = pieza(sys.modules[__name__], actual, fid, z, afs, color, base_model, base_zones,
+                         base_draws, prendas, ficha)
             item["nombre"] = opcion["nombre"]
             preparar.append(item)
         except Exception as e:  # noqa: BLE001 (una pieza fallida no impide usar las demas ni el cuerpo base)
+            if pulido:
+                raise ValueError(f'No se pudo adaptar {z} {fid}: {e}') from e
             resumen[z] = "Base (injerto fallido: %s: %s)" % (type(e).__name__, e)
     # Se reconstruyen todas las zonas en un solo pase: los draw/zonas anfitrion siguen siendo los medidos sobre fid 264,
     # aunque una prenda anterior cambie sus triangulos. Si el limite de ventanas impide el conjunto, se conserva la
@@ -4253,6 +5119,8 @@ def _aplicar_piezas_b3(amb, ficha, juego, afs, tintar=False):
                     actual, batch_summary, aplicadas = cand, bs, list(subset)
                     break
                 except Exception as e:  # noqa: BLE001 (sin geometria nueva: se mantiene el modelo anfitrion)
+                    if pulido:
+                        raise
                     batch_summary = {"fallo": "%s: %s" % (type(e).__name__, e)}
             if aplicadas:
                 break
@@ -4406,26 +5274,45 @@ def texcol_entradas(rgb):
     ponytail: k-medias de 8 pasos desde semillas del punto mas lejano (determinista)."""
     h, w = rgb.shape[:2]
     px = np.asarray(rgb, np.float32).reshape(-1, 3)
-    lum = px @ np.array([0.3, 0.59, 0.11], np.float32)
     # semillas por el punto mas lejano (colores DISTINTOS: con cuantiles de luminancia varias entradas salian casi iguales)
-    q = np.unique((px * 31).round().astype(np.int16), axis=0).astype(np.float32) / 31
+    # RGB 5:5:5 ordenado de mayor a menor peso: misma ordenación lexicográfica
+    # sin ordenar registros completos por cada píxel.
+    canales = (px * 31).round().astype(np.int32)
+    if canales.min() >= 0 and canales.max() <= 31:
+        cod = (canales[:, 0] << 10) | (canales[:, 1] << 5) | canales[:, 2]
+        unicos = np.flatnonzero(np.bincount(cod))
+        q = ((unicos[:, None] >> [10, 5, 0]) & 31).astype(np.float32) / 31
+    else:
+        q = np.unique(canales, axis=0).astype(np.float32) / 31
     cen = [q[np.argmin(((q - np.median(px, 0)) ** 2).sum(1))]]
     for _ in range(K_TEXCOL - 1):
         cen.append(q[np.argmax(np.min(((q[:, None, :] - np.asarray(cen)[None]) ** 2).sum(-1), axis=1))])
     cen = np.asarray(cen, np.float32)
     rapido = os.environ.get("DBZ3_CAC_TEXCOL_RAPIDO") == "1"
+    # Las texturas BC2 repiten miles de veces el mismo RGB. Sólo reducir el
+    # cálculo de distancias; las medias mantienen todos los píxeles en orden.
+    muestras, indice = px, None
+    if len(px) >= 1024:
+        claves = np.ascontiguousarray(px).view('V12').ravel()
+        _, primeras, indice = np.unique(claves, return_index=True, return_inverse=True)
+        muestras = px[primeras]
     for _ in range(8):
         if rapido:
             # Misma suma float32 (R+G)+B y mismo argmin; sin reducir un tensor NxKx3.
-            d = (px[:, 0, None] - cen[:, 0]) ** 2
-            d += (px[:, 1, None] - cen[:, 1]) ** 2
-            d += (px[:, 2, None] - cen[:, 2]) ** 2
+            d = (muestras[:, 0, None] - cen[:, 0]) ** 2
+            d += (muestras[:, 1, None] - cen[:, 1]) ** 2
+            d += (muestras[:, 2, None] - cen[:, 2]) ** 2
             lab = d.argmin(1)
         else:
-            lab = ((px[:, None, :] - cen[None]) ** 2).sum(-1).argmin(1)
+            lab = ((muestras[:, None, :] - cen[None]) ** 2).sum(-1).argmin(1)
+        if indice is not None:
+            lab = lab[indice]
+        anterior = cen.copy()
         for k in range(K_TEXCOL):
             if (lab == k).any():
                 cen[k] = px[lab == k].mean(0)
+        if np.array_equal(anterior, cen):
+            break
     o = np.argsort(cen @ np.array([0.3, 0.59, 0.11], np.float32))
     inv = np.empty(K_TEXCOL, int)
     inv[o] = np.arange(K_TEXCOL)
@@ -4440,14 +5327,24 @@ def _paleta_texcol(rgb, path):
     if rgb.shape[0] * rgb.shape[1] > 65536:
         return texcol_entradas(rgb)
     firma = hashlib.sha256(b"texcol-v1:" + str(rgb.shape).encode() + rgb.tobytes()).hexdigest()
-    carpeta = os.path.join(os.path.dirname(path), "cache", "texcol")
+    if firma in _PALETAS_HMV:
+        _PALETAS_HMV.move_to_end(firma)
+        return _PALETAS_HMV[firma]
+    def recordar(lab, cen):
+        _PALETAS_HMV[firma] = lab.astype(np.uint8, copy=False), cen
+        if len(_PALETAS_HMV) > 128:
+            _PALETAS_HMV.popitem(last=False)
+        return lab, cen
+    carpeta = CACHE_TEXCOL or os.path.join(os.path.dirname(path), "cache", "texcol")
     dst = os.path.join(carpeta, "%03d.npz" % (int(firma[:2], 16) % 128))
     try:
         with np.load(dst, allow_pickle=False) as c:
             if c["firma"].item() == firma:
                 lab, cen = c["lab"], c["cen"]
-                if lab.shape == rgb.shape[:2] and cen.shape == (K_TEXCOL, 3):
-                    return lab, cen
+                if (lab.dtype == np.uint8 and lab.shape == rgb.shape[:2] and lab.size and
+                        lab.max() < K_TEXCOL and cen.shape == (K_TEXCOL, 3) and cen.dtype.kind == 'f'
+                        and np.isfinite(cen).all() and np.all((cen >= 0) & (cen <= 1.00001))):
+                    return recordar(lab, cen)
     except (OSError, ValueError, KeyError, EOFError, BadZipFile):
         pass
     lab, cen = texcol_entradas(rgb)
@@ -4468,12 +5365,12 @@ def _paleta_texcol(rgb, path):
         os.replace(tmp, dst)
     except OSError:
         pass  # es una caché: calcular sin ella sigue siendo válido
-    return lab, cen
+    return recordar(lab, cen)
 
 
 def texcol_pintar(img, labels, entradas):
     """Recolorea las entradas elegidas de `img` (RGBA float 0..1 de la misma textura): el color de la entrada, con el brillo
-    relativo de cada texel (el sombreado y las lineas se conservan). El alfa (banda toon) no se toca."""
+    relativo de cada texel (el sombreado y las lineas se conservan). El alfa (sin sombrear) no se toca."""
     out = img.copy()
     v = img[..., :3].max(-1)
     for e, c in entradas.items():
@@ -4497,7 +5394,11 @@ def _ssj_de_capas(ficha):
 
 def _cejas_ssj3_activo(ficha):
     """True si la correccion completa de cejas SSJ3 esta activa para esta ficha."""
-    v = ficha.get("_cejas_ssj3")
+    if ficha.get('_formas_b3') == 1 and ficha.get('_ssj3_nativa'):
+        return True
+    v = ficha.get("_ssj3_b3") if ficha.get('_modelo_b3') == 1 else None
+    if v is None:
+        v = ficha.get("_cejas_ssj3")
     if v is not None:
         return bool(int(v))
     return os.environ.get("DBZ3_CAC_CEJAS_SSJ3") == "1"
@@ -4617,7 +5518,7 @@ def _mascaras_ceja_malla(amb, parcheados):
     return out
 
 
-def texturas_ficha(amb, ficha, afs, solo_base=False, *, ceja_mallas=None):
+def texturas_ficha(amb, ficha, afs, solo_base=False, *, ceja_mallas=None, hornear=False):
     """Las texturas de cara de la ficha para este modelo: tipo de rostro (ficha.rostro), color de ojos (ficha.ojos) y
     cejas del color del pelo (c1). En las formas Super Saiyan (ficha._ssj = nivel) manda el juego: pelo y cejas rubios y
     ojos turquesa (su cara SSJ nativa si el donante la tiene; si no, la normal recoloreada); SSJ3 sin cejas.
@@ -4660,10 +5561,34 @@ def texturas_ficha(amb, ficha, afs, solo_base=False, *, ceja_mallas=None):
             except Exception:   # noqa: BLE001 (cejas negras)
                 ceja = None
     if fid is None and iris is None and ceja is None and not sin_cejas:
-        return {}
-    return texturas_rostro(amb, afs.entry(fid) if fid else None, gesto, iris, ceja, sin_cejas, solo_base,
-                            corregir_cejas=sin_cejas and corregir, ceja_mallas=ceja_mallas if (sin_cejas and corregir) else None,
-                            limpiar_donante=limpiar_donante)
+        return (amb, []) if hornear else {}
+    cache = None
+    if getattr(afs, 'revision_cache', None):
+        import cache_montaje
+        mascaras = [(int(ti), mask.shape, hashlib.sha256(np.ascontiguousarray(mask)).hexdigest())
+                    for ti, mask in sorted((ceja_mallas or {}).items())]
+        cache = cache_montaje.etapa(
+            afs, 'pre_color', 'rostro', hashlib.sha256(amb).hexdigest(), fid, gesto,
+            None if iris is None else list(map(float, iris)),
+            None if ceja is None else list(map(float, ceja)),
+            bool(sin_cejas), bool(solo_base), bool(corregir), bool(limpiar_donante), mascaras, hornear)
+        item = cache.leer()
+        if item is not None:
+            print('CAC-13: etapa pre_color reutilizada')
+            return item
+    res = texturas_rostro(amb, afs.entry(fid) if fid else None, gesto, iris, ceja, sin_cejas, solo_base,
+                          corregir_cejas=sin_cejas and corregir, ceja_mallas=ceja_mallas if (sin_cejas and corregir) else None,
+                          limpiar_donante=limpiar_donante)
+    if hornear:
+        # Guardar el AMB anterior al tinte evita volver a comprimir BC2 en
+        # cada cambio de ropa. La ruta de textura suelta sigue dando RGBA.
+        salida = bytearray(amb)
+        for ti, rgba in res.items():
+            _escribir_textura_dxt3(salida, ti, rgba)
+        res = bytes(salida), sorted(res)
+    if cache:
+        cache.guardar(res, sorted(afs.fuentes_cache.items()))
+    return res
 
 
 def _textura_principal(model, tris):
@@ -4825,10 +5750,10 @@ def rostro_texturas(model, P, dm, gesto=None, acum=None, n0=None, *, solo_frente
                 g = lambda yy, xx: src[np.clip(yy, 0, sh - 1), np.clip(xx, 0, sw - 1)]  # noqa: E731
                 c[mm] = ((1 - ay) * ((1 - ax) * g(y0, x0) + ax * g(y0, x0 + 1))
                          + ay * ((1 - ax) * g(y0 + 1, x0) + ax * g(y0 + 1, x0 + 1)))
-                # alfa = banda de la rampa, no se interpola: una banda intermedia salia como parches claros en la piel
+                # alfa = marca de sin sombrear: no se interpola
                 c[mm, 3] = g(np.rint(fy).astype(int), np.rint(fx).astype(int))[:, 3]
             col[m_h] = c
-        # la rampa de la piel del donante -> la del cuerpo (por banda: el alfa es la banda toon)
+        # la rampa de la piel del donante -> la del cuerpo (color medio; el alfa no elige fila)
         rd, rh = _rampa_piel(dm), _rampa_piel(model)
         if rd is not None and rh is not None:
             col[:, :3] = np.clip(col[:, :3] - rd + rh, 0, 1)
@@ -5214,7 +6139,16 @@ def texturas_rostro(host_bytes, donor_bytes=None, gesto=None, iris_rgb=None, cej
     n0 = len(base.tex)
     etiquetas = [None] + ([] if solo_base else sorted(l for l in base.variants() if "FACE" in l))
     acum, muestras = {}, {}
-    dvars = mr.Model(bytes(donor_bytes)).variants() if donor_bytes else {}
+    donante = mr.Model(bytes(donor_bytes)) if donor_bytes else None
+    dvars = donante.variants() if donante else {}
+
+    def expresion(modelo):
+        # use_variant sustituye los arrays y extiende estas dos listas in situ.
+        # El resto de datos del modelo de referencia son sólo de lectura.
+        import copy
+        copia = copy.copy(modelo)
+        copia.mats, copia.tex = list(modelo.mats), list(modelo.tex)
+        return copia
     dtex = {}
     if donor_bytes and corregir_cejas:
         # Limpiar la cara anfitriona ANTES de copiar la franja: una expresión puede dejar parte
@@ -5226,12 +6160,12 @@ def texturas_rostro(host_bytes, donor_bytes=None, gesto=None, iris_rgb=None, cej
             # antes de que la proyección bilineal y el gesto la deformen junto a los ojos.
             dtex = texturas_rostro(donor_bytes, sin_cejas=True, solo_base=solo_base, corregir_cejas=True)
     for lab in etiquetas:
-        hm = mr.Model(bytes(host_bytes))
+        hm = expresion(base)
         if lab and not hm.use_variant(lab):
             continue
         P, _ = hm.posed(pose_de(hm))
         if donor_bytes:
-            dm = mr.Model(bytes(donor_bytes))
+            dm = expresion(donante)
             nd = len(dm.tex)
             if lab:
                 num = re.search(r"_L(\d\d)_", lab)
@@ -5775,7 +6709,7 @@ def _pelo_pintado(dm, ht):
     """26/10 DS94: color con el que se pinta el bloque liso del pelo en el COMBATE. El inyector usa un solo texel
     (u0,v0) para todo el peinado y le aplica la rampa toon del anfitrion; si se pinta el color de la ficha (claro) y
     se deja la banda 0, la rampa gris lo apaga y Trunks salia palido/gris. Se mide el color FINAL que tendria el pelo
-    del donante en la columna de luz media (model_render._shade: color = base - rampa, banda < 15) y se pinta ese
+    del donante en la columna de luz media (model_render._shade: color = base - rampa fila 0, alfa < 0,99) y se pinta ese
     color en la banda 15 (sin rampa): el resultado es el color del original, no el de la rampa del anfitrion."""
     vals = []
     for t in ht:
@@ -5795,11 +6729,8 @@ def _pelo_pintado(dm, ht):
             vals.append(base)
         elif mat["shader"] != 0xFFFFFFFF and mat["shader"] < len(dm.tex):
             ramp = dm.tex[mat["shader"]]
-            rh, rw = ramp.shape[:2]
-            band = int(np.clip(round(al * 15), 0, 15))
-            yy = int(np.clip((band + 0.5) * rh / 16, 0, rh - 1))
-            xi = int(round(0.5 * (rw - 1)))     # luz media (la mediana del render del original)
-            vals.append(np.clip(base - mr.RAMP_K * ramp[yy, xi, :3], 0, 1))
+            xi = int(round(0.5 * (ramp.shape[1] - 1)))     # luz media (la mediana del render del original)
+            vals.append(np.clip(base - mr.RAMP_K * ramp[mr.FILA_TOON, xi, :3], 0, 1))
         else:
             vals.append(base)
     if not vals:
@@ -5969,11 +6900,9 @@ def _atlas_pelo(dm, ht, dvs, tris, Q, QN, lado=256):
         base = np.array(dm.tex[p["tx"]][p["y0"]:p["y1"], p["x0"]:p["x1"]], np.float32)
         if p["sh"] != 0xFFFFFFFF and p["sh"] < len(dm.tex):
             ramp = dm.tex[p["sh"]]
-            rh_, rw_ = ramp.shape[:2]
-            band = np.clip(np.round(base[..., 3] * 15), 0, 15)
-            yi = np.clip(((band + 0.5) * rh_ / 16).astype(int), 0, rh_ - 1)
-            xi = int(round(0.5 * (rw_ - 1)))
-            base[..., :3] = np.clip(base[..., :3] - ramp[yi, xi, :3], 0.0, 1.0)
+            xi = int(round(0.5 * (ramp.shape[1] - 1)))
+            base[..., :3] = np.where(base[..., 3:4] > 0.99, base[..., :3],   # sin sombrear
+                                     np.clip(base[..., :3] - ramp[mr.FILA_TOON, xi, :3], 0.0, 1.0))
         base[..., 3] = 1.0
         atlas[p["ry"]:p["ry"] + p["rh"], p["rx"]:p["rx"] + p["rw"]] = base
     mapa = {(p["tx"], p["sh"]): p for p in plan}
@@ -6204,16 +7133,49 @@ def _injertar_pelo_nativo(amb, model, P, zonas, donor_bytes, c1=CERO, c2=CERO, c
 OCULTAR_CON_TORSO = {"39_0": (14, 27)}   # cuerpo_traje -> tiras (hombreras de Bardock RWPAT1/LWPAT1)
 
 
-def combate_bin(amb, ficha, juego=None, afs=None):
+def _combate_con_cache(amb, ficha, juego, afs, mapa_vista):
+    """El AMB y su mapa de dibujos se guardan juntos, antes de exportar HMV1."""
+    import cache_montaje
+    cache = cache_montaje.etapa(afs, 'pre_vista', hashlib.sha256(amb).hexdigest(),
+                                ficha, os.path.abspath(juego or '.'))
+    if cache:
+        item = cache.leer()
+        if item is not None:
+            datos, resumen, mapa = item
+            mapa_vista.update(mapa)
+            print('CAC-13: etapa pre_vista reutilizada')
+            return datos, resumen
+    datos, resumen = combate_bin(amb, ficha, juego, afs, mapa_vista=mapa_vista)
+    if cache:
+        cache.guardar((bytes(datos), resumen, mapa_vista), sorted(afs.fuentes_cache.items()))
+    return datos, resumen
+
+
+def combate_bin(amb, ficha, juego=None, afs=None, *, mapa_vista=None):
     """combate_bin_base + CAC-07: `ocultar=i,j` (indices de draw del modelo) deja esas tiras sin primitivas
     (B_count = 0: el juego no las dibuja; la geometria sigue en el bin, no se borra nada)."""
+    if ficha.get('vest'):   # Vestuario por zonas: la ropa propia del catálogo sustituye a la de esas zonas
+        import vestuario
+        return vestuario.en_ficha(sys.modules[__name__], amb, ficha, juego, afs, mapa_vista)
+    if 'mod20' in ficha:
+        import modular20
+        # Los contenedores del 29 en US y EU pueden ser idénticos.
+        ruta = getattr(afs, 'path', None)
+        if ficha.get('cuerpo') == 29 and ruta and os.path.basename(os.path.dirname(os.path.abspath(ruta))).lower() != 'us':
+            raise ValueError('Lince requiere los datos de B3 US')
+        return modular20.montar(amb, ficha, juego)
+    if any(2800 <= int(ficha.get('orig%d' % i, -1)) < 2860 for i in range(1, 5)):
+        import piezas_nuevas
+        armado = piezas_nuevas.con_piezas(sys.modules[__name__], amb, ficha, juego, afs, mapa_vista)
+        if armado is not None:
+            return armado
     # Intentar con la pieza sustituida desactivada. Si no entra la capa,
     # recomponer desde el AMB original con su alternativa; nunca apilar.
     import razas_b3
     if not razas_b3.experimental() and razas_b3.seleccion(ficha):
         # Una receta importada tampoco puede apilar piezas «Libre» sobre el
         # conjunto nativo: la previa no las monta y alterarían los pesos/cola.
-        limpia = {k: v for k, v in ficha.items() if k not in {"capa1", "capa2", "capa3", "capa4", "b3_accesorios"}}
+        limpia = _sin_capas_raza(ficha)
         return _combate_con_capas(amb, limpia, juego, afs)
     restantes = capas_de(ficha) if afs is not None else []
     avisos = []
@@ -6228,7 +7190,7 @@ def combate_bin(amb, ficha, juego=None, afs=None):
             f.update(b3_torso=-1, ropa=0, orig3=-1)
         if "accesorios" in zonas:
             f["b3_accesorios"] = -1
-        data, r = _combate_con_capas(amb, f, juego, afs)
+        data, r = _combate_con_capas(amb, f, juego, afs, mapa_vista)
         entraron = {_zona_de_capa(c["parte"]) for c in r.get("capas", ()) if isinstance(c, dict) and "parte" in c}
         fallaron = zonas - entraron
         ganadores_pelo = {c["numero"] for c in r.get("capas", ())
@@ -6239,13 +7201,19 @@ def combate_bin(amb, ficha, juego=None, afs=None):
             if avisos:
                 r["capas"] = avisos + r.get("capas", [])
             return data, r
+        if ficha.get('dbz3_cac100_pulido') == 1:
+            raise ValueError('Montaje incompleto de capas: %s' % r.get('capas'))
         avisos.extend(c for c in r.get("capas", ()) if isinstance(c, str))
         restantes = [c for c in restantes if _zona_de_capa(c[1]) not in fallaron
                       and (c[1] != "pelo" or c[2] in ganadores_pelo)]
 
 
-def _combate_con_capas(amb, ficha, juego, afs):
-    data, r = combate_bin_base(amb, ficha, juego, afs)
+def _sin_capas_raza(ficha):
+    return {k: v for k, v in ficha.items() if k not in {"capa1", "capa2", "capa3", "capa4", "b3_accesorios"}}
+
+
+def _combate_con_capas(amb, ficha, juego, afs, mapa=None, *, base=None):
+    data, r = base if base is not None else combate_bin_base(amb, ficha, juego, afs)
     quitar = [int(x) for x in str(ficha.get("ocultar", "")).split(",") if x.strip().isdigit()]
     if int(ficha.get("b3_torso", -1)) >= 0:   # armadura del anfitrion que no es del torso y flota sin el (juez CAC-05)
         quitar += OCULTAR_CON_TORSO.get("%d_%d" % (int(ficha.get("cuerpo", 0)), int(ficha.get("traje", 0))), ())
@@ -6259,16 +7227,40 @@ def _combate_con_capas(amb, ficha, juego, afs):
         r = dict(r, ocultas=hechos)
         data = bytes(data)
     acc = accesorio_de(ficha) if afs is not None else -1
+    capas = capas_de(ficha) if afs is not None else []
+    if mapa is not None:
+        mapa.clear()  # cada reintento parte del AMB intacto, sin restos de la capa fallida
+        if acc >= 0 or capas:
+            from awg_vertex_buffer import AwgVertexBuffer
+            from b3_gateway import DrawTable
+            tabla = DrawTable(AwgVertexBuffer._parse(data))
+            mapa.update(base={(d['group_bone'], d['k']): i for i, d in enumerate(tabla.draws)}, capas={})
+    pulido = ficha.get('dbz3_cac100_pulido') == 1
+    inicio_accesorio = None
     if acc >= 0:   # CAC-07a: despues de ocultar (sus draws nuevos desplazan los indices)
+        if pulido and capas:
+            from awg_vertex_buffer import AwgVertexBuffer
+            inicio_accesorio = AwgVertexBuffer._parse(data).n
         try:
-            data, ra = injertar_accesorio_b3(data, acc, afs)
+            data, ra = injertar_accesorio_b3(data, acc, afs, prendas=ficha if ficha.get('_piezas_b3') == 1 else None)
             r = dict(r, accesorio=ra)
         except Exception as e:   # noqa: BLE001 (sin accesorio, nunca uno a medias)
+            if pulido:
+                raise
             r = dict(r, accesorio="FALLO %s: %s" % (type(e).__name__, e))
-    capas = capas_de(ficha) if afs is not None else []
     if capas:   # CAC-15 via Libre: las capas, tambien despues de ocultar
-        data, rc = injertar_capas_b3(data, capas, afs, ficha)
+        data, rc = injertar_capas_b3(data, capas, afs, ficha, tiras=mapa['capas'] if mapa else None,
+                                     inicio_accesorio=inicio_accesorio)
         r = dict(r, capas=rc)
+    if int(ficha.get('cuerpo', -1)) in (10, 30) and capas and any(p == 'pelo' for _, p, _ in capas):
+        import costuras_b3
+        data = costuras_b3.rematar(data)
+    # Las razas salen de combate_bin_base antes del paso de paleta normal.
+    # Aplicar las entradas sobre la misma textura fuente que vio el selector.
+    if ficha.get('texcol') and r.get('piezas_b3', {}).get('nativas'):
+        import cac17_materiales as materiales
+        data, tonos = materiales.paleta_raza(data, bytes(amb), ficha, sys.modules[__name__])
+        r = dict(r, texcol_raza=tonos)
     if ficha.get("material17") or ficha.get("pintura17"):
         import cac17_materiales as materiales
         data, editadas = materiales.aplicar(data, bytes(amb), ficha, sys.modules[__name__])
@@ -6321,9 +7313,8 @@ def combate_bin_base(amb, ficha, juego=None, afs=None):
                     amb = bytearray(parch)
                     ceja_mallas = _mascaras_ceja_malla(parch, parcheados)
                     r["cejas_ssj3_mat"] = sum(len(v) for v in parcheados.values())
-            caras = texturas_ficha(bytes(amb), ficha, afs, ceja_mallas=ceja_mallas)
-            for ti, rgba in caras.items():
-                _escribir_textura_dxt3(amb, ti, rgba)
+            texturado, caras = texturas_ficha(bytes(amb), ficha, afs, ceja_mallas=ceja_mallas, hornear=True)
+            amb = bytearray(texturado)
             if caras:
                 r["rostro"] = "texturas %s" % sorted(caras)
         except Exception as e:   # noqa: BLE001 (sin rostro: la cara del cuerpo)
@@ -6342,7 +7333,8 @@ def combate_bin_base(amb, ficha, juego=None, afs=None):
     hay_capa_pelo = _hay_pelo_capa(ficha)
     reemplaza_pelo = (hay_capa_pelo or bool(ficha.get("_pelo_fid")) or bool(pelo_cac2(ficha))
                       or (pelo_req > 0 and (pelo_req in PELOS_NATIVOS or _xv2_piezas_activas(juego))))
-    zonas = zonas_ficha(model, P, pelo_color=reemplaza_pelo)
+    rapido = getattr(afs, "seguro", False) or ficha.get('dbz3_cac100_pulido') == 1
+    zonas = zonas_ficha(model, P, pelo_color=reemplaza_pelo, rapido=rapido, afs=afs)
     partes = ficha.get("partes", [CERO] * 4)
     c1, c2 = tuple(ficha.get("c1", CERO)), tuple(ficha.get("c2", CERO))
     c1 = _c1_capas(ficha, c1)
@@ -6351,6 +7343,11 @@ def combate_bin_base(amb, ficha, juego=None, afs=None):
     # alteraba la deteccion por color (dejando residuos en Trunks) y pintaba sobre la textura facial.
     color = {0: tuple(partes[0]), 1: tuple(partes[1]), 2: tuple(partes[2]), 3: tuple(partes[3]),
              "pelo": CERO if hay_capa_pelo else c1}
+    if ficha.get('_piezas_b3') == 1:
+        import unidades_b3
+        datos, r['prendas_b3'] = unidades_b3.pintar(sys.modules[__name__], model, ficha)
+        amb = bytearray(datos)
+        color.update({k: CERO for k in range(4)})
     # 25/10: la parte que lleva prenda B3 se tine en la prenda (_aplicar_piezas_b3); aqui no, que pintaba el cuello y los
     # brazos de Goku (sus huesos cuentan como torso) del color de la camiseta
     for zb, k in B3_ZONAS.items():
@@ -6361,10 +7358,14 @@ def combate_bin_base(amb, ficha, juego=None, afs=None):
     logo = int(ficha.get("logo", 0))
     disco = disco_logo(model, P, zonas) if logo > 0 else None
     codigo = {0: 1, 1: 2, 2: 3, 3: 4, "pelo": 5}
+    por_tex = {}
+    if rapido:
+        for i, mi in enumerate(model.tri_mat):
+            por_tex.setdefault(model.mats[mi]["tex"], []).append(i)
     for t in texs:
         ti, w, h = t["idx"], t["w"], t["h"]
-        tri = [i for i in range(len(model.tris)) if model.mats[model.tri_mat[i]]["tex"] == ti and zonas[i] in codigo
-               and color[zonas[i]] != CERO]
+        indices = por_tex.get(ti, ()) if rapido else (i for i in range(len(model.tris)) if model.mats[model.tri_mat[i]]["tex"] == ti)
+        tri = [i for i in indices if zonas[i] in codigo and color[zonas[i]] != CERO]
         pinta_logo = disco is not None and any(model.mats[model.tri_mat[i]]["tex"] == ti and zonas[i] == 0
                                                and _tri_en_disco(P[model.tris[i]], disco)
                                                for i in range(len(model.tris)))
@@ -6405,7 +7406,7 @@ def combate_bin_base(amb, ficha, juego=None, afs=None):
             out[sel] = tin[sel]
         if pinta_logo:
             r["logo_texeles"] = r.get("logo_texeles", 0) + pintar_logo(out, model, P, zonas, ti, logo, disco)
-        out[..., 3] = rgba[..., 3]   # el alfa es la banda de la rampa: no se toca
+        out[..., 3] = rgba[..., 3]   # el alfa marca sin sombrear: no se toca
         import cac17_materiales as materiales
         original = amb[a:a + w * h]
         anterior = (np.clip(rgba, 0, 1) * 255 + 0.5).astype(np.uint8)
@@ -6469,7 +7470,8 @@ def combate_bin_base(amb, ficha, juego=None, afs=None):
         except Exception as e:   # noqa: BLE001
             r["ropa"] = "FALLO %s: %s" % (type(e).__name__, e)
     if afs is not None:
-        amb_b3, piezas_b3 = _aplicar_piezas_b3(bytes(amb), ficha, juego, afs, tintar=True)
+        encargo = dict(ficha, _modelo_sin_tinte=model) if ficha.get('dbz3_cac100_pulido') == 1 else ficha
+        amb_b3, piezas_b3 = _aplicar_piezas_b3(bytes(amb), encargo, juego, afs, tintar=True)
         amb = bytearray(amb_b3)
         if piezas_b3:
             r["piezas_b3"] = piezas_b3
@@ -6491,12 +7493,89 @@ ID_HEROE = 63        # plaza pedida al roster (44-63 = extra). Si esta ocupada r
 MOD_HEROE = "heroe_propio"   # mods/heroe_propio: el heroe de la ficha activa como PERSONAJE NUEVO (heroe.cpp IdPropio)
 
 
+def _ficha_de_forma(ficha, cambia_modelo, cambia_pelo=False):
+    """Los ordinales pertenecen a la malla/atlas de origen, no al personaje."""
+    f = ficha.copy()
+    if cambia_modelo:
+        if 'mod20' in f:
+            raise ValueError('No se puede cambiar de anfitrión dentro de una receta modular')
+        # CAC-17 identifica la textura por su contenido y sí puede conservarse.
+        for key in ('ocultar', 'texcol'):
+            f.pop(key, None)
+        if ficha.get('_piezas_b3') == 1:
+            import unidades_b3
+            f['texcol'] = unidades_b3.entre_formas(ficha)
+    if cambia_pelo:
+        # Al pasar de Base a SSJ tampoco puede ganar el proveedor R17 sobre
+        # el pelo de la forma. La ficha original queda disponible para la vuelta.
+        f.pop('pelo_r17', None)
+        f.pop('pelo_fid_cac2', None)
+        for _, parte, n in capas_de(ficha):
+            if parte == 'pelo':
+                f.pop('capa%d' % n, None)
+                f.pop('capa%d_quitar' % n, None)
+    return f
+
+
+def _otras_saiyan(afs, fid, ficha, juego, resumen, out, del_traje):
+    """Completar huecos y filas no SSJ sólo si el cuerpo tiene el banco de su estilo."""
+    cuerpo = int(ficha['cuerpo'])
+    if cuerpo != int(ficha.get('donante', 0)) or not out:
+        return
+    row = rb.IDS[cuerpo]
+    traje = int(ficha.get('traje', 0))
+    fin = min(row['forms'], 8)
+    if int(ficha.get('ssj', 3)) < len(SSJ_FORMAS[cuerpo]) - 1:
+        fin = min(fin, out[-1][1] + 1)
+    montados = {i: data for data, i in out}
+    for i, ref in enumerate(row['form_models'][:fin]):
+        if not i or i in montados:
+            continue
+        otro, modelo = ref
+        previa = next((j for j in montados if row['form_models'][j] == ref), None)
+        if previa is not None:
+            # Trunks comparte el 391. Una receta posterior seguirá pudiendo separar la fila.
+            data = montados[previa]
+            detalle = {'comparte': previa}
+        else:
+            if otro == cuerpo:
+                if modelo >= len(del_traje):
+                    continue
+                nuevo = del_traje[modelo]
+            else:
+                if (cuerpo, traje) in EXTRA_FORMAS:
+                    continue  # no mezclar con otro traje por posición
+                source = rb.IDS.get(otro) or rb.DB['form_ids'][str(otro)]
+                per = source.get('models_per_costume', 1)
+                nuevo = source['models'][min(traje, len(source['models']) // per - 1) * per + modelo]
+            fk = _ficha_de_forma(ficha, nuevo != fid, otro != cuerpo)
+            if otro != cuerpo:
+                fk.update(pelo=0, c1=CERO, c2=CERO, pelo_r17='')
+            data, detalle = combate_bin(afs.entry(nuevo), fk, juego, afs)
+            detalle['fid_forma'] = nuevo
+        out.append((data, i))
+        montados[i] = data
+        resumen.setdefault('montaje_formas', {})[i] = detalle
+    out.sort(key=lambda par: par[1])
+
+
 def formas_ssj(afs, fid, ficha, juego, r):
     """Modelos de las formas Super Saiyan (ficha ssj = 1..3, por defecto las 3) de un heroe Saiyan: el mismo cuerpo, con el
     pelo SSJ nativo que corresponde a su peinado (SSJ_PELO) y sin tinte (el rubio del juego). Solo si el estilo
     (donante del moveset) tiene esas formas: la transformacion, sus animaciones y su aura son las del estilo.
     Devuelve [(bytes, forma_del_donante), ...] (vacia: sin formas)."""
+    if ficha.get('vest'):
+        import vestuario
+        return vestuario.formas(sys.modules[__name__], afs, fid, ficha, juego, r)
+    if 'mod20' in ficha:
+        import modular20
+        return modular20.formas(afs, fid, ficha, juego, r, SSJ_FORMAS)
     import razas_b3
+    if any(2800 <= int(ficha.get('orig%d' % i, -1)) < 2860 for i in range(1, 5)):
+        import piezas_nuevas
+        armadas = piezas_nuevas.con_formas(sys.modules[__name__], afs, fid, ficha, juego, r)
+        if armadas is not None:
+            return armadas
     nativas_b3 = razas_b3.formas(afs, fid, ficha, juego, r, combate_bin)
     if nativas_b3 is not None:
         return nativas_b3
@@ -6544,6 +7623,9 @@ def formas_ssj(afs, fid, ficha, juego, r):
             fid_k = bajo
         # texcol usa indices de textura del modelo base: en formas SSJ sobreescribia el pelo dorado o la cara.
         extra = {"_ssj": k, "_ssj_nativa": fid_k != fid, "_ssj3_nativa": (k == 3 and fid_k != fid), "texcol": ""}   # la cara del nivel (texturas_ficha)
+        if ficha.get('_piezas_b3') == 1:
+            import unidades_b3
+            extra['texcol'] = unidades_b3.entre_formas(ficha)
         if pelo == 0 and fid_k != fid:   # su propio peinado: la forma tal cual es en el juego
             fk = dict(ficha, pelo=0, c1=CERO, c2=CERO, **extra)
         else:                            # otro peinado (o el cuerpo no trae este nivel): el pelo SSJ que le corresponde
@@ -6551,12 +7633,21 @@ def formas_ssj(afs, fid, ficha, juego, r):
             if bajo is not None:         # sobre el SSJ nativo mas bajo (pelo rubio debajo, cara SSJ)
                 fid_k = bajo
                 fk["_ssj_nativa"] = True
+        if ficha.get('_formas_b3') == 1 or ficha.get('_piezas_b3') == 1:
+            fk = _ficha_de_forma(fk, fid_k != fid, cambia_pelo=True)
+            # Hay un traje nativo que remite TODAS sus formas al mismo bin (281).
+            if (cuerpo == ficha.get('donante', 0) and pelo == 0 and i is not None
+                    and i < len(del_traje) and del_traje[i] == fid and (cuerpo, traje) not in EXTRA_FORMAS):
+                fk = dict(ficha)
+                fid_k = fid
         datos_k, rk = combate_bin(afs.entry(fid_k), fk, juego, afs)
         out.append((datos_k, formas[k]))
         r["ssj%d" % k] = "cuerpo %d, %s" % (fid_k, rk.get("pelo", "pelo nativo"))
         r.setdefault("montaje_formas", {})[formas[k]] = rk
         if "pelo_r17" in rk:
             r["ssj%d_r17" % k] = rk["pelo_r17"]
+    if ficha.get('_formas_b3') == 1:
+        _otras_saiyan(afs, fid, ficha, juego, r, out, del_traje)
     return out
 
 
@@ -6579,6 +7670,12 @@ def formas_cuerpo_nativo(afs, ficha, juego, r):
         return None
     row = rb.IDS[cuerpo]
     refs = row.get("form_models", [])[1:]
+    if ficha.get('_formas_b3') == 1:
+        # Videl y A-17/A-18 tienen modelos de invitados en las técnicas. El
+        # número de formas de char372 es 1, no se anuncian como transformaciones.
+        refs = refs[:min(7, max(0, row['forms'] - 1))]
+        if not refs:
+            return []
     if not refs:
         return None
     traje = max(int(ficha.get("traje", 0)), 0)
@@ -6588,7 +7685,10 @@ def formas_cuerpo_nativo(afs, ficha, juego, r):
     for indice, (donante, forma) in enumerate(refs, 1):
         if extra and donante == cuerpo:   # CAC-02: traje extra de mod: su modelo de esta forma (uno por forma, en orden)
             model_fid = extra[min(indice, len(extra) - 1)]
-            data, detalle = combate_bin(afs.entry(model_fid), dict(ficha, pelo=0, cara=0), juego, afs)
+            fk = dict(ficha, pelo=0, cara=0)
+            if ficha.get('_formas_b3') == 1:
+                fk = _ficha_de_forma(ficha, model_fid != extra[0])
+            data, detalle = combate_bin(afs.entry(model_fid), fk, juego, afs)
             out.append((data, indice))
             r["nativa_forma%d" % indice] = dict(fid=model_fid, de="traje extra %d" % traje)
             r.setdefault("montaje_formas", {})[indice] = detalle
@@ -6599,7 +7699,10 @@ def formas_cuerpo_nativo(afs, ficha, juego, r):
         per = source.get("models_per_costume", 1)
         tr = min(costume, len(source["models"]) // per - 1)
         model_fid = source["models"][tr * per + forma]
-        data, detalle = combate_bin(afs.entry(model_fid), dict(ficha, pelo=0, cara=0), juego, afs)
+        fk = dict(ficha, pelo=0, cara=0)
+        if ficha.get('_formas_b3') == 1:
+            fk = _ficha_de_forma(ficha, model_fid != _modelos_traje(cuerpo, traje)[0])
+        data, detalle = combate_bin(afs.entry(model_fid), fk, juego, afs)
         out.append((data, indice))
         r["nativa_forma%d" % indice] = dict(fid=model_fid, de=donante)
         r.setdefault("montaje_formas", {})[indice] = detalle
@@ -6612,22 +7715,66 @@ def escribir_personaje_propio(juego, slot, ficha, args_txt, datos, r, fid, ssj=(
     el icono, el retrato y la cara del marcador los renderiza roster_build del propio modelo. ficha.txt = lo que el juego
     compara (sin el donante, que se puede cambiar entre combates: heroe.cpp lo vuelve a poner en marcha)."""
     exportar = mod_nombre != MOD_HEROE   # 1.5.6: copia aparte (mods/heroe_<nombre>): sin ID pedido, con celda y con sus tecnicas
+    seguro = recetas.robusto(juego)
+    lince = 'mod20' in ficha and ficha.get('cuerpo') == 29
+    if lince:
+        import modular20
+        receta, _, _, _ = modular20.resolver(ficha, juego)
+        if (ssj or fid != KFID[29][0] or r.get('mod20') != receta or
+                r.get('modelo_b3_sha256') != modular20.sha(datos)):
+            raise ValueError('El montaje de Lince no coincide con su receta base')
+    nativas_b3 = ficha.get('_formas_b3') == 1
+    if nativas_b3:
+        indices = [i for _, i in ssj]
+        if indices != sorted(set(indices)) or any(not 1 <= i <= 7 for i in indices):
+            raise ValueError('Índices de forma repetidos, desordenados o fuera de 1..7')
+    marea = ficha.get('marea20') == 1
+    if marea:
+        import marea20
+        host_us = os.path.basename(os.path.dirname(os.path.abspath(afs.path))).lower() == 'us'
+        marea20.comprobar_ficha(ficha, mod_nombre, host_us)
+        if ssj or any(re.fullmatch(r'forma[1-7]', k) for k in ficha):
+            raise ValueError('Nudo de Marea sólo se equipa en forma base')
+    nimba = ''
+    donante = int(ficha.get('donante', 0))
+    nimba_exportado = False
+    clave_taller = ficha.get('taller20')
+    informe_taller = r.get('piezas_b3', {}).get('originales', {})
+    taller_us = (bool(clave_taller) and informe_taller.get('taller20') == clave_taller
+                 and afs is not None and os.path.basename(os.path.dirname(afs.path)).lower() == 'us')
+    baile_acelerado = exportar and taller_us and lince and donante == 29
+    if 'nimba21' in ficha:
+        import nimba_editor21
+        nimba = nimba_editor21.preparar(ficha, datos, r, fid, ssj, afs)
+        seguro = True  # modelos por contenido, sin sobrescribir modelos/base.bin
+        if exportar and taller_us:
+            donante = nimba_editor21.ESTILO_EXPORTADO
+            nimba_exportado = True
     mod = os.path.join(juego, "mods", mod_nombre)
     os.makedirs(os.path.join(mod, "modelos"), exist_ok=True)
-    with open(os.path.join(mod, "modelos", "base.bin"), "wb") as fh:
-        fh.write(datos)
+    def modelo(nombre, data):
+        if seguro:
+            return recetas.bin_inmutable(mod, nombre, data)
+        rel = "modelos/%s.bin" % nombre
+        with open(os.path.join(mod, rel), "wb") as fh:
+            fh.write(data)
+        return rel
+
+    # El catálogo deja elegir el color de Kaioken incluso antes de teñirlo.
+    # Si el modelo vestido coincide byte a byte con la base, el juego puede reutilizarla.
+    if (ficha.get('vest') and str(ficha.get('mod20', '')).startswith('1:saiyan:')
+            and int(ficha.get('donante', 0)) == 0 and len(ssj) > 1
+            and ssj[0][1] == 1 and ssj[1][1] == 2 and ssj[0][0] == datos):
+        ssj = ssj[1:]
+    modelos = [modelo("base", datos)]
     nombre = "".join(c for c in str(ficha.get("nombre") or "Heroe") if c.isprintable() and c not in "\"\\")[:24] or "Heroe"
-    modelos = ["modelos/base.bin"]
     for k, (datos_k, _) in enumerate(ssj, 1):   # formas Super Saiyan desbloqueadas: un modelo por forma
-        modelos.append("modelos/ssj%d.bin" % k)
-        with open(os.path.join(mod, "modelos", "ssj%d.bin" % k), "wb") as fh:
-            fh.write(datos_k)
+        modelos.append(modelo("ssj%d" % k, datos_k))
     # formas_donante se evita (SUB_HEROE_EXPORT, 1/11): con esa clave el clon no lanza las tecnicas especiales (0x24A). Se quedan
     # TODAS las formas del donante hasta la ultima SSJ y modelo_forma da a cada una su modelo (la anterior mas cercana).
     maxf = max([f for _, f in ssj] or [0])
     mf = [sum(1 for _, f in ssj if f <= i) for i in range(maxf + 1)]
     if afs is not None and any(re.fullmatch(r"forma[1-7]", k) for k in ficha):
-        import recetas
         hechas = recetas.aplicar_formas(juego, mod, ficha, afs, modelos, mf)
         if hechas:
             r["formas_receta"] = hechas
@@ -6637,16 +7784,35 @@ def escribir_personaje_propio(juego, slot, ficha, args_txt, datos, r, fid, ssj=(
     toml = (("# Generado por vista_heroe.py --exportar (Modo Heroe, ficha %d). Mod normal: editable. Receta en receta.toml.\n"
              if exportar else "# Generado por vista_heroe.py --combate (Modo Heroe, ficha %d). No editar: se rehace al confirmar.\n") +
             "[personaje]\nnombre = \"%s\"\n%sdonante = %d\nmodelos = [%s]\n%s%s") % (
-        slot, nombre, "" if exportar else "id = %d\n" % ID_HEROE, int(ficha.get("donante", 0)),
+        slot, nombre, "" if exportar else "id = %d\n" % ID_HEROE, donante,
         ", ".join('"%s"' % m for m in modelos), formas, "" if exportar else "celda = false\n")
+    toml += nimba
+    if taller_us and donante == 0 and not (marea or nimba):
+        toml += "cac_genkidama26 = true\n"
+    if taller_us and donante != ficha.get("cuerpo") and not (marea or nimba):
+        toml += "apoyo_cac26 = true\n"
+    if baile_acelerado:
+        toml += 'ayudantes = %s\n' % rb.toml_list(rb.ACCEL_AYUDANTE)
     if r.get("formas_receta"):
         pedidas = recetas.formas_de_ficha(ficha)
         colors = {str(i): pedidas[i][1] for i in r["formas_receta"] if pedidas[i][1]}
         if colors:
             # Metadato de autoría; no hay consumidor del fogonazo en el runtime.
             toml += "cac_estallido_forma = { " + ", ".join('%s = "%s"' % par for par in colors.items()) + " }\n"
+    if ficha.get('vest'):
+        import vestuario
+        if vestuario.con_cinturon(ficha, afs):
+            toml += 'cola_cinturon = true\n'
     import razas_b3
-    if not razas_b3.experimental() and razas_b3.seleccion(ficha):
+    if 'mod20' in ficha and ficha.get('cuerpo') in (0, 29, 35):
+        toml += 'fisica = %d\n' % ficha['cuerpo']
+    elif (ficha.get('dbz3_cac100_pulido') == 1 and ficha.get('traje', 0) == 0 and
+            ficha.get('cuerpo') in (10, 13, 39) and not ficha.get('cac100') and
+            not r.get('formas_receta') and not any(ficha.get('orig%d' % k, -1) >= 0 for k in range(1,5))):
+        # La ropa pertenece al esqueleto del cuerpo, no al estilo de lucha.
+        toml += 'fisica = %d\n' % ficha['cuerpo']
+    elif (not razas_b3.experimental() and razas_b3.seleccion(ficha)) or (
+            nativas_b3 and ficha.get('cuerpo') == ficha.get('donante') and ficha.get('cuerpo') in rb.IDS):
         # El bin intacto necesita tambien sus cadenas fisicas en el roster.
         # Sin declararlas, forms_config las deja vacias (cola/ropa rigidas).
         toml += 'fisica = "donante"\n'
@@ -6659,36 +7825,96 @@ def escribir_personaje_propio(juego, slot, ficha, args_txt, datos, r, fid, ssj=(
             toml += 'capsulas_nativas = [123, 124]\n'
     caps = [int(x) for x in str(ficha.get("capsulas") or "").split(",") if x.strip().isdigit()]
     if exportar:   # tecnicas equipadas (la definitiva primero) + las capsulas de transformacion del donante de cada forma
-        fc = (rb.IDS.get(int(ficha.get("donante", 0))) or {}).get("form_caps", [])
+        if nimba_exportado:
+            caps = nimba_editor21.capsulas_exportadas(caps)
+            r["aviso"] = "Nimba exportada con estilo 36 y definitiva 128 para conservar su forma base."
+        d_ids = rb.IDS.get(donante) or {}
+        fc = d_ids.get("form_caps", [])
         trans = [fc[f] for f in range(1, max([g for _, g in ssj] or [0]) + 1) if f < len(fc) and fc[f]]
-        d_ids = rb.IDS.get(int(ficha.get("donante", 0))) or {}
+        if nativas_b3:
+            # Siete filas de absorción de Bu, una sola definitiva 123. No gastar
+            # siete huecos ni desplazar las técnicas equipadas al exportar.
+            # Las naves son objetos de resurrección, no pasos de P+K+G.
+            # Conservar su modelo y la elección explícita, sin autoequiparlas.
+            trans = list(dict.fromkeys(t for t in trans if t not in (405, 406)))
+            caps = list(dict.fromkeys(caps))
         # orden: tecnicas equipadas, las de serie del donante (especial/definitiva) y al final las transformaciones (1/11: delante, la especial no salia)
         caps = [c for c in caps if c not in trans] + [c for c in d_ids.get("caps", []) if c and c not in trans and c not in caps]
+        if nativas_b3:
+            # El roster sólo toma las primeras siete. Con técnicas propias y
+            # las de serie, la última transformación podía quedar fuera.
+            caps = caps[:7 - len(trans)]
         caps = caps + [t for t in trans if t not in caps]
+        if lince:
+            # La lista de serie de algunos estilos incluye sus transformaciones.
+            prohibidas = {x for e in rb.IDS.values() for x in e.get('form_caps', ()) if x}
+            if baile_acelerado:
+                prohibidas.discard(rb.ACCEL_DANCE)
+            caps = [c for c in caps if c not in prohibidas]
+            if baile_acelerado:
+                caps = list(dict.fromkeys(caps))[:7]
+                if rb.ACCEL_DANCE not in caps:
+                    caps = caps[:6] + [rb.ACCEL_DANCE]
+            args_txt = ";".join(x for x in args_txt.split(";")
+                                if not x.startswith(("capsulas=", "modelo_eu=", "modelo_donante=", "revision_b3=")))
+            if caps:
+                args_txt += ";capsulas=" + ",".join(map(str, caps))
         r["transformaciones"] = trans
+        cuerpo = ficha.get("cuerpo")
+        anfitrion = rb.DEFINITIVA_BASE_CAC.get(cuerpo)
+        if anfitrion and not ssj and taller_us and cuerpo == donante:
+            capsula_base = anfitrion[0]
+            if capsula_base not in caps:
+                caps.append(capsula_base)
+            toml += "cac_definitiva_base = %d\n" % capsula_base
         if caps:
             toml += "capsulas_nativas = [%s]\n" % ", ".join(str(x) for x in caps)
+    if marea:
+        toml += marea20.preparar(mod, datos, ficha, host_us, recetas._atomico)
     pose = ficha.get("foto_pose", 0)
+    giro_pecho = ficha.get("giro_pecho", 0)
+    giros = rb.cac18_giros(ficha.get("postura18"), giro_pecho)
+    if ficha.get("cuerpo", 0) < 100 and giros:
+        toml += 'cac18_postura = "' + "|".join(f"{h},{e},{g}" for (h, e), g in sorted(giros.items())) + '"\n'
     if pose in (1, 2) and ficha.get("cuerpo", 0) < 100:
         toml += 'retrato_fuente = "modelo"\ncac_foto_pose = %d\ncac_foto_yaw = %d\n' % (
             pose, max(-40, min(40, ficha.get("foto_yaw", 22))))
     for clave, k in (("aura_color", "aura_col"), ("ki_color", "ki_col")):   # C4: colores desbloqueados con los maestros
         if ficha.get(k):
             toml += '%s = "%s"\n' % (clave, ficha[k])
-    with open(os.path.join(mod, "personaje.toml"), "w", encoding="utf-8", newline="\n") as fh:
-        fh.write(toml)
+    config = os.path.join(mod, "personaje.toml")
+    sello = os.path.join(mod, "ficha.txt")
+    if seguro:
+        tomllib.loads(toml)
+        if not exportar and os.path.isfile(sello):
+            # El juego consulta ficha.txt antes de decidir si necesita montar.
+            # Retirar la marca anterior antes de publicar referencias distintas.
+            os.replace(sello, sello + ".anterior")
+        recetas._atomico(config, toml.encode("utf-8"))
+    else:
+        with open(config, "w", encoding="utf-8", newline="\n") as fh:
+            fh.write(toml)
     if exportar:
-        r.update(fid=fid, mod=mod, donante=int(ficha.get("donante", 0)), nombre=nombre, capsulas=caps)
+        r.update(fid=fid, mod=mod, donante=donante, nombre=nombre, capsulas=caps)
         escribir_receta(mod, nombre, ficha, args_txt, r)
         return r
     quitar = [x for x in args_txt.split(";") if not x.startswith(("donante=", "_cejas_ssj3="))]
-    with open(os.path.join(mod, "ficha.txt"), "w", encoding="utf-8", newline="\n") as fh:
-        fh.write(";".join(quitar) + "\n")
+    txt_sello = ";".join(quitar) + "\n"
+    if seguro:
+        recetas._atomico(sello, txt_sello.encode("utf-8"))
+    else:
+        with open(sello, "w", encoding="utf-8", newline="\n") as fh:
+            fh.write(txt_sello)
     for viejo in ("heroe_ficha%d" % slot,):   # el traje extra de antes (misma ficha): fuera de la lista (no se borra)
         d = os.path.join(juego, "mods", viejo)
         if os.path.isdir(d):
             open(os.path.join(d, ".disabled"), "w").close()
     r.update(fid=fid, mod=mod, id_pedido=ID_HEROE, donante=int(ficha.get("donante", 0)), nombre=nombre)
+    if ficha.get('dbz3_cac100_piezas') == 1 and ficha.get('cac100'):
+        from cac100 import cara
+        cara(sys.modules[__name__], afs, mod, ficha, datos, nombre, juego)
+        r['cara'] = 'ok'
+        return r
     # studies 9b: su cara (ui/_vista/icono.png, del propio modelo) para la franja de la escena de saga (pasarela::CaraDe)
     try:
         import subprocess  # noqa: PLC0415
@@ -6703,14 +7929,17 @@ def escribir_personaje_propio(juego, slot, ficha, args_txt, datos, r, fid, ssj=(
 def escribir_receta(mod, nombre, ficha, args_txt, r):
     """receta.toml: lo que hace falta para rehacer el personaje con el juego de OTRA persona (IDs de piezas, colores,
     donante, tecnicas). Sin arte ni modelos: es lo unico que se puede compartir."""
-    ficha_txt = ";".join(x for x in args_txt.split(";") if not x.startswith(("cv=", "ut=", "excluidas=", "_cejas_ssj3=")))
+    ficha_txt = ";".join(x for x in args_txt.split(";") if not x.startswith(("cv=", "ut=", "excluidas=", "_cejas_ssj3=", "_modelo_b3=", "_ssj3_b3=", "_formas_b3=", "_piezas_b3=", "_piezas_nuevas=", "dbz3_cac100_", "dbz3_modelo_sin_limites=", "sello100=", "banco20=")))
     xv2 = str(r.get("fuente", "")).startswith("xv2")
     txt = ("# Receta de heroe (DBZ Budokai 3 HD). Sin arte ni modelos: se puede compartir.\n"
            "# Se rehace con:  python \"mod center hd/cac/vista_heroe.py\" --juego <carpeta del juego> --receta receta.toml\n"
-           "# El modelo se arma con las piezas del juego de quien la abre (si usa Xenoverse 2 y no lo tiene, usa piezas de B3).\n"
+           "# Los modelos del Taller requieren la misma biblioteca local y su manifiesto firmado.\n"
+           "# Las fichas clásicas se montan con las piezas del juego de quien las abre.\n"
            "version = 1\n[receta]\nnombre = %s\ndonante = %d\ncapsulas = [%s]\nusa_xv2 = %s\nficha = %s\n"
            % (json.dumps(nombre, ensure_ascii=False), int(ficha.get("donante", 0)), ", ".join(str(x) for x in r.get("capsulas", [])),
               "true" if xv2 else "false", json.dumps(ficha_txt, ensure_ascii=False)))
+    if r.get("donante") != int(ficha.get("donante", 0)):
+        txt += "donante_exportado = %d\n" % r["donante"]
     exc = [int(x) for x in str(ficha.get("excluidas") or "").split(",") if x.strip().isdigit()]
     if exc:   # HER02: las tecnicas de OTRO donante no viajan; se declaran para no anunciar algo que no se puede lanzar
         txt += ("tecnicas_excluidas = [%s]\nnota = \"Tecnicas de otro donante excluidas: el personaje nuevo solo lanza "
@@ -6718,24 +7947,40 @@ def escribir_receta(mod, nombre, ficha, args_txt, r):
     for clave, k in (("aura_color", "aura_col"), ("ki_color", "ki_col")):
         if ficha.get(k):
             txt += '%s = "%s"\n' % (clave, ficha[k])
-    with open(os.path.join(mod, "receta.toml"), "w", encoding="utf-8", newline="\n") as fh:
-        fh.write(txt)
+    ruta = os.path.join(mod, "receta.toml")
+    recetas.respaldar(ruta)
+    recetas._atomico(ruta, txt.encode("utf-8"))
 
 
 def escribir_mod_combate(juego, slot, ficha, args_txt, afs, mod_nombre=MOD_HEROE):
     """mods/heroe_ficha<slot>/: un TRAJE EXTRA del cuerpo (traje.toml de roster_build: se anade detras de los del
     juego) con el modelo tenido + ficha.txt (los valores con que se hizo: el juego solo lo usa si coinciden)."""
+    if 'mod20' in ficha:
+        import modular20
+        modular20.resolver(ficha, juego)
+        if ficha['cuerpo'] == 29 and not ficha.get('nombre'):
+            ficha = dict(ficha, nombre='Lince')  # Nunca crear un traje extra de la plaza 29.
+    if ficha.get('cac100'):
+        from cac100 import Sesion, activo
+        if not activo(ficha):
+            raise ValueError('Esta receta requiere habilitar las piezas CAC100 locales')
+        return Sesion(juego, afs, ficha).combate(sys.modules[__name__], juego, slot, args_txt, afs, mod_nombre)
     if XV2_CUERPO[0] <= ficha.get("cuerpo", 0) <= XV2_CUERPO[1]:   # C6: cuerpo propio de piezas XV2
         datos, r = modelo_xv2(afs, ficha, juego)
         return escribir_personaje_propio(juego, slot, ficha, args_txt, datos, r, -1, formas_xv2(afs, ficha, juego, r), mod_nombre=mod_nombre, afs=afs)
     if 100 <= ficha.get("cuerpo", 0) <= 105:   # G06a: malla CaC completa; ninguna superficie B3
         datos, r = modelo_ut(afs, ficha, juego)
         return escribir_personaje_propio(juego, slot, ficha, args_txt, datos, r, -1, mod_nombre=mod_nombre, afs=afs)
+    if 'nimba21' in ficha:
+        import nimba_editor21
+        nimba_editor21.validar(ficha, afs)
+        if not ficha.get('nombre') or ficha.get('donante') != 35:
+            raise ValueError('Nimba necesita nombre y estilo 35 para la plaza propia')
     fids = KFID.get(ficha.get("cuerpo", 0))
     fid = fids[min(max(ficha.get("traje", 0), 0), len(fids) - 1)]
     datos, r = combate_bin(afs.entry(fid), ficha, juego, afs)
     if ficha.get("nombre") is not None:
-        return escribir_personaje_propio(juego, slot, ficha, args_txt, datos, r, fid, formas_ssj(afs, fid, ficha, juego, r),
+        return escribir_personaje_propio(juego, slot, ficha, args_txt, datos, r, fid, () if ficha.get("marea20") == 1 else formas_ssj(afs, fid, ficha, juego, r),
                                          mod_nombre=mod_nombre, afs=afs)
     mod = os.path.join(juego, "mods", "heroe_ficha%d" % slot)
     os.makedirs(os.path.join(mod, "modelos"), exist_ok=True)
@@ -6924,28 +8169,6 @@ def modelo_ut(afs, ficha, juego):
     return datos, r
 
 
-def leer_ficha(txt):
-    """--ficha "cuerpo=0;traje=2;partes=30,20,20|0,0,0|0,0,0|0,0,0;pelo=1;c1=60,0,0;c2=0,0,0;logo=1;scouter=1"."""
-    f = {}
-    for par in txt.split(";"):
-        if "=" not in par:
-            continue
-        k, v = par.split("=", 1)
-        k = k.strip()
-        if k == "partes":
-            f[k] = [tuple(int(x) for x in p.split(",")) for p in v.split("|")]
-        elif k in ("c1", "c2", "ojos", "piel"):
-            f[k] = tuple(int(x) for x in v.split(","))
-        elif k in ("nombre", "xv2", "aura_col", "ki_col", "capsulas", "excluidas", "ocultar", "texcol", "material17", "pintura17", "pelo_r17") or k.startswith("capa") or k == "cv" or re.fullmatch(r"(?:forma|estallido)[1-7]", k):
-            f[k] = v
-        else:
-            try:
-                f[k] = int(v)
-            except ValueError as e:
-                raise ValueError("Valor no numérico o clave no reconocida en ficha: %s" % k) from e
-    return f
-
-
 def _slug(nombre):
     import re, unicodedata  # noqa: PLC0415
     s = unicodedata.normalize("NFKD", str(nombre)).encode("ascii", "ignore").decode().lower()
@@ -6957,6 +8180,8 @@ def exportar_personaje(juego, ficha_txt, afs):
     colores, personaje.toml, receta.toml). Independiente del heroe y de heroe_propio; un nombre repetido da heroe_<nombre>_2.
     -> dict con estado: ok | sin_id (no queda plaza: queda desactivado, nada se borra) | fallo."""
     f = leer_ficha(ficha_txt)
+    if os.environ.get('REX_DBZ3_CAC_FORMAS_B3') == '1' and f.get('cuerpo', 0) in rb.IDS:
+        f['_formas_b3'] = 1  # exportación desde el kit sin proceso C++
     if f.get("cuerpo", 0) not in KFID and not 100 <= f.get("cuerpo", 0) <= 115:
         return {"estado": "fallo", "motivo": "cuerpo %s sin modelo" % f.get("cuerpo")}
     mods = os.path.join(juego, "mods")
@@ -6994,8 +8219,22 @@ def exportar_main(a, ficha_txt, excluidas=None):
     salida = a.salida
     resultado = os.path.join(salida, "importar.json" if a.receta else "exportar.json")
     try:
-        afs = abrir_afs(a.us, tempfile.mkdtemp(prefix="vista_heroe_"), a.juego)
-        r = exportar_personaje(a.juego, ficha_txt, afs)
+        if a.receta and recetas.robusto(a.juego):
+            with open(a.receta, "rb") as fh:
+                raw = fh.read(recetas.MAX_RECETA + 1)
+            if len(raw) > recetas.MAX_RECETA:
+                raise ValueError("La receta de héroe es demasiado grande")
+            doc = tomllib.loads(raw.decode("utf-8"))
+            if type(doc.get("version")) is not int or doc["version"] != 1:
+                raise ValueError("Versión de receta de héroe no admitida")
+            ficha_txt = doc["receta"]["ficha"]
+            excluidas = doc["receta"].get("tecnicas_excluidas")
+            f = leer_ficha(ficha_txt)
+            if "cuerpo" not in f or ("partes" in f and (not 4 <= len(f["partes"]) <= 6 or any(len(p) != 3 for p in f["partes"]))):
+                raise ValueError("Receta de héroe sin cuerpo o con colores inválidos")
+        with tempfile.TemporaryDirectory(prefix="vista_heroe_") as work:
+            afs = abrir_afs(a.us, work, a.juego)
+            r = exportar_personaje(a.juego, ficha_txt, afs)
         if excluidas:
             r["tecnicas_excluidas"] = [int(x) for x in excluidas]
             r["aviso"] = ((r.get("aviso") + " | ") if r.get("aviso") else "") + \
@@ -7005,42 +8244,29 @@ def exportar_main(a, ficha_txt, excluidas=None):
         traceback.print_exc()
         r = {"estado": "fallo", "motivo": "%s: %s" % (type(e).__name__, e)}
     print("vista_heroe: exportar: %s" % r)
-    with open(resultado, "w", encoding="utf-8") as fh:
-        json.dump({k: v for k, v in r.items() if isinstance(v, (str, int, list, type(None)))}, fh, ensure_ascii=False)
+    recetas._atomico(resultado, json.dumps({k: v for k, v in r.items() if isinstance(v, (str, int, list, type(None)))},
+                                          ensure_ascii=False).encode("utf-8"))
     return 0 if r["estado"] != "fallo" else 1
-
-
-def limpiar_fichas(salida, guardar=12):
-    """Las vistas de ficha (f_*.malla) se acumulan al editar: deja las `guardar` mas nuevas."""
-    fs = sorted((os.path.join(salida, n) for n in os.listdir(salida) if n.startswith("f_") and n.endswith(".malla")),
-                key=os.path.getmtime, reverse=True)
-    for p in fs[guardar:]:
-        for q in (p, p + ".texcol", os.path.splitext(p)[0] + ".json"):
-            try:
-                os.remove(q)
-            except OSError:
-                pass
-
-
-def ficha_de_archivo(path):
-    # Base más siete recetas de 4096 B codificadas en hex y su metadato.
-    with open(path, "rb") as fh:
-        datos = fh.read(65537)
-    if not datos or len(datos) > 65536:
-        raise ValueError("Ficha vacía o mayor de 65536 bytes")
-    return datos.decode("utf-8")
 
 
 def catalogo_cac2(ficha, ssj):
     """Mismos índices que publica escribir_personaje_propio, sin conceder cápsulas."""
+    if 'mod20' in ficha and ficha.get('cuerpo') == 29:
+        return [(0, 0)]
     fc = (rb.IDS.get(int(ficha.get("donante", 0))) or {}).get("form_caps", [])
     fin = max((i for _, i in ssj), default=0)
-    return [(0, 0)] + [(i, int(fc[i] or 0)) for i in range(1, min(fin, 7) + 1) if i < len(fc) and fc[i]]
+    if ficha.get('_formas_b3') == 1 and ficha.get('donante') == 35:
+        fin = min(fin, 3)  # 4..7: participantes de la técnica, no atuendos
+    exactas = {i for _, i in ssj}
+    return [(0, 0)] + [(i, int(fc[i] or 0)) for i in range(1, min(fin, 7) + 1)
+                       if i < len(fc) and fc[i] and ('mod20' not in ficha or i in exactas)]
 
 
 def modelo_forma_cac2(afs, fid, ficha, juego, forma):
     r = {}
     ssj = formas_ssj(afs, fid, ficha, juego, r)
+    if 'mod20' in ficha and forma and forma not in {i for _, i in ssj}:
+        raise ValueError('Forma modular sin modelo propio')
     if forma not in dict(catalogo_cac2(ficha, ssj)):
         raise ValueError("Forma no asociada a una cápsula del donante: %s" % forma)
     if forma:
@@ -7100,7 +8326,7 @@ def validar_aleatorio(a, ap):
     return 0
 
 
-def main():
+def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--juego", required=True, help="carpeta del juego (la de dbz3.exe)")
     ap.add_argument("--salida", default=None, help="cache de vistas escribible (por defecto ingame_ui/heroe_vista)")
@@ -7116,7 +8342,9 @@ def main():
     entrada.add_argument("--ficha", default=None, help='vista de la ficha: "cuerpo=0;traje=2;partes=h,s,v|...;pelo=1;'
                     'c1=h,s,v;c2=h,s,v;logo=1;scouter=1" (con --clave)')
     ap.add_argument("--clave", default=None, help="nombre del fichero de la ficha (f_<hash>): <clave>.malla")
+    ap.add_argument("--miniatura", action="store_true", help="incluye el PNG de la galería al probar ropa")
     ap.add_argument("--retrato-cac2", action="store_true", help="renderiza el retrato elegido en el creador")
+    ap.add_argument("--paleta-rapida", action="store_true", help="montaje CaC: cálculo de paleta y caché NPZ rápidos")
     ap.add_argument("--catalogo-cac2", action="store_true", help="enumera formas montadas y sus cápsulas")
     ap.add_argument("--validar-aleatorio", metavar="PETICION", help="valida el atuendo de Aleatorio sin guardar el héroe")
     ap.add_argument("--vista-cac2", action="store_true", help="usa índices del roster para --forma-vista")
@@ -7127,7 +8355,7 @@ def main():
                     "(mods/heroe_fichaN, colores cocidos en las texturas)")
     ap.add_argument("--exportar", type=int, default=0, help="con --ficha: exporta el heroe como personaje aparte (mods/heroe_<nombre>)")
     ap.add_argument("--receta", default=None, help="receta.toml de un heroe exportado: rehace su mod con el juego de quien la abre")
-    a = ap.parse_args()
+    a = ap.parse_args(argv)
     if a.ficha_archivo is not None:
         try:
             a.ficha = ficha_de_archivo(a.ficha_archivo)
@@ -7146,14 +8374,21 @@ def main():
             ap.error("--validar-aleatorio solo admite una ficha de vista")
         return validar_aleatorio(a, ap)
     cargar_trajes_extra(a.juego)   # CAC-02: antes de mirar KFID (vista previa, miniaturas y combate de trajes de mods)
-    global CACHE_ANIMS
+    global CACHE_ANIMS, CACHE_TEXCOL
     CACHE_ANIMS = os.path.join(salida, "cache", "anims")
+    CACHE_TEXCOL = os.path.join(salida, "cache", "texcol")
+    if a.paleta_rapida:
+        os.environ["DBZ3_CAC_TEXCOL_RAPIDO"] = "1"
+        os.environ["DBZ3_CAC_TEXCOL_NPZ_BUFFER"] = "1"
+        print("CAC-13: paleta rapida activa", flush=True)
     if (a.ficha and a.exportar) or a.receta:
         fd = os.open(os.path.join(salida, "montaje.log"), os.O_WRONLY | os.O_CREAT | os.O_TRUNC)
         os.dup2(fd, 1)
         os.dup2(fd, 2)
         sys.stdout = sys.stderr = open(fd, "w", encoding="utf-8", buffering=1)
         if a.receta:
+            if recetas.robusto(a.juego):
+                return exportar_main(a, None)
             with open(a.receta, "rb") as fh:
                 rec = tomllib.load(fh)["receta"]
             a.ficha = rec["ficha"]
@@ -7166,13 +8401,17 @@ def main():
         os.dup2(fd, 2)
         sys.stdout = sys.stderr = open(fd, "w", encoding="utf-8", buffering=1)
         f = leer_ficha(a.ficha)
-        if f.get("cuerpo", 0) not in KFID and not 100 <= f.get("cuerpo", 0) <= 115:
+        if not f.get("cac100") and f.get("cuerpo", 0) not in KFID and not 100 <= f.get("cuerpo", 0) <= 115:
             print("vista_heroe: cuerpo %s sin modelo" % f.get("cuerpo"))
             return 2
         t0 = time.time()
-        afs = abrir_afs(a.us, tempfile.mkdtemp(prefix="vista_heroe_"), a.juego)
-        r = escribir_mod_combate(a.juego, a.combate, f, a.ficha, afs)
-        print("vista_heroe: combate de la ficha %d: %s (%.1f s)" % (a.combate, r, time.time() - t0))
+        work = tempfile.mkdtemp(prefix="vista_heroe_")
+        try:
+            afs = abrir_afs(a.us, work, a.juego)
+            r = escribir_mod_combate(a.juego, a.combate, f, a.ficha, afs)
+            print("vista_heroe: combate de la ficha %d: %s (%.1f s)" % (a.combate, r, time.time() - t0))
+        finally:
+            shutil.rmtree(work, ignore_errors=True)
         # C4: la historia del Heroe en Dragon Universe se monta en el mismo momento que su cuerpo propio (al pulsar JUGAR
         # se lee todo junto); sin estas campanas "Empezar" lanza las misiones de siempre (heroe.cpp DuDisponible)
         try:
@@ -7186,26 +8425,36 @@ def main():
         return 3 if rc else 0   # el juego lo avisa en su registro (heroe_ui.cpp)
     if a.ficha:
         f = leer_ficha(a.ficha)
+        if f.get('cac100'):
+            from cac100 import Sesion, activo
+            if not activo(f):
+                ap.error('Piezas CAC100 desactivadas')
+            with tempfile.TemporaryDirectory(prefix='cac100_') as work:
+                afs = abrir_afs(a.us, work, a.juego)
+                return Sesion(a.juego, afs, f).previa(sys.modules[__name__], a, afs, salida)
         if (a.catalogo_cac2 or a.retrato_cac2 or a.forma_vista is not None) and 100 <= f.get("cuerpo", 0) <= 115:
             ap.error("--forma-vista requiere un cuerpo nativo de B3")
         if 100 <= f.get("cuerpo", 0) <= 115:   # G06a/C6: exportar exactamente el modelo del combate
             work = tempfile.mkdtemp(prefix="vista_cac_ut_")
-            afs = abrir_afs(a.us, work, a.juego)
-            datos, r = (modelo_xv2(afs, f, a.juego, previa=True) if f["cuerpo"] >= XV2_CUERPO[0] else modelo_ut(afs, f, a.juego))
-            m = mr.Model(datos)
-            if r.get("fuente", "").startswith("xv2:"):
-                from xv2_cuerpo_vista import habilitar
-                habilitar(m)
-            dst = os.path.join(salida, (a.clave or "f_prueba") + ".malla")
-            exportar_malla(m, pose_de(m), dst, afs, int(f.get("donante", 0)))
-            # El avatar UT completo puede superar el presupuesto de vértices de
-            # ImGui. La tira usa EXACTAMENTE esta malla, UV y materiales, sin LOD
-            # ni huecos; el combate mantiene la geometría completa.
-            # K: la vista previa del menu pinta la .malla en 3D (Pintar3D); la tira de 12 giros (9 s de raster por software)
-            # solo es el marcador mientras carga: 1 solo fotograma pequeno (el juego deduce los giros de ancho/alto)
-            tira(m, 512, 1).save(os.path.splitext(dst)[0] + ".png")   # lo que ve el jugador al elegir: a 192 px salia borrosa, con cara y pelo en manchas
-            print("vista_heroe: cuerpo UT -> %s (%s)" % (dst, r["fuente"]))
-            return 0
+            try:
+                afs = abrir_afs(a.us, work, a.juego)
+                datos, r = (modelo_xv2(afs, f, a.juego, previa=True) if f["cuerpo"] >= XV2_CUERPO[0] else modelo_ut(afs, f, a.juego))
+                m = mr.Model(datos)
+                if r.get("fuente", "").startswith("xv2:"):
+                    from xv2_cuerpo_vista import habilitar
+                    habilitar(m)
+                dst = os.path.join(salida, (a.clave or "f_prueba") + ".malla")
+                exportar_malla(m, pose_de(m), dst, afs, int(f.get("donante", 0)))
+                # El avatar UT completo puede superar el presupuesto de vértices de
+                # ImGui. La tira usa EXACTAMENTE esta malla, UV y materiales, sin LOD
+                # ni huecos; el combate mantiene la geometría completa.
+                # K: la vista previa del menu pinta la .malla en 3D (Pintar3D); la tira de 12 giros (9 s de raster por software)
+                # solo es el marcador mientras carga: 1 solo fotograma pequeno (el juego deduce los giros de ancho/alto)
+                tira(m, 512, 1).save(os.path.splitext(dst)[0] + ".png")   # lo que ve el jugador al elegir: a 192 px salia borrosa, con cara y pelo en manchas
+                print("vista_heroe: cuerpo UT -> %s (%s)" % (dst, r["fuente"]))
+                return 0
+            finally:
+                shutil.rmtree(work, ignore_errors=True)
         fids = KFID.get(f.get("cuerpo", 0))
         if not fids:
             print("vista_heroe: cuerpo %s sin modelo" % f.get("cuerpo"))
@@ -7213,53 +8462,120 @@ def main():
         fid = fids[min(max(f.get("traje", 0), 0), len(fids) - 1)]
         t0 = time.time()
         global PROGRESO
-        PROGRESO = a.progreso
+        PROGRESO = None if f.get('vest') else a.progreso   # cambiar de prenda dura menos que la barra
         progreso(1, 6, "abriendo el juego")
         work = tempfile.mkdtemp(prefix="vista_heroe_")
-        afs = abrir_afs(a.us, work, a.juego)
-        if a.retrato_cac2:
-            cfg = {"cac_foto_pose": f.get("foto_pose"), "cac_foto_yaw": f.get("foto_yaw")}
-            if not rb.cac_foto(cfg):
-                ap.error("Pose o giro de retrato fuera de rango")
-            datos, _ = combate_bin(afs.entry(fid), f, a.juego, afs)
-            dst = os.path.join(salida, (a.clave or "f_prueba") + ".png")
-            retratos = rb.select_images(cfg, os.path.join(salida, "_sin_ui"), datos, (512, 512),
-                                        want=("retrato",), fetch=afs.entry)[1]
-            Image.fromarray(retratos[0]).save(dst + ".tmp", format="PNG")
-            os.replace(dst + ".tmp", dst)
-            return 0
-        if a.catalogo_cac2:
-            ssj = formas_ssj(afs, fid, f, a.juego, {})
-            destino = os.path.join(salida, (a.clave or "f_prueba") + ".formas")
-            with open(destino + ".tmp", "w", encoding="ascii") as fh:
-                for indice, cap in catalogo_cac2(f, ssj):
-                    print(indice, cap, file=fh)
-            os.replace(destino + ".tmp", destino)
-            return 0
-        progreso(2, 6, "modelo base")
-        dst = os.path.join(salida, (a.clave or "f_prueba") + ".malla")
-        if a.forma_vista is None:
-            r = ficha_malla(mr.Model(afs.entry(fid)), f, a.juego, dst, afs)
-        else:
-            try:
-                montar = modelo_forma_cac2 if a.vista_cac2 else modelo_previa_forma
-                datos, r = montar(afs, fid, f, a.juego, a.forma_vista)
-            except ValueError as e:
-                ap.error(str(e))
-            m = mr.Model(datos)
-            exportar_malla(m, pose_de(m), dst, afs, int(f.get("cuerpo", 0)))
-            tira(m, 512, 1).save(os.path.splitext(dst)[0] + ".png")
-        vent, tope, exc = tope_info(r)   # CAC-13: el sidecar que lee el juego (aviso y bloqueo de Confirmar)
         try:
-            with open(os.path.splitext(dst)[0] + ".json", "w", encoding="utf-8") as fh:
-                json.dump({"ventanas": vent, "tope": tope, "excedido": exc, "anims_cache": CACHE_HIT,
-                           "ms": int((time.time() - t0) * 1000)}, fh)
-        except OSError:
-            pass
-        progreso(6, 6, "guardado")
-        limpiar_fichas(salida)
-        print("vista_heroe: ficha %s (fid %d) -> %s %s (%.1f s)" % (a.ficha, fid, dst, r, time.time() - t0))
+            afs = abrir_afs(a.us, work, a.juego)
+            if a.retrato_cac2:
+                cfg = {"cac_foto_pose": f.get("foto_pose"), "cac_foto_yaw": f.get("foto_yaw")}
+                if not rb.cac_foto(cfg):
+                    ap.error("Pose o giro de retrato fuera de rango")
+                datos, _ = combate_bin(afs.entry(fid), f, a.juego, afs)
+                dst = os.path.join(salida, (a.clave or "f_prueba") + ".png")
+                retratos = rb.select_images(cfg, os.path.join(salida, "_sin_ui"), datos, (512, 512),
+                                            want=("retrato",), fetch=afs.entry)[1]
+                imagen = Image.fromarray(retratos[0]).convert('RGBA')
+                if not imagen.getchannel('A').getbbox():
+                    ap.error("El retrato no contiene píxeles visibles")
+                imagen.save(dst + ".tmp", format="PNG")
+                os.replace(dst + ".tmp", dst)
+                return 0
+            if a.catalogo_cac2:
+                ssj = formas_ssj(afs, fid, f, a.juego, {})
+                destino = os.path.join(salida, (a.clave or "f_prueba") + ".formas")
+                with open(destino + ".tmp", "w", encoding="ascii") as fh:
+                    for indice, cap in catalogo_cac2(f, ssj):
+                        print(indice, cap, file=fh)
+                os.replace(destino + ".tmp", destino)
+                return 0
+            progreso(2, 6, "modelo base")
+            dst = os.path.join(salida, (a.clave or "f_prueba") + ".malla")
+            # H-08: la caché (vista, piezas, catálogo, etapas) no depende del atajo de
+            # paleta rápida: se prepara siempre; --paleta-rapida solo acelera el cálculo.
+            import cache_montaje
+            cache_montaje.preparar(afs, f, salida, a.juego)
+            if not re.fullmatch(r"[A-Za-z0-9_-]+", a.clave or "f_prueba"):
+                ap.error("Clave de vista no válida")
+            # HMV1 es la señal de listo del consumidor. Preparar sidecars y
+            # tope antes de publicar la malla (los lectores no ven éxito a medias).
+            with tempfile.TemporaryDirectory(prefix=".cac-vista-", dir=salida) as lote:
+                return _vista_ficha(a, ap, f, fid, afs, t0, dst, lote)
+        finally:
+            shutil.rmtree(work, ignore_errors=True)
+    return _vistas_nativas(a, salida)
+
+
+def _vista_ficha(a, ap, f, fid, afs, t0, destino, lote=None):
+    dst = os.path.join(lote, os.path.basename(destino)) if lote else destino
+    import cache_montaje
+    miniatura_ropa = bool(f.get("vest") and getattr(a, "miniatura", False))
+    cache = cache_montaje.vista(afs, f, fid, a) if lote and 'mod20' not in f and not miniatura_ropa else None
+    if _recuperar_vista(cache, dst, destino, t0, a.salida):
         return 0
+    montaje_combate = [] if f.get("tope13") == 1 and (afs.seguro or f.get("reusar_tope13") == 1 or f.get('_modelo_b3') == 1) else None
+    ficha_sha256 = hashlib.sha256(a.ficha.encode('utf-8')).hexdigest() if f.get('vest') and 'mod20' in f else None
+    vista_publicada = (destino, ficha_sha256) if lote and miniatura_ropa and ficha_sha256 else None
+    if a.forma_vista is None:
+        r = ficha_malla(mr.Model(afs.entry(fid)), f, a.juego, dst, afs, montaje_combate=montaje_combate,
+                        miniatura_ropa=miniatura_ropa, vista_publicada=vista_publicada)
+        if vista_publicada and not os.path.isfile(dst):
+            # Se conserva la malla, su sello y sus archivos de animación y tope.
+            os.replace(os.path.splitext(dst)[0] + '.png', os.path.splitext(destino)[0] + '.png')
+            print("vista_heroe: miniatura con malla ya validada", destino)
+            return 0
+    else:
+        try:
+            montar = modelo_forma_cac2 if a.vista_cac2 else modelo_previa_forma
+            datos, r = montar(afs, fid, f, a.juego, a.forma_vista)
+        except ValueError as e:
+            ap.error(str(e))
+        m = mr.Model(datos)
+        # La forma elegida en la galería también necesita la postura y los
+        # tramos de rampa del cuerpo base. Identificar el AMB que se dibujó.
+        pulido = f.get('dbz3_cac100_pulido') == 1
+        exportar_malla(m, pose_de(m), dst, afs, int(f.get("cuerpo", 0)),
+                       ficha=f if pulido or 'nimba21' in f else None)
+        if pulido:
+            r['modelo_b3_sha256'] = hashlib.sha256(datos).hexdigest()
+        tira(m, 512, 1).save(os.path.splitext(dst)[0] + ".png")
+    vent, tope, exc = tope_info(r)   # CAC-13: el sidecar que lee el juego (aviso y bloqueo de Confirmar)
+    if f.get("tope13") == 1 and a.forma_vista is None:
+        # La previa simplificada no representa el presupuesto del bin de combate.
+        progreso(5, 6, "comprobando ventanas de combate")
+        combate, resumen = montaje_combate[0] if montaje_combate else combate_bin(afs.entry(fid), f, a.juego, afs)
+        vent, tope, exc = tope_real_cac13(combate, resumen)
+    try:
+        meta = os.path.splitext(dst)[0] + ".json"
+        with open(meta + ".tmp", "w", encoding="utf-8") as fh:
+            info = {"ventanas": vent, "tope": tope, "excedido": exc, "anims_cache": CACHE_HIT,
+                    "ms": int((time.time() - t0) * 1000)}
+            if montaje_combate:
+                info["tope_reusado"] = True
+            if ficha_sha256:
+                info['ficha_sha256'] = ficha_sha256
+            if 'modelo_b3_sha256' in r:
+                info['modelo_b3_sha256'] = r['modelo_b3_sha256']
+                info['capas_b3'] = [c['numero'] for c in r.get('capas', ()) if isinstance(c, dict) and 'numero' in c]
+            mixto = linea_mixto(r, f) if a.forma_vista is None else None
+            if mixto:
+                info["cac11"] = mixto.replace('"', "'")
+            json.dump(info, fh, ensure_ascii=False)
+        os.replace(meta + ".tmp", meta)
+    except OSError:
+        if lote:
+            raise
+    if cache and not exc:
+        cache_montaje.conservar(cache, dst)
+    if lote:
+        _publicar_vista(dst, destino)
+    progreso(6, 6, "guardado")
+    limpiar_fichas(a.salida)
+    print("vista_heroe: ficha %s (fid %d) -> %s %s (%.1f s)" % (a.ficha, fid, destino, r, time.time() - t0))
+    return 0
+
+
+def _vistas_nativas(a, salida):
     if a.lienzo17:
         import cac17_materiales as materiales
         cid, traje, tex = (int(x) for x in a.lienzo17.split("_"))
@@ -7270,8 +8586,11 @@ def main():
     if a.texcol:   # CAC-17: solo la lista de texturas del cuerpo (sin tocar la malla que la vista previa ya tiene cargada)
         cid_, t_ = (int(x) for x in a.texcol.split("_"))
         work = tempfile.mkdtemp(prefix="vista_heroe_")
-        m = mr.Model(abrir_afs(a.us, work, a.juego).entry(KFID[cid_][t_]))
-        escribir_texcol(m, zonas_ficha(m, m.posed(pose_de(m))[0]), os.path.join(salida, a.texcol + ".malla"))
+        try:
+            m = mr.Model(abrir_afs(a.us, work, a.juego).entry(KFID[cid_][t_]))
+            escribir_texcol(m, zonas_ficha(m, m.posed(pose_de(m))[0]), os.path.join(salida, a.texcol + ".malla"))
+        finally:
+            shutil.rmtree(work, ignore_errors=True)
         return 0
     marca = os.path.join(salida, "_generando")
     try:
@@ -7316,6 +8635,7 @@ def main():
                       % (nombre, fid, dst, nt, ntex, time.time() - t0))
         print("vista_heroe: %d tiras hechas en %s" % (hechas, salida))
     finally:
+        shutil.rmtree(work, ignore_errors=True)
         try:
             os.remove(marca)
         except OSError:

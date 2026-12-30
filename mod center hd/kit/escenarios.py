@@ -30,8 +30,20 @@ def _toml(path):
     except ImportError:          # Python < 3.11
         from kit.nucleo import read_toml  # noqa: PLC0415
         return read_toml(path)
-    with open(path, "rb") as fh:
-        return tomllib.load(fh)
+    # El juego (src/escenarios.cpp) lee stage.toml linea a linea y admite claves repetidas (`nubes`: una por parte;
+    # los campos de Infinite World la traen); tomllib no, y el resumen los daba por ilegibles. Se queda la primera.
+    vistas, lineas = set(), []
+    with open(path, encoding="utf-8-sig") as fh:
+        for ln in fh:
+            if ln.lstrip().startswith("["):
+                vistas = set()
+            clave = ln.split("=", 1)[0].strip()
+            if "=" in ln and not clave.startswith("#"):
+                if clave in vistas:
+                    continue
+                vistas.add(clave)
+            lineas.append(ln)
+    return tomllib.loads("".join(lineas))
 
 
 def datos():

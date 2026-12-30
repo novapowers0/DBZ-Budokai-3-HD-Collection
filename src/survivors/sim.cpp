@@ -12,7 +12,9 @@ uint32_t Sim::Azar() {   // xorshift64*
 }
 
 void Sim::Aparecer(int i) {
-  const float a = Azar01() * 6.2831853f, r = kAnilloMin + (kAnilloMax - kAnilloMin) * Azar01();
+  float a = Azar01() * 6.2831853f;
+  if (frente > 0 && Azar01() < frente) a = frente_a + (a - 3.1415927f) * 0.35f;   // rework: por delante de quien corre, +-63 grados
+  const float r = kAnilloMin + (kAnilloMax - kAnilloMin) * Azar01();
   x[i] = jx + std::cos(a) * r, y[i] = jy + std::sin(a) * r;
   fase[i] = Azar01();
   tapado_[i] = 0;

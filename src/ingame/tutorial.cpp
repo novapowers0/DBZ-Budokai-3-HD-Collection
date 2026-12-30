@@ -10,6 +10,7 @@
 #include <mutex>
 #include <set>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include <imgui.h>
@@ -134,7 +135,10 @@ class Panel : public rex::ui::ImGuiDialog {
       return;
     }
     if (dbz3::GameDimmed() || dbz3::OverlayOpen()) return;   // el F1 o el launcher encima: espera
-    const uint16_t b = PadAhora(), pressed = uint16_t(b & ~last_);
+    uint16_t b = PadAhora();
+    if (ImGui::IsKeyDown(ImGuiKey_Enter)) b |= kA;
+    if (ImGui::IsKeyDown(ImGuiKey_Escape) || ImGui::IsKeyDown(ImGuiKey_Backspace)) b |= kB;
+    const uint16_t pressed = uint16_t(b & ~last_);
     last_ = b;
     const float t = float(ImGui::GetTime());
     if (!shown_) {   // recien abierto: encima de todo (los paneles de los modos se crearon antes) y sin la tecla que entro
@@ -199,8 +203,10 @@ class Panel : public rex::ui::ImGuiDialog {
       dbz3::launcher::DeferUi([] {
         uint16_t b = 0;
         if (auto* in = Input()) {
-          rex::input::X_INPUT_STATE st = {};
-          if (in->GetStateForUI(0, &st) == 0) b = static_cast<uint16_t>(st.gamepad.buttons);
+          for (uint32_t i = 0; i < 4; ++i) {
+            rex::input::X_INPUT_STATE st{};
+            if (in->GetStateForUI(i, &st) == 0) b |= static_cast<uint16_t>(st.gamepad.buttons);
+          }
         }
         pad = b;
         pendiente = false;
@@ -257,46 +263,49 @@ bool Abrir(const char* id, Paso titulo, const std::vector<Paso>& pasos) {
 // comprobados en el codigo de cada modo) ----
 bool Mostrar(const char* id) {
   using V = std::vector<Paso>;
-  const std::string k = id ? id : "";
-  if (k == "hub")
-    return Abrir("hub", {"HUB", "HUB"},
-                 V{{"Aquí están los modos nuevos: Tag Team, Online, retos y más.",
+  const std::string_view k = id ? id : "";
+  if (k == "hub") {
+    static const V pasos{{"Aquí están los modos nuevos: Tag Team, Online, retos y más.",
                     "Here are the new modes: Tag Team, Online, challenges and more."},
                    {"Una fila en gris significa que te falta algo. El bocadillo dice qué.",
                     "A greyed-out row means something is missing. The bubble says what."},
                    {"Pulsa A para entrar. B vuelve al menú.", "Press A to enter. B goes back to the menu."},
-                   {"Tu progreso se guarda solo.", "Your progress is saved automatically."}});
-  if (k == "retos")
-    return Abrir("retos", {"Retos", "Challenges"},
-                 V{{"Elige un reto de la lista. Cada grupo tiene su estilo.",
+                   {"Tu progreso se guarda solo.", "Your progress is saved automatically."}};
+    return Abrir("hub", {"HUB", "HUB"}, pasos);
+  }
+  if (k == "retos") {
+    static const V pasos{{"Elige un reto de la lista. Cada grupo tiene su estilo.",
                     "Pick a challenge from the list. Each group has its own style."},
                    {"Lee la regla especial o el tiempo antes de empezar.",
                     "Read the special rule or time limit before starting."},
                    {"Si pierdes, puedes reintentar o dejar el reto (la partida queda guardada).",
                     "If you lose, you can retry or leave (the run stays saved)."},
-                   {"Pulsa \"Guardar y salir\" para seguir otro día.", "Press \"Save and quit\" to continue another day."}});
-  if (k == "heroe")
-    return Abrir("heroe", {"Modo Héroe", "Hero Mode"},
-                 V{{"Crea tu héroe: raza, cuerpo, apariencia y estilo.", "Create your hero: race, body, look and style."},
+                   {"Pulsa \"Guardar y salir\" para seguir otro día.", "Press \"Save and quit\" to continue another day."}};
+    return Abrir("retos", {"Retos", "Challenges"}, pasos);
+  }
+  if (k == "heroe") {
+    static const V pasos{{"Crea tu héroe: raza, cuerpo, apariencia y estilo.", "Create your hero: race, body, look and style."},
                    {"El cuerpo es el modelo; el estilo, los golpes (de un maestro u otro luchador).",
                     "The body is the model; the style is the moves (from a master or another fighter)."},
                    {"LB/RB cambian el estilo, también entre combates. La estrella marca a un maestro (da bonus).",
                     "LB/RB change the style, also between fights. The star marks a master (gives a bonus)."},
-                   {"Una misión son 3 combates seguidos. Cada victoria da experiencia.",
-                    "A mission is 3 fights in a row. Each win gives experience."},
-                   {"Sube de nivel para más vida y daño.", "Level up for more health and damage."}});
-  if (k == "satan")
-    return Abrir("satan", {"Leyenda de Mr. Satán", "Legend of Hercule"},
-                 V{{"Mr. Satán se enfrenta a 11 retadores en los Juegos de Cell.",
+                   {"Cada saga son varios combates con su historia. Cada victoria da experiencia.",
+                    "Each saga is several fights with its own story. Each win gives experience."},
+                   {"Sube de nivel para más vida y daño.", "Level up for more health and damage."}};
+    return Abrir("heroe", {"Modo Héroe", "Hero Mode"}, pasos);
+  }
+  if (k == "satan") {
+    static const V pasos{{"Mr. Satán se enfrenta a 11 retadores en los Juegos de Cell.",
                     "Mr. Satan faces 11 challengers at the Cell Games."},
                    {"Antes de empezar, elige el nivel del COM (Novato, Experto, Avanzado) con arriba y abajo.",
                     "Before starting, pick the computer level (Novice, Expert, Advanced) with up and down."},
                    {"Cada ronda es un combate. Si pierdes, reintenta.", "Each round is a fight. If you lose, retry."},
                    {"Ganas puntos con los golpes, combos y llaves, como en Budokai 1.",
-                    "You score points with hits, combos and throws, as in Budokai 1."}});
-  if (k == "dragon_world")
-    return Abrir("dragon_world", {"Dragon World", "Dragon World"},
-                 V{{"Mueve a tu personaje casilla a casilla (A). RB cambia el personaje que mueves.",
+                    "You score points with hits, combos and throws, as in Budokai 1."}};
+    return Abrir("satan", {"Leyenda de Mr. Satán", "Legend of Mr. Satan"}, pasos);
+  }
+  if (k == "dragon_world") {
+    static const V pasos{{"Mueve a tu personaje casilla a casilla (A). RB cambia el personaje que mueves.",
                     "Move your character space by space (A). RB switches the character you move."},
                    {"Busca en una casilla (X). Puede salir un objeto o una Bola de Dragón.",
                     "Search a space (X). You may find an item or a Dragon Ball."},
@@ -306,30 +315,35 @@ bool Mostrar(const char* id) {
                     "Dende heals you. Mr. Popo's carpet carries you to another space."},
                    {"Tu vida se guarda entre combates: cuidado.", "Your health carries over between fights: be careful."},
                    {"Reúne las 7 Bolas para que Shenron te conceda un deseo.",
-                    "Collect all 7 Balls for Shenron to grant a wish."}});
-  if (k == "nave_babidi")
-    return Abrir("nave_babidi", {"Nave de Babidi", "Babidi's Ship"},
-                 V{{"Las 4 pruebas dan Kili.", "The 4 trials give Kili."},
+                    "Collect all 7 Balls for Shenron to grant a wish."}};
+    return Abrir("dragon_world", {"Dragon World", "Dragon World"}, pasos);
+  }
+  if (k == "nave_babidi") {
+    static const V pasos{{"Las 4 pruebas dan Kili.", "The 4 trials give Kili."},
                    {"Kili = puntos. Al llegar a cada cantidad, un premio de Babidi.",
                     "Kili = points. At each amount, a Babidi prize."},
                    {"Lee cada prueba antes de empezar: cada una tiene su regla.",
-                    "Read each trial before starting: each has its own rule."}});
-  if (k == "dragon_mission")
-    return Abrir("dragon_mission", {"Dragon Mission", "Dragon Mission"},
-                 V{{"Elige una misión en el mapa (A). Las bloqueadas dicen qué falta.",
+                    "Read each trial before starting: each has its own rule."}};
+    return Abrir("nave_babidi", {"Nave de Babidi", "Babidi's Ship"}, pasos);
+  }
+  if (k == "dragon_mission") {
+    static const V pasos{{"Elige una misión en el mapa (A). Las bloqueadas dicen qué falta.",
                     "Pick a mission on the map (A). Locked ones say what is missing."},
                    {"En el campo, acércate a los objetos para cogerlos.", "In the field, walk close to items to pick them up."},
                    {"El rango (Z a C) depende de cuántos objetos cojas.",
                     "The rank (Z to C) depends on how many items you pick up."},
-                   {"Los ? del mapa son minijuegos. BACK abre la guía del juego original.",
-                    "The ? on the map are minigames. BACK opens the original game's guide."},
-                   {"Y: Fighter's Road, combates seguidos con tu luchador.", "Y: Fighter's Road, fights in a row with your fighter."}});
-  if (k == "fighters_road")
-    return Abrir("fighters_road", {"Fighter's Road", "Fighter's Road"},
-                 V{{"Combates seguidos con el luchador que elijas en la rueda.",
+                   {"Los ? del mapa son minijuegos. SELECT abre la guía del juego original.",
+                    "The ? on the map are minigames. SELECT opens the original game's guide."},
+                   {"Y: Fighter's Road, combates seguidos con tu luchador.", "Y: Fighter's Road, fights in a row with your fighter."}};
+    return Abrir("dragon_mission", {"Dragon Mission", "Dragon Mission"}, pasos);
+  }
+  if (k == "fighters_road") {
+    static const V pasos{{"Combates seguidos con el luchador que elijas en la rueda.",
                     "Fights in a row with the fighter you pick on the wheel."},
                    {"Deja K.O. a cada rival para abrir el siguiente.", "Knock out each rival to open the next one."},
-                   {"B o Y vuelve a Dragon Mission.", "B or Y goes back to Dragon Mission."}});
+                   {"B o Y vuelve a Dragon Mission.", "B or Y goes back to Dragon Mission."}};
+    return Abrir("fighters_road", {"Fighter's Road", "Fighter's Road"}, pasos);
+  }
   // minijuegos de IW: el general (controles) va delante del de su tipo la primera vez
   if (k != "iw_mini_carrera" && k != "iw_mini_vuelo" && k != "iw_mini_disparo" && k != "iw_mini_botones") return false;
   V p;
@@ -350,7 +364,7 @@ bool Mostrar(const char* id) {
   else
     p.push_back({"Botones: pulsa el botón del icono cuando llegue a la línea (también los gatillos LT RT LB RB).",
                  "Buttons: press the icon's button when it reaches the line (triggers LT RT LB RB too)."});
-  return Abrir((k + ",iw_minijuegos").c_str(), {"Minijuego", "Minigame"}, p);
+  return Abrir((std::string(k) + ",iw_minijuegos").c_str(), {"Minijuego", "Minigame"}, p);
 }
 
 // Minijuego de la casilla `clave` del mapa de IW (0x7D0..0x7E1; registros de iw_mini_disparo/vuelo/botones.cpp).

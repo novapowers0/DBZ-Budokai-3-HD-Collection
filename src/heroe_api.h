@@ -4,6 +4,7 @@
 // Todo se llama con el candado de rpg.cpp (g_mu) puesto.
 #pragma once
 
+#include <array>
 #include <filesystem>
 #include <string>
 #include <utility>
@@ -14,21 +15,34 @@ namespace dbz3::cac { struct Heroe; }
 namespace dbz3::heroe {
 
 // --- aspecto (Create) ---
+int NuevaFichaPropia();   // Solo al crear una plaza, nunca al importar otra.
+void PrimeraFichaPropia();   // Sin partida anterior ni ficha que migrar.
 int Cuerpo();                 // ID del cuerpo (luchador cuyo modelo lleva el heroe)
 std::string NombreCuerpo();   // G06a: nombre de la constitución/cara del catálogo UT (100..105)
 int Traje();                  // traje del cuerpo (0..NumTrajes-1)
+std::string TrajeAnadido();   // nombre del traje si lo pone un mod; vacio si es del juego
+std::string TrajeDeN();       // "6/7 · Yardrat": numero y, si es de un mod, su nombre
 int NumTrajes();              // trajes del cuerpo (tabla del select si esta en memoria)
 void PonerTraje(int t);
+std::vector<int> CuerposNativos();   // CAC-12: ids de los cuerpos de B3 del creador (razas nativas)
+int TrajesDeId(int id);
+bool PonerCuerpo(int id, int traje, bool limpiar);   // false si el id no es un cuerpo nativo
+bool PermiteCambioProfundo();   // raza/cuerpo: libre antes de la aventura; despues gasta un deseo
 const std::string& Nombre();  // nombre del heroe
 void PonerNombre(const std::string& n);   // sanea y limita a 16 bytes
 
 // --- sagas para el mapa (studies 8 fase 2, H5) ---
 int Saga();                                           // la siguiente por jugar (las de antes, completadas)
 int SagasTotal();
+int SagasDelMapa();          // filas del mapa: con rutas, una por etapa; sin ellas, las sagas de siempre
+int TramoDelMapa(int fila);  // tramo que toca en esa fila (el jugado o el que abren las marcas)
 constexpr int kSagasJugables = 8;   // DS20: sagas 5-8 con codigos nativos del bloque 0 + [codigos_saga] (campana.py)
-const char* NombreSaga(int saga);
-int MaestroQueEntrena(int saga);                          // ID del maestro que se entrena (-1 ninguno)
-std::vector<std::pair<int, int>> CombatesDeSaga(int saga);   // (rival, escenario) de cada combate
+// tramo = true: `saga` sale de TramoDelMapa y puede ser una variante (8 en adelante). Sin el, da la vuelta en NumSagas.
+const char* NombreSaga(int saga, bool tramo = false);
+const char* NombreSagaEnCurso();
+std::string AvisoSiguienteSaga();   // resultado de Misiones: "Próxima saga: X" o, tras la última, que ya están todas
+int MaestroQueEntrena(int saga, bool tramo = false);                          // ID del maestro que se entrena (-1 ninguno)
+std::vector<std::pair<int, int>> CombatesDeSaga(int saga, bool tramo = false);   // (rival, escenario) de cada combate
 
 // --- ficha -> modelo (studies 8 fase 2, H2) ---
 bool Materiales17();
@@ -39,7 +53,15 @@ bool FichaNativa();                         // sin colores/pelo/logo/scouter: el
 int FichaNumero();                          // 1..N (mods/heroe_fichaN)
 int TrajeCombate(int* estado);
 bool FotoCac2();
+bool PosturaCac18();
 std::string ArgsPropio(bool local = true);                   // studies 9: ArgsFicha + nombre: lo que monta mods/heroe_propio (el heroe con ID propio)
+bool MareaDisponible();
+bool MareaElegida();
+bool MareaRequiereMontaje();
+void AlternarMarea();
+int CapsulaMarea();  // 0 si no está montada en esta sesión
+const char* AvisoModelo();                  // por qué no se puede pelear aún con el modelo por piezas (nullptr: listo)
+float EscalaTalla();                        // talla de la ficha activa: S 0,92, M 1, L 1,08
 int IdPropio();                             // su ID real en el roster de esta sesion (-1: no esta montado)
 std::string ArgsExportar();                 // 1.5.6: ArgsPropio + donante y tecnicas equipadas: lo que "Exportar como personaje" manda a vista_heroe.py --exportar
 // cac1 (CAC-08/09/10/20): recetas = ArgsFicha sin arte. Ver heroe.cpp y mod center hd/cac/recetas.py.
@@ -77,24 +99,42 @@ void PonerEstilo(int id);
 bool EsMaestro(int id);
 std::string DetalleEstilo(int id);   // bonus y tecnicas del estilo (2 lineas), para la ficha de la pestana Estilo
 
+// --- puntos de habilidad (fila Puntos) ---
+std::string DetallePH();       // antes > despues de cada tecla
+bool PuedeDeshacerPH();
+bool DeshacerPH();             // devuelve el ultimo punto gastado (hasta el combate siguiente)
+
 // --- maestros (Select Master, H4) ---
-constexpr int kMaestros = 6;
+constexpr int kMaestros = 23;   // los 6 de siempre (capsula, retos, saga) y los 17 estilos nativos entrenables
 struct InfoMaestro {
   int id = -1;                 // ID del luchador
   int dano = 100, recibido = 100, vida = 0, ki = 0;   // modificadores (%, vida extra, ki < 0: se recarga solo)
   int capsula = 0;             // capsula de tecnica que da entrenado
   const char* capsula_n = "";  // su nombre
-  const char* tecnicas = "";   // sus tecnicas
+  std::string tecnicas;   // sus tecnicas
   int entreno = 0;             // % de entrenamiento (0..100)
   bool entrenado = false;      // 100 % o saga completada
   bool desbloqueado = true;    // s9: se elige solo al llegar a su saga (o entrenado)
   int saga = -1;               // s9: la saga en la que se desbloquea (-1: desde el principio)
+  int crece_vida = 0, crece_dano = 0;         // vida y dano (%) que deja para siempre su entrenamiento al 100 %
+  int crece_vida_ya = 0, crece_dano_ya = 0;   // lo que ya ha dejado con el % de ahora
 };
 InfoMaestro Maestro(int i);
+std::string BloqueoMaestro(int i);   // que falta para que se abra ("" si ya esta abierto)
+std::string CapsulaMaestro(int i);   // que capsula da y si ya la tiene
 int MaestroActual();           // indice del maestro del estilo elegido, -1 si el estilo no es maestro
-int EntrenoMinimo();           // 60: % con el actual para poder cambiar
-bool PuedeCambiarA(int i);     // regla del 60 %
-bool ElegirMaestro(int i);     // el estilo pasa a ser el maestro i (false: bloqueado por la regla)
+int EntrenoMinimo();           // 60: % que abre la tecnica clave del maestro
+void FotoGanado();            // antes de cobrar una victoria
+std::vector<std::string> Ganado();   // desde la foto: "Maestro Goku: 40 % → 60 %" y los maestros que ahora te aceptan
+bool PuedeCambiarA(int i);     // abierto y con afinidad de ruta (el 60 % no bloquea: es un premio)
+bool ElegirMaestro(int i);     // el estilo pasa a ser el maestro i (false: ver MotivoMaestro)
+std::string MotivoMaestro(int i);          // que falta para elegirlo (vacio si se puede)
+struct InfoReto {              // dbz3_heroe_retos
+  std::string texto, premio;
+  int n = 0, veces = 1;        // combates cumplidos / los que pide (n == veces: cobrado)
+};
+std::vector<InfoReto> Retos(int i);        // los cinco del maestro i; vacio con el ajuste apagado
+std::string ProximoPremioMaestro(int i);   // "Proximo premio, al 60% (victorias que faltan: 2): ..."
 
 // --- inventario de tecnicas del heroe (studies 5 C2) ---
 struct Tecnica {
@@ -110,6 +150,7 @@ std::vector<int> InventarioTecnicas();            // capsulas que posee: las de 
 int TipoTecnica(int cap, int donante = -1);   // TC-02: donante opcional (tipo segun su #CCM).                         // C4: 0 definitiva, 1 E+derecha, 2 E+izquierda, -1 desconocido/sin entrada
 std::filesystem::path TiposRutaPublica();
 bool TiposListos();                               // C4: tecnicas_tipo.txt existe (lo hace tecnicas_tipo.py)
+int TecnicasEnFicha(const cac::Heroe& h);
 int Equipada(int k);                              // k = 0..2: definitiva, E+derecha, E+izquierda (0 = libre)
 void Equipar(int k, int cap);                     // cap 0 vacia el hueco; solo cabe una carta de su tipo
 int DonanteEfectivo();                            // luchador cuyo moveset usa el heroe ahora
@@ -122,6 +163,10 @@ struct TecnicaV2 {
   bool abierta = false, nueva = false;
   int maestro = -1, entreno = 0;    // condicion de apertura (ID del luchador-maestro y %), -1 = premio / estilo propio
   int victorias = 0, nivel = 1;     // victorias con ella equipada; nivel 1-3 (5 / 15)
+  // Apuntan al catálogo de paquetes de esta sesión, inmutable durante toda la partida.
+  const char* nombre_local = nullptr;
+  const char* escuela_local = nullptr;
+  const char* clave_local = nullptr;
   int formas = 0xFF, requiere = 0;  // #SKC +14 (formas en las que se puede usar) y +16 (capsula que pide)
 };
 bool TecnicasV2On();
@@ -143,6 +188,11 @@ bool ConcederDeseo();         // confirma la fila "cambiar raza y cuerpo" y apun
 bool EsferaMapaRuta(int evento);   // H02: solo las dos marcas de reunion (5/6), una vez por ficha
 bool EsferaRutaPendiente(int evento);   // productor del mapa: oculta las identidades ya cobradas
 bool Rutas();
+// Misma identidad para la formación en vuelo y el relevo de la ruta. -1 = viajar solo.
+int AcompananteDu(int slot, int cual = 0);   // cual: 0 el primero, 1 el segundo
+// Solo las técnicas de la ficha que puede usar el luchador montado, por hueco.
+std::array<int, 4> EquipoDu();
+int AvanceTramo();                 // combates ya ganados de la saga en curso (0 si no hay rutas o se empieza)
 bool RutaCompletada();             // NHER4 (OFF de serie): etapa 5 terminada, lista para Nueva vuelta de rutas
 bool NuevaVueltaRuta();            // NHER4: reinicia solo ruta/esferas; conserva nivel, PH, maestros, premios y finales
 int VueltaRuta();                  // NHER4: numero de vuelta actual en DU+Rutas (1..N)
@@ -170,8 +220,10 @@ struct Barras {   // C4: las barras de la pantalla principal (todo con el estilo
   int nivel = 1, xp = 0, xp_max = 1;
 };
 Barras Barras_();
+std::string NombreMostrado(const std::string& nombre);   // el de otra plaza
 std::string NombreMostrado();   // el nombre de la ficha (el "Heroe" por defecto se muestra en el idioma del juego)
 int CasillaDu();            // C4: casilla de Dragon Universe de la ficha activa (35..37)
+bool HistoriaVigente(const std::filesystem::path& mod);   // historia_heroe_NN del formato actual
 bool HistoriaMontada();     // C4: las 3 historias (mods/historia_heroe_35..37) estan instaladas
 bool DuDisponible();          // el Heroe puede entrar en Dragon Universe (cuerpo propio montado + historia_heroe instalada)
 
@@ -186,6 +238,8 @@ std::vector<InfoDesbloqueo> Desbloqueos();
 // nivel recien desbloqueado aun sin anunciar (0 = nada; al leerlo queda anunciado).
 int SsjNivel();
 int NivelesTransformacion();   // niveles de transformacion de la raza del heroe (0 = no transforma)
+bool EsLince();
+bool LinceSinMontar();  // verificar en cada intento de combatir, fuera del dibujo
 int RazaHeroe();
 int IdHeroeCargado();   // el ID del heroe propio en el roster de ESTA sesion (sin mirar la ficha activa; -1: no hay)
 int SsjAvisoPendiente();
@@ -205,11 +259,13 @@ std::vector<InfoForma> FormasDeRaza(int raza);
 std::vector<std::string> MarcasRuta();             // marcas de ruta del heroe (camino_nave...), para la Habitacion   // en el orden de desbloqueos.toml
 
 // Recompensas y Coleccion (HEROE-REC, dbz3_heroe_recompensas apagado de serie; datos res/heroe/recompensas.toml, heroe_recompensas.inl).
+constexpr int kZenieRepetido = 500;   // 8.4: repetido -> Zenie al monedero del HUB
 struct InfoPremio {
   std::string id, tipo, nombre, condicion;   // tipo: tecnica | titulo | escenario | luchador
   int capsula = 0, cara = -1;                // tecnica: capsula #SKC; cara: luchador de la cabeza nativa
   bool conseguido = false, nuevo = false;    // nuevo = conseguido y aun sin mirar en la Coleccion
   bool repetido = false;                     // solo en PremiosAviso: ya lo tenias (dio Zenie)
+  bool repetible = false;                    // se gana por un suceso (saga o rival): repetirlo da kZenieRepetido
   bool en_ficha = false;                     // NHER4: true si lo gano esta ficha (false = heredado de cuenta/todo)
   int escenario = -1;                        // entrada AFS estable; no indice del selector
 };
@@ -217,6 +273,9 @@ bool RecompensasActivas();
 bool ColeccionVueltasOn();                   // NHER4 (OFF de serie): coleccion compartida, vueltas, finales y pestanas 0/3
 uint64_t LuchadoresPremiados();                   // R23 HER-06: bits de los luchadores premiados (selector)
 bool EscenarioPremiadoDisponible(int entrada);   // H06: OFF y entradas no declaradas siempre disponibles
+bool PistaPremiadaDisponible(const std::string& fuente, int entrada);   // HER-06 v2: igual para musica::Pistas()
+bool PremiosConsumoOn();                         // HER-06 v2: dbz3_heroe_premios_consumo (OFF de serie)
+bool PremiosFrioOn();                            // HER-06: premios guardados antes de abrir el HUB
 std::vector<InfoPremio> Premios();       // la tabla entera con su estado
 std::vector<InfoPremio> PremiosAviso();  // lo ganado en el ultimo resultado (vacio si no hay)
 int ColeccionPorcentaje();               // 0..100
@@ -233,3 +292,4 @@ std::vector<InfoExtraCol> CapsulasColeccion();   // 9 capsulas nativas (6 de mae
 std::vector<InfoExtraCol> TrajesColeccion();     // 9 entradas nativas (6 estilos de maestro + 3 auras/ki alcanzables)
 
 }  // namespace dbz3::heroe
+namespace dbz3::campaigns { bool HistoriaHeroeCargada(int casilla); }   // leida al abrir el juego (campaigns.cpp)

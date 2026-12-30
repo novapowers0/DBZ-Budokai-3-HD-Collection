@@ -1,0 +1,65 @@
+[whatif_satan_mini]
+escenario = 64
+partes = [0,1,2]
+gira = 270
+fov = 29
+ojo0 = [0,6,80]
+mira0 = [0,11.6,0]
+ojo1 = [0,6,80]
+mira1 = [0,11.6,0]
+fig = [
+  { fid = 377, nat = [14,0,0,382,109], pos = [-6,0,2], giro = 34, clip = 1, habla = [0,0], cuadro = 89, desde = 65, vaiven = 6 },
+  { fid = 80, nat = [30,0,0,85,118], pos = [7,0,-1], giro = -38, clip = 1, habla = [0,0], cuadro = 89, desde = 65, vaiven = 6 },
+]
+
+[whatif_satan_oferta]
+escenario = 46
+partes = [0,1,2]
+gira = 64
+planos = [
+  { ojo0 = [1,12,79], mira0 = [0,7,0], ojo1 = [0,12,77], mira1 = [0,7,0], fov = 34, habla = -1 },
+  { ojo0 = [18,10,64], mira0 = [4,7.4,-2], ojo1 = [17,10,62], mira1 = [4,7.4,-2], fov = 34, habla = -1 },
+]
+fig = [
+  { fid = 80, nat = [30,0,0,85,118], pos = [-10,0,1], giro = 49, clip = 1, habla = [0,0], cuadro = 89, desde = 65, vaiven = 6 },
+  { fid = 377, nat = [14,0,0,382,109], pos = [4,0,0], giro = -34, clip = 1, habla = [0,0], cuadro = 89, desde = 65, vaiven = 6 },
+  { fid = 410, nat = [15,0,0,414,126], pos = [13,0,-8], giro = -43, clip = 1, habla = [0,0], cuadro = 89, desde = 65, vaiven = 6 },
+]
+
+[whatif_satan_hija]
+escenario = 46
+partes = [0,1,2]
+gira = 95
+planos = [
+  { ojo0 = [1,9,60], mira0 = [-7,6,0], ojo1 = [0,9,58], mira1 = [-7,6,0], fov = 34, habla = 0 },
+  { ojo0 = [20,9,62], mira0 = [0,7.2,0], ojo1 = [18,9,60], mira1 = [0,7.2,0], fov = 34, habla = 1 },
+]
+fig = [
+  { fid = 377, nat = [14,0,0,382,110], pos = [-7,0,0], giro = 49, clip = 2, habla = [0,0], cuadro = 75, desde = 51, vaiven = 6 },
+  { fid = 410, nat = [15,0,0,414,126], pos = [7,0,1], giro = -42, clip = 1, habla = [0,0], cuadro = 89, desde = 65, vaiven = 6 },
+]
+
+[whatif_satan_final]
+escenario = 46
+partes = [0,1,2]
+gira = 75
+planos = [
+  { ojo0 = [1,12,71], mira0 = [0,7,0], ojo1 = [0,12,69], mira1 = [0,7,0], fov = 34, habla = -1 },
+]
+fig = [
+  { fid = 377, nat = [14,0,0,382,109], pos = [-8,0,0], giro = 48, clip = 1, habla = [0,0], cuadro = 89, desde = 65, vaiven = 6 },
+  { fid = 80, nat = [30,0,0,85,0], pos = [8,0,-2], giro = -43, clip = 0, habla = [0,0] },
+]
+
+[whatif_satan_manana]
+escenario = 62
+partes = [0,1,2]
+gira = 91
+planos = [
+  { ojo0 = [6,12,68], mira0 = [0,7,0], ojo1 = [5,12,66], mira1 = [0,7,0], fov = 34, habla = -1 },
+  { ojo0 = [18,9,56], mira0 = [0,6.2,0], ojo1 = [17,9,54], mira1 = [0,6.2,0], fov = 34, habla = 0 },
+]
+fig = [
+  { fid = 410, nat = [15,0,0,414,0], pos = [-7,0,2], giro = 48, clip = 0, habla = [0,0] },
+  { fid = 377, nat = [14,0,0,382,0], pos = [8,0,-2], giro = -44, clip = 0, habla = [0,0] },
+]

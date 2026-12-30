@@ -1,0 +1,305 @@
+# Biblioteca comun de mejoras (Dragon Rogue y Dragon Survivors). Una entrada por mejora: id estable, icono y nombre.
+# Arte original del usuario (entrega GPT 11/11, anime_hordas_tanda1): se puede distribuir. NO lleva efectos: cada modo
+# tiene su tabla de efectos por id (Rogue: rogue_cartas.toml; Survivors: la suya). Sellos de sinergia = categoria.
+# Iconos: res/mejoras/iconos/<id>.png (256x256, RGBA). Interfaz: res/mejoras/ui/ (medidas en ui/metadatos_ui.json).
+version = 1
+
+[[mejora]]
+id = "evolucion_01"
+categoria = "evolucion"
+es = "Aura dorada"
+
+[[mejora]]
+id = "evolucion_02"
+categoria = "evolucion"
+es = "Aura azul"
+
+[[mejora]]
+id = "evolucion_03"
+categoria = "evolucion"
+es = "Aura roja"
+
+[[mejora]]
+id = "evolucion_04"
+categoria = "evolucion"
+es = "Fusión"
+
+[[mejora]]
+id = "evolucion_05"
+categoria = "evolucion"
+es = "Forma gigante"
+
+[[mejora]]
+id = "evolucion_06"
+categoria = "evolucion"
+es = "Despertar eléctrico"
+
+[[mejora]]
+id = "evolucion_07"
+categoria = "evolucion"
+es = "Armadura cristalina"
+
+[[mejora]]
+id = "evolucion_08"
+categoria = "evolucion"
+es = "Alas de energía"
+
+[[mejora]]
+id = "evolucion_09"
+categoria = "evolucion"
+es = "Aura dual"
+
+[[mejora]]
+id = "evolucion_10"
+categoria = "evolucion"
+es = "Proyección astral"
+
+[[mejora]]
+id = "evolucion_11"
+categoria = "evolucion"
+es = "Furia titánica"
+
+[[mejora]]
+id = "evolucion_12"
+categoria = "evolucion"
+es = "Aceleración temporal"
+
+[[mejora]]
+id = "evolucion_13"
+categoria = "evolucion"
+es = "Ascensión estelar"
+
+[[mejora]]
+id = "fisica_01"
+categoria = "cuerpo"
+es = "Puñetazo"
+
+[[mejora]]
+id = "fisica_02"
+categoria = "cuerpo"
+es = "Patada"
+
+[[mejora]]
+id = "fisica_03"
+categoria = "cuerpo"
+es = "Armadura"
+
+[[mejora]]
+id = "fisica_04"
+categoria = "cuerpo"
+es = "Velocidad"
+
+[[mejora]]
+id = "fisica_05"
+categoria = "cuerpo"
+es = "Salto"
+
+[[mejora]]
+id = "fisica_06"
+categoria = "cuerpo"
+es = "Regeneración"
+
+[[mejora]]
+id = "fisica_07"
+categoria = "cuerpo"
+es = "Vida extra"
+
+[[mejora]]
+id = "fisica_08"
+categoria = "cuerpo"
+es = "Golpe crítico"
+
+[[mejora]]
+id = "fisica_09"
+categoria = "cuerpo"
+es = "Fuerza"
+
+[[mejora]]
+id = "fisica_10"
+categoria = "cuerpo"
+es = "Evasión"
+
+[[mejora]]
+id = "fisica_11"
+categoria = "cuerpo"
+es = "Guardia reforzada"
+
+[[mejora]]
+id = "fisica_12"
+categoria = "cuerpo"
+es = "Patada giratoria"
+
+[[mejora]]
+id = "fisica_13"
+categoria = "cuerpo"
+es = "Pisotón sísmico"
+
+[[mejora]]
+id = "fisica_14"
+categoria = "cuerpo"
+es = "Cadena de golpes"
+
+[[mejora]]
+id = "fisica_15"
+categoria = "cuerpo"
+es = "Drenaje de vida"
+
+[[mejora]]
+id = "ki_01"
+categoria = "ki"
+es = "Rayo de energía"
+
+[[mejora]]
+id = "ki_02"
+categoria = "ki"
+es = "Disco cortante"
+
+[[mejora]]
+id = "ki_03"
+categoria = "ki"
+es = "Bola de energía"
+
+[[mejora]]
+id = "ki_04"
+categoria = "ki"
+es = "Ráfaga triple"
+
+[[mejora]]
+id = "ki_05"
+categoria = "ki"
+es = "Rayo en espiral"
+
+[[mejora]]
+id = "ki_06"
+categoria = "ki"
+es = "Onda expansiva"
+
+[[mejora]]
+id = "ki_07"
+categoria = "ki"
+es = "Lluvia de proyectiles"
+
+[[mejora]]
+id = "ki_08"
+categoria = "ki"
+es = "Rayo doble"
+
+[[mejora]]
+id = "ki_09"
+categoria = "ki"
+es = "Rayo de rebote"
+
+[[mejora]]
+id = "ki_10"
+categoria = "ki"
+es = "Satélites orbitales"
+
+[[mejora]]
+id = "ki_11"
+categoria = "ki"
+es = "Mina de energía"
+
+[[mejora]]
+id = "ki_12"
+categoria = "ki"
+es = "Ciclón de ki"
+
+[[mejora]]
+id = "ki_13"
+categoria = "ki"
+es = "Abanico de púas"
+
+[[mejora]]
+id = "ki_14"
+categoria = "ki"
+es = "Relámpago encadenado"
+
+[[mejora]]
+id = "ki_15"
+categoria = "ki"
+es = "Nova cargada"
+
+[[mejora]]
+id = "ki_16"
+categoria = "ki"
+es = "Media luna de retorno"
+
+[[mejora]]
+id = "ki_17"
+categoria = "ki"
+es = "Pilar de energía"
+
+[[mejora]]
+id = "ki_18"
+categoria = "ki"
+es = "Explosión de racimo"
+
+[[mejora]]
+id = "ki_19"
+categoria = "ki"
+es = "Vórtice gravitatorio"
+
+[[mejora]]
+id = "ki_20"
+categoria = "ki"
+es = "Lanza perforante"
+
+[[mejora]]
+id = "utilidad_01"
+categoria = "apoyo"
+es = "Imán de experiencia"
+
+[[mejora]]
+id = "utilidad_02"
+categoria = "apoyo"
+es = "Radar"
+
+[[mejora]]
+id = "utilidad_03"
+categoria = "apoyo"
+es = "Cápsula"
+
+[[mejora]]
+id = "utilidad_04"
+categoria = "apoyo"
+es = "Semilla curativa"
+
+[[mejora]]
+id = "utilidad_05"
+categoria = "apoyo"
+es = "Reloj"
+
+[[mejora]]
+id = "utilidad_06"
+categoria = "apoyo"
+es = "Escudo"
+
+[[mejora]]
+id = "utilidad_07"
+categoria = "apoyo"
+es = "Suerte"
+
+[[mejora]]
+id = "utilidad_08"
+categoria = "apoyo"
+es = "Tesoro"
+
+[[mejora]]
+id = "utilidad_09"
+categoria = "apoyo"
+es = "Alcance de recogida"
+
+[[mejora]]
+id = "utilidad_10"
+categoria = "apoyo"
+es = "Cambio de opciones"
+
+[[mejora]]
+id = "utilidad_11"
+categoria = "apoyo"
+es = "Potenciador"
+
+[[mejora]]
+id = "utilidad_12"
+categoria = "apoyo"
+es = "Dron compañero"

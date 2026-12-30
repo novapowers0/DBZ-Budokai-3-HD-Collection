@@ -4,9 +4,12 @@
 // dbz3 - Model swap pipeline integration (project-side).
 
 #include "mod_pipeline.h"
+#include "mod_tool_root.h"
 
 #include "../pasarela.h"
 #include "settings.h"
+#include "update_check.h"
+#include "../mods.h"
 #include "../region.h"
 
 #include <rex/cvar.h>
@@ -112,21 +115,8 @@ int CountCompleteStages() {
   return count;
 }
 
-// Project root = folder that contains "us"/"eu" (walk up from the exe).
-// Supports both layouts: <root>/us and <root>/assets/us (standalone release).
 std::filesystem::path ProjectRoot() {
-  auto exe_dir = rex::filesystem::GetExecutableFolder();
-  std::filesystem::path probe = exe_dir;
-  for (int depth = 0; depth < 6; ++depth) {
-    if (std::filesystem::is_directory(probe / "us") ||
-        std::filesystem::is_directory(probe / "eu") ||
-        std::filesystem::is_directory(probe / "assets" / "us") ||
-        std::filesystem::is_directory(probe / "assets" / "eu")) {
-      return probe;
-    }
-    probe = probe.parent_path();
-  }
-  return exe_dir;
+  return ModToolRoot(rex::filesystem::GetExecutableFolder());
 }
 
 std::filesystem::path PipelineScript() {
@@ -357,6 +347,63 @@ int ParseIntField(const std::string& s) {
 }
 
 }  // namespace
+
+int EjecutarGuion(const std::filesystem::path& script, const std::vector<std::string>& args,
+                  const std::function<void(const std::string&)>& linea, const std::atomic<bool>* cancelar) {
+#if REX_PLATFORM_WIN32
+  const std::string python = ResolvePython();
+  if (python.empty()) return -1;
+  std::string cmd = python + " -X utf8 " + Quote(Utf8(script));
+  for (const std::string& a : args) cmd += " " + Quote(a);
+  std::vector<wchar_t> w(size_t(MultiByteToWideChar(CP_UTF8, 0, cmd.c_str(), -1, nullptr, 0)));
+  MultiByteToWideChar(CP_UTF8, 0, cmd.c_str(), -1, w.data(), int(w.size()));
+  SECURITY_ATTRIBUTES sa{sizeof(sa), nullptr, TRUE};
+  HANDLE lee = nullptr, escribe = nullptr;
+  if (!CreatePipe(&lee, &escribe, &sa, 0)) return -1;
+  SetHandleInformation(lee, HANDLE_FLAG_INHERIT, 0);
+  STARTUPINFOW si{};
+  si.cb = sizeof(si);
+  si.dwFlags = STARTF_USESTDHANDLES;
+  si.hStdOutput = si.hStdError = escribe;
+  PROCESS_INFORMATION pi{};
+  const BOOL ok = CreateProcessW(nullptr, w.data(), nullptr, nullptr, TRUE, CREATE_NO_WINDOW | CREATE_SUSPENDED, nullptr,
+                                 nullptr, &si, &pi);
+  CloseHandle(escribe);
+  if (!ok) {
+    CloseHandle(lee);
+    return -1;
+  }
+  // Trabajo de Windows: el guion no sobrevive al launcher (lo que deje a medias lo recupera al volver a lanzarlo).
+  HANDLE job = CreateJobObjectW(nullptr, nullptr);
+  JOBOBJECT_EXTENDED_LIMIT_INFORMATION lim{};
+  lim.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+  SetInformationJobObject(job, JobObjectExtendedLimitInformation, &lim, sizeof(lim));
+  AssignProcessToJobObject(job, pi.hProcess);
+  ResumeThread(pi.hThread);
+  std::string resto;
+  char buf[4096];
+  for (bool vivo = true; vivo;) {
+    if (cancelar && *cancelar) TerminateJobObject(job, 1);
+    vivo = WaitForSingleObject(pi.hProcess, 100) == WAIT_TIMEOUT;
+    for (DWORD hay = 0, n = 0; PeekNamedPipe(lee, nullptr, 0, nullptr, &hay, nullptr) && hay &&
+                               ReadFile(lee, buf, sizeof(buf), &n, nullptr) && n;) {
+      resto.append(buf, n);
+      for (size_t e; (e = resto.find('\n')) != std::string::npos; resto.erase(0, e + 1))
+        if (linea) linea(TrimCopy(resto.substr(0, e)));
+    }
+  }
+  DWORD rc = DWORD(-1);
+  GetExitCodeProcess(pi.hProcess, &rc);
+  CloseHandle(lee);
+  CloseHandle(job);
+  CloseHandle(pi.hThread);
+  CloseHandle(pi.hProcess);
+  return int(rc);
+#else
+  (void)script, (void)args, (void)linea, (void)cancelar;
+  return -1;
+#endif
+}
 
 bool ModPipeline::LoadCatalog() {
   std::lock_guard<std::mutex> lock(mutex_);
@@ -982,6 +1029,7 @@ bool ModPipeline::DlcB1Available() {
   std::error_code ec;
   const auto kit = ProjectRoot() / "mod center hd";
   return std::filesystem::is_regular_file(kit / "dlc_b1.py", ec) &&
+         std::filesystem::is_regular_file(ProjectRoot() / "awo_tools" / "b1port.py", ec) &&
          std::filesystem::is_regular_file(kit / "receta" / "personajes.toml", ec) && ToolsInstalled();
 }
 
@@ -1337,7 +1385,7 @@ void ModPipeline::BuildStages(bool force) {
   }
   if (!StagesToolAvailable()) {
     const int created = CountCompleteStages();
-    SetStagesReport(created, 1, "falta 'mod center hd/campos_iw.py' (Kit de modding) junto al juego");
+    SetStagesReport(created, 1, "falta el paquete \"Herramientas y datos de conversion\": descargalo en Nova's Mods / download \"Conversion tools and data\" in Nova's Mods");
     REXLOG_INFO("dbz3: escenarios de PS2: omitido (sin campos_iw.py)");
     return;
   }
@@ -1414,6 +1462,7 @@ bool ModPipeline::HasCharacterSources() {
     const auto& e = *it_1;
     if (e.is_directory(ec) &&
         (std::filesystem::exists(e.path() / "personaje.toml", ec) ||
+         (e.path().filename() == "prilin20" && std::filesystem::is_regular_file(e.path() / "prilin.toml", ec)) ||
          std::filesystem::exists(e.path() / "traje.toml", ec)) &&
         !std::filesystem::exists(e.path() / ".disabled", ec)) {
       return true;
@@ -1421,6 +1470,10 @@ bool ModPipeline::HasCharacterSources() {
   }
   // fuentes desactivadas pero _roster generado: hay que regenerarlo (o borrarlo)
   return std::filesystem::exists(dir / "_roster", ec);
+}
+
+std::vector<mod_version::Warning> InstalledModVersionWarnings() {
+  return mod_version::ScanVersionWarnings(dbz3::ModsRoot(), CurrentVersion());
 }
 
 }  // namespace dbz3::launcher

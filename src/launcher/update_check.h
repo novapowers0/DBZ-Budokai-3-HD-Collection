@@ -8,6 +8,8 @@
 
 #pragma once
 
+#include <atomic>
+#include <cstddef>
 #include <filesystem>
 #include <functional>
 #include <string>
@@ -74,7 +76,8 @@ long long HttpDownload(const std::string& url, const std::wstring& headers,
 // Descarga con curl.exe del sistema (http/https, reintentos, `-C -`): si `out` ya tiene un trozo, sigue por ahi, tambien
 // tras cerrar el launcher. `headers` como en HttpDownload (solo al primer host). Devuelve el tamano de `out` o -1.
 long long HttpDownloadReanudable(const std::string& url, const std::string& headers, const std::filesystem::path& out,
-                                 const std::function<void(long long)>& progress);
+                                 const std::function<void(long long)>& progress,
+                                 const std::atomic<bool>* cancelar = nullptr);   // true = para; el trozo se queda
 
 // Opens an https URL in the user's default browser (ShellExecute / xdg-open).
 void OpenUrl(const std::string& url);
@@ -110,5 +113,124 @@ const std::vector<InstalledComponent>& InstalledComponents();
 // missing data). The comparison uses major.minor.patch, so a repack build
 // number (1.2.4.1 vs 1.2.4.0) is not a mismatch.
 std::string InstalledVersionMismatch();
+
+// --- X2: seguridad del jugador (SHA-256, respaldo y restauracion) -----------
+// SHA-256 en minusculas (64 caracteres hex). Sha256File devuelve "" si el
+// archivo no existe o no se puede leer. Implementacion propia, sin dependencias.
+std::string Sha256Hex(const void* data, size_t size);
+std::string Sha256String(const std::string& bytes);
+std::string Sha256File(const std::filesystem::path& path);
+
+// Estado limpio de la verificacion de un paquete de actualizacion.
+enum class UpdateArtifactStatus {
+  kOk = 0,
+  kNotInManifest,
+  kMissingFile,
+  kEmptyFile,
+  kHashMissing,
+  kHashMalformed,
+  kHashMismatch,
+  kSizeMismatch,
+  kIoError,
+};
+
+struct UpdateArtifact {
+  std::string name;
+  std::string url;
+  std::string sha256;            // 64 hex (se aceptan mayusculas al comparar)
+  unsigned long long size = 0;   // 0 = tamano no declarado
+};
+
+struct UpdateManifest {
+  int format = 1;
+  std::string version;
+  std::string channel = "stable";
+  bool require_sha256 = true;    // por defecto: sin SHA-256 verificable no se instala
+  std::vector<UpdateArtifact> files;
+};
+
+// Manifiesto de actualizacion en texto UTF-8, una clave=valor por linea (# = comentario):
+//   version=1.5.8
+//   channel=stable
+//   require_sha256=1
+//   file=<nombre>|<sha256>|<tamano_bytes>|<url opcional>
+bool ParseUpdateManifest(const std::string& text, UpdateManifest& out,
+                         std::string* error = nullptr);
+
+struct UpdateVerifyResult {
+  UpdateArtifactStatus status = UpdateArtifactStatus::kIoError;
+  bool verified = false;   // true solo si el SHA-256 se comprobo y coincidio
+  std::string expected_sha256;
+  std::string actual_sha256;
+  unsigned long long expected_size = 0;
+  unsigned long long actual_size = 0;
+  std::string detail;
+
+  bool ok() const { return status == UpdateArtifactStatus::kOk; }
+};
+
+// Verifica el archivo contra la entrada `artifact_name` del manifiesto. Rechaza
+// archivos ausentes/vacios/truncados, hash ausente si el manifiesto lo exige,
+// hash mal formado, tamano distinto o SHA-256 distinto. No modifica nada.
+UpdateVerifyResult VerifyUpdateArtifact(const std::filesystem::path& artifact,
+                                        const UpdateManifest& manifest,
+                                        const std::string& artifact_name);
+// Igual que VerifyUpdateArtifact pero contra un SHA-256/tamano ya conocidos.
+UpdateVerifyResult VerifyUpdateArtifactHash(const std::filesystem::path& artifact,
+                                            const std::string& sha256,
+                                            unsigned long long size = 0);
+
+// Copia el artefacto ya verificado a staging_dir/<artifact_name> y vuelve a
+// comprobar el SHA-256 del archivo copiado antes de darlo por bueno. No toca el
+// destino final de la instalacion ni el archivo descargado.
+UpdateVerifyResult StageVerifiedUpdate(const std::filesystem::path& artifact,
+                                       const UpdateVerifyResult& check,
+                                       const std::filesystem::path& staging_dir,
+                                       const std::string& artifact_name,
+                                       std::filesystem::path* staged_path = nullptr);
+
+// Texto de interfaz (clave i18n en espanol / ingles) para cada estado: la UI
+// debe pasarlo por i18n::T(es, en) para mostrarlo en los 7 idiomas.
+const char* UpdateArtifactStatusTextEs(UpdateArtifactStatus status);
+const char* UpdateArtifactStatusTextEn(UpdateArtifactStatus status);
+
+// --- Respaldo de partidas, ajustes y mods antes de actualizar ----------------
+struct PlayerDataPaths {
+  std::filesystem::path settings_file;   // dbz3_user.toml
+  std::filesystem::path user_data_dir;   // user_data/dbz3 (partidas, coleccion...)
+  std::filesystem::path mods_dir;        // mods
+};
+
+// Rutas portables junto al ejecutable y carpeta por defecto para los respaldos.
+PlayerDataPaths DefaultPlayerDataPaths();
+std::filesystem::path DefaultUpdateBackupRoot();
+
+struct PlayerDataBackup {
+  bool ok = false;
+  std::filesystem::path backup_dir;
+  std::string error;
+  int files = 0;
+  unsigned long long bytes = 0;
+};
+
+// Copia de forma fiel ajustes, user_data y mods a <backup_root>/update_<sello>/,
+// con manifest.txt (SHA-256 y tamano de cada archivo) y marca de copia completa.
+// No borra ni modifica nada del jugador. Si algo falla devuelve ok=false y deja
+// la carpeta incompleta (sin marca), que nunca se considera valida.
+PlayerDataBackup BackupPlayerDataBeforeUpdate(const PlayerDataPaths& paths,
+                                              const std::filesystem::path& backup_root);
+
+// Restaura una copia creada por BackupPlayerDataBeforeUpdate. Valida TODOS los
+// SHA-256 antes de tocar nada; aparta el estado actual a
+// <backup_root>/antes_restaurar/update_<sello>/ (no borra datos) y deja ajustes,
+// user_data y mods exactamente como estaban en la copia. Devuelve false y deja
+// el estado actual como estaba si la copia es invalida o falla la escritura.
+bool RestorePlayerDataBackup(const std::filesystem::path& backup_dir,
+                             const PlayerDataPaths& paths,
+                             const std::filesystem::path& backup_root,
+                             std::string* error = nullptr);
+
+// Ruta de la copia valida (completa y con manifiesto) mas reciente, o vacia.
+std::filesystem::path LatestPlayerDataBackup(const std::filesystem::path& backup_root);
 
 }  // namespace dbz3::launcher

@@ -28,11 +28,20 @@ void Campos(A& a, B& b, F f) {
   f(a.ropa, b.ropa);
   f(a.ocultar, b.ocultar);
   f(a.ocultar_de, b.ocultar_de);
+  f(a.mod20, b.mod20);
+  f(a.taller20, b.taller20);
+  f(a.tintes25, b.tintes25);
+  f(a.cac100, b.cac100);
+  f(a.vestuario, b.vestuario);
   f(a.texcol, b.texcol);
   f(a.material17, b.material17);
   f(a.pintura17, b.pintura17);
   f(a.foto_pose, b.foto_pose);
+  f(a.cola31, b.cola31);
+  f(a.talla, b.talla);
   f(a.foto_yaw, b.foto_yaw);
+  f(a.giro_pecho, b.giro_pecho);
+  f(a.postura18, b.postura18);
   for (int i = 0; i < kNumPartes; ++i) f(a.parte[i], b.parte[i]);
   for (int i = 0; i < 4; ++i) {
     f(a.b3_piezas[i], b.b3_piezas[i]);

@@ -9,6 +9,7 @@
  * @modified    Tom Clay, 2026 - Adapted for ReXGlue runtime
  */
 
+#include <unordered_map>
 #include <algorithm>
 #include <atomic>
 #include <chrono>
@@ -103,16 +104,54 @@ REXCVAR_DEFINE_BOOL(dbz3_cp_event_wait, true, "DBZ3/Dev",
 namespace rex::graphics {
 
 // The B3 HD model vertex shaders write the rim light strength as
-// "o2.w = c39.x * (normal != 0)". ponytail: matched on the ucode disassembly
-// text, cached for the last shader; a ucode pattern check if this gets hot.
+// "o2.w = c39.x * (normal != 0)". Matched once per shader on the ucode disassembly
+// text and cached by ucode hash: with rim != 1 the vertex shaders alternate per draw, so the
+// old one-shader cache searched the text on almost every draw. Only the command processor
+// thread calls this.
 bool Dbz3IsRimLightShader(const Shader& shader) {
   static const Shader* last = nullptr;
   static bool last_result = false;
+  static std::unordered_map<uint64_t, bool> seen;
   if (&shader != last) {
     last = &shader;
-    last_result = shader.ucode_disassembly().find("o2.___w, c39.x") != std::string::npos;
+    auto [it, nuevo] = seen.try_emplace(shader.ucode_data_hash(), false);
+    if (nuevo) it->second = shader.ucode_disassembly().find("o2.___w, c39.x") != std::string::npos;
+    last_result = it->second;
   }
   return last_result;
+}
+
+// DBZ3 B2-26 Base: the HD toon PS subtracts the ramp (tex0 - ramp.rgb, plus the
+// HD rim); PAL blends a black second pass, D * (1 - As/128), with D = texture x
+// vertex color = part material (PAL GS dump 17890). Marked draws (PS c240 =
+// (15/16, 0, 0, 4242), c241 = material RGB) get: fetch the ramp alpha,
+// r0.w = 1 - c240.x * ramp.a, color = tex0 * r0.w * c241, no rim.
+bool CommandProcessor::Dbz3ToonMulMarked(const Shader* pixel_shader) const {
+  return pixel_shader && pixel_shader->ucode_data_hash() == 0x5F27AACEB38B1088ull &&
+         register_file_->Get<float>(XE_GPU_REG_SHADER_CONSTANT_256_X + 240 * 4 + 3) == 4242.0f;
+}
+
+bool CommandProcessor::Dbz3ToonMulUcode(const Shader& toon, std::vector<uint32_t>& guest) {
+  std::vector<uint32_t> u(toon.ucode_dwords(), toon.ucode_dwords() + toon.ucode_dword_count());
+  // Instructions 20 (ramp fetch), 21 (sub), 23 (select), 25 (rim add), 3 dwords each.
+  if (u.size() < 78 || u[61] != 0x1F1FFE88u || u[63] != 0xC8070000u || u[64] != 0x02626200u ||
+      u[65] != 0xE0040000u || u[69] != 0xC8070000u || u[75] != 0xC8070000u) {
+    return false;
+  }
+  u[61] = 0x1F1FF688u;  // tfetch2D r0.xyzw, r2.xy, tf1
+  u[63] = 0xC8080000u;  // mad r0.___w, -r0.wwww, c240.xxxx, c255.yyyy
+  u[64] = 0x041B6CB1u;
+  u[65] = 0x8B00F0FFu;
+  u[66] = 0xC8070000u;  // mul r0.xyz_, r4, r0.wwww
+  u[67] = 0x00001B00u;
+  u[68] = 0xE1040000u;
+  u[69] = 0xC8070000u;  // mul r0.xyz_, r0, c241
+  u[70] = 0x00000000u;
+  u[71] = 0xA100F100u;
+  u[75] = 0xC8000000u;  // rim add: no write
+  guest.resize(u.size());  // LoadShader takes guest (big-endian) dwords.
+  memory::copy_and_swap(guest.data(), u.data(), u.size());
+  return true;
 }
 
 // DBZ3 (v1.4.1): microsegundos que el command processor pasa dormido en WAIT_REG_MEM

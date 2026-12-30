@@ -1,0 +1,489 @@
+# What-If: Goku nunca perdio la memoria. Receta en WHATIF.md. En cada charla habla primero la cara de la izquierda.
+[campana]
+nombre = "What-If: Goku nunca perdió la memoria"
+mod = "whatif_goku"
+descripcion = "What-If de Universo Dragon: El conquistador saiyano."
+
+[whatif]
+capsulas = [400, 389]
+personajes = [0]
+jugador = 0
+retrato = "kakarot_serio"
+busto_catalogo = "kakarot_serio"
+busto_premio = "kakarot_burlon"
+orden = 3
+dificultad = 4
+escena = "whatif_goku_mini"
+titulo_es = "Goku nunca perdió la memoria"
+titulo_en = "Goku Never Lost His Memory"
+titulo_fr = "Goku n'a jamais perdu la mémoire"
+titulo_de = "Goku verlor nie sein Gedächtnis"
+titulo_it = "Goku non perse mai la memoria"
+titulo_pt = "Goku nunca perdeu a memória"
+titulo_ja = "記憶を失わなかった悟空"
+subtitulo_es = "El conquistador saiyano"
+subtitulo_en = "The Saiyan Conqueror"
+subtitulo_fr = "Le conquérant saiyen"
+subtitulo_de = "Der Eroberer der Saiyajins"
+subtitulo_it = "Il conquistatore Saiyan"
+subtitulo_pt = "O conquistador saiyajin"
+subtitulo_ja = "サイヤ人の征服者"
+descripcion_es = "¿Y si Kakarot nunca se hubiera golpeado la cabeza? Recuerda su misión. Y también una promesa."
+descripcion_en = "What if Kakarot had never hit his head? He remembers his mission. And also a promise."
+descripcion_fr = "Et si Kakarot ne s'était jamais cogné la tête ? Il se souvient de sa mission. Et aussi d'une promesse."
+descripcion_de = "Was, wenn Kakarott sich nie den Kopf gestoßen hätte? Er erinnert sich an seine Mission. Und an ein Versprechen."
+descripcion_it = "E se Kakaroth non si fosse mai battuto la testa? Ricorda la sua missione. E anche una promessa."
+descripcion_pt = "E se Kakarotto nunca tivesse batido a cabeça? Lembra-se da sua missão. E também de uma promessa."
+descripcion_ja = "もしカカロットが頭を打たなかったら？使命を覚えている。そして、ある約束も。"
+recompensa_es = "Traje: Goku con armadura de saqueador saiyano"
+recompensa_en = "Costume: Goku in Saiyan raider armor"
+recompensa_fr = "Tenue : Goku en armure de pillard saiyen"
+recompensa_de = "Kostüm: Goku in Saiyajin-Plündererrüstung"
+recompensa_it = "Costume: Goku con armatura da razziatore Saiyan"
+recompensa_pt = "Traje: Goku com armadura de saqueador saiyajin"
+recompensa_ja = "コスチューム：サイヤ人の戦闘服の悟空"
+traje_puesto = true
+
+# Dibujos propios, en 2D y con el estilo de los del juego. nativo = el retrato del juego mientras falte (solo con --bustos-nativos).
+[bustos]
+kakarot_serio = { png = "bustos/kakarot_serio.png", nativo = 1421 }
+kakarot_burlon = { png = "bustos/kakarot_burlon.png", nativo = 1421 }
+kakarot_furioso = { png = "bustos/kakarot_furioso.png", nativo = 1421 }
+kakarot_ssj = { png = "bustos/kakarot_ssj.png", nativo = 1417 }
+# --- Saga 1: la promesa
+[[capitulo]]
+musica_dialogo = 135266
+premio = 6
+rival = 10
+escenario = 2
+fondo_dialogo = 1525    # la isla del maestro
+nivel = 1
+imagenes = [{ imagen = "whatif_goku_barranco", paginas = 2, musica = 4197 }, { imagen = "whatif_goku_abuelo", paginas = 2, musica = 4200 }, { imagen = "whatif_goku_conquista", paginas = 2, musica = 4200 }]
+es = ["En nuestra historia, Goku cayó por un barranco y olvidó que era un saiyano.", "En esta no cayó. Kakarot siempre supo para qué lo enviaron: arrasar la Tierra.", "Se lo contó al viejo Gohan, que lo crio. Y él le puso su plato en la mesa, igual.", "Una noche de luna llena, el abuelo murió. Kakarot nunca ha contado cómo.", "Antes de morir, el abuelo le pidió que cuidara de este mundo.", "Kakarot solo conocía una manera de hacerlo: ser su dueño."]
+en = ["In our story, Goku fell down a ravine and forgot he was a Saiyan.", "In this one, he didn't. Kakarot always knew why he was sent: to wipe out Earth.", "He told old Gohan, who raised him. And Gohan still set a plate for him.", "One night, under a full moon, Grandpa died. Kakarot has never said how.", "Before he died, Grandpa asked him to look after this world.", "Kakarot knew only one way to do that: own it."]
+fr = ["Dans notre histoire, Goku tomba d'un ravin et oublia qu'il était un Saiyan.", "Dans celle-ci, il n'est pas tombé. Kakarot a toujours su sa mission : raser la Terre.", "Il l'a dit au vieux Gohan, qui l'a élevé. Et Gohan lui a mis son assiette.", "Une nuit de pleine lune, grand-père mourut. Kakarot n'a jamais dit comment.", "Avant de mourir, grand-père lui a demandé de veiller sur ce monde.", "Kakarot ne connaissait qu'un moyen : en être le maître."]
+de = ["In unserer Geschichte fiel Goku in eine Schlucht und vergaß, ein Saiyajin zu sein.", "Hier fiel er nicht. Kakarott wusste, warum man ihn schickte: die Erde vernichten.", "Er sagte es dem alten Gohan, der ihn aufzog. Der deckte ihm trotzdem einen Teller.", "In einer Vollmondnacht starb der Großvater. Kakarott hat nie erzählt, wie.", "Vor seinem Tod bat ihn der Großvater, auf diese Welt aufzupassen.", "Kakarott kannte nur einen Weg: der Herr dieser Welt zu sein."]
+it = ["Nella nostra storia, Goku cadde in un burrone e dimenticò di essere un Saiyan.", "In questa no. Kakaroth seppe sempre perché lo mandarono: radere al suolo la Terra.", "Lo disse al vecchio Gohan, che lo crebbe. Gohan gli mise comunque il piatto a tavola.", "Una notte di luna piena, il nonno morì. Kakaroth non ha mai detto come.", "Prima di morire, il nonno gli chiese di prendersi cura di questo mondo.", "Kakaroth conosceva un solo modo: esserne il padrone."]
+pt = ["Na nossa história, Goku caiu num barranco e esqueceu que era um Saiyan.", "Nesta não caiu. Kakarotto sempre soube por que o enviaram: arrasar a Terra.", "Contou ao velho Gohan, que o criou. E ele pôs-lhe o prato na mesa, mesmo assim.", "Numa noite de lua cheia, o avô morreu. Kakarotto nunca contou como.", "Antes de morrer, o avô pediu-lhe que cuidasse deste mundo.", "Kakarotto só conhecia uma maneira: ser o dono deste mundo."]
+ja = ["私たちの物語では、悟空は谷に落ちてサイヤ人であることを忘れた。", "この物語では落ちなかった。カカロットは地球を滅ぼす使命を知っていた。", "育ての親の孫悟飯じいちゃんに話した。それでも食卓に皿を置いてくれた。", "満月の夜、じいちゃんは死んだ。カカロットはそのわけを話さない。", "死ぬ前、じいちゃんはこの世界を守れと頼んだ。", "カカロットは持ち主になることしか知らなかった。"]
+llegada_es = ["La isla del maestro Tortuga. El abuelo hablaba de este sitio."]
+llegada_en = ["The Turtle Hermit's island. Grandpa used to talk about it."]
+llegada_fr = ["L'île de Tortue Géniale. Grand-père parlait de cet endroit."]
+llegada_de = ["Die Insel von Herr der Schildkröten. Großvater sprach davon."]
+llegada_it = ["L'isola del Genio delle Tartarughe. Il nonno ne parlava."]
+llegada_pt = ["A ilha do Mestre Kame. O vovô falava deste lugar."]
+llegada_ja = ["亀仙人の島。じいちゃんが話していた場所だ。"]
+dialogo_es = ["¡Alto! ¡Para ver al maestro tendrás que pasar por encima de mí!", "Te tiemblan las piernas. Y aun así no te apartas."]
+dialogo_en = ["Stop! To see the master you'll have to go through me!", "Your legs are shaking. And still you won't step aside."]
+dialogo_fr = ["Halte ! Pour voir le maître, il faudra me passer dessus !", "Tes jambes tremblent. Et pourtant tu ne t'écartes pas."]
+dialogo_de = ["Halt! Zum Meister kommst du nur an mir vorbei!", "Deine Beine zittern. Und trotzdem weichst du nicht zurück."]
+dialogo_it = ["Fermo! Per vedere il maestro dovrai passare sopra di me!", "Ti tremano le gambe. Eppure non ti sposti."]
+dialogo_pt = ["Pare! Para ver o mestre vai ter que passar por cima de mim!", "As pernas tremem. E mesmo assim não te afastas."]
+dialogo_ja = ["待て！師匠に会いたければ俺を越えて行け！", "脚が震えている。それでも退かない。"]
+victoria_es = ["Esa guardia... ¡Es de mi escuela! ¿Quién te la enseñó?", "Mi abuelo. Se llamaba Gohan. Ya no está."]
+victoria_en = ["That stance... It's from my school! Who taught you?", "My grandpa. His name was Gohan. He's gone now."]
+victoria_fr = ["Cette garde... Elle est de mon école ! Qui te l'a apprise ?", "Mon grand-père. Il s'appelait Gohan. Il n'est plus là."]
+victoria_de = ["Diese Haltung... ist aus meiner Schule! Wer zeigte sie dir?", "Mein Großvater. Er hieß Gohan. Er ist nicht mehr da."]
+victoria_it = ["Quella guardia... È della mia scuola! Chi te l'ha insegnata?", "Mio nonno. Si chiamava Gohan. Non c'è più."]
+victoria_pt = ["Essa guarda... É da minha escola! Quem te ensinou?", "Meu avô. Chamava-se Gohan. Já não está aqui."]
+victoria_ja = ["その構え…俺の流派のだ！誰に教わった？", "じいちゃんだ。孫悟飯といった。もういない。"]
+mapa_es = ["¡Gohan fue alumno del maestro! Voy contigo. Alguien debe vigilarte."]
+mapa_en = ["Gohan trained with my master! I'm coming, to keep an eye on you."]
+mapa_fr = ["Gohan a été l'élève du maître ! Je te suis pour te surveiller."]
+mapa_de = ["Gohan war sein Schüler! Ich komme mit und passe auf dich auf."]
+mapa_it = ["Gohan era allievo del maestro! Vengo a sorvegliarti."]
+mapa_pt = ["Gohan foi aluno do mestre! Vou contigo. Alguém tem de te vigiar."]
+mapa_ja = ["悟飯は師匠の弟子だ！俺も行く。見張らせてもらう。"]
+retrato_mapa = 1446
+
+[[capitulo]]
+musica_dialogo = 135273
+premio = 299
+rival = 11
+escenario = 0
+fondo_dialogo = 1543    # el Torneo
+nivel = 2
+dialogo_es = ["Se acabó el torneo. Desde hoy, este mundo es mío.", "Llegas tarde. Ya tiene dueño."]
+dialogo_en = ["The tournament is over. From today, this world is mine.", "You're late. It already has an owner."]
+dialogo_fr = ["Le tournoi est fini. Dès aujourd'hui, ce monde est à moi.", "Tu arrives trop tard. Il a déjà un maître."]
+dialogo_de = ["Das Turnier ist vorbei. Ab heute gehört diese Welt mir.", "Du kommst zu spät. Er hat schon einen Herrn."]
+dialogo_it = ["Il torneo è finito. Da oggi, questo mondo è mio.", "Arrivi tardi. Ha già un padrone."]
+dialogo_pt = ["O torneio acabou. A partir de hoje, este mundo é meu.", "Chegou tarde. Já tem dono."]
+dialogo_ja = ["大会は終わりだ。今日からこの世界は俺のものだ。", "遅かったな。もう持ち主がいる。"]
+victoria_es = ["Peleabas de espaldas al público... ¡Los estabas protegiendo!", "Son míos. Nadie rompe lo mío."]
+victoria_en = ["You kept your back to the crowd... You were protecting them!", "They're mine. Nobody breaks what's mine."]
+victoria_fr = ["Tu te battais dos au public... Tu les protégeais !", "Ils sont à moi. Personne ne brise ce qui est à moi."]
+victoria_de = ["Du kämpftest mit dem Rücken zum Publikum... Du beschützt sie!", "Sie gehören mir. Niemand zerstört, was mir gehört."]
+victoria_it = ["Combattevi dando le spalle al pubblico... Li proteggevi!", "Sono miei. Nessuno rompe ciò che è mio."]
+victoria_pt = ["Lutava de costas para o público... Estava a protegê-los!", "São meus. Ninguém quebra o que é meu."]
+victoria_ja = ["観客に背を向けて戦っていた…守っていたんだな！", "俺のものだ。俺のものを壊す者は許さない。"]
+mapa_es = ["Cinco años ya, y aún no sonríes. ¡Mira! ¡Cae algo en tu casa!"]
+mapa_en = ["Five years now, and you still don't smile. Look! By your house!"]
+mapa_fr = ["Toujours pas de sourire après cinq ans. Regarde, chez toi !"]
+mapa_de = ["Fünf Jahre, kein Lächeln. Schau! Bei dir zu Hause fällt was!"]
+mapa_it = ["Cinque anni e non sorridi. Guarda! Cade qualcosa a casa tua!"]
+mapa_pt = ["Cinco anos e ainda não sorri. Olha! Cai algo na tua casa!"]
+mapa_ja = ["五年たっても笑わないな。見ろ、家に何か落ちてきたぞ！"]
+retrato_mapa = 1446
+
+[[maestro_marca]]
+musica_dialogo = 135268
+saga = 0
+marca = [1, 29, -1975, 20, 293, 1500]
+rival = 13
+retratos = [1452, "kakarot_burlon"]
+escenario = 4
+fondo_dialogo = 1531    # el desierto de Yamcha
+nivel = 1
+dialogo_es = ["¡Alto ahí! ¡En este desierto se paga por pasar!", "Yo no pago en mi casa."]
+dialogo_en = ["Hold it! In this desert, you pay to pass!", "I don't pay in my own home."]
+dialogo_fr = ["Halte-là ! Dans ce désert, on paie pour passer !", "Je ne paie pas chez moi."]
+dialogo_de = ["Halt! In dieser Wüste zahlt man fürs Durchqueren!", "In meinem eigenen Land zahle ich nicht."]
+dialogo_it = ["Fermi! In questo deserto si paga per passare!", "Io non pago a casa mia."]
+dialogo_pt = ["Pare aí! Neste deserto paga-se para passar!", "Eu não pago em minha casa."]
+dialogo_ja = ["待て！この砂漠を通るには金を払え！", "自分の家では払わない。"]
+victoria_es = ["¿Vas a... quedarte con mi desierto?", "Guárdamelo tú. Pero no robes a nadie más."]
+victoria_en = ["Are you... taking my desert?", "Look after it for me. But no more robbing people."]
+victoria_fr = ["Tu vas... me prendre mon désert ?", "Garde-le pour moi. Mais ne vole plus personne."]
+victoria_de = ["Willst du... meine Wüste behalten?", "Pass du drauf auf. Aber bestiehl niemanden mehr."]
+victoria_it = ["Vuoi... prenderti il mio deserto?", "Custodiscilo tu. Ma non derubare più nessuno."]
+victoria_pt = ["Vai... ficar com o meu deserto?", "Guarda-o tu. Mas não roubes mais ninguém."]
+victoria_ja = ["俺の砂漠を…奪うつもりか？", "お前が守れ。でももう誰からも盗むな。"]
+mapa_es = ["Un bandido asalta a los que cruzan el desierto. Mi desierto."]
+mapa_en = ["A bandit is robbing people who cross the desert. My desert."]
+mapa_fr = ["Un bandit attaque ceux qui traversent le désert. Mon désert."]
+mapa_de = ["Ein Bandit überfällt Reisende in der Wüste. Meine Wüste."]
+mapa_it = ["Un bandito assalta chi attraversa il deserto. Il mio deserto."]
+mapa_pt = ["Um bandido assalta quem cruza o deserto. O meu deserto."]
+mapa_ja = ["砂漠を通る者を襲う盗賊がいる。俺の砂漠だ。"]
+
+[[capitulo]]
+musica_dialogo = 135266
+mapa_musica = 4195
+premio = 1
+rival = 18
+escenario = 6           # Monte Paoz: la casa del abuelo
+fondo_dialogo = 1552
+nivel = 2
+dialogo_es = ["¡Kakarot! Soy tu hermano. ¿Por qué sigue viva esta gente?", "Porque lo prometí. A un viejo de aquí."]
+dialogo_en = ["Kakarot! I'm your brother. Why are these people still alive?", "Because I promised. An old man from here."]
+dialogo_fr = ["Kakarot ! Je suis ton frère. Pourquoi ces gens vivent encore ?", "Parce que je l'ai promis. À un vieux d'ici."]
+dialogo_de = ["Kakarott! Ich bin dein Bruder. Warum leben diese Leute noch?", "Weil ich es versprochen habe. Einem Alten hier."]
+dialogo_it = ["Kakaroth! Sono tuo fratello. Perché questa gente vive ancora?", "Perché l'ho promesso. A un vecchio di qui."]
+dialogo_pt = ["Kakarotto! Sou teu irmão. Por que essa gente ainda vive?", "Porque prometi. A um velho daqui."]
+dialogo_ja = ["カカロット！俺は兄だ。なぜ人間がまだ生きている？", "約束したからだ。ここの老人に。"]
+victoria_es = ["Si vuelvo sin nada, Vegeta me matará. No tengo adónde ir.", "Yo tampoco tenía. Siéntate, come y cuéntame quién viene."]
+victoria_en = ["If I go back with nothing, Vegeta will kill me. I've nowhere to go.", "Neither did I. Sit, eat, and tell me who's coming."]
+victoria_fr = ["Sans rien, Vegeta me tuera. Je n'ai nulle part où aller.", "Moi non plus. Assieds-toi, mange et dis-moi qui arrive."]
+victoria_de = ["Leer zurück? Vegeta tötet mich. Ich habe kein Zuhause.", "Ich auch nicht. Setz dich, iss und sag mir, wer kommt."]
+victoria_it = ["Se torno a mani vuote, Vegeta mi ucciderà. Non ho dove andare.", "Neanch'io. Siediti, mangia e dimmi chi sta arrivando."]
+victoria_pt = ["De mãos vazias, Vegeta me mata. Não tenho para onde ir.", "Eu também não tinha. Senta-te, come e conta-me quem vem."]
+victoria_ja = ["手ぶらで帰ればベジータに殺される。行く所がない。", "俺もなかった。座って食え。それと、誰が来るか話せ。"]
+mapa_es = ["¡Soy Kaio! Un viejo insiste en que te ayude. ¡Toma, el Kaioken!"]
+mapa_en = ["King Kai here! An old man insists I help you. Take the Kaio-ken!"]
+mapa_fr = ["C'est Kaio ! Un vieux veut que je t'aide. Tiens, le Kaioken !"]
+mapa_de = ["Meister Kaio hier! Ein Alter will, dass ich helfe. Nimm die Kaioken!"]
+mapa_it = ["Sono Re Kaio! Un vecchio vuole che ti aiuti. Ecco il Kaioken!"]
+mapa_pt = ["Sou o Kaiô! Um velho insiste que eu te ajude. Toma, o Kaioken!"]
+mapa_ja = ["界王だ！ある老人がお前を助けろと言う。カイオーケンをやる！"]
+retrato_mapa = 1514
+
+[[capitulo]]
+musica_dialogo = 135273
+mapa_musica = 4203
+rival = 19
+retratos_dialogo = [1460, "kakarot_burlon"]
+escenario = 4
+fondo_dialogo = 1528    # las rocas
+nivel = 3
+companero = 10
+dialogo_es = ["¡Un año de viaje por un soldado raso y el inútil de Raditz!", "Raditz está en mi casa. Y tú, pisando mi jardín."]
+dialogo_en = ["A year's trip for a low-class soldier and that useless Raditz!", "Raditz is at my house. And you're stepping on my garden."]
+dialogo_fr = ["Un an de voyage pour un simple soldat et Raditz, l'inutile !", "Raditz est chez moi. Et toi, tu marches sur mon jardin."]
+dialogo_de = ["Ein Jahr Reise für einen Soldaten und den nutzlosen Raditz!", "Raditz ist in meinem Haus. Und du trittst in meinen Garten."]
+dialogo_it = ["Un anno di viaggio per un soldato semplice e l'inutile Raditz!", "Raditz è a casa mia. E tu calpesti il mio giardino."]
+dialogo_pt = ["Um ano de viagem por um soldado raso e pelo inútil do Raditz!", "Raditz está na minha casa. E você, pisando no meu jardim."]
+dialogo_ja = ["下っ端と役立たずのラディッツのために丸一年だ！", "ラディッツは家にいる。お前は庭を踏んでいる。"]
+victoria_es = ["¡Vegeta, ayúdame! ¡Este no es un soldado raso!", "Sí lo soy. Pero este soldado ya no obedece."]
+victoria_en = ["Vegeta, help me! He's no low-class soldier!", "Yes, I am. But this soldier no longer obeys."]
+victoria_fr = ["Vegeta, aide-moi ! Ce n'est pas un simple soldat !", "Si, je le suis. Mais ce soldat n'obéit plus."]
+victoria_de = ["Vegeta, hilf mir! Das ist kein einfacher Soldat!", "Doch. Aber dieser Soldat gehorcht nicht mehr."]
+victoria_it = ["Vegeta, aiutami! Questo non è un soldato semplice!", "Sì, lo sono. Ma questo soldato non obbedisce più."]
+victoria_pt = ["Vegeta, ajuda-me! Este não é um soldado raso!", "Sim, sou. Mas este soldado já não obedece."]
+victoria_ja = ["ベジータ、助けてくれ！こいつは下っ端じゃない！", "そうだ。でもこの兵士はもう従わない。"]
+mapa_es = ["Nappa ya no me sirve. Ahora te toca a ti, rey de los gusanos."]
+mapa_en = ["Nappa is no use to me now. Your turn, king of the worms."]
+mapa_fr = ["Nappa ne me sert plus. À ton tour, roi des vers."]
+mapa_de = ["Nappa nützt mir nichts mehr. Jetzt bist du dran, Wurmkönig."]
+mapa_it = ["Nappa non mi serve più. Ora tocca a te, re dei vermi."]
+mapa_pt = ["Nappa já não me serve. Agora é a tua vez, rei dos vermes."]
+mapa_ja = ["ナッパはもう用済みだ。次はお前だ、虫けらの王よ。"]
+retrato_mapa = 1436
+
+[[capitulo]]
+musica_dialogo = 135275
+rival = 7
+retratos_dialogo = [1436, "kakarot_furioso"]
+traje_rival = 3
+escenario = 4
+fondo_dialogo = 1528
+nivel = 3
+companero = 18
+marca = [1, 15, 1419, 39, -3392, 1000]   # la quinta de la saga repetiria el sitio de la primera
+dialogo_es = ["Un saiyano sin cola. ¿Quién te hizo esa vergüenza?", "Me la arranqué yo. Después de una luna llena."]
+dialogo_en = ["A Saiyan with no tail. Who shamed you like that?", "I tore it off myself. After a full moon."]
+dialogo_fr = ["Un Saiyan sans queue. Qui t'a fait cette honte ?", "Je l'ai arrachée moi-même. Après une pleine lune."]
+dialogo_de = ["Ein Saiyajin ohne Schwanz. Wer hat dir diese Schande angetan?", "Ich riss sie mir selbst aus. Nach einer Vollmondnacht."]
+dialogo_it = ["Un Saiyan senza coda. Chi ti ha fatto questa vergogna?", "Me l'ho strappata io. Dopo una luna piena."]
+dialogo_pt = ["Um Saiyan sem cauda. Quem te fez essa vergonha?", "Arranquei-a eu mesmo. Depois de uma lua cheia."]
+dialogo_ja = ["尻尾のないサイヤ人か。誰にそんな恥をかかされた？", "自分で千切った。満月の夜のあとだ。"]
+victoria_es = ["Remátame ya. Freezer lo ha oído todo. Irá a por tu Tierra.", "Entonces iré yo primero. Y tú, vete."]
+victoria_en = ["Finish me. Frieza heard it all. He'll come for your Earth.", "Then I'll go to him first. And you, leave."]
+victoria_fr = ["Achève-moi. Freezer a tout entendu. Il viendra pour ta Terre.", "Alors j'irai le premier. Et toi, va-t'en."]
+victoria_de = ["Mach ein Ende. Freezer hat alles gehört. Er holt sich deine Erde.", "Dann gehe ich eben zuerst. Und du, geh."]
+victoria_it = ["Finiscimi. Freezer ha sentito tutto. Verrà per la tua Terra.", "Allora andrò io per primo. E tu, vattene."]
+victoria_pt = ["Acaba comigo. Freeza ouviu tudo. Virá atrás da tua Terra.", "Então vou eu primeiro. E tu, vai-te embora."]
+victoria_ja = ["止めを刺せ。フリーザ様が全部聞いていた。地球へ来るぞ。", "なら俺が先に行く。お前は行け。"]
+
+# --- Saga 2: ir primero
+[[capitulo]]
+musica_dialogo = 135273
+premio = 7
+saga = true
+planeta = 1
+rival = 20
+escenario = 7
+fondo_dialogo = 1536    # Namek
+nivel = 4
+companero = 18
+imagenes = [{ imagen = "whatif_goku_rumor", paginas = 2, musica = 4194 }, { imagen = "whatif_goku_partida", paginas = 2, musica = 4197 }, { imagen = "whatif_goku_namek", paginas = 2, musica = 4197 }]
+es = ["Esa noche Kakarot lo contó todo. La luna. La bestia. Lo que le hizo al abuelo.", "Krilin tardó en hablar. «Eras un niño. Y llevas toda la vida pagándolo».", "Raditz conocía el ejército de Freezer. Krilin no quiso quedarse en casa.", "Piccolo guardaría la Tierra. Pensaba quitársela a Kakarot, no a Freezer.", "Bulma les dio una nave. Freezer estaba en Namek, tras las Bolas de Dragón.", "Vegeta llegó antes. Quería pedir la inmortalidad y matar a Freezer."]
+en = ["That night Kakarot told them all of it. The moon. The beast. What it did to Grandpa.", "Krillin took a while to speak. \"You were a kid. You've been paying ever since.\"", "Raditz knew Frieza's army. Krillin refused to stay home.", "Piccolo would guard Earth. He meant to take it from Kakarot, not from Frieza.", "Bulma gave them a ship. Frieza was on Namek, after the Dragon Balls.", "Vegeta got there first. He wanted immortality, to kill Frieza."]
+fr = ["Cette nuit-là, Kakarot a tout raconté. La lune. La bête. Ce qu'il fit à grand-père.", "Krilin a mis du temps à parler. « Tu étais un enfant. Tu paies pour ça depuis. »", "Raditz connaissait l'armée de Freezer. Krilin n'a pas voulu rester chez lui.", "Piccolo garderait la Terre. Il comptait la prendre à Kakarot, pas à Freezer.", "Bulma leur a donné un vaisseau. Freezer cherchait les Boules de Dragon sur Namek.", "Vegeta est arrivé avant. Il voulait l'immortalité pour tuer Freezer."]
+de = ["Jene Nacht erzählte Kakarott alles. Der Mond. Die Bestie. Was er dem Großvater tat.", "Krillin sprach erst spät. „Du warst ein Kind. Du zahlst dein Leben lang dafür.“", "Raditz kannte Freezers Armee. Krillin wollte nicht zu Hause bleiben.", "Piccolo würde die Erde hüten. Er wollte sie Kakarott nehmen, nicht Freezer.", "Bulma gab ihnen ein Schiff. Freezer war auf Namek hinter den Dragon Balls her.", "Vegeta war früher da. Er wollte Unsterblichkeit erbitten, um Freezer zu töten."]
+it = ["Quella notte Kakaroth raccontò tutto. La luna. La bestia. Ciò che fece al nonno.", "Crilin tardò a parlare. «Eri un bambino. E ci hai pagato tutta la vita».", "Raditz conosceva l'esercito di Freezer. Crilin non volle restare a casa.", "Piccolo avrebbe protetto la Terra. Voleva toglierla a Kakaroth, non a Freezer.", "Bulma diede loro una nave. Freezer era su Namecc, sulle tracce delle Sfere del Drago.", "Vegeta arrivò prima. Voleva chiedere l'immortalità e uccidere Freezer."]
+pt = ["Naquela noite Kakarotto contou tudo. A lua. A fera. O que fez ao avô.", "Kuririn demorou a falar. «Você era criança. E paga por isso a vida toda».", "Raditz conhecia o exército de Freeza. Kuririn não quis ficar em casa.", "Piccolo guardaria a Terra. Queria tirá-la a Kakarotto, não a Freeza.", "Bulma deu-lhes uma nave. Freeza estava em Namek, atrás das Esferas do Dragão.", "Vegeta chegou antes. Queria pedir a imortalidade e matar Freeza."]
+ja = ["その夜、カカロットはすべて話した。月。獣。じいちゃんにしたことを。", "クリリンはしばらくして言った。「お前は子どもだった。ずっとその代償を払ってる」。", "ラディッツはフリーザ軍を知っていた。クリリンは家に残らなかった。", "ピッコロが地球を守る。狙いはカカロットからで、フリーザではない。", "ブルマが宇宙船をくれた。フリーザはナメック星でドラゴンボールを追っていた。", "ベジータが先に着いた。不死を願い、フリーザを殺すつもりだった。"]
+llegada_es = ["Yo serví en ese ejército. Primero, Ginyu. Luego, Freezer."]
+llegada_en = ["I served in that army. First comes Ginyu. Then Frieza."]
+llegada_fr = ["J'ai servi dans cette armée. D'abord Ginyu. Puis Freezer."]
+llegada_de = ["Ich diente in dieser Armee. Erst Ginyu. Dann Freezer."]
+llegada_it = ["Ho servito in quell'esercito. Prima Ginew. Poi Freezer."]
+llegada_pt = ["Eu servi nesse exército. Primeiro Ginyu. Depois Freeza."]
+llegada_ja = ["俺はあの軍にいた。まずギニュー。次にフリーザだ。"]
+retrato_llegada = 1459
+dialogo_es = ["¡Raditz! ¿Ahora le limpias las botas a tu hermanito?", "Raditz es de mi casa. El que sobra aquí eres tú."]
+dialogo_en = ["Raditz! So now you polish your little brother's boots?", "Raditz is family. You're the one who doesn't belong here."]
+dialogo_fr = ["Raditz ! Maintenant tu cires les bottes de ton frère ?", "Raditz fait partie de ma maison. C'est toi qui es de trop ici."]
+dialogo_de = ["Raditz! Jetzt putzt du deinem Brüderchen die Stiefel?", "Raditz gehört zu meiner Familie. Du bist hier überflüssig."]
+dialogo_it = ["Raditz! Adesso lucidi gli stivali al fratellino?", "Raditz è di casa mia. Quello in più qui sei tu."]
+dialogo_pt = ["Raditz! Agora engraxas as botas do irmãozinho?", "Raditz é da minha casa. O que sobra aqui és tu."]
+dialogo_ja = ["ラディッツ！今は弟のブーツを磨いているのか？", "ラディッツは家族だ。ここで余計なのはお前だ。"]
+victoria_es = ["¿Quién eres? ¡Ese no es el poder de un soldado raso!", "El dueño de la Tierra. ¿Dónde está Freezer?"]
+victoria_en = ["Who are you? That's not a low-class soldier's power!", "The owner of Earth. Where's Frieza?"]
+victoria_fr = ["Qui es-tu ? Ce n'est pas la force d'un simple soldat !", "Le maître de la Terre. Où est Freezer ?"]
+victoria_de = ["Wer bist du? Das ist nicht die Kraft eines einfachen Soldaten!", "Der Herr der Erde. Wo ist Freezer?"]
+victoria_it = ["Chi sei? Questo non è il potere di un soldato semplice!", "Il padrone della Terra. Dov'è Freezer?"]
+victoria_pt = ["Quem é você? Esse não é o poder de um soldado raso!", "O dono da Terra. Onde está Freeza?"]
+victoria_ja = ["誰だ？下っ端の力じゃない！", "地球の持ち主だ。フリーザはどこだ？"]
+mapa_es = ["Yo solo no puedo con él. Ayúdame y no volveré a tocar tu Tierra."]
+mapa_en = ["I can't beat him alone. Help me and I'll never touch your Earth."]
+mapa_fr = ["Seul, je ne peux pas. Aide-moi, je ne toucherai plus ta Terre."]
+mapa_de = ["Allein schaff ich's nicht. Hilf mir, ich lasse deine Erde in Ruhe."]
+mapa_it = ["Da solo non posso batterlo. Aiutami e lascio la tua Terra."]
+mapa_pt = ["Sozinho não posso com ele. Ajuda-me e não toco na tua Terra."]
+mapa_ja = ["一人では勝てない。助けてくれ。地球にはもう手を出さない。"]
+retrato_mapa = 1436
+
+[[capitulo]]
+musica_dialogo = 135281
+rival = 27
+forma_rival = 0
+retratos = [1463, "kakarot_furioso"]
+retratos_dialogo = [1463, "kakarot_serio"]
+escenario = 7
+fondo_dialogo = 1553    # la nave de Freezer
+marca = [1, 2, 6400, 40, 3800, 1000]   # Planeta Namek, mismo destino
+nivel = 4
+companero = 7
+traje_companero = 3     # la armadura de Namek, como en las escenas y en su retrato
+dialogo_es = ["Un dedo me bastó para tu planeta. Y aún quedáis tres monos.", "No conocí aquel planeta. Vengo por el mío."]
+dialogo_en = ["One finger was enough for your planet. And three monkeys remain.", "I never knew that planet. I'm here for mine."]
+dialogo_fr = ["Un doigt a suffi pour ta planète. Et il reste trois singes.", "Je n'ai pas connu cette planète. Je viens pour la mienne."]
+dialogo_de = ["Ein Finger genügte für deinen Planeten. Drei Affen sind übrig.", "Ich kannte diesen Planeten nicht. Ich komme für meinen."]
+dialogo_it = ["Un dito è bastato per il tuo pianeta. Restano tre scimmie.", "Non conoscevo quel pianeta. Vengo per il mio."]
+dialogo_pt = ["Um dedo bastou para o seu planeta. E restam três macacos.", "Não conheci aquele planeta. Venho pelo meu."]
+dialogo_ja = ["お前の星は指一本で足りた。まだ猿が三匹残っているがな。", "あの星は知らない。俺は自分の星のために来た。"]
+victoria_es = ["Hacía años que nadie me hacía sangrar. Verás mi último cuerpo.", "¡Krilin, Raditz, atrás! ¡Marchaos!"]
+victoria_en = ["No one has made me bleed in years. Now see my final body.", "Krillin, Raditz, get back! Get out of here!"]
+victoria_fr = ["Des années sans saigner. Voici mon dernier corps.", "Krilin, Raditz, en arrière ! Partez !"]
+victoria_de = ["Jahrelang ließ mich keiner bluten. Sieh meinen letzten Körper.", "Krillin, Raditz, zurück! Haut ab!"]
+victoria_it = ["Da anni nessuno mi faceva sanguinare. Il mio ultimo corpo.", "Crilin, Raditz, indietro! Andatevene!"]
+victoria_pt = ["Há anos ninguém me fazia sangrar. Vais ver o meu último corpo.", "Kuririn, Raditz, para trás! Vão-se embora!"]
+victoria_ja = ["何年も俺に血を流させた奴はいなかった。最後の姿を見せてやろう。", "クリリン、ラディッツ、下がれ！行け！"]
+
+[[maestro_marca]]
+musica_dialogo = 135268
+saga = 1
+rival = 21
+retratos = [1462, "kakarot_burlon"]
+escenario = 7
+fondo_dialogo = 1536
+nivel = 3
+dialogo_es = ["¡Recoome te va a hacer mucha pupa!", "¿Siempre haces esas poses?"]
+dialogo_en = ["Recoome's gonna hurt you real bad!", "Do you always do those poses?"]
+dialogo_fr = ["Recoome va te faire très mal !", "Tu fais toujours ces poses ?"]
+dialogo_de = ["Recoome tut dir richtig weh!", "Machst du immer solche Posen?"]
+dialogo_it = ["Recoome ti farà molto male!", "Fai sempre quelle pose?"]
+dialogo_pt = ["Recoome vai machucar-te muito!", "Fazes sempre essas poses?"]
+dialogo_ja = ["リクームが痛い目に合わせてやる！", "いつもそんなポーズを決めるのか？"]
+victoria_es = ["No... te ha gustado... la pose...", "La última no estaba mal."]
+victoria_en = ["You... didn't like... my pose...", "The last one wasn't bad."]
+victoria_fr = ["Tu n'as pas... aimé... ma pose...", "La dernière n'était pas mal."]
+victoria_de = ["Meine Pose... gefiel dir... nicht...", "Die letzte war nicht übel."]
+victoria_it = ["Non ti è... piaciuta... la posa...", "L'ultima non era male."]
+victoria_pt = ["Você... não gostou... da pose...", "A última não foi ruim."]
+victoria_ja = ["ポーズが…気に入らなかったか…", "最後のは悪くなかった。"]
+mapa_es = ["Hay un grandullón bailando en esa colina. No quiero ni preguntar."]
+mapa_en = ["There's a big guy dancing on that hill. I won't even ask."]
+mapa_fr = ["Un grand costaud danse sur cette colline. Je ne veux pas savoir."]
+mapa_de = ["Auf dem Hügel tanzt ein Riese. Ich frage lieber nicht."]
+mapa_it = ["C'è un bestione che balla su quella collina. Non voglio sapere."]
+mapa_pt = ["Há um grandalhão dançando naquela colina. Nem vou perguntar."]
+mapa_ja = ["あの丘ででかいのが踊っている。聞かないでおこう。"]
+
+# --- Saga 3: el que no se aparta
+[[capitulo]]
+musica_dialogo = 131218
+saga = true
+planeta = 1
+obligadas = [1, 2]
+forma_jugador = 2
+rival = 27
+forma_rival = 3
+retratos = [1466, "kakarot_ssj"]
+retratos_dialogo = [1466, "kakarot_ssj"]
+escenario = 7
+fondo_dialogo = 1551    # Namek, con el crater
+nivel = 5
+imagenes = [{ imagen = "whatif_goku_caida", paginas = 2, musica = 4213 }, { imagen = "whatif_goku_dorado", paginas = 2, musica = 4207 }]
+es = ["Con su último cuerpo, Freezer los tumbó a todos. Luego apuntó a Kakarot.", "Krilin se puso delante. Le temblaban las piernas. Y no se apartó.", "Kakarot sintió volver a la bestia. La misma rabia de aquella noche.", "Pero no había luna. Y esta vez se acordaba de todos."]
+en = ["In his final body, Frieza struck them all down. Then he aimed at Kakarot.", "Krillin stepped in front. His legs were shaking. And he didn't step aside.", "Kakarot felt the beast coming back. The same rage as that night.", "But there was no moon. And this time, he remembered everyone."]
+fr = ["Dans son dernier corps, Freezer les a tous abattus. Puis il visa Kakarot.", "Krilin s'est mis devant. Ses jambes tremblaient. Et il ne s'est pas écarté.", "Kakarot a senti la bête revenir. La même rage que cette nuit-là.", "Mais il n'y avait pas de lune. Et cette fois, il se souvenait de tous."]
+de = ["In seinem letzten Körper streckte Freezer alle nieder. Dann zielte er auf Kakarott.", "Krillin stellte sich davor. Seine Beine zitterten. Und er wich nicht zurück.", "Kakarott spürte die Bestie wieder. Dieselbe Wut wie in jener Nacht.", "Aber es gab keinen Mond. Und diesmal erinnerte er sich an alle."]
+it = ["Nel suo ultimo corpo, Freezer li abbatté tutti. Poi mirò a Kakaroth.", "Crilin si mise davanti. Gli tremavano le gambe. E non si spostò.", "Kakaroth sentì tornare la bestia. La stessa rabbia di quella notte.", "Ma non c'era la luna. E stavolta si ricordava di tutti."]
+pt = ["No seu último corpo, Freeza derrubou todos. Depois apontou a Kakarotto.", "Kuririn pôs-se à frente. As pernas tremiam-lhe. E não se afastou.", "Kakarotto sentiu a fera voltar. A mesma raiva daquela noite.", "Mas não havia lua. E desta vez lembrava-se de todos."]
+ja = ["最後の姿でフリーザは全員倒した。そしてカカロットを狙った。", "クリリンは前に出た。脚は震えていた。それでも退かなかった。", "カカロットは獣の再来を感じた。あの夜と同じ怒りだった。", "でも月はなかった。そして今度はみんなを覚えていた。"]
+llegada_es = ["¡Kakarot, tu pelo! ¿Sigues siendo tú?"]
+llegada_en = ["Kakarot, your hair! Is it still you?"]
+llegada_fr = ["Kakarot, tes cheveux ! C'est toujours toi ?"]
+llegada_de = ["Kakarott, deine Haare! Bist du es noch?"]
+llegada_it = ["Kakaroth, i tuoi capelli! Sei ancora tu?"]
+llegada_pt = ["Kakarotto, o teu cabelo! Ainda és tu?"]
+llegada_ja = ["カカロット、その髪！まだお前か？"]
+retrato_llegada = 1459
+dialogo_es = ["El enano temblaba como una hoja. Qué muerte tan tonta.", "Siempre temblaba. Y siempre venía."]
+dialogo_en = ["The little one shook like a leaf. What a silly way to die.", "He always shook. And he always came."]
+dialogo_fr = ["Le nain tremblait comme une feuille. Quelle mort ridicule.", "Il tremblait toujours. Et il venait toujours."]
+dialogo_de = ["Der Zwerg zitterte wie ein Blatt. Was für ein alberner Tod.", "Er zitterte immer. Und er kam immer."]
+dialogo_it = ["Il nano tremava come una foglia. Che morte sciocca.", "Tremava sempre. E veniva sempre."]
+dialogo_pt = ["O anão tremia como uma folha. Que morte tão tola.", "Tremia sempre. E vinha sempre."]
+dialogo_ja = ["チビは木の葉のように震えていた。愚かな死に方だ。", "いつも震えていた。そしていつも来た。"]
+victoria_es = ["¿Quién... eres...?", "Kakarot. El nieto de Gohan."]
+victoria_en = ["Who... are you...?", "Kakarot. Gohan's grandson."]
+victoria_fr = ["Qui... es-tu... ?", "Kakarot. Le petit-fils de Gohan."]
+victoria_de = ["Wer... bist du...?", "Kakarott. Gohans Enkel."]
+victoria_it = ["Chi... sei...?", "Kakaroth. Il nipote di Gohan."]
+victoria_pt = ["Quem... é você...?", "Kakarotto. O neto de Gohan."]
+victoria_ja = ["お前は…誰だ…？", "カカロット。孫悟飯の孫だ。"]
+
+# Puntos del mapa: se ven una vez y son opcionales. Sin `premio`, charla; con `premio`, hallazgo.
+[[punto]]
+saga = 0
+premio = 246            # comida caliente (la 444, el caparazon, dobla el gasto de Ki: no es un regalo)
+retrato = "kakarot_serio"
+fondo_dialogo = 1525
+dialogo_es = ["Comida recién hecha. Huele igual que en casa del abuelo."]
+dialogo_en = ["Hot food. It smells just like Grandpa's house."]
+dialogo_fr = ["Un plat tout chaud. Ça sent comme chez grand-père."]
+dialogo_de = ["Frisches Essen. Es riecht genau wie bei Großvater."]
+dialogo_it = ["Cibo appena fatto. Profuma come a casa del nonno."]
+dialogo_pt = ["Comida quentinha. Tem o cheiro da casa do avô."]
+dialogo_ja = ["できたての飯か。じいちゃんの家と同じ匂いだ。"]
+
+[[punto]]
+saga = 0
+retratos = [1450, "kakarot_serio"]   # Ten Shin Han
+fondo_dialogo = 1528
+dialogo_es = ["Entrenas solo, sin descanso. ¿A quién quieres superar?", "A mi abuelo. Y ya no puedo."]
+dialogo_en = ["You train alone, without rest. Who do you want to surpass?", "My grandpa. And now I can't."]
+dialogo_fr = ["Tu t'entraînes seul, sans repos. Qui veux-tu dépasser ?", "Mon grand-père. Et je ne peux plus."]
+dialogo_de = ["Du trainierst allein, ohne Pause. Wen willst du übertreffen?", "Meinen Großvater. Und das geht nicht mehr."]
+dialogo_it = ["Ti alleni da solo, senza sosta. Chi vuoi superare?", "Mio nonno. E ormai non posso."]
+dialogo_pt = ["Treina sozinho, sem descanso. Quem quer superar?", "O meu avô. E já não posso."]
+dialogo_ja = ["休みもせず一人で修行か。誰を超えたい？", "じいちゃんだ。もう、かなわねえけどな。"]
+
+[[punto]]
+saga = 1
+retratos = [1446, "kakarot_burlon"]   # Krilin: prepara su muerte y el ultimo dialogo
+dialogo_es = ["No paro de temblar. ¿Tú nunca tienes miedo?", "Por eso te traje. Tú tiemblas y vienes."]
+dialogo_en = ["I can't stop shaking. Aren't you ever scared?", "That's why I brought you. You shake, and you still come."]
+dialogo_fr = ["Je n'arrête pas de trembler. Tu n'as jamais peur, toi ?", "C'est pour ça que je t'ai amené. Tu trembles, mais tu viens."]
+dialogo_de = ["Ich zittere nur noch. Hast du denn nie Angst?", "Darum bist du hier. Du zitterst und kommst trotzdem."]
+dialogo_it = ["Non smetto di tremare. Tu non hai mai paura?", "Per questo ti ho portato. Tremi, ma vieni."]
+dialogo_pt = ["Não paro de tremer. Você nunca tem medo?", "Por isso trouxe você. Treme, mas vem."]
+dialogo_ja = ["震えが止まらねえよ。お前は怖くないのか？", "だから連れてきた。お前は震えても来る。"]
+
+[[punto]]
+saga = 1
+premio = 396            # la curacion de Dende
+retrato = "kakarot_serio"
+dialogo_es = ["Un niño namekiano me curó y se fue corriendo. No pidió nada."]
+dialogo_en = ["A Namekian kid healed me and ran off. He asked for nothing."]
+dialogo_fr = ["Un petit Namek m'a soigné et s'est enfui. Il n'a rien demandé."]
+dialogo_de = ["Ein Namekianerkind heilte mich und lief weg. Es wollte nichts."]
+dialogo_it = ["Un bimbo namecciano mi ha curato ed è scappato. Non ha chiesto nulla."]
+dialogo_pt = ["Um menino namekiano curou-me e fugiu. Não pediu nada."]
+dialogo_ja = ["ナメック星人の子が傷を治して走ってった。何も欲しがらずに。"]
+
+[[punto]]
+saga = 2
+premio = 252            # un trozo de alubia magica
+retrato = "kakarot_ssj"
+fondo_dialogo = 1551
+dialogo_es = ["La bolsa de Krilin. Me había guardado un trozo de semilla."]
+dialogo_en = ["Krillin's bag. He had saved a piece of Senzu for me."]
+dialogo_fr = ["Le sac de Krilin. Il m'avait gardé un bout de senzu."]
+dialogo_de = ["Krillins Beutel. Er hatte mir ein Stück Senzu aufgehoben."]
+dialogo_it = ["La borsa di Crilin. Mi aveva tenuto da parte un pezzo di senzu."]
+dialogo_pt = ["O saco do Kuririn. Ele guardou um pedaço de senzu para mim."]
+dialogo_ja = ["クリリンの袋だ。仙豆のかけらを残してくれてた。"]
+
+[[punto]]
+saga = 2
+retratos = [1436, "kakarot_ssj"]   # Vegeta
+fondo_dialogo = 1551
+dialogo_es = ["¡Ese poder me tocaba a mí, soldado raso!", "Quédatelo. A mí me ha costado un amigo."]
+dialogo_en = ["That power should have been mine, low-class!", "Keep it. It cost me a friend."]
+dialogo_fr = ["Ce pouvoir me revenait, simple soldat !", "Garde-le. Il m'a coûté un ami."]
+dialogo_de = ["Diese Kraft stand mir zu, einfacher Soldat!", "Behalt sie. Mich hat sie einen Freund gekostet."]
+dialogo_it = ["Quel potere spettava a me, soldato semplice!", "Tienitelo. A me è costato un amico."]
+dialogo_pt = ["Esse poder era meu por direito, soldado raso!", "Fique com ele. A mim custou-me um amigo."]
+dialogo_ja = ["その力はオレのものだったはずだ、下っ端！", "くれてやる。オレは友達をなくしたんだ。"]
+
+[[capitulo]]
+cierre_imagenes = [{ imagen = "whatif_goku_victoria", paginas = 1, musica = 4215 }, { imagen = "whatif_goku_deseo", paginas = 3, musica = 4194 }, { imagen = "whatif_goku_casa", paginas = 3, musica = 4194 }]
+cierre_es = ["Vegeta cumplió el trato. «La Tierra es tuya», dijo. «Por ahora».", "Dende llamó al dragón. Dos deseos salvaron a su pueblo. El tercero, para Kakarot.", "Podía pedir a su abuelo. Lo pensó mucho rato.", "Pidió a Krilin. Y Krilin volvió, temblando como siempre.", "En casa, Kaio volvió a hablarle. El viejo que insistía en ayudarlo era Gohan.", "«Dice que has elegido bien. Y que te perdonó aquella misma noche».", "Piccolo vino a quitarle la Tierra. Raditz le hizo sitio en la mesa."]
+cierre_en = ["Vegeta kept his word. \"Earth is yours,\" he said. \"For now.\"", "Dende called the dragon. Two wishes saved his people. The third was Kakarot's.", "He could ask for his grandpa. He thought about it for a long time.", "He asked for Krillin. And Krillin came back, shaking as always.", "Back home, King Kai spoke again. The old man who insisted on helping was Gohan.", "\"He says you chose well. And that he forgave you that very night.\"", "Piccolo came to take Earth from him. Raditz made room for him at the table."]
+cierre_fr = ["Vegeta a tenu parole. « La Terre est à toi », dit-il. « Pour l'instant ».", "Dende a appelé le dragon. Deux vœux ont sauvé son peuple. Le troisième, pour Kakarot.", "Il pouvait demander son grand-père. Il y a longtemps pensé.", "Il a demandé Krilin. Et Krilin est revenu, tremblant comme toujours.", "À la maison, Kaio lui reparla. Le vieux qui voulait l'aider était Gohan.", "« Il dit que tu as bien choisi. Et qu'il t'a pardonné cette nuit-là ».", "Piccolo est venu lui prendre la Terre. Raditz lui a fait une place à table."]
+cierre_de = ["Vegeta hielt sein Wort. „Die Erde gehört dir“, sagte er. „Vorerst.“", "Dende rief den Drachen. Zwei Wünsche retteten sein Volk. Der dritte für Kakarott.", "Er hätte um seinen Großvater bitten können. Er überlegte lange.", "Er wünschte sich Krillin. Und Krillin kam zurück, zitternd wie immer.", "Zu Hause sprach Meister Kaio wieder. Der Alte, der helfen wollte, war Gohan.", "„Er sagt, du hast gut gewählt. Und dass er dir noch in jener Nacht vergeben hat.“", "Piccolo kam, um ihm die Erde zu nehmen. Raditz machte ihm Platz am Tisch."]
+cierre_it = ["Vegeta ha mantenuto il patto. «La Terra è tua», disse. «Per ora».", "Dende chiamò il drago. Due desideri salvarono il suo popolo. Il terzo per Kakaroth.", "Poteva chiedere di suo nonno. Ci pensò a lungo.", "Chiese Crilin. E Crilin tornò, tremando come sempre.", "A casa, Re Kaio gli parlò di nuovo. Il vecchio che insisteva ad aiutarlo era Gohan.", "«Dice che hai scelto bene. E che ti perdonò quella stessa notte».", "Piccolo venne a togliergli la Terra. Raditz gli fece posto a tavola."]
+cierre_pt = ["Vegeta cumpriu o trato. «A Terra é tua», disse. «Por enquanto».", "Dende chamou o dragão. Dois desejos salvaram o seu povo. O terceiro, para Kakarotto.", "Podia pedir pelo avô. Pensou muito nisso.", "Pediu Kuririn. E Kuririn voltou, a tremer como sempre.", "Em casa, Kaiô voltou a falar-lhe. O velho que insistia em ajudá-lo era Gohan.", "«Diz que escolheste bem. E que te perdoou naquela mesma noite».", "Piccolo veio tirar-lhe a Terra. Raditz abriu-lhe lugar à mesa."]
+cierre_ja = ["ベジータは約束を守った。「地球はお前のものだ」と言った。「今のところは」。", "デンデが神龍を呼んだ。二つの願いで仲間が救われた。三つ目はカカロットのため。", "じいちゃんを願うこともできた。長いこと悩んだ。", "クリリンを願った。クリリンは戻った、いつものように震えて。", "家で界王がまた話しかけた。助けると譲らなかった老人は孫悟飯だった。", "「よく選んだと言っている。あの夜のうちにお前を許したとも」。", "ピッコロが地球を取り返しに来た。ラディッツは食卓に席を作った。"]
+es = ["Kakarot aún dice que la Tierra es suya.", "Pero ahora, cuando lo dice, sonríe."]
+fr = ["Kakarot dit toujours que la Terre est à lui.", "Mais maintenant, quand il le dit, il sourit."]
+de = ["Kakarott sagt immer noch, die Erde gehört ihm.", "Aber jetzt lächelt er, wenn er es sagt."]
+it = ["Kakaroth dice ancora che la Terra è sua.", "Ma ora, quando lo dice, sorride."]
+pt = ["Kakarotto ainda diz que a Terra é dele.", "Mas agora, quando diz isso, sorri."]
+ja = ["カカロットは今も地球は自分のものだと言う。", "だが今は、そう言うとき笑う。"]
+en = ["Kakarot still says Earth is his.", "But now he smiles when he says it."]

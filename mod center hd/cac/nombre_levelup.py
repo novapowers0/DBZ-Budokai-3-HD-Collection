@@ -6,10 +6,11 @@ La pantalla nativa (data_usi 1974 = level_up, #AZT de 65 texturas) dibuja el nom
 (36 = 63 = 'Saibamen'; textura 256x128 BGRA, logica 168x48). Para las casillas del Heroe (35-37) se anaden tres texturas
 nuevas (65, 66, 67 = casilla + 30) con su nombre en el mismo estilo (azul con perfil negro y aro claro) en un mod propio
 (`mods/heroe_nombres`); el gancho de src/campaigns.cpp (sub_82096FF0) cambia el id durante la historia del Heroe.
-  python nombre_levelup.py --mods D:\\DBZ3HD\\copia\\mods --us <carpeta us> 35=Kakaroto 36=Mirai 37=Hero
+  python nombre_levelup.py --mods <juegos>\\copia\\mods --us <carpeta us> 35=Kakaroto 36=Mirai 37=Hero
 """
 import argparse
 import os
+import re
 import struct
 import sys
 import tempfile
@@ -114,6 +115,11 @@ def extender(b, imgs, tpl):
     return bytes(out)
 
 
+def visible(texto, afs_name):
+    """El nombre por defecto se guarda sin tilde ("Heroe", "Heroe 2"); el rotulo sale en el idioma del archivo."""
+    return re.sub(r"^H[eé]roe(?=[ x\d]*$)", "Héroe" if afs_name == "data_spn.afs" else "Hero", texto)
+
+
 def montar(mods, us, nombres):
     """nombres {casilla: texto}. Escribe mods/heroe_nombres (1974 de cada idioma con las 3 texturas)."""
     mod = os.path.join(mods, "heroe_nombres")
@@ -126,26 +132,27 @@ def montar(mods, us, nombres):
         previos = {}
     antes = dict(previos)
     previos.update({int(k): v for k, v in nombres.items()})
+    previos[-1] = "por idioma"   # los montados antes de traducir el nombre se rehacen una vez
     for c in CASILLAS:
         previos.setdefault(c, "Hero")
     if previos == antes and os.path.isdir(os.path.join(mod, "us")):   # ya al dia
         return 0
-    work = tempfile.mkdtemp(prefix="nombre_lv_")
-    imgs = {id_nuevo(c): render(previos[c]) for c in CASILLAS}
-    n = 0
-    tpl = plantilla(rb.Afs(os.path.join(us, "data_usi.afs"), work).entry(ENTRADA))
-    for afs_name in LANGS:
-        p = os.path.join(us, afs_name)
-        if not os.path.exists(p):
-            continue
-        b = rb.Afs(p, work).entry(ENTRADA)
-        if b[:4] != b"#AZT":
-            continue
-        rb.write_entry(mod, afs_name, ENTRADA, extender(b, imgs, tpl), work)
-        n += 1
-    with open(fj, "w", encoding="utf-8") as f:
-        json.dump(previos, f, ensure_ascii=False)
-    print("nombre_levelup: %d idiomas, nombres %s" % (n, previos))
+    with tempfile.TemporaryDirectory(prefix="nombre_lv_") as work:
+        n = 0
+        tpl = plantilla(rb.Afs(os.path.join(us, "data_usi.afs"), work).entry(ENTRADA))
+        for afs_name in LANGS:
+            p = os.path.join(us, afs_name)
+            if not os.path.exists(p):
+                continue
+            b = rb.Afs(p, work).entry(ENTRADA)
+            if b[:4] != b"#AZT":
+                continue
+            imgs = {id_nuevo(c): render(visible(previos[c], afs_name)) for c in CASILLAS}
+            rb.write_entry(mod, afs_name, ENTRADA, extender(b, imgs, tpl), work)
+            n += 1
+        with open(fj, "w", encoding="utf-8") as f:
+            json.dump(previos, f, ensure_ascii=False)
+        print("nombre_levelup: %d idiomas, nombres %s" % (n, previos))
     return 0
 
 

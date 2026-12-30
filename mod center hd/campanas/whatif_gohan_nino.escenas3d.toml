@@ -1,0 +1,116 @@
+[whatif_gohan_nino_mini]
+escenario = 64
+partes = [0, 1, 2]
+gira = 270
+fov = 22
+ojo0 = [0, 5.5, 76]
+mira0 = [0, 10.2, 0]
+ojo1 = [0, 5.5, 76]
+mira1 = [0, 10.2, 0]
+fig = [
+  { nat = [2,0,0,251,71], fid = 246, pos = [-6,0,2], giro = 28, desde = 0, cuadro = 35, habla = [0, 0] },
+  { nat = [11,0,0,358,126], fid = 350, pos = [6,0,-1], giro = -28, desde = 0, cuadro = 35, habla = [0, 0] },
+]
+
+[whatif_gohan_nino_miedo]
+escenario = 64
+partes = [0, 1, 2]
+gira = 55
+planos = [
+  { ojo0 = [-7,11,69], mira0 = [0,7,0], ojo1 = [-6,11,67], mira1 = [0,7,0], fov = 34, habla = -1 },
+  { ojo0 = [-14,8.0,56], mira0 = [-1,7.5,0], ojo1 = [-13,8.0,54], mira1 = [-1,7.5,0], fov = 34, habla = 0 },
+]
+fig = [
+  { nat = [2,0,0,251,71], fid = 246, pos = [-6,0,1], giro = 32, desde = 0, cuadro = 35, habla = [0, 0] },
+  { nat = [11,0,0,358,126], fid = 350, pos = [6,0,-1], giro = -34, desde = 0, cuadro = 35, habla = [0, 0] },
+]
+
+[whatif_gohan_nino_aviso]
+escenario = 64
+partes = [0, 1, 2]
+gira = 85
+planos = [
+  { ojo0 = [-10,4,70], mira0 = [0,7.5,0], ojo1 = [-9,4,68], mira1 = [0,7.5,0], fov = 34, habla = -1 },
+  { ojo0 = [0,6.5,52], mira0 = [-3.5,6.6,1], ojo1 = [1,6.5,50], mira1 = [-3.5,6.6,1], fov = 34, habla = 0 },
+]
+fig = [
+  { nat = [2,0,0,251,71], fid = 246, pos = [-6,0,2], giro = 30, desde = 0, cuadro = 35, habla = [0, 0] },
+  { nat = [11,0,0,358,126], fid = 350, pos = [7,0,-1], giro = -30, desde = 0, cuadro = 35, habla = [0, 0] },
+]
+
+[whatif_gohan_nino_semillas]
+escenario = 62
+partes = [0, 1, 2]
+gira = 65
+planos = [
+  { ojo0 = [9,6,72], mira0 = [0,7.8,0], ojo1 = [8,6,70], mira1 = [0,7.8,0], fov = 34, habla = -1 },
+  { ojo0 = [-12,7,68], mira0 = [1,8.2,0], ojo1 = [-11,7,66], mira1 = [1,8.2,0], fov = 34, habla = -1 },
+]
+fig = [
+  { nat = [19,0,0,349,104], fid = 345, pos = [9,0,-1], giro = -38, habla = [0, 0], cuadro = 35, desde = 11, vaiven = 1 },
+  { nat = [42,0,0,375,0], fid = 371, pos = [-7,0,1], giro = 38, desde = 0, cuadro = 35, habla = [0, 0] },
+]
+
+[whatif_gohan_nino_salto]
+escenario = 62
+partes = [0, 1, 2]
+gira = 85
+planos = [
+  { ojo0 = [-5,5.5,58], mira0 = [-1,4.8,0], ojo1 = [-4,5.5,56], mira1 = [-1,4.8,0], fov = 34, habla = -1 },
+]
+fig = [
+  { nat = [13,0,0,450,99], fid = 445, pos = [-6,0,2], giro = -65, habla = [0, 0], cuadro = 88, desde = 64, vaiven = 6 },
+  { nat = [42,0,0,375,75], fid = 371, pos = [6,0,-1], giro = 25, desde = 0, cuadro = 0, vaiven = 0, habla = [0, 0] },
+]
+
+[whatif_gohan_nino_vivos]
+escenario = 64
+partes = [0, 1, 2]
+gira = 55
+planos = [
+  { ojo0 = [9,6,68], mira0 = [0,7.2,0], ojo1 = [8,6,66], mira1 = [0,7.2,0], fov = 34, habla = -1 },
+  { ojo0 = [18,9.5,64], mira0 = [2,7.6,0], ojo1 = [17,9.5,62], mira1 = [2,7.6,0], fov = 34, habla = -1 },
+]
+fig = [
+  { nat = [2,0,0,251,71], fid = 246, pos = [-7,0,1], giro = 30, desde = 0, cuadro = 35, habla = [0, 0] },
+  { nat = [11,0,0,358,126], fid = 350, pos = [6,0,-1], giro = -30, desde = 0, cuadro = 35, habla = [0, 0] },
+]
+
+[whatif_gohan_nino_regreso]
+escenario = 64
+partes = [0, 1, 2]
+gira = 85
+planos = [
+  { ojo0 = [-7,11,69], mira0 = [0,7,0], ojo1 = [-6,11,67], mira1 = [0,7,0], fov = 34, habla = -1 },
+  { ojo0 = [-14,8.0,56], mira0 = [-1,7.5,0], ojo1 = [-13,8.0,54], mira1 = [-1,7.5,0], fov = 34, habla = 0 },
+  { ojo0 = [18,9.5,62], mira0 = [2,7.5,0], ojo1 = [17,9.5,60], mira1 = [2,7.5,0], fov = 34, habla = 1 },
+]
+fig = [
+  { nat = [2,0,0,251,71], fid = 246, pos = [-6,0,1], giro = 30, desde = 0, cuadro = 35, habla = [0, 0] },
+  { nat = [11,0,0,358,126], fid = 350, pos = [7,0,-1], giro = -28, desde = 0, cuadro = 35, habla = [0, 0] },
+]
+
+[whatif_gohan_nino_valle]
+escenario = 64
+partes = [0, 1, 2]
+gira = 105
+planos = [
+  { ojo0 = [-12,8,72], mira0 = [0,7.5,0], ojo1 = [-11,8,70], mira1 = [0,7.5,0], fov = 34, habla = -1 },
+  { ojo0 = [18,8.0,62], mira0 = [3,7.8,0], ojo1 = [17,8.0,60], mira1 = [3,7.8,0], fov = 34, habla = -1 },
+]
+fig = [
+  { nat = [0,0,0,292,130], fid = 264, pos = [-7,0,1], giro = 36, desde = 0, cuadro = 35, habla = [0, 0] },
+  { nat = [7,2,0,435,117], fid = 424, pos = [8,0,-1], giro = -15, desde = 0, cuadro = 15, vaiven = 0, habla = [0, 0] },
+]
+
+[whatif_gohan_nino_retorno]
+escenario = 64
+partes = [0, 1, 2]
+gira = 75
+planos = [
+  { ojo0 = [9,6,66], mira0 = [0,7,0], ojo1 = [8,6,64], mira1 = [0,7,0], fov = 34, habla = -1 },
+]
+fig = [
+  { nat = [10,0,0,333,92], fid = 327, pos = [-7,0,1], giro = 32, habla = [0, 0], cuadro = 47, desde = 23, vaiven = 6 },
+  { nat = [2,0,0,251,71], fid = 246, pos = [5,0,1], giro = -32, desde = 0, cuadro = 35, habla = [0, 0] },
+]

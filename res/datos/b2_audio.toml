@@ -1,0 +1,80 @@
+# Valores observados en el ELF; no equivalen a medicion auditiva PAL.
+# Recursos leidos de la ISO del jugador. Contrato documental, sin arte embarcado.
+[afs]
+musica = "ADX_US.AFS"
+efectos = "DATA_<idioma>"
+banco_cuerpo = 142
+banco_indice = 143
+banco_fase_base = 156
+
+[canales]
+tablero = 3
+menu = 0
+voz = 1
+
+[musica]
+entrada_0 = 265
+entrada_1 = 266
+entrada_2 = 267
+entrada_3 = 268
+entrada_4 = 269
+entrada_5 = 270
+entrada_6 = 271
+entrada_7 = 272
+entrada_8 = 273
+entrada_9 = 274
+entrada_10 = 262
+entrada_11 = 1158
+entrada_12 = 1159
+entrada_13 = 1155
+entrada_14 = 1133
+entrada_15 = 1160
+entrada_16 = 1134
+entrada_17 = 1156
+entrada_18 = 1148
+fase_1 = 0
+fase_2 = 2
+fase_3 = 1
+fase_4 = 3
+fase_5 = 4
+fase_6 = 7
+fase_7 = 6
+fase_8 = 5
+fase_9 = 8
+
+[efectos]
+cursor = 0
+paso_goku = 5
+paso_resto = 6
+buscar = 21
+contacto = 7
+marcador = 3
+volver_paso1 = 2
+display_entrar = 21
+display_salir = 22
+elegir_ficha = 3
+sin_movimiento = 6
+dende = 11
+popo = 14
+objeto_inicio = 19
+# Corregido segun OBJETOS y b2.c:224349-224357: jugador A, rival D.
+objeto_60_jugador = 10
+objeto_60_rival = 13
+objeto_110_daga = 12
+objeto_110_tipo2_4 = 13
+objeto_110_tipo3 = 18
+objeto_110_cebolla = 16
+objeto_110_tipo6 = 15
+bola = 17
+radar = 3
+perdedor_con_barras = 8
+ko_rival = 9
+ko_goku = 20
+zeni_tic = 14
+zeni_fin = 15
+
+[fundido]
+bajada_por_cuadro = 0.015
+subida_por_cuadro = 0.1
+cuadros_por_segundo = 50
+# API experimental: reconstruye el inicio de la pista anterior; no conserva su posicion.

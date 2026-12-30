@@ -17,7 +17,7 @@
 namespace dbz3::survivors {
 
 constexpr int kMaxTecnicas = 6, kMaxPasivas = 6, kNivelMax = 5, kOpciones = 3, kTiposEnemigo = 6;
-constexpr int kMaxEfectos = 512, kMaxGemas = 1024, kMaxEventos = 256, kMaxDefs = 48;   // kMaxDefs: tecnicas + evoluciones (v2: 24 + 12)
+constexpr int kMaxEfectos = 512, kMaxGemas = 1024, kMaxEventos = 256, kMaxDefs = 64;   // kMaxDefs: tecnicas + evoluciones (rework: 32 + 24)
 // tanda 4: escenarios, enemigos (todos los [[enemigo]]: cada escenario usa 6), mejoras permanentes de la tienda y rompibles a la vez
 constexpr int kMaxEscenarios = 8, kMaxEnemigos = 24, kMejorasPerm = 18, kMaxRompibles = 48;
 constexpr int kMaxRompDefs = 64;  // presupuesto de definiciones (distinto de instancias simultáneas)
@@ -167,7 +167,7 @@ struct DefEscenario {
   float rayo_aviso = 1.4f, rayo_radio = 2.2f, rayo_dano = 22, rayo_dano_enemigos = 60;
   DefDecorado deco;
 };
-struct DefDificultad { float vida = 1, dano = 1, zeni = 1; };   // horda y jefe: vida y dano; zeni recogido
+struct DefDificultad { float vida = 1, dano = 1, zeni = 1, dano_ajuste = 0; };   // dano_ajuste: candidato optativo de Normal
 struct DefMejoraPerm {   // tienda de zeni entre partidas
   std::string id, icono;                // icono: ruta en res/survivors
   Textos txt;
@@ -198,7 +198,6 @@ struct DefRacha { float dura = 3, exp = 0.002f, tope = 0.2f; };   // s sin derro
 // ---- A09 (ajuste dbz3_survivors_meta_v2, Config::meta_v2): rareza y decisiones en la subida de nivel; [subida] de survivors.toml
 enum class Rareza : uint8_t { Comun, PocoComun, Rara, Epica, Legendaria };
 constexpr int kRarezas = 5, kMaxPremios = 5;
-const Textos& NombreRareza(Rareza r);   // "Comun/Poco comun/Rara/Epica/Legendaria" (es/en)
 uint32_t ColorRareza(Rareza r);         // 0xRRGGBB: gris, verde, azul, morado, dorado
 struct DefSubida {
   float peso[kRarezas] = {60, 25, 10, 4, 1};   // probabilidad relativa de cada rareza (de la 2a en adelante, x(1 + suerte * rareza * suerte_k))
@@ -211,7 +210,47 @@ struct DefSubida {
   float cofre_peso[3] = {70, 25, 5};            // tier 1 / 3 / 5 premios (el del jefe es siempre de 5)
 };
 
+// ---- Rework 1.5.8 (Config::rework, ajuste dbz3_survivors_rework; res/survivors/survivors_rework.toml lo lee CargarRework). La logica, en rework.inl.
+enum class Rasgo : uint8_t { Ninguno, Justo, Racha, Quieto, Furia, Remate, Corte, Sangre, Agotado, Generador, Venganza, Cadena, Doble, Campeon, Crece,
+                             Telequinesia, Impulso };
+enum class Firma : uint8_t { Ninguna, Rayo, Bomba, Destello, Sacrificio, Embestida, Fantasmas, Escudo, Congela, Disco, Barrido };
+enum class Regla : uint8_t { Ninguna, Ring, Viento, Altares, Hielo, Nave, Namek };
+// 0..3 = los eventos de A08 (NombreEvento); los tres ultimos son objetivos que dan una Esfera del Dragon
+enum class Momento : uint8_t { Enjambre, Cerco, Meteoros, Elite, Muro, Zona, Caza, Esfera };
+enum class IdDeseo : uint8_t { Poder, Inmortal, Riqueza, Tecnica, Purga, Rival };
+constexpr int kEsferas = 7, kMaxMomentos = 32;
+struct DefLuchador {
+  Rasgo rasgo = Rasgo::Ninguno;
+  float v = 0;
+  Textos txt;                           // es/en = lo que hace; desc_* = su pega
+  Firma firma = Firma::Ninguna;
+  int fx = 0;                           // tecnica de la que toma color, pose y efecto nativo
+  float dano = 60, area = 3, dura = 1, ki = 0.35f;
+  std::string firma_es, firma_en;
+};
+struct DefMomento { float minuto = 0; Momento tipo = Momento::Enjambre; int n = 0, enemigo = -1; std::string es, en; };
+struct DefMapa {
+  Regla regla = Regla::Ninguna;
+  float a = 0, b = 0, c = 0, d = 0;
+  Textos txt;
+  int jefe_medio = -1;
+  float jefe_medio_min = 7, jefe_final_vida = 1;
+  std::vector<DefMomento> momentos;     // por minuto
+};
+struct DefPacto { Textos txt; Efecto bien = Efecto::Dano, mal = Efecto::VidaMax; float bien_v = 0, mal_v = 0; };
+struct DefDeseo { IdDeseo id = IdDeseo::Poder; Textos txt; float v = 0; };
+struct DefRework {
+  float vida[15], ritmo[15], dano[15];  // multiplicadores de la horda por minuto
+  float esq_cada = 1.6f, esq_dist = 4.2f, esq_inv = 0.32f, esq_ki = 0.12f;
+  std::vector<DefLuchador> luchadores;  // uno por Datos::personajes
+  std::vector<DefMapa> mapas;           // uno por Datos::escenarios (vacio = no hay rework)
+  std::vector<DefPacto> pactos;
+  std::vector<DefDeseo> deseos;
+  DefRework() { for (int k = 0; k < 15; ++k) vida[k] = ritmo[k] = dano[k] = 1; }
+};
+
 struct Datos {
+  DefRework rework;
   float duracion = 900;                 // segundos de partida (toda la linea de tiempo se escala con esto)
   float minuto_jefe = 14;               // sobre 15
   int tope_pantalla = 600;
@@ -238,6 +277,7 @@ struct Datos {
 // Lee el toml. false si no se puede usar (falta, mal formado, listas vacias o referencias rotas); los campos que faltan toman su
 // valor por defecto. 'error' recibe una linea por problema (tambien los avisos cuando devuelve true).
 bool CargarDatos(const std::string& ruta, Datos* out, std::string* error);
+bool CargarRework(const std::string& ruta, Datos* d, std::string* error);   // despues de CargarDatos; false = la partida de siempre
 
 // ---------------------------------------------------------------- estado de la partida (solo lectura para quien dibuja)
 enum class Estado : uint8_t { Jugando, Eligiendo, Victoria, Derrota };
@@ -271,6 +311,7 @@ struct Efecto2D {   // proyectil o efecto visible (los de logica van aparte)
   int perfora = 0, objetivo = -1;
   int16_t skc_jefe = -1;   // carta del disparo, fijada al nacer, no la del siguiente ataque
   bool golpea = true;          // false: solo dibujo (el dano lo hizo la tecnica al crearlo)
+  bool firma = false;          // rework: es de la tecnica firma (sigue al jugador)
 };
 struct Jugador {
   float x = 0, y = 0, dx = 0, dy = 1;   // posicion y direccion en la que mira (unitaria)
@@ -286,7 +327,8 @@ enum class EstadoJefe : uint8_t { Ausente, Persigue, AvisoCarga, Carga, AvisoAni
 // Super Buu Ill Flash/Ill Ball Attack, Cooler Destructive Ray/Sauzer Blade/Supernova; la Carga es su combo cuerpo a cuerpo)
 enum class AtaqueJefe : uint8_t { Ninguno, Carga, Kamehameha, CampoEnergia, BombaEspiritual, RayoMortal, OndaMortal, BolaMuerte, IllFlash, IllBola,
                                   RayoDestructor, DiscoSauzer, Supernova,
-                                  Taiyoken, InvocaCellJr, Rocas, Absorcion };   // SUR-04: los que no son capsulas de B3 sino movimientos de combo del jefe
+                                  Taiyoken, InvocaCellJr, Rocas, Absorcion,   // SUR-04: los que no son capsulas de B3 sino movimientos de combo del jefe
+                                  MilkyCannon, CambioCuerpo, DobleDomingo, SabadoAplastante, BlasterShell, GiganticMeteor };   // rework: Ginyu, Raditz y Broly
 const char* NombreAtaque(AtaqueJefe a);
 int CartaJefe(AtaqueJefe a);   // fila #SKC; -1 para acciones propias del modo
 int IndiceFormaJefe(const DefJefe& d, int fase, bool dos_fases);   // "kamehameha", "death_beam"... (registro y pruebas)
@@ -294,7 +336,7 @@ struct Jefe {
   EstadoJefe estado = EstadoJefe::Ausente;
   float x = 0, y = 0, dx = 0, dy = 1, vida = 0, vida_max = 1, destello = 0;
   float t = 0;   // segundos en el estado actual
-  // A07 (jefes_v2): fase 1..2 (a media vida cambia de forma), ataque en curso, ataques lanzados y escudo (Energy Field: recibe una fraccion del dano)
+  // A07 (jefes_v2): fase 1..3 segun el kit y la opcion de dos fases, ataque en curso, ataques lanzados y escudo (Energy Field: recibe una fraccion del dano)
   int fase = 1, n_ataques = 0;
   AtaqueJefe ataque = AtaqueJefe::Ninguno;
   float escudo = 0;
@@ -308,7 +350,8 @@ struct VistaEnemigo {
   bool mini = false;  // A08: es un minijefe
 };
 struct Poseida { int def = -1, nivel = 0; };                             // tecnica (o pasiva) con su nivel 1..5
-enum class TipoOpcion : uint8_t { Tecnica, Evolucion, Pasiva, Curar };   // Curar: cuando no queda nada que mejorar
+enum class TipoOpcion : uint8_t { Tecnica, Evolucion, Pasiva, Curar,   // Curar: cuando no queda nada que mejorar
+                                  Pacto, Deseo };   // rework: def = indice en DefRework (Pacto -1 = no firmar)
 struct Opcion {
   TipoOpcion tipo = TipoOpcion::Curar;
   int def = -1;      // indice en Datos::tecnicas (Tecnica, Evolucion) o Datos::pasivas
@@ -344,12 +387,56 @@ enum class TipoEvento : uint8_t {
   Pausa,         // pausa de golpe: a = milisegundos que la simulacion se queda quieta (Paso no hace nada hasta que acaba); x, y = donde
   Temblor,       // temblor de camara: a = origen (1 bomba, 2 elite, 3 jefe), v = intensidad 0..1
   // A07 (solo con Config::jefes_v2)
-  JefeFase,      // el jefe cambia de forma: a = fase nueva (2); x, y = donde. Dura Juego::kTransforma s (no recibe dano)
+  JefeFase,      // el jefe cambia de forma: a = fase nueva (2 o 3); x, y = donde. Dura Juego::kTransforma s (no recibe dano)
   JefeAtaque,    // el jefe empieza un ataque de su kit: a = AtaqueJefe, v = segundos de aviso; x, y = el jefe
+  // rework (solo con Config::rework)
+  Esquive,       // el jugador se desvanece: x, y = de donde sale; v = segundos invulnerable
+  EsquiveJusto,  // el esquive ha evitado un ataque: v = ki ganado
+  Firma,         // tecnica firma: a = Firma; x, y = direccion
+  AvisoMomento,  // a = indice en DefMapa::momentos, v = segundos que faltan
+  MomentoYa,     // a = indice (-1 = repeticion de un objetivo fallado)
+  Objetivo,      // a = 1 conseguido, 0 fallado
+  EsferaTuya,    // a = cuantas llevas
+  ReglaMapa,     // a = Regla: el ring se cierra, sopla el viento, cambia el altar, pulso de gravedad, el suelo revienta o empieza la cuenta de Namek (v = s)
+  PideEleccion,  // a = 1 pacto, 2 deseo: la eleccion que se abre
 };
+// Lo del rework que cambia durante la partida (publico para dibujarlo). x, y en el plano.
+struct EstadoRework {
+  float cx = 0, cy = 0;                  // ring: centro
+  float ring = 0, ring_meta = 0;         // medio lado del ring y hacia cual se cierra
+  float t = 0, activo = 0;               // reloj de la regla; s que quedan de rafaga / gravedad / bono del altar
+  float vx = 0, vy = 0;                  // viento (u/s) o inercia del hielo
+  float ax[3] = {}, ay[3] = {};          // altares
+  int altar = -1; float carga = 0;       // altar encendido y 0..1 de lo que llevas dentro
+  float cuenta = 0;                      // Namek: s para que explote (0 = aun no)
+  bool fuera = false;                    // fuera del ring
+  // esquive
+  float esq_t = 0, esq_cd = 0, esq_x = 0, esq_y = 0, pide_esq = 0, pide_firma = 0;
+  int esq_cargas = 1; bool justo = false;
+  // firma
+  float firma_t = 0, firma_tick = 0, firma_ang = 0, escudo = 0;
+  float firma_x = 0, firma_y = 0, firma_dir_x = 0, firma_dir_y = 1; int firma_kills = 0;   // bomba: donde cae
+  double firma_dano = 0; int firmas = 0, esquives = 0, justos = 0;                        // resultados
+  // rasgos
+  float quieto_s = 0, impulso = 0, cansado = 0, rasgo_t = 0; int venganza = 0; bool furia_lista = true;
+  // objetivo en curso
+  bool obj = false; Momento obj_tipo = Momento::Zona; int obj_idx = -1;
+  float obj_x = 0, obj_y = 0, obj_t = 0, obj_prog = 0, obj_meta = 1;
+  int esferas = 0, objetivos_ok = 0, objetivos_mal = 0;
+  float repite[kEsferas] = {}; int repite_idx[kEsferas] = {}, nRepite = 0;   // objetivos fallados que vuelven a salir (segundo de partida)
+  bool avisado[kMaxMomentos] = {}, hecho[kMaxMomentos] = {};
+  // elecciones y deseo
+  int eligiendo = 0; bool pide_deseo = false; int pactos = 0, firmados = 0; int deseo = -1;
+  float perm[kNumEfectos] = {};
+  float purga = 0;
+  unsigned vencidos = 0;                 // un bit por jefe del toml derrotado en esta partida
+  // jefes: 0 el de mitad, 1 el final; rival = el final llega herido (deseo)
+  int jefe_n = 0, jefe_idx = -1; float tras_jefe = 0, rival = 1, jefe_seg = 0;
+};
+constexpr float kMinutoPacto[2] = {4, 9};
 struct Evento { TipoEvento tipo; int a; float x, y, v = 0; };
 struct Objeto { float x, y; TipoObjeto tipo; uint8_t tier = 0; };   // tier (solo cofres con meta_v2): premios que dara, 1/3/5
-struct Entrada { float x = 0, y = 0; };   // palanca o cruceta, -1..1 (y positiva = arriba en pantalla = +y del plano)
+struct Entrada { float x = 0, y = 0; bool esquive = false, firma = false; };   // palanca o cruceta, -1..1 (y positiva = arriba en pantalla = +y del plano); botones (rework): solo el cuadro en que se pulsan
 // Rompible en el mundo: sale de forma determinista por celda alrededor del jugador (la celda decide si hay, cual y donde)
 struct Rompible {
   float x = 0, y = 0, vida = 0;
@@ -367,9 +454,10 @@ struct Config {
   bool jugo = false;                     // A02: pausa de golpe y retroceso de los golpeados
   bool formas = false;                   // A05: barra de ki y forma del luchador
   bool ia = false;                       // A06: conductas de enemigos
-  bool jefes_v2 = false;                 // A07/A08: kits de jefe, 2 fases, minijefes y eventos
-  bool jefes_dos_fases = false;           // usa las formas inicial y final, sin fase intermedia
-  bool autoapuntar = false;              // SUR-8: los ataques del jugador apuntan solos (jefe a la vista, si no el mas cercano); AjustesP1 lo enciende de serie
+  bool jefes_v2 = false;                 // A07/A08: kits de jefe, fases por vida, minijefes y eventos
+  bool jefes_dos_fases = true;            // solo con kit: como la cvar de serie. AjustesP1 respeta la eleccion del jugador
+  bool rework = false;                   // 1.5.8: esquive, firma, rasgos, reglas de mapa, Esferas, pactos y dos jefes (enciende jugo, formas, ia y jefes_v2)
+  bool autoapuntar = false;              // SUR-8: los ataques del jugador apuntan solos (jefe a la vista, si no el mas cercano); requiere la cvar y la opcion del jugador
 };
 
 class Juego {
@@ -401,7 +489,15 @@ class Juego {
   // tanda 4
   Config config;
   const DefEscenario& Escenario() const { return datos->escenarios[size_t(config.escenario)]; }
-  const DefJefe& DJ() const { return datos->jefes[size_t(Escenario().jefe)]; }
+  const DefJefe& DJ() const { return datos->jefes[size_t(rw.jefe_idx >= 0 ? rw.jefe_idx : Escenario().jefe)]; }
+  // ---- rework: todo lo de aqui no hace nada con Config::rework apagado
+  EstadoRework rw;
+  const DefMapa& Mapa() const { return datos->rework.mapas[size_t(config.escenario)]; }
+  const DefLuchador& Luchador() const { return datos->rework.luchadores[size_t(personaje)]; }
+  bool FirmaLista() const { return config.rework && Luchador().firma != Firma::Ninguna && rw.firma_t <= 0 && (Luchador().rasgo == Rasgo::Sangre || ki >= Luchador().ki); }
+  int EsquivesListos() const { return rw.esq_cargas; }
+  bool EsPresa(int i) const { return mini_[i] == 2; }   // el elite que hay que cazar
+  bool Paralizado(int i) const { return config.rework && quieto_[i] > 0; }
   int NFases() const;                 // SUR-8: 1 (sin kit), 2 o 3 fases por vida del jefe
   float UmbralFase_(int fase) const;  // fraccion de vida a la que acaba la fase 'fase'
   Rompible rompibles[kMaxRompibles];
@@ -470,6 +566,7 @@ class Juego {
   float ki = 0, forma_t = 0;
   void DarKi(float f);               // pruebas y pantallas: suma f (0..1) a la barra
   void ForzarForma(int f) { Transformar_(f); }   // pruebas (DBZ3_TEST_SURVIVORS_FORMA2)
+  Entrada BotRework(Entrada e) const;            // pruebas: anade a un bot lo del rework (objetivos, limites del mapa, esquive y firma)
   // ---- A02 (Config::jugo): pausa de golpe 3 cuadros en golpe fuerte (>= kGolpeFuerte), muerte de elite y evolucion; 6 en la caida del jefe
   static constexpr float kGolpeFuerte = 30.0f;
   bool EnPausa() const { return pausa_ > 0; }
@@ -496,7 +593,27 @@ class Juego {
   void Disparar(int slot);
   void MoverEfectos();
   void PasoJefe();
-  int KitJefe_() const;                               // A07: 0 = sin kit (ataques de siempre), 1 Cell, 2 Frieza, 3 Super Buu, 4 Cooler
+  // rework.inl
+  void IniciarRework_();
+  float MultRework_(Efecto e) const;
+  void MoverJugador_(float dx, float dy, float v);    // esquive, inercia, viento y limites del mapa
+  void PasoRework_();
+  void PasoRegla_();
+  void PasoMomentos_();
+  void PasoObjetivo_();
+  void EmpezarObjetivo_(Momento t, int idx, int n, int enemigo);
+  void CerrarObjetivo_(bool bien);
+  void PasoRasgo_();
+  void LanzarFirma_();
+  void PasoFirma_();
+  void GolpeZona_(float x, float y, float r, float dano, int def, float empuje);
+  void Paralizar_(float x, float y, float r, float s);
+  void AbrirEleccion_(int cual);
+  void AplicarDeseo_(const DefDeseo& d);
+  void MuerteRework_(int i);                          // rasgos y presa al caer un enemigo
+  bool JefeCaido_();                                  // true = era el ultimo: la partida se gana
+  float Horda_(const float* m) const;                 // multiplicador del minuto, interpolado
+  int KitJefe_() const;                               // A07: 0 = sin kit (ataques de siempre), 1 Cell, 2 Frieza, 3 Super Buu, 4 Cooler; rework: 5 Ginyu, 6 Raditz, 7 Broly
   AtaqueJefe ElegirAtaque_(int kit);
   void IniciarKit_(AtaqueJefe a, float dano);         // aviso del ataque: marcas en el suelo, escudo, sombras que caen
   void DispararKit_(AtaqueJefe a, float dano);        // fin del aviso: rayos, bolas, disco, onda del escudo
@@ -505,7 +622,7 @@ class Juego {
   void Sortear();
   void Aplicar(const Opcion& o);
   void Recalcular();
-  void DanoJugador(float d);                          // con invulnerabilidad y la dificultad
+  bool DanoJugador(float d, bool contacto = false);   // con invulnerabilidad y la dificultad; contacto = roce con la horda (no cuenta como esquive justo)
   void PasoRompibles();                               // aparecen y desaparecen por celda alrededor del jugador
   void GolpesRompibles();                             // los efectos del jugador los rompen
   void Romper(int i);
@@ -521,18 +638,18 @@ class Juego {
   void PasoRitmo_();
   void ProgramarRitmo_();
   void Lanzar_(int tipo, int n, int k);
-  float MinutoJefe_() const { return config.jefes_v2 ? datos->ritmo.jefe : datos->minuto_jefe; }
+  float MinutoJefe_() const { return config.rework ? (rw.jefe_n == 0 ? Mapa().jefe_medio_min : datos->ritmo.jefe) : config.jefes_v2 ? datos->ritmo.jefe : datos->minuto_jefe; }
   bool JefeVivo_() const { return jefe.estado != EstadoJefe::Ausente && jefe.estado != EstadoJefe::Muerto; }
   int HuecoOleada_();
   struct Prog { float t = 0; int tipo = 0, n = 0; bool avisado = false, hecho = false; };
   Prog prog_[kMaxEventos2 + 2];
   int nProg_ = 0;
   uint8_t mini_[Sim::kMax], cond_est_[Sim::kMax];
-  float cond_t_[Sim::kMax], escudo_[Sim::kMax];
+  float cond_t_[Sim::kMax], escudo_[Sim::kMax], quieto_[Sim::kMax] = {};   // quieto_ (rework): s que sigue paralizado
   void PasoForma_();
   int derrotados_ki_ = 0;   // A02: pausa de golpe y/o temblor, con topes
   // A09
-  bool PuedeDecidir_() const { return config.meta_v2 && estado == Estado::Eligiendo && !cofre_; }
+  bool PuedeDecidir_() const { return config.meta_v2 && estado == Estado::Eligiendo && !cofre_ && !rw.eligiendo; }
   int Candidatas_(Opcion* c, int cap, Opcion* evo, int* nevo) const;   // mejoras posibles ahora (sin las desterradas); evo: evoluciones listas
   Rareza TirarRareza_();
   void Sazonar_(Opcion* o);                           // le tira la rareza y sube su nivel (solo tecnica y pasiva)

@@ -2,7 +2,7 @@ r"""Compila el juego (out/build/win-amd64-dual) de uno en uno cuando varios agen
 
   python tools\compilar.py            (espera su turno, compila y deja solo las lineas de error)
 
-Si compila bien, copia el exe dual al release y las DLL canonicas a los dos builds (DBZ3_SIN_COPIA=1 lo evita).
+Si compila bien, copia el exe dual al release, la campaña y las DLL canónicas a los dos builds (DBZ3_SIN_COPIA=1 lo evita).
 Lo que no se pueda copiar (un dbz3.exe abierto en esa carpeta) se avisa con "AVISO DLL" y se apunta en
 coord\pendiente_copia.json: la siguiente llamada lo recopia aunque su build falle. Si ya son iguales, no se copian.
 
@@ -25,6 +25,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import time
 from pathlib import Path
 
@@ -107,16 +108,57 @@ def iguales(destino):
         return False
 
 
-def copiar(objetivos):
+def copiar_campana(origen, destino):
+    """Actualiza los datos de Another Road aunque el ejecutable no haya cambiado."""
+    catalogos = ("campana", "cartas", "dialogos_en", "dialogos_es", "misiones", "personajes")
+    for nombre in catalogos:
+        archivo = origen / (nombre + ".toml")
+        if not archivo.is_file() or not archivo.stat().st_size:
+            raise OSError(f"Falta el catálogo {archivo}")
+    base = destino / "res" / "another_road"
+    cambios = []
+    for src in origen.rglob("*"):
+        if src.suffix.lower() not in {".toml", ".png", ".txt"} or not src.is_file():
+            continue
+        rel = src.relative_to(origen)
+        dst = base / rel
+        # No escribir en enlaces del usuario, tampoco en directorios redirigidos.
+        for ruta in (dst, *dst.parents):
+            if ruta == destino:
+                break
+            if ruta.is_symlink() or getattr(ruta, "is_junction", lambda: False)():
+                raise OSError(f"Enlace en los recursos de destino: {ruta}")
+        if not dst.is_file() or not filecmp.cmp(src, dst, shallow=False):
+            cambios.append((src, dst, rel))
+    respaldo = None
+    for src, dst, rel in cambios:
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        if dst.exists():
+            if respaldo is None:
+                respaldo = Path(tempfile.mkdtemp(prefix="respaldo_ar_", dir=destino.parent))
+                print(f"Respaldo de Another Road en {respaldo}", flush=True)
+            (respaldo / rel).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(dst, respaldo / rel)
+        with tempfile.NamedTemporaryFile(dir=dst.parent, delete=False) as tmp:
+            temporal = Path(tmp.name)
+        try:
+            shutil.copy2(src, temporal)
+            temporal.replace(dst)
+        finally:
+            temporal.unlink(missing_ok=True)
+    return len(cambios)
+
+
+def copiar(objetivos, *, campana=True):
     """Copia exe/DLL a cada destino; devuelve los que no se pudieron (se reintentan en la siguiente llamada)."""
     fallan = []
     for destino in objetivos:
         if not (R / destino).is_dir():      # VEL-10: carpeta release fantasma (ya no existe): ni se copia ni se avisa
             continue
-        if iguales(destino):
+        mismos = iguales(destino)
+        if mismos:
             print(f"copy_sdk_dlls {destino}: ya iguales", flush=True)
-            continue
-        if destino.endswith("release"):
+        elif destino.endswith("release"):
             try:
                 shutil.copy2(BUILD / "dbz3.exe", R / destino / "dbz3.exe")
                 print("exe dual copiado al release", flush=True)
@@ -124,14 +166,23 @@ def copiar(objetivos):
                 print(f"AVISO: no se pudo copiar el exe al release ({e}); hay un juego abierto desde el release", flush=True)
                 fallan.append(destino)
                 continue
-        p = subprocess.run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File",
-                            str(R / "tools" / "copy_sdk_dlls.ps1"), "-BuildDir", destino],
-                           cwd=R, capture_output=True, text=True, errors="replace")
-        if p.returncode == 0:
+        if not mismos:
+            p = subprocess.run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File",
+                                str(R / "tools" / "copy_sdk_dlls.ps1"), "-BuildDir", destino],
+                               cwd=R, capture_output=True, text=True, errors="replace")
+            if p.returncode:
+                print(f"copy_sdk_dlls {destino}: AVISO " + (p.stderr or p.stdout).strip()[:200], flush=True)
+                fallan.append(destino)
+                continue
             print(f"copy_sdk_dlls {destino}: OK", flush=True)
-        else:
-            print(f"copy_sdk_dlls {destino}: AVISO " + (p.stderr or p.stdout).strip()[:200], flush=True)
-            fallan.append(destino)
+        # No cambiar los datos de un ejecutable que sigue abierto o al que le faltan las DLL.
+        if campana:
+            try:
+                n = copiar_campana(R / "res/another_road", R / destino)
+                print(f"Another Road {destino}: {n} recursos actualizados", flush=True)
+            except OSError as e:
+                print(f"AVISO: no se pudo actualizar Another Road en {destino} ({e})", flush=True)
+                fallan.append(destino)
     try:
         PENDIENTE.write_text(json.dumps(fallan), encoding="utf-8")
     except OSError:
@@ -253,6 +304,8 @@ def main():
         pass
     try:
         print(f"turno de compilar tras {time.time() - t0:.0f} s", flush=True)
+        if sys.argv[1:] == ["--another-road-sim"]:
+            return subprocess.call(["cmake", "--build", str(BUILD), "--target", "another_road_sim_test"])
         if os.environ.get("DBZ3_COMPILAR_SDK") == "1":
             codigo_sdk = compilar_sdk_si_pedido()
             if codigo_sdk:
@@ -262,6 +315,12 @@ def main():
             codigo = compilar(R)
             if codigo:
                 return codigo
+        try:   # 22/12: un .ninja_deps envenenado hacia recompilar los 150 objetos siempre
+            from ninja_sano import reparar
+            for l in reparar(BUILD):
+                print("ninja_sano:", l, flush=True)
+        except Exception as e:  # noqa: BLE001  (la vigilancia nunca impide compilar)
+            print(f"AVISO: ninja_sano no pudo mirar .ninja_deps ({e})", flush=True)
         t1 = time.time()
         with cronometro("compilar", detalle=os.environ.get("DBZ3_PAQUETE", "")):
             r = subprocess.run(["cmake", "--build", str(BUILD)], capture_output=True, text=True, errors="replace")
@@ -272,7 +331,7 @@ def main():
         if not os.environ.get("DBZ3_SIN_COPIA"):
             # El exe del release sale del dual, y el build deja DLLs viejas: sin esto las pruebas miden otro runtime.
             # Si el build falla, solo se recopia lo que quedo pendiente de la vez anterior (el exe dual sigue siendo el bueno).
-            copiar(DESTINOS if r.returncode == 0 else pendientes())
+            copiar(DESTINOS if r.returncode == 0 else pendientes(), campana=r.returncode == 0)
         if r.returncode == 0:
             publicar_exe()
         if r.returncode:

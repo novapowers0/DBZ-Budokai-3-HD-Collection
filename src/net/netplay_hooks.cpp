@@ -12,12 +12,16 @@
 
 #include <atomic>
 #include <chrono>
+#include <cstdio>
+#include <filesystem>
 #include <map>
+#include <limits>
 #include <set>
 #include <thread>
 
 #include "generated/dbz3_init.h"
 #include "../eu_map.h"
+#include "../estado_diag.h"
 #include "netplay.h"
 #include "rollback.h"
 #include "rb_audit.h"
@@ -34,6 +38,7 @@ bool dbz3_select_live();   // select_ext.cpp
 #include "../iw_minijuegos.h"
 
 namespace dbz3::tag {
+bool RelayCanRestore();
 void OnScreen(int screen);   // tagteam.cpp
 bool OnPad(PPCContext& ctx, uint8_t* base, uint32_t user, uint16_t buttons, uint8_t lt);   // tagteam.cpp
 uint16_t PoseButtons(uint32_t user);   // tagteam.cpp: pose de entrada del relevo (Y+B)
@@ -43,35 +48,68 @@ void Tick(PPCContext& ctx, uint8_t* base);
 }
 
 namespace dbz3::hub { bool RequestBattleEx(int id1, int id2, int stage, bool p2_com, int time_s, int hp1, int hp2, int form1, int form2); }
-REXCVAR_DEFINE_BOOL(dbz3_net_rollback, false, "DBZ3/Online",
-                    "Online: rollback (prediccion del mando del rival + resimulacion). Apagado por defecto; solo vale si los dos PCs lo piden. Solo imagen US");
+REXCVAR_DEFINE_BOOL(dbz3_net_rollback, true, "DBZ3/Online",
+                    "Online: rollback (prediccion del mando del rival + resimulacion). BETA, de serie (12/12); solo vale si los dos PCs lo piden. EU requiere la opcion experimental y registro EU");
+REXCVAR_DEFINE_BOOL(dbz3_net_tag_rollback, false, "DBZ3/Online",
+                    "Experimental: Tag con rollback de un tick entre relevos confirmados. Requiere acuerdo y FX");
 REXCVAR_DEFINE_INT32(dbz3_net_rollback_ventana, 2, "DBZ3/Online",
                      "Online con rollback: ticks sin confirmar permitidos (0 = lockstep, maximo 6). El retardo de entrada baja en esa cantidad");
-REXCVAR_DEFINE_BOOL(dbz3_net_sumas, false, "DBZ3/Online",
+REXCVAR_DEFINE_BOOL(dbz3_net_sumas, true, "DBZ3/Online",
                     "Online: suma por fotograma de la region del combate (R1). Los dos PCs deben tenerla igual; solo registra");
-REXCVAR_DEFINE_BOOL(dbz3_net_validacion_f10, false, "DBZ3/Online",
+REXCVAR_DEFINE_BOOL(dbz3_net_validacion_f10, false, "DBZ3/Dev",
                     "Experimental F10: validar fragmentos y sumas; ante desincronia con rollback, avisar y cerrar en vez de afirmar una reparacion. Probar en ambos PCs");
-REXCVAR_DEFINE_BOOL(dbz3_net_cierre_sonda_f10, false, "DBZ3/Online",
+REXCVAR_DEFINE_BOOL(dbz3_net_cierre_sonda_f10, false, "DBZ3/Dev",
                     "Diagnostico F10: registrar pila guest y nativa antes del cierre o purecall con rollback US. Apagado de serie; no corrige ni evita el cierre");
-REXCVAR_DEFINE_BOOL(dbz3_net_tareas_sonda_f10, false, "DBZ3/Online",
-                    "Diagnostico F10: conservar nodos de tareas de los dos luchadores antes de una suma distinta. Solo lectura, US, apagado de serie");
-REXCVAR_DEFINE_BOOL(dbz3_net_rb_cas_delta, false, "DBZ3/Online",
+REXCVAR_DEFINE_BOOL(dbz3_net_tareas_sonda_f10, false, "DBZ3/Dev",
+                    "Diagnostico F10: conservar nodos de tareas de los dos luchadores antes de una suma distinta. Solo lectura, apagado de serie");
+REXCVAR_DEFINE_BOOL(dbz3_net_rb_cpu_dado, true, "DBZ3/Dev",
+                    "Rollback: la CPU elige accion con los numeros al azar del combate, iguales en los dos PC. Apagado: con los de los efectos, que cada PC gasta a su ritmo (como antes)");
+REXCVAR_DEFINE_BOOL(dbz3_net_rb_reparacion_aplica, true, "DBZ3/Dev",
+                    "Rollback: al reparar una separacion, el invitado escribe en el juego la foto del anfitrion antes de repetir. Apagado: como antes (solo se guardaba y se volvia a separar)");
+REXCVAR_DEFINE_BOOL(dbz3_net_rb_cas_delta, false, "DBZ3/Dev",
                     "Rollback RESTO-01: al deshacer, los contadores de referencias (sub_82080750) que tambien cambio otro dueno se corrigen restando solo lo que hizo la logica. Apagado de serie; sin probar");
-REXCVAR_DEFINE_BOOL(dbz3_net_rb_reparacion_larga, false, "DBZ3/Online",
+REXCVAR_DEFINE_BOOL(dbz3_net_sync_fx, true, "DBZ3/Online",
+                    "Sincronizar efectos y relevos de Tag Team (BETA, de serie; Windows US; requiere acuerdo de ambos jugadores)");
+REXCVAR_DEFINE_BOOL(dbz3_net_rb_particulas_guarda, false, "DBZ3/Dev",
+                    "Rollback RB-PARTICULAS: antes de actualizar las particulas (sub_821537D8, PS2 FUN_00207690) se recorre su lista y, si un nodo es nulo/ciclico "
+                    "(lista rota por una resimulacion que diverge), se corta ahi en vez de caer. Solo cosmetico; apagado de serie");
+REXCVAR_DEFINE_BOOL(dbz3_net_rb_reparacion_larga, false, "DBZ3/Dev",
                     "Rollback RESTO-02: ventana de deshacer de 60 ticks para que la instantanea de reparacion (llega ~20 ticks tarde) se pueda aplicar. Los dos PCs igual. Apagado; sin probar");
-REXCVAR_DEFINE_BOOL(dbz3_net_rb_tarea_identidad, false, "DBZ3/Online",
+REXCVAR_DEFINE_BOOL(dbz3_net_rb_tarea_identidad, true, "DBZ3/Dev",
                     "Rollback RESTO-02: el nodo de tarea del luchador (+0x1AB0) cuenta solo como nulo/no nulo en la suma y se conserva al reparar. Los dos PCs igual. Apagado; sin probar");
+REXCVAR_DEFINE_BOOL(dbz3_red_sync_test, false, "DBZ3/Dev",
+                    "Diagnostico: sync test del rollback en una instancia (cada tick, rollback de N ticks y resimulacion con los mismos mandos). "
+                    "Solo con DBZ3_TEST_SYNCTEST (tools/pruebas.py red_synctest); apagado de serie");
+// RED-SYNCTEST requiere la cvar, el entorno de pruebas y registro para esta imagen.
+enum class PruebaTick { ninguna, sincronismo, estado };
+static PruebaTick PruebaPorTick() {
+  static const auto v = [] {
+    if (REXCVAR_GET(dbz3_red_sync_test) && std::getenv("DBZ3_TEST_SYNCTEST") && dbz3::net::RollbackRegionEnabled()) return PruebaTick::sincronismo;
+#ifdef _WIN32
+    if (dbz3::estado::Armar()) return PruebaTick::estado;
+#endif
+    return PruebaTick::ninguna;
+  }();
+  return v;
+}
+static bool SyncTestOn() { return PruebaPorTick() == PruebaTick::sincronismo; }
+static int32_t g_st_pad = -1;   // RED-SYNCTEST: tick de pelea cuyo mando por guion se lee ahora (-1: ninguno)
+static bool g_st_wrong = false;
+static bool SyncTagTest() {
+  return SyncTestOn() && !dbz3::g_guest_eu && REXCVAR_GET(dbz3_net_tag_rollback) &&
+         REXCVAR_GET(dbz3_net_sync_fx) && std::getenv("DBZ3_TEST_SYNC_TAG");
+}
 #include "rb_exit_probe.h"
 #include "rb_task_probe.h"
 
 #ifdef _WIN32
-REX_HOOK_RAW(sub_822F8988) {
+DBZ3_HOOK_EU(sub_822F8988) {
   dbz3::net::rb::ExitProbe("salida", ctx, base);
-  __imp__sub_822F8988(ctx, base);
+  orig(ctx, base);
 }
-REX_HOOK_RAW(sub_822F5460) {
+DBZ3_HOOK_EU(sub_822F5460) {
   dbz3::net::rb::ExitProbe("purecall", ctx, base);
-  __imp__sub_822F5460(ctx, base);
+  orig(ctx, base);
 }
 #endif
 
@@ -132,15 +170,10 @@ void OnSumBad(uint32_t tick, uint32_t) { if (g_dump) g_dump->Dump(tick, g_who); 
 // al recurso nuevo (+0x1ED0, dentro del bloque de 8240 B) que cae en un monton distinto en cada PC. No es
 // simulacion: el mismo recurso en los dos, y el RNG/acciones/posiciones coinciden. Se mide con DBZ3_RB_DUMP
 // (primer tick del relevo: 14 dwords distintos; 13 ya estan en kMaskMgr/kMaskFighter, el resto es este).
-// Se anula solo cuando los dos equipos de Tag Team estan montados (la suma es diagnostico: el Tag Team no
-// lleva rollback, RbBegin lo excluye).
+// ComputeBuf aplica la misma mascara a las instantaneas confirmadas de Tag.
 dbz3::net::rb::Sums SumsTagTeam(uint8_t* base, uint32_t m) {
   namespace rb = dbz3::net::rb;
-  static thread_local std::array<uint8_t, rb::kMgrLen> tmp;
-  std::memcpy(tmp.data(), base + m, rb::kMgrLen);
-  for (int f = 0; f < 2; ++f)
-    std::memset(tmp.data() + rb::kFight0 + f * rb::kFightSz + 0x1ED0, 0, 4);
-  return rb::ComputeBuf(tmp.data(), REX_LOAD_U32(rb::kRngAddr));
+  return rb::ComputeBuf(base + m, REX_LOAD_U32(rb::kRngAddr), true);
 }
 #ifdef _WIN32
 dbz3::net::rb::Gate g_gate;
@@ -151,7 +184,7 @@ dbz3::net::rb::FrameLog g_flog;
 struct RbState {
   dbz3::net::rb::Core core;
   uint32_t mgr = 0, t0 = 0, t0_rb = 0, fights = 0;   // t0 = tick de sesion en que empezo el combate (state 4)
-  bool in_fight = false;
+  bool in_fight = false, rb_tag = false;
   std::chrono::steady_clock::time_point last{};
   std::vector<float> frame_ms, resim_ms;
   uint32_t sums_cmp0 = 0, sums_bad0 = 0;
@@ -194,7 +227,10 @@ void RbAuto(uint8_t* base, dbz3::net::Session& s) {
     const char* ts = std::getenv("DBZ3_RB_TIME");
     int id1 = 0, id2 = 7;   // PRUEBAS: DBZ3_RB_IDS="id1,id2"
     if (const char* ids = std::getenv("DBZ3_RB_IDS")) std::sscanf(ids, "%d,%d", &id1, &id2);
-    const bool ok = dbz3::hub::RequestBattleEx(id1, id2, 2, solo ? std::getenv("DBZ3_RB_COM") != nullptr : true, ts ? std::atoi(ts) : 0, 0, 0, 0, 0);
+#ifdef _WIN32
+    if (solo && SyncTagTest()) id1 = id2 = 0;
+#endif
+    const bool ok = dbz3::hub::RequestBattleEx(id1, id2, 2, solo ? std::getenv("DBZ3_RB_COM") != nullptr : std::getenv("DBZ3_RB_HUMANOS") == nullptr, ts ? std::atoi(ts) : 0, 0, 0, 0, 0);
     REXLOG_INFO("dbz3 rb: auto: combate pedido ({})", ok ? "ok" : "rechazado");
   }
   // PRUEBAS (DBZ3_RB_FIGHTS=n): tras cada combate, de vuelta en el menu, pide el siguiente hasta n
@@ -237,7 +273,7 @@ void RbAuto(uint8_t* base, dbz3::net::Session& s) {
   }
   if (step >= 1 && host && (s.link() == dbz3::net::Link::kConnected || s.link() == dbz3::net::Link::kStarting))
     s.SetUiSnapshot(base + dbz3::GuestAddr(dbz3::net::Session::kUiSnap, dbz3::net::Session::kUiSnapEu), dbz3::net::Session::kUiSnapSize);
-  if (step == 1 && !host && (s.link() == dbz3::net::Link::kError || s.link() == dbz3::net::Link::kLost)) { step = 0; retry_at = calls + 300; }   // el anfitrion aun no escucha
+  if (step == 1 && (s.link() == dbz3::net::Link::kError || s.link() == dbz3::net::Link::kLost)) { step = 0; retry_at = calls + 300; }   // el anfitrion aun no escucha, o el invitado abandono un intento
   if (step == 1) {
     s.Poll();
     if (REXCVAR_GET(dbz3_net_validacion_f10) && !mod_diff_logged &&
@@ -261,8 +297,11 @@ void RbAuto(uint8_t* base, dbz3::net::Session& s) {
       last_log = s.tick();
       const uint32_t mg = dbz3::net::rb::Fight(base);
       const auto f32 = [&](uint32_t a) { const uint32_t v = REX_LOAD_U32(a); float f; std::memcpy(&f, &v, 4); return f; };
+      // Dos bases distintas apuntan a parejas EU incompatibles para este
+      // diagnostico. No leer un reloj inventado ni presentar un cero como medida.
+      const uint32_t clock = dbz3::GuestAddr(0x823CCE60, 0);
       REXLOG_INFO("dbz3 rb: auto tick {}: sumas comparadas {} distintas {} (RNG: {}), estado del combate {}, fundido {:.3f}, reloj {:.0f}", s.tick(), s.sums_compared(), s.sums_bad(),
-                  s.desynced() ? "DESINCRONIA" : "ok", mg ? REX_LOAD_U32(mg + 35128) : 0xFFFFFFFFu, mg ? f32(mg + 35184) : 0.f, f32(0x823CCE60));
+                  s.desynced() ? "DESINCRONIA" : "ok", mg ? REX_LOAD_U32(mg + 35128) : 0xFFFFFFFFu, mg ? f32(mg + 35184) : 0.f, clock ? f32(clock) : std::numeric_limits<float>::quiet_NaN());
     }
   }
 }
@@ -305,10 +344,10 @@ bool RbFrame(uint8_t* base, dbz3::net::Session& s) {
 }  // namespace
 
 namespace dbz3::net { extern std::atomic<uint32_t> g_vblank; }
-// R7: callback de vblank del D3D del guest (r3 == 0 = vblank); solo cuenta, no cambia nada. Solo imagen US.
-REX_HOOK_RAW(sub_82230E48) {
-  if (ctx.r3.u32 == 0) dbz3::net::g_vblank.fetch_add(1, std::memory_order_relaxed);
-  __imp__sub_82230E48(ctx, base);
+// R7: callback de vblank del D3D del guest (r3 == 0 = vblank); solo cuenta, no cambia nada. Ambas imagenes.
+DBZ3_HOOK_EU(sub_82230E48) {
+  if (ctx.r3.u32 == 0 && dbz3::net::RollbackRegionEnabled()) dbz3::net::g_vblank.fetch_add(1, std::memory_order_relaxed);
+  orig(ctx, base);
 }
 
 #ifdef _WIN32
@@ -323,23 +362,72 @@ static uint32_t g_exec_tick = 0xFFFFFFFFu;
 static bool g_ticklog_on = false;
 static int g_calls_mode = 0;   // 0 no cuenta, 1 jugando (indice g_calls_idx), 2 resimulando
 static uint32_t g_calls_idx = 0;
+// RB-PARTICULAS: sub_821537D8 recorre la lista circular de particulas de r3 (primer nodo en +60, fin en r3+68; nodo: +0 sig, +4 ant). Tras una
+// resimulacion divergente (sync test con muneco, medido 5/12: cas_delta no lo evita) un nodo queda a 0 y lee 12(0) -> caida. Guarda: recorre y corta la lista
+// en el ultimo nodo bueno. ponytail: los nodos cortados se pierden (fuga cosmetica); el contador +76 puede quedar alto.
+static void ParticulasGuarda(PPCContext& ctx, uint8_t* base) {
+  if (dbz3::net::RollbackRegionEnabled() && REXCVAR_GET(dbz3_net_rb_particulas_guarda)) {
+    const uint32_t o = ctx.r3.u32, fin = o + 68;
+    uint32_t last = fin, n = REX_LOAD_U32(o + 60);
+    for (int i = 0; n != fin; ++i) {
+      if (i >= 4096 || n < 0x10000u || n >= 0xA0000000u || (n & 3)) {
+        static int shown = 0;
+        if (shown++ < 10) REXLOG_WARN("dbz3 rb: particulas: lista rota en {:08X} (nodo {:08X}, paso {}); se corta", o, n, i);
+        if (last == fin) REX_STORE_U32(o + 60, fin); else REX_STORE_U32(last, fin);
+        REX_STORE_U32(fin + 4, last == fin ? fin : last);
+        break;
+      }
+      last = n; n = REX_LOAD_U32(n);
+    }
+  }
+}
+DBZ3_HOOK_EU(sub_821537D8) { ParticulasGuarda(ctx, base); orig(ctx, base); }
+DBZ3_HOOK_EU(sub_82152FC8) { ParticulasGuarda(ctx, base); orig(ctx, base); }   // hermana (misma lista, misma caida)
+// PRUEBAS (DBZ3_NET_RNGLOG=1, apagado): cada paso del LFSR con sesion online (tick, llamante, valor, pantalla, cosmetico) en
+// %TEMP%\dbz3_rnglog\<rol>_<pid>.txt, para comparar los dos PCs linea a linea (issue 89: desincronia en los menus).
+static void RngLog(uint8_t* base, uint32_t lr) {
+  static const bool on = std::getenv("DBZ3_NET_RNGLOG") != nullptr;
+  if (!on) return;
+  auto& s = dbz3::net::Session::Get();
+  if (!s.active()) return;
+  static FILE* f = nullptr;
+  if (!f) {
+    std::error_code ec;
+    const auto dir = std::filesystem::temp_directory_path(ec) / "dbz3_rnglog";
+    std::filesystem::create_directories(dir, ec);
+    f = std::fopen((dir / ((s.role() == dbz3::net::Role::kHost ? "host_" : "guest_") + std::to_string(unsigned(std::chrono::steady_clock::now().time_since_epoch().count() & 0xFFFFFF)) + ".txt")).string().c_str(), "w");
+    if (!f) return;
+  }
+  std::fprintf(f, "%u %08X %08X %d %d\n", s.tick(), lr, REX_LOAD_U32(kRng), int(base[dbz3::GuestAddr(0x824BA110, 0x824BA100)]), int(g_in_cosm));
+  if ((s.tick() & 63) == 0) std::fflush(f);
+}
 DBZ3_HOOK(sub_82084A78, dbz3eu_sub_82084A78) {
+  RngLog(base, uint32_t(ctx.lr));
   if (g_gate.rngcalls() && !g_in_cosm) g_gate.NoteRng(ctx.lr);
   if (g_calls_mode && !g_in_cosm) ++(g_calls_mode == 2 ? g_calls_res : g_calls_fwd[g_calls_idx & 3])[uint32_t(ctx.lr)];
   if (g_ticklog_on && !g_in_cosm && g_exec_tick != 0xFFFFFFFFu) ++g_ticklog[g_exec_tick & 63].c[uint32_t(ctx.lr)];
-  if (ctx.lr == 0x82165C68) { dbz3::net::rb::WLog::Scope wsc; orig(ctx, base); return; }   // Opus R5: paso del LFSR del bucle principal (se resimula)
+  if (ctx.lr == dbz3::GA(0x82165C68)) { dbz3::net::rb::WLog::Scope wsc; orig(ctx, base); return; }   // Opus R5: paso del LFSR del bucle principal (se resimula)
   orig(ctx, base);
 }
-// sol-R2: el reloj que delimita cada callback del despachador. Observacion US opt-in.
-REX_HOOK_RAW(sub_822F6A00) {
-  if (!dbz3::g_guest_eu) {
+// sol-R2: el reloj que delimita cada callback del despachador. Observacion opt-in.
+DBZ3_HOOK_EU(sub_822F6A00) {
+  if (dbz3::net::RollbackRegionEnabled()) {
     dbz3::net::rb::Snapshot::Boundary();
-    dbz3::net::rb::Audit::Clock(ctx, base);
+    // Audit conserva etiquetas US. Solo normalizar su copia de LR.
+    if (dbz3::g_guest_eu && dbz3::net::rb::Audit::On()) {
+      auto probe = ctx;
+      if (ctx.lr == dbz3::GA(0x82092814)) probe.lr = 0x82092814;
+      if (ctx.lr == dbz3::GA(0x82092858)) probe.lr = 0x82092858;
+      dbz3::net::rb::Audit::Clock(probe, base);
+      if (dbz3::net::rb::Audit::callback == dbz3::GA(0x8210E700)) dbz3::net::rb::Audit::callback = 0x8210E700;
+    } else {
+      dbz3::net::rb::Audit::Clock(ctx, base);
+    }
     dbz3::net::rb::WLog::Task(uint32_t(ctx.lr), ctx.r30.u32, ctx, base);
   }
-  __imp__sub_822F6A00(ctx, base);
+  orig(ctx, base);
 }
-#define RB_AUDIT_PROBE(fn, addr) REX_HOOK_RAW(fn) { dbz3::net::rb::Audit::Probe(addr, ctx, base, __imp__##fn); }
+#define RB_AUDIT_PROBE(fn, addr) DBZ3_HOOK_EU(fn) { dbz3::net::rb::Audit::Probe(dbz3::GA(addr), ctx, base, orig); }
 RB_AUDIT_PROBE(sub_821114F8, 0x821114F8)
 RB_AUDIT_PROBE(sub_82114B40, 0x82114B40)
 RB_AUDIT_PROBE(sub_82114650, 0x82114650)
@@ -348,7 +436,7 @@ RB_AUDIT_PROBE(sub_821109D0, 0x821109D0)
 namespace dbz3::anim { bool SinMiradaIw(); }
 DBZ3_HOOK_EU(sub_82116978) {   // dia1O: EU 82116A78 (con REX_HOOK_RAW la guarda no corria con el xex EU)
   if (dbz3::anim::SinMiradaIw()) return;
-  dbz3::net::rb::Audit::Probe(0x82116978, ctx, base, orig);   // la sonda solo graba en US (callback 0x8210E700)
+  dbz3::net::rb::Audit::Probe(dbz3::GA(0x82116978), ctx, base, orig);   // callback de pelea identificado por su etiqueta US
 }
 RB_AUDIT_PROBE(sub_82112478, 0x82112478)
 RB_AUDIT_PROBE(sub_8208D380, 0x8208D380)
@@ -359,7 +447,7 @@ RB_AUDIT_PROBE(sub_82110AB8, 0x82110AB8)
 // API del motor de sonido, no el wrapper de RtlEnterCriticalSection.
 // generated: 8209E008 -> 822EB450 (out r8), 8209DA08 -> 822EAD00
 // (out r4); firmas completas y limites en EVIDENCIA_4.md.
-#define RB_AUDIO(fn, addr, gp, fp, out) REX_HOOK_RAW(fn) { if (!dbz3::net::rb::WLog::Audio(addr,ctx,base,__imp__##fn,gp,fp,out)) dbz3::net::rb::Effects::CallApi(addr,ctx,base,__imp__##fn,gp,fp,out); }
+#define RB_AUDIO(fn, addr, gp, fp, out) DBZ3_HOOK_EU(fn) { if (!dbz3::net::rb::WLog::Audio(dbz3::GA(addr),ctx,base,orig,gp,fp,out)) dbz3::net::rb::Effects::CallApi(dbz3::GA(addr),ctx,base,orig,gp,fp,out); }
 RB_AUDIO(sub_822EB450,0x822EB450,0x13,0x6,8)
 RB_AUDIO(sub_822EAFB0,0x822EAFB0,1,0,0)
 RB_AUDIO(sub_822EAFC0,0x822EAFC0,1,0,0)
@@ -372,11 +460,11 @@ RB_AUDIO(sub_822EB0C0,0x822EB0C0,1,0,0)
 RB_AUDIO(sub_822EAC90,0x822EAC90,0,2,0)
 RB_AUDIO(sub_822EACA0,0x822EACA0,1,0,0)
 #undef RB_AUDIO
-REX_HOOK_RAW(sub_820927E0) { dbz3::net::rb::WLog::Scope wsc; dbz3::net::rb::Effects::Dispatch(ctx,base,__imp__sub_820927E0); }
+DBZ3_HOOK_EU(sub_820927E0) { dbz3::net::rb::WLog::Scope wsc; dbz3::net::rb::Effects::Dispatch(ctx,base,orig); }
 // Frontera renderer -> D3D. Se mantiene el codigo CPU de DRAW; este journal
 // diagnostico descarta solo la llamada backend. Map, creacion y getters con
 // memoria externa NO se falsean: siguen rechazados por las sentries.
-#define RB_GPU(fn, addr) REX_HOOK_RAW(fn) { dbz3::net::rb::Effects::GpuApi(addr,ctx,base,__imp__##fn); }
+#define RB_GPU(fn, addr) DBZ3_HOOK_EU(fn) { dbz3::net::rb::Effects::GpuApi(dbz3::GA(addr),ctx,base,orig); }
 RB_GPU(sub_8222D790,0x8222D790)
 RB_GPU(sub_8222D7F0,0x8222D7F0)
 RB_GPU(sub_8222D828,0x8222D828)
@@ -440,7 +528,7 @@ RB_GPU(sub_8222FDC8,0x8222FDC8)
 #undef RB_GPU
 // Sentries de publicacion/reserva. No son no-ops: un contrato no modelado
 // aborta ANTES de llamar al original. No acredita cobertura de todo D3D.
-#define RB_EXTERNAL_GUARD(fn, addr) REX_HOOK_RAW(fn) { if constexpr (addr == 0x82230EE0) dbz3::net::rb::Snapshot::Device(ctx.r3.u32,base); dbz3::net::rb::Effects::Guard(addr,ctx); __imp__##fn(ctx,base); }
+#define RB_EXTERNAL_GUARD(fn, addr) DBZ3_HOOK_EU(fn) { if constexpr (addr == 0x82230EE0) dbz3::net::rb::Snapshot::Device(ctx.r3.u32,base); dbz3::net::rb::Effects::Guard(dbz3::GA(addr),ctx); orig(ctx,base); }
 RB_EXTERNAL_GUARD(sub_82230EE0,0x82230EE0)
 RB_EXTERNAL_GUARD(sub_822321B0,0x822321B0)
 RB_EXTERNAL_GUARD(sub_82231FB0,0x82231FB0)
@@ -471,16 +559,16 @@ RB_EXTERNAL_GUARD(sub_8227DD40,0x8227DD40)
 RB_EXTERNAL_GUARD(sub_82235788,0x82235788)
 RB_EXTERNAL_GUARD(sub_822357D8,0x822357D8)
 #undef RB_EXTERNAL_GUARD
-REX_HOOK_RAW(sub_8228FC28) {
+DBZ3_HOOK_EU(sub_8228FC28) {
   dbz3::net::rb::Snapshot::AudioSource(ctx.r3.u32,base);
-  __imp__sub_8228FC28(ctx,base);
+  orig(ctx,base);
 }
 #endif
 
 #ifdef _WIN32
 // R3 (pruebas, DBZ3_RB_RESIM): un tick de la logica = el cuerpo del bucle principal sub_82165B48 (generated/dbz3_recomp.14.cpp
 // 0x82165C28) desde el sondeo de mandos hasta la vuelta a el, sin la espera del vsync (vcall de [r30+40]) ni el test de salida.
-// Cada bit de la mascara incluye una de las llamadas; el resultado de la prueba dice cuales hacen falta. Solo imagen US.
+// Cada bit de la mascara incluye una de las llamadas; el resultado de la prueba dice cuales hacen falta. Ambas imagenes.
 #define RB_EXT(n) REX_EXTERN(n); DBZ3_EXTERN_EU(DBZ3EU_##n)
 RB_EXT(sub_820860B8);
 RB_EXT(sub_82308398);
@@ -488,7 +576,7 @@ RB_EXT(sub_820927E0);
 RB_EXT(sub_821DA2B0);
 RB_EXT(sub_820921E0);
 RB_EXT(sub_82084A78);
-REX_EXTERN(sub_822BD7D8);   // solo prueba (mascara bit 17), solo US
+RB_EXT(sub_822BD7D8);   // solo prueba (mascara bit 17)
 RB_EXT(sub_82095530);
 RB_EXT(sub_820A2AD8);
 RB_EXT(sub_820A32D0);
@@ -523,7 +611,7 @@ void ResimTick(PPCContext& ctx, uint8_t* base, Dbz3GuestFn orig, uint32_t mask) 
       ctx.ctr.u64 = ctx.r11.u64;
       REX_CALL_INDIRECT_FUNC(ctx.ctr.u32);
     }
-    if ((mask >> 17) & 1) { ctx.r3.u64 = REX_LOAD_U32(ctx.r1.u32 + 80); sub_822BD7D8(ctx, base); }
+    if ((mask >> 17) & 1) { ctx.r3.u64 = REX_LOAD_U32(ctx.r1.u32 + 80); DBZ3_CALL_EU(sub_822BD7D8)(ctx, base); }
     }
     if (!((mask >> b) & 1)) continue;
     const Step& st = kSteps[b];
@@ -558,22 +646,27 @@ void ResimTick(PPCContext& ctx, uint8_t* base, Dbz3GuestFn orig, uint32_t mask) 
 // R3: sub_82153FD8 y sub_82150310 (efectos / sonido: objetos en 0x8243xxxx y 0x7018xxxx fuera del gestor) gastan numeros del
 // mismo LFSR que la logica de pelea, y cuantas veces los gastan depende de su estado (no guardado): tras restaurar el LFSR de
 // la logica se desvia en el tick 1. Solucion medida: llevan su propio LFSR (cosmetico); la logica ya no los ve. Los dos PCs
-// hacen lo mismo, asi que no rompe el lockstep. Apagado salvo DBZ3_RB_COSMRNG (pruebas). Solo imagen US (sin pareja EU medida).
+// hacen lo mismo, asi que no rompe el lockstep. Apagado salvo DBZ3_RB_COSMRNG (pruebas). Las parejas se comprueban en eu_map_gen.h.
 uint32_t g_cosm_rng = 0x1234567u;
 void WithCosmRng(PPCContext& ctx, uint8_t* base, Dbz3GuestFn orig) {
   static const bool env = std::getenv("DBZ3_RB_COSMRNG") != nullptr;
-  if (!(env || dbz3::net::Session::Get().rb_on())) { orig(ctx, base); return; }   // R4: con rollback siempre
+  if (!(env || dbz3::net::Session::Get().rb_on() || SyncTestOn())) { orig(ctx, base); return; }   // R4: con rollback siempre
   if (g_in_cosm) { orig(ctx, base); return; }   // anidada: ya corre con el LFSR propio (si no, la salida de la interna cortaba el aislamiento)
-  const uint32_t game = REX_LOAD_U32(kRng);
+  struct Swap {   // tambien se deshace si una resimulacion aborta (Effects::Stop) dentro de orig
+    uint8_t* base;
+    const uint32_t game;
+    ~Swap() {
+      g_in_cosm = false;
+      g_cosm_rng = REX_LOAD_U32(kRng);
+      REX_STORE_U32(kRng, game);
+    }
+  } swap{base, REX_LOAD_U32(kRng)};
   REX_STORE_U32(kRng, g_cosm_rng);
   g_in_cosm = true;
   orig(ctx, base);
-  g_in_cosm = false;
-  g_cosm_rng = REX_LOAD_U32(kRng);
-  REX_STORE_U32(kRng, game);
 }
 DBZ3_HOOK_EU(sub_82153FD8) {
-  if (g_gate.rngcalls()) g_gate.NoteObj(0x82153FD8, uint32_t(ctx.lr), ctx.r3.u32);
+  if (g_gate.rngcalls()) g_gate.NoteObj(dbz3::GA(0x82153FD8), uint32_t(ctx.lr), ctx.r3.u32);
   WithCosmRng(ctx, base, orig);
 }
 DBZ3_HOOK_EU(sub_820CD040) {   // reserva de canal de efecto/voz (tabla de 40 B en 0x823A5B10: ocupado o libre cambia el numero de pasos)
@@ -582,8 +675,13 @@ DBZ3_HOOK_EU(sub_820CD040) {   // reserva de canal de efecto/voz (tabla de 40 B 
 DBZ3_HOOK_EU(sub_821554E8) {
   WithCosmRng(ctx, base, orig);
 }
-DBZ3_HOOK_EU(sub_8213EA28) {   // R4 (medido con DBZ3_RB_ORACLE): otro consumidor cosmetico del LFSR (efectos)
-  WithCosmRng(ctx, base, orig);
+// 23/12: sub_8213EA28 y sub_82140BF8 NO son efectos: es la CPU eligiendo accion (tabla 0x823EE440). Con el LFSR cosmetico, que cada PC gasta
+// a su ritmo, la CPU acababa eligiendo distinto en cada uno (fin_c_2, tick 6316). WLog ya deshace su tabla al retroceder.
+void CpuRng(PPCContext& ctx, uint8_t* base, Dbz3GuestFn orig) {
+  if (REXCVAR_GET(dbz3_net_rb_cpu_dado)) orig(ctx, base); else WithCosmRng(ctx, base, orig);
+}
+DBZ3_HOOK_EU(sub_8213EA28) {
+  CpuRng(ctx, base, orig);
 }
 DBZ3_HOOK_EU(sub_820CCF20) {
   WithCosmRng(ctx, base, orig);
@@ -595,10 +693,15 @@ DBZ3_HOOK_EU(sub_82155228) {
   WithCosmRng(ctx, base, orig);
 }
 DBZ3_HOOK_EU(sub_82140BF8) {
+  CpuRng(ctx, base, orig);
+}
+// 12/12: init de particulas (posicion/velocidad al azar, solo dibujo): cuantas nacen depende de estado no guardado y en un
+// Tag largo con rollback gastaba distinto el LFSR de la pelea (desincronia, tick 5446).
+DBZ3_HOOK_EU(sub_82151928) {
   WithCosmRng(ctx, base, orig);
 }
 DBZ3_HOOK_EU(sub_82150310) {
-  if (g_gate.rngcalls()) g_gate.NoteObj(0x82150310, uint32_t(ctx.lr), ctx.r3.u32);
+  if (g_gate.rngcalls()) g_gate.NoteObj(dbz3::GA(0x82150310), uint32_t(ctx.lr), ctx.r3.u32);
   WithCosmRng(ctx, base, orig);
 }
 
@@ -664,7 +767,8 @@ void RbMemMap(uint8_t* base, dbz3::net::Session& s, const char* tag) {
   static const bool on = std::getenv("DBZ3_RB_MEMMAP") != nullptr;
   if (!on) return;
   const std::string name = std::string(g_who_name(s)) + "_" + std::to_string(g_rbs.fights) + "_" + tag;
-  constexpr uint32_t kData = 0x82290000u, kDataEnd = 0x826D0000u, kHeap = 0x40000000u, kHeapEnd = 0x48000000u;
+  constexpr uint32_t kData = REX_IMAGE_BASE + 0x290000u, kDataEnd = REX_IMAGE_BASE + REX_IMAGE_SIZE;
+  constexpr uint32_t kHeap = 0x40000000u, kHeapEnd = 0x48000000u;
   std::ofstream(dbz3::net::rb::OutDir() / ("mem_" + name + ".bin"), std::ios::binary).write(reinterpret_cast<const char*>(base + kData), kDataEnd - kData);
   std::vector<uint32_t> h((kHeapEnd - kHeap) / 64, 0);
   for (uint32_t a = kHeap; a < kHeapEnd; a += 0x10000) {
@@ -720,12 +824,59 @@ void RbTrack(uint8_t* base, dbz3::net::Session& s) {
 
 // Dentro del combate con rollback: reconcilia con la red, resimula si el rival hizo otra cosa de lo predicho, espera si hay
 // ya demasiados ticks sin confirmar, guarda la instantanea de este tick y manda las sumas de lo confirmado.
+// Sonda (DBZ3_RB_DUMP, solo lectura): mandos entregados al juego por tick y estaticos 0x82300000-0x82600000 al empezar cada tick.
+struct PadSonda { uint32_t tick = 0xFFFFFFFFu; dbz3::net::Pad p[2]; uint32_t n[2] = {}; uint32_t hilo = 0; bool resim = false; };
+PadSonda g_pad_sonda[64];
+std::vector<uint8_t> g_est_sonda[16];
+uint32_t g_est_tick[16] = {};
+void NotaPad(uint32_t user, const dbz3::net::Pad& p, bool resim) {
+  if (!g_ticklog_on || g_exec_tick == 0xFFFFFFFFu) return;
+  auto& s = g_pad_sonda[g_exec_tick & 63];
+  if (s.tick != g_exec_tick || s.resim != resim) { s = {}; s.tick = g_exec_tick; s.resim = resim; }
+  s.p[user & 1] = p; ++s.n[user & 1]; s.hilo = GetCurrentThreadId();
+}
+void NotaEstaticos(uint8_t* base, uint32_t k) {
+  if (!g_ticklog_on) return;
+  if (!dbz3::g_guest_eu) {   // tabla de la CPU (192 bytes por luchador; no entra en las sumas): una ficha por tic y ejecucion, manda la ultima
+    static std::ofstream ia(dbz3::net::rb::OutDir() / ("ia_" + std::string(g_who_name(dbz3::net::Session::Get())) + ".bin"), std::ios::binary);
+    const uint32_t rel = k - g_rbs.t0;
+    ia.write(reinterpret_cast<const char*>(&rel), 4).write(reinterpret_cast<const char*>(base + 0x823EE440u), 384);   // solo US (diagnostico)
+    if ((k & 63) == 0) ia.flush();
+  }
+  auto& v = g_est_sonda[k & 15];
+  v.resize(0x300000);
+  for (uint32_t o = 0; o < v.size(); o += 0x10000) {
+    SIZE_T got = 0;
+    if (!ReadProcessMemory(GetCurrentProcess(), base + dbz3::net::rb::kDumpStatics + o, v.data() + o, 0x10000, &got)) std::memset(v.data() + o, 0, 0x10000);
+  }
+  g_est_tick[k & 15] = k;
+}
+void VuelcaSonda(uint32_t tick) {   // los 12 ticks anteriores al primero malo, y ese
+  const std::string who = g_who_name(dbz3::net::Session::Get());
+  std::ofstream o(dbz3::net::rb::OutDir() / ("mandos_" + who + "_" + std::to_string(tick - g_rbs.t0) + ".txt"));
+  for (uint32_t k = tick > 40 ? tick - 40 : 0; k <= tick + 2; ++k) {
+    const auto& s = g_pad_sonda[k & 63];
+    if (s.tick != k) { o << k - g_rbs.t0 << " -\n"; continue; }
+    o << k - g_rbs.t0;
+    for (int u = 0; u < 2; ++u) o << " | " << s.p[u].buttons << ' ' << s.p[u].lx << ' ' << s.p[u].ly << " x" << s.n[u];
+    o << " | hilo " << s.hilo << (s.resim ? " resim" : "") << "\n";
+  }
+  for (uint32_t k = tick > 12 ? tick - 12 : 0; k <= tick; ++k) {
+    const std::string fin = who + "_" + std::to_string(k - g_rbs.t0) + ".bin";
+    if (const uint8_t* d = g_rbs.core.Get(k))
+      std::ofstream(dbz3::net::rb::OutDir() / ("foto_" + fin), std::ios::binary).write(reinterpret_cast<const char*>(d), std::streamsize(g_rbs.core.size()));
+    if (const auto& v = g_est_sonda[k & 15]; g_est_tick[k & 15] == k && !v.empty())
+      std::ofstream(dbz3::net::rb::OutDir() / ("est_" + fin), std::ios::binary).write(reinterpret_cast<const char*>(v.data()), std::streamsize(v.size()));
+  }
+}
+
 void OnSumBadRb(uint32_t tick, uint32_t mask) {   // DBZ3_RB_DUMP: vuelca la instantanea del tick malo (si sigue en el anillo) para compararla con la del otro PC
-  if (REXCVAR_GET(dbz3_net_tareas_sonda_f10) && !dbz3::g_guest_eu) {
+  if (REXCVAR_GET(dbz3_net_tareas_sonda_f10) && dbz3::net::RollbackRegionEnabled()) {
     const auto path = dbz3::net::rb::OutDir() / (std::string("tareas_") + g_who_name(dbz3::net::Session::Get()) + "_bad" + std::to_string(tick - g_rbs.t0) + ".tsv");
     const bool ok = dbz3::net::rb::g_task_probe.Dump(path, tick, g_rbs.t0);
     REXLOG_INFO("dbz3 rb: F10 tareas tick {} guardadas {}: {}", tick, ok, path.string());
   }
+  if (static int vuelcos = 0; vuelcos < 2) { ++vuelcos; VuelcaSonda(tick); }
   const uint8_t* d = g_rbs.core.Get(tick);
   if (!d) return;
   std::ofstream(dbz3::net::rb::OutDir() / (std::string("dump_") + g_who_name(dbz3::net::Session::Get()) + "_bad" + std::to_string(tick - g_rbs.t0) + ".bin"),
@@ -785,10 +936,13 @@ void RbBegin(PPCContext& ctx, uint8_t* base, Dbz3GuestFn orig, dbz3::net::Sessio
   const uint32_t t = s.tick();
   bool leaving = false;
   if (!s.rb_mode()) {
-    if (!m || dbz3::tag::DynamicTeam(0).size() >= 2 || dbz3::tag::DynamicTeam(1).size() >= 2) return;   // Tag Team (relevos): sin rollback
+    if (!m) return;
+    R.rb_tag = dbz3::tag::DynamicTeam(0).size() >= 2 || dbz3::tag::DynamicTeam(1).size() >= 2;
+    // Sin acuerdo explicito se conserva el camino lockstep del Tag.
+    if (R.rb_tag && !s.tag_rollback()) return;
     R.core.Init(m, base, std::getenv("DBZ3_RB_COSMSTATE") ? &g_cosm_rng : nullptr);
     dbz3::net::rb::g_task_probe.Reset();
-    if (REXCVAR_GET(dbz3_net_tareas_sonda_f10) && !dbz3::g_guest_eu)
+    if (REXCVAR_GET(dbz3_net_tareas_sonda_f10) && dbz3::net::RollbackRegionEnabled())
       REXLOG_INFO("dbz3 rb: F10 sonda tareas activa (solo lectura)");
     dbz3::net::rb::Effects::Init(R.fights);
     if (dbz3::net::rb::Effects::On() && std::getenv("DBZ3_RB_ORACLE")) {
@@ -800,7 +954,8 @@ void RbBegin(PPCContext& ctx, uint8_t* base, Dbz3GuestFn orig, dbz3::net::Sessio
     WLog::win = REXCVAR_GET(dbz3_net_rb_reparacion_larga) ? WLog::kRing - 4 : WLog::kTicks;
     dbz3::net::rb::g_task_id = REXCVAR_GET(dbz3_net_rb_tarea_identidad);
     REXLOG_INFO("dbz3 rb: RESTO-02 ventana de deshacer {} ticks, nodo de tarea como identidad {}", WLog::win, dbz3::net::rb::g_task_id);
-    if (WLog::On() && !WLog::Init(base, &g_cosm_rng)) { s.RequestLeave(); return; }
+    if (WLog::On() && !WLog::Init(base, &g_cosm_rng, s.sync_fx())) { s.RequestLeave(); return; }
+    if (R.rb_tag) REXLOG_INFO("dbz3 rb: Tag Team con barrera de relevo (ventana maxima 1)");
     if (WLog::On()) REXLOG_INFO("dbz3 rb: WLOG contadores por diferencia {}", WLog::cas_delta);
     R.pure_samples = R.pure_bad = 0;
     R.mgr = m;
@@ -837,21 +992,29 @@ void RbBegin(PPCContext& ctx, uint8_t* base, Dbz3GuestFn orig, dbz3::net::Sessio
   static const bool oracle_on = std::getenv("DBZ3_RB_ORACLE") != nullptr;
   if (oracle_on && !leaving) { g_calls_mode = 1; g_calls_idx = t; g_calls_fwd[t & 3].clear(); }
   // vuelve a la instantanea del tick u y resimula hasta t; false si ya no esta en el anillo
-  auto resim = [&](uint32_t u, const char* why) {
+  auto resim = [&](uint32_t u, const char* why, bool repara = false) {
     const auto t0 = Clk::now();
-    if (WLog::On()) { if (!WRestore(base, u, t)) return false; }
+    if (R.rb_tag && (t - u != 1 || !dbz3::tag::RelayCanRestore())) return false;
+    if (WLog::On()) {
+      if (!WRestore(base, u, t)) return false;
+      // WRestore deja el estado propio del tick u; en una reparacion la foto del anillo ya es la del anfitrion y hay que escribirla.
+      if (repara && REXCVAR_GET(dbz3_net_rb_reparacion_aplica) && !R.core.Restore(base, u)) return false;
+    }
     else if (Snapshot::On() || Undo::On()) { if (!Snapshot::Restore(u, t)) return false; }
     else if (!R.core.Restore(base, u)) return false;
     try { for (uint32_t k = u; k < t; ++k) {
+      if (R.rb_tag) dbz3::tag::RelayCheckpoint(true);
       s.RbBeginResim(k);
       if (g_ticklog_on) { g_exec_tick = k; g_ticklog[k & 63].tick = k; g_ticklog[k & 63].c.clear(); }
       WLog::Begin(k, true);
       ResimTick(ctx, base, orig, RbMask());   // mandos + sub_820927E0 + paso del LFSR
       WLog::End();
+      if (R.rb_tag) dbz3::tag::RelayCheckpoint(false);
       R.core.Save(base, k + 1);
-      if (REXCVAR_GET(dbz3_net_tareas_sonda_f10) && !dbz3::g_guest_eu)
+      NotaEstaticos(base, k + 1);
+      if (REXCVAR_GET(dbz3_net_tareas_sonda_f10) && dbz3::net::RollbackRegionEnabled())
         dbz3::net::rb::g_task_probe.Capture(base, R.mgr, k + 1, true);
-    } } catch (const dbz3::net::rb::Effects::Stop&) { s.RbEndResim(); return false; }
+    } } catch (const dbz3::net::rb::Effects::Stop&) { WLog::End(); s.RbEndResim(); return false; }
     s.RbEndResim();
     const double ms = MsSince(t0);
     R.resim_ms.push_back(float(ms / double(t - u)));
@@ -861,7 +1024,7 @@ void RbBegin(PPCContext& ctx, uint8_t* base, Dbz3GuestFn orig, dbz3::net::Sessio
     return true;
   };
   // Reparacion: el anfitrion manda su instantanea del primer tick malo; el invitado la adopta y resimula
-  if (!leaving && !std::getenv("DBZ3_RB_NOREPAIR")) {   // prueba de pureza aislada: no mezclar reparaciones de red
+  if (!leaving && !R.rb_tag && !std::getenv("DBZ3_RB_NOREPAIR")) {   // la foto remota no incluye recursos ni el estado de Tag
     if (s.role() == dbz3::net::Role::kHost) {
       s.RbSnapPump();
       const uint32_t bad = s.RbBadTick();
@@ -880,7 +1043,13 @@ void RbBegin(PPCContext& ctx, uint8_t* base, Dbz3GuestFn orig, dbz3::net::Sessio
       uint32_t k = 0;
       std::vector<uint8_t> data;
       if (s.RbSnapTake(&k, &data)) {
-        if (k < t && R.core.Adopt(k, data.data(), data.size()) && resim(k, "reparacion")) {
+        // Nombra que campos difieren (local contra anfitrion) antes de reparar: sin esto el registro solo dice que bloque fallo.
+        if (const uint8_t* mia = k < t ? R.core.Get(k) : nullptr; mia && data.size() == R.core.size()) {
+          std::string txt;
+          const size_t nd = R.core.Describe(std::vector<uint8_t>(mia, mia + data.size()), data, &txt);
+          REXLOG_WARN("dbz3 rb: reparacion del tick {}: {} bytes distintos:{}", k, nd, txt);
+        }
+        if (k < t && R.core.Adopt(k, data.data(), data.size()) && resim(k, "reparacion", true)) {
           ++s.rb_stats().repairs;
           REXLOG_WARN("dbz3 rb: reparacion aplicada: estado del anfitrion en el tick {} y {} ticks resimulados", k, t - k);
         } else {
@@ -891,6 +1060,7 @@ void RbBegin(PPCContext& ctx, uint8_t* base, Dbz3GuestFn orig, dbz3::net::Sessio
     }
   }
   uint64_t wait0 = 0;
+  bool tag_ticked = t == R.t0_rb;   // el primer Tick ya se hizo en el sondeo
   for (;;) {
     const uint32_t u = s.RbScan(t);
     if (!s.active()) { s.RbLeave(); return; }
@@ -903,12 +1073,21 @@ void RbBegin(PPCContext& ctx, uint8_t* base, Dbz3GuestFn orig, dbz3::net::Sessio
       }
       continue;   // la red pudo traer mas: vuelve a mirar
     }
-    const int w = s.RbWait(t, &wait0, leaving);
+    // En Tag, antes de Tick (puede pedir recursos) debe estar confirmado t-1, incluido
+    // cualquier SELECT o KO. Durante el relevo tampoco se predice el bit de carga de t.
+    // Tick puede abrir una carga por KO, precarga o fusion sin SELECT previo.
+    // Recalcular la barrera DESPUES, antes de permitir predecir el mando de t.
+    if (R.rb_tag && !tag_ticked && s.rb_conf() >= t) {
+      dbz3::tag::Tick(ctx, base);
+      tag_ticked = true;
+    }
+    const uint32_t limit = !R.rb_tag ? 6u : dbz3::tag::RelayBarrier() ? 0u : 1u;
+    const int w = s.RbWait(t, &wait0, leaving, limit);
     if (w < 0) { s.RbLeave(); return; }
     if (w > 0) break;
   }
   // sol-R2: pureza EXCLUSIVAMENTE con mandos verdaderos; no ejecuta los oraculos con mandos falsos.
-  if (Audit::On() && !leaving && !dbz3::g_guest_eu) {
+  if (Audit::On() && !leaving && !R.rb_tag && dbz3::net::RollbackRegionEnabled()) {
     Audit::game_tid = GetCurrentThreadId(); Audit::tick = t; Audit::rel = t - R.t0; Audit::fight = R.fights;
     if (t >= R.t0 + 4 && t % 5 == 0 && s.rb_conf() >= t && R.core.Get(t - 2) && R.core.HasXr(t - 2) && (WLog::On() ? WLog::Has(t - 2, t) : Snapshot::Ready(t - 2))) {
       std::vector<uint8_t> ref, after;
@@ -960,7 +1139,7 @@ void RbBegin(PPCContext& ctx, uint8_t* base, Dbz3GuestFn orig, dbz3::net::Sessio
   {
     static const bool oracle4 = std::getenv("DBZ3_RB_ORACLE") && std::atoi(std::getenv("DBZ3_RB_ORACLE")) == 4;
     static uint32_t muestras4 = 0;
-    if (!Audit::On() && oracle4 && !leaving && t >= R.t0 + 8 && t % 10 == 0 && s.rb_conf() >= t && R.core.Get(t - 1) && muestras4 < 24) {
+    if (!R.rb_tag && !Audit::On() && oracle4 && !leaving && t >= R.t0 + 8 && t % 10 == 0 && s.rb_conf() >= t && R.core.Get(t - 1) && muestras4 < 24) {
       struct Blocks { std::vector<uint64_t> h; std::vector<uint32_t> a; };
       auto grab = [&](Blocks& out) {
         out.h.clear(); out.a.clear();
@@ -995,7 +1174,7 @@ void RbBegin(PPCContext& ctx, uint8_t* base, Dbz3GuestFn orig, dbz3::net::Sessio
       }
       ++muestras4;
       if (muestras4 % 4 == 0) {
-        std::ofstream o(dbz3::net::rb::OutDir() / ("escrituras_" + std::to_string(GetCurrentProcessId()) + ".txt"));
+        std::ofstream o(dbz3::net::rb::OutDir() / ("escrituras_" + std::to_string(unsigned(std::chrono::steady_clock::now().time_since_epoch().count() & 0xFFFFFF)) + ".txt"));
         o << "muestras " << muestras4 << ", gestor 0x" << std::hex << R.mgr << std::dec << "; bloques de 128 B escritos por la simulacion en un tick (en >= la mitad de las muestras), fusionados\n";
         uint32_t ini = 0, fin = 0, cnt = 0, lines = 0;
         uint64_t total = 0;
@@ -1017,7 +1196,7 @@ void RbBegin(PPCContext& ctx, uint8_t* base, Dbz3GuestFn orig, dbz3::net::Sessio
   // PRUEBA DE PUREZA (DBZ3_RB_ORACLE=1, red sin retraso: todo confirmado): vuelve 2 ticks, resimula con mandos FALSOS, vuelve otra vez
   // y resimula con los verdaderos; el resultado tiene que ser el estado de partida. Si no, hay estado que depende del mando y no se restaura.
   static const bool oracle = std::getenv("DBZ3_RB_ORACLE") != nullptr && std::atoi(std::getenv("DBZ3_RB_ORACLE")) != 4;
-  if (!Audit::On() && oracle && !leaving && t >= R.t0 + 4 && t % 5 == 0 && s.rb_conf() >= t && R.core.Get(t - 2) && R.core.HasXr(t - 2)) {
+  if (!R.rb_tag && !Audit::On() && oracle && !leaving && t >= R.t0 + 4 && t % 5 == 0 && s.rb_conf() >= t && R.core.Get(t - 2) && R.core.HasXr(t - 2)) {
     static uint32_t runs = 0, bad = 0;
     // PRUEBA (DBZ3_RB_XR=HEAP): aprende, en 8 muestras, que bloques de 128 B del monton 0x40100000..0x40180000 escribe la simulacion en un tick
     // y los anade al anillo (restaurarlos). Tras aprender, el anillo se vacia y la prueba sigue sola cuando vuelve a haber instantaneas.
@@ -1073,7 +1252,7 @@ void RbBegin(PPCContext& ctx, uint8_t* base, Dbz3GuestFn orig, dbz3::net::Sessio
     if (oracle2 && runs < 120 && runs % 2 == 1) {
       auto grab = [&](std::vector<uint8_t>& out) {
         out.assign(0x300000 + 0x80000, 0);
-        for (uint32_t o = 0; o < 0x300000; o += 0x10000) ReadProcessMemory(GetCurrentProcess(), base + 0x82300000u + o, out.data() + o, 0x10000, nullptr);
+        for (uint32_t o = 0; o < 0x300000; o += 0x10000) ReadProcessMemory(GetCurrentProcess(), base + dbz3::net::rb::kDumpStatics + o, out.data() + o, 0x10000, nullptr);
         for (uint32_t o = 0; o < 0x80000; o += 0x10000) ReadProcessMemory(GetCurrentProcess(), base + 0x70180000u + o, out.data() + 0x300000 + o, 0x10000, nullptr);
       };
       auto run_true = [&]() { R.core.Restore(base, t - 2); for (uint32_t k = t - 2; k < t; ++k) { s.RbBeginResim(k, false); ResimTick(ctx, base, orig, RbMask()); } s.RbEndResim(); };
@@ -1087,7 +1266,7 @@ void RbBegin(PPCContext& ctx, uint8_t* base, Dbz3GuestFn orig, dbz3::net::Sessio
       static uint32_t muestras = 0;
       for (size_t i = 0; i < a1.size(); ++i)
         if (b2[i] != a1[i] && a2[i] == a1[i]) {
-          const uint32_t addr = i < 0x300000 ? 0x82300000u + uint32_t(i) : 0x70180000u + uint32_t(i - 0x300000);
+          const uint32_t addr = i < 0x300000 ? dbz3::net::rb::kDumpStatics + uint32_t(i) : 0x70180000u + uint32_t(i - 0x300000);
           ++cuenta[addr & ~15u];
           i |= 15;
         }
@@ -1194,7 +1373,7 @@ void RbBegin(PPCContext& ctx, uint8_t* base, Dbz3GuestFn orig, dbz3::net::Sessio
           if (ini && a <= fin + 256) { fin = a + 128; ++cnt; sum += c; } else { flush(); ini = a; fin = a + 128; cnt = 1; sum = c; }
         }
         flush();
-        std::ofstream po(dbz3::net::rb::OutDir() / ("fuga_ptr_" + std::to_string(GetCurrentProcessId()) + ".txt"));
+        std::ofstream po(dbz3::net::rb::OutDir() / ("fuga_ptr_" + std::to_string(unsigned(std::chrono::steady_clock::now().time_since_epoch().count() & 0xFFFFFF)) + ".txt"));
         po << "grupos recurrentes: " << grupos.size() << ", mgr 0x" << std::hex << R.mgr << std::dec << "\n";
         for (auto& [st, ln] : grupos) { char l[64]; std::snprintf(l, sizeof l, "  grupo %08X+%u\n", st, ln); po << l; }
         std::vector<uint8_t> buf(1 << 20);
@@ -1237,7 +1416,7 @@ void RbBegin(PPCContext& ctx, uint8_t* base, Dbz3GuestFn orig, dbz3::net::Sessio
         po << "palabras encontradas: " << hits << "\n";
       }
       if (muestras % 2 == 0 && muestras >= 4) {   // bloques con fuga en >= la mitad de las muestras Y en paginas tocadas por la simulacion verdadera
-        std::ofstream o(dbz3::net::rb::OutDir() / ("fugaT_" + std::to_string(GetCurrentProcessId()) + ".txt"));
+        std::ofstream o(dbz3::net::rb::OutDir() / ("fugaT_" + std::to_string(unsigned(std::chrono::steady_clock::now().time_since_epoch().count() & 0xFFFFFF)) + ".txt"));
         uint32_t ini = 0, fin = 0, cnt = 0, lines = 0;
         uint64_t total = 0;
         auto flush = [&]() { if (ini) { total += fin - ini; if (lines++ < 600) { char l[96]; std::snprintf(l, sizeof l, "%08X+%u bloques %u\n", ini, fin - ini, cnt); o << l; } } };
@@ -1250,7 +1429,7 @@ void RbBegin(PPCContext& ctx, uint8_t* base, Dbz3GuestFn orig, dbz3::net::Sessio
         o << "total " << total << " bytes en " << lines << " grupos\n";
       }
       if (muestras % 2 == 0 || muestras <= 2) {
-        std::ofstream o(dbz3::net::rb::OutDir() / ("fuga_" + std::to_string(GetCurrentProcessId()) + ".txt"));
+        std::ofstream o(dbz3::net::rb::OutDir() / ("fuga_" + std::to_string(unsigned(std::chrono::steady_clock::now().time_since_epoch().count() & 0xFFFFFF)) + ".txt"));
         o << "muestras " << muestras << ", bloques de 128 B con fuga (ultima muestra " << nuevos << ", distintos acumulados " << fuga.size() << ")\n";
         uint32_t ini = 0, fin = 0, cnt = 0, sum = 0, lines = 0;
         auto flush = [&]() { if (ini && lines++ < 400) { char l[96]; std::snprintf(l, sizeof l, "%08X+%u bloques %u (apariciones %u)\n", ini, fin - ini, cnt, sum); o << l; } };
@@ -1274,7 +1453,7 @@ void RbBegin(PPCContext& ctx, uint8_t* base, Dbz3GuestFn orig, dbz3::net::Sessio
           for (auto& [lr, c] : g_calls_res) m[lr].second = c;
           static std::set<uint32_t> visto;   // solo los llamantes nuevos (sin los del bucle principal, que son del propio paso de la prueba)
           for (auto& [lr, c] : m)
-            if (c.first != c.second && (lr >> 8) != 0x82165C && visto.insert(lr).second) {
+            if (c.first != c.second && (lr >> 8) != (uint32_t(dbz3::GA(0x82165C68)) >> 8) && visto.insert(lr).second) {
               char b[64];
               std::snprintf(b, sizeof b, " [tick %u lr %08X: %u/%u]", k, lr, c.first, c.second);
               rngtxt += b;
@@ -1312,20 +1491,38 @@ void RbBegin(PPCContext& ctx, uint8_t* base, Dbz3GuestFn orig, dbz3::net::Sessio
     if ((n && bad <= 30) || runs % 8 == 0 || runs == 1)
       REXLOG_INFO("dbz3 rb: ORACULO tick {}: {} bytes distintos tras mandos falsos + verdaderos ({} pruebas, {} malas){}", t, n, runs, bad, txt);  }
   }
+  if (R.rb_tag && !leaving) dbz3::tag::RelayCheckpoint(false);
   if (g_ticklog_on) { g_exec_tick = leaving ? 0xFFFFFFFFu : t; if (!leaving) { g_ticklog[t & 63].tick = t; g_ticklog[t & 63].c.clear(); } }
   if (std::getenv("DBZ3_RB_CNT") && t - R.t0_rb < 8)
-    REXLOG_INFO("dbz3 rb: contadores tick {}: D6B4 {} 823D0A40 {:08X} 823CEA10 {:08X} D6D8 {}", t, REX_LOAD_U32(0x8238D6B4), REX_LOAD_U32(0x823D0A40), REX_LOAD_U32(0x823CEA10), REX_LOAD_U32(0x8238D6D8));
+    REXLOG_INFO("dbz3 rb: contadores tick {}: D6B4 {} 823D0A40 {:08X} 823CEA10 {:08X} D6D8 {}", t, REX_LOAD_U32(dbz3::GA(0x8238D6B4)), REX_LOAD_U32(dbz3::GA(0x823D0A40)), REX_LOAD_U32(dbz3::GA(0x823CEA10)), REX_LOAD_U32(dbz3::GA(0x8238D6D8)));
   if (!leaving && s.rb_conf() >= t) dbz3::net::rb::DumpStatics(base, g_who_name(s), R.fights, t - R.t0);   // estado confirmado: comparable entre PCs
   if (!leaving) {
+    // PRUEBAS (DBZ3_RB_TEST_FX=1): el invitado empieza con otro LFSR de efectos; la pelea no debe enterarse
+    if (static bool puesto = false; !puesto && s.role() == dbz3::net::Role::kGuest && std::getenv("DBZ3_RB_TEST_FX")) {
+      puesto = true;
+      g_cosm_rng ^= 0x5A5A5A5Au;
+      REXLOG_INFO("dbz3 rb: PRUEBA: LFSR de efectos distinto en el invitado");
+    }
+    // PRUEBAS (DBZ3_RB_TEST_DANO=N): en el tick relativo N el invitado retrasa un tick al luchador 1 (la separacion medida el 23/12): prueba la reparacion
+    static const long dano = std::getenv("DBZ3_RB_TEST_DANO") ? std::atol(std::getenv("DBZ3_RB_TEST_DANO")) : -1;
+    if (dano > 0 && long(t - R.t0) == dano && s.role() == dbz3::net::Role::kGuest) {
+      constexpr uint32_t at = dbz3::net::rb::kFight0 + dbz3::net::rb::kFightSz;
+      if (const uint8_t* d = R.core.Get(t - 1)) std::memcpy(base + R.mgr + at, d + at, dbz3::net::rb::kFightSz);
+      if (std::getenv("DBZ3_RB_TEST_DANO_IA") && !dbz3::g_guest_eu) {   // y la CPU con otra orden en marcha, como en fin_c_2
+        REX_STORE_U32(0x823EE51Cu, 0x00020009u); REX_STORE_U32(0x823EE528u, 0x41400000u);
+      }
+      REXLOG_INFO("dbz3 rb: PRUEBA: luchador 1 retrasado un tick en el tick relativo {}", dano);
+    }
     R.core.Save(base, t);
-    if (REXCVAR_GET(dbz3_net_tareas_sonda_f10) && !dbz3::g_guest_eu)
+    NotaEstaticos(base, t);
+    if (REXCVAR_GET(dbz3_net_tareas_sonda_f10) && dbz3::net::RollbackRegionEnabled())
       dbz3::net::rb::g_task_probe.Capture(base, R.mgr, t, false);
   }
   // sumas de los ticks ya confirmados (la instantanea de k es correcta si todo lo anterior a k lo esta)
   const uint32_t last_ok = leaving ? (t ? t - 1 : 0) : std::min(s.rb_conf(), t);
   for (uint32_t k = s.rb_sum_next(); k <= last_ok; ++k) {
     dbz3::net::rb::Sums sm;
-    if (R.core.SumsAt(k, &sm)) {
+    if (R.core.SumsAt(k, &sm, R.rb_tag)) {
       s.NoteSum(k, sm.b);
       if (!s.active()) { Snapshot::Release(); WLog::Release(); return; }   // F10: cierre por suma distinta
       g_csv.Put(g_who_name(s), R.fights, k - R.t0, sm);
@@ -1347,6 +1544,142 @@ void RbBegin(PPCContext& ctx, uint8_t* base, Dbz3GuestFn orig, dbz3::net::Sessio
   if (!leaving && WLog::On() && t >= WLog::win + 1) { const PPCContext keep = ctx; WLog::FlushFrees(ctx, t - WLog::win - 1); ctx = keep; }
   if (!leaving) { Snapshot::Begin(t, false); dbz3::net::rb::Effects::Begin(t, false); WLog::Begin(t, false); }
 }
+
+// RED-SYNCTEST (idea de GGRS SyncTestSession): en UNA instancia y sin red (DBZ3_RB_SOLO, 1P VS 2P con los dos mandos por guion
+// ScriptPad), cada tick de pelea t deshace N ticks con el registro de deshacer del online (WLog), resimula t-N..t-1 con los mismos
+// mandos y compara la region que guarda el rollback (Core: gestor + luchadores + RNG + estaticos, sin lo enmascarado) con la de la
+// primera pasada: tras cada tick resimulado contra la instantanea de ese tick, y al final contra el estado de antes de deshacer.
+// N recorre DBZ3_TEST_SYNCTEST="min-max" (2-7 por defecto). Solo diagnostico (SyncTestOn); apagado no hace nada.
+struct SyncTestStats {
+  bool on = false, failed = false;
+  bool relay = false;
+  uint32_t wrong = 0, changed = 0, ia_mal = 0;
+  uint32_t n = 0, rollbacks = 0, resim = 0, bad = 0, first_bad = 0xFFFFFFFFu, skipped = 0;
+  std::map<std::string, uint32_t> fields;   // campo -> veces que difirio
+};
+SyncTestStats g_st;
+void SyncTest(PPCContext& ctx, uint8_t* base, Dbz3GuestFn orig) {
+  const auto prueba = PruebaPorTick();
+  if (prueba == PruebaTick::ninguna || dbz3::net::Session::Get().active()) return;
+  if (prueba == PruebaTick::estado) { dbz3::estado::Tick(ctx, base, g_st_pad); return; }
+  using WLog = dbz3::net::rb::WLog;
+  auto& R = g_rbs;
+  auto& S = g_st;
+  static uint32_t lo = 2, hi = 7;
+  const uint32_t m = dbz3::net::rb::Fight(base);
+  if (!m) {
+    g_st_pad = -1;
+    if (!S.on) return;
+    { const PPCContext keep = ctx; WLog::FlushFrees(ctx, 0, true); ctx = keep; }
+    WLog::Report();
+    WLog::Release();
+    REXLOG_INFO("dbz3 synctest: tabla de la CPU distinta tras {} de {} rollbacks", S.ia_mal, S.rollbacks);
+    if (S.wrong) REXLOG_INFO("dbz3 synctest: predicciones falsas {}, con estado diferente {}", S.wrong, S.changed);
+    std::vector<std::pair<uint32_t, std::string>> top;
+    for (const auto& [f, c] : S.fields) top.push_back({c, f});
+    std::sort(top.rbegin(), top.rend());
+    std::string txt;
+    for (size_t i = 0; i < top.size() && i < 20; ++i) txt += " " + top[i].second + "x" + std::to_string(top[i].first);
+    REXLOG_INFO("dbz3 synctest: resumen: {} ticks, {} rollbacks (N {}-{}), {} ticks resimulados, {} con diferencias (primero en el tick {}), "
+                "{} sin registro; deshacer distinto de la instantanea {}/{}; campos:{}",
+                S.n, S.rollbacks, lo, hi, S.resim, S.bad, S.first_bad == 0xFFFFFFFFu ? -1 : int64_t(S.first_bad), S.skipped, g_wchk_bad, g_wchk_n,
+                txt.empty() ? " ninguno" : txt);
+    S.on = false;
+    return;
+  }
+  if (S.failed) return;
+  if (!S.on) {
+    if (std::sscanf(std::getenv("DBZ3_TEST_SYNCTEST"), "%u-%u", &lo, &hi) < 2) hi = lo;
+    lo = std::clamp(lo, 1u, 12u);
+    hi = std::clamp(hi, lo, 12u);   // WLog::Has pide t - u < win (16)
+    R.core.Init(m, base, &g_cosm_rng);
+    R.mgr = m;
+    if (!WLog::Init(base, &g_cosm_rng, !dbz3::g_guest_eu && REXCVAR_GET(dbz3_net_sync_fx))) { S.failed = true; REXLOG_ERROR("dbz3 synctest: WLOG no arranco"); return; }
+    if (SyncTagTest()) lo = hi = 1;
+    S = {};
+    S.on = true;
+    g_wchk_n = g_wchk_bad = 0;
+    REXLOG_INFO("dbz3 synctest: en marcha (gestor {:08X}, rollback de {}-{} ticks en cada tick)", m, lo, hi);
+  } else {
+    const uint32_t t = S.n, N = lo + t % (hi - lo + 1);
+    if (!S.relay && (!SyncTagTest() || dbz3::tag::RelayCanRestore()) && t >= N && WLog::Has(t - N, t) && R.core.Get(t - N)) {
+      std::vector<uint8_t> ref, live;
+      R.core.Live(base, ref);
+      uint8_t ia[384];   // tabla de la CPU (192 bytes por luchador, solo US): fuera de sumas e instantaneas; la deshace WLog
+      std::memcpy(ia, base + 0x823EE440u, sizeof ia);
+      if (!WRestore(base, t - N, t)) {
+        ++S.skipped;
+      } else {
+        ++S.rollbacks;
+        // El muñeco externo avanza aun al rebobinar: no sirve de oraculo. Ensuciar con
+        // una prediccion distinta, deshacerla y comparar la correccion con el original.
+        static const bool delta = std::getenv("DBZ3_TEST_SYNC_DELTA") != nullptr;
+        if (delta && (WLog::sync_fx || dbz3::g_guest_eu) && !SyncTagTest()) {
+          g_st_wrong = true;
+          for (uint32_t k = t - N; k < t; ++k) {
+            g_st_pad = int32_t(k);
+            WLog::Begin(k, true);
+            ResimTick(ctx, base, orig, RbMask());
+            WLog::End();
+          }
+          g_st_wrong = false;
+          ++S.wrong;
+          R.core.Live(base, live);
+          if (R.core.Describe(ref, live, nullptr)) ++S.changed;
+          if (!WRestore(base, t - N, t)) { ++S.skipped; S.failed = true; return; }
+        }
+        uint32_t first = 0xFFFFFFFFu;   // primer tick (relativo a la pelea) cuyo estado resimulado difiere
+        size_t nb = 0, nfin = 0;
+        std::string txt;
+        for (uint32_t k = t - N; k < t; ++k) {
+          if (SyncTagTest()) dbz3::tag::RelayCheckpoint(true);
+          g_st_pad = int32_t(k);
+          WLog::Begin(k, true);
+          ResimTick(ctx, base, orig, RbMask());
+          WLog::End();
+          if (SyncTagTest()) dbz3::tag::RelayCheckpoint(false);
+          ++S.resim;
+          R.core.Live(base, live);
+          const uint8_t* d = k + 1 < t ? R.core.Get(k + 1) : nullptr;
+          if (k + 1 == t) nfin = R.core.Describe(ref, live, first == 0xFFFFFFFFu ? &txt : nullptr);
+          else if (d && first == 0xFFFFFFFFu) nb = R.core.Describe(std::vector<uint8_t>(d, d + live.size()), live, &txt);
+          if (first == 0xFFFFFFFFu && (nb || nfin)) { first = k + 1; nb = nb ? nb : nfin; }
+          R.core.Save(base, k + 1);   // como el rollback real: la instantanea del tick pasa a ser la resimulada
+        }
+        if (!dbz3::g_guest_eu && std::memcmp(ia, base + 0x823EE440u, sizeof ia) && ++S.ia_mal <= 20) {
+          std::string d;
+          for (uint32_t i = 0; i < sizeof ia; ++i)
+            if (ia[i] != base[0x823EE440u + i]) { char b[32]; std::snprintf(b, sizeof b, " L%u+0x%X", i / 192, i % 192); d += b; }
+          REXLOG_WARN("dbz3 synctest: tabla de la CPU distinta en el tick {} (rollback de {}):{}", t, N, d.substr(0, 300));
+        }
+        if (first != 0xFFFFFFFFu) {
+          ++S.bad;
+          if (S.first_bad == 0xFFFFFFFFu) S.first_bad = first;
+          for (size_t p = 0, q; p < txt.size(); p = q) {   // " luch0+0x1A0(4) mgr+0x10(2)" -> campos sin el tamano
+            q = txt.find(' ', p + 1);
+            if (q == std::string::npos) q = txt.size();
+            std::string f = txt.substr(p + 1, q - p - 1);
+            f = f.substr(0, f.find('('));
+            if (!f.empty()) ++S.fields[f];
+          }
+          if (S.bad <= 40 || S.bad % 100 == 0)
+            REXLOG_WARN("dbz3 synctest: DESYNC tick {} (rollback de {} desde {}): primer tick distinto {} ({} bytes), al final {} bytes ({} malos de {}):{}",
+                        t, N, t - N, first, nb, nfin, S.bad, S.rollbacks, txt);
+        }
+      }
+    }
+  }
+  if (SyncTagTest()) {
+    if (S.n) dbz3::tag::Tick(ctx, base);
+    S.relay = dbz3::tag::RelayBarrier();
+    dbz3::tag::RelayCheckpoint(false);
+  }
+  R.core.Save(base, S.n);
+  if (S.n >= WLog::win + 1) { const PPCContext keep = ctx; WLog::FlushFrees(ctx, S.n - WLog::win - 1); ctx = keep; }
+  g_st_pad = int32_t(S.n);
+  WLog::Begin(S.n, false);
+  ++S.n;
+}
 }  // namespace
 #endif
 
@@ -1357,7 +1690,11 @@ DBZ3_HOOK(sub_820902F8, dbz3eu_sub_820902C0) {
   dbz3::net::rb::WLog::End();
 #endif
   auto& s = dbz3::net::Session::Get();
-  dbz3::tag::Tick(ctx, base);
+#ifdef _WIN32
+  // En Tag se hace tras confirmar el cuadro previo (RbBegin/SyncTest).
+  if (!(s.rb_mode() && g_rbs.rb_tag) && !(g_st.on && SyncTagTest() && dbz3::net::rb::Fight(base)))
+#endif
+    dbz3::tag::Tick(ctx, base);
   if (!s.active()) dbz3::ingame::pilot::Tick(base);
   if (s.TakeStart(base) && s.role() == dbz3::net::Role::kHost) g_autopick = 0;   // empieza el online
   if (s.active()) s.Arm();
@@ -1375,14 +1712,17 @@ DBZ3_HOOK(sub_820902F8, dbz3eu_sub_820902C0) {
       const uint32_t mgr = REX_LOAD_U32(dbz3::GA(0x823D6CF4));
       if (mgr && REX_LOAD_U32(mgr + 35128) == 7) dbz3::tag::OnScreen(5);
     }
+    // sin esto la pantalla online se creia en el menu de Duelo durante toda la partida (X la cortaba en pleno combate)
+    dbz3::ingame::NoteSessionScreen(screen);
   }
 #ifdef _WIN32
   RbTrack(base, s);
   RbBegin(ctx, base, orig, s);
+  SyncTest(ctx, base, orig);   // RED-SYNCTEST (diagnostico, apagado de serie)
 #endif
   const bool rb_fight = RbFrame(base, s);
 #ifdef _WIN32
-  if (g_gate.ResimPending() && !dbz3::g_guest_eu) {
+  if (g_gate.ResimPending() && dbz3::net::RollbackRegionEnabled()) {
     const auto t0 = std::chrono::steady_clock::now();
     for (uint32_t r = 1; r <= 8; ++r) {
       g_gate.ScriptAt(g_gate.SaveN() + int32_t(r) - 1);   // el mando del tick que se resimula
@@ -1442,6 +1782,16 @@ DBZ3_HOOK(sub_8221C178, dbz3eu_sub_8221A940) {
   auto& s = dbz3::net::Session::Get();
   const uint32_t user = ctx.r3.u32;
   const uint32_t out = ctx.r4.u32;
+  if (out && !s.active() && dbz3::tag::NaveMandoNeutro(user)) {
+    // Consumir también las entradas mientras dura la escena, para no dejar
+    // pulsaciones pendientes al devolver el control. Sin tocar g_pad_cine.
+    orig(ctx, base);
+    REX_STORE_U32(out + 4, 0);
+    REX_STORE_U32(out + 8, 0);
+    REX_STORE_U32(out + 12, 0);
+    ctx.r3.u64 = 0;
+    return;
+  }
   // Tag Team: el COM que entra hace la pose con un mando 4 virtual (conectado solo durante la pose)
   uint16_t fake = 0;
   int16_t fake_ly = 0;
@@ -1458,16 +1808,20 @@ DBZ3_HOOK(sub_8221C178, dbz3eu_sub_8221A940) {
   }
 #ifdef _WIN32
   if (user < 2 && out && !s.active()) {   // R3 (pruebas, DBZ3_RB_SCRIPT): mandos por guion durante el combate
-    if (const int32_t sid = g_gate.ScriptId(); sid >= 0) {
+    if (const int32_t sid = g_gate.ScriptId() >= 0 ? g_gate.ScriptId() : g_st_pad; sid >= 0) {   // RED-SYNCTEST: mismo guion
       uint16_t b = 0;
       int16_t lx = 0, ly = 0;
       dbz3::net::rb::ScriptPad(user, uint32_t(sid), b, lx, ly);
+      if (g_st_wrong && user == 1) b ^= 0x4000;
+      const bool tag = SyncTagTest();
+      if (tag && (uint32_t(sid) + user * 600) % 1200 == 300) b |= 0x0020;
       REX_STORE_U32(out + 0, uint32_t(sid) + 1);
       REX_STORE_U16(out + 4, b);
       REX_STORE_U16(out + 6, 0);
       REX_STORE_U16(out + 8, uint16_t(lx));
       REX_STORE_U16(out + 10, uint16_t(ly));
       REX_STORE_U32(out + 12, 0);
+      if (tag) TagPad(ctx, base, user, out);
       ctx.r3.u64 = 0;
       return;
     }
@@ -1491,6 +1845,10 @@ DBZ3_HOOK(sub_8221C178, dbz3eu_sub_8221A940) {
   if (s.resimulating() && user <= 1 && out) {   // R4: resimulacion del rollback: el mando del tick que se repite (sin lockstep, sin efectos de menu)
     WritePad(base, out, s.Applied(user), s.resim_tick() + 1);
     REX_STORE_U16(out + 4, uint16_t(REX_LOAD_U16(out + 4) & ~0x0C00));
+    if (g_rbs.rb_tag) {
+      dbz3::tag::NetApplied(user, s.Applied(user).buttons);
+      TagPad(ctx, base, user, out);
+    }
     ctx.r3.u64 = 0;
     return;
   }
@@ -1611,6 +1969,9 @@ DBZ3_HOOK(sub_8221C178, dbz3eu_sub_8221A940) {
     return;
   }
   WritePad(base, out, s.Applied(user), s.tick());
+#ifdef _WIN32
+  NotaPad(user, s.Applied(user), s.resimulating());
+#endif
   dbz3::tag::NetApplied(user, s.Applied(user).buttons);   // el juego no ve los bits del relevo
   REX_STORE_U16(out + 4, uint16_t(REX_LOAD_U16(out + 4) & ~0x0C00));
   // Paginas de la rueda: L1/R1 de cualquiera de los dos, en el mismo tick y en los dos PC; la rueda no los ve

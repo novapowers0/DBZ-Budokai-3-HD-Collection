@@ -1,3 +1,4 @@
+#include <bit>
 // dbz3 - Combate (frente combate, ronda 2): reglas opcionales del combate y sonda de medida.
 //
 // Todo lo que cambia la jugabilidad esta APAGADO por defecto, lo enciende el jugador (F1 > COMBATE) y se
@@ -29,12 +30,17 @@
 #include <filesystem>
 #include <string>
 #include <vector>
+#ifdef _WIN32
+#include <windows.h>
+#endif
 
 #include "src/tactics/entrada.h"   // TACTICS-01: puerta unica de las variables de prueba de Tactics
 #include "roster_ext.h"   // SLOTS_PJ-06: CatalogueLimit() del catalogo de capsulas
 #include "reloj_prueba.h"
 #include "combate.h"
+#include "survivors/entrada.h"
 #include "comp_estado.h"
+#include "competitivo_iw_guardia.h"
 #include "comp_hud.h"
 #include "comp_aura.h"
 #include "generated/dbz3_init.h"
@@ -44,6 +50,7 @@
 #include "ingame/online_panel.h"   // BattleNow: diagnostico del acabado OBJ
 #include "iw_minijuegos.h"
 #include "cinematica.h"
+#include "sdbh.h"
 #include "launcher/i18n.h"
 #include "launcher/launcher_state.h"
 #include "net/netplay.h"
@@ -54,6 +61,8 @@
 REXCVAR_DEFINE_BOOL(dbz3_combate_reglas_v0, false, "DBZ3/Combate",
                     "Reglas competitivas v0: dos golpes de Goku con otro dano (no online)");
 REXCVAR_DEFINE_BOOL(dbz3_combate_aviso, false, "DBZ3/Combate", "Aviso en pantalla antes de cada golpe (no cambia nada)");
+REXCVAR_DEFINE_BOOL(dbz3_aviso_camara_lenta, true, "DBZ3/Combate",
+                    "Si el equipo no llega a 60 FPS en combate (el juego va a camara lenta), lo dice en pantalla una vez y en el registro");
 REXCVAR_DEFINE_BOOL(dbz3_combate_sonda, false, "DBZ3/Combate", "Sonda del laboratorio: logs/combate_*.csv");
 REXCVAR_DEFINE_BOOL(dbz3_combate_definitiva_directa, false, "DBZ3/Combate",
                     "Definitiva sin modo hiper: P+K+G+E con el ki de su capsula (no online)");
@@ -71,9 +80,10 @@ REXCVAR_DEFINE_BOOL(dbz3_rush_sin_salto, false, "DBZ3/Combate",
 // COMP: Modo Competitivo = el Aura Burst de Infinite World, con estado independiente del hiper de B3 (estudio, parejas de
 // funciones y decisiones: studies 5/ENTREGAS/MODO_COMPETITIVO_ESTUDIO.md). Apagado = juego original.
 REXCVAR_DEFINE_BOOL(dbz3_modo_competitivo, false, "DBZ3/Combate",
-                    "Modo Competitivo: L2 = Aura Burst (1 barra para entrar, 10 de ki por cuadro, no cansa al acabar), "
-                    "definitiva con Arriba + Circulo, sin Dragon Rush (online: si la sala lo acuerda) | Competitive Mode: L2 = Aura Burst, "
-                    "ultimate with Up + Circle, no Dragon Rush (online: if the room agrees)");
+                    "Competitivo (US): L1 carga o persigue, guardia + L1 protege, L2 Aura Burst, arriba/abajo + circulo: definitiva/forma. "
+                    "Sin Dragon Rush | Competitive (US): L1 charge or pursue, guard + L1 shield, L2 Aura Burst, Up/Down + Circle: ultimate/transform. No Dragon Rush");
+#include "competitivo_iw.h"
+#include "heroe_creador_3d.h"   // SalaVisible: la Habitacion del Heroe con sala 3D
 // Solo pruebas (no salen en el menu): muneco del laboratorio y ki del jugador del teclado.
 REXCVAR_DEFINE_STRING(dbz3_combate_prueba_muneco, "", "DBZ3/Combate",
                       "Pruebas: el ordenador no decide (quieto) o se queda en guardia (guardia)");
@@ -157,6 +167,7 @@ int CancelButton() {   // bit PS2 del boton de cancelacion (0 = no)
 
 std::atomic<uint32_t> g_frame{0};   // cuadros de pelea (hilo del juego)
 std::atomic<int64_t> g_tick_ms{0};  // ultimo paso de pelea (para el panel)
+std::atomic<bool> g_en_pelea{false};    // estado 4: ni en el dialogo previo ni en los menus
 std::atomic<int64_t> g_inicio_ms{0};   // empiezo de la pelea (estado 4)
 std::atomic<bool> g_obj_cel{false};
 std::atomic<int> g_aviso[2] = {};   // cuadros que faltan para el golpe que va a recibir cada lado (0 = nada)
@@ -164,6 +175,46 @@ std::atomic<bool> g_humano[2] = {};
 std::atomic<int64_t> g_aviso_ms[2] = {};   // ultimo aviso (para DBZ3_COMBATE_AVISO_PRUEBA: verlo en una captura)
 
 int64_t NowMs() { return dbz3::RelojMs(); }
+// #82/#39: el juego avanza por cuadros; si el equipo no llega a 60, el combate va a camara lenta y el registro no lo decia
+// (el aviso del runtime solo existe en D3D12 y salta por debajo de 33 FPS). Se mide el paso de pelea, igual en Vulkan.
+std::atomic<int64_t> g_lento_hasta{0};   // NowMs hasta el que se ve el aviso
+void MedirRitmo() {
+  using Reloj = std::chrono::steady_clock;
+  static Reloj::time_point anterior{};
+  static double suma = 0.0;
+  static int cuadros = 0, seguidas = 0, lineas = 0;
+  static bool avisado = false;
+  const auto ahora = Reloj::now();
+  const double ms = std::chrono::duration<double, std::milli>(ahora - anterior).count();
+  anterior = ahora;
+  // fuera: cargas y pausas (>250 ms) y la ventana sin foco (Windows la frena a proposito)
+  static const bool prueba = std::getenv("DBZ3_AVISO_LENTO_PRUEBA") != nullptr;
+  if (ms > 250.0 || (!prueba && rex::cvar::GetFlagByName("dbz3_window_focused") == "false")) return;
+  suma += ms;
+  ++cuadros;
+  if (suma < 5000.0) return;
+  const double fps = 1000.0 * cuadros / suma;
+  suma = 0.0;
+  cuadros = 0;
+  if (fps >= 52.0) {   // menos de ~87 % de la velocidad normal
+    seguidas = 0;
+    return;
+  }
+  if (++seguidas < 3) return;   // 15 s seguidos: no es un tiron
+  seguidas = 0;
+  if (lineas < 5) {
+    ++lineas;
+    REXLOG_WARN("dbz3: camara lenta en combate: {:.1f} de 60 FPS (escala {}x, msaa={}, resolucion 360p={}, 3D={}p, backend={})", fps,
+                rex::cvar::GetFlagByName("draw_resolution_scale_x"), rex::cvar::GetFlagByName("native_2x_msaa"),
+                rex::cvar::GetFlagByName("dbz3_low_res"), rex::cvar::GetFlagByName("dbz3_low_render"),
+                rex::cvar::GetFlagByName("gpu_backend"));
+  }
+  if (!avisado && REXCVAR_GET(dbz3_aviso_camara_lenta) && !dbz3::net::Session::Get().active()) {
+    avisado = true;
+    g_lento_hasta = NowMs() + 12000;
+  }
+}
+
 
 // ---------------------------------------------------------------- sonda (06, 12)
 std::FILE* g_sonda = nullptr;
@@ -315,6 +366,7 @@ void OtroDano(PPCContext& ctx, uint8_t* base, uint32_t st) {
   static std::array<bool, 2> listo{};
   for (int k = 0; k < 2; ++k) {
     const uint32_t x = Fighter(base, k);
+    if (!x) continue;
     const float hp = LoadF(base, x + kHp);
     const float bajada = listo[size_t(k)] && id[size_t(k)] == REX_LOAD_U32(x + kId)
                              ? vida[size_t(k)] - hp - g_dano_gancho[size_t(k)] : 0.0f;
@@ -416,6 +468,49 @@ void PruebaInicio(uint8_t* base) {
   }
   if (ki) REXCVAR_SET(dbz3_combate_prueba_ki, std::atoi(ki));
 }
+#ifdef _WIN32
+// En la prueba F4 el proceso de control coloca a los dos actores y solicita
+// guardia + patada. Parar en un cuadro fijo evita partir de fases distintas
+// del reposo según la velocidad de lectura del registro. La colisión, el
+// daño y la cámara siguen a cargo del combate.
+static bool PruebaF4Solicitada() {
+  static const bool activo = [] {
+    const char* p = std::getenv("DBZ3_TEST_B2_PREPARAR");
+    return p && !std::strcmp(p, "1") && std::getenv("DBZ3_TEST_BATTLE") &&
+           std::getenv("DBZ3_NO_DIALOGS") && std::getenv("DBZ3_TEST_B2_CIERRE18");
+  }();
+  return activo;
+}
+// El LFSR es el del combate (net/rollback.h, kRngAddr). La carga consume pasos distintos.
+// Registrar la primera lectura del mando y la fase nativa, sin corregir la simulacion.
+constexpr dbz3::GA kAzarF4 = 0x82310670;
+static void SincronizarPruebaF4(uint8_t* base, uint32_t estado) {
+  if (!PruebaF4Solicitada()) return;
+  static unsigned pasos = 0;
+  if (estado == 3) pasos = 0;
+  if (estado != 4 || pasos >= 48 || ++pasos < 40 || Muneco() != 0 ||
+      dbz3::net::Session::Get().active()) return;
+  if (pasos > 40) {
+    const int rec = PadRecord(base, Fighter(base, 1));
+    const auto botones = rec >= 0 ? REX_LOAD_U16(kPads + 184u * uint32_t(rec) + 12) : 0;
+    if (botones || pasos == 48) {
+      REXLOG_INFO("dbz3 B2 F4: entrada cuadro={} mando={} botones={:04X}", pasos, rec, botones);
+      pasos = 48;
+    }
+    return;
+  }
+  REXLOG_INFO("dbz3 B2 F4: antes de colocar azar={:08X} fase1={:08X} fase2={:08X}",
+              REX_LOAD_U32(kAzarF4), REX_LOAD_U32(Fighter(base, 0) + kAnimFrame),
+              REX_LOAD_U32(Fighter(base, 1) + kAnimFrame));
+  const auto nombre = L"Local\\DBZ3_B2_Inicio_" + std::to_wstring(GetCurrentProcessId());
+  HANDLE evento = CreateEventW(nullptr, TRUE, FALSE, nombre.c_str());
+  if (!evento) { REXLOG_WARN("dbz3 B2 F4: fallo al crear el evento de inicio"); return; }
+  REXLOG_INFO("dbz3 B2 F4: preparar cuadro=40");
+  const DWORD resultado = WaitForSingleObject(evento, 15000);
+  CloseHandle(evento);
+  REXLOG_INFO("dbz3 B2 F4: preparado resultado={}", resultado);
+}
+#endif
 void PruebaCuadro(PPCContext& ctx, uint8_t* base) {   // el ki se mantiene mientras el del teclado esta en una accion neutra
   if (const int km = REXCVAR_GET(dbz3_combate_prueba_ki_muneco); km >= 0 && g_muneco_lado.load() >= 0)
     StoreF(base, Fighter(base, g_muneco_lado.load()) + kKi, float(km));   // el del muneco, siempre
@@ -471,6 +566,10 @@ float Coste(uint8_t* base, uint16_t cap) {   // #SKC: *(0x8237560C) + 40 ID, +15
   return skc && cap < dbz3::roster::CatalogueLimit() ? float(REX_LOAD_U8(skc + 40 * uint32_t(cap) + 15)) * 100.0f : 1e9f;
 }
 bool Directa(uint8_t* base, uint32_t x, int lado) {
+  // Donantes con dos nodos de definitiva (VTO/JES: capsulas 43 y 44) dejaban en g_ult el ultimo evaluado (44, que el
+  // paquete no equipa) y la directa nunca salia. Vale cualquier definitiva vista de este luchador que este equipada y pagable.
+  for (const Ult& u : g_ults[size_t(lado)])
+    if (u.cap && Equipada(base, x, u.cap) && LoadF(base, x + kKi) >= Coste(base, u.cap)) return true;
   const Ult& u = g_ult[size_t(lado)];
   return u.cap && Equipada(base, x, u.cap) && LoadF(base, x + kKi) >= Coste(base, u.cap);
 }
@@ -484,30 +583,30 @@ bool Competitivo() { return REXCVAR_GET(dbz3_modo_competitivo) && !dbz3::g_guest
 // (generated/19.cpp:7762-7801). En COMP se interceptan AMBAS escrituras on/off y +8208 permanece cero.
 // Se reutiliza ese campo inerte, no un hueco supuesto ni una asignacion fuera del rollback. El inicializador
 // sub_821094E8 ya lo borra al crear luchador/asaltar (generated/25.cpp:8037). La marca no parece un puntero del heap.
-constexpr uint32_t kCompBurst = 6116, kCompBurstOn = 0x434D5001, kCompAtaqueGratis = 2;
+#include "competitivo_iw.inl"
 std::atomic<bool> g_comp_burst[2]{};
 std::atomic<float> g_comp_ki[2]{};
-std::array<bool, 2> g_l2{};   // se rehace desde el mando sincronizado, nunca decide desde el reloj host
 thread_local uint32_t g_comp_chase = 0;   // contexto de llamada, nunca estado persistente entre cuadros
 thread_local uint32_t g_comp_nodo = 0, g_comp_actor = 0;   // comprobacion del #CCM en curso
 thread_local uint32_t g_comp_capsula = 0;   // cobro de la capsula del ataque, no su posesion/forma
 bool Burst(uint8_t* base, uint32_t x) {
-  return x && SideOf(base, x) >= 0 && Competitivo() &&
-         (REX_LOAD_U32(x + kCompBurst) & ~kCompAtaqueGratis) == kCompBurstOn;
+  return x && Competitivo() && iw::L2() && SideOf(base, x) >= 0 && !REX_LOAD_U8(x + kHyper) &&
+         (CompEstado(base, x) & iw::kBurst);
 }
 bool AtaqueGratis(uint8_t* base, uint32_t x) {
-  return (REX_LOAD_U32(x + kCompBurst) & ~1u) == ((kCompBurstOn & ~1u) | kCompAtaqueGratis) &&
-         REX_LOAD_U16(x + kAct) == 15;
+  // La definitiva tambien es accion 15: su nodo (X+6048) lleva el bit 8 y paga siempre, tambien en el Burst.
+  const uint32_t nodo = REX_LOAD_U32(x + 6048);
+  return (CompEstado(base, x) & iw::kGratis) && REX_LOAD_U16(x + kAct) == 15 &&
+         !(nodo && (REX_LOAD_U32(nodo + 8) & 8));
 }
 void PublicarComp(uint8_t* base) {
   const bool en = Competitivo() && BattleState(base) == 4;
   for (int k = 0; k < 2; ++k) {
     const uint32_t x = Fighter(base, k);
     // Solo US usa esta marca. No tocar el ki guardado del Hiper nativo.
-    if (x && !dbz3::g_guest_eu && !Competitivo() && !REX_LOAD_U8(x + kHyper)) {
-      const uint32_t v = REX_LOAD_U32(x + kCompBurst) & ~1u;
-      if (v == (kCompBurstOn & ~1u) || v == ((kCompBurstOn & ~1u) | kCompAtaqueGratis))
-        REX_STORE_U32(x + kCompBurst, 0);
+    if (x && !dbz3::g_guest_eu && !REX_LOAD_U8(x + kHyper)) {
+      if (!en) CompCambiar(base, x, iw::kBits, 0);
+      else if (!iw::L2()) CompCambiar(base, x, iw::kBurst | iw::kGratis | iw::kDash, 0);
     }
     g_comp_burst[k].store(en && Burst(base, x), std::memory_order_relaxed);
     const float ki = en && x ? LoadF(base, x + kKi) / 1000.0f : 0.0f;
@@ -515,20 +614,11 @@ void PublicarComp(uint8_t* base) {
   }
 }
 void CompApagar(uint8_t* base, uint32_t x) {
-  const uint32_t s = REX_LOAD_U32(x + kCompBurst);
   // IW fija la gratuidad del ataque al iniciarlo (0x21C530), aunque el Burst termine antes del impacto.
-  if ((s & ~kCompAtaqueGratis) == kCompBurstOn)
-    REX_STORE_U32(x + kCompBurst, s & kCompAtaqueGratis ? s & ~1u : 0);
+  CompCambiar(base, x, iw::kBurst, 0);
+  // Al salir con menos de 15 no queda un cuadro de escudo sin pagar.
+  if (CompEstado(base, x) & iw::kGuardia) CompGuardia(base, x, REX_LOAD_U16(x + kAct) == 1);
 }
-// Definitiva pedida este cuadro con Arriba + E. La escribe el gancho del mando en cada lectura (sub_8208FD58) y la
-// consume sub_820F7758 en el mismo cuadro: asi L2 a secas es siempre Aura Burst.
-// Vive fuera de la memoria del juego, pero se rehace del mando sincronizado en cada lectura: igual en los dos PCs.
-std::array<bool, 2> g_def_pedida{};
-std::array<bool, 2> g_l1{};   // COMP/7: L1 recien pulsado este cuadro (persecucion), igual que la marca de arriba
-// IW: la definitiva es la entrada Arriba + E del #BCM (cond 0x8009), sin exigir estado. En B3 es P+K+G+E con el bit de
-// hiper: Arriba + el boton de E pasa a traer P+K+G+E ese cuadro (como el boton de cancelacion) y deja la marca. Solo
-// si hay una definitiva equipada y pagable: sin ella, Arriba + E sigue siendo la rafaga de ki (los #CCM nativos no
-// tienen ninguna entrada con Arriba: censo en MODO_COMPETITIVO_ESTUDIO.md).
 // PRUEBA (DBZ3_TEST_COMP_RUSH, solo via tools/comp_pruebas.py): el lado 1 hace la entrada del Dragon Rush al cuadro, que con
 // teclas inyectadas no cabe en su ventana (~0,4 s): en reposo, P+K+G+E (hiper; =3 y =4 sin hiper), el rival a 15 delante y
 // P+K (lanzador); 8 cuadros despues E + R1 (la entrada del Rush) y, con =2 o =4, 20 cuadros despues L1 (persecucion).
@@ -536,7 +626,7 @@ std::array<bool, 2> g_l1{};   // COMP/7: L1 recien pulsado este cuadro (persecuc
 void PruebaRush(uint8_t* base, uint32_t user) {
   static const int modo = std::getenv("DBZ3_TEST_COMP_RUSH") ? std::atoi(std::getenv("DBZ3_TEST_COMP_RUSH")) : 0;
   const uint32_t x = Fighter(base, 0);
-  if (!modo || user != 0 || !x || PadRecord(base, x) != 0) return;
+  if (!modo || user != 0 || !x || PadRecord(base, x) != 0 || dbz3::net::Session::Get().active()) return;
   static int fase = 0;
   static uint32_t t = 0;
   ++t;
@@ -578,62 +668,6 @@ void PruebaRush(uint8_t* base, uint32_t user) {
   } else if (fase == 1 && t > 600) {
     fase = 0, t = 0;
   }
-}
-
-void CompMando(uint8_t* base, uint32_t user) {
-  uint32_t x = 0;
-  for (int k = 0; k < 2; ++k)
-    if (const uint32_t f = Fighter(base, k); f && PadRecord(base, f) == int(user)) x = f;
-  if (!x) return;
-  const int lado = SideOf(base, x);
-  g_def_pedida[size_t(lado)] = false;
-  g_l1[size_t(lado)] = false;
-  g_l2[size_t(lado)] = false;
-  if (!Competitivo()) return;
-  const uint32_t r = kPads + 184 * user, cfg = Mgr(base) + (REX_LOAD_U16(x + kPadIdx) + 4382u) * 8;
-  g_l2[size_t(lado)] = (REX_LOAD_U16(r + 14) & 0x0100) != 0;
-  // COMP/7 (decision 6): L1 es la persecucion y deja de ser su atajo (P+G): el juego lo ve suelto, como el boton de
-  // cancelacion; la pulsacion nueva queda en g_l1 para sub_821033E0.
-  if (REX_LOAD_U16(r + 12) & 0x0400) {
-    g_l1[size_t(lado)] = (REX_LOAD_U16(r + 14) & 0x0400) != 0;
-    REX_STORE_U16(r + 12, uint16_t(REX_LOAD_U16(r + 12) & ~0x0400));
-    REX_STORE_U16(r + 14, uint16_t(REX_LOAD_U16(r + 14) & ~0x0400));
-    REX_STORE_U32(r + 72 + 4 * 2, uint32_t(-1));
-  }
-  uint16_t eb = 0, bits = 0;
-  for (uint32_t j = 0; j < 8; ++j)
-    if (REX_LOAD_U8(cfg + j) == 8) eb = uint16_t(eb | (0x100u << j));
-  if (g_l2[size_t(lado)]) {
-    // Adaptador del #CCM de B3 al boton L2 del #BCM IW: solo durante ESTA lectura se presenta su entrada
-    // de animacion. La condicion de abajo exige g_l2; P+K+G+E real por si solo nunca la acepta.
-    for (const uint8_t want : {1, 2, 4, 8})
-      for (uint32_t j = 0; j < 8; ++j)
-        if (REX_LOAD_U8(cfg + j) == want) {
-          bits = uint16_t(bits | (0x100u << j));
-          REX_STORE_U32(r + 72 + 4 * j, 1);
-          break;
-        }
-    REX_STORE_U16(r + 12, uint16_t(REX_LOAD_U16(r + 12) | bits));
-    REX_STORE_U16(r + 14, uint16_t(REX_LOAD_U16(r + 14) | bits));
-    return;   // L2 no es la definitiva, aunque se mantenga Arriba
-  }
-  if (!(REX_LOAD_U16(r + 108) & 0x10) || !(REX_LOAD_U16(r + 14) & eb)) return;   // Arriba mantenido + E recien pulsado
-  bool hay = false;
-  for (const Ult& u : g_ults[size_t(lado)])
-    hay = hay || (u.code && Equipada(base, x, u.cap) && LoadF(base, x + kKi) >= Coste(base, u.cap));
-  if (!hay) return;
-  for (const uint8_t want : {1, 2, 4})
-    for (uint32_t j = 0; j < 8; ++j)
-      if (REX_LOAD_U8(cfg + j) == want) {
-        bits = uint16_t(bits | (0x100u << j));
-        REX_STORE_U32(r + 72 + 4 * j, 1);
-        break;
-      }
-  REX_STORE_U16(r + 12, uint16_t(REX_LOAD_U16(r + 12) | bits));
-  REX_STORE_U16(r + 14, uint16_t(REX_LOAD_U16(r + 14) | bits));
-  g_def_pedida[size_t(lado)] = true;
-  REXLOG_INFO("dbz3 combate: COMP Arriba + E del lado {}: definitiva pedida (ki {:.0f}, hiper {}, cuadro {})", lado + 1,
-              LoadF(base, x + kKi), REX_LOAD_U8(x + kHyper), g_frame.load());
 }
 
 // Seguimiento de la definitiva (log): empieza (codigo de la entrada), cobro (el juego quita el ki de una vez cuando
@@ -701,7 +735,9 @@ void DefinitivaLog(uint8_t* base) {
       }
       // Solo registro: el golpe final puede caer despues de salir de la accion 15 (Baby: 61 y 1020 mas tarde), asi que el
       // fin se anota 180 cuadros despues (o al acabar el combate, o al empezar otra definitiva) para no cortar antes.
-      if (act != 15 || BattleState(base) != 4) {
+      // Sural (Piccolo) espera en 100 durante 260 cuadros mientras el rival sigue en 10489. El remate 487 viene despues.
+      const bool pausa_piccolo = act == 0 && c == 0x100 && REX_LOAD_U32(Fighter(base, 1 - k) + kCode) == 0x10489;
+      if ((act != 15 && !pausa_piccolo) || BattleState(base) != 4) {
         if (!espera[k]) espera[k] = std::max<uint32_t>(g_frame.load(), 1u);
         if (g_frame.load() - espera[k] >= 180 || BattleState(base) != 4) fin(k, x, act);
       } else espera[k] = 0;   // una pausa entre fases no cuenta como final: GT vuelve a la escena antes del impacto
@@ -747,6 +783,16 @@ class CombatePanel : public rex::ui::ImGuiDialog {
     dbz3::t3cb::Draw(io);
     const S::Area a = S::GameArea(io);
     ImDrawList* dl = ImGui::GetForegroundDrawList();
+    if (NowMs() < g_lento_hasta.load()) {
+      S::MenuText(dl, a.At(600.0f, 820.0f), 24.0f * a.s,
+                  dbz3::i18n::T("Tu equipo no llega a 60 FPS: el juego va a camara lenta.",
+                                "Your PC is not reaching 60 FPS: the game runs in slow motion."),
+                  false, false, 1100.0f * a.s);
+      S::MenuText(dl, a.At(600.0f, 850.0f), 20.0f * a.s,
+                  dbz3::i18n::T("En el lanzador, pestana Video: resolucion interna 360p y MSAA apagado.",
+                                "In the launcher, Video tab: internal resolution 360p and MSAA off."),
+                  false, false, 1100.0f * a.s);
+    }
     if (REXCVAR_GET(dbz3_combate_aviso)) {
       for (int k = 0; k < 2; ++k) {
         static const int64_t retener = std::getenv("DBZ3_COMBATE_AVISO_PRUEBA")
@@ -767,18 +813,19 @@ class CombatePanel : public rex::ui::ImGuiDialog {
     if (Rules()) {
       if (Competitivo()) r += dbz3::i18n::T("MODO COMPETITIVO  ", "COMPETITIVE MODE  ");
       if (REXCVAR_GET(dbz3_combate_reglas_v0)) r += dbz3::i18n::T("REGLAS V0  ", "RULES V0  ");
-      if (REXCVAR_GET(dbz3_combate_definitiva_directa)) r += dbz3::i18n::T("DEFINITIVA DIRECTA  ", "DIRECT ULTIMATE  ");
-      if (CancelButton()) r += dbz3::i18n::T("CANCELACION ", "CANCEL ") + std::string(CancelButton() == 0x400 ? "LB  " : "RB  ");
+      if (REXCVAR_GET(dbz3_combate_definitiva_directa)) r += dbz3::i18n::T("REGLA: DEFINITIVA DIRECTA  ", "RULE: DIRECT ULTIMATE  ");
+      if (CancelButton()) r += dbz3::i18n::T("CANCELACIÓN ", "CANCEL ") + std::string(CancelButton() == 0x400 ? "LB  " : "RB  ");
       if (REXCVAR_GET(dbz3_combate_reversion) > 0) r += dbz3::i18n::T("PIERDE FORMA  ", "FORM LOSS  ");
     }
     // se ve 4 s al empezar cada pelea y al cambiar una regla (no tapa las definitivas ni las escenas)
     static std::string ultima;
     static int64_t hasta = 0;
     const int64_t ahora = NowMs();
-    if (r != ultima) ultima = r, hasta = ahora + 4000;
+    if (g_en_pelea && r != ultima) ultima = r, hasta = ahora + 4000;   // en el dialogo previo no cuenta ni se ve
     hasta = std::max(hasta, g_inicio_ms.load() + 4000);
     // DS138: tope de ancho (1080 u de 1200) para que las reglas no se salgan del area con idiomas largos
-    if (!r.empty() && ahora < hasta)
+    if (!r.empty() && g_en_pelea && ahora < hasta && !dbz3::survivors::Abierto() && !dbz3::heroe_creador_3d::SalaVisible() &&
+        !dbz3::heroe_creador_3d::TapaFondo())   // la pelea de fondo del creador no anuncia reglas; Survivors pinta ahi su propia ayuda
       S::MenuText(dl, a.At(600.0f, 868.0f), 22.0f * a.s, r.c_str(), false, false, 1080.0f * a.s);
   }
 };
@@ -825,7 +872,7 @@ DBZ3_HOOK(sub_82107DB0, dbz3eu_sub_82107EB0) {   // accion 0x26 -> palabra 1
   SumarPalabraIW(base, x, 0);
   // IW PAL 0x21697C..0x216998 (cola de 0x2165F0): 50 de fatiga por esquiva, solo fuera del Burst.
   // La pareja B3 termina sin esa llamada. Banderas 0: suma/limita, no pide aturdimiento inmediato.
-  if (comp && !burst) {
+  if (comp && iw::Fatiga() && !burst) {
     PPCContext llamada = ctx;
     llamada.r3.u64 = x, llamada.r5.u64 = 0, llamada.f1.f64 = 50.0;
     sub_821194E0(llamada, base);
@@ -1093,6 +1140,10 @@ void RushSinSalto(uint8_t* base) {
   using namespace dbz3::combate;
   if (!REXCVAR_GET(dbz3_rush_sin_salto) || dbz3::net::Session::Get().active()) return;   // nunca en online
   static RushSitio sitio[2];
+  if (const uint32_t st = BattleState(base); st < 4 || st > 7) {   // entre combates: el sitio de la pelea anterior no vale
+    sitio[0] = sitio[1] = {};
+    return;
+  }
   for (uint32_t k = 0; k < 2; ++k) {
     const uint32_t x = Fighter(base, int(k));
     if (!x) continue;
@@ -1127,6 +1178,20 @@ void RushSinSalto(uint8_t* base) {
 }
 }  // namespace
 namespace dbz3::combate {
+#ifdef _WIN32
+void InicioPruebaF4(uint8_t* base) {
+  if (!g_lados2 || !PruebaF4Solicitada() || dbz3::g_guest_eu || !base ||
+      dbz3::net::Session::Get().active() || Muneco() != 0) return;
+  const char* cierre = std::getenv("DBZ3_TEST_B2_CIERRE18");
+  if (!cierre || std::strcmp(cierre, "1")) return;
+  // El mismo punto de arranque que ReseedBattle. Una sola semilla, antes de
+  // sub_82109638, nunca al disparar la escena ni al cambiar de cuadro.
+  constexpr uint32_t semilla = 0xB218F401u;
+  const uint32_t anterior = REX_LOAD_U32(kAzarF4);
+  REX_STORE_U32(kAzarF4, semilla);
+  REXLOG_INFO("dbz3 B2 F4: azar previo={:08X} inicial={:08X}", anterior, semilla);
+}
+#endif
 void CargarVoces(uint64_t mascara) { g_voces_mask.store(mascara); }
 int SlotVoz(int personaje) { return personaje >= 0 && personaje < 64 ? int(g_voz_slot[personaje].load()) : -1; }
 void PedirSonido(int banco, int id) {
@@ -1140,6 +1205,7 @@ void PedirSonido(int banco, int id) {
 // Paso de pelea de los dos luchadores (sub_821100B0: entradas, golpes, acciones; sin otro gancho en src/).
 DBZ3_HOOK_EU(sub_821100B0) {
   using namespace dbz3::combate;
+  dbz3::sdbh::DevolverGiros(base);
   {
     const uint32_t st = BattleState(base);
     // Prueba visual por mando NATIVO, sin imponer acciones, animaciones ni ki.
@@ -1184,6 +1250,7 @@ DBZ3_HOOK_EU(sub_821100B0) {
       }
     }
     g_obj_cel.store(obj_cel);
+    g_en_pelea = st == 4;
     static uint32_t last = 0;
     static uint32_t pelea = 0;
     if (st != last && st == 3) g_frame = 0, ++pelea;   // READY: combate nuevo (la revancha tambien)
@@ -1202,12 +1269,16 @@ DBZ3_HOOK_EU(sub_821100B0) {
     }
     last = st;
     g_frame.fetch_add(1);
+    MedirRitmo();
     g_tick_ms = NowMs();
     SonarPedidos(ctx, base);
     dbz3::survivors::fxreal::Paso(ctx, base);
     static bool panel = false;
     if (!panel) panel = true, dbz3::launcher::DeferUi(&CrearPanel);
     MunecoCuadro(base, st);
+#ifdef _WIN32
+    if (g_lados2) SincronizarPruebaF4(base, st);
+#endif
     OndasRival(base, st);
     if (st == 4) Avisos(base), PruebaCuadro(ctx, base);
     if (st >= 4 && st <= 7) DefinitivaLog(base);
@@ -1219,8 +1290,8 @@ DBZ3_HOOK_EU(sub_821100B0) {
   if(!dbz3::t3cb::Frozen()) orig(ctx, base);
   dbz3::t3cb::Tick(ctx, base);
   PublicarComp(base);   // R16: instantanea atomica para el aura/HUD, tambien tras resimular un cuadro
-  dbz3::comp::aura::Actualizar(base);
-  if (const uint32_t st = BattleState(base); st >= 4 && st <= 7) RushSinSalto(base);   // DR01 (#63)
+  RushSinSalto(base);   // DR01 (#63)
+  dbz3::tag::TeleTecnica(ctx, base);
 }
 
 // Golpe recibido (sub_8210ED48, r3 = victima): 05 dano del bloque HR, 18 reversion, sonda de golpes.
@@ -1236,6 +1307,10 @@ DBZ3_HOOK_EU(sub_8210ED48) {
   const int de = from ? SideOf(base, from) : -1;   // -1: proyectil u otro objeto (sin reglas 05)
   const uint32_t hr = REX_LOAD_U32(x + kHitHr);
   const int16_t pend = int16_t(REX_LOAD_U16(x + kHitPending));
+  if (pend == 1 && de == 1 - lado && CompAbsorber(ctx, base, x, from, hr)) {
+    ctx.r3.u64 = 0;  // el llamador omite 821038B8: sin interrupcion ni retroceso
+    return;
+  }
   const bool muneco = pend && EsMuneco(base, x);
   const float hp0 = LoadF(base, x + kHp), ki0 = LoadF(base, x + kKi);
   const uint32_t act0 = REX_LOAD_U16(x + kAct), aid = de >= 0 ? REX_LOAD_U32(from + kId) : 0xFFFF;
@@ -1299,14 +1374,21 @@ DBZ3_HOOK_EU(sub_8210ED48) {
 }
 
 // Contraataque por teletransporte del jugador (sub_82102DF8: r3 = victima humana). El juego lo concede si el
-// tiempo de la guardia (cuadros desde que se pulso G, I+80) esta entre -5 y 10 sin P/K/E. Solo se mide.
+// tiempo de la guardia (cuadros desde que se pulso G, I+80) esta entre -5 y 10 sin P/K/E.
 DBZ3_HOOK_EU(sub_82102DF8) {
   using namespace dbz3::combate;
   const uint32_t x = ctx.r3.u32, i = x + 4960;
   const int32_t tp = int32_t(REX_LOAD_U32(i + 72)), tk = int32_t(REX_LOAD_U32(i + 76));
   const int32_t tg = int32_t(REX_LOAD_U32(i + 80)), te = int32_t(REX_LOAD_U32(i + 84));
   const uint32_t ent = i + 100 + 4 * (REX_LOAD_U32(i + 88) & 0x3F);   // ultima entrada del bufer (tipo, valor)
-  orig(ctx, base);
+  if ((ctx.lr == 0x8210EE54 || ctx.lr == 0x8210EB28) && EscudoIW(base, x)) {
+    ctx.r3.u64 = 0;  // G+L1 tiene prioridad sobre el teleport
+  } else if ((ctx.lr == 0x8210EE54 || ctx.lr == 0x8210EB28) && CompHumano(base, x) && iw::Defensa()) {
+    const unsigned tipo = tp < 0 && tk < 0 && te < 0 ?
+        iw::Teleport(tg, int16_t(REX_LOAD_U16(ent)), int16_t(REX_LOAD_U16(ent + 2))) : 0;
+    if (tipo) CompCambiar(base, x, iw::kContra, iw::kTeleport | (tipo == 2 ? iw::kContra : 0));
+    ctx.r3.u64 = tipo;
+  } else orig(ctx, base);
   if (g_golpes) {
     const uint32_t a = REX_LOAD_U32(x + 4948);
     std::fprintf(g_golpes, "%u,ventana,%d,%d,P%d K%d E%d ent %u/%d,%X,%.0f,,,,,,,,,,%d,%u\n", g_frame.load(),
@@ -1343,25 +1425,18 @@ DBZ3_HOOK_EU(sub_820F7758) {
       if (!h.code) { h = u; break; }
     }
   }
-  if (Competitivo() && BattleState(base) == 4) {   // COMP
-    const bool pedida = g_def_pedida[size_t(lado)];
-    if (c5 & 0x0400) {
-      // IW 0x22AAE0 Battle_IsSpecialStateActive (cond 0x4000 de la entrada L2): fuera del Burst y con una barra
-      // (ki >= 1000.0) o con el reloj de ki ilimitado. El "fuera del Burst" ya lo mira B3 (sub_820F7588, X+8208).
-      const bool barra = LoadF(base, x + 6720) > 0.0f || LoadF(base, x + kKi) >= 1000.0f;
-      bool recien = true;
-      for (uint32_t b = 0; b < 4; ++b) recien = recien && int32_t(REX_LOAD_U32(x + kTimers + 4 * b)) == 1;
-      if (recien && g_l2[size_t(lado)] && !pedida && !Burst(base, x))
-        REXLOG_INFO("dbz3 combate: COMP L2 del lado {} con ki {:.0f}: {}", lado + 1, LoadF(base, x + kKi),
-                    barra ? "Aura Burst" : "sin una barra, no entra");
-      if (pedida || !g_l2[size_t(lado)] || Burst(base, x) || !barra) {
+  if (Competitivo() && BattleState(base) == 4 && !REX_LOAD_U8(x + kHyper)) {
+    const uint32_t s = CompEstado(base, x);
+    const bool humano = PadRecord(base, x) >= 0;
+    if ((c5 & 0x0400) && iw::L2()) {   // sin el bloque L2 (manual), el nodo sigue siendo el Hiper de B3
+      if ((humano && !(s & iw::kActiva)) ||
+          !iw::PuedeActivar(s, LoadF(base, x + kKi), LoadF(base, x + 6720) > 0)) {
         ctx.r3.u64 = 0;
         return;
       }
-    } else if (ult && PadRecord(base, x) >= 0) {
-      // IW 0x200E50: la definitiva (bit 0x0008) no exige estado; aqui solo sale con la marca de Arriba + E (L2 nunca
-      // la dispara, tampoco dentro del Burst). El ordenador sigue con su criterio de B3 (hiper y despues definitiva).
-      if (!pedida) {
+    } else if (ult && iw::Definitiva()) {
+      // 0x200E50: la definitiva no exige Hiper; los filtros de capsula, forma y ki siguen en 820F7588.
+      if (humano && !(s & iw::kUltima)) {
         ctx.r3.u64 = 0;
         return;
       }
@@ -1440,19 +1515,29 @@ DBZ3_HOOK_EU(sub_8208FD58) {
   dbz3::formas::PruebaMando(base, user);   // frente transformaciones: P+K+G de prueba (DBZ3_TEST_PKG)
   dbz3::fusion::PruebaMando(base, user);   // Nova's Mods: definitiva a voluntad (DBZ3_TEST_ULT)
   PruebaRush(base, user);   // PRUEBA (DBZ3_TEST_COMP_RUSH)
-  CompMando(base, user);   // COMP: Arriba + E = definitiva
+  CompMando(base, user);
   const int bit = CancelButton();
+  if (bit == 0x0400 && Competitivo() && (iw::L1() || iw::Guardia())) return;
   if (!bit || !Rules()) return;
   uint32_t x = 0;
   for (int k = 0; k < 2; ++k)
     if (const uint32_t f = Fighter(base, k); f && PadRecord(base, f) == int(user)) x = f;
   if (!x) return;
+  if (bit == 0x0800 && CompHumano(base, x) && CompR1(CompEstado(base, x))) return;
   const uint32_t r = kPads + 184 * user, m = Mgr(base), pad = REX_LOAD_U16(x + kPadIdx);
   const uint32_t jc = bit == 0x0400 ? 2 : 3;   // L1 / R1
-  static bool antes[4] = {};
+  // Online el flanco va por tick: al resimular (rollback) "el anterior" es el del tick anterior, no el ultimo visto;
+  // con un solo bool el PC que repetia el cuadro perdia la cancelacion y se desincronizaba.
+  static bool antes[4] = {}, pulsado[4][128] = {};
+  const auto& s = dbz3::net::Session::Get();
   const bool ahora = REX_LOAD_U16(r + 12) & bit;
-  const bool nuevo = ahora && !antes[user];
+  bool nuevo = ahora && !antes[user];
   antes[user] = ahora;
+  if (s.active()) {
+    const uint32_t t = s.resimulating() ? s.resim_tick() + 1 : s.tick();
+    nuevo = ahora && !pulsado[user][(t - 1) % 128];
+    pulsado[user][t % 128] = ahora;
+  }
   if (!ahora) return;
   // el atajo del boton (P+G / P+K de serie) no sale mientras se usa como cancelacion: el juego lo ve suelto
   REX_STORE_U16(r + 12, uint16_t(REX_LOAD_U16(r + 12) & ~bit));
@@ -1476,18 +1561,17 @@ DBZ3_HOOK_EU(sub_8208FD58) {
               SideOf(base, x) + 1, g_frame.load());
 }
 
-// R16: la entrada de animacion comparte el punto de llamada B3, pero NO su estado, filtro, armadura ni aura.
-// IW 0x210E40 / 0x22AAE0: entrar con una barra o reloj de ki ilimitado; no volver a entrar mientras esta activo.
-// Armadura IW: 0x240220/0x2400E0 abren/consumen X+0xABA desde el flag 4 de la pista de animacion.
-// B3 conserva ese contador en (X+2336)+426 = X+2762 (sub_82121698 y sub_8211B738): no se fuerza por estar en Burst.
-// La colision respeta la espalda y el flag 0x20 del golpe; X+8208=0 evita la excepcion Hiper del atacante.
-// Las pistas IW nuevas 0x200/0x400 no se importan: su mascara 0x70F difiere del 0x10F nativo B3.
+#include "competitivo_iw_hooks.inl"
+
+// La pista de animacion llama aqui varios cuadros despues del flanco L2.
+// Se usa la iluminacion nativa desde comp_aura.cpp sin escribir +8208 ni crear el Hiper.
 REX_HOOK_RAW(sub_82119360) {
   using namespace dbz3::combate;
   const uint32_t x = ctx.r3.u32;
-  if (SideOf(base, x) < 0 || !Competitivo()) { __imp__sub_82119360(ctx, base); return; }
-  if (Burst(base, x) || (LoadF(base, x + 6720) <= 0.0f && LoadF(base, x + kKi) < 1000.0f)) return;
-  REX_STORE_U32(x + kCompBurst, kCompBurstOn);
+  if (SideOf(base, x) < 0 || !Competitivo() || !iw::L2()) { __imp__sub_82119360(ctx, base); return; }
+  if (BattleState(base) != 4 || REX_LOAD_U8(x + kHyper) || REX_LOAD_U8(x + 8211) ||
+      !iw::PuedeActivar(CompEstado(base, x), LoadF(base, x + kKi), LoadF(base, x + 6720) > 0)) return;
+  CompCambiar(base, x, iw::kGratis, iw::kBurst);
   REXLOG_INFO("dbz3 combate: COMP estado propio del lado {} encendido (accion {}, llamada {:08X}, Hiper {})",
               SideOf(base, x) + 1, REX_LOAD_U16(x + kAct), ctx.lr, REX_LOAD_U8(x + kHyper));
   PublicarComp(base);
@@ -1496,7 +1580,7 @@ REX_HOOK_RAW(sub_82119360) {
 REX_HOOK_RAW(sub_82111A98) {
   using namespace dbz3::combate;
   const uint32_t x = ctx.r3.u32;
-  if (SideOf(base, x) < 0 || !Competitivo()) { __imp__sub_82111A98(ctx, base); return; }
+  if (SideOf(base, x) < 0 || !Competitivo() || REX_LOAD_U8(x + kHyper)) { __imp__sub_82111A98(ctx, base); return; }
   if (Burst(base, x))
     REXLOG_INFO("dbz3 combate: COMP estado propio del lado {} apagado (accion {}, llamada {:08X})",
                 SideOf(base, x) + 1, REX_LOAD_U16(x + kAct), ctx.lr);
@@ -1519,7 +1603,7 @@ REX_HOOK_RAW(sub_82104C00) {
   using namespace dbz3::combate;
   const uint32_t x = ctx.r3.u32;
   if (SideOf(base, x) >= 0 && Competitivo())
-    REX_STORE_U32(x + kCompBurst, Burst(base, x) ? kCompBurstOn | kCompAtaqueGratis : 0);
+    CompCambiar(base, x, iw::kGratis, Burst(base, x) ? iw::kGratis : 0);
   __imp__sub_82104C00(ctx, base);
 }
 // B3 reparte el precio entre el nodo y el #SKC. Se conserva la comprobacion de capsula/forma;
@@ -1544,16 +1628,15 @@ REX_HOOK_RAW(sub_82115518) {
   const float antes = l1 || prueba_cobros ? LoadF(base, x + kKi) : 0.0f;
   const double coste = ctx.f1.f64;
   const uint64_t llamada = ctx.lr;
-  bool gratis = burst;
+  bool gratis = false;
   if (SideOf(base, x) >= 0 && Competitivo()) {
+    // Guardia especial IW 221A60: no regalar 200 a cada lado al bloquear con el escudo.
+    if (coste < 0.0 && flags == 0 && (ctx.lr == 0x8210F808 || ctx.lr == 0x8210F818) &&
+        dbz3::combate::EscudoIW(base, ctx.r31.u32)) { ctx.r3.u64 = 1; return; }
     const bool activo = Burst(base, x);
-    // IW 0x22E150 / 0x22E290: solo el coste, despues de todos los bloqueos defensivos originales.
-    gratis |= activo && flags == 10 && (ctx.lr == 0x82117CB8 || ctx.lr == 0x82117BE0);
-    // IW 0x221A60 y rama equivalente de impacto: teleport/esquiva, sin coste ni fatiga durante Burst.
-    gratis |= activo && flags == 8 &&
-              (ctx.lr == 0x8210EB64 || ctx.lr == 0x8210EE7C || ctx.lr == 0x8210F2D8);
+    gratis = activo && iw::Gratuito(flags, llamada, l1);
     gratis |= activo && x == g_comp_actor && g_comp_nodo && flags == 2 && ctx.lr == 0x820F7744 &&
-               (REX_LOAD_U32(g_comp_nodo + 8) & 0x30000);
+               iw::Especial(REX_LOAD_U32(g_comp_nodo + 8));
     gratis |= activo && x == g_comp_actor && g_comp_nodo && flags == 2 && ctx.lr == 0x821159F0 &&
                !(REX_LOAD_U32(g_comp_nodo + 8) & 8);   // B3 junta posesion y ki; la definitiva (8) sigue pagando
     // IW 0x224670: el golpe del ataque iniciado en Burst no cobra, incluso si Burst ya termino.
@@ -1589,30 +1672,48 @@ REX_HOOK_RAW(sub_82119EA0) {
                 REX_LOAD_U8(x + 8211), REX_LOAD_U16(x + kAct), burst ? 0u : g_frame.load() - desde[lado]);
     antes[lado] = burst;
   }
+  if (lado < 0 || !Competitivo() || REX_LOAD_U8(x + kHyper)) return __imp__sub_82119EA0(ctx, base);
+  // IW 0x1E es la reaccion de guardia (221A60); el despacho de HD en 8210F7EC usa 0x1A.
+  const uint16_t accion = REX_LOAD_U16(x + kAct);
+  if (accion == 0x32 || accion == 0x1A || REX_LOAD_U8(x + 8211)) return;
   // el estado con byte 21 == 112 del #SKC (ki siempre al tope) va antes que el hiper tambien en B3: sin cambios
   const int16_t est = int16_t(REX_LOAD_U16(x + 8176));
   const uint32_t skc = REX_LOAD_U32(dbz3::GA(0x8237560C));
-  if (!burst || (est && skc && REX_LOAD_U8(skc + 40 * uint32_t(est) + 21) == 112)) {
+  if (!burst || (est > 0 && uint32_t(est) < dbz3::roster::CatalogueLimit() && skc &&
+                 REX_LOAD_U8(skc + 40 * uint32_t(est) + 21) == 112)) {
+    // IW 22BCD0: primero el escudo, luego la regeneracion ordinaria. En Burst solo se pagan 10.
+    if (!burst && EscudoIW(base, x) && CompGuardia(base, x, true)) {
+      PPCContext pago = ctx;
+      pago.r5.u64 = 4;
+      pago.f1.f64 = iw::kCosteEscudo;
+      __imp__sub_82115518(pago, base);
+      CompGuardia(base, x, true);  // agotar antes de que la regeneracion pueda rearmarlo
+    }
     __imp__sub_82119EA0(ctx, base);
+    if (iw::Fatiga() && LoadF(base, x + 6120) > 0.0f) {
+      PPCContext bajar = ctx;
+      bajar.r3.u64 = x;
+      bajar.r5.u64 = 0;
+      bajar.f1.f64 = burst ? -0.02f : -0.01f;
+      sub_821194E0(bajar, base);
+    }
     return;
   }
-  // IW 0x22BCD0: no corre en 0x32, 0x1E, 0x35 ni agotado.
-  const uint16_t accion = REX_LOAD_U16(x + kAct);
-  if (accion == 0x32 || accion == 0x1E || accion == 0x35 || REX_LOAD_U8(x + 8211)) return;
   const PPCContext guardado = ctx;
   // IW LAB_0022bd98: HitDamageCount(X+0x20A8 * 10.0, X, 4) -> 10 de ki por cuadro, sin multiplicador de coste
   // (X+0x20A8 = 1.0: las capsulas de duracion del hiper se ocultan en el modo, decision 5). Pareja: sub_82115518.
-  ctx.r3.u64 = x, ctx.r5.u64 = 4, ctx.f1.f64 = 10.0;
+  ctx.r3.u64 = x, ctx.r5.u64 = 4, ctx.f1.f64 = iw::kDrenaje;
   sub_82115518(ctx, base);
   // IW: ki (o el tope, con el reloj de ki ilimitado) < 20.0 -> se apaga; NO llama al agotamiento (0x22DFD0)
-  if ((LoadF(base, x + 6720) > 0.0f ? LoadF(base, x + kKiMax) : LoadF(base, x + kKi)) < 20.0f) {
+  if (iw::Termina(LoadF(base, x + kKi), LoadF(base, x + kKiMax), LoadF(base, x + 6720) > 0)) {
     ctx = guardado;
-    ctx.r3.u64 = x, ctx.r4.u64 = 1;   // 1 = suelta tambien el filtro oscuro (X+6836), como IW al apagarse
+    ctx.r3.u64 = x, ctx.r4.u64 = 1;   // el filtro de fondo sigue el estado, sin temporizador residual
     sub_82111A98(ctx, base);
   }
   // IW LAB_0022bfd8: FatigueBarScript(-(2.0 * 0.01), X, 0): la fatiga baja el doble en el Burst. Pareja: sub_821194E0.
   ctx = guardado;
-  ctx.r3.u64 = x, ctx.r5.u64 = 0, ctx.f1.f64 = -0.02;
+  if (!iw::Fatiga()) return;
+  ctx.r3.u64 = x, ctx.r5.u64 = 0, ctx.f1.f64 = -0.02f;
   sub_821194E0(ctx, base);
   ctx = guardado;
 }
@@ -1630,6 +1731,11 @@ REX_HOOK_RAW(sub_8210B1C0) {
     __imp__sub_8210B1C0(ctx, base);
     return;
   }
+  // Si se activo el perfil durante un Hiper antiguo, no alcanzar su evento 5.
+  if ((iw::L2() && REX_LOAD_U8(x + kHyper)) || CompCancelar(ctx, base, x)) {
+    ctx.r3.u64 = 0;
+    return;
+  }
   const float ki = LoadF(base, x + kKi);
   const uint16_t act = REX_LOAD_U16(x + kAct);
   const uint32_t previo = g_comp_chase;
@@ -1640,26 +1746,25 @@ REX_HOOK_RAW(sub_8210B1C0) {
     REXLOG_INFO("dbz3 combate: COMP persecucion en el Aura Burst del lado {} (gratis, ki {:.0f}, seguidas {})",
                 SideOf(base, x) + 1, ki, REX_LOAD_U8(x + 8218));
 }
-// COMP/7: tipo de persecucion del humano (sub_821033E0(I = X+4960), solo la llama sub_8210B1C0). B3 la pide con E
-// pulsado ese cuadro (I+84 == 1) y la direccion del historial de la palanca (neutro 1, -1 -> 2, +1 -> 3); en el modo
-// la pide L1 (decision 6): se le ensena E pulsado solo si L1 lo esta, y si no, no hay persecucion (0).
+// COMP/7: tipo de persecucion del humano segun L1 y el historial de direccion.
 REX_HOOK_RAW(sub_821033E0) {
   using namespace dbz3::combate;
   const uint32_t i = ctx.r3.u32;
-  const int lado = SideOf(base, i - 4960);
-  if (lado < 0 || !Competitivo()) {
+  if (!CompHumano(base, i - 4960) || !iw::L1()) {
     __imp__sub_821033E0(ctx, base);
     return;
   }
-  if (!g_l1[size_t(lado)]) {
+  const uint32_t x = i - 4960;
+  if (!iw::Perseguir(CompEstado(base, x), REX_LOAD_U8(x + 8215) != 0,
+                     REX_LOAD_U8(x + 8218), REX_LOAD_U8(x + 8211) || REX_LOAD_U8(x + 8207), CompG(base, x))) {
     ctx.r3.u64 = 0;
     return;
   }
-  const uint32_t e = REX_LOAD_U32(i + 84);
-  REX_STORE_U32(i + 84, 1);
-  __imp__sub_821033E0(ctx, base);
-  REX_STORE_U32(i + 84, e);
-  REXLOG_INFO("dbz3 combate: COMP L1 del lado {}: persecucion pedida (tipo {})", lado + 1, ctx.r3.u32);
+  // 821033E0: leer el historial vertical directamente, sin simular una pulsacion de E.
+  const uint32_t indice = REX_LOAD_U32(i + 96) & 31;
+  const int16_t dir = int16_t(REX_LOAD_U16(i + 356 + 4 * indice));
+  ctx.r3.u64 = dir == -1 ? 2 : dir == 1 ? 3 : 1;
+  CompCambiar(base, x, iw::kPersigue, 0);
 }
 
 // COMP paso 6: ataque y defensa (sub_82115A20 = IW 0x233CD0 GeneralKiLoss; las dos las llama el paso de pelea cada
@@ -1671,7 +1776,8 @@ REX_HOOK_RAW(sub_82115A20) {
   const uint32_t x = ctx.r3.u32;
   __imp__sub_82115A20(ctx, base);
   if (SideOf(base, x) < 0 || !Burst(base, x)) return;
-  const int32_t ata = int32_t(REX_LOAD_U32(x + 6668)) + 5, def = int32_t(REX_LOAD_U32(x + 6672)) + 5;
+  const int32_t ata = int32_t(REX_LOAD_U32(x + 6668)) + iw::kMejora;
+  const int32_t def = int32_t(REX_LOAD_U32(x + 6672)) + iw::kMejora;
   REX_STORE_U32(x + 6668, uint32_t(ata));
   REX_STORE_U32(x + 6672, uint32_t(def));
   const float fa = float(ata) * 0.01f, fd = float(def) * 0.01f;
@@ -1696,7 +1802,11 @@ REX_HOOK_RAW(sub_821194E0) {
   // No se filtra la fatiga de golpes ni capsulas ni la recuperacion por cuadro.
   if (Burst(base, x) && ctx.r5.u32 == 0 && ctx.f1.f64 == 100.0 &&
       (ctx.lr == 0x8210EB78 || ctx.lr == 0x8210EE90)) { ctx.r3.u64 = 0; return; }
-  if (SideOf(base, x) < 0 || !Competitivo() || ctx.f1.f64 < 0.0 || !(ctx.r5.u32 & 1)) {
+  if (SideOf(base, x) < 0 || !Competitivo() || !iw::Fatiga()) return __imp__sub_821194E0(ctx, base);
+  // 235540: solo el dano general (flags 0x6000), no capsulas, esquiva o teleport. El mismo
+  // entero ya redondeado en r30 alimenta al HP en 8211AA1C y a la fatiga justo antes.
+  if (ctx.lr == 0x8211AA1C) ctx.f1.f64 = float(ctx.r30.s32) * 0.5f;
+  if (ctx.f1.f64 < 0.0 || !(ctx.r5.u32 & 1)) {
     __imp__sub_821194E0(ctx, base);
     return;
   }
@@ -1745,8 +1855,9 @@ std::atomic<int64_t> g_fix_draw_ms{0};   // (frente R6) ultima vez que el juego 
 // misma distancia de su borde que en 16:9. Fuera del combate todo el 2D va a 16:9 en el centro, con bandas.
 static int g_hud_ancla = 0;   // > 0 dentro de una tarea de dibujo del marcador
 struct HudAncla {
-  HudAncla() { g_hud_ancla += g_ultra_k > 1.01f; }
-  ~HudAncla() { g_hud_ancla -= g_ultra_k > 1.01f; }
+  const bool on = g_ultra_k > 1.01f;   // g_ultra_k lo cambia el hilo de la interfaz: se suma y resta lo mismo
+  HudAncla() { g_hud_ancla += on; }
+  ~HudAncla() { g_hud_ancla -= on; }
 };
 static float HudF(uint8_t* base, uint32_t a) { const uint32_t u = REX_LOAD_U32(a); float f; std::memcpy(&f, &u, 4); return f; }
 static void HudS(uint8_t* base, uint32_t a, float f) { uint32_t u; std::memcpy(&u, &f, 4); REX_STORE_U32(a, u); }
@@ -1759,7 +1870,73 @@ static float AnclaDe(float cx) {
   return cx < kAncho2D * 0.5f - 20 ? 0.0f : cx > kAncho2D * 0.5f + 20 ? kAncho2D : kAncho2D * 0.5f;
 }
 namespace dbz3::campaigns { bool NarracionAncha(); }   // campaigns.cpp
+namespace dbz3::pasarela::misiones { bool PausaNativaIW(); }
+// Texturas del banco de pausa de B3. El ancho de 45 distingue las cinco
+// ediciones del banco (POR y JPN traen el mismo banco que ENG). Los cortes
+// son coordenadas de la textura cargada, no pixeles de una captura.
+static bool FilaPausaIW(PPCContext& ctx, uint8_t* base, Dbz3GuestFn orig) {
+  const uint32_t d = ctx.r3.u32;
+  if (!d) return false;
+  const auto id = REX_LOAD_U16(d + 24);
+  if ((id != 10 && id != 52) || !dbz3::pasarela::misiones::PausaNativaIW()) return false;
+  const uint32_t mgr = REX_LOAD_U32(dbz3::GA(0x823D6CF4));
+  if (!mgr || !REX_LOAD_U8(mgr + 35253)) return false;
+  const uint32_t hud = REX_LOAD_U32(dbz3::GA(0x82324064));
+  if (!hud || REX_LOAD_U16(hud + 4294) != 0) return false;
+  const uint32_t azt = REX_LOAD_U32(hud + 4452);
+  if (!azt || REX_LOAD_U32(azt + 24) != 0 || REX_LOAD_U32(azt + 16) < 53) return false;
+  const uint32_t tabla = azt + REX_LOAD_U32(azt + 20);
+  const uint32_t retry = azt + REX_LOAD_U32(tabla + 45 * 4);
+  const int idioma = REX_LOAD_U16(retry + 16);
+  // Los tramos se solapan solo por el borde negro. B3 aplica su propio
+  // color de seleccion, escala y animacion. Restaurar el descriptor al salir.
+  struct Tramo { int tex, ini, fin, avance; };
+  auto fila = [&](std::initializer_list<Tramo> letras) {
+    float x = 0;
+    for (auto v : letras) x -= v.avance * .5f;
+    uint8_t guardado[96];
+    std::memcpy(guardado, base + d, sizeof(guardado));
+    for (auto v : letras) {
+      REX_STORE_U16(d + 24, uint16_t(v.tex));
+      HudS(base, d + 48, x);
+      HudS(base, d + 56, x + v.fin - v.ini);
+      HudS(base, d + 64, v.ini + .5f);
+      HudS(base, d + 72, v.fin + .5f);
+      PPCContext c = ctx;
+      orig(c, base);
+      x += v.avance;
+    }
+    std::memcpy(base + d, guardado, sizeof(guardado));
+    return true;
+  };
+  if (id == 10) {
+    switch (idioma) {
+      case 136: return fila({{45,15,109,94},{17,89,100,11}});  // Reintentar
+      case 120: return fila({{45,2,94,92},{17,89,99,10}});   // Réessayer
+      case 184: return fila({{45,2,158,156},{6,157,170,13}});   // Erneut versuchen
+      case 96:  return fila({{45,2,65,63},{17,78,91,13}});     // Riprova
+      case 72:  return fila({{45,2,42,40},{36,59,72,13}});     // Retry
+      default: return false;
+    }
+  }
+  switch (idioma) {
+    case 136:  // Volver al mapa
+      return fila({{8,1,15,13},{6,16,28,12},{6,153,159,6},{30,37,48,11},{8,16,35,25},
+                   {52,127,145,23},{38,29,44,15},{38,44,56,12},{52,116,127,11},{6,160,173,12}});
+    case 120:  // Carte
+      return fila({{6,1,16,14},{52,127,139,12},{8,34,44,9},{6,40,49,9},{36,81,95,14}});
+    case 184:  // Karte
+      return fila({{6,2,27,25},{45,15,23,8},{17,38,46,8},{36,66,79,13}});
+    case 96:   // Mappa
+      return fila({{52,2,19,16},{6,77,90,12},{52,60,72,11},{52,116,126,10},{17,78,91,13}});
+    case 72:   // Return to Map
+      return fila({{52,2,124,122},{36,31,42,11}});
+    default: return false;
+  }
+}
+
 static void AnclarSprite(PPCContext& ctx, uint8_t* base, Dbz3GuestFn orig) {
+  if (ctx.lr == dbz3::GuestAddr(0x820E0D00, 0x820E0D60) && FilaPausaIW(ctx, base, orig)) return;
   const uint32_t d = ctx.r3.u32, dev = REX_LOAD_U32(dbz3::GA(0x82386260));
   if (d && dbz3::campaigns::NarracionAncha() && REX_LOAD_U8(dbz3::GA(0x824BA110)) == 8) {   // historia del Heroe con dibujo grande (campaigns.cpp)
     const float x1 = HudF(base, d + 56), y1 = HudF(base, d + 60), x0 = HudF(base, d + 48), y0 = HudF(base, d + 52);
@@ -1786,8 +1963,9 @@ static void AnclarSprite(PPCContext& ctx, uint8_t* base, Dbz3GuestFn orig) {
 }
 // pareja EU a mano: misma distancia (-0x70) que sus vecinas verificadas sub_820ACCF0 / sub_820B04C8 (eu_map_gen.h)
 namespace dbz3::heroe_start { bool DibujarSprite(PPCContext&, uint8_t*, Dbz3GuestFn); }
-DBZ3_HOOK(sub_820AD6E0, dbz3eu_sub_820AD670) { if (!dbz3::heroe_start::DibujarSprite(ctx, base, orig)) AnclarSprite(ctx, base, orig); }
-DBZ3_HOOK(sub_820ADD18, dbz3eu_sub_820ADCA8) { if (!dbz3::heroe_start::DibujarSprite(ctx, base, orig)) AnclarSprite(ctx, base, orig); }
+namespace dbz3::vuelo_du::nativo::escena { bool Tapa(float z); bool Portada(PPCContext&, uint8_t*); }   // campaigns.cpp: la escena 3D de la narración tapa el fondo del menú
+DBZ3_HOOK(sub_820AD6E0, dbz3eu_sub_820AD670) { if (!dbz3::vuelo_du::nativo::escena::Portada(ctx, base) && !dbz3::vuelo_du::nativo::escena::Tapa(std::bit_cast<float>(REX_LOAD_U32(ctx.r3.u32 + 40))) && !dbz3::heroe_start::DibujarSprite(ctx, base, orig)) AnclarSprite(ctx, base, orig); }
+DBZ3_HOOK(sub_820ADD18, dbz3eu_sub_820ADCA8) { if (!dbz3::vuelo_du::nativo::escena::Portada(ctx, base) && !dbz3::vuelo_du::nativo::escena::Tapa(std::bit_cast<float>(REX_LOAD_U32(ctx.r3.u32 + 40))) && !dbz3::heroe_start::DibujarSprite(ctx, base, orig)) AnclarSprite(ctx, base, orig); }
 // Vertice 2D (r3 = dibujo, r4 = x,y,z): x pantalla = dev[312] * x + dev[304]. Dentro del marcador se cambian esos dos
 // para que el vertice caiga en ancla + (X - ancla) / k. EU: -0x68 como sub_82096FF0 (eu_map_gen.h).
 // Combate = el juego llamo a FIX DRAW hace < 250 ms (corre tambien con el marcador oculto en la vuelta de camara).
@@ -1849,7 +2027,6 @@ class BandasUltra : public rex::ui::ImGuiDialog {
 }  // namespace
 void CrearBandasUltra() {
   dbz3::comp::hud::Crear();
-  dbz3::comp::aura::Crear();
   static BandasUltra* p = nullptr;   // vive lo que el juego (el dibujante no borra sus dialogos)
   auto* rt = rex::Runtime::instance();
   if (!p && rt && rt->imgui_drawer()) p = new BandasUltra(rt->imgui_drawer());
@@ -1858,13 +2035,13 @@ void CrearBandasUltra() {
 DBZ3_HOOK(sub_820DC080, dbz3eu_sub_820DC040) { HudAncla a; orig(ctx, base); }
 DBZ3_HOOK_EU(sub_820DC1A8) {
   g_fix_draw_ms = dbz3::combate::NowMs();
-  if (g_ocultar_hud.load()) return;
+  if (g_ocultar_hud.load() || dbz3::tag::NaveOcultaHud()) return;
   HudAncla a;
   orig(ctx, base);
 }
 DBZ3_HOOK_EU(sub_820DC230) {
   g_fix_draw_ms = dbz3::combate::NowMs();
-  if (g_ocultar_hud.load()) return;
+  if (g_ocultar_hud.load() || dbz3::tag::NaveOcultaHud()) return;
   HudAncla a;
   orig(ctx, base);
 }
@@ -1872,12 +2049,12 @@ DBZ3_HOOK_EU(sub_820DC230) {
 // sub_820DF248 ("[FIX]DMG %dP" + "DMGDRW %dP" = sub_820DDCA0) y sub_820DF330 ("[FIX]CMB %dP" + "CMBDRW %dP" =
 // sub_820DDFE8). OcultarHud salta tambien sus dibujos.
 DBZ3_HOOK_EU(sub_820DDCA0) {
-  if (g_ocultar_hud.load()) return;
+  if (g_ocultar_hud.load() || dbz3::tag::NaveOcultaHud()) return;
   HudAncla a;
   orig(ctx, base);
 }
 DBZ3_HOOK_EU(sub_820DDFE8) {
-  if (g_ocultar_hud.load()) return;
+  if (g_ocultar_hud.load() || dbz3::tag::NaveOcultaHud()) return;
   HudAncla a;
   orig(ctx, base);
 }
@@ -1889,7 +2066,7 @@ DBZ3_HOOK_EU(sub_820DDFE8) {
 // y los avisos del combate ("FIRST ATTACK!!", contraataque, rotura de guardia: tareas "[MSG]FATK/CNTR/GBREAK %dP"),
 // que pinta la tarea "[MSGDRW]ID=%d" (sub_820DE490, registrada en sub_820DEAC8)
 DBZ3_HOOK_EU(sub_820DE490) {
-  if (g_ocultar_hud.load()) return;
+  if (g_ocultar_hud.load() || dbz3::tag::NaveOcultaHud()) return;
   HudAncla a;
   orig(ctx, base);
 }
@@ -1900,7 +2077,7 @@ void OcultarHud(bool ocultar) {
 bool HudNativoVisible() {   // (frente R6) la misma condicion con la que FIX DRAW pinta, solo lectura
   rex::Runtime* rt = rex::Runtime::instance();
   uint8_t* base = rt ? rt->virtual_membase() : nullptr;
-  if (!base || g_ocultar_hud.load()) return false;
+  if (!base || g_ocultar_hud.load() || dbz3::tag::NaveOcultaHud()) return false;
   // y que el juego haya llamado a FIX DRAW hace nada (< 100 ms): en la vuelta de camara del escenario el objeto del
   // marcador y las dos marcas ya dan "visible" pero el juego no lo pinta (captura
   // 20261016-033323_hub_test_r6_hud\a0_presentacion.png)

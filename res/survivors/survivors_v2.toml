@@ -1,0 +1,1833 @@
+# survivors_v2.toml: GENERADO por <trabajo>/survivors_comercial/crear_v2.py (survivors.toml + v2_extra.toml + curva C09). No editar a mano.
+# Dragon Survivors: datos de la partida (los lee src/survivors/juego.cpp, CargarDatos). Se ajusta sin compilar.
+# Iconos: id de la biblioteca comun res/mejoras/iconos/<id>.png (nombres en res/mejoras/mejoras.toml).
+# Modelos (fid): los de "mod center hd/tactics_manifest.toml" (campo modelo). Unidades: mundo (una figura mide ~1,8), segundos.
+# Tecnicas: dano, recarga, area y cantidad van por nivel (5 valores; un solo numero vale para los 5).
+#   area = ancho del rayo, radio de bola/disco/aura/barrera/cono/explosion o radio final de la onda.
+#   alcance = largo del rayo, radio de la orbita, distancia a la que busca objetivo.  velocidad = de la bola/disco (orbita: rad/s).
+#   duracion = vida del proyectil o efecto.  tick = un mismo enemigo no recibe dos golpes de la tecnica antes de este tiempo.
+#   perfora = enemigos extra que atraviesa una bola (-1 = todos).  empuje = retroceso al golpear.
+version = 1
+
+[partida]
+duracion = 900         # segundos (DBZ3_TEST_SURVIVORS_DURA la comprime entera)
+minuto_jefe = 14       # sobre 15
+tope_pantalla = 600
+exp_base = 10          # exp para pasar del nivel L: base + paso * (L - 1) + curva * max(0, L - 6)^2
+exp_paso = 5
+exp_curva = 1.75       # R16: conservar estos tres valores al regenerar la v2
+invulnerable = 0.5
+
+[[personaje]]
+id = "goku"
+fid = 264
+tecnica = "kamehameha"
+vida = 100
+velocidad = 5.0
+recogida = 2.5
+es = "Goku"
+en = "Goku"
+
+[[personaje]]
+id = "vegeta"
+fid = 416
+tecnica = "rafaga"
+vida = 90
+velocidad = 5.3
+recogida = 2.5
+es = "Vegeta"
+en = "Vegeta"
+
+[[personaje]]
+id = "piccolo"
+fid = 350
+tecnica = "makankosappo"
+vida = 108
+velocidad = 4.7
+recogida = 3.0
+es = "Piccolo"
+en = "Piccolo"
+
+# ------------------------------------------------------------------ tecnicas (12)
+[[tecnica]]
+id = "kamehameha"
+icono = "sur_t_kamehameha"
+arquetipo = "rayo"
+color = "66CCFF"
+dano = [12, 16, 20, 26, 34]
+recarga = [2.5, 2.3, 2.1, 1.9, 1.7]
+area = [0.8, 0.9, 1.0, 1.1, 1.3]
+cantidad = [1, 1, 1, 2, 2]
+alcance = 9
+duracion = 0.5
+tick = 0.25
+es = "Kamehameha"
+en = "Kamehameha"
+desc_es = "Un rayo que atraviesa todo lo que tiene delante."
+desc_en = "A beam that pierces everything in front of you."
+
+[[tecnica]]
+id = "kienzan"
+icono = "sur_t_kienzan"
+arquetipo = "orbita"
+color = "FFDD55"
+dano = [9, 11, 13, 16, 19]
+recarga = [3.2, 3, 3, 2.6, 2.4]
+area = [0.45, 0.45, 0.5, 0.5, 0.55]
+cantidad = [2, 2, 3, 4, 5]
+alcance = 2.2
+velocidad = 4
+duracion = 3
+tick = 0.4
+es = "Kienzan"
+en = "Destructo Disc"
+desc_es = "Discos cortantes giran a tu alrededor."
+desc_en = "Cutting discs spin around you."
+
+[[tecnica]]
+id = "bola_ki"
+icono = "sur_t_bola_ki"
+arquetipo = "teledirigida"
+color = "FFAA33"
+dano = [10, 12, 14, 17, 20]
+recarga = [1.4, 1.3, 1.2, 1.1, 1.0]
+area = 0.3
+cantidad = [1, 1, 2, 2, 3]
+velocidad = 9
+duracion = 3
+alcance = 12
+es = "Bola de ki"
+en = "Ki Blast"
+desc_es = "Bolas de energía que buscan al enemigo más cercano."
+desc_en = "Energy balls that seek the nearest enemy."
+
+[[tecnica]]
+id = "estallido"
+icono = "sur_t_estallido"
+arquetipo = "estallido"
+color = "FF66CC"
+dano = [7, 8, 9, 11, 13]
+recarga = [3, 2.8, 2.6, 2.4, 2.2]
+area = 0.3
+cantidad = [8, 10, 12, 14, 16]
+velocidad = 8
+duracion = 1.2
+perfora = 1
+es = "Estallido de ki"
+en = "Ki Burst"
+desc_es = "Lanza bolas de energía en todas direcciones."
+desc_en = "Fires energy balls in every direction."
+
+[[tecnica]]
+id = "aura"
+icono = "sur_t_aura"
+arquetipo = "aura"
+color = "AA66FF"
+dano = [3, 4, 5, 6, 8]
+recarga = [0.5, 0.5, 0.45, 0.4, 0.35]
+area = [1.8, 2.0, 2.2, 2.4, 2.7]
+es = "Aura de combate"
+en = "Battle Aura"
+desc_es = "Tu aura daña a los enemigos que se acercan."
+desc_en = "Your aura hurts enemies that come close."
+
+[[tecnica]]
+id = "makankosappo"
+icono = "sur_t_makankosappo"
+arquetipo = "rayo_fino"
+color = "FFFF88"
+dano = [20, 26, 32, 40, 50]
+recarga = [2.2, 2.0, 1.8, 1.6, 1.4]
+area = [0.25, 0.25, 0.3, 0.3, 0.35]
+cantidad = [1, 1, 2, 2, 3]
+alcance = 14
+duracion = 0.35
+tick = 0.5
+es = "Makankosappo"
+en = "Special Beam Cannon"
+desc_es = "Un rayo fino y largo que perfora al enemigo más cercano."
+desc_en = "A long, thin beam that pierces the nearest enemy."
+
+[[tecnica]]
+id = "golpe"
+icono = "sur_t_golpe"
+arquetipo = "cono"
+color = "FFFFFF"
+dano = [12, 15, 18, 22, 28]
+recarga = [1.6, 1.5, 1.4, 1.3, 1.1]
+area = [2.2, 2.4, 2.6, 2.8, 3.1]
+cantidad = [1, 1, 1, 2, 2]
+duracion = 0.2
+empuje = 0.6
+es = "Golpe de ki"
+en = "Ki Strike"
+desc_es = "Un golpe en abanico hacia donde miras."
+desc_en = "A fan-shaped strike where you face."
+
+[[tecnica]]
+id = "explosion"
+icono = "sur_t_explosion"
+arquetipo = "explosion"
+color = "FF5522"
+dano = [18, 22, 26, 32, 40]
+recarga = [2.5, 2.3, 2.1, 1.9, 1.6]
+area = [1.4, 1.5, 1.6, 1.8, 2.0]
+cantidad = [1, 1, 2, 2, 3]
+alcance = 10
+duracion = 0.4
+es = "Pilar de energía"
+en = "Energy Pillar"
+desc_es = "Hace estallar el suelo bajo un enemigo al azar."
+desc_en = "Blows up the ground under a random enemy."
+
+[[tecnica]]
+id = "bumeran"
+icono = "sur_t_bumeran"
+arquetipo = "bumeran"
+color = "FFEE66"
+dano = [10, 13, 16, 19, 24]
+recarga = [2.2, 2.1, 2.0, 1.8, 1.6]
+area = [0.5, 0.5, 0.55, 0.6, 0.7]
+cantidad = [1, 1, 2, 2, 3]
+velocidad = 11
+duracion = 1.6
+tick = 0.3
+es = "Disco de retorno"
+en = "Returning Disc"
+desc_es = "Un disco que sale, corta y vuelve a ti."
+desc_en = "A disc that flies out, cuts and comes back."
+
+[[tecnica]]
+id = "rafaga"
+icono = "sur_t_rafaga"
+arquetipo = "rafaga"
+color = "88FFFF"
+dano = [7, 8, 10, 11, 14]
+recarga = [0.9, 0.8, 0.7, 0.6, 0.5]
+area = 0.18
+cantidad = [3, 4, 4, 5, 6]
+velocidad = 15
+duracion = 1.0
+alcance = 12
+es = "Ráfaga de ki"
+en = "Ki Barrage"
+desc_es = "Una lluvia rápida de pequeñas bolas de energía."
+desc_en = "A quick hail of small energy balls."
+
+[[tecnica]]
+id = "barrera"
+icono = "sur_t_barrera"
+arquetipo = "barrera"
+color = "66FF99"
+dano = [2, 3, 4, 5, 6]
+recarga = [0.6, 0.55, 0.5, 0.45, 0.4]
+area = [1.5, 1.6, 1.8, 2.0, 2.2]
+es = "Barrera"
+en = "Barrier"
+desc_es = "Un escudo que aparta y daña a quien lo toca."
+desc_en = "A shield that pushes back and hurts whoever touches it."
+
+[[tecnica]]
+id = "onda"
+icono = "sur_t_onda"
+arquetipo = "onda"
+color = "99DDFF"
+dano = [8, 10, 13, 16, 20]
+recarga = [3.5, 3.2, 2.9, 2.6, 2.3]
+area = [4, 4.5, 5, 5.5, 6.5]
+duracion = 0.6
+empuje = 1.5
+tick = 1.0
+es = "Onda expansiva"
+en = "Shockwave"
+desc_es = "Cada pocos segundos, una onda que empuja a todos."
+desc_en = "Every few seconds, a wave that pushes everyone away."
+
+# ------------------------------------------------------------------ evoluciones (4): tecnica base al nivel 5 + su pasiva
+[[evolucion]]
+id = "super_kamehameha"
+base = "kamehameha"
+pasiva = "dano"
+icono = "sur_t_super_kamehameha"
+arquetipo = "rayo"
+color = "3399FF"
+dano = 60
+recarga = 1.4
+area = 1.8
+cantidad = 2
+alcance = 14
+duracion = 0.7
+tick = 0.2
+es = "Super Kamehameha"
+en = "Super Kamehameha"
+desc_es = "Dos rayos enormes, por delante y por detrás."
+desc_en = "Two huge beams, ahead and behind."
+
+[[evolucion]]
+id = "kienzan_eterno"
+base = "kienzan"
+pasiva = "area"
+icono = "sur_t_kienzan_eterno"
+arquetipo = "orbita"
+color = "FFCC22"
+dano = 26
+recarga = 3
+area = 0.7
+cantidad = 6
+alcance = 2.8
+velocidad = 5
+duracion = 3.05
+tick = 0.3
+es = "Kienzan eterno"
+en = "Endless Destructo Disc"
+desc_es = "Seis discos que no dejan de girar."
+desc_en = "Six discs that never stop spinning."
+
+[[evolucion]]
+id = "aura_dorada"
+base = "aura"
+pasiva = "vida"
+icono = "sur_t_aura_dorada"
+arquetipo = "aura"
+color = "FFD700"
+dano = 14
+recarga = 0.3
+area = 3.2
+es = "Aura dorada"
+en = "Golden Aura"
+desc_es = "Un aura enorme que abrasa a la horda."
+desc_en = "A huge aura that scorches the horde."
+
+[[evolucion]]
+id = "rafaga_infinita"
+base = "rafaga"
+pasiva = "recarga"
+icono = "evolucion_12"
+arquetipo = "rafaga"
+color = "55FFFF"
+dano = 10
+recarga = 0.25
+area = 0.22
+cantidad = 4
+velocidad = 18
+duracion = 1.0
+alcance = 14
+perfora = 1
+es = "Ráfaga infinita"
+en = "Endless Barrage"
+desc_es = "Bolas de ki sin fin que atraviesan."
+desc_en = "Endless piercing ki blasts."
+
+# ------------------------------------------------------------------ pasivas (8); por_nivel: fraccion (0.1 = +10 %) salvo vida (+puntos) y regeneracion (vida/s)
+[[pasiva]]
+id = "vida"
+icono = "sur_p_vida"
+efecto = "vida_max"
+por_nivel = 20
+es = "Vida máxima"
+en = "Max Health"
+desc_es = "+20 de vida máxima."
+desc_en = "+20 max health."
+
+[[pasiva]]
+id = "velocidad"
+icono = "sur_p_velocidad"
+efecto = "velocidad"
+por_nivel = 0.08
+es = "Velocidad"
+en = "Speed"
+desc_es = "Te mueves un 8 % más rápido."
+desc_en = "Move 8% faster."
+
+[[pasiva]]
+id = "recogida"
+icono = "sur_p_recogida"
+efecto = "recogida"
+por_nivel = 0.25
+es = "Alcance de recogida"
+en = "Pickup Range"
+desc_es = "Atraes las gemas desde un 25 % más lejos."
+desc_en = "Attract gems from 25% farther."
+
+[[pasiva]]
+id = "recarga"
+icono = "sur_p_recarga"
+efecto = "recarga"
+por_nivel = 0.08
+es = "Concentración"
+en = "Focus"
+desc_es = "Las técnicas se recargan un 8 % antes."
+desc_en = "Techniques recharge 8% faster."
+
+[[pasiva]]
+id = "dano"
+icono = "sur_p_dano"
+efecto = "dano"
+por_nivel = 0.12
+es = "Fuerza"
+en = "Strength"
+desc_es = "Las técnicas hacen un 12 % más de daño."
+desc_en = "Techniques deal 12% more damage."
+
+[[pasiva]]
+id = "area"
+icono = "sur_p_area"
+efecto = "area"
+por_nivel = 0.1
+es = "Potencia"
+en = "Power"
+desc_es = "Las técnicas abarcan un 10 % más."
+desc_en = "Techniques cover 10% more area."
+
+[[pasiva]]
+id = "experiencia"
+icono = "sur_p_experiencia"
+efecto = "exp"
+por_nivel = 0.1
+es = "Entrenamiento"
+en = "Training"
+desc_es = "Ganas un 10 % más de experiencia."
+desc_en = "Gain 10% more experience."
+
+[[pasiva]]
+id = "regeneracion"
+icono = "sur_p_regeneracion"
+efecto = "regen"
+por_nivel = 0.3
+es = "Regeneración"
+en = "Regeneration"
+desc_es = "Recuperas 0,3 de vida por segundo."
+desc_en = "Recover 0.3 health per second."
+
+# ------------------------------------------------------------------ enemigos (6, en este orden: los indices los usan las oleadas)
+# tono = giro de tono en grados al hornear el impostor (0 = colores originales)
+[[enemigo]]
+id = "saibaman"
+fid = 371
+tono = 0
+vida = 10
+velocidad = 2.4
+dano = 4
+radio = 0.45
+exp = 1
+escala = 1.0
+
+[[enemigo]]
+id = "saibaman_rapido"     # rojo
+fid = 371
+traje = 1                  # 21/11: colores alternativos oficiales de B3
+tono = 25                   # solo si el luchador no trae ese traje: giro suave (antes 290)
+vida = 7
+velocidad = 3.6
+dano = 3
+radio = 0.42
+exp = 1
+escala = 0.95
+
+[[enemigo]]
+id = "saibaman_duro"       # azul
+fid = 371
+traje = 2                  # 21/11: colores alternativos oficiales de B3
+tono = 335                   # solo si el luchador no trae ese traje: giro suave (antes 150)
+vida = 30
+velocidad = 2.0
+dano = 6
+radio = 0.5
+exp = 3
+escala = 1.1
+
+[[enemigo]]
+id = "celljr"
+fid = 160
+tono = 0
+vida = 22
+velocidad = 2.8
+dano = 6
+radio = 0.45
+exp = 2
+escala = 0.9
+
+[[enemigo]]
+id = "celljr_oscuro"
+fid = 160
+traje = 1                  # 21/11: colores alternativos oficiales de B3
+tono = 25                   # solo si el luchador no trae ese traje: giro suave (antes 200)
+vida = 45
+velocidad = 3.0
+dano = 8
+radio = 0.45
+exp = 4
+escala = 0.95
+
+[[enemigo]]
+id = "elite_recoome"       # lento y grande
+fid = 366
+tono = 0
+vida = 220
+velocidad = 1.6
+dano = 14
+radio = 0.8
+exp = 15
+escala = 1.6
+cofre = 0.25               # probabilidad de soltar un cofre (mejora gratis); el jefe lo suelta siempre
+anillo = "oro"             # elite: anillo en el suelo (oro, rojo o azul) y punto en el minimapa
+
+# tanda 4: elites de los otros escenarios (cada escenario elige sus 6 enemigos de esta lista: [[escenario]] enemigos)
+[[enemigo]]
+id = "elite_nappa"         # desierto
+fid = 345
+tono = 0
+vida = 240
+velocidad = 1.8
+dano = 15
+radio = 0.8
+exp = 16
+escala = 1.55
+cofre = 0.25
+anillo = "rojo"
+
+[[enemigo]]
+id = "elite_dabura"        # ruinas
+fid = 176
+tono = 0
+vida = 230
+velocidad = 1.9
+dano = 15
+radio = 0.75
+exp = 16
+escala = 1.5
+cofre = 0.25
+anillo = "rojo"
+
+[[enemigo]]
+id = "elite_ginyu"         # glaciar
+fid = 258
+tono = 0
+vida = 250
+velocidad = 1.9
+dano = 15
+radio = 0.75
+exp = 16
+escala = 1.5
+cofre = 0.25
+anillo = "azul"
+
+# ------------------------------------------------------------------ jefes (uno por escenario: [[escenario]] jefe)
+# lluvia_*: tercer ataque (tanda 4): lluvia_n proyectiles en una zona de lluvia_ancho x lluvia_alto centrada en el jugador; cada uno
+# avisado por su sombra durante lluvia_aviso s (escalonados 0,12 s), con radio lluvia_radio y dano lluvia_dano
+[[jefe]]
+id = "cell"
+fid = 146
+fases_fid = [146, 147, 148]   # SUR-8: fases por vida (66 % y 33 %; 50 % con dos): imperfecto -> semiperfecto -> perfecto (modelo del manifiesto)
+fases_forma = [0, 1, 2]
+vida = 8000
+velocidad = 2.2
+dano = 20
+radio = 1.0
+escala = 1.8
+cada = 5
+aviso = 1.2
+carga_vel = 16
+carga_dura = 0.7
+carga_ancho = 1.6
+carga_dano = 30
+anillo_balas = 16
+bala_vel = 7
+bala_dano = 12
+bala_radio = 0.35
+lluvia_n = 8
+lluvia_ancho = 10
+lluvia_alto = 7
+lluvia_radio = 1.1
+lluvia_dano = 16
+lluvia_aviso = 1.6
+es = "Cell"
+en = "Cell"
+
+[[jefe]]
+id = "freezer"
+fid = 185                  # forma final (freezer_4 en el manifiesto)
+fases_fid = [183, 184, 185]   # SUR-8: fases por vida (66 % y 33 %; 50 % con dos): 2.a forma -> 3.a -> final (modelo del manifiesto)
+fases_forma = [2, 3, 4]
+vida = 7500
+velocidad = 2.6
+dano = 18
+radio = 0.9
+escala = 1.7
+cada = 4.5
+aviso = 1.1
+carga_vel = 18
+carga_dura = 0.6
+carga_ancho = 1.4
+carga_dano = 28
+anillo_balas = 20
+bala_vel = 8
+bala_dano = 11
+bala_radio = 0.33
+lluvia_n = 10
+lluvia_ancho = 11
+lluvia_alto = 7
+lluvia_radio = 1.0
+lluvia_dano = 15
+lluvia_aviso = 1.5
+es = "Freezer"
+en = "Frieza"
+
+[[jefe]]
+id = "superbuu"
+fid = 133
+vida = 9000
+velocidad = 2.3
+dano = 22
+radio = 1.0
+escala = 1.8
+cada = 5
+aviso = 1.2
+carga_vel = 15
+carga_dura = 0.8
+carga_ancho = 1.8
+carga_dano = 30
+anillo_balas = 18
+bala_vel = 7
+bala_dano = 12
+bala_radio = 0.38
+lluvia_n = 12
+lluvia_ancho = 12
+lluvia_alto = 8
+lluvia_radio = 1.1
+lluvia_dano = 16
+lluvia_aviso = 1.6
+es = "Super Buu"
+en = "Super Buu"
+
+[[jefe]]
+id = "cooler"
+fid = 167                  # forma final (cooler_2 en el manifiesto)
+fases_fid = [166, 167]   # SUR-8: fases por vida (66 % y 33 %; 50 % con dos): base -> final (modelo del manifiesto)
+fases_forma = [0, 1]
+vida = 8500
+velocidad = 2.4
+dano = 20
+radio = 1.0
+escala = 1.8
+cada = 4.8
+aviso = 1.15
+carga_vel = 19
+carga_dura = 0.65
+carga_ancho = 1.6
+carga_dano = 30
+anillo_balas = 22
+bala_vel = 7.5
+bala_dano = 12
+bala_radio = 0.35
+lluvia_n = 12
+lluvia_ancho = 12
+lluvia_alto = 8
+lluvia_radio = 1.1
+lluvia_dano = 16
+lluvia_aviso = 1.5
+es = "Cooler"
+en = "Cooler"
+
+# ------------------------------------------------------------------ recogibles (arte de la tanda 3: res/survivors/01_recogibles)
+# gemas: azul por debajo de gema_verde de exp, verde hasta gema_roja, roja desde ahi (solo cambia el dibujo).
+# capsula/iman/bomba/reloj/zeni: probabilidad de que lo suelte cada enemigo derrotado (una partida tumba unos 3000-6000).
+[recogibles]
+gema_verde = 3
+gema_roja = 10
+capsula = 0.003
+iman = 0.001
+bomba = 0.001
+reloj = 0.001
+zeni = 0.02
+cura = 0.3             # capsula: +30 % de la vida maxima
+iman_dura = 4          # iman: segundos atrayendo TODAS las gemas
+iman_vel = 30
+bomba_dano = 400       # bomba: dano a todo lo que este a menos de bomba_radio del jugador (la pantalla entera)
+bomba_radio = 18
+reloj_dura = 5         # reloj: segundos con la horda congelada
+reloj_jefe = 0.5       # reloj: el jefe no se congela; va a esta fraccion de su ritmo (0,5 = a la mitad)
+zeni_valor = 25         # tanda 4: los zeni se gastan en la tienda (antes 10)
+victoria_tras = 5      # segundos entre la caida del jefe y la victoria (para coger su cofre)
+
+# ------------------------------------------------------------------ oleadas: desde el minuto 'minuto' (sobre 15)
+# ritmo = apariciones/s; tope = enemigos a la vez; tipos = peso de cada enemigo (orden de arriba); vida = multiplicador
+# R16: conservar al regenerar: crecimiento de vida al 30 % y ritmo -15 % desde el minuto 3; jefes aparte.
+[[oleada]]
+minuto = 0
+ritmo = 1.5
+tope = 40
+tipos = [1, 0, 0, 0, 0, 0]
+vida = 1
+
+[[oleada]]
+minuto = 1
+ritmo = 1.5
+tope = 45
+tipos = [1, 0.3, 0, 0, 0, 0]
+vida = 1.03
+
+[[oleada]]
+minuto = 2
+ritmo = 2
+tope = 60
+tipos = [1, 0.5, 0.2, 0, 0, 0]
+vida = 1.06
+
+[[oleada]]
+minuto = 3
+ritmo = 2.125
+tope = 80
+tipos = [0.8, 0.5, 0.3, 0.3, 0, 0]
+vida = 1.09
+
+[[oleada]]
+minuto = 4
+ritmo = 2.55
+tope = 100
+tipos = [0.6, 0.5, 0.4, 0.6, 0, 0.02]
+vida = 1.12
+
+[[oleada]]
+minuto = 5
+ritmo = 2.975
+tope = 120
+tipos = [0.4, 0.5, 0.5, 1, 0, 0.03]
+vida = 1.165
+
+[[oleada]]
+minuto = 6
+ritmo = 3.4
+tope = 140
+tipos = [0.3, 0.6, 0.5, 1, 0.2, 0.04]
+vida = 1.21
+
+[[oleada]]
+minuto = 7
+ritmo = 3.825
+tope = 160
+tipos = [0.2, 0.6, 0.6, 1, 0.4, 0.05]
+vida = 1.255
+
+[[oleada]]
+minuto = 8
+ritmo = 4.25
+tope = 180
+tipos = [0.1, 0.6, 0.6, 1, 0.6, 0.05]
+vida = 1.3
+
+[[oleada]]
+minuto = 9
+ritmo = 4.675
+tope = 200
+tipos = [0, 0.6, 0.7, 0.8, 0.8, 0.06]
+vida = 1.36
+
+[[oleada]]
+minuto = 10
+ritmo = 5.1
+tope = 230
+tipos = [0, 0.6, 0.7, 0.8, 1, 0.06]
+vida = 1.42
+
+[[oleada]]
+minuto = 11
+ritmo = 5.525
+tope = 260
+tipos = [0, 0.7, 0.8, 0.7, 1, 0.07]
+vida = 1.48
+
+[[oleada]]
+minuto = 12
+ritmo = 5.95
+tope = 300
+tipos = [0, 0.8, 0.8, 0.6, 1, 0.08]
+vida = 1.54
+
+[[oleada]]
+minuto = 13
+ritmo = 6.8
+tope = 340
+tipos = [0, 0.8, 0.9, 0.5, 1, 0.08]
+vida = 1.6
+
+[[oleada]]
+minuto = 14
+ritmo = 7.65
+tope = 400
+tipos = [0, 0.8, 1, 0.5, 1, 0.1]
+vida = 1.69
+
+# ------------------------------------------------------------------ tanda 4: rompibles
+# Salen por el mundo de forma determinista (celdas de 'celda' de lado; una con probabilidad 'densidad'). Se rompen con cualquier
+# golpe de tecnica (vida baja), quedan rotos en el mismo sitio y sueltan: una gema de 'exp' (0 = ninguna) y como mucho un objeto
+# de 'suelta' = probabilidades de [capsula, iman, bomba, reloj, zeni, cofre]. Arte: tanda4/02_rompibles/rompible_<id>_{entero,roto}.png
+[rompibles]
+celda = 9
+densidad = 0.2
+
+[[rompible]]
+id = "caja_madera"
+vida = 5
+exp = 2
+suelta = [0.06, 0.02, 0.02, 0.02, 0.35, 0]
+
+[[rompible]]
+id = "barril"
+vida = 8
+exp = 3
+suelta = [0.10, 0.03, 0.03, 0.03, 0.30, 0]
+
+[[rompible]]
+id = "vasija"
+vida = 4
+exp = 0
+suelta = [0.05, 0.02, 0.02, 0.02, 0.55, 0]
+
+[[rompible]]
+id = "capsula_almacenaje"
+vida = 12
+exp = 2
+suelta = [0.25, 0.08, 0.08, 0.08, 0.20, 0]
+
+[[rompible]]
+id = "roca_cristales"
+vida = 15
+exp = 10
+suelta = [0.04, 0.02, 0.02, 0.02, 0.25, 0]
+
+[[rompible]]
+id = "cofre_viejo"
+vida = 20
+exp = 3
+suelta = [0.05, 0.03, 0.03, 0.03, 0.55, 0.06]
+
+# ------------------------------------------------------------------ tanda 4: escenarios (orden = orden del mapa; se desbloquea el siguiente
+# al ganar o al llegar al minuto 10 en el anterior). enemigos = los 6 huecos de las oleadas (ids de [[enemigo]]); ambiente = capas de
+# tanda4/03_ambiente con su opacidad; rayo_cada = s de media entre rayos avisados (0 = sin rayos); vida/ritmo = multiplicadores de la horda.
+# [escenario.decorado]: el sistema de la llanura (zonas de suelo con 4 variantes: la base 03_fondos/<id>/fondo_<id>_suelo.png y las 3 de
+# 'suelos'; manchas de transicion con su reparto, opacidad y tamano; adornos por celda con su ancla_y; 'planos' = indices de adornos que
+# van con el suelo, debajo de todo). Rutas relativas a res/survivors.
+[[escenario]]
+id = "llanura"
+es = "Llanura"
+en = "Plains"
+desc_es = "Hierba, lluvia y algún rayo. Aquí empieza todo."
+desc_en = "Grass, rain and the odd lightning bolt. It all starts here."
+jefe = "cell"
+enemigos = ["saibaman", "saibaman_rapido", "saibaman_duro", "celljr", "celljr_oscuro", "elite_recoome"]
+rompibles = ["caja_madera", "barril", "vasija", "cofre_viejo"]
+ambiente = ["lluvia", "hojas"]
+ambiente_alfa = [0.8, 0.75]
+vida = 1.0
+ritmo = 1.0
+rayo_cada = 26
+rayo_aviso = 1.4
+rayo_radio = 2.2
+rayo_dano = 22
+rayo_dano_enemigos = 60
+[escenario.decorado]
+color = "3A523C"
+suelos = ["05_llanura/suelos/fondo_llanura_suelo_02.png", "05_llanura/suelos/fondo_llanura_suelo_03.png", "05_llanura/suelos/fondo_llanura_suelo_04.png"]
+manchas = ["05_llanura/transiciones/llanura_transicion_tierra.png", "05_llanura/transiciones/llanura_transicion_hierba_seca.png", "05_llanura/transiciones/llanura_transicion_charco.png", "05_llanura/transiciones/llanura_transicion_ceniza.png"]
+reparto = [4, 3, 2, 1]
+manchas_alfa = [1, 1, 1, 0.55]
+manchas_tam = [1, 1, 1, 0.65]   # la ceniza (muy oscura): la menos frecuente, menor y mas transparente
+adornos = ["05_llanura/adornos/llanura_roca_01.png", "05_llanura/adornos/llanura_roca_02.png", "05_llanura/adornos/llanura_roca_03.png", "05_llanura/adornos/llanura_roca_04.png", "05_llanura/adornos/llanura_arbusto_01.png", "05_llanura/adornos/llanura_arbusto_02.png", "05_llanura/adornos/llanura_arbusto_03.png", "05_llanura/adornos/llanura_crater_01.png", "05_llanura/adornos/llanura_crater_02.png", "05_llanura/adornos/llanura_crater_03.png", "05_llanura/adornos/llanura_tronco_01.png", "05_llanura/adornos/llanura_tronco_02.png", "05_llanura/adornos/llanura_tronco_03.png", "05_llanura/adornos/llanura_restos_01.png", "05_llanura/adornos/llanura_restos_02.png", "05_llanura/adornos/llanura_restos_03.png"]
+anclas = [206, 251, 242, 201, 221, 238, 221, 221, 212, 229, 216, 243, 251, 239, 219, 239]
+planos = [7, 8, 9]   # crateres
+
+[[escenario]]
+id = "desierto"
+es = "Desierto"
+en = "Desert"
+desc_es = "Dunas, cactus y tormentas de arena."
+desc_en = "Dunes, cacti and sandstorms."
+jefe = "freezer"
+enemigos = ["saibaman_rapido", "saibaman", "celljr", "saibaman_duro", "celljr_oscuro", "elite_nappa"]
+rompibles = ["vasija", "barril", "capsula_almacenaje", "cofre_viejo"]
+ambiente = ["arena"]
+ambiente_alfa = [0.5]
+vida = 1.35
+ritmo = 1.25
+rayo_cada = 0
+[escenario.decorado]
+color = "B08A58"
+suelos = ["tanda4/01_escenarios/desierto/suelos/fondo_desierto_suelo_02.png", "tanda4/01_escenarios/desierto/suelos/fondo_desierto_suelo_03.png", "tanda4/01_escenarios/desierto/suelos/fondo_desierto_suelo_04.png"]
+manchas = ["tanda4/01_escenarios/desierto/transiciones/desierto_transicion_arena_fina.png", "tanda4/01_escenarios/desierto/transiciones/desierto_transicion_arena_oscura.png", "tanda4/01_escenarios/desierto/transiciones/desierto_transicion_piedrecillas.png", "tanda4/01_escenarios/desierto/transiciones/desierto_transicion_tierra_agrietada.png"]
+reparto = [3, 3, 2, 2]
+manchas_alfa = [1, 1, 1, 1]
+manchas_tam = [1, 1, 1, 1]
+adornos = ["tanda4/01_escenarios/desierto/adornos/desierto_roca_01.png", "tanda4/01_escenarios/desierto/adornos/desierto_roca_02.png", "tanda4/01_escenarios/desierto/adornos/desierto_roca_03.png", "tanda4/01_escenarios/desierto/adornos/desierto_roca_04.png", "tanda4/01_escenarios/desierto/adornos/desierto_cactus_01.png", "tanda4/01_escenarios/desierto/adornos/desierto_cactus_02.png", "tanda4/01_escenarios/desierto/adornos/desierto_cactus_03.png", "tanda4/01_escenarios/desierto/adornos/desierto_cactus_04.png", "tanda4/01_escenarios/desierto/adornos/desierto_restos_01.png", "tanda4/01_escenarios/desierto/adornos/desierto_restos_02.png", "tanda4/01_escenarios/desierto/adornos/desierto_restos_03.png", "tanda4/01_escenarios/desierto/adornos/desierto_restos_04.png", "tanda4/01_escenarios/desierto/adornos/desierto_duna_01.png", "tanda4/01_escenarios/desierto/adornos/desierto_duna_02.png", "tanda4/01_escenarios/desierto/adornos/desierto_duna_03.png", "tanda4/01_escenarios/desierto/adornos/desierto_duna_04.png"]
+anclas = [210, 251, 237, 184, 251, 240, 251, 251, 233, 220, 225, 200, 190, 172, 176, 193]
+planos = [12, 13, 14, 15]   # dunas pequenas
+
+[[escenario]]
+id = "ruinas"
+es = "Ruinas"
+en = "Ruins"
+desc_es = "Columnas rotas, niebla baja y rayos."
+desc_en = "Broken columns, low fog and lightning."
+jefe = "superbuu"
+enemigos = ["celljr", "saibaman", "celljr_oscuro", "saibaman_duro", "saibaman_rapido", "elite_dabura"]
+rompibles = ["vasija", "caja_madera", "roca_cristales", "cofre_viejo"]
+ambiente = ["niebla", "chispas"]
+ambiente_alfa = [0.4, 0.85]
+vida = 1.0
+ritmo = 1.0
+rayo_cada = 32
+rayo_aviso = 1.4
+rayo_radio = 2.2
+rayo_dano = 22
+rayo_dano_enemigos = 60
+[escenario.decorado]
+color = "5A5650"
+suelos = ["tanda4/01_escenarios/ruinas/suelos/fondo_ruinas_suelo_02.png", "tanda4/01_escenarios/ruinas/suelos/fondo_ruinas_suelo_03.png", "tanda4/01_escenarios/ruinas/suelos/fondo_ruinas_suelo_04.png"]
+manchas = ["tanda4/01_escenarios/ruinas/transiciones/ruinas_transicion_polvo.png", "tanda4/01_escenarios/ruinas/transiciones/ruinas_transicion_escombros.png", "tanda4/01_escenarios/ruinas/transiciones/ruinas_transicion_musgo.png", "tanda4/01_escenarios/ruinas/transiciones/ruinas_transicion_ceniza.png"]
+reparto = [3, 3, 2, 2]
+manchas_alfa = [1, 1, 1, 1]
+manchas_tam = [1, 1, 1, 1]
+adornos = ["tanda4/01_escenarios/ruinas/adornos/ruinas_columna_01.png", "tanda4/01_escenarios/ruinas/adornos/ruinas_columna_02.png", "tanda4/01_escenarios/ruinas/adornos/ruinas_columna_03.png", "tanda4/01_escenarios/ruinas/adornos/ruinas_columna_04.png", "tanda4/01_escenarios/ruinas/adornos/ruinas_muro_01.png", "tanda4/01_escenarios/ruinas/adornos/ruinas_muro_02.png", "tanda4/01_escenarios/ruinas/adornos/ruinas_muro_03.png", "tanda4/01_escenarios/ruinas/adornos/ruinas_muro_04.png", "tanda4/01_escenarios/ruinas/adornos/ruinas_estatua_01.png", "tanda4/01_escenarios/ruinas/adornos/ruinas_estatua_02.png", "tanda4/01_escenarios/ruinas/adornos/ruinas_estatua_03.png", "tanda4/01_escenarios/ruinas/adornos/ruinas_estatua_04.png", "tanda4/01_escenarios/ruinas/adornos/ruinas_losa_01.png", "tanda4/01_escenarios/ruinas/adornos/ruinas_losa_02.png", "tanda4/01_escenarios/ruinas/adornos/ruinas_losa_03.png", "tanda4/01_escenarios/ruinas/adornos/ruinas_losa_04.png"]
+anclas = [252, 252, 252, 252, 252, 252, 252, 252, 252, 252, 252, 252, 252, 252, 252, 252]
+planos = [12, 13, 14, 15]   # losas
+
+[[escenario]]
+id = "glaciar"
+es = "Glaciar"
+en = "Glacier"
+desc_es = "Hielo, pinos nevados y una nevada sin fin."
+desc_en = "Ice, snowy pines and endless snowfall."
+jefe = "cooler"
+enemigos = ["saibaman_duro", "celljr", "saibaman_rapido", "celljr_oscuro", "saibaman", "elite_ginyu"]
+rompibles = ["roca_cristales", "capsula_almacenaje", "caja_madera", "barril"]
+ambiente = ["nieve"]
+ambiente_alfa = [0.85]
+vida = 1.12
+ritmo = 1.06
+rayo_cada = 0
+[escenario.decorado]
+color = "BCD2E6"
+suelos = ["tanda4/01_escenarios/glaciar/suelos/fondo_glaciar_suelo_02.png", "tanda4/01_escenarios/glaciar/suelos/fondo_glaciar_suelo_03.png", "tanda4/01_escenarios/glaciar/suelos/fondo_glaciar_suelo_04.png"]
+manchas = ["tanda4/01_escenarios/glaciar/transiciones/glaciar_transicion_nieve.png", "tanda4/01_escenarios/glaciar/transiciones/glaciar_transicion_hielo_azul.png", "tanda4/01_escenarios/glaciar/transiciones/glaciar_transicion_escarcha.png", "tanda4/01_escenarios/glaciar/transiciones/glaciar_transicion_agua_helada.png"]
+reparto = [3, 3, 2, 2]
+manchas_alfa = [1, 1, 1, 1]
+manchas_tam = [1, 1, 1, 1]
+adornos = ["tanda4/01_escenarios/glaciar/adornos/glaciar_hielo_01.png", "tanda4/01_escenarios/glaciar/adornos/glaciar_hielo_02.png", "tanda4/01_escenarios/glaciar/adornos/glaciar_hielo_03.png", "tanda4/01_escenarios/glaciar/adornos/glaciar_hielo_04.png", "tanda4/01_escenarios/glaciar/adornos/glaciar_pino_01.png", "tanda4/01_escenarios/glaciar/adornos/glaciar_pino_02.png", "tanda4/01_escenarios/glaciar/adornos/glaciar_pino_03.png", "tanda4/01_escenarios/glaciar/adornos/glaciar_pino_04.png", "tanda4/01_escenarios/glaciar/adornos/glaciar_grieta_01.png", "tanda4/01_escenarios/glaciar/adornos/glaciar_grieta_02.png", "tanda4/01_escenarios/glaciar/adornos/glaciar_grieta_03.png", "tanda4/01_escenarios/glaciar/adornos/glaciar_grieta_04.png", "tanda4/01_escenarios/glaciar/adornos/glaciar_nieve_01.png", "tanda4/01_escenarios/glaciar/adornos/glaciar_nieve_02.png", "tanda4/01_escenarios/glaciar/adornos/glaciar_nieve_03.png", "tanda4/01_escenarios/glaciar/adornos/glaciar_nieve_04.png"]
+anclas = [208, 251, 236, 189, 251, 243, 251, 251, 191, 215, 223, 177, 252, 252, 252, 252]
+planos = [8, 9, 10, 11]   # grietas
+
+# ------------------------------------------------------------------ tanda 4: dificultad (se elige en el mapa)
+# vida/dano: de la horda y del jefe; zeni: lo que vale cada moneda. Victoria en dificil = medalla de platino.
+[dificultad.normal]
+vida = 0.50   # SUR3: bot C10 medio, 24 partidas por dificultad
+dano = 0.30
+dano_ajuste = 0.26 # SUR-05 (5/12): 0.26 = 53,7 % al jefe en 360 partidas simuladas (mando_medio, semillas 5000/7000/9000); 0.30 da 46 %
+zeni = 1
+
+[dificultad.dificil]
+vida = 1.5
+dano = 1.3
+zeni = 1.75
+
+# C09: tercera dificultad (la lee el cargador cuando P1 sube DefDificultad a 3; hasta entonces se ignora)
+[dificultad.extremo]
+vida = 1.8
+dano = 1.55
+zeni = 2.5
+
+# ------------------------------------------------------------------ tanda 4: racha de derrotados (contador del marcador)
+# sube con cada derrotado y se apaga a los 'dura' s sin derrotar; mientras dura, +exp por derrotado de la racha (tope 'tope')
+[racha]
+dura = 3
+exp = 0.002
+tope = 0.2
+
+# ------------------------------------------------------------------ tanda 4: tienda de zeni entre partidas (10 mejoras permanentes)
+# Botón Y en la elección de luchador. Los zeni de cada partida se suman. 5 niveles; precios = coste de cada nivel (1..5).
+# efecto: vida_max (+puntos), velocidad, dano, recarga, area, exp (fraccion por nivel), recogida (iman), suerte (caidas de objetos),
+# zeni (zeni extra) y reanimar (una vida extra por partida; por_nivel = fraccion de la vida con la que vuelves).
+# Guardado: user_data/dbz3/survivors_progreso.toml (aparte; .bak = la version anterior).
+[[mejora_permanente]]
+id = "vida"
+icono = "encargo4/tienda_vida.png"
+efecto = "vida_max"
+por_nivel = 10
+precios = [100, 200, 350, 600, 900]
+es = "Vida"
+en = "Health"
+desc_es = "+10 de vida máxima por nivel."
+desc_en = "+10 max health per level."
+
+[[mejora_permanente]]
+id = "velocidad"
+icono = "encargo4/tienda_velocidad.png"
+efecto = "velocidad"
+por_nivel = 0.04
+precios = [100, 200, 350, 600, 900]
+es = "Velocidad"
+en = "Speed"
+desc_es = "Te mueves un 4 % más rápido por nivel."
+desc_en = "Move 4% faster per level."
+
+[[mejora_permanente]]
+id = "dano"
+icono = "encargo4/tienda_dano.png"
+efecto = "dano"
+por_nivel = 0.06
+precios = [150, 300, 500, 800, 1200]
+es = "Daño"
+en = "Damage"
+desc_es = "Las técnicas hacen un 6 % más de daño por nivel."
+desc_en = "Techniques deal 6% more damage per level."
+
+[[mejora_permanente]]
+id = "recarga"
+icono = "encargo4/tienda_recarga.png"
+efecto = "recarga"
+por_nivel = 0.04
+precios = [150, 300, 500, 800, 1200]
+es = "Recarga"
+en = "Cooldown"
+desc_es = "Las técnicas se recargan un 4 % antes por nivel."
+desc_en = "Techniques recharge 4% faster per level."
+
+[[mejora_permanente]]
+id = "area"
+icono = "encargo4/tienda_area.png"
+efecto = "area"
+por_nivel = 0.05
+precios = [150, 300, 500, 800, 1200]
+es = "Área"
+en = "Area"
+desc_es = "Las técnicas abarcan un 5 % más por nivel."
+desc_en = "Techniques cover 5% more area per level."
+
+[[mejora_permanente]]
+id = "suerte"
+icono = "encargo4/tienda_suerte.png"
+efecto = "suerte"
+por_nivel = 0.15
+precios = [100, 200, 350, 600, 900]
+es = "Suerte"
+en = "Luck"
+desc_es = "Los enemigos y los objetos rotos sueltan un 15 % más por nivel."
+desc_en = "Enemies and broken objects drop 15% more per level."
+
+[[mejora_permanente]]
+id = "iman"
+icono = "encargo4/tienda_iman.png"
+efecto = "recogida"
+por_nivel = 0.12
+precios = [80, 160, 300, 500, 800]
+es = "Imán"
+en = "Magnet"
+desc_es = "Atraes las gemas desde un 12 % más lejos por nivel."
+desc_en = "Attract gems from 12% farther per level."
+
+[[mejora_permanente]]
+id = "zeni_extra"
+icono = "encargo4/tienda_zeni_extra.png"
+efecto = "zeni"
+por_nivel = 0.1
+precios = [100, 200, 350, 600, 900]
+es = "Zenie extra"
+en = "Extra Zenie"
+desc_es = "Cada moneda vale un 10 % más por nivel."
+desc_en = "Each coin is worth 10% more per level."
+
+[[mejora_permanente]]
+id = "experiencia_extra"
+icono = "encargo4/tienda_experiencia_extra.png"
+efecto = "exp"
+por_nivel = 0.05
+precios = [150, 300, 500, 800, 1200]
+es = "Experiencia extra"
+en = "Extra Experience"
+desc_es = "Ganas un 5 % más de experiencia por nivel."
+desc_en = "Gain 5% more experience per level."
+
+[[mejora_permanente]]
+id = "reanimar"
+icono = "encargo4/tienda_reanimar.png"
+efecto = "reanimar"
+por_nivel = 0.2
+precios = [400, 600, 900, 1300, 1800]
+es = "Reanimar"
+en = "Revive"
+desc_es = "Una vida extra por partida: vuelves con un 20 % de la vida por nivel."
+desc_en = "One extra life per run: you come back with 20% health per level."
+
+[[mejora_permanente]]
+id = "defensa"
+icono = "utilidad_10"
+efecto = "armadura"
+por_nivel = 0.06
+precios = [120, 240, 420, 700, 1100]
+es = "Defensa"
+en = "Defense"
+desc_es = "Recibes un 6 % menos de daño por nivel."
+desc_en = "Take 6% less damage per level."
+
+[[mejora_permanente]]
+id = "duracion"
+icono = "utilidad_06"
+efecto = "duracion"
+por_nivel = 0.1
+precios = [120, 240, 420, 700, 1100]
+es = "Duración"
+en = "Duration"
+desc_es = "Tus técnicas duran un 10 % más por nivel."
+desc_en = "Your techniques last 10% longer per level."
+
+[[mejora_permanente]]
+id = "cantidad"
+icono = "fisica_12"
+efecto = "cantidad"
+por_nivel = 0.25
+precios = [300, 500, 800, 1200, 1700]
+es = "Cantidad"
+en = "Amount"
+desc_es = "+1 proyectil en tus técnicas al nivel 4."
+desc_en = "+1 projectile in your techniques at level 4."
+
+[[mejora_permanente]]
+id = "resorteo"
+icono = "utilidad_04"
+efecto = "resorteo"
+por_nivel = 0.15
+precios = [100, 200, 350, 600, 900]
+es = "Re-sorteo barato"
+en = "Cheap reroll"
+desc_es = "Volver a sortear cuesta un 15 % menos por nivel."
+desc_en = "Rerolling costs 15% less per level."
+
+[[mejora_permanente]]
+id = "salto"
+icono = "utilidad_07"
+efecto = "salto"
+por_nivel = 0.05
+precios = [100, 200, 350, 600, 900]
+es = "Saltos"
+en = "Skips"
+desc_es = "Saltar una subida da más zenie (+20 %) y más vida (+5 %) por nivel."
+desc_en = "Skipping a level-up gives more zenie (+20%) and more health (+5%) per level."
+
+[[mejora_permanente]]
+id = "destierro"
+icono = "utilidad_12"
+efecto = "desterro"
+por_nivel = 1
+precios = [200, 400, 700, 1100, 1600]
+es = "Destierros"
+en = "Banishes"
+desc_es = "+1 destierro por partida por nivel."
+desc_en = "+1 banish per run per level."
+
+[[mejora_permanente]]
+id = "maldicion"
+icono = "fisica_14"
+efecto = "maldicion"
+por_nivel = 0.05
+precios = [150, 300, 500, 800, 1200]
+es = "Maldición"
+en = "Curse"
+desc_es = "Más enemigos, experiencia y zenie: un 5 % más por nivel. Riesgo y recompensa."
+desc_en = "More enemies, experience and zenie: 5% more per level. Risk and reward."
+
+[[mejora_permanente]]
+id = "crecimiento"
+icono = "fisica_10"
+efecto = "crecimiento"
+por_nivel = 0.002
+precios = [200, 400, 700, 1100, 1600]
+es = "Crecimiento"
+en = "Growth"
+desc_es = "+0,2 % de daño por cada nivel de tu luchador, por nivel de mejora."
+desc_en = "+0.2% damage per fighter level, per upgrade level."
+
+# ====================================================================================================================================
+# CONTENIDO V2 (P3, ajuste dbz3_survivors_contenido_v2). Todo lo de abajo se anade al final: los indices de lo de siempre no cambian.
+# Los textos van en es/en; fr, de, it, pt y ja salen de res/ingame_ui/i18n_modos.toml (clave = texto ingles).
+# ====================================================================================================================================
+
+# ------------------------------------------------------------------ C01: 5 luchadores nuevos (modelos y clips de B3 de tactics_manifest.toml)
+# "pasiva propia" (ficha de la ronda): hasta que P1 anada el campo, cada luchador la lleva en sus cifras y en su descripcion.
+[[personaje]]
+id = "gohan"
+fid = 235
+tecnica = "masenko"
+vida = 95
+velocidad = 5.0
+recogida = 2.5
+es = "Gohan"
+en = "Gohan"
+desc_es = "Poder oculto: su Masenko arranca fuerte."
+desc_en = "Hidden power: his Masenko starts strong."
+
+[[personaje]]
+id = "krilin"
+fid = 327
+tecnica = "kienzan"
+vida = 85
+velocidad = 5.4
+recogida = 3.4
+es = "Krilin"
+en = "Krillin"
+desc_es = "Rápido y con imán largo: sus Kienzan giran solos."
+desc_en = "Fast with a long pickup range: his Destructo Discs spin on their own."
+
+[[personaje]]
+id = "trunks"
+fid = 390
+tecnica = "corte_espada"
+vida = 110
+velocidad = 5.4
+recogida = 2.5
+es = "Trunks del futuro"
+en = "Future Trunks"
+desc_es = "Espadachín: corta a todo lo que se le acerca."
+desc_en = "Swordsman: cuts down whatever gets close."
+
+[[personaje]]
+id = "tenshinhan"
+fid = 400
+tecnica = "kikoho"
+vida = 90
+velocidad = 4.9
+recogida = 2.5
+es = "Ten Shin Han"
+en = "Tien Shinhan"
+desc_es = "Disparo devastador de recarga lenta."
+desc_en = "Devastating shot with a slow recharge."
+
+[[personaje]]
+id = "gotenks"
+fid = 298
+tecnica = "fantasmas"
+vida = 80
+velocidad = 5.6
+recogida = 2.8
+es = "Gotenks"
+en = "Gotenks"
+desc_es = "Frágil y veloz: sus fantasmas explotan sobre la horda."
+desc_en = "Fragile and quick: his ghosts blow up on the horde."
+
+# ------------------------------------------------------------------ C02: 12 tecnicas nuevas (arquetipos de siempre con el efecto de B3 de cada una)
+[[tecnica]]
+id = "masenko"
+icono = "ki_07"
+arquetipo = "rayo"
+color = "FFCC33"
+dano = [11, 15, 19, 25, 32]
+recarga = [2.2, 2.0, 1.8, 1.6, 1.4]
+area = [0.6, 0.7, 0.8, 0.9, 1.0]
+cantidad = [1, 1, 2, 2, 3]
+alcance = 8
+duracion = 0.35
+tick = 0.2
+es = "Masenko"
+en = "Masenko-ha"
+desc_es = "Ráfaga de rayos cortos y rápidos hacia delante."
+desc_en = "A burst of short, fast beams straight ahead."
+
+[[tecnica]]
+id = "final_flash"
+icono = "ki_08"
+arquetipo = "rayo"
+color = "FFD966"
+dano = [34, 44, 56, 70, 90]
+recarga = [6.5, 6.0, 5.5, 5.0, 4.4]
+area = [1.5, 1.7, 1.9, 2.1, 2.4]
+cantidad = 1
+alcance = 13
+duracion = 0.9
+tick = 0.25
+es = "Final Flash"
+en = "Final Flash"
+desc_es = "Un rayo enorme que arrasa una línea entera."
+desc_en = "A huge beam that wipes out a whole line."
+
+[[tecnica]]
+id = "big_bang"
+icono = "ki_09"
+arquetipo = "explosion"
+color = "B266FF"
+dano = [26, 34, 44, 56, 72]
+recarga = [4.5, 4.2, 3.9, 3.5, 3.1]
+area = [2.2, 2.4, 2.6, 2.9, 3.2]
+cantidad = [1, 1, 2, 2, 3]
+alcance = 9
+duracion = 0.6
+tick = 0.5
+es = "Big Bang Attack"
+en = "Big Bang Attack"
+desc_es = "Estalla una gran bola sobre un enemigo lejano."
+desc_en = "Detonates a big sphere on a distant enemy."
+
+[[tecnica]]
+id = "burning_attack"
+icono = "ki_10"
+arquetipo = "teledirigida"
+color = "FF6633"
+dano = [22, 29, 37, 47, 60]
+recarga = [3.6, 3.3, 3.0, 2.7, 2.4]
+area = [0.8, 0.9, 1.0, 1.1, 1.2]
+cantidad = [1, 1, 1, 2, 2]
+alcance = 10
+velocidad = 11
+duracion = 3
+perfora = 3
+tick = 0.4
+es = "Burning Attack"
+en = "Burning Attack"
+desc_es = "Bola ardiente que persigue y atraviesa a 3 enemigos."
+desc_en = "A burning ball that chases and pierces 3 enemies."
+
+[[tecnica]]
+id = "corte_espada"
+icono = "fisica_02"
+arquetipo = "cono"
+color = "CCE6FF"
+dano = [22, 29, 37, 48, 62]
+recarga = [1.4, 1.3, 1.2, 1.1, 1.0]
+area = [3.4, 3.7, 4.0, 4.4, 4.8]
+cantidad = 1
+alcance = 4.5
+duracion = 0.25
+empuje = 0.8
+tick = 0.3
+es = "Corte de espada"
+en = "Sword slash"
+desc_es = "Tajo en abanico frente a ti."
+desc_en = "A fan-shaped slash in front of you."
+
+[[tecnica]]
+id = "kikoho"
+icono = "ki_11"
+arquetipo = "rayo"
+color = "FFF2A6"
+dano = [40, 52, 66, 82, 105]
+recarga = [4.4, 4.1, 3.8, 3.5, 3.1]
+area = [2.0, 2.2, 2.4, 2.6, 2.9]
+cantidad = 1
+alcance = 7
+duracion = 0.45
+empuje = 1.2
+tick = 0.3
+es = "Kikoho"
+en = "Tri-Beam"
+desc_es = "Triángulo de energía devastador, muy lento de recargar."
+desc_en = "A devastating triangle of energy, very slow to recharge."
+
+[[tecnica]]
+id = "taiyoken"
+icono = "ki_14"
+arquetipo = "onda"
+color = "FFFFFF"
+dano = [4, 5, 6, 8, 10]
+recarga = [6.0, 5.5, 5.0, 4.5, 4.0]
+area = [7, 8, 9, 10, 12]
+duracion = 0.5
+empuje = 4.5
+tick = 1.0
+es = "Taiyoken"
+en = "Solar Flare"
+desc_es = "Destello que lanza lejos a todos los que ve."
+desc_en = "A flash that throws away everyone who sees it."
+
+[[tecnica]]
+id = "fantasmas"
+icono = "ki_15"
+arquetipo = "teledirigida"
+color = "D9A6FF"
+dano = [16, 21, 27, 34, 44]
+recarga = [3.2, 3.0, 2.7, 2.4, 2.1]
+area = [1.2, 1.3, 1.4, 1.5, 1.7]
+cantidad = [2, 2, 3, 3, 4]
+alcance = 9
+velocidad = 7
+duracion = 2.2
+perfora = 0
+tick = 0.5
+es = "Fantasmas kamikaze"
+en = "Kamikaze Ghosts"
+desc_es = "Fantasmas que vuelan hacia el enemigo y explotan."
+desc_en = "Ghosts that fly to an enemy and explode."
+
+[[tecnica]]
+id = "genkidama"
+icono = "ki_18"
+arquetipo = "explosion"
+color = "66DDFF"
+dano = [90, 120, 155, 200, 260]
+recarga = [16, 15, 14, 13, 11.5]
+area = [5.0, 5.4, 5.8, 6.2, 6.8]
+cantidad = 1
+alcance = 7
+duracion = 1.0
+tick = 0.6
+es = "Genkidama"
+en = "Spirit Bomb"
+desc_es = "Tarda en recargar, pero lo deja todo en llamas."
+desc_en = "Slow to recharge, but it flattens everything."
+
+[[tecnica]]
+id = "kaioken"
+icono = "ki_19"
+arquetipo = "aura"
+color = "FF3322"
+dano = [9, 12, 15, 19, 24]
+recarga = [0.5, 0.5, 0.45, 0.4, 0.35]
+area = [2.4, 2.7, 3.0, 3.3, 3.7]
+duracion = 0.5
+tick = 0.4
+es = "Kaioken"
+en = "Kaioken"
+desc_es = "Aura roja: daña más a todo el que se acerca."
+desc_en = "A red aura: hurts everyone who gets close."
+
+[[tecnica]]
+id = "imagen_residual"
+icono = "ki_20"
+arquetipo = "orbita"
+color = "9FD6FF"
+dano = [10, 13, 17, 22, 28]
+recarga = [2.5, 2.4, 2.2, 2.0, 1.8]
+area = [0.9, 1.0, 1.1, 1.2, 1.3]
+cantidad = [2, 3, 3, 4, 5]
+alcance = 2.6
+velocidad = 3.2
+duracion = 4
+tick = 0.4
+es = "Imagen residual"
+en = "Afterimage"
+desc_es = "Copias tuyas que giran a tu alrededor."
+desc_en = "Copies of you that spin around you."
+
+[[tecnica]]
+id = "puno_dragon"
+icono = "fisica_03"
+arquetipo = "rayo_fino"
+color = "FFAA33"
+dano = [24, 31, 40, 51, 65]
+recarga = [3.0, 2.8, 2.5, 2.3, 2.0]
+area = [0.9, 1.0, 1.1, 1.2, 1.3]
+cantidad = [1, 1, 1, 2, 2]
+alcance = 11
+duracion = 0.4
+perfora = -1
+tick = 0.3
+es = "Puño del dragón"
+en = "Dragon Fist"
+desc_es = "Un dragón de energía que perfora a toda la horda."
+desc_en = "An energy dragon that pierces the whole horde."
+
+# ------------------------------------------------------------------ C03: 8 evoluciones nuevas (12 en total, una por tecnica base de siempre)
+# requisito: tecnica base al nivel 5 + su pasiva (se ve en la carta: "Evoluciona: <tecnica> 5 + <pasiva>")
+[[evolucion]]
+id = "bola_ki_suprema"
+base = "bola_ki"
+pasiva = "velocidad"
+icono = "evolucion_03"
+arquetipo = "teledirigida"
+color = "FFE066"
+dano = 36
+recarga = 1.6
+area = 1.4
+cantidad = 4
+alcance = 12
+velocidad = 11
+duracion = 3
+perfora = -1
+tick = 0.3
+es = "Bola de ki suprema"
+en = "Supreme Ki Blast"
+desc_es = "Cuatro bolas que persiguen y atraviesan toda la horda."
+desc_en = "Four balls that chase and pierce the whole horde."
+
+[[evolucion]]
+id = "supernova"
+base = "estallido"
+pasiva = "recogida"
+icono = "evolucion_04"
+arquetipo = "estallido"
+color = "FFAA66"
+dano = 30
+recarga = 2.2
+area = 1.5
+cantidad = 16
+alcance = 9
+velocidad = 10
+duracion = 1.4
+perfora = 2
+tick = 0.3
+es = "Supernova"
+en = "Supernova"
+desc_es = "Un estallido de 16 bolas en todas direcciones."
+desc_en = "A burst of 16 balls in every direction."
+
+[[evolucion]]
+id = "makankosappo_perforante"
+base = "makankosappo"
+pasiva = "experiencia"
+icono = "evolucion_05"
+arquetipo = "rayo_fino"
+color = "FFCC00"
+dano = 70
+recarga = 1.8
+area = 1.1
+cantidad = 3
+alcance = 16
+duracion = 0.5
+perfora = -1
+tick = 0.25
+es = "Makankosappo perforante"
+en = "Piercing Special Beam Cannon"
+desc_es = "Tres rayos en espiral que lo atraviesan todo."
+desc_en = "Three spiralling beams that pierce everything."
+
+[[evolucion]]
+id = "combo_furioso"
+base = "golpe"
+pasiva = "regeneracion"
+icono = "evolucion_06"
+arquetipo = "cono"
+color = "FFFFFF"
+dano = 52
+recarga = 0.8
+area = 3.6
+cantidad = 1
+alcance = 3.6
+duracion = 0.25
+empuje = 1.5
+tick = 0.2
+es = "Combo furioso"
+en = "Furious combo"
+desc_es = "Golpes en abanico casi sin pausa."
+desc_en = "Fan-shaped strikes with barely a pause."
+
+[[evolucion]]
+id = "lluvia_explosiones"
+base = "explosion"
+pasiva = "area"
+icono = "evolucion_07"
+arquetipo = "explosion"
+color = "FF8844"
+dano = 62
+recarga = 2.4
+area = 3.0
+cantidad = 4
+alcance = 10
+duracion = 0.7
+tick = 0.4
+es = "Lluvia de explosiones"
+en = "Rain of explosions"
+desc_es = "Cuatro explosiones a la vez sobre enemigos distintos."
+desc_en = "Four explosions at once on different enemies."
+
+[[evolucion]]
+id = "bumeran_infinito"
+base = "bumeran"
+pasiva = "suerte"
+icono = "evolucion_08"
+arquetipo = "bumeran"
+color = "99FFCC"
+dano = 44
+recarga = 1.5
+area = 1.8
+cantidad = 3
+alcance = 9
+velocidad = 11
+duracion = 2.6
+perfora = -1
+tick = 0.3
+es = "Bumerán infinito"
+en = "Endless boomerang"
+desc_es = "Tres discos enormes que van y vuelven sin parar."
+desc_en = "Three huge discs that come and go non-stop."
+
+[[evolucion]]
+id = "barrera_energia"
+base = "barrera"
+pasiva = "vida"
+icono = "evolucion_09"
+arquetipo = "barrera"
+color = "66FFAA"
+dano = 40
+recarga = 1.2
+area = 4.0
+duracion = 3.5
+empuje = 2.5
+tick = 0.4
+es = "Barrera de energía"
+en = "Energy barrier"
+desc_es = "Un escudo grande que empuja y daña."
+desc_en = "A big shield that pushes and hurts."
+
+[[evolucion]]
+id = "onda_sismica"
+base = "onda"
+pasiva = "dano"
+icono = "evolucion_10"
+arquetipo = "onda"
+color = "BBEEFF"
+dano = 48
+recarga = 1.6
+area = 11
+duracion = 0.7
+empuje = 3
+tick = 0.8
+es = "Onda sísmica"
+en = "Seismic wave"
+desc_es = "Una onda enorme que lanza lejos a toda la pantalla."
+desc_en = "A huge wave that throws the whole screen away."
+
+# ------------------------------------------------------------------ C04: pasivas nuevas que ya se pueden cargar (suerte y zeni existen como efecto)
+[[pasiva]]
+id = "suerte"
+icono = "utilidad_01"
+efecto = "suerte"
+por_nivel = 0.15
+es = "Fortuna"
+en = "Fortune"
+desc_es = "+15 % de caídas y mejores cartas."
+desc_en = "+15% drops and better cards."
+
+[[pasiva]]
+id = "botin"
+icono = "utilidad_02"
+efecto = "zeni"
+por_nivel = 0.2
+es = "Botín de guerra"
+en = "Spoils of war"
+desc_es = "+20 % de zenie."
+desc_en = "+20% zenie."
+
+# Las otras 4 pasivas de C04 piden un efecto nuevo en juego.cpp (P1): armadura, duracion, cantidad, maldicion y crecimiento.
+# Preparadas (quitar el '#' cuando exista el efecto en kEfectos):
+# [[pasiva]]
+# id = "armadura"
+# icono = "fisica_05"
+# efecto = "armadura"        # menos dano recibido por golpe; tope 60 %
+# por_nivel = 0.08
+# es = "Armadura"
+# en = "Armor"
+# desc_es = "Recibes un 8 % menos de daño."
+# desc_en = "You take 8% less damage."
+# [[pasiva]]
+# id = "duracion"
+# icono = "utilidad_03"
+# efecto = "duracion"        # los efectos de las tecnicas duran mas
+# por_nivel = 0.12
+# es = "Duración"
+# en = "Duration"
+# desc_es = "Tus técnicas duran un 12 % más."
+# desc_en = "Your techniques last 12% longer."
+# [[pasiva]]
+# id = "cantidad"
+# icono = "utilidad_04"
+# efecto = "cantidad"        # +1 proyectil cada 2 niveles
+# por_nivel = 0.5
+# es = "Multiplicador"
+# en = "Amount"
+# desc_es = "+1 proyectil cada 2 niveles."
+# desc_en = "+1 projectile every 2 levels."
+# [[pasiva]]
+# id = "maldicion"
+# icono = "utilidad_06"
+# efecto = "maldicion"       # RIESGO: mas enemigos (+10 % por nivel) y mas zeni y exp (+10 %)
+# por_nivel = 0.1
+# es = "Maldición"
+# en = "Curse"
+# desc_es = "Más horda, pero más zenie y experiencia."
+# desc_en = "A bigger horde, but more zenie and experience."
+# [[pasiva]]
+# id = "crecimiento"
+# icono = "utilidad_07"
+# efecto = "crecimiento"     # +1 % de dano por nivel de personaje (sinergia con partidas largas)
+# por_nivel = 0.01
+# es = "Crecimiento"
+# en = "Growth"
+# desc_es = "+1 % de daño por cada nivel que tengas."
+# desc_en = "+1% damage for every level you have."
+
+# ------------------------------------------------------------------ C05: 7 enemigos nuevos (modelos de B3 ya horneados; la conducta propia la da P1 con el campo 'conducta')
+# conducta pedida a P1 (valor por defecto "persigue"): explota | dispara | invoca | absorbe | escudo
+[[enemigo]]
+id = "saibaman_explosivo"   # conducta: explota al tocar al jugador (area)
+fid = 371
+traje = 3                  # 21/11: colores alternativos oficiales de B3
+tono = 25                   # solo si el luchador no trae ese traje: giro suave (antes 40)
+vida = 8
+velocidad = 3.2
+dano = 12
+radio = 0.45
+exp = 2
+escala = 1.0
+
+[[enemigo]]
+id = "celljr_tirador"       # conducta: dispara (se mantiene a distancia)
+fid = 160
+traje = 2                  # 21/11: colores alternativos oficiales de B3
+tono = 335                   # solo si el luchador no trae ese traje: giro suave (antes 200)
+vida = 16
+velocidad = 1.8
+dano = 6
+radio = 0.5
+exp = 3
+escala = 1.0
+
+[[enemigo]]
+id = "soldado_freezer"
+fid = 366
+traje = 1                  # 21/11: colores alternativos oficiales de B3
+tono = 25                   # solo si el luchador no trae ese traje: giro suave (antes 220)
+vida = 26
+velocidad = 2.3
+dano = 7
+radio = 0.5
+exp = 3
+escala = 1.0
+
+[[enemigo]]
+id = "dabura_invocador"     # conducta: invoca (cada pocos segundos suelta 2 saibaman)
+fid = 176
+traje = 1                  # 21/11: colores alternativos oficiales de B3
+tono = 25                   # solo si el luchador no trae ese traje: giro suave (antes 300)
+vida = 60
+velocidad = 1.5
+dano = 8
+radio = 0.6
+exp = 6
+escala = 1.25
+
+[[enemigo]]
+id = "androide_absorbe"     # conducta: absorbe (cura a los que tiene cerca con lo que le pegas)
+fid = 345
+traje = 1                  # 21/11: colores alternativos oficiales de B3
+tono = 25                   # solo si el luchador no trae ese traje: giro suave (antes 130)
+vida = 40
+velocidad = 2.0
+dano = 9
+radio = 0.55
+exp = 5
+escala = 1.1
+
+[[enemigo]]
+id = "majin_escudo"         # conducta: escudo (inmune de frente hasta que se le rodea)
+fid = 133
+traje = 1                  # 21/11: colores alternativos oficiales de B3
+tono = 25                   # solo si el luchador no trae ese traje: giro suave (antes 330)
+vida = 70
+velocidad = 1.9
+dano = 10
+radio = 0.6
+exp = 7
+escala = 1.2
+
+[[enemigo]]
+id = "elite_cell_perfecto"
+fid = 146
+traje = 1                  # 21/11: colores alternativos oficiales de B3
+tono = 25                   # solo si el luchador no trae ese traje: giro suave (antes 40)
+vida = 420
+velocidad = 1.9
+dano = 18
+radio = 0.9
+exp = 22
+escala = 1.5
+cofre = 0.3
+anillo = "azul"
+
+# ------------------------------------------------------------------ C05: 2 jefes y 2 escenarios nuevos (fondos 03_fondos/nave y 03_fondos/planeta ya entregados)
+[[jefe]]
+id = "cell_perfecto"
+fid = 146
+vida = 9500
+velocidad = 2.5
+dano = 24
+radio = 1.0
+escala = 1.9
+cada = 4.5
+aviso = 1.1
+carga_vel = 18
+carga_dura = 0.7
+carga_ancho = 1.6
+carga_dano = 34
+anillo_balas = 20
+bala_vel = 7.5
+bala_dano = 14
+bala_radio = 0.35
+lluvia_n = 10
+lluvia_ancho = 11
+lluvia_alto = 7
+lluvia_radio = 1.1
+lluvia_dano = 18
+lluvia_aviso = 1.5
+es = "Cell perfecto"
+en = "Perfect Cell"
+
+[[jefe]]
+id = "ginyu_jefe"
+fid = 258
+vida = 8800
+velocidad = 2.7
+dano = 22
+radio = 0.9
+escala = 1.8
+cada = 4.2
+aviso = 1.1
+carga_vel = 20
+carga_dura = 0.6
+carga_ancho = 1.5
+carga_dano = 32
+anillo_balas = 18
+bala_vel = 8
+bala_dano = 13
+bala_radio = 0.33
+lluvia_n = 9
+lluvia_ancho = 10
+lluvia_alto = 7
+lluvia_radio = 1.0
+lluvia_dano = 17
+lluvia_aviso = 1.5
+es = "Capitán Ginyu"
+en = "Captain Ginyu"
+
+[[escenario]]
+id = "nave"
+es = "Nave espacial"
+en = "Spaceship"
+desc_es = "Pasillos metálicos y chispas. El Cell perfecto te espera."
+desc_en = "Metal corridors and sparks. Perfect Cell is waiting."
+jefe = "cell_perfecto"
+enemigos = ["saibaman_explosivo", "soldado_freezer", "celljr_tirador", "androide_absorbe", "majin_escudo", "elite_cell_perfecto"]
+rompibles = ["capsula_almacenaje", "caja_madera", "barril"]
+ambiente = ["chispas"]
+ambiente_alfa = [0.8]
+vida = 1.8
+ritmo = 1.4
+rayo_cada = 0
+[escenario.decorado]
+color = "1B2233"
+
+[[escenario]]
+id = "planeta"
+es = "Planeta Namek"
+en = "Planet Namek"
+desc_es = "Cielo verde y hierba azul. Capitán Ginyu y su comando."
+desc_en = "Green sky and blue grass. Captain Ginyu and his squad."
+jefe = "ginyu_jefe"
+enemigos = ["saibaman", "saibaman_explosivo", "soldado_freezer", "dabura_invocador", "majin_escudo", "elite_ginyu"]
+rompibles = ["roca_cristales", "vasija", "cofre_viejo"]
+ambiente = ["niebla"]
+ambiente_alfa = [0.7]
+vida = 1.05
+ritmo = 1.0
+rayo_cada = 30
+rayo_aviso = 1.4
+rayo_radio = 2.2
+rayo_dano = 24
+rayo_dano_enemigos = 60
+[escenario.decorado]
+color = "2B5A3C"

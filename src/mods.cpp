@@ -3,6 +3,9 @@
 #include "mods.h"
 #include "mod_manifest.h"
 #include "launcher/i18n.h"
+#include "launcher/settings.h"
+#include "net/room.h"
+#include "plugins.h"
 #include "roster_ext.h"
 
 #include <rex/filesystem.h>
@@ -70,6 +73,11 @@ void LoadManifest(const std::filesystem::path& dir, ModInfo& info) {
   if (!in.is_open()) {
     return;
   }
+  // ESCENARIOS29. Una traducción válida gana incluso si va antes del nombre general.
+  static const std::map<int, std::string> kSufijo = {{1, "_en"}, {2, "_ja"}, {3, "_de"}, {4, "_fr"}, {5, "_es"}, {6, "_it"}, {9, "_pt"}};
+  const auto suf = kSufijo.find(settings::UiLanguage());
+  const std::string idioma = suf == kSufijo.end() ? "_en" : suf->second;
+  bool nombre_local = false, descripcion_local = false;
   std::string line;
   while (std::getline(in, line)) {
     while (!line.empty() && (line.back() == '\r' || line.back() == ' ' ||
@@ -92,8 +100,14 @@ void LoadManifest(const std::filesystem::path& dir, ModInfo& info) {
     };
     trim(key);
     trim(value);
-    if (key == "name") info.display_name = value;
-    else if (key == "description") info.description = value;
+    if (key == "name" + idioma && !value.empty()) {
+      info.display_name = value;
+      nombre_local = true;
+    } else if (key == "description" + idioma && !value.empty()) {
+      info.description = value;
+      descripcion_local = true;
+    } else if (key == "name" && !nombre_local) info.display_name = value;
+    else if (key == "description" && !descripcion_local) info.description = value;
     else if (key == "author") info.author = value;
     else if (key == "version") info.version = value;
     else if (key == "dbz3_version") info.made_for = value;
@@ -744,6 +758,7 @@ const char* ModTypeLabel(const std::string& type) {
   if (type == "data") return "data";
   if (type == "personaje") return "character";
   if (type == "generado") return "generated";
+  if (type == "stage") return "stage";
   return "other";
 }
 
@@ -1092,6 +1107,10 @@ bool SaveProfile(const std::string& name,
   std::filesystem::create_directories(ModsRoot(), ec);
   std::map<std::string, std::vector<std::string>> profiles;
   LoadProfiles(profiles);
+  // El cierre guarda la última partida incluso si la selección no cambió.
+  // Evitar la escritura conserva los comentarios y la fecha del perfil del usuario.
+  if (const auto it = profiles.find(name); it != profiles.end() && it->second == enabled_mods)
+    return true;
   profiles[name] = enabled_mods;
 
   if (!EscribirPerfiles(profiles)) {
@@ -1256,6 +1275,73 @@ bool RelaunchVanilla(const std::string& pending, bool skip_launcher) {
   (void)pending; (void)skip_launcher;
   return false;
 #endif
+}
+
+// Se evalua antes de main: el proceso nuevo no toca registros ni partidas hasta que el anterior (su numero viaja en la
+// variable) ha terminado. La variable es de un solo uso.
+static int Reinicio() {   // 0 no viene de un reinicio, 1 del Heroe, 2 de otro sitio
+#if REX_PLATFORM_WIN32
+  static const int viene = [] {
+    char pid[24] = {};
+    const DWORD n = GetEnvironmentVariableA("DBZ3_REINICIO_HEROE", pid, sizeof(pid));
+    if (n == 0 || n >= sizeof(pid)) return 0;
+    SetEnvironmentVariableA("DBZ3_REINICIO_HEROE", nullptr);
+    if (HANDLE h = OpenProcess(SYNCHRONIZE, FALSE, DWORD(std::strtoul(pid, nullptr, 10)))) {
+      const DWORD r = WaitForSingleObject(h, 60000);
+      CloseHandle(h);
+      if (r == WAIT_TIMEOUT) std::_Exit(3);   // el juego anterior sigue abierto: nunca dos a la vez con la misma partida
+    }
+    return std::strchr(pid, ' ') ? 2 : 1;
+  }();
+  return viene;
+#else
+  return 0;
+#endif
+}
+bool ReinicioHeroe() { return Reinicio() != 0; }
+bool ReinicioFicha() { return Reinicio() == 1; }
+[[maybe_unused]] static const bool g_reinicio_heroe = ReinicioHeroe();
+
+bool ReiniciarEnHeroe(bool ficha) {
+#if REX_PLATFORM_WIN32
+  std::wstring self(32768, L'\0');
+  self.resize(GetModuleFileNameW(nullptr, self.data(), DWORD(self.size())));
+  std::wstring cmd = GetCommandLineW();
+  SetEnvironmentVariableA("DBZ3_REINICIO_HEROE", (std::to_string(GetCurrentProcessId()) + (ficha ? "" : " titulo")).c_str());
+  STARTUPINFOW si = {};
+  si.cb = sizeof(si);
+  PROCESS_INFORMATION pi = {};
+  const BOOL ok = CreateProcessW(self.c_str(), cmd.data(), nullptr, nullptr, FALSE, 0, nullptr, nullptr, &si, &pi);
+  const DWORD error = ok ? 0 : GetLastError();
+  SetEnvironmentVariableA("DBZ3_REINICIO_HEROE", nullptr);
+  if (!ok) {
+    REXLOG_WARN("dbz3: reinicio del heroe: no se pudo abrir el juego (error {})", error);
+    return false;
+  }
+  CloseHandle(pi.hThread);
+  // espera a que este acabe; si ya ha terminado es que no ha podido ni arrancar
+  const bool vive = WaitForSingleObject(pi.hProcess, 700) == WAIT_TIMEOUT;
+  CloseHandle(pi.hProcess);
+  if (!vive) {
+    REXLOG_WARN("dbz3: reinicio del heroe: el juego nuevo se cerro nada mas abrirse");
+    return false;
+  }
+  REXLOG_INFO("dbz3: reinicio del heroe: abierto el proceso {}, se cierra este", pi.dwProcessId);
+  // igual que cerrar la ventana (main.cpp OnWindowCloseRequested)
+  dbz3::settings::FinishGraphicsStartup("cierre_voluntario");
+  try { SessionEnd(true); } catch (...) {}
+  dbz3::net::UpnpCloseMapped();
+  dbz3::plugins::CerrarTodos();
+  rex::FlushLogging();
+  std::_Exit(0);
+#else
+  return false;
+#endif
+}
+
+bool SessionFailed() {
+  const std::string st = SessionState();
+  return !VanillaSession() && !st.empty() && st != "ok";
 }
 
 void SessionStart() { if (!VanillaSession()) SetSessionState("en_marcha"); }

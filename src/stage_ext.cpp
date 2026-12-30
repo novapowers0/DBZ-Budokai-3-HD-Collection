@@ -6,6 +6,8 @@
 // juego el id_mapa -> AFS antes de reubicar las tablas para el hueco nuevo.
 
 #include "stage_ext.h"
+#include "rueda_catalogo.h"
+#include "rueda_esc.h"
 
 #include "escenarios.h"
 #include "mods.h"
@@ -23,6 +25,23 @@
 
 
 namespace dbz3::stages {
+StageWindow stage_window;
+bool WideStages() { return dbz3::roster::WideWheel(); }
+
+// Check the real byte/signed-halfword path in both dual builds, including
+// variants, direct positive requests, rematch and reuse of a carousel cell.
+static_assert([] {
+  StageWindow w;
+  w.total = 100000;
+  for (int id : {17, 127, 128, 206, 207, 254, 255, 256, 32767, 32768, 65535, 99998}) {
+    const int a = w.pack(23, false, id), b = w.pack(23, true, id + 1);
+    if (a >= 255 || b >= 255 || w.menu(a) != id || w.menu(b) != id + 1 ||
+        w.combat(int8_t(a)) != id || w.combat(int8_t(b)) != id + 1 || w.combat(int16_t(w.save(id))) != id)
+      return false;
+  }
+  return w.combat(253) == 253 && w.combat(-1) == -1;
+}());
+
 namespace {
 
 // Tabla de registros de escenario (misma direccion US y EU: .data).
@@ -148,7 +167,9 @@ void ApplyAtLaunch(rex::memory::Memory* memory) {
       REXLOG_INFO("dbz3 escenarios [{}]: registro {} tema -> fn[{}] = 0x{:08X}", info.name, registro, tema, fn);
     }
   }
+  stage_window = {};
   dbz3::escenarios::CargarDeMods(memory);   // altas: casillas nuevas ([[escenario]], escenarios.cpp)
+  if (WideStages()) stage_window.total = dbz3::escenarios::Total();
 }
 
 }  // namespace dbz3::stages

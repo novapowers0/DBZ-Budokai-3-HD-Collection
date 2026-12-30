@@ -1,0 +1,770 @@
+# Dragon Rogue: baraja de mejoras (ROG-02; la lee src/rogue.cpp). Ampliable sin tocar codigo.
+# Una carta por id de mejoras.toml (de ahi salen el icono, la categoria = sello de sinergia y el nombre en espanol si
+# aqui no se pone otro). Campos:
+#   id         id de mejoras.toml (si no existe alli, la carta se ignora con un aviso en el registro)
+#   estrellas  1 comun, 2 rara, 3 legendaria
+#   max        veces que se puede elegir en una partida
+#   efecto     dano_hecho     +valor % al dano que haces            (tope de la partida: 300 %)
+#              dano_recibido  +valor % al dano que recibes (negativo = menos; tope: 40 %)
+#              ki             el ki sube solo valor % del tope por segundo
+#              vida_max       +valor de vida maxima (y esa misma vida, al elegirla)
+#              cura           +valor de vida al elegirla
+#              recupera       +valor de vida extra cada vez que ganas un combate
+#              cambio         +valor cambios de las 3 cartas
+#              capsula        equipa la capsula real de Budokai 3 con id = valor (hasta 7 por partida)
+#              forma          (ROG-04, evolucion) empiezas cada combate en tu transformacion numero `valor` de la tabla
+#                             del juego (char372), con sus capsulas; solo sale tras un jefe y si el luchador la tiene
+#              mitad          (ROG-04) media fusion: con ella, tras otro jefe puede salir la carta Fusion
+#              fusion         (ROG-04) pasas a tu ficha de fusion nativa (Vegito, Gotenks...) en su forma fusionada
+#              entrenar/explorar/descansar  (ROG-05) los dias de la pausa del camino Simulacion (no salen en los demas)
+#   es/en/fr/de/it            nombre (sin "es" vale el de mejoras.toml; sin otro idioma, el ingles)
+#   t_es/t_en/t_fr/t_de/t_it  descripcion
+#   precio     (ROG-06) Zenie para abrirla en el Entrenamiento de Kami; hasta entonces no sale en la oferta
+#   hito_jefes (ROG-06) se abre sola al llevar N jefes vencidos en total (todas las partidas)
+# Con DBZ3_TEST_ROGUE las cartas con precio o hito nunca salen (salvo DBZ3_TEST_ROGUE_KAMI=1): las ofertas de los
+# guiones no cambian (tools/rogue_oferta.py tambien las salta).
+# Las 5 primeras son las cartas de Abyss y las 3 siguientes los articulos de la Tienda (mismos valores, ya probados).
+version = 1
+
+[[carta]]
+id = "fisica_09"
+estrellas = 1
+max = 2
+efecto = "dano_hecho"
+valor = 25
+en = "Strength"
+fr = "Force"
+de = "Kraft"
+it = "Forza"
+t_es = "Haces un 25 % más de daño."
+t_en = "You deal 25% more damage."
+t_fr = "Tu infliges 25 % de dégâts en plus."
+t_de = "Du verursachst 25 % mehr Schaden."
+t_it = "Infliggi il 25% di danni in più."
+
+[[carta]]
+id = "fisica_03"
+estrellas = 1
+max = 1
+efecto = "dano_recibido"
+valor = -25
+en = "Armor"
+fr = "Armure"
+de = "Rüstung"
+it = "Armatura"
+t_es = "Recibes un 25 % menos de daño."
+t_en = "You take 25% less damage."
+t_fr = "Tu subis 25 % de dégâts en moins."
+t_de = "Du erleidest 25 % weniger Schaden."
+t_it = "Subisci il 25% di danni in meno."
+
+[[carta]]
+id = "fisica_07"
+estrellas = 2
+max = 2
+efecto = "vida_max"
+valor = 1000
+en = "Extra health"
+fr = "Vie en plus"
+de = "Extraleben"
+it = "Vita extra"
+t_es = "+1000 de vida máxima."
+t_en = "+1000 max health."
+t_fr = "+1000 de vie max."
+t_de = "+1000 max. Leben."
+t_it = "+1000 di vita massima."
+
+[[carta]]
+id = "ki_12"
+estrellas = 2
+max = 1
+efecto = "ki"
+valor = 5
+es = "Ki eterno"
+en = "Eternal ki"
+fr = "Ki éternel"
+de = "Ewiges Ki"
+it = "Ki eterno"
+t_es = "El ki se recarga solo un 5 % por segundo."
+t_en = "Ki recharges by itself, 5% per second."
+t_fr = "Le ki se recharge seul, 5 % par seconde."
+t_de = "Ki lädt sich selbst auf, 5 % pro Sekunde."
+t_it = "Il ki si ricarica da solo, 5% al secondo."
+
+[[carta]]
+id = "utilidad_03"
+estrellas = 2
+max = 1
+efecto = "capsula"
+valor = 380
+es = "Cápsula Rage"
+en = "Rage capsule"
+fr = "Capsule Rage"
+de = "Kapsel Rage"
+it = "Capsula Rage"
+t_es = "Cápsula Rage!!!: +28 % de ataque. Ocupa 1 hueco."
+t_en = "Rage!!! capsule: +28% attack. Takes 1 slot."
+t_fr = "Capsule Rage!!! : +28 % d'attaque. Occupe 1 emplacement."
+t_de = "Kapsel Rage!!!: +28 % Angriff. Belegt 1 Platz."
+t_it = "Capsula Rage!!!: +28% attacco. Occupa 1 spazio."
+
+[[carta]]
+id = "utilidad_04"
+estrellas = 1
+max = 4
+efecto = "cura"
+valor = 1000
+en = "Healing bean"
+fr = "Haricot de soin"
+de = "Heilbohne"
+it = "Fagiolo curativo"
+t_es = "Recuperas 1000 de vida ahora."
+t_en = "Restore 1000 health now."
+t_fr = "Tu récupères 1000 de vie tout de suite."
+t_de = "Stellt sofort 1000 Leben wieder her."
+t_it = "Recuperi subito 1000 di vita."
+
+[[carta]]
+id = "fisica_01"
+estrellas = 1
+max = 1
+efecto = "dano_hecho"
+valor = 25
+en = "Punch"
+fr = "Coup de poing"
+de = "Faustschlag"
+it = "Pugno"
+t_es = "Haces un 25 % más de daño."
+t_en = "You deal 25% more damage."
+t_fr = "Tu infliges 25 % de dégâts en plus."
+t_de = "Du verursachst 25 % mehr Schaden."
+t_it = "Infliggi il 25% di danni in più."
+
+[[carta]]
+id = "fisica_11"
+estrellas = 1
+max = 1
+efecto = "dano_recibido"
+valor = -25
+en = "Reinforced guard"
+fr = "Garde renforcée"
+de = "Verstärkte Deckung"
+it = "Guardia rinforzata"
+t_es = "Recibes un 25 % menos de daño."
+t_en = "You take 25% less damage."
+t_fr = "Tu subis 25 % de dégâts en moins."
+t_de = "Du erleidest 25 % weniger Schaden."
+t_it = "Subisci il 25% di danni in meno."
+
+# ---- directas de las reglas del combate ----
+[[carta]]
+id = "ki_03"
+estrellas = 1
+max = 2
+efecto = "dano_hecho"
+valor = 15
+en = "Energy ball"
+fr = "Boule d'énergie"
+de = "Energiekugel"
+it = "Sfera di energia"
+t_es = "Haces un 15 % más de daño."
+t_en = "You deal 15% more damage."
+t_fr = "Tu infliges 15 % de dégâts en plus."
+t_de = "Du verursachst 15 % mehr Schaden."
+t_it = "Infliggi il 15% di danni in più."
+
+[[carta]]
+id = "utilidad_06"
+estrellas = 1
+max = 1
+efecto = "dano_recibido"
+valor = -15
+en = "Shield"
+fr = "Bouclier"
+de = "Schild"
+it = "Scudo"
+t_es = "Recibes un 15 % menos de daño."
+t_en = "You take 15% less damage."
+t_fr = "Tu subis 15 % de dégâts en moins."
+t_de = "Du erleidest 15 % weniger Schaden."
+t_it = "Subisci il 15% di danni in meno."
+
+[[carta]]
+id = "ki_15"
+estrellas = 1
+max = 2
+efecto = "ki"
+valor = 2
+en = "Charged nova"
+fr = "Nova chargée"
+de = "Geladene Nova"
+it = "Nova carica"
+t_es = "El ki se recarga solo un 2 % por segundo."
+t_en = "Ki recharges by itself, 2% per second."
+t_fr = "Le ki se recharge seul, 2 % par seconde."
+t_de = "Ki lädt sich selbst auf, 2 % pro Sekunde."
+t_it = "Il ki si ricarica da solo, 2% al secondo."
+
+[[carta]]
+id = "fisica_06"
+estrellas = 1
+max = 3
+efecto = "recupera"
+valor = 200
+en = "Regeneration"
+fr = "Régénération"
+de = "Regeneration"
+it = "Rigenerazione"
+t_es = "Recuperas 200 de vida más cada vez que ganas."
+t_en = "Restore 200 more health after every win."
+t_fr = "Tu récupères 200 de vie en plus à chaque victoire."
+t_de = "Nach jedem Sieg 200 Leben mehr zurück."
+t_it = "Recuperi 200 di vita in più a ogni vittoria."
+
+[[carta]]
+id = "utilidad_10"
+estrellas = 1
+max = 2
+efecto = "cambio"
+valor = 1
+en = "New options"
+fr = "Nouvelles options"
+de = "Neue Auswahl"
+it = "Nuove opzioni"
+t_es = "+1 cambio de las 3 cartas."
+t_en = "+1 reroll of the 3 cards."
+t_fr = "+1 changement des 3 cartes."
+t_de = "+1 Neuauswahl der 3 Karten."
+t_it = "+1 cambio delle 3 carte."
+
+# ---- capsulas reales (las de Simulacion) ----
+[[carta]]
+id = "utilidad_11"
+estrellas = 2
+max = 1
+efecto = "capsula"
+valor = 366
+es = "Cápsula Potential"
+en = "Potential capsule"
+fr = "Capsule Potential"
+de = "Kapsel Potential"
+it = "Capsula Potential"
+t_es = "Cápsula Potential: +24 % de ataque. Ocupa 1 hueco."
+t_en = "Potential capsule: +24% attack. Takes 1 slot."
+t_fr = "Capsule Potential : +24 % d'attaque. Occupe 1 emplacement."
+t_de = "Kapsel Potential: +24 % Angriff. Belegt 1 Platz."
+t_it = "Capsula Potential: +24% attacco. Occupa 1 spazio."
+
+[[carta]]
+id = "utilidad_08"
+estrellas = 2
+max = 1
+efecto = "capsula"
+valor = 382
+es = "Cápsula Spirit"
+en = "Spirit capsule"
+fr = "Capsule Spirit"
+de = "Kapsel Spirit"
+it = "Capsula Spirit"
+t_es = "Cápsula Spirit!!: +20 % de defensa un rato. Ocupa 1 hueco."
+t_en = "Spirit!! capsule: +20% defense for a while. Takes 1 slot."
+t_fr = "Capsule Spirit!! : +20 % de défense un moment. Occupe 1 emplacement."
+t_de = "Kapsel Spirit!!: +20 % Abwehr für kurze Zeit. Belegt 1 Platz."
+t_it = "Capsula Spirit!!: +20% difesa per un po'. Occupa 1 spazio."
+
+# ---- legendaria ----
+[[carta]]
+id = "fisica_14"
+estrellas = 3
+max = 1
+efecto = "dano_hecho"
+valor = 75
+en = "Hit chain"
+fr = "Chaîne de coups"
+de = "Schlagkette"
+it = "Catena di colpi"
+t_es = "Haces un 75 % más de daño."
+t_en = "You deal 75% more damage."
+t_fr = "Tu infliges 75 % de dégâts en plus."
+t_de = "Du verursachst 75 % mehr Schaden."
+t_it = "Infliggi il 75% di danni in più."
+
+# ---- ROG-06: cartas del Entrenamiento de Kami (se compran) y de hito (se abren solas) ----
+[[carta]]
+id = "ki_08"
+estrellas = 1
+max = 2
+efecto = "dano_hecho"
+valor = 20
+precio = 1500
+en = "Double beam"
+fr = "Double rayon"
+de = "Doppelstrahl"
+it = "Raggio doppio"
+t_es = "Haces un 20 % más de daño."
+t_en = "You deal 20% more damage."
+t_fr = "Tu infliges 20 % de dégâts en plus."
+t_de = "Du verursachst 20 % mehr Schaden."
+t_it = "Infliggi il 20% di danni in più."
+
+[[carta]]
+id = "fisica_10"
+estrellas = 2
+max = 1
+efecto = "dano_recibido"
+valor = -20
+precio = 2500
+en = "Evasion"
+fr = "Esquive"
+de = "Ausweichen"
+it = "Evasione"
+t_es = "Recibes un 20 % menos de daño."
+t_en = "You take 20% less damage."
+t_fr = "Tu subis 20 % de dégâts en moins."
+t_de = "Du erleidest 20 % weniger Schaden."
+t_it = "Subisci il 20% di danni in meno."
+
+[[carta]]
+id = "utilidad_07"
+estrellas = 2
+max = 1
+efecto = "recupera"
+valor = 400
+precio = 2000
+en = "Luck"
+fr = "Chance"
+de = "Glück"
+it = "Fortuna"
+t_es = "Recuperas 400 de vida más cada vez que ganas."
+t_en = "You recover 400 more health every time you win."
+t_fr = "Tu récupères 400 de vie en plus à chaque victoire."
+t_de = "Du erholst 400 Leben mehr bei jedem Sieg."
+t_it = "Recuperi 400 di vita in più a ogni vittoria."
+
+[[carta]]
+id = "ki_17"
+estrellas = 2
+max = 1
+efecto = "ki"
+valor = 4
+hito_jefes = 1
+en = "Energy pillar"
+fr = "Pilier d'énergie"
+de = "Energiesäule"
+it = "Pilastro di energia"
+t_es = "El ki sube solo un 4 %/s. Se abre al vencer a tu primer jefe."
+t_en = "Ki rises 4%/s by itself. Unlocked by beating your first boss."
+t_fr = "Le ki monte seul de 4 %/s. Débloquée en battant ton premier boss."
+t_de = "Ki steigt von selbst um 4 %/s. Frei nach deinem ersten Boss."
+t_it = "Il ki sale da solo del 4%/s. Si sblocca battendo il primo boss."
+
+# ---- ROG-04: evoluciones (solo tras un jefe; 1 activa: la transformacion mas alta, y la fusion las sustituye) ----
+[[carta]]
+id = "evolucion_01"
+estrellas = 2
+max = 1
+efecto = "forma"
+valor = 1
+es = "Primera transformación"
+en = "First transformation"
+fr = "Première transformation"
+de = "Erste Verwandlung"
+it = "Prima trasformazione"
+t_es = "Empiezas cada combate en tu primera transformación, con su cápsula."
+t_en = "You start every fight in your first transformation, with its capsule."
+t_fr = "Tu commences chaque combat dans ta première transformation, avec sa capsule."
+t_de = "Du beginnst jeden Kampf in deiner ersten Verwandlung, mit ihrer Kapsel."
+t_it = "Inizi ogni incontro nella tua prima trasformazione, con la sua capsula."
+
+[[carta]]
+id = "evolucion_02"
+estrellas = 3
+max = 1
+efecto = "forma"
+valor = 2
+es = "Segunda transformación"
+en = "Second transformation"
+fr = "Deuxième transformation"
+de = "Zweite Verwandlung"
+it = "Seconda trasformazione"
+t_es = "Empiezas cada combate en tu segunda transformación, con sus cápsulas."
+t_en = "You start every fight in your second transformation, with its capsules."
+t_fr = "Tu commences chaque combat dans ta deuxième transformation, avec ses capsules."
+t_de = "Du beginnst jeden Kampf in deiner zweiten Verwandlung, mit ihren Kapseln."
+t_it = "Inizi ogni incontro nella tua seconda trasformazione, con le sue capsule."
+
+[[carta]]
+id = "evolucion_03"
+estrellas = 3
+max = 1
+efecto = "forma"
+valor = 3
+es = "Tercera transformación"
+en = "Third transformation"
+fr = "Troisième transformation"
+de = "Dritte Verwandlung"
+it = "Terza trasformazione"
+t_es = "Empiezas cada combate en tu tercera transformación, con sus cápsulas."
+t_en = "You start every fight in your third transformation, with its capsules."
+t_fr = "Tu commences chaque combat dans ta troisième transformation, avec ses capsules."
+t_de = "Du beginnst jeden Kampf in deiner dritten Verwandlung, mit ihren Kapseln."
+t_it = "Inizi ogni incontro nella tua terza trasformazione, con le sue capsule."
+
+[[carta]]
+id = "evolucion_09"
+estrellas = 2
+max = 1
+efecto = "mitad"
+valor = 0
+es = "Media fusión"
+en = "Half fusion"
+fr = "Demi-fusion"
+de = "Halbe Fusion"
+it = "Mezza fusione"
+t_es = "La mitad de una fusión. Tras otro jefe puede salir la carta Fusión."
+t_en = "Half of a fusion. After another boss the Fusion card can appear."
+t_fr = "La moitié d'une fusion. Après un autre boss, la carte Fusion peut sortir."
+t_de = "Die Hälfte einer Fusion. Nach einem weiteren Boss kann die Fusionskarte kommen."
+t_it = "Metà di una fusione. Dopo un altro boss può uscire la carta Fusione."
+
+[[carta]]
+id = "evolucion_04"
+estrellas = 3
+max = 1
+efecto = "fusion"
+valor = 0
+es = "Fusión"
+en = "Fusion"
+fr = "Fusion"
+de = "Fusion"
+it = "Fusione"
+t_es = "Desde el combate siguiente luchas como tu fusión del juego (Vegito, Gotenks...)."
+t_en = "From the next fight you fight as your fusion from the game (Vegito, Gotenks...)."
+t_fr = "Dès le combat suivant, tu te bats en tant que ta fusion du jeu (Vegito, Gotenks...)."
+t_de = "Ab dem nächsten Kampf kämpfst du als deine Fusion aus dem Spiel (Vegito, Gotenks...)."
+t_it = "Dal prossimo incontro combatti come la tua fusione del gioco (Vegito, Gotenks...)."
+
+# ---- ROG-05: los tres dias de la pausa de Simulacion (cifras de la Simulacion clasica, rpg.cpp SimDe) ----
+[[carta]]
+id = "fisica_02"
+estrellas = 1
+max = 99
+efecto = "entrenar"
+valor = 15
+es = "Entrenar"
+en = "Train"
+fr = "S'entraîner"
+de = "Trainieren"
+it = "Allenarsi"
+t_es = "+15 % de daño, +1 de fatiga (+10 % de daño recibido) y -300 de vida."
+t_en = "+15% damage, +1 fatigue (+10% damage taken) and -300 health."
+t_fr = "+15 % de dégâts, +1 de fatigue (+10 % de dégâts subis) et -300 de vie."
+t_de = "+15 % Schaden, +1 Erschöpfung (+10 % erlittener Schaden) und -300 Leben."
+t_it = "+15% di danni, +1 di fatica (+10% di danni subiti) e -300 di vita."
+
+[[carta]]
+id = "utilidad_02"
+estrellas = 1
+max = 99
+efecto = "explorar"
+valor = 0
+es = "Explorar"
+en = "Explore"
+fr = "Explorer"
+de = "Erkunden"
+it = "Esplorare"
+t_es = "Una cápsula, una alubia mágica... o una emboscada."
+t_en = "A capsule, a magic bean... or an ambush."
+t_fr = "Une capsule, un haricot magique... ou une embuscade."
+t_de = "Eine Kapsel, eine magische Bohne... oder ein Hinterhalt."
+t_it = "Una capsula, un fagiolo magico... o un'imboscata."
+
+[[carta]]
+id = "utilidad_05"
+estrellas = 1
+max = 99
+efecto = "descansar"
+valor = 1500
+es = "Descansar"
+en = "Rest"
+fr = "Se reposer"
+de = "Ausruhen"
+it = "Riposare"
+t_es = "+1500 de vida y fuera la fatiga."
+t_en = "+1500 health and no more fatigue."
+t_fr = "+1500 de vie et plus de fatigue."
+t_de = "+1500 Leben und keine Erschöpfung mehr."
+t_it = "+1500 di vita e niente fatica."
+
+# ROG-02 (r23): 15 cartas mas para llegar a las 40 del diseno (16 capsulas..., 8 evoluciones). Todas se abren en el Entrenamiento de Kami
+# (precio) o por hitos (jefes vencidos): asi las ofertas de los guiones de pruebas no cambian. Las 3 formas 4-6 llevan hito.
+
+[[carta]]
+id = "fisica_08"
+estrellas = 1
+max = 1
+efecto = "capsula"
+valor = 378
+precio = 1200
+es = "Cápsula Rage!"
+en = "Capsule Rage!"
+fr = "Capsule Rage!"
+de = "Kapsel Rage!"
+it = "Capsula Rage!"
+t_es = "Cápsula Rage!: +12 % de ataque. Ocupa 1 hueco."
+t_en = "Capsule Rage!: +12% attack. Takes 1 slot."
+t_fr = "Capsule Rage!: +12 % d'attaque. Occupe 1 emplacement."
+t_de = "Kapsel Rage!: +12 % Angriff. Belegt 1 Platz."
+t_it = "Capsula Rage!: +12% attacco. Occupa 1 spazio."
+
+[[carta]]
+id = "fisica_12"
+estrellas = 2
+max = 1
+efecto = "capsula"
+valor = 379
+precio = 2000
+es = "Cápsula Rage!!"
+en = "Capsule Rage!!"
+fr = "Capsule Rage!!"
+de = "Kapsel Rage!!"
+it = "Capsula Rage!!"
+t_es = "Cápsula Rage!!: +20 % de ataque. Ocupa 1 hueco."
+t_en = "Capsule Rage!!: +20% attack. Takes 1 slot."
+t_fr = "Capsule Rage!!: +20 % d'attaque. Occupe 1 emplacement."
+t_de = "Kapsel Rage!!: +20 % Angriff. Belegt 1 Platz."
+t_it = "Capsula Rage!!: +20% attacco. Occupa 1 spazio."
+
+[[carta]]
+id = "fisica_04"
+estrellas = 1
+max = 1
+efecto = "capsula"
+valor = 384
+precio = 1200
+es = "Cápsula Serious!"
+en = "Capsule Serious!"
+fr = "Capsule Serious!"
+de = "Kapsel Serious!"
+it = "Capsula Serious!"
+t_es = "Cápsula Serious!: +10 % de ataque. Ocupa 1 hueco."
+t_en = "Capsule Serious!: +10% attack. Takes 1 slot."
+t_fr = "Capsule Serious!: +10 % d'attaque. Occupe 1 emplacement."
+t_de = "Kapsel Serious!: +10 % Angriff. Belegt 1 Platz."
+t_it = "Capsula Serious!: +10% attacco. Occupa 1 spazio."
+
+[[carta]]
+id = "fisica_13"
+estrellas = 2
+max = 1
+efecto = "capsula"
+valor = 385
+precio = 2000
+es = "Cápsula Serious!!"
+en = "Capsule Serious!!"
+fr = "Capsule Serious!!"
+de = "Kapsel Serious!!"
+it = "Capsula Serious!!"
+t_es = "Cápsula Serious!!: +20 % de ataque. Ocupa 1 hueco."
+t_en = "Capsule Serious!!: +20% attack. Takes 1 slot."
+t_fr = "Capsule Serious!!: +20 % d'attaque. Occupe 1 emplacement."
+t_de = "Kapsel Serious!!: +20 % Angriff. Belegt 1 Platz."
+t_it = "Capsula Serious!!: +20% attacco. Occupa 1 spazio."
+
+[[carta]]
+id = "fisica_15"
+estrellas = 3
+max = 1
+efecto = "capsula"
+valor = 386
+precio = 3000
+es = "Cápsula Serious!!!"
+en = "Capsule Serious!!!"
+fr = "Capsule Serious!!!"
+de = "Kapsel Serious!!!"
+it = "Capsula Serious!!!"
+t_es = "Cápsula Serious!!!: +30 % de ataque. Ocupa 1 hueco."
+t_en = "Capsule Serious!!!: +30% attack. Takes 1 slot."
+t_fr = "Capsule Serious!!!: +30 % d'attaque. Occupe 1 emplacement."
+t_de = "Kapsel Serious!!!: +30 % Angriff. Belegt 1 Platz."
+t_it = "Capsula Serious!!!: +30% attacco. Occupa 1 spazio."
+
+[[carta]]
+id = "utilidad_01"
+estrellas = 1
+max = 1
+efecto = "capsula"
+valor = 381
+precio = 1200
+es = "Cápsula Spirit!"
+en = "Capsule Spirit!"
+fr = "Capsule Spirit!"
+de = "Kapsel Spirit!"
+it = "Capsula Spirit!"
+t_es = "Cápsula Spirit!: +12 % de defensa. Ocupa 1 hueco."
+t_en = "Capsule Spirit!: +12% defense. Takes 1 slot."
+t_fr = "Capsule Spirit!: +12 % de défense. Occupe 1 emplacement."
+t_de = "Kapsel Spirit!: +12 % Abwehr. Belegt 1 Platz."
+t_it = "Capsula Spirit!: +12% difesa. Occupa 1 spazio."
+
+[[carta]]
+id = "utilidad_09"
+estrellas = 2
+max = 1
+efecto = "capsula"
+valor = 383
+precio = 2500
+es = "Cápsula Spirit!!!"
+en = "Capsule Spirit!!!"
+fr = "Capsule Spirit!!!"
+de = "Kapsel Spirit!!!"
+it = "Capsula Spirit!!!"
+t_es = "Cápsula Spirit!!!: +28 % de defensa. Ocupa 1 hueco."
+t_en = "Capsule Spirit!!!: +28% defense. Takes 1 slot."
+t_fr = "Capsule Spirit!!!: +28 % de défense. Occupe 1 emplacement."
+t_de = "Kapsel Spirit!!!: +28 % Abwehr. Belegt 1 Platz."
+t_it = "Capsula Spirit!!!: +28% difesa. Occupa 1 spazio."
+
+[[carta]]
+id = "ki_01"
+estrellas = 1
+max = 2
+efecto = "ki"
+valor = 3
+precio = 900
+es = "Concentración"
+en = "Focus"
+fr = "Concentration"
+de = "Konzentration"
+it = "Concentrazione"
+t_es = "El ki sube solo un 3 %/s."
+t_en = "Ki rises 3%/s by itself."
+t_fr = "Le ki monte seul de 3 %/s."
+t_de = "Ki steigt von selbst um 3 %/s."
+t_it = "Il ki sale da solo del 3%/s."
+
+[[carta]]
+id = "ki_05"
+estrellas = 2
+max = 1
+efecto = "dano_hecho"
+valor = 30
+precio = 2200
+es = "Golpe a fondo"
+en = "All-in strike"
+fr = "Frappe à fond"
+de = "Volltreffer"
+it = "Colpo a fondo"
+t_es = "Haces un 30 % más de daño."
+t_en = "You deal 30% more damage."
+t_fr = "Tu infliges 30 % de dégâts en plus."
+t_de = "Du machst 30 % mehr Schaden."
+t_it = "Infliggi il 30% di danni in più."
+
+[[carta]]
+id = "ki_10"
+estrellas = 2
+max = 1
+efecto = "dano_recibido"
+valor = -20
+precio = 2400
+es = "Barrera de ki"
+en = "Ki barrier"
+fr = "Barrière de ki"
+de = "Ki-Barriere"
+it = "Barriera di ki"
+t_es = "Recibes un 20 % menos de daño."
+t_en = "You take 20% less damage."
+t_fr = "Tu reçois 20 % de dégâts en moins."
+t_de = "Du erhältst 20 % weniger Schaden."
+t_it = "Subisci il 20% di danni in meno."
+
+[[carta]]
+id = "ki_14"
+estrellas = 1
+max = 2
+efecto = "recupera"
+valor = 300
+precio = 1500
+es = "Meditación"
+en = "Meditation"
+fr = "Méditation"
+de = "Meditation"
+it = "Meditazione"
+t_es = "Recuperas 300 de vida extra cada vez que ganas un combate."
+t_en = "You recover 300 extra health every time you win a fight."
+t_fr = "Tu récupères 300 de vie en plus à chaque combat gagné."
+t_de = "Du erholst 300 zusätzliches Leben bei jedem Sieg."
+t_it = "Recuperi 300 di vita in più a ogni incontro vinto."
+
+[[carta]]
+id = "utilidad_12"
+estrellas = 2
+max = 1
+efecto = "vida_max"
+valor = 1500
+precio = 2600
+es = "Vitalidad mayor"
+en = "Greater vitality"
+fr = "Vitalité majeure"
+de = "Große Vitalität"
+it = "Vitalità maggiore"
+t_es = "+1500 de vida máxima (y esa vida, al elegirla)."
+t_en = "+1500 maximum health (and that much health when you pick it)."
+t_fr = "+1500 de vie maximale (et autant de vie en la choisissant)."
+t_de = "+1500 maximales Leben (und so viel Leben beim Wählen)."
+t_it = "+1500 di vita massima (e altrettanta vita quando la scegli)."
+
+[[carta]]
+id = "evolucion_06"
+estrellas = 3
+max = 1
+efecto = "forma"
+valor = 4
+hito_jefes = 5
+es = "Cuarta transformación"
+en = "Fourth transformation"
+fr = "Quatrième transformation"
+de = "Vierte Verwandlung"
+it = "Quarta trasformazione"
+t_es = "Empiezas cada combate en tu cuarta transformación, con su cápsula. Se abre al vencer a 5 jefes."
+t_en = "You start every fight in your fourth transformation, with its capsule. Unlocked by beating 5 bosses."
+t_fr = "Tu commences chaque combat dans ta quatrième transformation, avec sa capsule. Débloquée en battant 5 boss."
+t_de = "Du beginnst jeden Kampf in deiner vierten Verwandlung, mit ihrer Kapsel. Frei nach 5 Bossen."
+t_it = "Inizi ogni incontro nella tua quarta trasformazione, con la sua capsula. Si sblocca battendo 5 boss."
+
+[[carta]]
+id = "evolucion_08"
+estrellas = 3
+max = 1
+efecto = "forma"
+valor = 5
+hito_jefes = 10
+es = "Quinta transformación"
+en = "Fifth transformation"
+fr = "Cinquième transformation"
+de = "Fünfte Verwandlung"
+it = "Quinta trasformazione"
+t_es = "Empiezas cada combate en tu quinta transformación, con su cápsula. Se abre al vencer a 10 jefes."
+t_en = "You start every fight in your fifth transformation, with its capsule. Unlocked by beating 10 bosses."
+t_fr = "Tu commences chaque combat dans ta cinquième transformation, avec sa capsule. Débloquée en battant 10 boss."
+t_de = "Du beginnst jeden Kampf in deiner fünften Verwandlung, mit ihrer Kapsel. Frei nach 10 Bossen."
+t_it = "Inizi ogni incontro nella tua quinta trasformazione, con la sua capsula. Si sblocca battendo 10 boss."
+
+[[carta]]
+id = "evolucion_13"
+estrellas = 3
+max = 1
+efecto = "forma"
+valor = 6
+hito_jefes = 20
+es = "Sexta transformación"
+en = "Sixth transformation"
+fr = "Sixième transformation"
+de = "Sechste Verwandlung"
+it = "Sesta trasformazione"
+t_es = "Empiezas cada combate en tu sexta transformación, con su cápsula. Se abre al vencer a 20 jefes."
+t_en = "You start every fight in your sixth transformation, with its capsule. Unlocked by beating 20 bosses."
+t_fr = "Tu commences chaque combat dans ta sixième transformation, avec sa capsule. Débloquée en battant 20 boss."
+t_de = "Du beginnst jeden Kampf in deiner sechsten Verwandlung, mit ihrer Kapsel. Frei nach 20 Bossen."
+t_it = "Inizi ogni incontro nella tua sesta trasformazione, con la sua capsula. Si sblocca battendo 20 boss."

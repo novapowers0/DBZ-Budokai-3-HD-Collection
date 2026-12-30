@@ -60,8 +60,23 @@
 #include "reloj_prueba.h"
 #include "survivors/medidas.h"
 #include "pasarela.h"
+#include "another_road/trunks20.h"
+#include "another_road/vuelo_b3.h"
+#include "another_road/retratos.h"
+#include "another_road/puente_b3.h"
+#include "another_road/charla3d.h"
+#include "another_road/contorno_suave.h"
+#include "another_road/dialogo_ar.h"
+#include <toml++/toml.hpp>
+#include "heroe_escena3d.h"
+#include "heroe_tandas.h"
 #include "iw_nave_hud_b2.h"
+#include "tagteam.h"
 #include "combate.h"
+#include "escenarios_b2_recursos.h"
+#include "net/netplay.h"
+#include <rex/system/kernel_state.h>
+#include <bit>
 
 #include <rex/hook.h>
 #include <rex/logging.h>
@@ -81,9 +96,12 @@
 #include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <list>
 #include <map>
 #include <set>
 #include <string>
+#include <string_view>
+#include <semaphore>
 #include <thread>
 #include <tuple>
 #include <mutex>
@@ -96,7 +114,9 @@
 #include <rex/ui/immediate_drawer.h>
 
 #if defined(_WIN32)
+#ifndef NOMINMAX
 #define NOMINMAX
+#endif
 #include <windows.h>
 #endif
 #include "mods.h"
@@ -106,14 +126,27 @@
 #include "eu_map.h"
 #include "ingame/game_style.h"
 #include "ps2_modelo.h"
+#include "heroe_vuelo_du.h"
+#include "heroe_tandas.h"
 #include "launcher/i18n.h"
 #include "launcher/launcher_state.h"
 #include "launcher/settings.h"
+
+DBZ3_EXTERN_EU(dbz3eu_sub_82090C08);
+DBZ3_EXTERN_EU(dbz3eu_sub_82090FF8);
+REXCVAR_DECLARE(bool, dbz3_b2_nave_reanima_pal);
+REXCVAR_DEFINE_BOOL(dbz3_b2_nave_pose_pal, true, "DBZ3/Dev",
+                    "Nave I: pistas PAL de derribo y levantada del rival (BSK 40/41, ANM0 99/100)");
 
 // B2-P01 (11/11): la leia EsperaResultadoB2() por nombre pero nadie la registraba (la fila del F1 no podia guardarla).
 REXCVAR_DEFINE_DOUBLE(dbz3_nave_resultado_seg, 0.0, "DBZ3/Dev",
                       "Nave B2: espera extra de la pantalla de resultado en segundos (0 = como el original)");
 REXCVAR_DECLARE(bool, dbz3_b2_fx_nativo);   // pasarela_b2.cpp (PUL-B2: lista B de los #AMA 905/933 de la Nave)
+REXCVAR_DEFINE_BOOL(dbz3_b2_ayuda_pal, true, "DBZ3/Dev",   // 12/12 ON: capturas = video PS2 y 3 PASS seguidos
+                    "B2: ayuda de botones con el tamano, altura y franja oscura del original (solo la Nave: 1P/2P, pruebas y escenario)");
+REXCVAR_DEFINE_BOOL(dbz3_tactics_cache_skin, true, "DBZ3/Dev",
+                    "Dragon Tactics: no volver a posar la malla de una figura si su pose (animacion, cuadro y mezcla) no cambia (resultado identico)")
+    .lifecycle(rex::cvar::Lifecycle::kHotReload);
 REXCVAR_DEFINE_BOOL(dbz3_b2_nave_frase_pose, true,  // 12/11 encendido de serie (HOJA_DECISIONES_0800 A)
     "DBZ3/Dev",
                     "Nave B2: la frase de Babidi en la pose del bocadillo como FUN_00245510 (RESCATE B2-NAVE, en prueba)");
@@ -124,6 +157,7 @@ bool OverlayOpen();
 }
 namespace dbz3::hub { bool RequestEditSkills(); }   // hub.cpp: abre el Edit Skills nativo (pantalla 22)
 namespace dbz3::pasarela::b2 {
+float CorteAyudaB2(const Imagen& im);   // pasarela_b2.cpp: donde acaba el boton de PS2 pintado en la tira
 bool Disponible();
 ImTextureID CabezaDeB3(int id_b3);   // pasarela_b2.cpp: cabeza de B2 (CMN 1196)
 uint32_t B2Rng(uint32_t bits);       // pasarela_b2.cpp: LFSR del tablero (b2.c:29165-29176); mismos consumidores en la nave
@@ -149,7 +183,18 @@ struct Prueba {
   int pago, tiempo;   // Kili por cada uno (0x265AB0); tiempo del combate en s (-1 sin limite)
 };
 constexpr int kTopeII = 600;   // prueba II: 36000 cuadros = 600 s (B2 0x1D2620 case 7: +0x143a4 = 36000)
-const Prueba kPruebas[4] = {{25, -1}, {2, kTopeII}, {4, 99}, {3, 99}};   // la II la corta el juego a los 600 s
+constexpr Prueba kPruebas[4] = {{25, -1}, {2, kTopeII}, {4, 99}, {3, 99}};
+// 1D4308 (casos 6..9) -> 265AB0. II paga también el segundo iniciado
+// exactamente en el límite. El reloj del HUD usa otra regla de redondeo.
+constexpr int CuentaPalNave(int planta, int vencidos, int cuadros, int golpes, int ondas) {
+  switch (planta) {
+    case 0: return std::max(0, vencidos);
+    case 1: return (std::clamp(cuadros, 0, kTopeII * 60) + 60) / 60;
+    case 2: return std::max(0, golpes);
+    case 3: return std::max(0, ondas);
+    default: return 0;
+  }
+}
 
 // Nombres orientativos por Kili. El identificador y el umbral reales se leen de la tabla del ELF en DAT_003782A0
 // (FUN_00262DD0/FUN_00265AB0); el arte de premio se obtiene de DATA_<idioma> 542 + ID en FUN_002A44C0/FUN_002A4070.
@@ -398,19 +443,27 @@ void ConstruirPaginas() {
 }
 const std::vector<Entrada>& Pag() { return g_pags[size_t(std::clamp(g_pag, 0, int(g_pags.size()) - 1))]; }
 
+#include "iw_nave_hud_b2_pose.inl"
+#include "another_road/trunks20_pose.inl"
+
 // Prueba II: cuadros del RELOJ DEL COMBATE (mgr+35144, como VigilarCombate), no tiempo de pared.
 // Las pausas, tecnicas y ralentizaciones pueden dejar el combate en estado 4 sin avanzar su reloj.
 // B2 paga (cuadros+60)/60; contar milisegundos host daba Kili de mas (37 s frente a 21 del juego).
-std::atomic<int> g_cuadros_lucha{0};
-std::atomic<unsigned> g_reloj{0};
+// Generación y máximo en una única publicación. Un hilo de la pelea
+// anterior no puede escribir después de cerrar la cuenta ni en la revancha.
+constexpr uint64_t kGeneracionReloj = uint64_t{1} << 32;
+std::atomic<uint64_t> g_reloj{0};
+int DetenerRelojNave() {
+  return int(uint32_t(g_reloj.fetch_add(kGeneracionReloj)));
+}
 void Reloj() {
-  const unsigned gen = ++g_reloj;
-  g_cuadros_lucha = 0;
+  const uint64_t gen = (g_reloj.load() & 0xFFFFFFFF00000000ull) + kGeneracionReloj;
+  g_reloj.store(gen);
   std::thread([gen] {
     using C = std::chrono::steady_clock;
     const auto fin = C::now() + std::chrono::minutes(32);
     bool empezo = false;
-    while (g_reloj.load() == gen && C::now() < fin) {
+    while ((g_reloj.load() >> 32) == (gen >> 32) && C::now() < fin) {
       std::this_thread::sleep_for(std::chrono::milliseconds(8));
       const int e = EstadoCombate();
       uint8_t* base = rex::Runtime::instance() ? rex::Runtime::instance()->virtual_membase() : nullptr;
@@ -419,8 +472,11 @@ void Reloj() {
         const uint32_t bits = REX_LOAD_U32(mgr + 35144);
         float cuadros = 0;
         std::memcpy(&cuadros, &bits, sizeof(cuadros));
-        if (std::isfinite(cuadros) && cuadros >= 0 && cuadros <= kTopeII * 60)
-          g_cuadros_lucha = std::max(g_cuadros_lucha.load(), int(cuadros));
+        if (std::isfinite(cuadros) && cuadros >= 0 && cuadros <= kTopeII * 60) {
+          auto prev = g_reloj.load();
+          const uint64_t actual = gen | uint32_t(cuadros);
+          if (prev >= gen && prev < actual) g_reloj.compare_exchange_strong(prev, actual);
+        }
         empezo = true;
       }
       if (empezo && (e == 0 || e >= 5)) {
@@ -431,6 +487,7 @@ void Reloj() {
 }
 
 void Pedir(int out[7]) {
+  PrepararPoseNave(g_prueba == 0 && !g_2p.load());
   combate::OndasCero();
   combate::OndasModo(!g_2p.load() && g_prueba == 3);   // en 2P el rival es humano: no lo convertimos en muneco
   const int j = g_j3, r = g_r3;
@@ -467,6 +524,9 @@ int CapsulaB3(int id_b2) {
 // CAPSULAS_B3.md; maximo 9); sin el, uno propio en progreso.toml ("nave_b2_<ID>", maximo 1).
 constexpr dbz3::GA kPartida = 0x824BA110;   // US; la EU la traduce GA (eu_map)
 int Tienes(int id_b2) {
+  // 0x377E40 / 0x3797D0: B2 usa el mismo byte para poseer al personaje y
+  // poder pedir su Avance. Los ocho iniciales ya figuran en kPersLo.
+  if (id_b2 >= 461 && id_b2 <= 489 && PersAbierto(kEvPers[id_b2 - 461])) return 1;
   const int c = CapsulaB3(id_b2);
   uint8_t* base = rex::Runtime::instance() ? rex::Runtime::instance()->virtual_membase() : nullptr;
   if (c && base) return REX_LOAD_U8(kPartida + 0x2AFE9 + c);
@@ -619,6 +679,7 @@ Ama2 g_rueda, g_burb, g_cab_seleccion;
 std::vector<Imagen> g_burb_cpu;
 std::vector<Tex> g_burb_niebla;
 std::vector<uint32_t> g_burb_color;
+std::vector<float> g_corte_ayuda;   // por tira de g_ayuda: ancho del boton de PS2 que lleva pintado delante
 std::vector<Tex> g_ayuda;   // DATA_<idioma> 1145: las tiras ya compuestas de la barra de ayuda (11 Quick select, 27 Confirm, 32 Back, 3 Select Character)
 
 std::vector<Anim2> LeerAma2(const std::vector<uint8_t>& d) {
@@ -832,7 +893,10 @@ void Cargar() {
       g_resultado_tx.push_back(std::move(tx));
     }
     texs(loc.Entrada(1127), g_rueda.tex);
-    texs(loc.Entrada(1145), g_ayuda);
+    const auto ayuda_amt = loc.Entrada(1145);
+    texs(ayuda_amt, g_ayuda);
+    g_corte_ayuda.clear();
+    for (int j = 0; j < int(g_ayuda.size()); ++j) g_corte_ayuda.push_back(b2::CorteAyudaB2(TexturaAmt(ayuda_amt, j)));
     g_burb.a = LeerAma2(cmn.Entrada(897));
     const auto burb_amt = cmn.Entrada(898);
     texs(burb_amt, g_burb.tex);
@@ -1253,89 +1317,59 @@ void Fondo(ImDrawList* dl, const Lienzo& L, bool cielo, float t) {
 // Barra de ayuda inferior de la rueda de B2: rotula "L1 button/ R1 button + [cruz]: Quick select  [X]: Confirm  [triangulo]: Back
 // [cruz]: Select Character" y se desplaza hacia la izquierda en bucle (velocidad kAyudaVel medida contra B2).
 constexpr float kAyudaVel = 75.0f;   // px de lienzo (640x448) por segundo: medido en PCSX2 (280 px de 800 en 3 s, 5 pares)
+// Franja oscura bajo la ayuda (video PS2 5gbpO0RXraY 54 s / OIXqCmO89Ok 5 s): x 35..610, y 391..425, negro al 30 %, puntas
+// fundidas en 40 px.
+void FranjaAyudaB2(ImDrawList* dl, const Lienzo& L) {
+  if (!REXCVAR_GET(dbz3_b2_ayuda_pal)) return;
+  const ImU32 n = IM_COL32(0, 0, 0, 77), c = IM_COL32(0, 0, 0, 0);
+  dl->AddRectFilledMultiColor(L.P(35, 391), L.P(75, 425), c, n, n, c);
+  dl->AddRectFilled(L.P(75, 391), L.P(570, 425), n);
+  dl->AddRectFilledMultiColor(L.P(570, 391), L.P(610, 425), n, c, c, n);
+}
+// Ayuda de las pantallas 1P/2P, pruebas y escenario de la Nave (antes a 22 px y pegada al borde).
+void AyudaNave(ImDrawList* dl, const Lienzo& L) {
+  FranjaAyudaB2(dl, L);
+  const bool pal = REXCVAR_GET(dbz3_b2_ayuda_pal);
+  S::HelpLine(dl, L.P(320, pal ? 408.0f : 425.0f), (pal ? 36.0f : 22.0f) * L.s * L.k,
+              {{"PAD", T::T("Seleccionar", "Select")}, {"A", T::T("Confirmar", "Confirm")}, {"B", T::T("Atrás", "Back")}});
+}
+// Frase = la tira nativa de B2 (DATA_<idioma> 1145) sin su boton de PS2; delante, el del mando o teclado real.
 void AyudaB2(ImDrawList* dl, const Lienzo& L, float t) {
-  {   // las tiras de B2 (DATA_<idioma> 1145), en el mismo orden que la barra original
-    static const int kTiras[4] = {11, 27, 32, 3};
-    bool hay = g_ayuda.size() > 32;
-    for (int k : kTiras) hay = hay && g_ayuda[size_t(k)].t;
-    if (hay) {
-      static int ult = -1;
-      if (ImGui::GetFrameCount() == ult) return;
-      ult = ImGui::GetFrameCount();
-      const float hueco = 28 * L.s;
-      float ancho = 0;
-      for (int k : kTiras) ancho += g_ayuda[size_t(k)].w * L.s + hueco;
-      const ImVec2 q0 = L.P(0, 394), q1 = L.P(640, 438);
-      const float cy = (q0.y + q1.y) * 0.5f, off = std::fmod(t * kAyudaVel * L.s, ancho);
-      dl->PushClipRect(q0, q1, true);   // solo se recorta en los bordes del marco 4:3
-      for (float x0 = q0.x - off; x0 < q1.x; x0 += ancho) {
-        float x = x0;
-        for (int k : kTiras) {
-          const Tex& tx = g_ayuda[size_t(k)];
-          dl->AddImage(reinterpret_cast<ImTextureID>(tx.t.get()), ImVec2(x, cy - tx.h * 0.5f * L.s), ImVec2(x + tx.w * L.s, cy + tx.h * 0.5f * L.s));
-          x += tx.w * L.s + hueco;
-        }
-      }
-      dl->PopClipRect();
-      return;
-    }
-  }
   static int ultimo = -1;   // una sola vez por fotograma de la interfaz (dos pasadas con otro `t` se solapaban)
   if (ImGui::GetFrameCount() == ultimo) return;
   ultimo = ImGui::GetFrameCount();
-  enum { kTxt, kCruz, kEquis, kTri, kCaja };
-  struct Tok { int k; const char* s; };
-  static const Tok kT[] = {{kCaja, "L1"}, {kTxt, "button/"}, {kCaja, "R1"}, {kTxt, "button +"}, {kCruz, ""}, {kTxt, ":Quick select"}, {kEquis, ""}, {kTxt, ":Confirm"},
-                           {kTri, ""}, {kTxt, ":Back"}, {kCruz, ""}, {kTxt, ":Select Character"}};
+  struct Frase { std::vector<const char*> botones; int tira; const char* texto; };
+  const Frase frases[] = {{{"LB", "RB+PAD"}, 11, T::T("Selección rápida", "Quick select")},   // mismo orden que la barra original
+                          {{"A"}, 27, T::T("Confirmar", "Confirm")},
+                          {{"B"}, 32, T::T("Atrás", "Back")},
+                          {{"PAD"}, 3, T::T("Elegir personaje", "Select Character")}};
   ImFont* fnt = ImGui::GetFont();
-  const float fs = 19 * L.s, ic = 17 * L.s, esp = 7 * L.s, hueco = 90 * L.s;
-  auto pasada = [&](float x0, float cy, bool pinta) {
-    float x = x0;
-    for (const Tok& k : kT) {
-      if (k.k == kTxt) {
-        const ImVec2 ts = fnt->CalcTextSizeA(fs, FLT_MAX, 0, k.s);
-        if (pinta) {
-          const ImVec2 p(x, cy - ts.y * 0.5f);
-          for (int a = 0; a < 8; ++a)
-            dl->AddText(fnt, fs, ImVec2(p.x + 1.5f * L.s * std::cos(a * 0.7853982f), p.y + 1.5f * L.s * std::sin(a * 0.7853982f)), IM_COL32(20, 20, 30, 255), k.s);
-          dl->AddText(fnt, fs, p, IM_COL32(245, 245, 235, 255), k.s);
-        }
-        x += ts.x + esp;
-      } else if (k.k == kCaja) {   // boton L1 / R1 de la PS2: caja gris con su rotulo
-        const ImVec2 ts = fnt->CalcTextSizeA(fs * 0.8f, FLT_MAX, 0, k.s);
-        const float w = ts.x + 8 * L.s;
-        if (pinta) {
-          dl->AddRectFilled(ImVec2(x, cy - ic * 0.5f), ImVec2(x + w, cy + ic * 0.5f), IM_COL32(95, 95, 105, 255), 4 * L.s);
-          dl->AddRect(ImVec2(x, cy - ic * 0.5f), ImVec2(x + w, cy + ic * 0.5f), IM_COL32(20, 20, 30, 255), 4 * L.s, 0, 1.5f * L.s);
-          dl->AddText(fnt, fs * 0.8f, ImVec2(x + 4 * L.s, cy - ts.y * 0.5f), IM_COL32_WHITE, k.s);
-        }
-        x += w + esp;
+  const float fs = 19 * L.s, sep = 6 * L.s;
+  const ImVec2 p0 = L.P(0, 394), p1 = L.P(640, 438);
+  const float cy = (p0.y + p1.y) * 0.5f;
+  auto pasada = [&](float x, bool pinta) {
+    const float x0 = x;
+    for (const Frase& f : frases) {
+      for (const char* b : f.botones) x += S::Glyph(pinta ? dl : nullptr, b, ImVec2(x, cy), 24 * L.s) + sep;
+      if (f.tira < int(g_ayuda.size()) && g_ayuda[size_t(f.tira)].t) {
+        const Tex& tx = g_ayuda[size_t(f.tira)];
+        const float c = g_corte_ayuda[size_t(f.tira)], w = (tx.w - c) * L.s, h = tx.h * 0.5f * L.s;
+        if (pinta) dl->AddImage(reinterpret_cast<ImTextureID>(tx.t.get()), ImVec2(x, cy - h), ImVec2(x + w, cy + h), ImVec2(c / tx.w, 0), ImVec2(1, 1));
+        x += w;
       } else {
-        if (pinta) {
-          const ImVec2 c(x + ic * 0.5f, cy);
-          const float r = ic * 0.5f;
-          if (k.k == kCruz) {
-            const ImU32 col = IM_COL32(235, 235, 235, 255);
-            dl->AddRectFilled(ImVec2(c.x - r, c.y - r * 0.33f), ImVec2(c.x + r, c.y + r * 0.33f), col);
-            dl->AddRectFilled(ImVec2(c.x - r * 0.33f, c.y - r), ImVec2(c.x + r * 0.33f, c.y + r), col);
-          } else if (k.k == kEquis) {
-            const ImU32 col = IM_COL32(90, 140, 255, 255);
-            dl->AddLine(ImVec2(c.x - r * 0.7f, c.y - r * 0.7f), ImVec2(c.x + r * 0.7f, c.y + r * 0.7f), col, 3.5f * L.s);
-            dl->AddLine(ImVec2(c.x - r * 0.7f, c.y + r * 0.7f), ImVec2(c.x + r * 0.7f, c.y - r * 0.7f), col, 3.5f * L.s);
-          } else {
-            dl->AddTriangle(ImVec2(c.x, c.y - r * 0.85f), ImVec2(c.x + r * 0.9f, c.y + r * 0.7f), ImVec2(c.x - r * 0.9f, c.y + r * 0.7f), IM_COL32(60, 210, 120, 255), 3.0f * L.s);
-          }
-        }
-        x += ic + esp;
+        const ImVec2 ts = fnt->CalcTextSizeA(fs, FLT_MAX, 0, f.texto), p(x, cy - ts.y * 0.5f);
+        for (int a = 0; pinta && a < 8; ++a)
+          dl->AddText(fnt, fs, ImVec2(p.x + 1.5f * L.s * std::cos(a * 0.7853982f), p.y + 1.5f * L.s * std::sin(a * 0.7853982f)), IM_COL32(20, 20, 30, 255), f.texto);
+        if (pinta) dl->AddText(fnt, fs, p, IM_COL32(245, 245, 235, 255), f.texto);
+        x += ts.x;
       }
+      x += 28 * L.s;
     }
     return x - x0;
   };
-  const ImVec2 p0 = L.P(0, 394), p1 = L.P(640, 438);
-  const float cy = (p0.y + p1.y) * 0.5f, ancho = pasada(0, cy, false) + hueco;
-  const float off = std::fmod(t * kAyudaVel * L.s, ancho);
-  dl->PushClipRect(p0, p1, true);
-  for (float x = p0.x - off; x < p1.x; x += ancho) pasada(x, cy, true);
+  const float ancho = pasada(0, false), off = std::fmod(t * kAyudaVel * L.s, ancho);
+  dl->PushClipRect(p0, p1, true);   // solo se recorta en los bordes del marco 4:3
+  for (float x = p0.x - off; x < p1.x; x += ancho) pasada(x, true);
   dl->PopClipRect();
 }
 
@@ -1680,7 +1714,7 @@ void DibFicha(ImDrawList* dl, const Lienzo& L, int id_b2, float c, int cara, boo
     const float w = t.w * 0.5f * e * sx * L.s, h = t.h * 0.5f * e * sy * L.s * L.k;
     if (t.t) dl->AddImage(reinterpret_cast<ImTextureID>(t.t.get()), ImVec2(mid.x - w, mid.y - h), ImVec2(mid.x + w, mid.y + h));
   }
-  S::HelpLine(dl, L.P(320, 428), 20 * L.s, {{"X", T::T("Ver reverso", "View reverse side")}, {"A", T::T("Volver", "Back")}});
+  S::HelpLine(dl, L.P(320, 419), 18 * L.s, {{"X", T::T("Ver reverso", "View reverse side")}, {"A", T::T("Volver", "Back")}});
 }
 // S1-F01.4: dar la vuelta (si no esta ya girando) y cerrar con su animacion; c = cuadro de la ficha.
 void FichaGirar(float c) {
@@ -2171,6 +2205,138 @@ void BocaB2(int id_b2, int pose) {
   else if (pose < 0) g_boca_b2.erase(id_b2);
   else g_boca_b2[id_b2] = pose;
 }
+// Paneles P del tablero. Los bancos del guion se aplican al esqueleto
+// HD. El personaje de origen puede ser una fusion que no sale en la rueda.
+static int FidPanelB2(int b3, int traje_hd, int forma_hd, int& cid) {
+  // Una forma logica puede pertenecer a otro registro de modelo.
+  // Ejemplo: Super Bu solo tiene una forma propia en char96. Las dos
+  // absorciones de char372 se dibujan con sus propios modelos HD.
+  uint8_t* base = rex::Runtime::instance() ? rex::Runtime::instance()->virtual_membase() : nullptr;
+  if (base && unsigned(b3) < 105 && forma_hd > 0 && forma_hd < 8) {
+    const dbz3::GA c96 = dbz3::GA(0x8234ABB8) + 96u * uint32_t(b3);
+    const dbz3::GA c372 = dbz3::GA(0x82329CF0) + 372u * uint32_t(b3);
+    const uint32_t n = REX_LOAD_U32(c372 + 208);
+    if (uint32_t(forma_hd) >= REX_LOAD_U8(c96 + 7) && uint32_t(forma_hd) < n && n <= 8) {
+      const dbz3::GA fila = c372 + 212 + 20u * uint32_t(forma_hd);
+      const uint32_t otro = REX_LOAD_U16(fila + 2), indice = REX_LOAD_U16(fila + 4);
+      if (otro < 105 && otro != uint32_t(b3) && indice < REX_LOAD_U8(dbz3::GA(0x8234ABB8) + 96u * otro + 7)) {
+        b3 = int(otro);
+        forma_hd = int(indice);
+      }
+    }
+  }
+  const int fid = FidB3(b3, traje_hd, forma_hd);
+  if (fid >= 0) cid = IdFormaB3(b3, forma_hd);
+  return fid;
+}
+
+bool ModeloPendientePanelB2(int b3, int traje, int forma, const std::array<int, 2>& manos) {
+  int cid = -1;
+  const int fid = FidPanelB2(b3, traje, forma, cid);
+  const SkB3* sk = nullptr;
+  // 1 = el exportador aun trabaja. Un modelo inexistente o fallido
+  // (0) no debe bloquear el guion para siempre.
+  if (fid < 0) return false;
+  const int estado = SkEstado(fid, &sk, cid);
+  if (estado != 2) return estado == 1;
+  // Cada variante es otro modelo completo. Leerla en mitad del
+  // primer plano consumia una parte del recorrido de la camara.
+  bool pendiente = false;
+  for (int numero : manos)
+    if (numero > 0 && numero <= 255)
+      pendiente |= SkEstado(fid + numero*kSkManos, &sk, cid) == 1;
+  return pendiente;
+}
+
+bool ActorPanelB2(ImDrawList* dl, const ps2::Camara& vista, int pj, int traje, int cuerpo,
+                  int b3, int traje_hd, int forma_hd, int izq, int der, int banco, int clip, float tiempo,
+                  const float* ajuste, const std::array<float, 4>& luz,
+                  const std::map<int, std::vector<uint8_t>>& bancos) {
+  if (g_iso.empty()) g_iso = BuscarJuego("budokai 2");
+  int cid = -1;
+  const int fid = FidPanelB2(b3, traje_hd, forma_hd, cid);
+  if (fid < 0 || !ajuste) return false;
+  const SkB3* sk = nullptr;
+  g_boca_fig = pj;
+  const int estado = SkEstado(fid, &sk, cid);
+  // 0x13c: las ranuras 10 y 11 son independientes (+14/+16 en
+  // el descriptor B2, LHAND y RHAND). El exportador HD carga pares.
+  auto mano = [&](int numero) -> const SkB3* {
+    if (estado != 2 || numero <= 0 || numero > 255) return sk;
+    const SkB3* variante = nullptr;
+    return SkEstado(fid + numero*kSkManos, &variante, cid) == 2 ? variante : sk;
+  };
+  const SkB3* izquierda = mano(izq);
+  const SkB3* derecha = izq == der ? izquierda : mano(der);
+  sk = izquierda;
+  g_boca_fig = -1;
+  if (estado != 2 || !sk) return estado != 0;
+  // Los registros de las absorciones no tienen AMB de cuerpo en +74.
+  // El esqueleto de enlace es el de Super Bu. El modelo es el HD de su traje.
+  const Fig& f = pj >= 47 && pj <= 52 ? FigDe(30, 0, banco, clip, 0, &bancos) :
+                                      FigDe(pj, traje, banco, clip, cuerpo, &bancos);
+  if (!f.ok || !f.an) return false;
+  if (pj == 22 && traje >= 2 && traje <= 4) sk = SkTinte(*sk, f, traje);
+  // En la precarga del marco ya se conoce el primer clip de cada lado.
+  // Resolver tambien el banco B2 y el recolor antes del primer plano.
+  if (!dl) return true;
+  g_boca_fig = pj;
+  const ps2::Malla* m = nullptr;
+  const bool posado = PosarSk(*sk, f, tiempo, m);
+  ps2::Malla combinada;
+  if (posado && m && izq != der && derecha && derecha != sk && sk->suf == derecha->suf &&
+      sk->tx.size() == derecha->tx.size()) {
+    // Solo los triangulos rigidos a RHAND. El antebrazo y su union con
+    // la manga pertenecen al cuerpo. No cambiar el modelo en la cache.
+    const ps2::Malla* otra = nullptr;
+    auto es_derecha = [&](const ps2::Malla::Tri& tr) {
+      const auto h = tr.hueso[0];
+      return h == tr.hueso[1] && h == tr.hueso[2] && h < sk->suf.size() &&
+             sk->suf[h].ends_with("_RHAND");
+    };
+    if (PosarSk(*derecha, f, tiempo, otra) && otra &&
+        std::any_of(otra->tris.begin(), otra->tris.end(), es_derecha) &&
+        std::any_of(m->tris.begin(), m->tris.end(), es_derecha)) {
+      combinada.tris.reserve(m->tris.size());
+      for (const auto& tr : m->tris) if (!es_derecha(tr)) combinada.tris.push_back(tr);
+      for (const auto& tr : otra->tris) if (es_derecha(tr)) combinada.tris.push_back(tr);
+      m = &combinada;
+    }
+  }
+  g_boca_fig = -1;
+  if (!posado || !m) return false;
+  ps2::Escena es;
+  es.Empezar();
+  ps2::Escena::Toon tn;
+  tn.borde = sk->alto * BordeFig(2);
+  tn.rampa = sk->rampa.empty() ? nullptr : &sk->rampa;
+  if (luz[3] > 0.f) {
+    // 0x146/147: mezclar con el color del guion despues de la textura.
+    // PonerCine toma la pose en mundo. Componer su transformacion con
+    // la vista mantiene la misma proyeccion al entrar y salir del fundido.
+    auto cm = vista;
+    // PonerCine recorta con foco_x/foco_y antes de proyectar. En las
+    // camaras B2 ambos estan implicitos en h.y; 0/0 descarta al actor.
+    cm.foco_x = cm.foco_y = vista.h.y;
+    const float co = std::cos(ajuste[12]), si = std::sin(ajuste[12]);
+    for (int j = 0; j < 3; ++j) {
+      const float x = vista.m[j], y = vista.m[4+j], z = vista.m[8+j];
+      cm.m[12+j] += x*ajuste[13] + y*ajuste[11];
+      cm.m[j] = (x*co-z*si)*ajuste[10];
+      cm.m[4+j] = y*ajuste[10];
+      cm.m[8+j] = (x*si+z*co)*ajuste[10];
+    }
+    ps2::Escena::Entorno color;
+    color.niebla = color.sin_luz = true;
+    color.color = {luz[0], luz[1], luz[2]};
+    // EU 0x1E02D0: el actor guarda el nivel lineal de 0x146/147
+    // en +0x9BCC. Al pintar, 0x133560 recibe su cuadrado.
+    color.densidad.fill(luz[3] * luz[3] * 255.f);
+    es.PonerCine(cm, *m, sk->tx, &tn, color);
+  } else es.Poner(vista, *m, sk->tx, {ajuste[13], ajuste[11], 0}, ajuste[12], ajuste[10], tn);
+  es.Pintar(dl);
+  return true;
+}
 // G1572 #20: banco de la guardia que la tarjeta usa sin camara (para pasarlo cuando se da camara).
 int BancoTarjetaB2(int id_b2) {
   if (g_iso.empty()) g_iso = BuscarJuego("budokai 2");
@@ -2196,7 +2362,7 @@ struct Tk {
 };
 std::map<int, Tk> g_tk;   // nodos estables: un puntero publicado sigue valido; buscar/insertar solo con g_tk_mu
 std::mutex g_tk_mu;       // 14/11: los hornos de Survivors (std::async) consultan g_tk a la vez que el dibujo inserta
-std::set<int> g_tk_pidiendo, g_tk_fallo;
+std::set<int> g_tk_pidiendo, g_tk_fallo, g_tk_invalido, g_tk_rehecho;
 bool LeerTk(const std::filesystem::path& f, Tk& t) {
   dbz3::survivors::medidas::Tramo tramo{dbz3::survivors::medidas::Clips};
   std::ifstream in(f, std::ios::binary);
@@ -2282,11 +2448,41 @@ std::pair<std::filesystem::path, std::string> FuenteTk() {
   return {fuente, "andar-iw-v1\nIW\n" + archivo.string() + "\n" +
       (e1 ? "?" : std::to_string(tam)) + "\n" + (e2 ? "?" : std::to_string(static_cast<long long>(fecha.time_since_epoch().count())))};
 }
+// Firma estable entre ejecuciones. Copiar un script con los mismos bytes no invalida Tactics.
+std::string FirmaTk(const std::string& fuente) {
+  uint64_t firma = 14695981039346656037ull;
+  const auto alimentar = [&](std::string_view datos) {
+    for (unsigned char c : datos) firma = (firma ^ c) * 1099511628211ull;
+    firma = (firma ^ 0xffu) * 1099511628211ull;
+  };
+  alimentar("tactics-cache-v2");
+  alimentar(fuente);
+  alimentar(dbz3::settings::Region() == "eu" ? "eu" : "us");
+  const auto base = dbz3::ModsRoot().parent_path() / "mod center hd";
+  for (const char* dep : {"tactics_manifest.toml", "tactics_andar_iw.py", "cac/vista_tactics_iw.py", "cac/vista_tactics.py"}) {
+    alimentar(dep);
+    std::ifstream in(base / dep, std::ios::binary);
+    if (!in) {
+      alimentar("ausente");
+      continue;
+    }
+    const std::string datos((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    alimentar(datos);
+  }
+  return std::to_string(firma);
+}
 // hilo de dibujo: 0 = no hay (falta algo de B3 HD), 1 = preparandose, 2 = listo (`sk`, `tk`)
 // `fid_pedido` >= 0: el modelo exacto que dice el catalogo de Tactics; la tabla del juego no siempre lo da (Vegeta forma 4 trae el modelo 0 -> 416)
 // Survivors: traje alternativo -> fid del traje 0 (mismo esqueleto; sus clips son los del base). Lo rellena FidTrajeB3.
+#include "another_road/trunks20_mapa.inl"
 std::map<int, int> g_tk_clips_de;
+}  // namespace
+static bool FiguraTrunks(int forma, bool vuelo, const SkB3** sk, const Tk** tk);
+namespace {
 int TkEstado(int b3, int forma, const SkB3** sk, const Tk** tk, int fid_pedido = -1) {
+  if (b3 == 8 && fid_pedido == dbz3::another_road::trunks20::kFigura) {
+    return FiguraTrunks(forma, false, sk, tk) ? 2 : 1;
+  }
   const int fid = fid_pedido >= 0 ? fid_pedido : FidB3(b3, 0, forma);
   if (fid < 0) return 0;
   int fc = fid;   // fid de los clips: el propio, o el del traje 0 si `fid` es un traje alternativo
@@ -2303,18 +2499,12 @@ int TkEstado(int b3, int forma, const SkB3** sk, const Tk** tk, int fid_pedido =
       g_tk.emplace(listo, std::move(t));
       REXLOG_INFO("dbz3 tactics: clips de B3 fid {} cargados", listo);
     } else {
-      std::error_code ec;
-      const auto cache = RutaSk(listo).parent_path() / ("tk_" + std::to_string(listo) + ".tk");
-      { std::lock_guard<std::mutex> lk(g_modb3_mu); g_tk_fallo.insert(listo); } // una sola copia invalida por ejecucion
-      auto respaldo = cache;
-      respaldo += ".invalid." + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count());
-      std::filesystem::rename(cache, respaldo, ec); // conservar la cache invalida antes de regenerarla
-      if (ec) {
-        std::lock_guard<std::mutex> lk(g_modb3_mu);
-        g_tk_fallo.insert(listo); // no repetir indefinidamente una lectura que no se pudo apartar
-        REXLOG_ERROR("dbz3 tactics: clips de B3 fid {} invalidos; no se pudo conservar la cache: {}", listo, ec.message());
+      std::lock_guard<std::mutex> lk(g_modb3_mu);
+      if (g_tk_rehecho.count(listo) || !g_tk_invalido.insert(listo).second) {
+        g_tk_fallo.insert(listo);
+        REXLOG_ERROR("dbz3 tactics: fid {} invalido tras regenerar; se conserva", listo);
       } else {
-        REXLOG_WARN("dbz3 tactics: clips de B3 fid {} invalidos; cache conservada en {}", listo, respaldo.string());
+        REXLOG_WARN("dbz3 tactics: fid {} invalido; el horno comprobara si puede reemplazarlo", listo);
       }
     }
   }
@@ -2333,37 +2523,34 @@ int TkEstado(int b3, int forma, const SkB3** sk, const Tk** tk, int fid_pedido =
     if (g_tk_fallo.count(fc)) return 0;
     if (g_tk_pidiendo.count(fc)) return 1;
   }
-  const std::filesystem::path ruta = RutaSk(fc).parent_path() / ("tk_" + std::to_string(fc) + ".tk");
-  const std::filesystem::path sello = ruta.string() + ".iw-source";
+  const auto original = RutaSk(fc).parent_path() / ("tk_" + std::to_string(fc) + ".tk");
   static const auto fuente = FuenteTk();
-  std::error_code ec;
-  // H14 + R16: el manifiesto y los hornos invalidan por fecha; la fuente por identidad (incluso si IW es mas antiguo).
-  if (std::filesystem::exists(ruta, ec)) {
-    std::ifstream in(sello, std::ios::binary);
-    const std::string anterior((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-    in.close();
-    bool rehacer = anterior != fuente.second;
-    const auto base = dbz3::ModsRoot().parent_path() / "mod center hd";
-    const auto tt = std::filesystem::last_write_time(ruta, ec);
-    if (!ec) for (const char* dep : {"tactics_manifest.toml", "tactics_andar_iw.py", "cac/vista_tactics_iw.py", "cac/vista_tactics.py"}) {
-      std::error_code e1;
-      const auto tm = std::filesystem::last_write_time(base / dep, e1);
-      if (!e1 && tt < tm) rehacer = true;
-    }
-    if (rehacer) {
-      const auto respaldo = ruta.string() + ".anterior." + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count());
-      std::filesystem::rename(ruta, respaldo, ec);
-      if (ec) {
-        REXLOG_ERROR("dbz3 tactics: fid {}: no se pudo conservar la cache anterior: {}", fc, ec.message());
-        std::lock_guard<std::mutex> lk(g_modb3_mu);
-        g_tk_fallo.insert(fc);
-        return 0;
-      }
-      std::filesystem::rename(sello, respaldo + ".iw-source", ec);
-      REXLOG_INFO("dbz3 tactics: clips de B3 fid {}: cache anterior al manifiesto/horno o fuente IW distinta, se rehace", fc);
-    }
+  static const auto firma = FirmaTk(fuente.second);
+  // Si el banco normal no se puede actualizar, conservarlo y usar una caché propia de esta fuente.
+  const auto recuperado = original.parent_path() / "bancos_recuperados" / firma / original.filename();
+  const auto vigente = [](const std::filesystem::path& ruta) {
+    std::ifstream in(ruta.string() + ".banco-v2", std::ios::binary);
+    std::string anterior;
+    std::error_code ec;
+    return std::getline(in, anterior) && anterior == firma && std::filesystem::is_regular_file(ruta, ec);
+  };
+  bool invalido = false;
+  {
+    std::lock_guard<std::mutex> lk(g_modb3_mu);
+    invalido = g_tk_invalido.count(fc) != 0;
   }
-  if (std::filesystem::exists(ruta, ec)) {
+  const bool original_vigente = !invalido && vigente(original);
+  const bool recuperado_vigente = !invalido && vigente(recuperado);
+  bool usar_recuperado = recuperado_vigente && !original_vigente;
+  if (recuperado_vigente && original_vigente) {
+    // Si el banco normal se pudo regenerar, no volver a tomar una recuperaci?n m?s antigua.
+    std::error_code error_original, error_recuperado;
+    const auto fecha_original = std::filesystem::last_write_time(original, error_original);
+    const auto fecha_recuperado = std::filesystem::last_write_time(recuperado, error_recuperado);
+    usar_recuperado = !error_recuperado && (error_original || fecha_recuperado > fecha_original);
+  }
+  const auto& ruta = usar_recuperado ? recuperado : original;
+  if (original_vigente || recuperado_vigente) {
     if (lecturas.find(fc) == lecturas.end()) {
       if (lecturas.size() >= 5) return 1;   // SUR-08: antes 2
       lecturas[fc] = std::async(std::launch::async, [ruta] { Tk t; if (!LeerTk(ruta, t)) return Tk{}; return t; });
@@ -2376,14 +2563,20 @@ int TkEstado(int b3, int forma, const SkB3** sk, const Tk** tk, int fid_pedido =
     if (g_tk_pidiendo.size() >= 4) return 1;
     g_tk_pidiendo.insert(fc);
   }
-  std::thread([fc, b3, forma, sello] {
-    bool ok = CorrerVista("vista_tactics_iw.py", L"--fid " + std::to_wstring(fc) + L" --b3 " + std::to_wstring(b3) + L" --forma " + std::to_wstring(forma) + L" --id " + std::to_wstring(IdFormaB3(b3, forma)) +
-        (fuente.first.empty() ? L"" : L" --iw \"" + fuente.first.wstring() + L"\""));
+  std::thread([fc, b3, forma, recuperado] {
+    const std::wstring args = L"--fid " + std::to_wstring(fc) + L" --b3 " + std::to_wstring(b3) + L" --forma " + std::to_wstring(forma) + L" --id " + std::to_wstring(IdFormaB3(b3, forma)) +
+        L" --sello-cache " + std::wstring(firma.begin(), firma.end()) +
+        (fuente.first.empty() ? L"" : L" --iw \"" + fuente.first.wstring() + L"\"");
+    bool ok = CorrerVista("vista_tactics_iw.py", args);
+    if (!ok) {
+      ok = CorrerVista("vista_tactics_iw.py", args + L" --salida \"" + recuperado.parent_path().wstring() + L"\"");
+      if (ok) REXLOG_INFO("dbz3 tactics: fid {} regenerado sin sustituir el banco anterior", fc);
+    }
     if (ok) {
-      std::ofstream out(sello, std::ios::binary);
-      out << fuente.second;
-      out.close();
-      ok = bool(out);
+      // La siguiente lectura debe usar el sello recién publicado, incluso tras un TKB2 inválido.
+      std::lock_guard<std::mutex> lk(g_modb3_mu);
+      if (g_tk_invalido.count(fc)) g_tk_invalido.erase(fc);
+      if (!g_tk_rehecho.insert(fc).second) g_tk_fallo.insert(fc);
     }
     REXLOG_INFO("dbz3 tactics: clips de B3 fid {} {} (andar {})", fc, ok ? "generados" : "no se pudieron generar", fuente.first.empty() ? "B3 de respaldo" : "IW");
     std::lock_guard<std::mutex> lk(g_modb3_mu);
@@ -2393,7 +2586,43 @@ int TkEstado(int b3, int forma, const SkB3** sk, const Tk** tk, int fid_pedido =
   return 1;
 }
 }  // namespace
+// Adaptador de la muestra viva de Nave I. El consumidor compartido sigue
+// aceptando const& para sus muestras externas; sólo aquí vemos la sobrecarga.
+static bool PintarMarcadorB2(ImDrawList* dl, MuestraMarcadorB2& entrada);
 #include "iw_nave_hud_b2.inl"
+
+static bool PintarMarcadorB2(ImDrawList* dl, MuestraMarcadorB2& entrada) {
+  if (entrada.planta != 0 || !entrada.encuentro || entrada.contexto || entrada.dos_jugadores)
+    return PintarMarcadorB2(dl, static_cast<const MuestraMarcadorB2&>(entrada));
+  if (dbz3::tag::NaveOcultaHud()) return true;  // conservar la propiedad del marcador, sin dibujarlo
+  using Campos = noche::CamposB3;
+  const auto rival = uint32_t(entrada.encuentro) + Campos::inicio + Campos::paso;
+  const auto vida = dbz3::tag::LeerVidaHudNave(rival);
+  if (vida.unidades < 0)
+    return PintarMarcadorB2(dl, static_cast<const MuestraMarcadorB2&>(entrada));
+
+  auto m = entrada;
+  m.vida[1] = 10.f * vida.unidades;
+  if (vida.campo >= 0) m.caida_rival = -1;  // no usar el relieve KO para la primera muestra del relleno
+  // Si el arnés pide también los transitorios, avanzar su contexto con la vida
+  // real y sustituir sólo el frente, sin pasar la rampa por un segundo filtro.
+  using namespace hud_b2_detalle;
+  if (Opciones(m).transitorios) {
+    auto& c = R().noche;
+    if (!Preparar() || !PrepararContexto(entrada, true, c)) return false;
+    c.lado[1].vida.frente = vida.unidades;
+  }
+  const bool ok = PintarMarcadorB2(dl, static_cast<const MuestraMarcadorB2&>(m));
+  if (ok && OpcionPrueba("DBZ3_TEST_NAVE_HUD_TRAZA")) {
+    static int ultimo = -2;
+    if (ultimo != vida.campo) {
+      ultimo = vida.campo;
+      REXLOG_INFO("dbz3 nave: HUD PAL dibujo campo={} frente={} vida_real={:.0f} x{}",
+                  vida.campo, vida.unidades, entrada.vida[1], m.vencidos);
+    }
+  }
+  return ok;
+}
 // HMS3 en la cache PAL, independiente de la cache y el roster de Tactics.
 bool LeerFigura1910(const std::filesystem::path& ruta, ps2::Modelo& modelo,
                     std::vector<std::vector<std::pair<float,int>>>& rampa, std::vector<std::string>& nombres) {
@@ -2412,6 +2641,139 @@ bool LeerFigura1910(const std::filesystem::path& ruta, ps2::Modelo& modelo,
   return true;
 }
 
+// Another Road usa los bancos #ACM de vuelo. Nunca sustituye los clips de Tactics.
+static int ModeloMapaAR(int b3, int forma) {
+  return b3 >= dbz3::another_road::kVueloMod ? dbz3::another_road::b3::ModeloProveedor(b3, forma) : FidB3(b3, 0, forma);
+}
+
+// La malla y el vuelo de un mod se guardan por entrada, y las entradas se reparten de nuevo al rehacer el roster.
+// Si el modelo de origen ya no es el mismo, retirar los dos ficheros generados para que se rehagan.
+static void CaducarVueloMod(int fid, const std::filesystem::path& malla, const std::filesystem::path& banco) {
+  namespace fs = std::filesystem;
+  std::error_code ec;
+  const auto origen = dbz3::ModsRoot() / "_roster" / "us" / "data_cmn.afs" / std::to_string(fid) / "geom.bin";
+  const std::string firma = std::to_string(fs::file_size(origen, ec)) + " " +
+                            std::to_string(fs::last_write_time(origen, ec).time_since_epoch().count());
+  auto sello = banco;
+  sello += ".origen";
+  std::string previa;
+  { std::ifstream in(sello); std::getline(in, previa); }
+  if (previa == firma) return;
+  fs::remove(malla, ec);
+  fs::remove(banco, ec);
+  fs::create_directories(banco.parent_path(), ec);
+  std::ofstream(sello, std::ios::trunc) << firma;
+}
+
+static const Tk* BancoVueloAR(int b3, int forma) {
+  if (!dbz3::another_road::TieneBancoVuelo(b3)) return nullptr;
+  const int fid = ModeloMapaAR(b3, forma);
+  if (fid < 0) return nullptr;
+  struct Carga { Tk banco; std::future<Tk> tarea; };
+  static std::map<std::pair<int, int>, Carga> cargas;  // sólo hilo de dibujo
+  auto [it, nuevo] = cargas.try_emplace(std::make_pair(b3, fid));
+  auto& c = it->second;
+  if (nuevo) {
+    const auto ruta = RutaSk(fid).parent_path().parent_path() / "another_road" /
+                      std::to_string(dbz3::another_road::DonanteVuelo(b3)) / ("tk_" + std::to_string(fid) + ".tk");
+    const int id = IdFormaB3(b3, forma), donante = dbz3::another_road::DonanteVuelo(b3);
+    const bool mod = b3 >= dbz3::another_road::kVueloMod;
+    const auto malla = RutaSk(fid);
+    c.tarea = std::async(std::launch::async, [=]() -> Tk {
+      std::error_code ec;
+      if (mod) {
+        CaducarVueloMod(fid, malla, ruta);
+        if ((!std::filesystem::exists(ruta, ec) || !std::filesystem::exists(malla, ec)) &&
+            !CorrerVista("../vista_vuelo_ar.py", L"--fid " + std::to_wstring(fid) + L" --b3 " + std::to_wstring(donante)))
+          return {};
+      } else if (!std::filesystem::exists(ruta, ec) &&
+          !CorrerVista("vista_tactics.py", L"--vuelo-ar --fid " + std::to_wstring(fid) +
+                       L" --b3 " + std::to_wstring(donante) + L" --id " + std::to_wstring(id))) return {};
+      Tk t;
+      if (!LeerTk(ruta, t) || !t.clip[2].cuadros) return {};
+      return t;
+    });
+  }
+  if (c.tarea.valid() && c.tarea.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
+    c.banco = c.tarea.get();
+    REXLOG_INFO("dbz3 another_road: banco vuelo B3 id={} fid={} huesos={}", b3, fid, c.banco.nb);
+  }
+  return c.banco.nb ? &c.banco : nullptr;
+}
+
+// Trunks con armadura: el modelo privado si está completo; si no, el traje 2 de Budokai 3.
+// La armadura tiene cuatro huesos más que la chaqueta (pelo y cuello): se quedan en reposo.
+static bool FiguraTrunks(int forma, bool vuelo, const SkB3** sk, const Tk** tk) {
+  if (forma < 0 || forma > 1) return false;
+  if (dbz3::another_road::trunks20::Traje() >= 3) {
+    const auto* d = TrunksAR(forma);
+    if (!d) return false;
+    *sk = &d->sk;
+    *tk = vuelo ? &d->vuelo : &d->menu;
+    return true;
+  }
+  if (SkEstadoCpu(FidB3(8, dbz3::another_road::trunks20::kTrajeNativo, forma), sk, IdFormaB3(8, forma)) != 2) return false;
+  static Tk propios[2][2];  // sólo hilo de dibujo
+  auto& t = propios[forma][vuelo];
+  if (!t.nb) {
+    const SkB3* base = nullptr;
+    const Tk* origen = nullptr;
+    if (vuelo) {
+      origen = BancoVueloAR(8, forma);
+      if (SkEstadoCpu(ModeloMapaAR(8, forma), &base, IdFormaB3(8, forma)) != 2) return false;
+    } else if (TkEstado(8, forma, &base, &origen) != 2) {
+      return false;
+    }
+    if (!origen || origen->nb != base->suf.size()) return false;
+    const auto& suf = (*sk)->suf;
+    std::vector<int> de(suf.size(), -1);
+    int comunes = 0;
+    for (size_t b = 0; b < suf.size(); ++b)
+      if (const auto it = std::find(base->suf.begin(), base->suf.end(), suf[b]); it != base->suf.end())
+        de[b] = int(it - base->suf.begin()), ++comunes;
+    for (int k = 0; k < 8; ++k) {
+      const auto& a = origen->clip[k];
+      auto& c = t.clip[k];
+      c.cuadros = a.cuadros, c.bucle = a.bucle;
+      c.m.resize(size_t(a.cuadros) * suf.size());
+      for (size_t f = 0; f < a.cuadros; ++f)
+        for (size_t b = 0; b < suf.size(); ++b)
+          c.m[f * suf.size() + b] = de[b] < 0 ? (*sk)->esq.local[b] : a.m[f * origen->nb + de[b]];
+    }
+    t.nb = uint32_t(suf.size());
+    REXLOG_INFO("dbz3 AR: Trunks con armadura de B3, forma {} vuelo={} huesos={} comunes={}", forma, vuelo, t.nb, comunes);
+  }
+  *tk = &t;
+  return true;
+}
+
+// Los modelos de vuelo no requieren que exista además una animación de
+// marcha en Tactics. Resolver ambas peticiones en paralelo, incluida la malla.
+static bool ModeloVueloAR(int b3, int forma, int fid, const SkB3** sk, const Tk** tk) {
+  if (fid == dbz3::another_road::trunks20::kFigura) {
+    if (b3 != 8 || !FiguraTrunks(forma, true, sk, tk)) return false;
+  } else {
+    if (!dbz3::another_road::TieneBancoVuelo(b3)) return false;
+    const int modelo = ModeloMapaAR(b3, forma);
+    if (modelo < 0 || (fid >= 0 && fid != modelo)) return false;
+    *tk = BancoVueloAR(b3, forma);
+    // vista_vuelo_ar.py genera también la malla del mod: no pedirla antes.
+    if (!*tk && b3 >= dbz3::another_road::kVueloMod) return false;
+    const int estado = SkEstadoCpu(modelo, sk, IdFormaB3(b3, forma));
+    if (estado != 2 || !*tk) return false;
+  }
+  return (*sk)->alto > 0 && (*tk)->nb == (*sk)->suf.size() && (*tk)->clip[2].cuadros;
+}
+
+float AltoVueloAR(int b3, int forma) {
+  const SkB3* sk = nullptr;
+  const Tk* tk = nullptr;
+  const int fid = dbz3::another_road::trunks20::Figura(b3, forma);
+  b3 = dbz3::another_road::FichaVuelo(b3);
+  if (!ModeloVueloAR(b3, forma, fid, &sk, &tk)) return 0;
+  return std::clamp(sk->alto / 19.6f, 0.62f, 1.3f);
+}
+
 int EstadoFiguraB3(int b3, int forma, int fid) {
   const SkB3* sk = nullptr;
   const Tk* tk = nullptr;
@@ -2428,6 +2790,7 @@ int FidTrajeB3(int b3, int traje, int forma) {
 float AltoRelFiguraB3(int b3, int forma, int fid) {
   const SkB3* sk = nullptr;
   const Tk* tk = nullptr;
+  b3 = dbz3::another_road::FichaVuelo(b3);
   if (TkEstado(b3, forma, &sk, &tk, fid) != 2) return 0.0f;
   return std::clamp(sk->alto / 19.6f, 0.62f, 1.3f);
 }
@@ -2441,6 +2804,11 @@ float EscalaUnidadesFiguraB3(int b3, int forma, int fid, float alto) {
   return TkEstado(b3, forma, &sk, &tk, fid) == 2 ? EscalaMallaB3(alto, sk->alto) : 0.0f;
 }
 
+enum class LuzFigura { Normal, Retrato, Campo };
+static bool PosarFiguraLista(ps2::Escena* esc, const ps2::Camara& cam, const SkB3* sk, const Tk* tk,
+                            ps2::V3 suelo, float alto, float giro, int clip, float t, float dura,
+                            float ciclo, int clip_prev, float t_prev, float mezcla, LuzFigura luz = LuzFigura::Normal);
+
 // La figura de pie en `suelo` (mundo) con `alto` de alto, girada `giro` (0 = de cara a +z), vista con la camara `cam` del tablero y puesta en la
 // `esc` comun (todas las figuras se ordenan juntas); clip 0 espera, 1 andar, 2 ataque, 3 tecnica, 4 dano, 5 derrota, 6 levantarse, 7 victoria;
 // `t` = segundos dentro del clip (60 cuadros por segundo; los que se repiten dan la vuelta, el resto se queda en el ultimo cuadro).
@@ -2450,7 +2818,19 @@ bool DibujarFiguraB3En(ps2::Escena* esc, const ps2::Camara& cam, int b3, int for
                        float ciclo, int clip_prev, float t_prev, float mezcla) {
   const SkB3* sk = nullptr;
   const Tk* tk = nullptr;
-  if (!esc || alto <= 0 || TkEstado(b3, forma, &sk, &tk, fid) != 2) return false;
+  if (!esc || alto <= 0) return false;
+  b3 = dbz3::another_road::FichaVuelo(b3);
+  if (clip >= 100 && clip <= 105) {
+    if (!ModeloVueloAR(b3, forma, fid, &sk, &tk)) return false;
+    clip -= 100;
+  } else if (TkEstado(b3, forma, &sk, &tk, fid) != 2) return false;
+  return PosarFiguraLista(esc,cam,sk,tk,suelo,alto,giro,clip,t,dura,ciclo,clip_prev,t_prev,mezcla);
+}
+
+static bool PosarFiguraLista(ps2::Escena* esc, const ps2::Camara& cam, const SkB3* sk, const Tk* tk,
+                            ps2::V3 suelo, float alto, float giro, int clip, float t, float dura,
+                            float ciclo, int clip_prev, float t_prev, float mezcla, LuzFigura luz) {
+  const bool retrato = luz == LuzFigura::Retrato;
   const Tk::Clip* c = &tk->clip[std::clamp(clip, 0, 7)];
   if (c->cuadros == 0) c = &tk->clip[0];
   if (c->cuadros == 0) return false;
@@ -2462,39 +2842,223 @@ bool DibujarFiguraB3En(ps2::Escena* esc, const ps2::Camara& cam, int b3, int for
   };
   float t_uso = t;
   if (ciclo >= 0.0f && c->cuadros > 0) t_uso = std::max(ciclo, 0.0f) * float(c->cuadros) / 60.0f;   // andar: las vueltas del clip van con el avance entre casillas
-  const ps2::M34* loc = marco(c, t_uso, dura);
+  const ps2::M34* loc = retrato ? sk->reposo.data() : marco(c, t_uso, dura);
   const ps2::M34* loc_prev = nullptr;
   if (clip_prev >= 0 && mezcla > 0.0f && mezcla < 1.0f && clip_prev != clip) {
     const Tk::Clip* cp = &tk->clip[std::clamp(clip_prev, 0, 7)];
     if (cp->cuadros) loc_prev = marco(cp, t_prev, 0.0f);
   }
   static std::vector<ps2::M34> w;   // hilo de dibujo: sin reservar memoria en cada figura
-  w.resize(tk->nb);
-  for (size_t i = 0; i < w.size(); ++i) {
-    const ps2::M34 L = loc_prev ? MezclaM34(loc_prev[i], loc[i], mezcla) : loc[i];
-    w[i] = sk->esq.padre[i] >= 0 ? w[size_t(sk->esq.padre[i])] * L : L;
-  }
-  if (sk->posada.tris.size() != sk->malla.tris.size()) sk->posada.tris = sk->malla.tris;
+  bool fresca = false;
+  if (sk->posada.tris.size() != sk->malla.tris.size()) sk->posada.tris = sk->malla.tris, fresca = true;
   float ymin = 1e9f;
-  for (size_t i = 0; i < sk->malla.tris.size(); ++i) {
-    const ps2::Malla::Tri& src = sk->malla.tris[i];
-    ps2::Malla::Tri& tr = sk->posada.tris[i];
-    for (int k = 0; k < 3; ++k) {
-      const ps2::M34& W = w[src.hueso[k]];
-      tr.p[k] = W.por(src.p[k]);
-      tr.n[k] = W.gira(src.n[k]);
-      ymin = std::min(ymin, tr.p[k].y);
+  // Clave exacta: mismo esqueleto/clips (tk), mismo cuadro del clip (puntero), mismo cuadro previo y misma mezcla; y la malla no la tocó otro (posada_de nulo)
+  const bool igual = !fresca && REXCVAR_GET(dbz3_tactics_cache_skin) && sk->posada_de == nullptr && sk->cache_tk == tk && sk->cache_loc == loc && sk->cache_prev == loc_prev &&
+                     sk->cache_mez == (loc_prev ? mezcla : 0.0f) && sk->cache_loc != nullptr;
+  static const bool perfil = std::getenv("DBZ3_TEST_TACTICS_PERFIL") != nullptr;   // solo pruebas: reparto del tiempo por figura
+  const auto pf0 = perfil ? std::chrono::steady_clock::now() : std::chrono::steady_clock::time_point{};
+  if (igual) {
+    ymin = sk->cache_ymin;
+    static const bool verificar = std::getenv("DBZ3_TEST_TACTICS_VERIFICAR_CACHE") != nullptr;   // solo pruebas: compara bit a bit con el posado completo
+    if (verificar) {
+      static long aciertos = 0, fallos = 0;
+      std::vector<ps2::M34> w2(tk->nb);
+      for (size_t i = 0; i < w2.size(); ++i) {
+        const ps2::M34 L = loc_prev ? MezclaM34(loc_prev[i], loc[i], mezcla) : loc[i];
+        w2[i] = sk->esq.padre[i] >= 0 ? w2[size_t(sk->esq.padre[i])] * L : L;
+      }
+      bool ok = true;
+      float y2 = 1e9f;
+      for (size_t i = 0; i < sk->malla.tris.size() && ok; ++i)
+        for (int k = 0; k < 3; ++k) {
+          const ps2::M34& W = w2[sk->malla.tris[i].hueso[k]];
+          const ps2::V3 p = W.por(sk->malla.tris[i].p[k]), n = W.gira(sk->malla.tris[i].n[k]);
+          const ps2::Malla::Tri& t = sk->posada.tris[i];
+          ok = ok && std::memcmp(&p, &t.p[k], sizeof p) == 0 && std::memcmp(&n, &t.n[k], sizeof n) == 0;
+          y2 = std::min(y2, p.y);
+        }
+      ok = ok && std::memcmp(&y2, &ymin, sizeof y2) == 0;
+      (ok ? aciertos : fallos)++;
+      if (!ok || aciertos % 2000 == 1) REXLOG_INFO("dbz3 tactics: cache skin verificada: {} iguales, {} DISTINTAS", aciertos, fallos);
     }
+  } else {
+    w.resize(tk->nb);
+    for (size_t i = 0; i < w.size(); ++i) {
+      const ps2::M34 L = loc_prev ? MezclaM34(loc_prev[i], loc[i], mezcla) : loc[i];
+      w[i] = sk->esq.padre[i] >= 0 ? w[size_t(sk->esq.padre[i])] * L : L;
+    }
+    for (size_t i = 0; i < sk->malla.tris.size(); ++i) {
+      const ps2::Malla::Tri& src = sk->malla.tris[i];
+      ps2::Malla::Tri& tr = sk->posada.tris[i];
+      for (int k = 0; k < 3; ++k) {
+        const ps2::M34& W = w[src.hueso[k]];
+        tr.p[k] = W.por(src.p[k]);
+        tr.n[k] = W.gira(src.n[k]);
+        ymin = std::min(ymin, tr.p[k].y);
+      }
+    }
+    sk->cache_tk = tk, sk->cache_loc = loc, sk->cache_prev = loc_prev, sk->cache_mez = loc_prev ? mezcla : 0.0f, sk->cache_ymin = ymin;
   }
   sk->posada_de = nullptr;   // la cache de la nave (por animacion de B2) ya no vale
-  const float e = EscalaMallaB3(alto, sk->alto);   // escala fija por modelo (no la altura de cada pose); `alto` = la de un luchador normal, cada modelo guarda su proporcion real
+  const float e = retrato ? 1.f : EscalaMallaB3(alto, sk->alto);   // escala fija por modelo (no la altura de cada pose); `alto` = la de un luchador normal, cada modelo guarda su proporcion real
   ps2::Escena::Toon toon;
   toon.borde = sk->alto * BordeFig(2);
   toon.rampa = sk->rampa.empty() ? nullptr : &sk->rampa;
   toon.agrupar = true;
-  esc->Poner(cam, sk->posada, sk->tx, {suelo.x, suelo.y - ymin * e, suelo.z}, giro, e, toon);
+  toon.borde_tex = luz != LuzFigura::Normal;
+  const auto pf1 = perfil ? std::chrono::steady_clock::now() : std::chrono::steady_clock::time_point{};
+  static const ps2::LuzCombate combate{{-.57735f, .57735f, .57735f}, 0.f};
+  if (luz != LuzFigura::Normal) ps2::PonerLuzCombate(&combate);
+  esc->Poner(cam, sk->posada, sk->tx, {suelo.x, retrato ? suelo.y : suelo.y - ymin * e, suelo.z}, giro, e, toon);
+  if (luz != LuzFigura::Normal) ps2::PonerLuzCombate(nullptr);
+  if (perfil) {
+    static double t_skin = 0, t_poner = 0;
+    static long n = 0;
+    const auto pf2 = std::chrono::steady_clock::now();
+    t_skin += std::chrono::duration<double, std::milli>(pf1 - pf0).count(), t_poner += std::chrono::duration<double, std::milli>(pf2 - pf1).count();
+    if (++n % 1200 == 0) REXLOG_INFO("dbz3 tactics: perfil figura (media de {}): skinning {:.3f} ms, Poner {:.3f} ms por figura (x12 por cuadro)", n, t_skin / double(n), t_poner / double(n));
+  }
   return true;
 }
+#include "heroe_vuelo_dibujo.inl"
+#include "another_road/charla3d.inl"
+}  // namespace dbz3::pasarela::nave
+#include "heroe_escena3d.inl"
+
+namespace dbz3::vuelo_du::nativo::escena {
+bool MenuVivo();
+bool CharlaLista(int version);
+void PedirMenu(std::shared_ptr<const heroe_escena3d::NatEscena>, std::shared_ptr<const std::vector<uint8_t>>, float, float, bool);
+}
+
+namespace dbz3::heroe_escena3d {
+namespace {
+// El motor pinta debajo de la interfaz. Recortar sólo el fondo ya emitido, sin
+// repetir la pantalla ni sus efectos. Las franjas comparten vértices e índices.
+void VentanaRetrato(ImDrawList* dl, ImVec2 a, ImVec2 b, bool circular) {
+  static ImVector<ImDrawCmd> salida;
+  salida.resize(0);
+  for (const ImDrawCmd& cmd : dl->CmdBuffer) {
+    const auto& r = cmd.ClipRect;
+    if (cmd.UserCallback || !cmd.ElemCount || r.z <= a.x || r.x >= b.x || r.w <= a.y || r.y >= b.y) {
+      salida.push_back(cmd);
+      continue;
+    }
+    const auto tramo = [&](float x, float y, float z, float w) {
+      ImDrawCmd v = cmd;
+      v.ClipRect = {std::max(x, r.x), std::max(y, r.y), std::min(z, r.z), std::min(w, r.w)};
+      if (v.ClipRect.x < v.ClipRect.z && v.ClipRect.y < v.ClipRect.w) salida.push_back(v);
+    };
+    tramo(r.x, r.y, r.z, a.y);
+    tramo(r.x, b.y, r.z, r.w);
+    const int n = circular ? 64 : 1;
+    const float h = (b.y - a.y) * .5f;
+    for (int i = 0; i < n; ++i) {
+      const float paso = 3.14159265f / n;
+      const float y0 = a.y + h * (1 - std::cos(i * paso)), y1 = a.y + h * (1 - std::cos((i + 1) * paso));
+      const float d = (b.x - a.x) * .5f * (1 - std::sin((i + .5f) * paso));
+      tramo(r.x, y0, a.x + d, y1);
+      tramo(b.x - d, y0, r.z, y1);
+    }
+  }
+  dl->CmdBuffer.swap(salida);
+  dl->AddDrawCmd();
+}
+
+// El combate de fondo ya ocupa el motor. Misma luz, rampa y silueta que
+// heroe_escena3d.inl, sobre el modelo y los huesos que el modo ya tiene.
+bool RetratoLocal(ImDrawList* dl, ImVec2 a, ImVec2 b, int id, int forma, int fid, bool circular) {
+  using namespace dbz3::pasarela::nave;
+  const SkB3* sk = nullptr;
+  const Tk* tk = nullptr;
+  if (TkEstado(id, forma, &sk, &tk, fid) != 2 || !sk || !tk || sk->tx.empty() || sk->rampa.empty() ||
+      !tk->clip[0].cuadros || tk->nb != sk->suf.size() || !(sk->alto > 0)) return false;
+  const size_t cab = std::find(sk->suf.begin(), sk->suf.end(), "HEAD") - sk->suf.begin();
+  if (cab >= tk->nb) return false;
+  // Cabeza en reposo, sin puños delante de la cara. Usa el esqueleto del propio traje.
+  if (sk->reposo.size() != tk->nb) return false;
+  ps2::M34 pose = sk->reposo[cab];
+  for (int i = sk->esq.padre[cab]; i >= 0; i = sk->esq.padre[i]) pose = sk->reposo[i] * pose;
+  const float giro = -.18f;
+  const float co = std::cos(giro), se = std::sin(giro);
+  ps2::Camara cam;
+  cam.ok = true, cam.fov = .26f;
+  cam.h = {(b.x - a.x) * .5f, (b.y - a.y) * .5f};
+  cam.c = {a.x + cam.h.x, a.y + cam.h.y * 1.18f};
+  cam.m[0] = cam.m[5] = cam.m[10] = cam.m[15] = 1.f;
+  cam.m[12] = -(co * pose.m[3] + se * pose.m[11]);
+  cam.m[13] = -pose.m[7];
+  cam.m[14] = se * pose.m[3] - co * pose.m[11] - cam.Foco() * sk->alto * .315f / (b.y - a.y);
+  static ps2::Escena escena;
+  escena.Empezar();
+  if (!PosarFiguraLista(&escena, cam, sk, tk, {}, sk->alto, giro, 0, 0, 0, -1, -1, 0, 0, LuzFigura::Retrato)) return false;
+  heroe::tandas::Preparar(dl);
+  dl->PushClipRect(a, b, true);
+  const int inicio = dl->VtxBuffer.Size;
+  another_road::contorno::Pintar(escena, dl);
+  dl->PopClipRect();
+  if (circular) {
+    const ImVec2 c(a.x + cam.h.x, a.y + cam.h.y);
+    for (int i = inicio; i < dl->VtxBuffer.Size; ++i) {
+      auto& p = dl->VtxBuffer[i].pos;
+      const float x = p.x - c.x, y = p.y - c.y, d = x * x + y * y;
+      if (d > cam.h.x * cam.h.x) {
+        const float k = cam.h.x / std::sqrt(d);
+        p = {c.x + x * k, c.y + y * k};
+      }
+    }
+  }
+  return dl->VtxBuffer.Size > inicio;
+}
+}  // namespace
+
+bool FiguraCampo(ps2::Escena* esc, const ps2::Camara& cam, int id, int forma, ps2::V3 suelo, float alto, float giro,
+                 int clip, float t, int fid, float dura, float ciclo, int previo, float t_prev, float mezcla) {
+  using namespace dbz3::pasarela::nave;
+  const SkB3* sk = nullptr;
+  const Tk* tk = nullptr;
+  if (!esc || alto <= 0 || TkEstado(dbz3::another_road::FichaVuelo(id), forma, &sk, &tk, fid) != 2) return false;
+  return PosarFiguraLista(esc, cam, sk, tk, suelo, alto, giro, clip, t, dura, ciclo, previo, t_prev, mezcla, LuzFigura::Campo);
+}
+
+bool RetratoB3(ImDrawList* dl, ImVec2 a, ImVec2 b, int id, int forma, int fid, bool circular, bool en_combate) {
+  namespace motor = dbz3::vuelo_du::nativo::escena;
+  namespace nave = dbz3::pasarela::nave;
+  static const bool anterior = std::getenv("DBZ3_TEST_FIGURAS_ANTERIOR") != nullptr;
+  if (anterior || !dl || id < 0 || id >= 44 || forma < 0 || forma >= 8 || b.x - a.x < 32 || b.y - a.y < 32) return false;
+  if (en_combate || !motor::MenuVivo()) return RetratoLocal(dl, a, b, id, forma, fid, circular);
+  const auto im = dbz3::ingame::style::GuestImage(ImGui::GetIO());
+  if (a.x < im.p0.x || b.x > im.p1.x || a.y < im.p0.y || b.y > im.p1.y) return false;
+  const int traje = fid < 0 || fid == nave::FidB3(id, 0, forma) ? 0 : fid == nave::FidB3(id, 1, forma) ? 1 : -1;
+  if (traje < 0) return false;
+  const int version = -20000000 - ((id * 8 + forma) * 2 + traje) * 2 - int(circular);
+  // No pedir un modelo por cada casilla al mantener pulsado el mando.
+  static int anterior_id = 0;
+  static double cambio = 0;
+  if (std::exchange(anterior_id, version) != version) cambio = ImGui::GetTime();
+  if (ImGui::GetTime() - cambio < .18) return false;
+  auto e = std::make_shared<NatEscena>();
+  e->version = version, e->clave = "retrato B3 " + std::to_string(id), e->escenario = 54;
+  e->ojo[0] = e->ojo[1] = {0, 14, 70};
+  e->mira[0] = e->mira[1] = {0, 14, 0};
+  auto& f = e->fig.emplace_back();
+  f.id = id, f.forma = nave::FormaChar96B3(id, forma), f.traje = traje;
+  // Pose neutra de FiguraV2. La guardia oculta la cara con los puños al recortar.
+  f.retrato = f.charla.si = true, f.banco = 292, f.anim = 132, f.charla.mirada = -.18f;
+  const auto tam = im.Size();
+  const float alto = (b.y - a.y) * 2 / tam.y;
+  f.charla.alto = alto * 1.82f, f.charla.pie = -f.charla.alto / 1.72f - .015f * alto;
+  motor::PedirMenu(std::move(e), nullptr, (a.x + b.x - im.p0.x - im.p1.x) / tam.x, (im.p0.y + im.p1.y - a.y - b.y) / tam.y, true);
+  if (!motor::CharlaLista(version)) return false;
+  auto* fondo = ImGui::GetBackgroundDrawList();
+  if (dl != fondo) VentanaRetrato(fondo, a, b, circular);
+  VentanaRetrato(dl, a, b, circular);
+  return true;
+}
+}  // namespace dbz3::heroe_escena3d
+
+namespace dbz3::pasarela::nave {
+
 // POST/B2-P13-HD (dbz3_b2_shenron_hd): Shenron de B3 HD (POST3: el de la pantalla de deseos, data_cmn #AWO 2209 de 112 huesos
 // SNR_* + #AZT 2210, posado con el cuadro 0 de la anim 0 del #ACM 2208; el 534 de antes es OTRO modelo, dorado; sk_2209.sk de
 // vista_b2.py) con la animacion de B2 de la escena del deseo (`an`, pistas en el orden de los huesos de `b2`), pasada
@@ -2508,14 +3072,24 @@ bool PonerShenronB3(ps2::Escena* esc, const ps2::Camara& cam, const ps2::Modelo&
   if (!esc || !b2.esq || !an || SkEstado(kFidShenron, &sk) != 2) return false;
   const ps2::Esqueleto& e2 = *b2.esq;
   const size_t n2 = e2.padre.size(), n3 = sk->esq.padre.size();
-  if (e2.inv_mundo.size() != n2 || e2.crudo.tris.empty()) return false;
+  if (!n2 || !n3 || e2.inv_mundo.size() != n2 || e2.crudo.tris.empty() || e2.local.size()!=n2 ||
+      sk->esq.local.size()!=n3 || sk->malla.tris.empty()) return false;
   // El sk viene ya enroscado (vista_b2.py POSE_FIJA) y mide como el de B2 (volcadas las dos mallas: la misma figura). Se lleva
   // a la caja de la malla de B2 (escala por el alto) y cada hueso sigue rigido al de B2 cuyo tramo de reposo le queda mas cerca.
   // ponytail: el enroscado es fijo (sin la anim de B3 corriendo) (vista_b2.py lo exporta posado).
   struct VB { ps2::V3 p, n; int h; };
   static std::vector<VB> vb;
   static float s = 1;
-  if (vb.size() != sk->malla.tris.size() * 3) {
+  static const ps2::Esqueleto* origen = nullptr;
+  static const SkB3* destino = nullptr;
+  static ps2::Malla m;
+  if (origen != &e2 || destino != sk || vb.size() != sk->malla.tris.size() * 3) {
+    // HMS3 esta posado; crudo de B2 aun no tiene aplicados los pesos.
+    // Comparar en el mismo espacio, reponiendo el centro que quita PosarMatrices.
+    ps2::Malla reposo;
+    ps2::PosarMatrices(e2, e2.local, true, reposo);
+    if (!reposo) return false;
+    for (size_t j=0; j<n3; ++j) if (sk->esq.padre[j] >= int(j)) return false;
     std::vector<ps2::M34> w3(n3);
     for (size_t j = 0; j < n3; ++j) w3[j] = sk->esq.padre[j] >= 0 ? w3[size_t(sk->esq.padre[j])] * sk->esq.local[j] : sk->esq.local[j];
     std::vector<ps2::V3> j2(n2);
@@ -2525,9 +3099,15 @@ bool PonerShenronB3(ps2::Escena* esc, const ps2::Camara& cam, const ps2::Modelo&
       a[0] = std::min(a[0], v.x), a[1] = std::min(a[1], v.y), a[2] = std::min(a[2], v.z);
       a[3] = std::max(a[3], v.x), a[4] = std::max(a[4], v.y), a[5] = std::max(a[5], v.z);
     };
-    for (const auto& tr : e2.crudo.tris) for (const auto& v : tr.p) caja(a2, v);
-    for (const auto& tr : sk->malla.tris) for (int k = 0; k < 3; ++k) caja(a3, w3[tr.hueso[k]].por(tr.p[k]));
-    s = (a3[4] > a3[1]) ? (a2[4] - a2[1]) / (a3[4] - a3[1]) : 1.0f;
+    for (const auto& tr : reposo.tris) for (const auto& v : tr.p)
+      caja(a2, {v.x + e2.centro.x, v.y, v.z + e2.centro.z});
+    for (const auto& tr : sk->malla.tris) for (int k = 0; k < 3; ++k) {
+      if (tr.hueso[k] >= n3) return false;
+      caja(a3, w3[tr.hueso[k]].por(tr.p[k]));
+    }
+    if (!(a3[4] > a3[1] && a2[4] > a2[1])) return false;
+    s = (a2[4] - a2[1]) / (a3[4] - a3[1]);
+    if (!std::isfinite(s)) return false;
     const ps2::V3 off{(a2[0] + a2[3]) * 0.5f - s * (a3[0] + a3[3]) * 0.5f, a2[1] - s * a3[1], (a2[2] + a2[5]) * 0.5f - s * (a3[2] + a3[5]) * 0.5f};
     std::vector<int> de(n3, 0);
     std::string tabla;
@@ -2559,23 +3139,32 @@ bool PonerShenronB3(ps2::Escena* esc, const ps2::Camara& cam, const ps2::Modelo&
         const ps2::V3 r = w3[src.hueso[c]].por(src.p[c]);
         vb[t * 3 + size_t(c)] = {{r.x * s + off.x, r.y * s + off.y, r.z * s + off.z}, w3[src.hueso[c]].gira(src.n[c]), de[src.hueso[c]]};
       }
+    m.tris = sk->malla.tris;
+    origen = &e2;
+    destino = sk;
   }
   const std::vector<ps2::M34> loc = ps2::Locales(e2, an, t);
+  if (loc.size() != n2) return false;
   std::vector<ps2::M34> w2(n2), piel(n2);
   for (size_t i = 0; i < n2; ++i) {
     w2[i] = e2.padre[i] >= 0 ? w2[size_t(e2.padre[i])] * loc[i] : loc[i];
     piel[i] = w2[i] * e2.inv_mundo[i];
   }
-  static ps2::Malla m;
-  if (m.tris.size() != sk->malla.tris.size()) m.tris = sk->malla.tris;
   for (size_t i = 0; i < m.tris.size(); ++i)
     for (int k = 0; k < 3; ++k) {
       const VB& v = vb[i * 3 + size_t(k)];
+      if (size_t(v.h) >= n2) return false;
       // POST3: la malla cruda de B2 lleva su centro x/z y la posada no (Posar se lo quita y el que llama lo devuelve en
       // `pos`): sin restarlo el HD iba dos veces desplazado (medido volcando las dos mallas: 4,3 hacia la camara)
       m.tris[i].p[k] = piel[size_t(v.h)].por(v.p);
       m.tris[i].p[k].x -= e2.centro.x, m.tris[i].p[k].z -= e2.centro.z;
-      m.tris[i].n[k] = piel[size_t(v.h)].gira(v.n);
+      // El borde extruye por la normal. La escala de un eje animado no
+      // debe multiplicar su longitud (mismo contrato que PosarMatrices).
+      const auto n = piel[size_t(v.h)].gira(v.n);
+      const float len = std::sqrt(n.x*n.x + n.y*n.y + n.z*n.z);
+      const auto& p = m.tris[i].p[k];
+      if (!std::isfinite(len) || !std::isfinite(p.x) || !std::isfinite(p.y) || !std::isfinite(p.z)) return false;
+      m.tris[i].n[k] = len > 0.f ? ps2::V3{n.x/len,n.y/len,n.z/len} : ps2::V3{};
     }
   ps2::Escena::Toon toon;
   toon.borde = sk->alto * s * BordeFig(2) * 0.5f;   // POST3: a la mitad; con el de las figuras los bigotes salian el doble de gruesos que en la pantalla 11 nativa
@@ -2607,6 +3196,8 @@ bool DosJugadores() { return g_2p.load(); }
 bool Abierta() { return LeerProgreso("tablero_b2_nave", 0) != 0; }
 
 void Entrar() {
+  g_pose_nave_activa = false;
+  RestaurarEscalaCellNave();
   combate::OndasModo(false);
   g_kili = LeerProgreso("nave_kili", 0);
   g_enc_armado = false;
@@ -2654,8 +3245,17 @@ void Seguido(int vida) {   // el combate encadenado quedo pedido: cuenta el venc
 }
 bool Encadenado() { return g_enc_armado.load(); }
 bool Seguir() { return g_enc_armado.exchange(false); }   // CombateNave: lo consume y arranca la cadena
-void Levantado() {   // tagteam.cpp: el rival de la prueba I se levanto en el mismo combate (contador x0 -> x1)
-  ++g_vencidos;
+REXCVAR_DEFINE_BOOL(dbz3_b2_nave_cuenta_ko, true, "DBZ3/Dev", "Nave I de B2: el marcador cuenta al caer, antes de revivir (PAL)");
+
+bool RivalKO() {
+  // EU1EF1B0: incrementa actor+0x9D92 antes de instalar el estado 0x19.
+  if (!REXCVAR_GET(dbz3_b2_nave_cuenta_ko)) return false;
+  const int vencidos = ++g_vencidos;
+  REXLOG_INFO("dbz3 nave: prueba I: contador PAL al KO (x{})", vencidos);
+  return true;
+}
+void Levantado(bool contado) {   // tagteam.cpp: el rival de la prueba I se levanto en el mismo combate
+  if (!contado) ++g_vencidos;
   REXLOG_INFO("dbz3 nave: prueba I: el rival se levanta en el mismo combate (x{})", g_vencidos.load());
 }
 
@@ -2920,8 +3520,7 @@ int Dibujar(ImDrawList* dl, const S::Area& a, float t, uint16_t pressed, bool au
     }
     // Barra de controles dentro del margen inferior del marco, sin invadir el bocadillo. (25/10: como la del original,
     // cruceta = seleccionar, confirmar y atras; antes decia "Elegir" dos veces con la letra por defecto, punteada)
-    S::HelpLine(dl, L.P(320, 425), 22 * L.s * L.k,
-                {{"PAD", T::T("Seleccionar", "Select")}, {"A", T::T("Confirmar", "Confirm")}, {"B", T::T("Atrás", "Back")}});
+    AyudaNave(dl, L);
     // EU 0x2629B0 FUN_002629b0 (montaje de la pantalla: 0x699D7C clip 0x18; 0x8C30 y 0x8C34 clip 0x1B)
     // EU 0x265310 FUN_00265310 (sin mandos hasta que los dos objetos 0x8C30/0x8C34 salen del estado 1,
     // es decir hasta que termina el clip 0x1B = 27; despues pone el elegido en estado 7 con el clip 0x21 = 33).
@@ -3039,8 +3638,7 @@ int Dibujar(ImDrawList* dl, const S::Area& a, float t, uint16_t pressed, bool au
       if (g_prueba != 3) DibC(dl, L, 44, cs, false);
     }
     Babidi(dl, L, 1 + g_prueba, false);                // frase de la prueba (1P: 1-4)
-    S::HelpLine(dl, L.P(320, 425), 22 * L.s * L.k,
-                {{"PAD", T::T("Seleccionar", "Select")}, {"A", T::T("Confirmar", "Confirm")}, {"B", T::T("Atrás", "Back")}});
+    AyudaNave(dl, L);
     if (!sal && (pressed & kB)) {
       sal = true;
       sal_c0 = g_cuadro;
@@ -3087,8 +3685,7 @@ int Dibujar(ImDrawList* dl, const S::Area& a, float t, uint16_t pressed, bool au
                                 ? PoseAma2(g_cab_seleccion.a[23], g_sel.c, false).a : 1;
     Babidi(dl, L, g_frase_sitio, true, frase_alfa);
     // La burbuja original lleva cruceta / confirmar / atras, igual que la pantalla 1P/2P.
-    S::HelpLine(dl, L.P(320, 425), 22 * L.s * L.k,
-                {{"PAD", T::T("Seleccionar", "Select")}, {"A", T::T("Confirmar", "Confirm")}, {"B", T::T("Atrás", "Back")}});
+    AyudaNave(dl, L);
     if (g_sel.fase != SelFase::quieta) return 0;
     if ((pressed & kB) && cs >= 45.0f && !g.Girando()) {
       Efecto(0, SonidoB2(3, 5));   // FUN_002AFEB0 0x1000 (b2.c:253199)
@@ -3149,7 +3746,13 @@ int Dibujar(ImDrawList* dl, const S::Area& a, float t, uint16_t pressed, bool au
       dl->AddText(fnt, t2, p0, IM_COL32_WHITE, nm.c_str());
     }
     if (g_pags.size() > 1)
-      S::MenuText(dl, L.P(520, 30), 14 * L.s, (std::string("L1 / R1  ") + std::to_string(g_pag + 1) + "/" + std::to_string(g_pags.size())).c_str(), false, false);
+    {
+      const float h = 18 * L.s;
+      ImVec2 p = L.P(480, 30);
+      p.x += S::Glyph(dl, "LB", p, h) + 4 * L.s;
+      p.x += S::Glyph(dl, "RB", p, h) + 24 * L.s;
+      S::MenuText(dl, p, 14 * L.s, (std::to_string(g_pag + 1) + "/" + std::to_string(g_pags.size())).c_str(), false, false);
+    }
   }
   const float frase_alfa = SaliendoRueda() && g_sel.destino != kMenu && g_cab_seleccion.a.size() > 23
                               ? PoseAma2(g_cab_seleccion.a[23], g_sel.c, false).a : 1;
@@ -3190,6 +3793,7 @@ int Dibujar(ImDrawList* dl, const S::Area& a, float t, uint16_t pressed, bool au
       g_lista_capsulas = g_menu_sel == 1 ? 1 : 0;
       g_elegida[0].lista = g_lista_capsulas;
       g_recordada[0] = g_elegida[0];
+      if (!auto_on && g_j3 == B3DeB2(20)) GuardarEscalaCellNave();
       REXLOG_INFO("dbz3 nave: menu {} (lista de capsulas {})", g_menu_sel == 0 ? "Normal" : "Custom",
                   g_lista_capsulas ? "Custom" : "Normal");
       g_sel.fase = SelFase::menuConfirma; g_sel.t0 = t; g_sel.c = 0;
@@ -3278,6 +3882,7 @@ int Dibujar(ImDrawList* dl, const S::Area& a, float t, uint16_t pressed, bool au
       if (g_r3 == g_j3 && tr == g_elegida[0].traje) tr = (tr + 1) % nt;
       g_elegida[1] = {e2.b3, tr, 0};
       g_recordada[1] = g_elegida[1];
+      if (!auto_on && e2.b2 == 20) GuardarEscalaCellNave();
       REXLOG_INFO("dbz3 nave: eleccion {} {} (casilla {}, id B2 {}, id B3 {}, pagina {}){}", g_2p.load() ? "2P" : "COM", NombreDe(e2.b3), casilla, e2.b2, e2.b3, g_pag + 1, azar ? " al azar" : "");
       g_sel.fase = SelFase::ruedaConfirma; g_sel.t0 = t; g_sel.c = 0;
       REXLOG_INFO("dbz3 nave: transicion rueda confirmacion 60 cuadros");
@@ -3288,12 +3893,13 @@ int Dibujar(ImDrawList* dl, const S::Area& a, float t, uint16_t pressed, bool au
 
 // Fin del combate de la prueba (lado 0 = jugador): segundos que sobraban (-1 sin limite) y golpes que quitaron vida.
 void Resultado(int ganador, int vida, int segundos, int golpes) {
+  g_pose_nave_activa = false;
   g_trajes_pendientes = 0;
   combate::OndasModo(false);
-  const int cuadros = g_cuadros_lucha.load();
-  ++g_reloj;   // para el reloj de la prueba II
+  const int cuadros = g_prueba == 1 ? DetenerRelojNave() : 0;
+  const int ondas = combate::OndasDevueltas(0);
   REXLOG_INFO("dbz3 nave: fin: gana el lado {}, vida {}, {} s de sobra, {} golpes, {} ondas devueltas, {} cuadros de pelea",
-              ganador + 1, vida, segundos, golpes, combate::OndasDevueltas(0), cuadros);
+              ganador + 1, vida, segundos, golpes, ondas, cuadros);
   // B3 devuelve -1 tambien en un empate al agotarse el reloj. En II-IV es un resultado valido de la prueba;
   // salir desde la pausa conserva segundos=-1 (Fin no capturo el final) y no da Kili.
   const bool fin_por_tiempo = g_prueba >= 1 && segundos == 0;
@@ -3314,15 +3920,15 @@ void Resultado(int ganador, int vida, int segundos, int golpes) {
       g_estado = kSigue;
       return;
     } else {
-      g_cuenta = g_vencidos.load();
+      g_cuenta = CuentaPalNave(0, g_vencidos.load(), 0, 0, 0);
     }
   } else if (g_prueba == 1) {
-    g_cuenta = (std::min(cuadros, kTopeII * 60) + 60) / 60;
+    g_cuenta = CuentaPalNave(1, 0, cuadros, 0, 0);
   } else if (g_prueba == 2) {
     // B2-08: el contador de la planta III del original suma golpes (0x9DD0). Fin::golpes cuenta los golpes que
     // quitaron vida; el contador vivo del HUD (bajadas de vida del rival, medido con los dorados 2/10/17) manda si
     // es mayor: es la cifra que el jugador ha visto. Con valores iguales no cambia nada.
-    g_cuenta = golpes;
+    g_cuenta = CuentaPalNave(2, 0, 0, golpes, 0);
     if (kContadorVivoB2) {
       const int vivos = GolpesHudB2();
       if (vivos > g_cuenta) {
@@ -3331,7 +3937,7 @@ void Resultado(int ganador, int vida, int segundos, int golpes) {
       }
     }
   } else {
-    g_cuenta = combate::OndasDevueltas(0);   // IV: ondas de ki devueltas (combate.cpp, sub_82122488)
+    g_cuenta = CuentaPalNave(3, 0, 0, 0, ondas);   // IV: sub_82122488
   }
   if (const char* c = std::getenv("DBZ3_TEST_NAVE_CUENTA")) g_cuenta = std::atoi(c);   // pruebas: la barra y premios
   if (g_cuenta > 0) RangoMejora("rango_nave_" + std::to_string(g_prueba), 1, 25);   // escalafon: cada prueba, una vez
@@ -3387,6 +3993,8 @@ void AplicarTrajesNave(PPCContext& ctx, uint8_t* base) {
 
 // Para el tablero de B2 (cápsula al azar de sus casillas): la de B3 equivalente a una de B2, 0 si no hay.
 int CapsulaDeB2(int id_b2) { return CapsulaB3(id_b2); }
+// Para el tablero de B2 (lista de aliados, FUN_002a1230): el luchador esta en tu partida.
+bool PersonajeAbierto(int id_b2) { return PersAbierto(id_b2); }
 
 // ---- Orden 70 del tablero de B2 (studies 8, E): FUN_00293740 -> FUN_002835F0 + la ventana de premio de la nave ----
 // FUN_002835F0(grupo, mascara, inventario) (b2.c:229323): recorre los 0x208 registros del #SKA (en RAM 0x6942A0 = DATA_CMN
@@ -3463,9 +4071,33 @@ bool VentanaPremio(ImDrawList* dl, const S::Area& a, int id_b2, float cuadros, u
 
 }  // namespace dbz3::pasarela::nave
 
+namespace dbz3::pasarela::nave {
+// B2-25: guion de reanimación de la prueba I, DATA_CMN[134] #AMB hijo 2 (#SPX LE de 12 824 B,
+// entrada 0x19 en 0x2C98). Mismos bytes que RAM PAL 0x5BD310 (SOL7). Vacío sin la ISO de B2.
+const std::vector<uint8_t>& Spx19Nave() {
+  static const std::vector<uint8_t> d = [] {
+    std::vector<uint8_t> v;
+    AfsPs2 cmn;
+    if (cmn.Abrir(BuscarJuego("budokai 2"), "DATA_CMN.AFS")) v = HijoAmb(cmn.Entrada(134), 2);
+    REXLOG_INFO("dbz3 nave: SPX 0x19 (DATA_CMN 134/2): {} B", v.size());
+    return v;
+  }();
+  return d;
+}
+}  // namespace dbz3::pasarela::nave
+
 // hub.cpp despacha sub_821D27C8(10) tras completar ambos registros de combate.
 // El original se llama siempre; sin una peticion de la Nave no hay cambios.
 DBZ3_HOOK_EU(sub_821D27C8) {
   dbz3::pasarela::nave::AplicarTrajesNave(ctx, base);
+  orig(ctx, base);
+}
+
+DBZ3_HOOK(sub_8208C5B0, dbz3eu_sub_8208C578) {
+  using namespace dbz3::pasarela::nave;
+  if (uint32_t(ctx.lr) == dbz3::GuestAddr(0x820FB08C, 0x820FB18C)) {
+    if (g_pose_nave_activa.load()) return ComponerPoseNave(ctx, base, orig);
+    // AR34 ya lleva las tres firmas y sus contactos en el banco privado.
+  }
   orig(ctx, base);
 }

@@ -13,6 +13,8 @@ from tkinter import ttk
 
 # ("texto en español", "text in English"), "ayuda", "help". Lo que empieza por símbolos (⟳, ✚...) se compara sin ellos.
 _TIPS = [
+    (("Revisión rápida", "Quick check (ES)"), "Mira los archivos de este personaje (modelos, retratos, bancos, plaza) y dice qué falta. No cambia nada.",
+     "Reads this character's files (models, portraits, banks, slot) and says what is missing. Changes nothing. The report is in Spanish."),
     (("Elegir carpeta", "Choose folder"), "Elige la carpeta donde tienes tus imágenes PNG. No se cambia nada todavía.",
      "Pick the folder with your PNG images. Nothing changes yet."),
     (("Instalar en mis mods", "Install into my mods"), "Copia las imágenes válidas a un mod que puedes apagar o deshacer.",
@@ -93,6 +95,9 @@ _TIPS = [
      "Opens the story editor in its own window, with more room."),
     (("Crear y montar", "Create and build"), "Crea el modo de reto y lo mete ya en el juego.", "Creates the challenge mode and puts it in the game now."),
     (("Poner en el HUB", "Use in the HUB"), "Lo deja disponible en el menú nativo del juego.", "Makes it available in the game's native menu."),
+    (("Nueva desde plantilla", "New from template"), "Crea los dos archivos de una historia What-If nueva y abre su carpeta.", "Creates the two files of a new What-If story and opens its folder."),
+    (("Comprobar", "Check"), "Dice qué falta o qué texto no cabe antes de compartir la historia.", "Tells what is missing or which text does not fit before sharing the story."),
+    (("Exportar para compartir", "Export to share"), "Hace el .zip que el lanzador instala arrastrándolo.", "Makes the .zip the launcher installs when you drop it in."),
     (("Poner rivales", "Set rivals"), "Aplica estos rivales al Torneo Mundial.", "Applies these rivals to the World Tournament."),
     (("Poner", "Use it"), "Instala el reto elegido de la lista.", "Installs the challenge picked in the list."),
     (("Torre de la semana", "Tower of the week"), "Genera una torre nueva distinta cada semana.", "Generates a new tower that changes each week."),
@@ -402,6 +407,67 @@ COMO = {
     "help": ("Dónde está cada guía", "Where each guide is", ["Elige una guía de la lista y pulsa «Leer»."],
              ["Pick a guide in the list and press 'Read'."],
              "El Discord es el sitio más rápido para preguntar.", "Discord is the fastest place to ask."),
+    # Guías rápidas de la página de Ayuda (claves "g_..."; no son pantallas). Detalle en docs/.
+    "g_sdbh": ("Personajes de Dragon Ball Heroes", "Dragon Ball Heroes characters",
+               ["Es una herramienta de consola: mod center hd\\fabrica_sdbh.py, con tu copia de World Mission.",
+                "«plantilla» crea la receta; revísala y usa «lote» para construir y comprobar. Solo vale un PASS.",
+                "Personaje nuevo: plaza 64 a 299 (caben 20 a la vez). Transformación nueva de un nativo: la plaza es la suya "
+                "(0 a 43) y el total no pasa de 8 formas.",
+                "La versión 2 (fabrica_sdbh_v2.py: estatura, montajes por arquetipo) aún está en integración."],
+               ["It is a command line tool: mod center hd\\fabrica_sdbh.py, using your copy of World Mission.",
+                "'plantilla' writes the recipe; review it and run 'lote' to build and check. Only a PASS counts.",
+                "New character: slot 64 to 299 (20 at once). New transformation for a native one: use its own slot "
+                "(0 to 43), 8 forms at most.",
+                "Version 2 (fabrica_sdbh_v2.py: height, staging presets) is still being integrated."],
+               "El paquete sale desactivado y el PASS es sin juego: míralo en combate. No lo compartas. Guía: "
+               "docs/02_mods/FABRICA_SDBH.md.",
+               "The package is created disabled and PASS is offline only: check it in a fight. Do not share it. Guide: "
+               "docs/02_mods/FABRICA_SDBH.md."),
+    "g_xv2": ("Traer de Xenoverse 2", "Bringing from Xenoverse 2",
+              ["Necesitas Xenoverse 2 en Steam (solo se lee) y el paquete «Herramientas y datos de conversión» (launcher, Nova's Mods).",
+               "Personaje: xv2\\xv2_importar.py GOK --sobre 0 (golpes y voces del personaje que sustituye).",
+               "Piezas para el creador: xv2\\xv2_importar.py --cac --juego <carpeta de B3> --raza HUM.",
+               "Lee el aviso de pesos (supera_25pct) en conversion_local.json: B3 usa menos huesos por punto."],
+              ["You need Xenoverse 2 on Steam (only read) and the \"Conversion tools and data\" package (launcher, Nova's Mods).",
+               "Character: xv2\\xv2_importar.py GOK --sobre 0 (moves and voices of the replaced character).",
+               "Creator parts: xv2\\xv2_importar.py --cac --juego <B3 folder> --raza HUM.",
+               "Check the weight warning (supera_25pct) in conversion_local.json: B3 uses fewer bones per point."],
+              "Nunca compartas lo que sale, tampoco res/datos/xv2_cac.toml. Aún sin probar en combate.",
+              "Never share the output, res/datos/xv2_cac.toml included. Not yet tested in a fight."),
+    "g_retratos": ("Retratos de diálogo", "Dialogue portraits",
+                   ["PNG con fondo transparente, 1082 x 1060, busto apoyado en el borde de abajo y margen arriba.",
+                    "En el TOML de la campaña: [[retrato]] con entrada = número y png = tu archivo.",
+                    "Ajusta con escala y desplazamiento. «pack:Nombre» usa tu carpeta de retratos.",
+                    "Pulsa «Probar» o «Montar mod» y míralo en un diálogo."],
+                   ["PNG with a transparent background, 1082 x 1060, bust resting on the bottom edge, room above.",
+                    "In the campaign TOML: [[retrato]] with entrada = number and png = your file.",
+                    "Adjust with escala and desplazamiento. 'pack:Name' uses your portraits folder.",
+                    "Press 'Test' or 'Build mod' and check it in a dialogue."],
+                   "No repartas retratos de terceros. Guía: docs/02_mods/RETRATOS_DIALOGO.md.",
+                   "Do not ship third-party portraits. Guide: docs/02_mods/RETRATOS_DIALOGO.md."),
+    "g_validar": ("Revisar sin abrir el juego", "Checking without opening the game",
+                  ["Definitiva: awo_tools\\cine_gramatica.py validar <mod>.",
+                   "Personajes y rueda: awo_tools\\validar_roster.py <carpeta mods>.",
+                   "Música: awo_tools\\validar_musica.py <mod>. Postura: awo_tools\\calibrar_postura.py medir.",
+                   "Pack HD: texture_pack.py validar <pack>. Mapa Another Road: tools\\another_road_lint.py."],
+                  ["Ultimate: awo_tools\\cine_gramatica.py validar <mod>.",
+                   "Characters and wheel: awo_tools\\validar_roster.py <mods folder>.",
+                   "Music: awo_tools\\validar_musica.py <mod>. Stance: awo_tools\\calibrar_postura.py medir.",
+                   "HD pack: texture_pack.py validar <pack>. Another Road map: tools\\another_road_lint.py."],
+                  "Pasar la revisión evita fallos conocidos, pero no garantiza que se vea bien: pruébalo.",
+                  "Passing avoids known faults but does not guarantee it looks right: play it."),
+    "g_packs": ("Packs HD: BC7, alias y lo que falta", "HD packs: BC7, aliases and missing textures",
+                ["Admite PNG y DDS, también BC7 (cabecera DX10). Mismo factor entero en ancho y alto.",
+                 "aliases.txt en la raíz del pack: una línea «hash = fichero» por textura.",
+                 "Para saber qué falta: dbz3_pack_update = true y juega; mira <pack>\\update\\missing_textures.txt.",
+                 "Apaga esa opción al terminar."],
+                ["PNG and DDS are accepted, BC7 too (DX10 header). Same whole factor in width and height.",
+                 "aliases.txt in the pack root: one 'hash = file' line per texture.",
+                 "To see what is missing: dbz3_pack_update = true and play; read <pack>\\update\\missing_textures.txt.",
+                 "Turn that option off when you are done."],
+                "BC7, alias y la lista de faltantes llegan con la próxima compilación del motor; si tu versión no los "
+                "trae, usa PNG.",
+                "BC7, aliases and the missing list arrive with the next engine build; if yours lacks them, use PNG."),
     "ps2": ("Crear mods para Budokai 3 de PS2", "Making mods for PS2 Budokai 3",
             ["Elige tu copia: una .iso o la carpeta del disco (Greatest Hits USA, SLUS-20998).",
              "Crea un mod de textura, de personaje o de música.",
@@ -415,9 +481,9 @@ COMO = {
 }
 
 
-def abrir_como(page, g):
-    """Ventana «¿Cómo se hace?» de una pantalla."""
-    datos = COMO.get(page.key)
+def abrir_como(page, g, clave=None):
+    """Ventana «¿Cómo se hace?» de una pantalla, o la guía rápida `clave`."""
+    datos = COMO.get(clave or page.key)
     if not datos:
         return
     T, es = g.T, g.LANG == "es"

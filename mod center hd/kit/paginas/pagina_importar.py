@@ -5,8 +5,535 @@ Sacado tal cual de modkit_gui.py (KIT-05). Los nombres comunes (C, F, T, Page, w
 kit/nucleo.py; el idioma vivo es nucleo.LANG y el modulo del Kit (el `g` de las piezas de kit/) es nucleo.G."""
 from __future__ import annotations
 
-from kit import nucleo
+from kit import nucleo, validar
 from kit.nucleo import *  # noqa: F401,F403
+
+
+def _boton(parent, text, command, tip, style="Small.TButton"):
+    b = ttk.Button(parent, text=text, command=command, style=style)
+    Tooltip(b, tip)
+    return b
+
+
+def _info_fabrica(base=None, raiz=None):
+    """Detección dinámica de la Fábrica SDBH (v1/v2): nunca lanza."""
+    try:
+        comp = validar.detectar_componentes(base, raiz)
+        fabs = validar.fabricas_disponibles(base, raiz)
+    except Exception:  # noqa: BLE001
+        comp, fabs = {}, []
+    msgs = []
+    if not fabs:
+        msgs.append(T("No se encontró la Fábrica SDBH (fabrica_sdbh.py / fabrica_sdbh_v2.py).",
+                      "The SDBH Factory was not found (fabrica_sdbh.py / fabrica_sdbh_v2.py)."))
+    elif not comp.get("fabrica_sdbh_v2"):
+        msgs.append(T("Solo está la Fábrica v1; la v2 aparecerá aquí en cuanto esté disponible.",
+                      "Only Factory v1 is present; v2 will appear here as soon as it is available."))
+    return {"disponibles": fabs, "v1": bool(comp.get("fabrica_sdbh")), "v2": bool(comp.get("fabrica_sdbh_v2")),
+            "calibrar_altura": bool(comp.get("calibrar_altura")), "mensaje": " ".join(msgs)}
+
+
+def _info_xv2(base=None, raiz=None):
+    """Detección dinámica del importador Xenoverse 2 E3 y sus verificadores: nunca lanza."""
+    try:
+        comp = validar.detectar_componentes(base, raiz)
+        rutas = validar.rutas_componentes(base, raiz)
+    except Exception:  # noqa: BLE001
+        comp, rutas = {}, {}
+    return {"importar": bool(comp.get("xv2_importar")), "verificar": bool(comp.get("xv2_verificar")),
+            "cac": bool(comp.get("xv2_cac")), "rutas": rutas}
+
+
+def _panel_fabrica(parent, page):
+    """Tarjeta reutilizable de la Fábrica SDBH (Importar y diálogo de Personajes)."""
+    T_, C_ = T, C
+    info = _info_fabrica()
+    fabs = list(info["disponibles"])
+    card = Card(parent, T_("Fábrica SDBH (personajes offline)", "SDBH Factory (offline characters)"),
+                T_("Elige una receta TOML o genera un borrador, y construye/valida paquetes offline. "
+                   "La plaza lógica no es la fila física de combate y los paquetes siempre salen con .disabled.",
+                   "Pick a TOML recipe or generate a draft, then build/validate offline packages. "
+                   "The logical slot is not the physical battle row and packages always ship with .disabled."))
+    card.pack(fill="x", pady=(0, 12))
+    g = card.body
+    g.columnconfigure(1, weight=1)
+    nota = tk.Label(g, text=T_(
+        "Plaza lógica (64–299 en plaza_nueva/custom; 0–43 en transformacion_nativa) ≠ fila física de combate "
+        "(44–63, reservada a SDB1). Cada paquete se crea con .disabled (no se activa solo): actívalo en Mis mods "
+        "cuando lo quieras probar.", "Logical slot (64–299 in plaza_nueva/custom; 0–43 in transformacion_nativa) "
+        "≠ physical battle row (44–63, reserved for SDB1). Each package is created with .disabled (it does not "
+        "activate itself): enable it in My mods when you want to test it."),
+        bg=C_["accent_soft"], fg=C_["warn"], font=F["small"], anchor="w", justify="left", wraplength=900,
+        padx=8, pady=6)
+    nota.grid(row=0, column=0, columnspan=2, sticky="ew", pady=(0, 8))
+    estado_var = tk.StringVar(value="")
+    estado_lbl = label(g, "", fg=C_["dim"], font=F["small"], bg=C_["card"], wrap=880)
+    estado_lbl.grid(row=1, column=0, columnspan=2, sticky="w", pady=(0, 4))
+
+    def actualizar_estado():
+        txt = "   ·   ".join("%s: %s" % (f["nombre"], f["ruta"]) for f in fabs) if fabs else T_(
+            "No se encontró la Fábrica SDBH en este Kit.", "The SDBH Factory was not found in this Kit.")
+        estado_lbl.configure(text=txt, fg=C_["dim"] if fabs else C_["warn"])
+
+    actualizar_estado()
+    row = tk.Frame(g, bg=C_["card"])
+    row.grid(row=2, column=0, columnspan=2, sticky="ew", pady=(0, 4))
+    label(row, T_("Fábrica", "Factory"), bg=C_["card"]).pack(side="left", padx=(0, 8))
+    fab_var = tk.StringVar()
+    fab_cb = ttk.Combobox(row, textvariable=fab_var, values=[f["nombre"] for f in fabs], state="readonly",
+                          width=24)
+    if fabs:
+        fab_cb.current(0)
+    fab_cb.pack(side="left")
+
+    def refrescar_fab():
+        fabs[:] = _info_fabrica()["disponibles"]
+        fab_cb.configure(values=[f["nombre"] for f in fabs])
+        if fabs:
+            fab_cb.current(0)
+        else:
+            fab_var.set("")
+        actualizar_estado()
+        for b in botones:
+            b.configure(state="normal" if fabs else "disabled")
+
+    _boton(row, T_("Refrescar", "Refresh"), refrescar_fab,
+           T_("Vuelve a detectar la Fábrica SDBH v1/v2 en el Kit.", "Detects SDBH Factory v1/v2 again in the Kit.")
+           ).pack(side="left", padx=6)
+
+    def fab_actual():
+        if not fabs:
+            page.set_status(page.fab_status, "warn", T_("No hay Fábrica SDBH disponible en este Kit.",
+                                                       "No SDBH Factory available in this Kit."))
+            return ""
+        i = max(0, fab_cb.current())
+        ruta = fabs[i]["ruta"] if i < len(fabs) else ""
+        if not ruta or not os.path.isfile(ruta):
+            refrescar_fab()
+            page.set_status(page.fab_status, "warn", T_("La fábrica elegida ya no está en disco.",
+                                                       "The selected factory is no longer on disk."))
+            return ""
+        return ruta
+
+    # fila 3: código / modo / nombre / paquete / plaza / donante
+    f = tk.Frame(g, bg=C_["card"])
+    f.grid(row=3, column=0, columnspan=2, sticky="ew", pady=2)
+    label(f, T_("Código SDBH (bcXXX)", "SDBH code (bcXXX)"), bg=C_["card"]).pack(side="left", padx=(0, 6))
+    fab_codigo = tk.StringVar(value="")
+    ttk.Entry(f, textvariable=fab_codigo, width=9).pack(side="left", padx=(0, 10))
+    label(f, T_("Modo", "Mode"), bg=C_["card"]).pack(side="left", padx=(0, 6))
+    modos = [("plaza_nueva", T_("Plaza nueva (64–299)", "New slot (64–299)")),
+             ("transformacion_nativa", T_("Transformación nativa (0–43)", "Native transformation (0–43)")),
+             ("personaje_custom", T_("Personaje custom (64–299)", "Custom character (64–299)"))]
+    fab_modo = ttk.Combobox(f, values=[m[1] for m in modos], state="readonly", width=26)
+    fab_modo.current(0)
+    fab_modo.pack(side="left")
+    hint(g, T_("plantilla acepta --codigo GKB (o bcGKB) o una carpeta --custom; construir/validar/lote usan la receta TOML.",
+               "plantilla takes --codigo GKB (or bcGKB) or a --custom folder; construir/validar/lote use the TOML recipe."),
+         bg=C_["card"], wrap=880).grid(row=4, column=0, columnspan=2, sticky="w")
+
+    f2 = tk.Frame(g, bg=C_["card"])
+    f2.grid(row=5, column=0, columnspan=2, sticky="ew", pady=2)
+    for txt, width, default in ((T_("Nombre", "Name"), 16, ""), (T_("Paquete", "Package"), 18, ""),
+                                (T_("Plaza", "Slot"), 5, ""), (T_("Donante", "Donor"), 5, "0"),
+                                (T_("Variantes (ej. 0 1)", "Variants (e.g. 0 1)"), 10, "")):
+        label(f2, txt, bg=C_["card"]).pack(side="left", padx=(0, 4))
+        v = tk.StringVar(value=default)
+        ttk.Entry(f2, textvariable=v, width=width).pack(side="left", padx=(0, 8))
+        if txt == T_("Nombre", "Name"):
+            fab_nombre = v
+        elif txt == T_("Paquete", "Package"):
+            fab_paquete = v
+        elif txt == T_("Plaza", "Slot"):
+            fab_plaza = v
+        elif txt == T_("Donante", "Donor"):
+            fab_donante = v
+        else:
+            fab_variantes = v
+    fab_custom = tk.StringVar()
+    f3 = tk.Frame(g, bg=C_["card"])
+    f3.grid(row=6, column=0, columnspan=2, sticky="ew", pady=2)
+    label(f3, T_("Carpeta custom (opcional)", "Custom folder (optional)"), bg=C_["card"]).pack(side="left",
+                                                                                           padx=(0, 6))
+    PathEntry(f3, fab_custom, "dir", width=44, bg=C_["card"]).pack(side="left", fill="x", expand=True)
+    fab_borrador = tk.StringVar()
+    fab_receta = tk.StringVar()
+    fab_recetas_lote = tk.StringVar()
+    fab_salida = tk.StringVar(value=page.env.mods)
+    fab_mods = tk.StringVar(value=page.env.mods)
+    fab_informe = tk.StringVar()
+    for r, (txt, var, mode, ft) in enumerate((
+            (T_("Borrador TOML (plantilla)", "TOML draft (plantilla)"), fab_borrador, "save",
+             [("TOML", "*.toml"), (T_("Todos", "All"), "*.*")]),
+            (T_("Receta TOML (construir/validar)", "TOML recipe (construir/validar)"), fab_receta, "file",
+             [("TOML", "*.toml"), (T_("Todos", "All"), "*.*")]),
+            (T_("Carpeta de salida (paquetes)", "Output folder (packages)"), fab_salida, "dir", None),
+            (T_("Carpeta mods (reservas, solo lectura)", "Mods folder (reservations, read-only)"), fab_mods, "dir",
+             None),
+            (T_("Informe JSON (opcional)", "JSON report (optional)"), fab_informe, "save",
+             [("JSON", "*.json"), (T_("Todos", "All"), "*.*")]))):
+        label(g, txt, bg=C_["card"]).grid(row=7 + r, column=0, sticky="w", padx=(0, 10), pady=2)
+        PathEntry(g, var, mode, filetypes=ft, width=52, bg=C_["card"]).grid(row=7 + r, column=1, sticky="ew",
+                                                                           pady=2)
+    lote_row = tk.Frame(g, bg=C_["card"])
+    lote_row.grid(row=12, column=0, columnspan=2, sticky="ew", pady=2)
+    label(lote_row, T_("Recetas para lote (separadas por ;)", "Batch recipes (separated by ;)"), bg=C_["card"]
+          ).pack(side="left", padx=(0, 8))
+    ttk.Entry(lote_row, textvariable=fab_recetas_lote, width=60).pack(side="left", fill="x", expand=True)
+
+    def _entero(var, nombre, obligatorio=False):
+        txt = var.get().strip()
+        if not txt:
+            if obligatorio:
+                raise ValueError(T_("Falta %s.", "Missing %s.") % nombre)
+            return None
+        try:
+            return int(txt)
+        except ValueError:
+            raise ValueError(T_("%s debe ser un número entero.", "%s must be an integer.") % nombre) from None
+
+    def _fab_plantilla():
+        script = fab_actual()
+        if not script:
+            return
+        try:
+            borrador = fab_borrador.get().strip()
+            if not borrador:
+                raise ValueError(T_("Elige el archivo TOML de salida del borrador.", "Pick the output TOML file for "
+                                    "the draft."))
+            variantes = []
+            for x in re.split(r"[\s,;]+", fab_variantes.get().strip()):
+                if x:
+                    variantes.append(int(x))
+            cmd = validar.cmd_fabrica(
+                script, "plantilla", python=page.env.python, codigo=fab_codigo.get().strip() or None,
+                custom=fab_custom.get().strip() or None, modo=modos[max(0, fab_modo.current())][0],
+                variantes=variantes or None, plaza=_entero(fab_plaza, T_("plaza", "slot")),
+                donante=_entero(fab_donante, T_("donante", "donor")),
+                nombre=fab_nombre.get().strip() or None, paquete=fab_paquete.get().strip() or None,
+                salida=borrador)
+        except ValueError as ex:
+            page.set_status(page.fab_status, "warn", str(ex))
+            return
+
+        def done(job):
+            if not page.alive:
+                return
+            filas = validar.parsear_salida_fabrica(job.text, job.rc, nucleo.LANG == "en")
+            errores = [x for x in filas if x[0] == "error"]
+            if errores:
+                page.set_status(page.fab_status, "err", T_("No se pudo crear el borrador: ", "Could not create the "
+                                                          "draft: ") + (errores[0][2] or errores[0][1]))
+            elif job.rc == 0:
+                page.set_status(page.fab_status, "ok", T_("Borrador TOML creado: %s. Revísalo antes de construir.",
+                                                         "TOML draft created: %s. Check it before building.") % borrador)
+        page.run(cmd, T_("Fábrica SDBH: borrador", "SDBH Factory: draft"), done, page.fab_status)
+
+    def _fab_orden(orden):
+        script = fab_actual()
+        if not script:
+            return
+        try:
+            salida = fab_salida.get().strip()
+            if not salida:
+                raise ValueError(T_("Elige la carpeta de salida de los paquetes.", "Pick the packages output folder."))
+            if orden == "lote":
+                recs = [x.strip().strip('"') for x in re.split(r";+", fab_recetas_lote.get()) if x.strip()]
+                if not recs and fab_receta.get().strip():
+                    recs = [fab_receta.get().strip()]
+                cmd = validar.cmd_fabrica(script, "lote", python=page.env.python, recetas=recs, salida=salida,
+                                          mods=fab_mods.get().strip() or None, informe=fab_informe.get().strip() or None)
+            else:
+                receta = fab_receta.get().strip()
+                if not receta:
+                    raise ValueError(T_("Elige la receta TOML.", "Pick the TOML recipe."))
+                cmd = validar.cmd_fabrica(script, orden, python=page.env.python, receta=receta, salida=salida,
+                                          mods=fab_mods.get().strip() or None, informe=fab_informe.get().strip() or None)
+        except ValueError as ex:
+            page.set_status(page.fab_status, "warn", str(ex))
+            return
+        titulo = {"construir": T_("Fábrica SDBH: construir", "SDBH Factory: build"),
+                  "validar": T_("Fábrica SDBH: validar", "SDBH Factory: validate"),
+                  "lote": T_("Fábrica SDBH: lote", "SDBH Factory: batch")}[orden]
+
+        def done(job):
+            if not page.alive:
+                return
+            filas = validar.parsear_salida_fabrica(job.text, job.rc, nucleo.LANG == "en")
+            errores = [x for x in filas if x[0] == "error"]
+            if errores:
+                det = errores[0][2] or errores[0][1]
+                page.set_status(page.fab_status, "err", T_("Fábrica: %s", "Factory: %s") % det)
+            elif job.rc == 0:
+                n = sum(1 for x in filas if x[0] == "ok")
+                page.set_status(page.fab_status, "ok", T_(
+                    "Fábrica: %d paquete(s) correcto(s). Salen con .disabled: actívalos en Mis mods para probarlos.",
+                    "Factory: %d package(s) OK. They ship with .disabled: enable them in My mods to test them.") % n)
+        page.run(cmd, titulo, done, page.fab_status)
+
+    botones = []
+    bf = tk.Frame(g, bg=C_["card"])
+    bf.grid(row=13, column=0, columnspan=2, sticky="w", pady=(8, 0))
+    for txt, fn, tip in (
+            (T_("Crear borrador", "Create draft"), _fab_plantilla,
+             T_("Genera un borrador TOML revisable con la fuente indicada.", "Generates a reviewable TOML draft from "
+               "the given source.")),
+            (T_("Construir", "Build"), lambda: _fab_orden("construir"),
+             T_("Construye un paquete .disabled desde la receta TOML.", "Builds a .disabled package from the TOML "
+               "recipe.")),
+            (T_("Validar", "Validate"), lambda: _fab_orden("validar"),
+             T_("Valida la receta y el paquete (mutaciones y doble reconstrucción).", "Validates the recipe and "
+               "package (mutations and double rebuild).")),
+            (T_("Lote", "Batch"), lambda: _fab_orden("lote"),
+             T_("Reserva filas y construye/valida varias recetas juntas.", "Reserves rows and builds/validates "
+               "several recipes together."))):
+        b = _boton(bf, txt, fn, tip)
+        b.pack(side="left", padx=(0, 6))
+        botones.append(b)
+    if not fabs:
+        for b in botones:
+            b.state(["disabled"])
+    page.fab_status = page.status_label(g)
+    page.fab_status.grid(row=14, column=0, columnspan=2, sticky="ew", pady=(8, 0))
+    return card
+
+
+def _panel_xv2(body, page):
+    """Sección Xenoverse 2 E3 (importador, verificación, catálogo CaC y pieza suelta)."""
+    T_ = T
+    info = _info_xv2()
+    rutas = info["rutas"]
+    hay_imp, hay_ver, hay_cac = info["importar"], info["verificar"], info["cac"]
+    aviso = tk.Label(body, text=T_(
+        "Uso local con tu copia de Xenoverse 2 (Steam, solo lectura). El mod resultante sale desactivado (.disabled) "
+        "con aviso «No distribuir»: no lo compartas. Motor: xv2/xv2_importar.py · verificación: xv2/xv2_verificar.py "
+        "· piezas CaC: xv2/xv2_cac.py.", "Local use with your own Xenoverse 2 copy (Steam, read-only). The resulting "
+        "mod ships disabled (.disabled) marked 'Do not distribute': do not share it. Engine: xv2/xv2_importar.py · "
+        "verification: xv2/xv2_verificar.py · CaC pieces: xv2/xv2_cac.py."),
+        bg=C["accent_soft"], fg=C["warn"], font=F["small"], anchor="w", justify="left", wraplength=900, padx=8,
+        pady=6)
+    aviso.pack(fill="x", pady=(0, 8))
+    if not (hay_imp or hay_ver or hay_cac):
+        hint(body, T_("El importador de Xenoverse 2 (xv2/xv2_importar.py) no está en este Kit. Puedes seguir "
+                      "importando de los otros juegos de arriba.", "The Xenoverse 2 importer (xv2/xv2_importar.py) "
+                      "is not in this Kit. You can still import from the other games above."), bg=C["card"],
+             wrap=880).pack(fill="x")
+        return
+    g = tk.Frame(body, bg=C["card"])
+    g.pack(fill="x")
+    g.columnconfigure(1, weight=1)
+    r = 0
+    label(g, T_("Personaje XV2", "XV2 character"), bg=C["card"]).grid(row=r, column=0, sticky="w", padx=(0, 10),
+                                                                    pady=2)
+    fr = tk.Frame(g, bg=C["card"])
+    fr.grid(row=r, column=1, sticky="w", pady=2)
+    xv2_char = tk.StringVar(value="GOK")
+    xv2_sobre = tk.StringVar(value="0")
+    xv2_cpk = tk.StringVar()
+    ttk.Entry(fr, textvariable=xv2_char, width=8).pack(side="left")
+    label(fr, T_("Sobre B3 (ID)", "B3 target (ID)"), bg=C["card"]).pack(side="left", padx=(10, 4))
+    ttk.Entry(fr, textvariable=xv2_sobre, width=6).pack(side="left")
+    label(fr, " data.cpk ", fg=C["dim"], bg=C["card"]).pack(side="left", padx=(10, 4))
+    PathEntry(fr, xv2_cpk, "file", width=28, bg=C["card"]).pack(side="left")
+    r += 1
+    hint(g, T_("Código de 3 letras de XV2 (p. ej. GOK) y personaje de B3 al que sustituye (0 Goku, 7 Vegeta, 11 "
+               "Piccolo). data.cpk vacío = detectar tu copia de Steam.", "3-letter XV2 code (e.g. GOK) and B3 "
+               "character it replaces (0 Goku, 7 Vegeta, 11 Piccolo). Empty data.cpk = detect your Steam copy."),
+         bg=C["card"], wrap=880).grid(row=r, column=0, columnspan=2, sticky="w")
+    r += 1
+    brow = tk.Frame(g, bg=C["card"])
+    brow.grid(row=r, column=0, columnspan=2, sticky="w", pady=(4, 2))
+    xv2_status = page.status_label(g)
+    xv2_status.configure(bg=C["card"])
+
+    def do_xv2_import():
+        if not hay_imp:
+            page.set_status(xv2_status, "warn", T_("No está xv2/xv2_importar.py en este Kit.",
+                                                   "xv2/xv2_importar.py is not in this Kit."))
+            return
+        try:
+            sobre = int(xv2_sobre.get().strip())
+        except ValueError:
+            page.set_status(xv2_status, "warn", T_("El sobre B3 debe ser un número (0-63).", "B3 target must be a "
+                                                   "number (0-63)."))
+            return
+        personaje = xv2_char.get().strip().upper()
+        if not personaje:
+            page.set_status(xv2_status, "warn", T_("Escribe el código del personaje XV2 (p. ej. GOK).",
+                                                   "Type the XV2 character code (e.g. GOK)."))
+            return
+        try:
+            cmd = validar.cmd_xv2_importar(rutas["xv2_importar"], python=page.env.python, personaje=personaje,
+                                           sobre=sobre, mods=page.env.mods, us=page.env.us or None,
+                                           cpk=xv2_cpk.get().strip() or None)
+        except ValueError as ex:
+            page.set_status(xv2_status, "warn", str(ex))
+            return
+        if not cmd:
+            page.set_status(xv2_status, "warn", T_("No está xv2/xv2_importar.py en este Kit.",
+                                                  "xv2/xv2_importar.py is not in this Kit."))
+            return
+
+        def done(job):
+            page.app.cache.pop("mods", None)
+            if not page.alive:
+                return
+            lvl, txt = page.app.outcome(job, T_("Mod local creado y desactivado (.disabled). Actívalo en Mis mods "
+                                                "para probarlo. No distribuir.", "Local mod created and disabled "
+                                                "(.disabled). Enable it in My mods to test it. Do not distribute."))
+            page.set_status(xv2_status, lvl, txt)
+        page.run(cmd, T_("Importando de Xenoverse 2: %s", "Importing from Xenoverse 2: %s") % personaje, done,
+                 xv2_status)
+
+    b = _boton(brow, T_("Importar de XV2", "Import from XV2"), do_xv2_import,
+               T_("Convierte el personaje de tu copia de Xenoverse 2 en un mod local desactivado.",
+                 "Converts the character from your Xenoverse 2 copy into a disabled local mod."))
+    b.pack(side="left")
+    if not hay_imp:
+        b.state(["disabled"])
+    brow2 = tk.Frame(g, bg=C["card"])
+    brow2.grid(row=r + 1, column=0, columnspan=2, sticky="w", pady=(2, 0))
+    xv2_bin = tk.StringVar()
+    label(brow2, T_("Bin XV2 convertido", "Converted XV2 bin"), bg=C["card"]).pack(side="left", padx=(0, 6))
+    PathEntry(brow2, xv2_bin, "file", [("Bin #AMB", "*.bin *.amb"), (T_("Todos", "All"), "*.*")], width=42,
+              bg=C["card"]).pack(side="left")
+
+    def do_xv2_verificar():
+        if not hay_ver:
+            page.set_status(xv2_status, "warn", T_("No está xv2/xv2_verificar.py en este Kit.",
+                                                   "xv2/xv2_verificar.py is not in this Kit."))
+            return
+        try:
+            cmd = validar.cmd_xv2_verificar(rutas["xv2_verificar"], xv2_bin.get().strip() or None,
+                                            python=page.env.python)
+        except ValueError as ex:
+            page.set_status(xv2_status, "warn", str(ex))
+            return
+        if not cmd:
+            page.set_status(xv2_status, "warn", T_("No está xv2/xv2_verificar.py en este Kit.",
+                                                   "xv2/xv2_verificar.py is not in this Kit."))
+            return
+
+        def done(job):
+            if not page.alive:
+                return
+            filas = validar.parsear_salida_validador("xv2_verificar", job.text, job.rc, nucleo.LANG == "en")
+            errores = [x for x in filas if x[0] == "error"]
+            if errores:
+                page.set_status(xv2_status, "err", "; ".join(x[1] for x in errores[:3]))
+            else:
+                page.set_status(xv2_status, "ok", filas[0][1] + (("  " + filas[0][2]) if filas[0][2] else ""))
+        page.run(cmd, T_("Verificar bin XV2", "Check XV2 bin"), done, xv2_status)
+
+    b = _boton(brow2, T_("Verificar bin", "Check bin"), do_xv2_verificar,
+               T_("Revisa un bin #AMB convertido (draw_oracle, skin_slots y bind).", "Checks a converted #AMB bin "
+                 "(draw_oracle, skin_slots and bind)."))
+    b.pack(side="left", padx=(6, 0))
+    if not hay_ver:
+        b.state(["disabled"])
+    xv2_status.grid(row=r + 2, column=0, columnspan=2, sticky="ew", pady=(4, 0))
+    r += 3
+    # Catálogo CaC y pieza suelta
+    tk.Frame(g, bg=C["line"], height=1).grid(row=r, column=0, columnspan=2, sticky="ew", pady=(8, 6))
+    r += 1
+    craw = tk.Frame(g, bg=C["card"])
+    craw.grid(row=r, column=0, columnspan=2, sticky="ew", pady=2)
+    label(craw, T_("Catálogo CaC", "CaC catalogue"), bg=C["card"]).pack(side="left", padx=(0, 6))
+    raza_var = tk.StringVar(value="HUM")
+    ttk.Combobox(craw, textvariable=raza_var, values=["HUM", "HUF", "NMC", "FRI", "MAM", "MAF"], state="readonly",
+                 width=6).pack(side="left")
+    xv2_juego = tk.StringVar(value=page.env.game or "")
+    label(craw, T_("Carpeta del juego B3", "B3 game folder"), bg=C["card"]).pack(side="left", padx=(10, 4))
+    PathEntry(craw, xv2_juego, "dir", width=34, bg=C["card"]).pack(side="left")
+    cac_status = page.status_label(g)
+    cac_status.configure(bg=C["card"])
+    cac_status.grid(row=r + 1, column=0, columnspan=2, sticky="ew", pady=(2, 0))
+
+    def do_xv2_cac():
+        if not hay_imp:
+            page.set_status(cac_status, "warn", T_("No está xv2/xv2_importar.py en este Kit.",
+                                                  "xv2/xv2_importar.py is not in this Kit."))
+            return
+        try:
+            cmd = validar.cmd_xv2_cac(rutas["xv2_importar"], python=page.env.python, juego=xv2_juego.get().strip(),
+                                      raza=raza_var.get(), cpk=xv2_cpk.get().strip() or None)
+        except ValueError as ex:
+            page.set_status(cac_status, "warn", str(ex))
+            return
+        if not cmd:
+            page.set_status(cac_status, "warn", T_("No está xv2/xv2_importar.py en este Kit.",
+                                                  "xv2/xv2_importar.py is not in this Kit."))
+            return
+
+        def done(job):
+            if not page.alive:
+                return
+            lvl, txt = page.app.outcome(job, T_("Catálogo local preparado en res/datos/xv2_cac.toml (sin tocar XV2).",
+                                                "Local catalogue prepared in res/datos/xv2_cac.toml (XV2 untouched)."))
+            page.set_status(cac_status, lvl, txt)
+        page.run(cmd, T_("Catálogo CaC XV2 (%s)", "XV2 CaC catalogue (%s)") % raza_var.get(), done, cac_status)
+
+    b = _boton(craw, T_("Preparar catálogo CaC", "Prepare CaC catalogue"), do_xv2_cac,
+               T_("Prepara el catálogo local de piezas (HUM por defecto) usando xv2/xv2_cac.py.",
+                 "Prepares the local piece catalogue (HUM by default) using xv2/xv2_cac.py."))
+    b.pack(side="left", padx=(8, 0))
+    if not hay_imp:
+        b.state(["disabled"])
+    r += 2
+    prow = tk.Frame(g, bg=C["card"])
+    prow.grid(row=r, column=0, columnspan=2, sticky="ew", pady=2)
+    label(prow, T_("Pieza suelta", "Single piece"), bg=C["card"]).pack(side="left", padx=(0, 6))
+    xv2_pieza = tk.StringVar(value="Bust:300")
+    ttk.Entry(prow, textvariable=xv2_pieza, width=12).pack(side="left")
+    xv2_plantilla = tk.StringVar()
+    label(prow, " plantilla ", fg=C["dim"], bg=C["card"]).pack(side="left", padx=(6, 4))
+    PathEntry(prow, xv2_plantilla, "file", width=26, bg=C["card"]).pack(side="left")
+    xv2_salida = tk.StringVar()
+    label(prow, " salida ", fg=C["dim"], bg=C["card"]).pack(side="left", padx=(6, 4))
+    PathEntry(prow, xv2_salida, "save", width=24, bg=C["card"]).pack(side="left")
+    pieza_status = page.status_label(g)
+    pieza_status.configure(bg=C["card"])
+    pieza_status.grid(row=r + 1, column=0, columnspan=2, sticky="ew", pady=(2, 0))
+
+    def do_xv2_pieza():
+        if not hay_imp:
+            page.set_status(pieza_status, "warn", T_("No está xv2/xv2_importar.py en este Kit.",
+                                                    "xv2/xv2_importar.py is not in this Kit."))
+            return
+        try:
+            pieza = xv2_pieza.get().strip()
+            if not pieza or ":" not in pieza:
+                raise ValueError(T_("Indica la pieza como TIPO:MODELO (p. ej. Bust:300).", "Type the piece as "
+                                    "TYPE:MODEL (e.g. Bust:300)."))
+            if not xv2_salida.get().strip():
+                raise ValueError(T_("Elige el archivo de salida de la pieza.", "Pick the output file for the piece."))
+            cmd = validar.cmd_xv2_importar(rutas["xv2_importar"], python=page.env.python,
+                                           pieza=pieza, raza=raza_var.get(),
+                                           plantilla=xv2_plantilla.get().strip() or None,
+                                           salida=xv2_salida.get().strip(), cpk=xv2_cpk.get().strip() or None)
+            if not cmd:
+                raise ValueError(T_("No está xv2/xv2_importar.py en este Kit.",
+                                    "xv2/xv2_importar.py is not in this Kit."))
+        except ValueError as ex:
+            page.set_status(pieza_status, "warn", str(ex))
+            return
+
+        def done(job):
+            if not page.alive:
+                return
+            lvl, txt = page.app.outcome(job, T_("Pieza exportada.", "Piece exported."))
+            page.set_status(pieza_status, lvl, txt)
+        page.run(cmd, T_("Pieza XV2: %s", "XV2 piece: %s") % xv2_pieza.get().strip(), done, pieza_status)
+
+    b = _boton(prow, T_("Probar pieza", "Try piece"), do_xv2_pieza,
+               T_("Genera un bin de una pieza del catálogo CaC (xv2/xv2_cac.py).", "Generates a bin for one catalogue "
+                 "CaC piece (xv2/xv2_cac.py)."))
+    b.pack(side="left", padx=(8, 0))
+    if not hay_imp or not hay_cac:
+        b.state(["disabled"])
+    if not hay_cac:
+        hint(g, T_("No está el módulo de piezas xv2/xv2_cac.py.", "The catalogue module xv2/xv2_cac.py is missing."),
+             bg=C["card"], wrap=880).grid(row=r + 2, column=0, columnspan=2, sticky="w")
 
 
 # --------------------------------------------------------------------------------- importar
@@ -131,7 +658,36 @@ class ImporterPage(Page):
         self.voice_cb = ttk.Combobox(g, values=[x[0] for x in self.voice_opts], state="readonly", width=40)
         self.voice_cb.current(0)
         self.voice_cb.grid(row=8, column=1, sticky="w", pady=2)
-        r = 9
+        # --calibrar-altura: iguala la guardia a la de Goku HD (opcional, apagado por defecto)
+        cal = tk.Frame(g, bg=C["card"])
+        cal.grid(row=9, column=1, sticky="w", pady=(6, 0))
+        self.v_calibrar = tk.BooleanVar(value=False)
+        self.cal_umbral = tk.StringVar(value="1.5")
+        cal_ok = True
+        try:
+            cal_ok = bool(validar.detectar_componentes().get("calibrar_altura", False))
+        except Exception:  # noqa: BLE001
+            cal_ok = True
+        cal_cb = ttk.Checkbutton(cal, text=T("Calibrar altura en guardia (Goku HD)", "Calibrate guard height (HD "
+                                             "Goku)"), variable=self.v_calibrar, style="Card.TCheckbutton")
+        cal_cb.pack(side="left")
+        label(cal, T("umbral %", "threshold %"), fg=C["dim"], bg=C["card"]).pack(side="left", padx=(10, 4))
+        cal_en = ttk.Entry(cal, textvariable=self.cal_umbral, width=5)
+        cal_en.pack(side="left")
+        Tooltip(cal_cb, T("Añade --calibrar-altura al importar: ajusta la altura en guardia a la de Goku HD si la "
+                          "cabeza se desvía más que el umbral. Solo para complexiones parecidas (no Krillin, Cell "
+                          "gigante...).", "Adds --calibrar-altura on import: matches the guard height to HD Goku "
+                          "when the head deviates more than the threshold. Similar builds only (not Krillin, giant "
+                          "Cell...)."))
+        Tooltip(cal_en, T("Desviación máxima de la cabeza en % (por defecto 1.5).", "Maximum head deviation in % "
+                          "(default 1.5)."))
+        if not cal_ok:
+            cal_cb.state(["disabled"])
+            cal_en.state(["disabled"])
+        hint(g, T("Opcional: deja la guardia a la altura de Goku HD; solo si el personaje tiene complexión parecida.",
+                  "Optional: sets guard height to HD Goku; only for a similar body build."), bg=C["card"],
+             wrap=520).grid(row=10, column=1, sticky="w")
+        r = 11
         if self.adv:
             self.slot = tk.StringVar()
             self.after_var = tk.StringVar()
@@ -198,6 +754,14 @@ class ImporterPage(Page):
         self.off_list["vision"].pack(fill="x", pady=(6, 0))
         self.off_status["vision"] = self.status_label(c5.body)
         self.off_status["vision"].pack(fill="x", pady=(6, 0))
+
+        # 6. Xenoverse 2 E3 (uso local con tu copia de XV2, no distribuir)
+        c6 = Card(body, "6. " + T("Xenoverse 2 (E3, uso local)", "Xenoverse 2 (E3, local use)"))
+        c6.pack(fill="x", pady=(0, 12))
+        _panel_xv2(c6.body, self)
+
+        # 7. Fábrica SDBH (v1/v2): borradores, construir, validar y lote offline
+        _panel_fabrica(body, self)
 
     # catalogo -> --recetas de importar.py oficial(es) (None = ports_oficiales.toml)
     CATALOGS = {"oficiales": None, "vision": "ports_vision.toml"}
@@ -459,6 +1023,13 @@ class ImporterPage(Page):
             v = opts[max(0, cb.current())][1]
             if v:
                 extra += ["--opcion", "%s=%s" % (key, v)]
+        try:
+            extra += validar.flags_calibrar_altura(getattr(self, "v_calibrar", None) is not None and
+                                                   self.v_calibrar.get(),
+                                                   self.cal_umbral.get() if hasattr(self, "cal_umbral") else None)
+        except ValueError as ex:
+            self.set_status(self.c3_status, "warn", str(ex))
+            return
         mod = ""
         if self.adv:
             mod = self.mod.get().strip()

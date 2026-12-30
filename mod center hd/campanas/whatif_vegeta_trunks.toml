@@ -1,0 +1,302 @@
+# What-If: Vínculo de padre e hijo (Vegeta y Trunks contra Cell).
+# En cada charla habla primero la cara de la izquierda. Textos propios; trama inspirada en Parental Bond de Sparking! ZERO.
+[campana]
+nombre = "What-If: Vínculo de padre e hijo"
+mod = "whatif_vegeta_trunks"
+descripcion = "What-If de Universo Dragon: Vegeta y Trunks del Futuro contra Cell."
+
+[whatif]
+capsulas = [35, 38, 42]
+personajes = [7, 8]
+jugador = 7
+retrato = 1437
+orden = 8
+dificultad = 4
+escena = "whatif_vegeta_trunks_mini"
+titulo_es = "Vínculo de padre e hijo"
+titulo_en = "Parental Bond"
+titulo_fr = "Lien père-fils"
+titulo_de = "Band zwischen Vater und Sohn"
+titulo_it = "Legame padre e figlio"
+titulo_pt = "Laço entre pai e filho"
+titulo_ja = "父と子の絆"
+subtitulo_es = "Vegeta y Trunks contra Cell"
+subtitulo_en = "Vegeta & Trunks vs. Cell"
+subtitulo_fr = "Vegeta et Trunks contre Cell"
+subtitulo_de = "Vegeta und Trunks gegen Cell"
+subtitulo_it = "Vegeta e Trunks contro Cell"
+subtitulo_pt = "Vegeta e Trunks contra Cell"
+subtitulo_ja = "ベジータとトランクス対セル"
+descripcion_es = "¿Y si Vegeta hubiera vencido a 18 y entrenado con Trunks? Sin esperar a nadie, padre e hijo se preparan juntos. Inspirado en Dragon Ball: Sparking! ZERO."
+descripcion_en = "What if Vegeta beat 18 early and trained with Trunks? Waiting for no one, father and son get ready together. Inspired by Dragon Ball: Sparking! ZERO."
+descripcion_fr = "Et si Vegeta avait vaincu C-18 et entraîné Trunks ? Sans attendre, père et fils se préparent ensemble."
+descripcion_de = "Was, wenn Vegeta C18 besiegte und mit Trunks trainierte? Sie warten auf niemanden und bereiten sich gemeinsam vor."
+descripcion_it = "E se Vegeta avesse battuto 18 e allenato Trunks? Senza aspettare nessuno, padre e figlio si preparano insieme."
+descripcion_pt = "E se Vegeta vencesse a 18 e treinasse com Trunks? Sem esperar ninguém, pai e filho se preparam juntos."
+descripcion_ja = "ベジータが１８号を倒し、トランクスと共に鍛えていたら？誰も待たず、父と子は共に備える。"
+recompensa_es = "Cápsula: Super Saiyan 2 (Vegeta)"
+recompensa_en = "Capsule: Super Saiyan 2 (Vegeta)"
+recompensa_fr = "Capsule : Super Saiyan 2 (Vegeta)"
+recompensa_de = "Kapsel: Super Saiyan 2 (Vegeta)"
+recompensa_it = "Capsula: Super Saiyan 2 (Vegeta)"
+recompensa_pt = "Cápsula: Super Saiyan 2 (Vegeta)"
+recompensa_ja = "カプセル：超サイヤ人２（ベジータ）"
+
+# --- Saga 1: Antes de la perfección
+# Combate 1: Vegeta SSJ vs Androide 18 (Montañas rocosas)
+[[capitulo]]
+
+forma_jugador = 1
+rival = 30
+escenario = 4
+fondo_dialogo = 1528
+nivel = 3
+traje_mapa = 1
+traje_jugador = 1
+retratos_dialogo = [1471, 1437]
+retratos_victoria = [1471, 1437]
+imagen_escena = "whatif_vegeta_trunks_carretera"
+es = ["Trunks advirtió a su padre de que la soberbia le costaría la derrota.", "Esta vez Vegeta no se burló en la carretera. Quiso cerrar el combate ya."]
+en = ["Trunks warned his father that arrogance would cost him the fight.", "This time Vegeta didn't gloat on the road. He chose to end it fast."]
+fr = ["Trunks avait prévenu son père : l'orgueil lui coûterait la victoire.", "Cette fois, Vegeta n'a pas fanfaronné. Il a voulu en finir vite."]
+de = ["Trunks warnte seinen Vater: Hochmut würde ihn den Kampf kosten.", "Diesmal prahlte Vegeta nicht. Er wollte schnell Schluss machen."]
+it = ["Trunks aveva avvertito il padre: l'orgoglio costa caro.", "Stavolta Vegeta non ha sfidato la sorte. Voleva chiudere subito."]
+pt = ["Trunks avisou o pai de que o orgulho lhe custaria a derrota.", "Desta vez Vegeta não se gabou na estrada. Quis acabar logo."]
+ja = ["トランクスは父に警告していた。慢心は敗北を招くと。", "今回はベジータも道で挑発しなかった。すぐ終わらせたかった。"]
+llegada_es = ["No pienso perder la tarde con una chatarra."]
+llegada_en = ["I'm not wasting my afternoon on scrap metal."]
+llegada_fr = ["Je ne perds pas mon après-midi avec de la ferraille."]
+llegada_de = ["Ich verplempere nicht den Tag an Schrott."]
+llegada_it = ["Non spreco il pomeriggio con un rottame."]
+llegada_pt = ["Não vou perder a tarde com sucata."]
+llegada_ja = ["ガラクタに午後をつぶす気はない。"]
+dialogo_es = ["Qué prisa tienes, rubio. Ni siquiera has sonreído.", "Mi hijo dijo que subestimarte sale caro. No le daré la razón."]
+dialogo_en = ["In a rush, blondie? You haven't even smiled.", "My son said not to underestimate you. I won't prove him right."]
+dialogo_fr = ["Quelle hâte, le blond. Tu n'as même pas souri.", "Mon fils m'a dit de ne pas te sous-estimer. Il aura tort."]
+dialogo_de = ["So eilig, Blonder? Du hast nicht mal gegrinst.", "Mein Sohn sagt, unterschätzen kostet. Ich gebe ihm nicht recht."]
+dialogo_it = ["Che fretta, biondo. Non hai neppure sorriso.", "Mio figlio dice che sottovalutarti costa caro. Non gli darò ragione."]
+dialogo_pt = ["Que pressa, loiro. Nem sequer sorriu.", "Meu filho disse que te subestimar sai caro. Não vou dar razão a ele."]
+dialogo_ja = ["ずいぶん急ぐのね。笑いもしないなんて。", "息子が言っていた。油断は高くつくと。その通りにはさせん。"]
+victoria_es = ["¡Gah...! ¡Me escapo antes de que me destroces!", "Huye malherida... Bah, no vale la pena perseguir chatarra rota."]
+victoria_en = ["Gah...! I'm getting out before you scrap me!", "Run off broken... Bah, not worth chasing damaged scrap."]
+victoria_fr = ["Gah... ! Je file avant que tu me mettes en pièces !", "Fuis, éclopée... Bah, pas la peine de poursuivre de la ferraille."]
+victoria_de = ["Gah...! Ich hau ab, bevor du mich verschrottest!", "Lauf weg, halb kaputt... Bah, Schrott zu jagen lohnt nicht."]
+victoria_it = ["Gah...! Scappo prima che mi distrugga!", "Scappa pure, mezza rotta... Bah, non vale la pena inseguire rottami."]
+victoria_pt = ["Gah...! Vou fugir antes que você me destrua!", "Fuja malferida... Bah, não vale a pena perseguir sucata."]
+victoria_ja = ["ぐあっ…！壊される前に逃げるわ！", "傷ついたまま逃げるか…壊れたガラクタを追う価値はない。"]
+mapa_es = ["¿Padre...? Ha terminado sin mí. Vamos a la Sala del Tiempo."]
+mapa_en = ["Father...? It ended without me. Let's go to the Time Chamber."]
+mapa_fr = ["Père...? C'était fini sans moi. Allons dans la Salle du Temps."]
+mapa_de = ["Vater...? Vorbei, ohne mich. Gehen wir in den Raum der Zeit."]
+mapa_it = ["Padre...? È finita senza di me. Andiamo nella Stanza del Tempo."]
+mapa_pt = ["Pai...? Acabou sem mim. Vamos à Sala do Tempo."]
+mapa_ja = ["父さん…？俺を待たずに終わった。精神と時の部屋へ行こう。"]
+retrato_mapa = 1443
+
+# Combate 2: Vegeta SSJ vs Trunks del Futuro SSJ (Sala del Tiempo) — la lección del hueco
+[[capitulo]]
+
+forma_jugador = 1
+rival = 8
+forma_rival = 1
+traje_rival = 2
+escenario = 1
+fondo_dialogo = 1533
+nivel = 3
+traje_mapa = 1
+traje_jugador = 1
+retratos_dialogo = [1443, 1437]
+retratos_victoria = [1443, 1437]
+imagen_escena = "whatif_vegeta_trunks_sala"
+es = ["Vencer a la androide no bastaba. Faltaba alguien más fuerte.", "En la Sala del Tiempo, Vegeta decidió entrenar con su hijo."]
+en = ["Beating the android wasn't enough. Someone stronger awaited.", "Inside the Time Chamber, Vegeta chose to train with his son."]
+fr = ["Battre la cyborg ne suffisait pas. Un adversaire plus fort approchait.", "Dans la Salle du Temps, Vegeta décida d'entraîner son fils."]
+de = ["Den Cyborg zu besiegen reichte nicht. Jemand Stärkeres nahte.", "Im Raum der Zeit beschloss Vegeta, mit seinem Sohn zu trainieren."]
+it = ["Battere la cyborg non bastava. Ne arrivava uno più forte.", "Nella Stanza dello Spirito, Vegeta decise di allenare il figlio."]
+pt = ["Vencer a androide não bastava. Vinha algo mais forte.", "Na Sala do Tempo, Vegeta decidiu treinar com o filho."]
+ja = ["１８号を倒すだけでは足りない。もっと強い敵が迫っていた。", "精神と時の部屋で、ベジータは息子と鍛えることにした。"]
+dialogo_es = ["Puedo hinchar el cuerpo para ganar fuerza. ¡Déjame probar!", "El músculo te frena. Deja de contenerte y búscame el hueco."]
+dialogo_en = ["I can bulk up my body for more power. Let me try!", "Bulk slows you down. Stop holding back and look for the gap."]
+dialogo_fr = ["Je peux gonfler mes muscles. Laisse-moi essayer !", "Le muscle te freine. Ne te retiens plus et cherche la faille."]
+dialogo_de = ["Ich kann meine Muskeln aufpumpen für mehr Kraft. Lass mich!", "Muskeln bremsen dich. Halte dich nicht zurück und such die Lücke."]
+dialogo_it = ["Posso gonfiare i muscoli per più forza. Lasciami provare!", "I muscoli ti frenano. Smetti di trattenerti e cerca il varco."]
+dialogo_pt = ["Posso inchar o corpo para ganhar força. Deixe-me tentar!", "Músculo demais te freia. Pare de se conter e procure a brecha."]
+dialogo_ja = ["体を膨らませればもっと強くなれる。やらせてくれ！", "筋肉は足かせだ。手加減をやめ、隙を探せ。"]
+victoria_es = ["Me has parado todos los golpes... Aún soy lento.", "Busca el hueco y entra a la vez que yo. Si no, te barren."]
+victoria_en = ["You blocked every blow... I'm still too slow.", "Watch for the gap and strike with me, or you fall."]
+victoria_fr = ["Tu as paré tous mes coups... Je suis encore trop lent.", "Vise la faille et frappe avec moi, sinon tu tombes."]
+victoria_de = ["Du hast alles geblockt... Ich bin noch zu langsam.", "Such die Lücke und schlag mit mir zu, sonst fällst du."]
+victoria_it = ["Hai parato ogni colpo... Sono ancora lento.", "Cerca il varco e colpisci con me, o cadi."]
+victoria_pt = ["Parou todos os golpes... Ainda sou lento.", "Procure a brecha e ataque comigo, ou cai."]
+victoria_ja = ["全部止められた…まだ遅いんだ。", "隙を見て俺と同時に来い。でなきゃ倒されるぞ。"]
+mapa_es = ["Goku y Gohan acaban de entrar. Nosotros no esperamos."]
+mapa_en = ["Goku and Gohan just went in. We aren't waiting."]
+mapa_fr = ["Goku et Gohan viennent d'entrer. Nous, on n'attend pas."]
+mapa_de = ["Goku und Gohan sind gerade rein. Wir warten nicht."]
+mapa_it = ["Goku e Gohan sono appena entrati. Noi non aspettiamo."]
+mapa_pt = ["Goku e Gohan acabaram de entrar. Nós não esperamos."]
+mapa_ja = ["悟空と悟飯が入ったところだ。俺たちは待たない。"]
+retrato_mapa = 1437
+
+# Combate 3: Vegeta SSJ vs Cell Semiperfecto (Archipiélago)
+[[capitulo]]
+
+forma_jugador = 1
+rival = 33
+forma_rival = 1
+escenario = 2
+fondo_dialogo = 1525
+nivel = 4
+traje_mapa = 1
+traje_jugador = 1
+retratos_dialogo = [1476, 1437]
+retratos_victoria = [1476, 1437]
+imagen_escena = "whatif_vegeta_trunks_islas"
+es = ["En nuestra historia, Vegeta dejó que Cell fuera perfecto.", "Aquí lo acorralan para detenerlo antes de que lo consiga."]
+en = ["In our story, Vegeta let Cell reach perfection.", "Here they corner him to stop it before it happens."]
+fr = ["Dans notre histoire, Vegeta a laissé Cell devenir parfait.", "Ici, ils le traquent pour l'arrêter avant qu'il n'y parvienne."]
+de = ["In unserer Geschichte ließ Vegeta Cell perfekt werden.", "Hier stellen sie ihn, bevor er es schafft."]
+it = ["Nella nostra storia, Vegeta lasciò Cell diventare perfetto.", "Qui lo braccano per fermarlo prima che ci riesca."]
+pt = ["Na nossa história, Vegeta deixou Cell ficar perfeito.", "Aqui eles o cercam para impedi-lo antes disso."]
+ja = ["本来の歴史でベジータはセルを完全体にした。", "ここでは完成する前に追い詰める。"]
+dialogo_es = ["¡Espera! Con la dieciocho seré invencible. ¿No te tienta verlo?", "No. Un bicho como tú no merece ventajas. Te dejo en el suelo."]
+dialogo_en = ["Wait! With 18 I'll be invincible. Aren't you tempted to see?", "No. A bug like you gets no favors. I'd rather put you down."]
+dialogo_fr = ["Attends ! Avec C-18 je serai invincible. Tenté ?", "Non. Un insecte comme toi n'a droit à aucun cadeau."]
+dialogo_de = ["Warte! Mit C18 bin ich unbesiegbar. Reizt dich das?", "Nein. Ein Käfer wie du verdient keine Vorteile."]
+dialogo_it = ["Aspetta! Con la 18 sarò invincibile. Non ti tenta?", "No. Un insetto come te non merita vantaggi."]
+dialogo_pt = ["Espera! Com a 18 serei invencível. Não tenta?", "Não. Um inseto como você não merece vantagem."]
+dialogo_ja = ["待て！１８号がいれば無敵になれる。見たくないか？", "断る。お前のような虫けらに情けは無用だ。"]
+victoria_es = ["Ja... ¿Qué listo te crees? ¡Mira detrás de ti!", "¡Maldición! ¡Trunks, apártate! ¡Nos ha engañado!"]
+victoria_en = ["Heh... Think you're smart? Look behind you!", "Damn it! Trunks, move! He tricked us!"]
+victoria_fr = ["Hé... Tu te crois malin ? Regarde derrière toi !", "Maudit ! Trunks, écarte-toi ! Il nous a eus !"]
+victoria_de = ["Heh... Hältst dich für schlau? Sieh hinter dich!", "Verdammt! Trunks, weg da! Er hat uns gelinkt!"]
+victoria_it = ["Eh... Ti credi furbo? Guarda dietro di te!", "Maledizione! Trunks, spostati! Ci ha ingannati!"]
+victoria_pt = ["Há... Se acha esperto? Olhe atrás de você!", "Maldição! Trunks, saia! Ele nos enganou!"]
+victoria_ja = ["はっ…利口ぶるな。後ろを見ろ！", "くそっ！トランクス、離れろ！騙されたぞ！"]
+mapa_es = ["¡Se ha colado entre el humo y la ha absorbido!"]
+mapa_en = ["He slipped through the smoke and absorbed her!"]
+mapa_fr = ["Il s'est glissé dans la fumée et l'a absorbée !"]
+mapa_de = ["Er schlich durch den Rauch und hat sie absorbiert!"]
+mapa_it = ["È scivolato nel fumo e l'ha assorbita!"]
+mapa_pt = ["Ele passou pela fumaça e a absorveu!"]
+mapa_ja = ["煙にまぎれて彼女を吸収した！"]
+retrato_mapa = 1443
+
+# --- Saga 2: En el Ring de Cell
+# Combate 4: Vegeta SSJ vs Cell Perfecto (Llanuras)
+[[capitulo]]
+
+saga = true
+planeta = 0
+forma_jugador = 1
+rival = 33
+forma_rival = 2
+escenario = 5
+fondo_dialogo = 1526
+nivel = 4
+traje_mapa = 1
+traje_jugador = 1
+retratos_dialogo = [1477, 1437]
+retratos_victoria = [1477, 1437]
+imagen_escena = "whatif_vegeta_trunks_traicion"
+es = ["Cell absorbió a la androide entre el humo y ganó la forma perfecta.", "Goku y Gohan siguen en la Sala. Vegeta se queda delante de Trunks."]
+en = ["Cell absorbed the android in the smoke and took his perfect form.", "Goku and Gohan are still in the Chamber. Vegeta stands before Trunks."]
+fr = ["Cell a absorbé la cyborg dans la fumée et atteint la perfection.", "Goku et Gohan sont encore dans la Salle. Vegeta se place devant Trunks."]
+de = ["Cell absorbierte die Cyborg im Rauch und wurde perfekt.", "Goku und Gohan sind noch drin. Vegeta stellt sich vor Trunks."]
+it = ["Cell ha assorbito la cyborg nel fumo ed è diventato perfetto.", "Goku e Gohan sono ancora nella Stanza. Vegeta si mette davanti a Trunks."]
+pt = ["Cell absorveu a androide na fumaça e ficou perfeito.", "Goku e Gohan seguem na Sala. Vegeta fica à frente de Trunks."]
+ja = ["煙の中でセルは１８号を吸収し、完全体となった。", "悟空と悟飯はまだ部屋の中だ。ベジータはトランクスの前に立つ。"]
+llegada_es = ["Fue un segundo de descuido. No se repite."]
+llegada_en = ["One second of carelessness. Never again."]
+llegada_fr = ["Une seconde d'erreur. Pas deux."]
+llegada_de = ["Ein kurzer Fehler. Nie wieder."]
+llegada_it = ["Un secondo di errore. Non si ripete."]
+llegada_pt = ["Um segundo de descuido. Nunca mais."]
+llegada_ja = ["一瞬の不覚だ。二度目はない。"]
+dialogo_es = ["¿Tapándole el golpe a tu hijo? Veamos cuánto dura tu orgullo.", "¡Atrás, Trunks! Pelea conmigo: no vas a tocarle ni un pelo."]
+dialogo_en = ["Taking hits for your son? Let's see how long your pride lasts.", "Stay back, Trunks! Fight me: you won't touch him."]
+dialogo_fr = ["Tu prends les coups pour ton fils ? Voyons ta fierté.", "Recule, Trunks ! Bats-toi avec moi : tu ne le toucheras pas."]
+dialogo_de = ["Du fängst die Schläge für deinen Sohn? Zeig deinen Stolz.", "Zurück, Trunks! Kämpf mit mir: Du rührst ihn nicht an."]
+dialogo_it = ["Prendi i colpi per tuo figlio? Vediamo il tuo orgoglio.", "Indietro, Trunks! Combatti con me: non lo sfiorerai."]
+dialogo_pt = ["Apanha os golpes pelo filho? Vejamos quanto dura seu orgulho.", "Afaste-se, Trunks! Lute comigo: não vai tocá-lo."]
+dialogo_ja = ["息子をかばってやるのか？その誇りがいつまで持つか見せてもらおう。", "下がれ、トランクス！俺と戦え。あいつには触れさせん。"]
+victoria_es = ["¿Un golpe así...? Me has quemado la cara, maldito.", "Y Trunks sigue entero. Eso es lo que importa."]
+victoria_en = ["A blow like that...? You burned my face, damn you.", "And Trunks is untouched. That's what matters."]
+victoria_fr = ["Un coup pareil... ? Tu m'as brûlé le visage, maudit.", "Et Trunks est intact. C'est ce qui compte."]
+victoria_de = ["So ein Treffer...? Du hast mein Gesicht verbrannt.", "Und Trunks ist heil. Das ist alles, was zählt."]
+victoria_it = ["Un colpo così...? Mi hai bruciato la faccia, maledetto.", "E Trunks è intatto. È quello che conta."]
+victoria_pt = ["Um golpe assim...? Você queimou meu rosto, maldito.", "E Trunks está inteiro. É isso que importa."]
+victoria_ja = ["今の一撃…顔が焦げたぞ、くそっ。", "トランクスも無事だ。それが一番大事だ。"]
+mapa_es = ["Me habéis estropeado el día. En mi ring se acaba esto."]
+mapa_en = ["You've ruined my mood. We end this in my ring."]
+mapa_fr = ["Vous m'avez gâché la journée. Ça finit sur mon ring."]
+mapa_de = ["Ihr habt mir die Laune verdorben. Im Ring ist Schluss."]
+mapa_it = ["Mi avete rovinato la giornata. Finisce sul mio ring."]
+mapa_pt = ["Estragaram meu dia. No meu ringue isso acaba."]
+mapa_ja = ["気分を害したぞ。俺のリングで決着をつける。"]
+retrato_mapa = 1477
+
+# Combate 5: Vegeta SSJ2 vs Cell Perfecto (Ring de Cell) — devuelve la lección del hueco. Sin companero fijo: en What-If el companero es parte de la historia y no un ajuste del jugador; se juega sin el.
+[[capitulo]]
+
+saga = true
+forma_jugador = 2
+obligadas = [35, 36]
+premio = 36
+rival = 33
+forma_rival = 2
+escenario = 8
+fondo_dialogo = 1549
+nivel = 5
+traje_mapa = 1
+traje_jugador = 1
+retratos_dialogo = [1477, 1437]
+retratos_victoria = [1443, 1437]
+imagen_escena = "whatif_vegeta_trunks_ring"
+es = ["Al proteger a Trunks, la furia de Vegeta rompió el muro del Super Saiyan 2.", "Cell los cita en su ring. Vegeta sube solo, con la lección de su hijo."]
+en = ["Shielding Trunks, Vegeta's fury shattered the Super Saiyan 2 barrier.", "Cell calls them to his ring. Vegeta enters alone, carrying his son's lesson."]
+fr = ["En protégeant Trunks, la fureur de Vegeta a brisé le mur du Super Saiyan 2.", "Cell les attend sur son ring. Vegeta monte seul, fort de la leçon de son fils."]
+de = ["Trunks zu schützen ließ Vegetas Wut zum Super Saiyan 2 erwachen.", "Cell ruft sie in seinen Ring. Vegeta kommt allein, mit der Lektion seines Sohnes."]
+it = ["Proteggere Trunks fa superare a Vegeta il muro del Super Saiyan 2.", "Cell li chiama sul suo ring. Vegeta sale da solo, con la lezione del figlio."]
+pt = ["Ao proteger Trunks, a fúria de Vegeta rompeu a barreira do Super Saiyan 2.", "Cell os chama ao seu ringue. Vegeta sobe sozinho, com a lição do filho."]
+ja = ["トランクスをかばう怒りで、ベジータは超サイヤ人２の壁を破った。", "セルは自分のリングへ呼びつける。ベジータは息子の教えを胸に、一人で上がる。"]
+llegada_es = ["Te prometí que volveríamos. Aquí estoy."]
+llegada_en = ["I promised we'd be back. Here I am."]
+llegada_fr = ["Je t'avais promis qu'on reviendrait. Me voilà."]
+llegada_de = ["Ich sagte, wir kommen wieder. Da bin ich."]
+llegada_it = ["Ti avevo promesso che sarei tornato. Eccomi."]
+llegada_pt = ["Prometi que voltaríamos. Aqui estou."]
+llegada_ja = ["また来ると言ったはずだ。ここにいる。"]
+dialogo_es = ["¡Vaya rayo dorado...! ¿Tú solo piensas frenarme?", "No estoy solo. Trunks ya me enseñó dónde está tu hueco."]
+dialogo_en = ["What golden spark...! Do you really think you can stop me alone?", "I'm not alone. Trunks already taught me where your gap is."]
+dialogo_fr = ["Quel éclair doré... ! Tu crois m'arrêter tout seul ?", "Je ne suis pas seul. Trunks m'a déjà montré où est ta faille."]
+dialogo_de = ["Welch goldener Blitz...! Glaubst du, du bremst mich allein?", "Ich bin nicht allein. Trunks zeigte mir deine Lücke."]
+dialogo_it = ["Che lampo dorato...! Credi di fermarmi da solo?", "Non sono solo. Trunks mi ha già insegnato dove sta il tuo varco."]
+dialogo_pt = ["Que faísca dourada...! Acha que sozinho me segura?", "Não estou sozinho. Trunks já me ensinou onde está a sua brecha."]
+dialogo_ja = ["何だその金色の光は…！一人で俺を止められるか？", "一人じゃない。トランクスが隙の場所を教えてくれた。"]
+victoria_es = ["¡Ese rayo... me abrió la guardia!", "Fue la lección de mi hijo. Y la repito entera."]
+victoria_en = ["That blast... tore my guard wide open!", "That was my son's lesson. And I just recited it whole."]
+victoria_fr = ["Ce rayon... m'a ouvert la garde !", "C'était la leçon de mon fils. Et je l'ai récitée en entier."]
+victoria_de = ["Dieser Strahl... hat meine Deckung aufgerissen!", "Das war die Lektion meines Sohnes. Ich trug sie vor."]
+victoria_it = ["Quel raggio... mi ha aperto la guardia!", "Era la lezione di mio figlio. E l'ho ripetuta per intero."]
+victoria_pt = ["Esse raio... abriu minha guarda!", "Era a lição do meu filho. E eu a repeti inteira."]
+victoria_ja = ["その光…完全にガードを破られた！", "息子の教えだ。今、全部やってみせた。"]
+
+# --- Final y epílogo (premio: chaqueta de Capsule Corp)
+[[capitulo]]
+
+cierre_imagenes = [{ imagen = "whatif_vegeta_trunks_despedida", paginas = 2 }, { imagen = "whatif_vegeta_trunks_despedida_cierre", paginas = 2 }]
+cierre_es = ["Antes de volver a su tiempo, Trunks se quitó su chaqueta azul.", "Se la dio a Vegeta. «En mi época siempre sopla viento frío.»", "Vegeta la cogió con gesto seco y la miró de arriba abajo.", "«Me queda estrecha», dijo. Pero se la puso y no se la quitó."]
+cierre_en = ["Before leaving, Trunks took off his blue Capsule Corp jacket.", "He handed it over. \"My time always has a cold wind.\"", "Vegeta took it dryly and looked it up and down.", "\"Too tight,\" he said. Yet he put it on and kept it."]
+cierre_fr = ["Avant de partir, Trunks retira sa veste bleue.", "Il la tendit. « Dans mon époque, le vent est froid. »", "Vegeta la prit sèchement et la jaugea du regard.", "« Trop serrée », dit-il. Mais il la mit et la garda."]
+cierre_de = ["Vor der Abreise zog Trunks seine blaue Jacke aus.", "Er gab sie ihm. „In meiner Zeit weht ein kalter Wind.“", "Vegeta nahm sie trocken und musterte sie kurz.", "„Zu eng“, sagte er. Doch er zog sie an und behielt sie."]
+cierre_it = ["Prima di partire, Trunks si tolse la giacca blu.", "Gliela diede. «Nella mia epoca tira vento freddo.»", "Vegeta la prese asciutto e la squadrò in silenzio.", "«Stretta», disse. Ma se la mise e la tenne."]
+cierre_pt = ["Antes de voltar, Trunks tirou sua jaqueta azul.", "Deu a Vegeta. «Na minha época venta muito frio.»", "Vegeta a pegou seco e a olhou de cima a baixo.", "«Está apertada», disse. Mas vestiu e não tirou."]
+cierre_ja = ["発つ前にトランクスは青いジャケットを脱いだ。", "「向こうは風が強いんだ」とベジータに渡した。", "ベジータはぶっきらぼうに受け取り、じっと見た。", "「きついな」と言ったが、そのまま着続けた。"]
+es = ["Un solo rayo dorado cruzó todo el ring y no quedó nada de Cell.", "Cuando Goku y Gohan salieron de la Sala, la pelea ya había acabado."]
+en = ["A single golden blast tore across the ring and Cell was gone.", "When Goku and Gohan stepped out, the fight was already over."]
+fr = ["Un seul rayon doré traversa le ring et Cell disparut.", "Quand Goku et Gohan sortirent, le combat était déjà fini."]
+de = ["Ein einziger goldener Strahl fegte über den Ring, und Cell war fort.", "Als Goku und Gohan herauskamen, war der Kampf längst vorbei."]
+it = ["Un solo raggio dorato attraversò il ring e Cell svanì.", "Quando Goku e Gohan uscirono, era già tutto finito."]
+pt = ["Um único raio dourado cruzou o ringue e Cell sumiu.", "Quando Goku e Gohan saíram, a luta já tinha acabado."]
+ja = ["一筋の黄金の光がリングを走り、セルは消えた。", "悟空と悟飯が部屋を出た時、戦いは終わっていた。"]

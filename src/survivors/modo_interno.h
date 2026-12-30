@@ -21,6 +21,7 @@ extern "C" char** environ;
 #include <cstring>
 #include <string>
 #include <thread>
+#include <sstream>
 #include <vector>
 
 #include <imgui.h>
@@ -143,8 +144,8 @@ constexpr const char* kArte3[kNumArte] = {
     "tanda4/06_marcador/ui_tarjeta_consejo.png", "tanda4/06_marcador/ui_medalla_platino.png"};
 // consejos de la pantalla de carga (tarjeta de la tanda 4)
 constexpr const char* kConsejos[][2] = {
-    {"Rompe cajas, barriles y vasijas con tus técnicas: sueltan zeni, gemas y objetos.", "Break crates, barrels and jars with your techniques: they drop zeni, gems and items."},
-    {"Gasta los zeni en la tienda (botón Y al elegir luchador): las mejoras se quedan para siempre.", "Spend your zeni in the shop (Y button when choosing a fighter): upgrades are permanent."},
+    {"Rompe cajas, barriles y vasijas con tus técnicas: sueltan zenie, gemas y objetos.", "Break crates, barrels and jars with your techniques: they drop zenie, gems and items."},
+    {"Gasta los zenie en la tienda (botón Y al elegir luchador): las mejoras se quedan para siempre.", "Spend your zenie in the shop (Y button when choosing a fighter): upgrades are permanent."},
     {"Gana, o aguanta hasta el minuto 10, para abrir el siguiente escenario.", "Win, or survive until minute 10, to unlock the next stage."},
     {"Las sombras y las marcas en el suelo avisan de lo que va a caer: ¡apártate!", "Shadows and marks on the ground warn you of what is about to fall: move away!"},
     {"Derrota enemigos sin parar para mantener la racha: da un poco más de experiencia.", "Keep defeating enemies to keep your streak going: it gives a bit more experience."},
@@ -166,10 +167,15 @@ inline uint32_t Mezcla(int i, int j, uint32_t sal) {   // ruido por posicion (de
 // ---------------------------------------------------------------- pruebas (variables DBZ3_TEST_SURVIVORS_*, leidas una vez)
 struct Prueba {
   bool piloto = false, mando = false;
-  int personaje = 0;
   float dura = 0;
   uint64_t semilla = 0;
-  std::string escenario, guardado;   // tanda 4: escenario por nombre (salta el mapa); archivo de progreso de prueba
+  std::vector<int> personajes = {0};       // PERSONAJE=0,1,2 y ESCENARIO=llanura,glaciar: una partida por elemento, sin salir del modo
+  std::vector<std::string> escenarios;
+  mutable int serie = 0;
+  int Serie() const { return int(std::max(personajes.size(), escenarios.size())); }
+  int Personaje() const { return personajes[size_t(serie) % personajes.size()]; }
+  std::string Escenario() const { return escenarios.empty() ? std::string() : escenarios[size_t(serie) % escenarios.size()]; }
+  std::string guardado;   // tanda 4: escenario por nombre (salta el mapa); archivo de progreso de prueba
   int dificultad = 0, zeni = -1;
   bool otra = false;   // auditoria #14: cualquier otra DBZ3_TEST_SURVIVORS_* tambien es prueba
   bool Alguna() const { return piloto || mando || !guardado.empty() || zeni >= 0 || otra; }   // una prueba: nunca el progreso de verdad
@@ -181,11 +187,19 @@ inline const Prueba& Pr() {
     const char* v = nullptr;
     r.piloto = (v = env("AUTO")) && std::atoi(v) > 0;
     r.mando = (v = env("MANDO")) && std::atoi(v) > 0;
-    if ((v = env("PERSONAJE"))) r.personaje = std::clamp(std::atoi(v), 0, 15);
+    const auto trozos = [](const char* s) {
+      std::vector<std::string> l;
+      for (std::stringstream ss(s); ss.good();) std::getline(ss, l.emplace_back(), ',');
+      return l;
+    };
+    if ((v = env("PERSONAJE"))) {
+      r.personajes.clear();
+      for (const auto& t : trozos(v)) r.personajes.push_back(std::clamp(std::atoi(t.c_str()), 0, 15));
+    }
     if ((v = env("DURA"))) r.dura = float(std::max(0.0, std::atof(v)));
     if ((v = env("SEMILLA"))) r.semilla = std::strtoull(v, nullptr, 10);
-    if ((v = env("ESCENARIO"))) r.escenario = v;
-    if ((v = env("DIFICULTAD"))) r.dificultad = std::clamp(std::atoi(v), 0, 1);
+    if ((v = env("ESCENARIO")) && *v) r.escenarios = trozos(v);
+    if ((v = env("DIFICULTAD"))) r.dificultad = std::clamp(std::atoi(v), 0, 2);
     if ((v = env("ZENI"))) r.zeni = std::max(0, std::atoi(v));
     if ((v = env("GUARDADO"))) r.guardado = v;
     for (char** e = DBZ3_ENVIRON; e && *e; ++e)   // auditoria #14: cualquier DBZ3_TEST_SURVIVORS_* es prueba
@@ -202,7 +216,10 @@ constexpr Modelo kModelos[] = {{264, 0, 0},  {416, 7, 0},  {350, 11, 0}, {146, 3
                                // tanda 4: elites (Nappa, Dabura, Ginyu) y jefes (Freezer forma final, Super Buu, Cooler forma final)
                                {345, 19, 0}, {176, 37, 0}, {258, 20, 0}, {185, 27, 4}, {133, 35, 0}, {167, 38, 1},
                                // C01 (contenido_v2): Gohan, Krilin, Trunks futuro, Ten Shin Han, Goten (hace de Gotenks)
-                               {235, 3, 0}, {327, 10, 0}, {390, 8, 0}, {400, 12, 0}, {298, 6, 0}};
+                               {235, 3, 0}, {327, 10, 0}, {390, 8, 0}, {400, 12, 0}, {298, 6, 0},
+                               // rework: C-18, Bardock, Yamcha, Videl, Satan, Uub, Kaioshin, Goku nino, Gotenks y los jefes Raditz y Broly
+                               {80, 30, 0}, {99, 39, 0}, {445, 13, 0}, {410, 15, 0}, {377, 14, 0}, {405, 17, 0}, {339, 16, 0}, {252, 1, 0},
+                               {305, 64, 3}, {360, 18, 0}, {119, 40, 0}, {120, 40, 1}};
 inline Modelo ModeloDe(int fid) {
   for (const Modelo& m : kModelos)
     if (m.fid == fid) return m;
@@ -281,6 +298,8 @@ inline const char* IdOpcion(const Datos& d, const Opcion& o) {
   switch (o.tipo) {
     case TipoOpcion::Pasiva: return d.pasivas[size_t(o.def)].id.c_str();
     case TipoOpcion::Curar: return "curar";
+    case TipoOpcion::Pacto: return "pacto";
+    case TipoOpcion::Deseo: return "deseo";
     default: return d.tecnicas[size_t(o.def)].id.c_str();
   }
 }
@@ -330,7 +349,9 @@ class Modo : public rex::ui::ImGuiDialog {
 
   // ---------------------------------------------------------------- 1. carga: atlas de los 6 enemigos + modelos 3D de los 3 luchadores y el jefe
   void Carga(ImDrawList* fondo, ImDrawList* dl, float W, float H, uint16_t pad);
-  void PrecargaFormas(int& listos, int& total, bool& falla);
+  void PrecargaFormas(int& listos, int& total, bool& falla, int pj = -1, int esc = -1);   // rework: con pj >= 0, solo lo que hace falta para jugar con pj en esc (-1 = sin mapa aun)
+  bool resto_listo_ = false;
+  int esp_[3] = {-1, -1, 0};   // rework: partida (luchador, mapa, dificultad) que espera a sus modelos en la pantalla de carga
   bool PrecargaFx();
   // tarjeta de consejo (tanda 4, 1200x300 en nueve secciones de 28): el texto en su zona (31,42 + 1139x216); cambia cada 7 s
   void Consejo(ImDrawList* dl, float W, ImVec2 c);
@@ -387,6 +408,8 @@ class Modo : public rex::ui::ImGuiDialog {
   void SonarCombate(const char* cual, tactics::PrioSe prio, double dura, int b3, int id, float& ultimo, float cada);
   int B3Jugador() const { return ModeloDe(datos_.personajes[size_t(j_->personaje)].fid).b3; }
   int B3Jefe() const { return ModeloDe(j_->DJ().fid).b3; }
+  int FormaJefe() const;                              // la del modelo que se ve ahora (los jefes cambian de forma con la vida)
+  static Modelo ModeloJefeInicial(const DefJefe& d);  // con el que aparece
   int GritoAtaque() { return 42 + int(n_voz_++ % 9u); }   // ids 42..50 del banco de gritos (tactics_units.toml)
   int GritoKo() { return 19 + int(n_voz_++ % 7u); }       // ids 19..25
 
@@ -493,7 +516,7 @@ class Modo : public rex::ui::ImGuiDialog {
   static void Spr(ImDrawList* dl, const S::Pic& p, ImVec2 c, float w, float h, ImU32 col);
   // banda de a a b con media anchura hw: perfil = columna central de la textura de lado a lado (ovalo suave -> resplandor); tira = la
   // textura a lo largo (u de u0 a u1), como el rayo de Tactics
-  static void Banda(ImDrawList* dl, const S::Pic& p, ImVec2 a, ImVec2 b, float hw, ImU32 col, bool tira = false, float u0 = 0, float u1 = 1);
+  static void Banda(ImDrawList* dl, const S::Pic& p, ImVec2 a, ImVec2 b, float hw, ImU32 col, bool tira = false, float u0 = 0, float u1 = 1, float hw1 = -1);   // hw1: media anchura en b (-1 = la misma)
   Arquetipo ArqDe(const Efecto2D& e) const { return e.def < datos_.tecnicas.size() ? datos_.tecnicas[e.def].arq : Arquetipo::Teledirigida; }
 
   bool SueloNativo(ImDrawList* dl, const Vista& v, const Efecto2D& e);
@@ -637,7 +660,11 @@ class Modo : public rex::ui::ImGuiDialog {
   uint32_t fx_dicho_ = 0;
   // medidas
   int cuadros_ = 0;
-  double dt_suma_ = 0, peor_ = 0, cpu_suma_ = 0, sim_suma_ = 0, fx_suma_ = 0;
+  float BajoReloj() const {   // rework: primera linea libre bajo el reloj, la presentacion o la barra del jefe
+    const auto e = j_->jefe.estado;
+    return (pres_t_ >= 0 ? 350 : e != EstadoJefe::Ausente && e != EstadoJefe::Muerto ? 304 : 186) * k_;
+  }
+  double dt_suma_ = 0, peor_ = 0, cpu_suma_ = 0, cpu_ant_ = 0, sim_suma_ = 0, fx_suma_ = 0;
   float t_estado_ = 0, t_mando_ = 0;
   double deco_suma_ = 0, hojas_suma_ = 0;
   // tanda 3
@@ -666,6 +693,19 @@ class Modo : public rex::ui::ImGuiDialog {
   float romp_rt_[kMaxRompDefs][2] = {};   // auditoria #10: proximo reintento de la textura
   int n_rotos_log_ = 0, n_rayos_log_ = 0, precarga_[kMaxEscenarios] = {};
   double amb_suma_ = 0, mini_suma_ = 0;
+  // ---------------------------------------------------------------- rework (modo_rework.cpp; dbz3_survivors_rework)
+  void SueloRework(ImDrawList* dl, const Vista& v, float W, float H);   // hierba y ring del propio juego
+  void MundoRework(ImDrawList* dl, const Vista& v);                     // objetivo del guion, Esfera y estela del esquive, bajo las figuras
+  void HudRework(ImDrawList* dl, float W, float H, float dt);
+  void EventoRework(const Evento& e);
+  void FichaRework(ImDrawList* dl, const DefLuchador& l, const DefPersonaje& p, float x, float y, float w, float y1);   // ficha de Eleccion
+  void CartasRework(ImDrawList* dl, float W, float H);                  // subida, pacto y deseo
+  void ResultadoRework(ImDrawList* dl, ImVec2 a, ImVec2 b, float k);
+  bool rw_ = false, esq_ped_ = false, fir_ped_ = false;
+  float obj_msg_ = -100, esf_msg_ = -100, ring_t0_ = -100, ring_vis_ = -1;
+  int obj_ok_ = 0, usos_esq_ = 0, usos_fir_ = 0;
+  float foto_firma_ = 0;   // solo el piloto de pruebas, antes de la primera elección que taparía la técnica
+  char obj_txt_[128] = {};
 };
 
 }  // namespace dbz3::survivors::interno

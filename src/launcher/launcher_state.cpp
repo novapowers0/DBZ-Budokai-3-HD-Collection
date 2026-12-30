@@ -10,17 +10,25 @@
 #include <rex/input/input_system.h>
 #include <rex/runtime.h>
 
+#include <imgui_internal.h>   // ScrollToItem
+#include <toml++/toml.hpp>
+#include "../cac/modular20.h"
+#include "../ki_barras.h"
 #include "../mods.h"
+#include "../heroe_ui.h"
 #include "settings.h"
+#include "image_profile.h"
 #include "i18n.h"
 #include "pantalla.h"
 #include "ui_kit.h"
 #include "update_check.h"
+#include "../net/presencia.h"
 #include "ids_mods.h"
 #include "novas_mods.h"
 #include "novedades.h"
 #include "../region.h"
 #include "../ingame/game_style.h"
+#include "../ingame/quick_settings.h"
 #include "../pasarela.h"
 #include "../mods_opcionales.h"
 
@@ -31,6 +39,7 @@
 
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -38,24 +47,33 @@
 #include <filesystem>
 #include <fstream>
 #include <mutex>
+#include <optional>
 #include <thread>
 #include <cctype>
 #include <chrono>
 #include <sstream>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
 
 // Ultimo bloque de "Novedades" ya visto: la ventana se abre sola una vez tras cada actualizacion.
 REXCVAR_DEFINE_STRING(dbz3_news_seen, "", "DBZ3/Launcher", "Last What's new block shown by the launcher");
-// "Primeros pasos": se abre sola la primera vez (y siempre desde el boton Ayuda de la cabecera).
+// La guía está disponible desde la cabecera. Inicio ya muestra los pasos imprescindibles.
 REXCVAR_DEFINE_BOOL(dbz3_first_steps_seen, false, "DBZ3/Launcher", "First steps window already shown");
+
+#if REX_PLATFORM_WIN32
+namespace dbz3 { extern std::atomic<void*> g_hwnd; }
+#endif
 
 namespace dbz3::launcher {
 
+int RestaurarFunciones();
+
 namespace {
 constexpr int kLauncherTabCount = 11;
+constexpr int kModsTab = 4;   // indice en la barra, distinto de request_tab_ (1 para abrir Mods)
 constexpr int kGameTab = 6;   // "Juego" (antes "Mods nativos"): funciones nuevas, guardados, brillo HD
 
 namespace ui = dbz3::launcher::ui;
@@ -142,6 +160,7 @@ const char* ModTypeLabelText(const std::string& type) {
   if (type == "generado") return i18n::T("automatico", "automatic");
   if (type == "texturas") return i18n::T("pack de texturas", "texture pack");
   if (type == "campana") return i18n::T("historia", "story");
+  if (type == "stage") return i18n::T("escenario", "stage");
   return i18n::T("otro", "other");
 }
 
@@ -225,7 +244,11 @@ void DrawBadge(const char* text, ImVec4 col) {
   const ImVec2 p1(p.x + ts.x + pad.x * 2.0f, p.y + ts.y + pad.y * 2.0f);
   dl->AddRectFilled(p, p1, ImGui::GetColorU32(col), 4.0f);
   dl->AddRect(p, p1, ImGui::GetColorU32(ImVec4(col.x, col.y, col.z, 0.55f)), 4.0f);
-  dl->AddText(ImVec2(p.x + pad.x, p.y + pad.y), ImGui::GetColorU32(ImVec4(1, 1, 1, 0.95f)), text);
+  // Elige la tinta de mayor contraste según la luminancia del fondo.
+  const auto lineal = [](float c) { return c <= .04045f ? c / 12.92f : std::pow((c + .055f) / 1.055f, 2.4f); };
+  const float luz = .2126f * lineal(col.x) + .7152f * lineal(col.y) + .0722f * lineal(col.z);
+  const float tinta = luz > .179f ? 0.0f : 1.0f;
+  dl->AddText(ImVec2(p.x + pad.x, p.y + pad.y), ImGui::GetColorU32(ImVec4(tinta, tinta, tinta, 1)), text);
   ImGui::Dummy(ImVec2(ts.x + pad.x * 2.0f, ts.y + pad.y * 2.0f));
 }
 
@@ -270,8 +293,8 @@ const char* ButtonGlyph(const std::string& set, const char* suffix) {
   if (std::strcmp(suffix, "dpad_down") == 0) return "D-Pad Down";
   if (std::strcmp(suffix, "dpad_left") == 0) return "D-Pad Left";
   if (std::strcmp(suffix, "dpad_right") == 0) return "D-Pad Right";
-  if (std::strcmp(suffix, "back") == 0) return ps ? "Share" : (sw ? "Minus" : "Back");
-  if (std::strcmp(suffix, "start") == 0) return ps ? "Options" : (sw ? "Plus" : "Start");
+  if (std::strcmp(suffix, "back") == 0) return ps ? "Select" : (sw ? "Minus" : "Back");
+  if (std::strcmp(suffix, "start") == 0) return ps ? "Start" : (sw ? "Plus" : "Start");
   if (std::strcmp(suffix, "guide") == 0) return ps ? "PS" : (sw ? "Home" : "Guide");
   return suffix;
 }
@@ -280,14 +303,14 @@ const char* ButtonGlyph(const std::string& set, const char* suffix) {
 // footer (config summary + Reset/Save + PLAY). Keeps the primary action on
 // screen on every tab and removes the window-level scrollbar that pushed PLAY
 // below the fold.
-constexpr float kFooterHeight = 96.0f;
+constexpr float kFooterHeight = 120.0f;   // JUGAR (62) + la linea vanilla de debajo
 
 // Display name for an Xbox language id (1=EN, 3=DE, 4=FR, 5=ES, 6=IT), used in
 // the footer summary (the launcher fonts carry Latin-1, so accents render).
 const char* LanguageDisplayName(int xbox_language_id) {
   switch (xbox_language_id) {
     case 2:
-      return "Japanese";
+      return "日本語";
     case 3:
       return "Deutsch";
     case 4:
@@ -312,10 +335,10 @@ constexpr int kLanguageIds[] = {1, 2, 3, 4, 5, 6, 9};   // 9: portugues (launche
 // Nombre corto del escalado elegido (resumen de abajo y pestana Video), como lo ve el jugador.
 const char* EffectDisplayName(const std::string& v) {
   if (v == "fsr") return "FSR 1";
-  if (v == "fsr3") return "FSR 3";
+  if (v == "fsr3" || v == "fsr2") return "FSR 3";
   if (v == "dlss") return "DLSS";
   if (v == "cas") return "CAS";
-  return i18n::T("Bilineal", "Bilinear");
+  return dbz3::i18n::T("Básico", "Basic");
 }
 
 // Tecla pulsada -> nombre que entiende el emulador de mando (rexglue ui/keybinds.cpp kKeyNames).
@@ -393,6 +416,7 @@ bool IsBadStatus(const std::string& s) {
 
 // Bloque de novedades de esta version: el mas nuevo que no la supera (novedades.h).
 const NewsBlock* CurrentNews() {
+  if (std::getenv("DBZ3_TEST_NEWS")) return &kNewsBlocks[0];   // pruebas: el mas nuevo aunque la version aun no haya subido
   const std::string cur = CurrentVersion();
   for (const NewsBlock& b : kNewsBlocks)
     if (cur.empty() || !IsVersionNewer(b.version, cur)) return &b;
@@ -404,6 +428,46 @@ const NewsBlock* CurrentNews() {
 // report "cancelled" (callers keep the default paths). The plan for Linux is a
 // portable dialog (SDL file dialog or zenity/kdialog).
 #if REX_PLATFORM_WIN32
+// B del mando cancela el dialogo de Windows abierto (solo con mando no habia salida). Show() bombea mensajes en
+// este mismo hilo, asi que el temporizador lee el mando donde siempre se lee.
+struct CancelarConMando {
+  static inline IFileOpenDialog* dialogo = nullptr;
+  static inline bool suelto = false;   // B tiene que soltarse antes de contar
+  UINT_PTR id;
+  explicit CancelarConMando(IFileOpenDialog* d) {
+    dialogo = d;
+    suelto = false;
+    id = SetTimer(nullptr, 0, 50, [](HWND, UINT, UINT_PTR, DWORD) {
+      auto* runtime = rex::Runtime::instance();
+      auto* input = runtime ? static_cast<rex::input::InputSystem*>(runtime->input_system()) : nullptr;
+      if (!input || !dialogo) return;
+      bool b = false;
+      for (uint32_t user = 0; user < rex::input::kMaxGuestUsers; ++user) {
+        rex::input::X_INPUT_STATE state = {};
+        if (input->GetStateForUI(user, &state) == 0) b |= (uint16_t(state.gamepad.buttons) & 0x2000) != 0;
+      }
+      if (!b) { suelto = true; return; }
+      if (!suelto) return;
+      suelto = false;
+      IOleWindow* ventana = nullptr;
+      HWND hwnd = nullptr;
+      if (SUCCEEDED(dialogo->QueryInterface(IID_PPV_ARGS(&ventana)))) {
+        if (SUCCEEDED(ventana->GetWindow(&hwnd)) && hwnd) PostMessageW(hwnd, WM_COMMAND, IDCANCEL, 0);
+        ventana->Release();
+      }
+    });
+  }
+  ~CancelarConMando() {
+    KillTimer(nullptr, id);
+    dialogo = nullptr;
+  }
+};
+
+HRESULT Mostrar(IFileOpenDialog* dlg, HWND owner) {
+  CancelarConMando mando(dlg);
+  return dlg->Show(owner);
+}
+
 bool PickFolder(std::string& out, const std::string& initial) {
   // COM-BALANCE: solo se deshace lo que se hizo (RPC_E_CHANGED_MODE no cuenta).
   const HRESULT com_init = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
@@ -428,7 +492,7 @@ bool PickFolder(std::string& out, const std::string& initial) {
         }
       }
     }
-    if (SUCCEEDED(dlg->Show(nullptr))) {
+    if (SUCCEEDED(Mostrar(dlg, nullptr))) {
       IShellItem* res = nullptr;
       if (SUCCEEDED(dlg->GetResult(&res))) {
         PWSTR path = nullptr;
@@ -503,7 +567,7 @@ bool PickFile(std::string& out, const char* filter_desc, const char* filter_ext,
         }
       }
     }
-    if (SUCCEEDED(dlg->Show(owner))) {
+    if (SUCCEEDED(Mostrar(dlg, owner))) {
       IShellItem* res = nullptr;
       if (SUCCEEDED(dlg->GetResult(&res))) {
         PWSTR path = nullptr;
@@ -578,6 +642,14 @@ bool PickFile(std::string& out, const char* filter_desc, const char* filter_ext,
 
 }  // namespace
 
+#include "inicio.inl"
+#include "hero_options.inl"
+#include "whatif_panel.inl"
+namespace ki_options {   // barras de ki: ki_options.inl, incluido tras kDonors
+void Draw(bool refrescar);
+int Reset();
+}
+
 void LauncherDialog::ApplyTheme() {
   ImGuiStyle& style = ImGui::GetStyle();
   style.WindowRounding = 10.0f;
@@ -603,6 +675,8 @@ void LauncherDialog::ApplyTheme() {
   style.ScrollbarSize = 12.0f;
   style.SeparatorTextBorderSize = 1.0f;
   style.SeparatorTextPadding = ImVec2(0, 6);
+  style.Colors[ImGuiCol_NavCursor] = ImVec4(0.60f, 0.88f, 1.0f, 1.0f);
+  style.Colors[ImGuiCol_ModalWindowDimBg] = ImVec4(0.02f, 0.03f, 0.06f, 0.68f);
   style.Colors[ImGuiCol_WindowBg] = kPanelBg;
   style.Colors[ImGuiCol_ChildBg] = kPanelBgAlt;
   style.Colors[ImGuiCol_PopupBg] = kPanelBgAlt;
@@ -647,9 +721,11 @@ void LauncherDialog::ApplyTheme() {
 LauncherDialog::LauncherDialog(rex::ui::ImGuiDrawer* drawer, std::function<void()> on_play)
     : ImGuiDialog(drawer), on_play_(std::move(on_play)) {
   ApplyTheme();
+  tab_index_ = std::getenv("DBZ3_TEST_SAVE100_UI") ? 0 : inicio::kInicio;
 }
 
 void LauncherDialog::OnClose() {
+  if (nav_added_) GetIO().ConfigFlags &= ~ImGuiConfigFlags_NavEnableKeyboard;
   // Robustness: persist whatever the user selected in the launcher, even if they
   // close the dialog (Play button or window X) without pressing "Save settings".
   // The Play button also saves explicitly; this guarantees nothing is ever lost.
@@ -660,11 +736,23 @@ void LauncherDialog::OnClose() {
   }
 }
 
+namespace {
+// El sello de la ISO solo se comparte entre avisos de la interfaz. JUGAR y los
+// trabajos de preparacion comprueban el disco por su cuenta, sin esta cache.
+thread_local std::optional<bool> g_iso_ready_ui;
+
+bool IsoReadyForDisplay() {
+  if (!g_iso_ready_ui.has_value()) g_iso_ready_ui = dbz3::settings::IsoDataCacheValid();
+  return *g_iso_ready_ui;
+}
+}  // namespace
+
 void LauncherDialog::RefreshAssets() {
   const double now = ImGui::GetTime();
   if (assets_.valid && now < assets_.next_refresh) {
     return;
   }
+  g_iso_ready_ui.reset();   // misma vigencia que el resto de datos del disco (0,4 s)
   AssetProbe p;
   p.game_root = dbz3::EffectiveGameRoot();
   p.iso_mode = dbz3::settings::IsIsoMode();
@@ -868,6 +956,31 @@ void LauncherDialog::HandleDroppedFiles() {
     }
     test_nova = nullptr;
   }
+  // DBZ3_TEST_PAQUETES (con DBZ3_TEST_TAB=5 y DBZ3_TEST_PAQUETES_URL): «todos», «saga:<id>» o ids con comas = instalar;
+  // «-id,id» = quitar; «archivo:<ruta>» = paquete unico. DBZ3_TEST_PAQUETES_CORTE=<s>: pulsa Cancelar a los <s> segundos.
+  static const char* test_paq = std::getenv("DBZ3_TEST_PAQUETES");
+  if (test_paq && *test_paq) {
+    const std::string t = test_paq;
+    PaquetesLeerCatalogo();
+    const auto cat = PaquetesLista();
+    if (t.rfind("archivo:", 0) == 0) {
+      PaquetesInstalarArchivo(t.substr(8));
+      test_paq = "";
+    } else if (!cat->paquetes.empty() && !GetPaquetes().leyendo) {
+      std::vector<std::string> ids;
+      const std::string busca = "," + (t[0] == '-' ? t.substr(1) : t) + ",";
+      for (const Paquete& p : cat->paquetes)
+        if ((t == "todos" && !p.saga.empty()) || t == "saga:" + p.saga || busca.find("," + p.id + ",") != std::string::npos)
+          ids.push_back(p.id);
+      t[0] == '-' ? PaquetesQuitar(ids) : PaquetesInstalar(ids);
+      test_paq = "";
+      if (const char* c = std::getenv("DBZ3_TEST_PAQUETES_CORTE"))
+        std::thread([s = std::atof(c)] {
+          std::this_thread::sleep_for(std::chrono::milliseconds(int(s * 1000)));
+          PaquetesCancelar();
+        }).detach();
+    }
+  }
   // DBZ3_TEST_VIDEOSHD=1 (con DBZ3_TEST_TAB=5, tools/pruebas.py videos_hd_descarga): pulsa Descargar; dbz3_videos_hd.req pide Desinstalar
   static const char* test_vhd = std::getenv("DBZ3_TEST_VIDEOSHD");
   if (test_vhd) {
@@ -893,6 +1006,10 @@ void LauncherDialog::HandleDroppedFiles() {
     std::transform(ext.begin(), ext.end(), ext.begin(), [](unsigned char c) { return char(std::tolower(c)); });
     std::string name;
     std::string err;
+    if (ext == ".zip" && whatif::Recibir(f)) {   // historia What-If: ficha propia (whatif_panel.inl)
+      request_tab_ = 1;
+      continue;
+    }
     if (ext == ".zip") {
       if (dbz3::InstallModFromZip(rex::path_to_utf8(f), name, err)) {
         mods_status_ = std::string(i18n::T("Mod instalado: ", "Mod installed: ")) + name;
@@ -952,7 +1069,14 @@ struct DrawTimer {
 // Lista de mods en segundo plano. Con un pack HD instalado (12k imagenes) ListMods tardaba ~3 s y el
 // launcher se quedaba congelado al abrirse, al entrar en Mods y tras cada casilla; ahora se pide aqui,
 // se lee en otro hilo y se aplica al llegar (lo que mueve carpetas sigue en este hilo).
+// D4-08: avisos extendidos de version de mods (mod_pipeline.h: version minima, formato de
+// manifiesto y .dbz3_version de otra version). Se recalculan al entrar en la pestana Mods y
+// cuando termina una lectura de la lista; nunca se recorre el disco en cada frame.
+static std::vector<mod_version::Warning> g_mod_version_warnings;
+static bool g_mod_version_dirty = true;
 void LauncherDialog::PollModsScan() {
+  // D4-08: fuera de la pestana Mods se marca para releer los avisos al volver a entrar.
+  if (tab_index_ != kModsTab) g_mod_version_dirty = true;
   // el kit acaba de escribir un mod (swap/texturas): que aparezca sin pulsar Refrescar
   if (mod_pipeline_.Generation() != last_pipeline_gen_) {
     last_pipeline_gen_ = mod_pipeline_.Generation();
@@ -967,6 +1091,7 @@ void LauncherDialog::PollModsScan() {
     mods_scan_->taken = true;
     mods_cache_ = std::move(mods_scan_->mods);
     mods_ready_ = true;
+    g_mod_version_dirty = true;   // D4-08: la lista cambio; avisos de version al pintar Mods
     active_mods_ = broken_mods_ = 0;
     int auto_fixed = 0;
     const bool can_fix = !launching_ && !mod_pipeline_.IsRunning();   // no mover carpetas mientras el kit lee
@@ -981,6 +1106,11 @@ void LauncherDialog::PollModsScan() {
         ++auto_fixed;
         continue;
       }
+      // un numero de plantilla ocupado que roster_build ya cambio por otro libre no es un problema: se ve en su ficha y no suma
+      if (std::all_of(m.problems.begin(), m.problems.end(), [](const auto& p) {
+            return p.first == dbz3::ModInfo::kRoster && p.second.find("se le da otro libre") != std::string::npos;
+          }))
+        continue;
       ++broken_mods_;
     }
     if (auto_fixed) {
@@ -1043,8 +1173,23 @@ void LauncherDialog::PollModsScan() {
 #include "save_unlock_test.inl"
 
 void LauncherDialog::OnDraw(ImGuiIO& io) {
+#if REX_PLATFORM_WIN32
+  // El presentador sigue solicitando cuadros con la ventana minimizada.
+  // Mantener el bombeo de trabajos y mandos, con menor frecuencia solo en Inicio.
+  if (!in_game_ && tab_index_ == inicio::kInicio && !launching_ && !iso_prep_ &&
+      !mod_pipeline_.IsRunning() && !xv2_pipeline_.IsRunning()) {
+    const auto hwnd = static_cast<HWND>(dbz3::g_hwnd.load());
+    if (hwnd && IsIconic(hwnd) && !lobby::Enabled() && !lobby::QuickEnabled())
+      std::this_thread::sleep_for(std::chrono::milliseconds(60));
+  }
+#endif
+  if (!(io.ConfigFlags & ImGuiConfigFlags_NavEnableKeyboard)) {
+    nav_added_ = true;
+    io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;
+  }
   SaveUnlockTestInput(io);
   const DrawTimer draw_timer{tab_index_};
+  const bool compact = dbz3::settings::GraphicsCompatibilityEnabled() && io.DisplaySize.x < 1120.0f;
   // The launcher UI language follows the game's selected text language. Keep it
   // updated every frame so changing the "Language" combo re-translates the whole
   // launcher immediately.
@@ -1052,10 +1197,16 @@ void LauncherDialog::OnDraw(ImGuiIO& io) {
   PollController(io);
   HandleDroppedFiles();
   PollModsScan();
-  // Ctrl+Tab / Ctrl+Shift+Tab switch tabs from the keyboard.
-  if (io.KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_Tab, false)) {
-    tab_request_ = (tab_index_ + (io.KeyShift ? kLauncherTabCount - 1 : 1)) % kLauncherTabCount;
+  const bool popup_before = ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId | ImGuiPopupFlags_AnyPopupLevel);
+  const bool editing = popup_before || io.WantTextInput || !kb_listen_.empty() || kb_listen_wait_ < 0;
+  if (!editing && io.KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_Tab, false))
+    tab_request_ = inicio::Siguiente(tab_index_, io.KeyShift, in_game_);
+  if (!editing && !in_game_ && ImGui::IsKeyPressed(ImGuiKey_Home, false)) tab_request_ = inicio::kInicio;
+  if (tab_request_ == inicio::kInicio && !in_game_) {
+    tab_index_ = inicio::kInicio;
+    tab_request_ = -1;
   }
+  const bool inicio_abierto = tab_index_ == inicio::kInicio && tab_request_ < 0 && !request_tab_;
 
   // One-shot repair (--dbz3_repair=true / REX_DBZ3_REPAIR=1): run once, show the
   // report and clear the flag so it never triggers again. The footer button runs
@@ -1077,6 +1228,7 @@ void LauncherDialog::OnDraw(ImGuiIO& io) {
 
   const ui::Fonts& fonts = ui::GetFonts();
   ui::FontScope body_font(fonts.body);
+  ImGui::SetNextWindowScroll(ImVec2(0, -1));   // el foco del mando en la ultima pestana corria toda la ventana
   ImGui::Begin("##launcher", nullptr,
                ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoMove |
                    ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoTitleBar);
@@ -1092,8 +1244,6 @@ void LauncherDialog::OnDraw(ImGuiIO& io) {
                                 ImGui::GetColorU32(ImVec4(0.27f, 0.56f, 0.98f, 0.10f)),
                                 ImGui::GetColorU32(ImVec4(0.27f, 0.56f, 0.98f, 0.0f)),
                                 ImGui::GetColorU32(ImVec4(0.96f, 0.55f, 0.11f, 0.0f)));
-    dl->AddRectFilled(ImVec2(wp.x, wp.y + 86.0f), ImVec2(wp.x + ww, wp.y + 88.0f),
-                      ImGui::GetColorU32(kDragonOrange));
     // 30/10: sin el logo de Dragon HUB en la cabecera (peticion del usuario); el HUB lo sigue usando dentro del juego
   }
   ImGui::BeginGroup();
@@ -1106,17 +1256,22 @@ void LauncherDialog::OnDraw(ImGuiIO& io) {
     ImGui::SetCursorPosY(ImGui::GetCursorPosY() - 6.0f);
     ImGui::TextUnformatted("BUDOKAI 3");
   }
-  ImGui::SameLine(0.0f, 14.0f);
-  ImGui::SetCursorPosY(ImGui::GetCursorPosY() + 12.0f);
-  ui::Pill(nullptr, "HD Collection  -  ReXGlue", ui::kBlue);
+  const float em = ImGui::GetFontSize();
+  const bool apilado = ImGui::GetWindowWidth() < em * 54;
+  if (!apilado) {
+    ImGui::SameLine(0.0f, 14.0f);
+    ImGui::SetCursorPosY(ImGui::GetCursorPosY() + 12.0f);
+  }
+  ui::Pill(nullptr, "HD Collection", ui::kBlue);
   {
     const std::string cur = dbz3::launcher::CurrentVersionLabel();
     if (!cur.empty()) {
       ImGui::SameLine(0.0f, 8.0f);
       ui::Pill(nullptr, ("v" + cur).c_str(), kTextDim);
     }
+    const bool separar = ImGui::GetWindowWidth() < em * 34;
     if (CurrentNews()) {
-      ImGui::SameLine(0.0f, 8.0f);
+      if (!separar) ImGui::SameLine(0.0f, 8.0f);
       ui::FontScope f(fonts.sm);
       ImGui::PushStyleColor(ImGuiCol_Button, ui::kAccentSoft);
       ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 99.0f);
@@ -1126,8 +1281,7 @@ void LauncherDialog::OnDraw(ImGuiIO& io) {
       ImGui::PopStyleVar(2);
       ImGui::PopStyleColor();
     }
-    // Ayuda: los primeros pasos, siempre a mano (la primera vez se abren solos).
-    ImGui::SameLine(0.0f, 8.0f);
+    if (!separar || CurrentNews()) ImGui::SameLine(0.0f, 8.0f);
     {
       ui::FontScope f(fonts.sm);
       ImGui::PushStyleColor(ImGuiCol_Button, ui::kAccentSoft);
@@ -1143,9 +1297,9 @@ void LauncherDialog::OnDraw(ImGuiIO& io) {
     }
   }
   ImGui::EndGroup();
-  // Right side of the header: update state. Placed with an absolute position
-  // (not SameLine: that would inherit the tall title's text baseline).
-  ImGui::SetCursorPos(ImVec2(ImGui::GetWindowWidth() - 380.0f, 38.0f));
+  const float fin_titulo = ImGui::GetCursorPosY();
+  if (ImGui::GetWindowWidth() - ImGui::GetItemRectSize().x > em * 31)
+    ImGui::SetCursorPos(ImVec2(ImGui::GetWindowWidth() - em * 29, 34.0f));
   ImGui::BeginGroup();
   if (fonts.sm) ImGui::PushFont(fonts.sm);
 
@@ -1198,7 +1352,35 @@ void LauncherDialog::OnDraw(ImGuiIO& io) {
   }
   if (fonts.sm) ImGui::PopFont();
   ImGui::EndGroup();
-  ImGui::SetCursorPosY(98.0f);
+  ImGui::SetCursorPosY(std::max({86.0f, fin_titulo, ImGui::GetCursorPosY()}));
+  const ImVec2 linea(ImGui::GetWindowPos().x, ImGui::GetCursorScreenPos().y);
+  ImGui::GetWindowDrawList()->AddRectFilled(linea, ImVec2(linea.x + ImGui::GetWindowWidth(), linea.y + 2),
+                                           ImGui::GetColorU32(kDragonOrange));
+  ImGui::Dummy(ImVec2(0, 5));
+
+  // Todo el contenido largo se desplaza dentro de Inicio. La acción principal queda fuera.
+  const float alto_jugar = inicio::AltoJugar();
+  const bool mostrar_progreso = launching_ || iso_prep_;
+  const float espacio_progreso = mostrar_progreso ? 3.0f * ImGui::GetTextLineHeight() + 10.0f : 0.0f;
+  auto mostrar_presencia = [&] {
+    if (!in_game_ && lobby::Enabled()) {
+      const auto count = lobby::Update(dbz3::settings::Region() == "eu", lobby::Activity::Menu);
+      ui::FontScope font(fonts.sm);
+      ImGui::TextColored(ui::kBlue, "Online BETA: %s", count.Label().c_str());
+      if (ImGui::IsItemHovered()) {
+        ImGui::SetTooltip("%s\n%s", count.Detail().c_str(),
+                          i18n::T("Sesiones de esta versión con presencia activa en los últimos 6 minutos.",
+                                  "Sessions of this version with presence enabled in the last 6 minutes."));
+      }
+    }
+  };
+  if (inicio_abierto) {
+    ImGui::BeginChild("##inicio", ImVec2(0, -alto_jugar - 24.0f - espacio_progreso),
+                      ImGuiChildFlags_AlwaysUseWindowPadding | ImGuiChildFlags_NavFlattened);
+  } else if (!in_game_) {
+    if (ImGui::Button((std::string(inicio::Volver()) + "   [Home]###volver_inicio").c_str()))
+      tab_request_ = inicio::kInicio;
+  }
 
   // --- Mixed installs (exe vs runtime DLLs) ---------------------------------
   // Updating by copying only some of the files over an old folder leaves a build
@@ -1264,28 +1446,32 @@ void LauncherDialog::OnDraw(ImGuiIO& io) {
   const bool xex_blocked = assets_.xex_blocked;
   const bool xex_ok = assets_.xex_ok;
   const bool assets_ready = assets_.assets_ready;
+  const bool dos_columnas = ImGui::GetContentRegionAvail().x >= 47 * em;
+  const bool tabla = inicio_abierto && ImGui::BeginTable("##principal", dos_columnas ? 2 : 1,
+      ImGuiTableFlags_SizingStretchSame | ImGuiTableFlags_BordersInnerV | ImGuiTableFlags_NoSavedSettings);
+  if (tabla) {
+    ImGui::TableNextColumn();
+    ui::SectionTitle(i18n::T("Tu copia del juego", "Your copy of the game"));
+  }
 
   if (assets_ready) {
     ui::Pill(ICON_OK, iso_mode ? i18n::T("Disco listo", "Disc ready")
                                : i18n::T("Datos del juego listos", "Game data ready"),
              kOk);
-    ImGui::SameLine(0.0f, 10.0f);
-    {
-      ui::FontScope f(fonts.sm);
-      ImGui::AlignTextToFramePadding();
-      if (iso_mode) {
-        const std::filesystem::path iso = dbz3::settings::IsoPath();
-        ImGui::TextColored(kTextDim, "%s", iso.filename().string().c_str());
-      } else {
-        ImGui::TextColored(kTextDim, "%s", game_root.string().c_str());
-      }
-      if (sel_region != "us") {
-        ImGui::SameLine();
-        ImGui::TextDisabled("(%s %s)", i18n::T("region", "region"), sel_region.c_str());
-      }
+    if (!inicio_abierto) ImGui::SameLine(0.0f, 10.0f);
+    const std::string origen = iso_mode ? dbz3::settings::IsoPath() : rex::path_to_utf8(game_root);
+    ImGui::TextWrapped("%s", origen.c_str());
+    if (iso_mode && (!inicio_abierto || iso_prep_ || !iso_prep_error_.empty() || !IsoReadyForDisplay()))
+      DrawIsoPrepBox();
+    if (inicio_abierto && iso_mode && !iso_prep_error_.empty()) {
+      ImGui::PushTextWrapPos(0);
+      ImGui::TextColored(kGold, "%s", inicio::Texto("Al pulsar JUGAR se iniciará sin mods.",
+          "PLAY will start without mods.", "JOUER lancera le jeu sans mods.",
+          "SPIELEN startet ohne Mods.", "GIOCA avvierà il gioco senza mod.",
+          "JOGAR iniciará o jogo sem mods.", "MOD なしでゲームを開始します。"));
+      ImGui::PopTextWrapPos();
     }
-    if (iso_mode) DrawIsoPrepBox();
-    if (assets_.redirect_default_xex && !assets_.boot_note.empty()) {
+    if (!inicio_abierto && assets_.redirect_default_xex && !assets_.boot_note.empty()) {
       // The executable was found somewhere other than `<data>/default.xex` (e.g.
       // DBZ3/yae3_xenon.xex on a retail disc dump) and staged automatically.
       ImGui::PushStyleColor(ImGuiCol_Text, kInfo);
@@ -1308,7 +1494,27 @@ void LauncherDialog::OnDraw(ImGuiIO& io) {
     }
   } else if (xex_blocked) {
     ImGui::PushStyleColor(ImGuiCol_Text, kError);
-    if (xex_status_final == dbz3::settings::XexStatus::kDbz1) {
+    if (inicio_abierto) {
+      const bool otro = xex_status_final == dbz3::settings::XexStatus::kDbz1;
+      ImGui::TextWrapped("%s", otro
+          ? inicio::Texto("Has elegido Budokai 1. Para jugar necesitas Budokai 3 HD.",
+                          "You chose Budokai 1. You need Budokai 3 HD to play.",
+                          "Tu as choisi Budokai 1. Il te faut Budokai 3 HD.",
+                          "Du hast Budokai 1 gewählt. Du brauchst Budokai 3 HD.",
+                          "Hai scelto Budokai 1. Serve Budokai 3 HD.",
+                          "Você escolheu Budokai 1. É preciso ter Budokai 3 HD.",
+                          "Budokai 1 が選ばれています。Budokai 3 HD が必要です。")
+          : inicio::Texto("Has elegido el menú de HD Collection. Busca Budokai 3 en el disco.",
+                          "You chose the HD Collection menu. Find Budokai 3 on the disc.",
+                          "Tu as choisi le menu HD Collection. Cherche Budokai 3 sur le disque.",
+                          "Du hast das HD Collection-Menü gewählt. Suche Budokai 3 auf der Disc.",
+                          "Hai scelto il menu di HD Collection. Cerca Budokai 3 sul disco.",
+                          "Você escolheu o menu da HD Collection. Procure Budokai 3 no disco.",
+                          "HD Collection のメニューです。ディスクの Budokai 3 を選んでください。"));
+      ImGui::PushStyleColor(ImGuiCol_Text, kTextMain);
+      ImGui::TextWrapped("%s", inicio::ElegirCopia());
+      ImGui::PopStyleColor();
+    } else if (xex_status_final == dbz3::settings::XexStatus::kDbz1) {
       ImGui::TextWrapped(
           i18n::T("Este es el ejecutable de DBZ Budokai HD Collection (DBZ1), no "
                   "de Budokai 3. Este launcher solo arranca Budokai 3 (dbz3.exe). "
@@ -1360,10 +1566,12 @@ void LauncherDialog::OnDraw(ImGuiIO& io) {
     ImGui::PopStyleColor();
   } else {
     ImGui::PushStyleColor(ImGuiCol_Text, kError);
-    ImGui::Text(i18n::T("No se encontraron los datos del juego.", "Game data not found."));
+    ImGui::TextWrapped("%s", i18n::T("No se encontraron los datos del juego.", "Game data not found."));
     ImGui::PopStyleColor();
     std::string missing;
-    if (!root_ok) {
+    if (inicio_abierto && (!root_ok || iso_mode || (!xex_ok && !region_ok && !us_ok))) {
+      missing = inicio::ElegirCopia();
+    } else if (!root_ok) {
       missing = i18n::T(
           "Pon tu ISO de Budokai 3 HD (o la carpeta con los datos) junto a dbz3.exe, o elígela con "
           "los botones «Carpeta extraída» o «Imagen ISO». Después pulsa JUGAR.",
@@ -1382,35 +1590,31 @@ void LauncherDialog::OnDraw(ImGuiIO& io) {
             "The us/ or eu/ folders (game text, audio and video) are missing. ");
       }
     }
-    if (!banner_error_.empty()) {
-      missing = banner_error_;
-    }
     ImGui::TextWrapped("%s", missing.c_str());
+    if (inicio_abierto && root_ok && !iso_mode && (xex_ok || region_ok || us_ok))
+      ImGui::TextWrapped("%s", inicio::ElegirCopia());
   }
-
-  // --- Data source selector (always visible) ----------------------------------
-  // Lets the user choose between an extracted folder (us//eu/ + default.xex) and
-  // a disc image (.iso) at ANY time -- not only when assets are missing. The
-  // active source is highlighted; clicking either one opens its picker, and
-  // picking a source switches the game drive over in-place (no restart needed).
-  if (assets_ready) {
-    // Everything is fine: the source switch sits on the same row, at the right.
-    ImGui::SameLine();
-    ImGui::SetCursorPosX(ImGui::GetWindowWidth() - 20.0f - 190.0f - 150.0f - ImGui::GetStyle().ItemSpacing.x);
-    ImGui::SetCursorPosY(ImGui::GetCursorPosY() - 6.0f);
+  // Un intento fallido nunca debe quedar oculto por el estado de la copia anterior.
+  if (!banner_error_.empty()) {
+    ImGui::PushTextWrapPos(0);
+    ImGui::TextColored(kError, "%s", banner_error_.c_str());
+    ImGui::PopTextWrapPos();
   }
+  const bool juntos = ImGui::GetContentRegionAvail().x >= 26 * em;
+  const float ancho_origen = juntos ? (ImGui::GetContentRegionAvail().x - ImGui::GetStyle().ItemSpacing.x) * .5f : -1;
+  ImGui::BeginDisabled(launching_ || iso_prep_ != nullptr);
   const bool src_folder = !iso_mode;
-  const float src_y = ImGui::GetCursorPosY();
-  if (src_folder) {
+  if (src_folder && assets_ready) {
     ImGui::PushStyleColor(ImGuiCol_Button, kSrcActive);
   }
-  if (ui::IconButton(ICON_FOLDER, i18n::T("Carpeta extraida", "Extracted folder"), ImVec2(190, 0))) {
+  if (ui::IconButton(ICON_FOLDER, i18n::T("Carpeta extraida", "Extracted folder"), ImVec2(ancho_origen, ImGui::GetFrameHeight() + 10))) {
     std::string picked;
-    if (PickFolder(picked, game_root.string())) {
+    if (PickFolder(picked, rex::path_to_utf8(game_root))) {
       if (dbz3::settings::IsValidGameDataDir(picked)) {
         dbz3::settings::SetGameDirOverride(picked);
         // Picking an extracted folder leaves ISO mode: the folder wins.
         dbz3::settings::SetIsoPath("");
+        g_iso_ready_ui.reset();
         dbz3::settings::SaveUserSettings();
         if (dbz3::RelocateGameData(picked)) {
           banner_error_.clear();
@@ -1443,7 +1647,7 @@ void LauncherDialog::OnDraw(ImGuiIO& io) {
       }
     }
   }
-  if (src_folder) {
+  if (src_folder && assets_ready) {
     ImGui::PopStyleColor();
   }
   if (ImGui::IsItemHovered()) {
@@ -1454,25 +1658,32 @@ void LauncherDialog::OnDraw(ImGuiIO& io) {
                 "Use the folder with the already-extracted game data (the one with DBZ3, or default.xex and us/). "
                 "Mods work the same as with the ISO."));
   }
-  ImGui::SameLine();
-  ImGui::SetCursorPosY(src_y);
-  if (!src_folder) {
+  if (juntos) ImGui::SameLine();
+  if (!src_folder && assets_ready) {
     ImGui::PushStyleColor(ImGuiCol_Button, kSrcActive);
   }
-  if (ui::IconButton(ICON_DISC, i18n::T("Imagen ISO", "ISO image"), ImVec2(150, 0))) {
+  if (ui::IconButton(ICON_DISC, i18n::T("Imagen ISO", "ISO image"), ImVec2(ancho_origen, ImGui::GetFrameHeight() + 10))) {
     std::string picked;
     if (PickFile(picked, i18n::T("Imagen de disco Xbox 360 (.iso)", "Xbox 360 disc image (.iso)"),
-                 "*.iso", game_root.string())) {
+                 "*.iso", rex::path_to_utf8(game_root))) {
       if (dbz3::settings::IsValidIso(picked)) {
         dbz3::settings::SetIsoPath(picked);
+        g_iso_ready_ui.reset();
         // Picking an ISO leaves folder mode: the disc wins.
         dbz3::settings::SetGameDirOverride("");
         dbz3::settings::SaveUserSettings();
         // Re-point the game drive at the new ISO right away (no restart).
-        dbz3::RelocateGameData(dbz3::EffectiveGameRoot());
-        banner_error_.clear();
-        InvalidateAssets();
-        REXLOG_INFO("dbz3: game ISO set to {}", picked);
+        if (dbz3::RelocateGameData(dbz3::EffectiveGameRoot())) {
+          banner_error_.clear();
+          InvalidateAssets();
+          REXLOG_INFO("dbz3: game ISO set to {}", picked);
+        } else {
+          banner_error_ = i18n::T("No se pudo abrir la ISO elegida. Comprueba que no está en un disco desconectado "
+                                  "ni abierta en otro programa.",
+                                  "The chosen ISO could not be opened. Check that it is not on a disconnected drive "
+                                  "or open in another program.");
+          REXLOG_ERROR("dbz3: failed to open game ISO {}", picked);
+        }
       } else {
         banner_error_ = i18n::T("Ese archivo no es una ISO de Xbox 360. Elige la ISO de Budokai 3 HD "
                                 "(Xbox 360), no la de PS2.",
@@ -1482,7 +1693,7 @@ void LauncherDialog::OnDraw(ImGuiIO& io) {
       }
     }
   }
-  if (!src_folder) {
+  if (!src_folder && assets_ready) {
     ImGui::PopStyleColor();
   }
   if (ImGui::IsItemHovered()) {
@@ -1493,20 +1704,62 @@ void LauncherDialog::OnDraw(ImGuiIO& io) {
                 "Play from the disc image (Xbox 360 .iso of Budokai 3 HD / HD Collection) without extracting it. "
                 "With mods, ~0.5 GB of its data is copied the first time (only once)."));
   }
-  if (!assets_ready) {
-    ImGui::SameLine();
-    ui::FontScope f(fonts.sm);
-    ImGui::AlignTextToFramePadding();
-    ImGui::TextDisabled(
-        "%s", i18n::T("Origen de los datos del juego: una carpeta ya extraida o el ISO del disco.",
-                      "Where the game data comes from: an already-extracted folder or the disc ISO."));
+  ImGui::EndDisabled();
+  if (inicio_abierto) {
+    if (assets_ready) {
+      ImGui::Spacing();
+      ImGui::TextWrapped("%s", inicio::Texto("Región del juego", "Game region", "Région du jeu",
+          "Spielregion", "Regione di gioco", "Região do jogo", "ゲームの地域"));
+      const char* regiones[] = {i18n::T("USA (NTSC)", "USA (NTSC)"), i18n::T("Europa (PAL)", "Europe (PAL)")};
+      int region = sel_region == "eu" ? 1 : 0;
+      if (iso_mode) ImGui::TextUnformatted(regiones[region]);
+      else {
+        ImGui::SetNextItemWidth(-1);
+        if (ImGui::Combo("##inicio_region", &region, regiones, 2)) {
+          dbz3::settings::SetRegion(region ? "eu" : "us");
+          InvalidateAssets();
+        }
+      }
+    }
+    ImGui::Spacing();
+    inicio::Perfil(mods_ready_, active_mods_);
+    if (ui::IconButton(ICON_MODS, inicio::Texto("Ver perfiles y mods", "View profiles and mods",
+        "Voir les profils et mods", "Profile und Mods anzeigen", "Vedi profili e mod",
+        "Ver perfis e mods", "プロフィールと MOD"), ImVec2(-1, ImGui::GetFrameHeight() + 10)))
+      request_tab_ = 1;
+    if (!dbz3::VanillaSession() && assets_ready) {
+      ImGui::BeginDisabled(!assets_.valid || launching_ || iso_prep_ || xv2_pipeline_.IsRunning() ||
+                           (dlcb1_job_ && mod_pipeline_.IsRunning()));
+      if (ui::IconButton(ICON_PLAY, inicio::Texto("Jugar sin mods esta vez", "Play without mods this time",
+          "Jouer sans mods cette fois", "Diesmal ohne Mods spielen", "Gioca senza mod questa volta",
+          "Jogar sem mods desta vez", "今回は MOD なしでプレイ"), ImVec2(-1, ImGui::GetFrameHeight() + 10))) {
+        dbz3::settings::SaveUserSettings();
+        dbz3::RelaunchVanilla("", false);
+      }
+      ImGui::EndDisabled();
+    }
+    if (broken_mods_ > 0) {
+      ImGui::PushTextWrapPos(0);
+      ImGui::TextColored(kGold, "%s  %d", inicio::Texto("Mods con problemas", "Mods with issues",
+          "Mods à vérifier", "Mods mit Problemen", "Mod con problemi", "Mods com problemas", "問題のある MOD"), broken_mods_);
+      ImGui::PopTextWrapPos();
+    }
+    if (kit_missing_) ui::Hint(i18n::T("Personajes nuevos listos. Para cambiarlos hace falta el Kit de modding.",
+                                       "New characters ready. Changing them needs the modding kit."));
+    if (tabla) ImGui::TableNextColumn();
+    inicio::Ajustes(tab_request_);
+    if (tabla) ImGui::EndTable();
   }
-  ImGui::Spacing();
 
   // Settings-file health notice. An older build could leave dbz3_user.toml with
   // an unescaped Windows path, which made the WHOLE file fail to parse and
   // silently threw away every option. Tell the user when that happened (and when
   // the file was repaired) instead of letting their settings vanish in silence.
+  if (const auto compat = dbz3::settings::GraphicsCompatibilityNotice(); !compat.empty()) {
+    ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.0f, 0.76f, 0.36f, 1.0f));
+    ImGui::TextWrapped("%s", compat.c_str());
+    ImGui::PopStyleColor();
+  }
   const auto config_state = dbz3::settings::LastConfigLoadState();
   if (config_state == dbz3::settings::ConfigLoadState::kRepaired) {
     ImGui::TextColored(kOkSoft, "%s",
@@ -1524,8 +1777,19 @@ void LauncherDialog::OnDraw(ImGuiIO& io) {
                                "in use. Press 'Repair install' below to start with clean settings: your old "
                                "file is kept aside, not lost."));
     ImGui::PopTextWrapPos();
+    if (inicio_abierto && ui::IconButton(ICON_REPAIR, i18n::T("Reparar instalacion", "Repair install"))) {
+      repair_report_ = dbz3::settings::RepairInstallation();
+      repair_popup_ = true;
+      InvalidateAssets();
+    }
   }
 
+  if (inicio_abierto) {
+    if (!launching_ && !iso_prep_) inicio::Atajos(pad_mode_, assets_ready, !lobby::Enabled());
+    mostrar_presencia();
+    ImGui::EndChild();
+    saves_loaded_ = false;
+  } else {
   // Tab bar: icon + name, bigger targets, semibold.
   auto tab_label = [](const char* icon, const char* name, const char* id) {
     static std::string buf[12];
@@ -1537,13 +1801,18 @@ void LauncherDialog::OnDraw(ImGuiIO& io) {
   // Tab items are laid out and drawn as each BeginTabItem runs, so their style
   // is pushed around that call only (the tab contents keep the normal style).
   int tab_counter = 0;
-  const int tab_request = tab_request_;
-  tab_request_ = -1;
+  // El clic en Inicio llega tras decidir la vista. Se procesa al comenzar el siguiente fotograma.
+  const bool volver_inicio = !in_game_ && tab_request_ == inicio::kInicio;
+  const int tab_request = volver_inicio ? -1 : tab_request_;
+  if (!volver_inicio) tab_request_ = -1;
   const char* tab_tip = nullptr;   // lo pone tip() antes de cada pestana: se ve al pasar el raton por ella
   auto tip = [&](const char* es, const char* en) { tab_tip = i18n::T(es, en); return true; };
   auto begin_tab = [&](const char* label, ImGuiTabItemFlags flags = 0) {
     const int index = tab_counter++;
-    if (index == tab_request) flags |= ImGuiTabItemFlags_SetSelected;
+    if (index == tab_request) {
+      flags |= ImGuiTabItemFlags_SetSelected;
+      if (pad_mode_) ImGui::SetKeyboardFocusHere();   // sin esto el foco se queda en el pie y abajo no entra en la pestana
+    }
     if (fonts.bold) ImGui::PushFont(fonts.bold);
     ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(14, 8));
     ImGui::PushStyleColor(ImGuiCol_Tab, ImVec4(0, 0, 0, 0));
@@ -1567,6 +1836,7 @@ void LauncherDialog::OnDraw(ImGuiIO& io) {
   const bool tabs_open = ImGui::BeginTabBar("##launcher_tabs", ImGuiTabBarFlags_FittingPolicyScroll);
   ImGui::PopStyleVar(2);
   if (tabs_open) {
+    if (TomarPedidoAnotherRoad()) request_tab_ = 3, paq_ir_ar_ = paq_falta_ar_ = true;
     const int want_tab = request_tab_;
     request_tab_ = 0;
     if (tip("Pantalla, calidad de imagen, FPS e idioma.",
@@ -1576,9 +1846,8 @@ void LauncherDialog::OnDraw(ImGuiIO& io) {
       DrawVideoTab();
       ImGui::EndTabItem();
     }
-    if (tip("Nitidez y suavizado de la imagen (FSR, FXAA). Si no sabes, déjalo como está.",
-                  "Image sharpness and smoothing (FSR, FXAA). If unsure, leave it as is.") &&
-        begin_tab(tab_label(ICON_UPSCALE, i18n::T("Escalado", "Upscaling"), "tab_upscale"))) {
+    if (tip("Elige la resolución, el filtro y la nitidez.", "Choose resolution, filter and sharpness.") &&
+        begin_tab(tab_label(ICON_UPSCALE, dbz3::i18n::T("Imagen", "Picture"), "tab_upscale"))) {
       DrawUpscaleTab();
       ImGui::EndTabItem();
     }
@@ -1645,6 +1914,7 @@ void LauncherDialog::OnDraw(ImGuiIO& io) {
   }
   if (tab_index_ != kGameTab) saves_loaded_ = false;   // al volver a Juego se releen los guardados
 
+  }
   ImGui::Separator();
 
   // --- Footer: always visible (every tab reserves kFooterHeight for it). -----
@@ -1660,23 +1930,24 @@ void LauncherDialog::OnDraw(ImGuiIO& io) {
     dl->AddRectFilled(ImVec2(wp.x, top), ImVec2(wp.x + ws.x, wp.y + ws.y), ImGui::GetColorU32(ui::kCard));
     dl->AddLine(ImVec2(wp.x, top), ImVec2(wp.x + ws.x, top), ImGui::GetColorU32(kBorder));
   }
-  if (fonts.sm) ImGui::PushFont(fonts.sm);
+  int region_idx = dbz3::settings::Region() == "eu" ? 1 : 0;
+  if (!inicio_abierto) {
+  ImGui::PushFont(fonts.body, io.DisplaySize.y >= 1080 ? 18.0f : 16.0f);
   ImGui::AlignTextToFramePadding();
-  ImGui::TextColored(kTextDim, i18n::T("Se jugara con:  %s  |  %s  |  %dx  |  %s  |  %s",
-                             "Launching with:  %s  |  %s  |  %dx  |  %s  |  %s"),
+  ImGui::TextColored(ImVec4(0.88f, 0.90f, 0.94f, 1.0f), "%s  ·  %s  |  %s  |  %dx  |  %s  |  %s",
+                     in_game_ ? dbz3::i18n::T("Próximo inicio", "Next launch") : dbz3::i18n::T("Al iniciar", "At launch"),
                      iso_mode ? std::filesystem::path(dbz3::settings::IsoPath()).filename().string().c_str()
                               : (dbz3::settings::Region() == "eu"
                                      ? i18n::T("Europa (PAL)", "Europe (PAL)")
                                      : i18n::T("USA (NTSC)", "USA (NTSC)")),
-                     dbz3::settings::GpuBackend() == "vulkan" ? "Vulkan" : "D3D12",
-                     dbz3::settings::ResolutionScale(),
-                     EffectDisplayName(dbz3::settings::PresentEffect()),
+                      dbz3::settings::EffectiveGraphicsBackend() == "vulkan" ? "Vulkan" : "D3D12",
+                      dbz3::settings::EffectiveRenderScale(),
+                      EffectDisplayName(dbz3::settings::EffectivePresentEffect()),
                      LanguageDisplayName(dbz3::settings::UiLanguage()));
   ImGui::SameLine();
   const char* region_items[] = {i18n::T("USA (NTSC)", "USA (NTSC)"),
                                        i18n::T("Europa (PAL)", "Europe (PAL)")};
   static const char* region_vals[] = {"us", "eu"};
-  int region_idx = dbz3::settings::Region() == "eu" ? 1 : 0;
   ImGui::SetNextItemWidth(150);
   // In ISO mode the region comes from the disc's own default.xex, so the
   // selector is informational only (the disc already contains its region's data).
@@ -1685,7 +1956,7 @@ void LauncherDialog::OnDraw(ImGuiIO& io) {
     dbz3::settings::SetRegion(region_vals[region_idx]);
   }
   ImGui::EndDisabled();
-  if (fonts.sm) ImGui::PopFont();
+  ImGui::PopFont();
   if (ImGui::IsItemHovered()) {
     ImGui::SetTooltip("%s", iso_mode
         ? i18n::T("Region del disco (la elige el propio ISO).",
@@ -1695,9 +1966,24 @@ void LauncherDialog::OnDraw(ImGuiIO& io) {
                   "Version of your game data: USA or Europe. If you only have one, the launcher picks it "
                   "by itself."));
   }
-  // Ayudas de teclado / mando a la derecha de esta fila (en la de los botones no cabian las 4 del mando:
-  // "START Jugar" quedaba debajo de JUGAR, y en aleman aun peor)
-  DrawInputHints();
+  }
+  float play_width = compact ? std::clamp(ImGui::GetWindowWidth() - 832.0f, 130.0f, 220.0f) : 320.0f;
+  if (inicio_abierto) {
+    if (mostrar_progreso) ImGui::Dummy(ImVec2(0, espacio_progreso));
+    const float ancho = ImGui::GetContentRegionAvail().x;
+    const float espacio = ImGui::GetStyle().ItemSpacing.x;
+    const float ancho_partida = inicio::AnchoPartida();
+    play_width = std::max(1.0f, std::min(em * 23.0f, ancho - ancho_partida - espacio));
+    ImGui::SetCursorPosX(ImGui::GetCursorPosX() +
+                        std::max(0.0f, ancho - ancho_partida - espacio - play_width));
+    DrawSaveUnlock();
+    ImGui::SameLine();
+  } else {
+  if (!in_game_ && lobby::Enabled()) {
+    ImGui::SameLine(0, 14);
+    mostrar_presencia();
+  }
+  if (!compact) DrawInputHints();
 
   ImGui::Spacing();
 
@@ -1725,6 +2011,7 @@ void LauncherDialog::OnDraw(ImGuiIO& io) {
         "dbz3_low_res",
         "dbz3_low_render",
         "dbz3_language",
+        "dbz3_ui_language",
         "dbz3_region",
         "dbz3_mod_profile",
         "dbz3_fullscreen_mode",
@@ -1737,6 +2024,7 @@ void LauncherDialog::OnDraw(ImGuiIO& io) {
         "dbz3_hd_texture_max_texels",
         "dbz3_present_effect",
         "dbz3_fsr_sharpness",
+        "dbz3_fsr_render", "dbz3_dlss_detail", "dbz3_fsr3_detail",
         "dbz3_cas_sharpness",
         "dbz3_vrr",
         "dbz3_fxaa",
@@ -1754,8 +2042,9 @@ void LauncherDialog::OnDraw(ImGuiIO& io) {
         "dbz3_mnk_sensitivity",
     };
     for (const char* name : kResetNames) rex::cvar::ResetToDefault(name);
+    RestaurarFunciones();
     // auto es una eleccion persistible, incluso con sentinel unset en Fase 0.
-    rex::cvar::SetFlagByName("dbz3_quality_preset", "auto");
+    dbz3::image::ChangePreset("auto");
     // dbz3_fsr_quality es compatibilidad legacy; no controla el render.
 #define DBZ3_RESET_KEYBIND(name) rex::cvar::ResetToDefault("dbz3_keybind_" #name)
     DBZ3_RESET_KEYBIND(a);
@@ -1821,13 +2110,15 @@ void LauncherDialog::OnDraw(ImGuiIO& io) {
   ImGui::SameLine(0, 10);
   DrawSaveUnlock();
   ImGui::SameLine();
-  ImGui::SetCursorPosX(ImGui::GetWindowWidth() - 20.0f - 320.0f);
+  ImGui::SetCursorPosX(ImGui::GetWindowWidth() - 20.0f - play_width);
   ImGui::SetCursorPosY(ImGui::GetCursorPosY() - 30.0f);
+  }
   // PLAY is gated on the assets being found: pressing it with no game data
   // would crash before the guest even starts (P1). The banner above offers the
   // folder picker to fix it.
-  ImGui::BeginDisabled(!assets_ready || launching_ || iso_prep_ || xv2_pipeline_.IsRunning() ||
-                       (dlcb1_job_ && mod_pipeline_.IsRunning()));
+  const bool puede_jugar = inicio::PuedeJugar(assets_ready && assets_.valid, launching_, bool(iso_prep_),
+      xv2_pipeline_.IsRunning(), (dlcb1_job_ && mod_pipeline_.IsRunning()) || whatif::Ocupado());
+  ImGui::BeginDisabled(!puede_jugar);
   ImGui::PushStyleColor(ImGuiCol_Button, kPlayIdle);
   ImGui::PushStyleColor(ImGuiCol_ButtonHovered, kPlayHovered);
   ImGui::PushStyleColor(ImGuiCol_ButtonActive, kPlayActive);
@@ -1835,7 +2126,10 @@ void LauncherDialog::OnDraw(ImGuiIO& io) {
   ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 12.0f);
   const std::string play_label = std::string(ICON_PLAY) + "   " +
       (launching_ ? i18n::T("Preparando...", "Preparing...") : i18n::T("JUGAR", "PLAY")) + "###play";
-  const bool play_pressed = ImGui::Button(play_label.c_str(), ImVec2(320, 62));
+  ImGui::PushStyleColor(ImGuiCol_Text, kPanelBg);
+  const bool play_pressed = ImGui::Button(play_label.c_str(), ImVec2(play_width, inicio_abierto ? alto_jugar : 62));
+  ImGui::PopStyleColor();
+  if (inicio_abierto && puede_jugar) ImGui::SetItemDefaultFocus();
   if (std::getenv("DBZ3_TEST_SAVE100_UI")) {
     static ImVec2 last(-1, -1);
     const ImVec2 a = ImGui::GetItemRectMin(), b = ImGui::GetItemRectMax();
@@ -1851,26 +2145,31 @@ void LauncherDialog::OnDraw(ImGuiIO& io) {
   const bool play_hovered = ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled);
   ImGui::PopStyleVar();
   if (fonts.h2) ImGui::PopFont();
+  ImGui::PopStyleColor(3);  // El naranja sólido se reserva para JUGAR.
   // Jugar sin mods (vanilla), solo esta vez: reinicia el juego con una carpeta de mods vacia; los mods del jugador ni se
   // tocan ni se mueven, y el siguiente arranque normal los tiene como estaban. Util para pruebas y como respaldo del online.
-  if (!dbz3::VanillaSession() && !launching_ && !iso_prep_) {
+  if (!inicio_abierto && !dbz3::VanillaSession() && !launching_ && !iso_prep_) {
     const ImVec2 keep = ImGui::GetCursorScreenPos();
     ImGui::SetCursorScreenPos(ImVec2(play_min.x, play_min.y + 66.0f));
-    if (ImGui::SmallButton(i18n::T("Jugar vanilla (sin mods, solo esta vez)", "Play vanilla (no mods, this time only)"))) {
+    ImGui::PushStyleColor(ImGuiCol_Text, ui::kText);
+    const bool vanilla = ImGui::SmallButton(dbz3::i18n::T("Jugar sin mods esta vez", "Play without mods this time"));
+    ImGui::PopStyleColor();
+    if (vanilla) {
       dbz3::settings::SaveUserSettings();
       dbz3::RelaunchVanilla("", false);
     }
     ImGui::SetCursorScreenPos(keep);
-  } else if (dbz3::VanillaSession()) {
+  } else if (!inicio_abierto && dbz3::VanillaSession()) {
     ImGui::SetCursorScreenPos(ImVec2(play_min.x, play_min.y + 66.0f));
     ImGui::TextColored(kGold, "%s", i18n::T("Sesion vanilla: sin mods (tus mods no se tocan)", "Vanilla session: no mods (your mods are untouched)"));
   }
+  if (!inicio_abierto) {
   if (!launching_ && !iso_prep_error_.empty() && dbz3::settings::IsIsoMode()) {
     // ISO + mods: la copia de los .afs fallo (espacio, ISO ilegible): se dice por que y el siguiente JUGAR juega sin mods
     const std::string warn = std::string("! ") + i18n::T("Mods desde la ISO: ", "Mods from the ISO: ") + iso_prep_error_ +
                              i18n::T(". JUGAR otra vez = sin mods.", ". PLAY again = without mods.");
     TextAbovePlay(play_min, 4.0f, kGold, warn.c_str());
-  } else if (!launching_ && dbz3::settings::IsIsoMode() && !dbz3::settings::IsoDataCacheValid()) {
+  } else if (!launching_ && dbz3::settings::IsIsoMode() && !IsoReadyForDisplay()) {
     TextAbovePlay(play_min, 4.0f, kInfo,
                   i18n::T("Desde la ISO: la primera vez se preparan sus datos para mods y extras (~0,5 GB, segundos).",
                           "From the ISO: the first time its data is prepared for mods and extras (~0.5 GB, seconds)."));
@@ -1894,6 +2193,7 @@ void LauncherDialog::OnDraw(ImGuiIO& io) {
     TextAbovePlay(play_min, 4.0f, kGold,
                   i18n::T("Personajes nuevos listos. Para cambiarlos hace falta el Kit de modding.",
                           "New characters ready. Changing them needs the modding kit."));
+  }
   }
   const bool pad_play = pad_play_;
   pad_play_ = false;
@@ -1924,7 +2224,13 @@ void LauncherDialog::OnDraw(ImGuiIO& io) {
     const ImVec2 bar_min(play_min.x, play_min.y - 10.0f);
     const ImVec2 bar_max(play_min.x + play_w, play_min.y - 4.0f);
     ImDrawList* dl = ImGui::GetWindowDrawList();
-    TextAbovePlay(play_min, 14.0f, kGold, text.c_str());
+    if (inicio_abierto) {
+      const auto p = ImGui::GetWindowPos();
+      const float margen = ImGui::GetStyle().WindowPadding.x;
+      const float ancho = ImGui::GetWindowWidth() - 2.0f * margen;
+      dl->AddText(ImGui::GetFont(), em, ImVec2(p.x + margen, play_min.y - espacio_progreso),
+                  ImGui::GetColorU32(kGold), text.c_str(), nullptr, ancho);
+    } else TextAbovePlay(play_min, 14.0f, kGold, text.c_str());
     dl->AddRectFilled(bar_min, bar_max, IM_COL32(255, 255, 255, 40), 3.0f);
     if (frac >= 0.0f) {
       dl->AddRectFilled(bar_min, ImVec2(bar_min.x + play_w * std::max(frac, 0.03f), bar_max.y),
@@ -1937,16 +2243,18 @@ void LauncherDialog::OnDraw(ImGuiIO& io) {
     }
   }
   bool launch_now = false, start_jobs = false;
-  // Enter juega, salvo mientras se escribe en un campo de texto (buscador, nombre...).
-  // Enter / START no juegan con una ventana o un desplegable abiertos (Enter en "Restablecer?" lanzaba el juego)
+  // Bloquear atajos incluso en el fotograma que cierra un diálogo o termina una asignación.
   const bool popup = ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId | ImGuiPopupFlags_AnyPopupLevel);
   // ni mientras se asigna una tecla en Controles (Enter puede ser la tecla elegida)
   if (tab_index_ != 3) kb_listen_.clear();
   const bool kb_busy = !kb_listen_.empty() || kb_listen_wait_ < 0;
   if (kb_listen_wait_ < 0) kb_listen_wait_ = 0;
-  const bool enter = !popup && !kb_busy && ImGui::IsKeyPressed(ImGuiKey_Enter, false) &&
-                     !ImGui::GetIO().WantTextInput && !ImGui::IsAnyItemActive();
-  if (!launching_ && !xv2_pipeline_.IsRunning() && !(dlcb1_job_ && mod_pipeline_.IsRunning()) && (play_pressed || (assets_ready && ((pad_play && !popup) || enter)))) {
+  // Intro activa el control con foco. F5 permite jugar desde cualquier ajuste libre.
+  const bool libre = !popup && !editing && !kb_busy && !io.WantTextInput && !ImGui::IsAnyItemActive();
+  const bool tecla = !in_game_ && ImGui::IsKeyPressed(ImGuiKey_F5, false);
+  static bool auto_jugar = dbz3::ReinicioHeroe();   // "Reiniciar ahora" del Modo Heroe: JUGAR se pulsa solo, una vez
+  if (puede_jugar && (auto_jugar || play_pressed || (libre && (pad_play || tecla)))) {
+    auto_jugar = false;
     dbz3::settings::SaveUserSettings();
     dbz3::settings::ApplyUserSettingsToSdk();
     dbz3::settings::ApplyRuntimeSettingsToSdk(true);
@@ -1969,6 +2277,7 @@ void LauncherDialog::OnDraw(ImGuiIO& io) {
     if (iso_prep_->ok && iso_prep_->then_play) start_jobs = true;
     if (iso_prep_->then_play) launching_ = false;
     iso_prep_.reset();
+    g_iso_ready_ui.reset();   // al terminar (tambien con error), releer en el siguiente dibujo
     mods_loaded_ = false;
   }
   if (start_jobs) {
@@ -2030,6 +2339,7 @@ void LauncherDialog::OnDraw(ImGuiIO& io) {
     launching_ = false;
     // A4: exit 0 no basta: el _roster publicado tiene que estar completo
     const bool roster_ok = mod_pipeline_.State() == ModPipeline::JobState::kOk && ModPipeline::RosterArtifactsOk();
+    if (roster_ok) CompactarRoster();   // la plantilla ocupa la mitad; en segundo plano y solo si es nueva
     launch_now = roster_ok;
     if (stages_pending_) {   // R8: los escenarios van SIEMPRE, salga bien o mal el montaje de personajes
       stages_pending_ = false;
@@ -2083,12 +2393,11 @@ void LauncherDialog::OnDraw(ImGuiIO& io) {
       on_play_();
     }
   }
-  ImGui::PopStyleColor(3);
   ImGui::EndDisabled();
 
   // Launcher que se cura solo: la ultima partida se cerro de golpe con mods nuevos desde la
   // ultima que fue bien -> se ofrece desactivarlos (reversible: marca .disabled, nada se borra).
-  if (!session_checked_) {
+  if (!session_checked_ && !in_game_) {   // con el juego en marcha, la marca de "abierta" es la de esta misma partida
     session_checked_ = true;
     try { session_suspects_ = dbz3::SessionSuspects(); } catch (const std::exception&) {}
     if (!session_suspects_.empty()) ImGui::OpenPopup("###ultima_partida");
@@ -2098,12 +2407,21 @@ void LauncherDialog::OnDraw(ImGuiIO& io) {
     ImGui::TextColored(kDragonOrange, "%s", i18n::T("La ultima partida se cerro de golpe",
                                                     "The last game closed unexpectedly"));
     ImGui::Separator();
+    ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + ImGui::GetFontSize() * 34.0f);
     ImGui::TextWrapped("%s", i18n::T(
         "Estos mods son nuevos desde la ultima partida que fue bien. Puedes desactivarlos para jugar "
         "seguro (no se borra nada: se vuelven a activar en la pestana Mods).",
         "These mods are new since the last game that went fine. You can disable them to play safe "
         "(nothing is deleted: re-enable them in the Mods tab)."));
+    ImGui::PopTextWrapPos();
+    // con muchos mods la lista no cabe: caja con desplazamiento, y los botones siempre a la vista
+    ImGui::BeginChild("##sospechosos",
+                      ImVec2(ImGui::GetFontSize() * 34.0f,
+                             ImGui::GetTextLineHeightWithSpacing() * std::min<float>(8.0f, float(session_suspects_.size())) +
+                                 ImGui::GetStyle().WindowPadding.y * 2.0f),
+                      ImGuiChildFlags_Borders | ImGuiChildFlags_NavFlattened);
     for (const auto& m : session_suspects_) ImGui::BulletText("%s", m.c_str());
+    ImGui::EndChild();
     ImGui::Spacing();
     if (ImGui::Button(i18n::T("Desactivarlos", "Disable them"), ImVec2(200, 0))) {
       for (const auto& m : session_suspects_) dbz3::SetModEnabled(m, false);
@@ -2114,7 +2432,7 @@ void LauncherDialog::OnDraw(ImGuiIO& io) {
       ImGui::CloseCurrentPopup();
     }
     ImGui::SameLine();
-    if (ImGui::Button(i18n::T("Dejarlos como estan", "Keep them"), ImVec2(200, 0))) {
+    if (ImGui::Button(i18n::T("Dejarlos como estan", "Keep them"), ImVec2(200, 0)) || CloseKeyPressed()) {
       dbz3::SessionForget();
       ImGui::CloseCurrentPopup();
     }
@@ -2160,9 +2478,16 @@ void LauncherDialog::OnDraw(ImGuiIO& io) {
     ImGui::EndPopup();
   }
 
-  DrawFirstSteps();   // instalacion nueva: antes que las novedades (que en ese caso no salen)
+  DrawFirstSteps();   // Ayuda voluntaria desde la cabecera.
   DrawNews();   // despues de los otros avisos: si hay uno abierto, espera su turno
+  whatif::Ventanas([this](const std::filesystem::path& p) {
+                     float s = ImGui::GetFontSize() / 18.0f;   // la portada viene del paquete: que no empuje los botones
+                     if (const PreviewImage* img = Preview(p)) s = std::min(s, ImGui::GetMainViewport()->Size.y * 0.3f / img->h);
+                     PreviewWidget(p, s);
+                   },
+                   [this] { mods_loaded_ = false; broken_mods_ = -1; });
   ImGui::End();
+  dbz3::settings::FinishGraphicsStartup("launcher_visible");
 }
 
 void LauncherDialog::DrawNews() {
@@ -2205,6 +2530,11 @@ void LauncherDialog::DrawNews() {
     ImGui::TextUnformatted(i18n::T(item.es, item.en));
   }
   ImGui::PopTextWrapPos();
+  // Solo hay texto, nada que enfocar: la palanca, la cruceta y las flechas mueven la lista a mano.
+  auto down = [](ImGuiKey k) { return ImGui::IsKeyDown(k) ? 1.0f : 0.0f; };
+  const float dir = down(ImGuiKey_GamepadLStickDown) - down(ImGuiKey_GamepadLStickUp) + down(ImGuiKey_GamepadDpadDown) -
+                    down(ImGuiKey_GamepadDpadUp) + down(ImGuiKey_DownArrow) - down(ImGuiKey_UpArrow);
+  if (dir != 0.0f) ImGui::SetScrollY(ImGui::GetScrollY() + dir * 500.0f * ImGui::GetIO().DeltaTime);
   ImGui::EndChild();
   ImGui::Spacing();
   ImGui::Separator();
@@ -2231,15 +2561,15 @@ void LauncherDialog::DrawFirstSteps() {
     first_steps_checked_ = true;
     if (std::getenv("DBZ3_TEST_FIRST")) {
       first_steps_pending_ = true;
-    } else if (!rex::cvar::Query<bool>("dbz3_first_steps_seen") && !in_game_ && !std::getenv("DBZ3_NO_DIALOGS") &&
-               dbz3::settings::LastConfigLoadState() == dbz3::settings::ConfigLoadState::kMissing) {
-      first_steps_pending_ = true;   // instalacion nueva: se abre sola una vez
     }
   }
   if (first_steps_pending_ && !ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId | ImGuiPopupFlags_AnyPopupLevel)) {
     first_steps_pending_ = false;
     ImGui::OpenPopup("###first_steps");
   }
+  const ImVec2 pantalla = ImGui::GetIO().DisplaySize;
+  const float ancho = std::min(700.0f, pantalla.x - 36);
+  ImGui::SetNextWindowSizeConstraints(ImVec2(ancho, 0), ImVec2(ancho, pantalla.y - 36));
   if (!ImGui::BeginPopupModal("###first_steps", nullptr,
                               ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_AlwaysAutoResize))
     return;
@@ -2251,7 +2581,7 @@ void LauncherDialog::DrawFirstSteps() {
     ImGui::TextUnformatted(i18n::T("Primeros pasos", "First steps"));
   }
   ImGui::Separator();
-  const float wrap = 640.0f;
+  const float wrap = std::min(640.0f, ImGui::GetIO().DisplaySize.x - 72.0f);
   ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + wrap);
   auto step = [&](int n, const char* title) {
     ImGui::Spacing();
@@ -2266,10 +2596,7 @@ void LauncherDialog::DrawFirstSteps() {
                        i18n::T("Encontrada. No hay que hacer nada más.", "Found. Nothing else to do."));
   } else {
     ImGui::TextColored(kGold, "%s  %s", ICON_WARN, i18n::T("Aún no la encuentro.", "Not found yet."));
-    ui::Hint(i18n::T("Pon la ISO de Budokai 3 HD (Xbox 360) junto a dbz3.exe, o pulsa «Carpeta extraída» o "
-                     "«Imagen ISO» (arriba a la derecha) y elígela. El juego no viene incluido: usa tu copia.",
-                     "Put the Budokai 3 HD ISO (Xbox 360) next to dbz3.exe, or press 'Extracted folder' or "
-                     "'ISO image' (top right) and pick it. The game is not included: use your own copy."));
+    ui::Hint(inicio::ElegirCopia());
   }
   step(2, i18n::T("Idioma", "Language"));
   {
@@ -2292,13 +2619,19 @@ void LauncherDialog::DrawFirstSteps() {
                    "Plug in your controller and you are set; without one, the keyboard works (keys in the "
                    "Input tab). In this window, with a controller: LB/RB switch tabs, A selects, B goes back "
                    "and START plays."));
-  step(4, i18n::T("Extras (opcional)", "Extras (optional)"));
-  ui::Hint(i18n::T("En Nova's Mods instalas personajes, historias y texturas HD con un clic; en Mods los "
-                   "activas o los quitas. Los modos nuevos (HUB, Tag Team, Online) se encienden o apagan en "
-                   "la pestaña Juego.",
-                   "In Nova's Mods you install characters, stories and HD textures in one click; in Mods you "
-                   "turn them on or off. The new modes (HUB, Tag Team, Online) are switched on or off in "
-                   "the Game tab."));
+  step(4, i18n::T("Partida al 100%", "100% save"));
+  ImGui::TextUnformatted(i18n::T("En Inicio, junto a JUGAR, abre «Partida al 100%» para ver qué se desbloquea y cómo volver atrás. Abrir la ventana no cambia tu partida.", "On the home screen, open “100% save” next to PLAY to see what unlocks and how to go back. Opening it does not change your save."));
+  ImGui::Spacing();
+  if (ImGui::TreeNode(i18n::T("Extras (opcional)", "Extras (optional)"))) {
+  ui::Hint(inicio::Texto("En Nova's Mods instalas personajes, historias y texturas HD con un clic; en Mods los activas o los quitas, y ahí añades historias What-If (se juegan en Universo Dragón > What-If). Los modos nuevos (HUB, Tag Team, Online) se encienden o apagan en la pestaña Juego.",
+          "In Nova's Mods you install characters, stories and HD textures in one click; in Mods you turn them on or off, and add What-If stories there (play them in Dragon Universe > What-If). The new modes (HUB, Tag Team, Online) are switched on or off in the Game tab.",
+          "Dans Nova's Mods, installez personnages, histoires et textures HD en un clic ; dans Mods, activez-les ou retirez-les et ajoutez des histoires What-If (Univers Dragon > What-If). Les nouveaux modes (HUB, Tag Team, Online) se règlent dans l'onglet Jeu.",
+          "In Nova's Mods installierst du Figuren, Geschichten und HD-Texturen mit einem Klick; unter Mods schaltest du sie ein oder aus und fügst What-If-Geschichten hinzu (Dragon Universe > What-If). Die neuen Modi (HUB, Tag Team, Online) stellst du im Reiter Spiel ein.",
+          "In Nova's Mods installi personaggi, storie e texture HD con un clic; in Mods li attivi o li togli e aggiungi le storie What-If (Universo Drago > What-If). Le nuove modalità (HUB, Tag Team, Online) si gestiscono nella scheda Gioco.",
+          "Em Nova's Mods você instala personagens, histórias e texturas HD com um clique; em Mods você liga ou desliga e adiciona histórias What-If (Universo Dragão > What-If). Os novos modos (HUB, Tag Team, Online) ficam na aba Jogo.",
+          "Nova's Modsでキャラ・ストーリー・HDテクスチャをワンクリックで導入。Modsでオン・オフを切り替え、What-If ストーリーも追加できます（ドラゴンユニバース > What-If）。新モード（HUB、Tag Team、Online）はゲームのタブで切り替えます。"));
+    ImGui::TreePop();
+  }
   ImGui::Spacing();
   ImGui::TextUnformatted(i18n::T("Después, pulsa JUGAR. Esta ayuda sigue en el botón «Primeros pasos» de arriba.",
                                  "Then press PLAY. This help stays in the 'First steps' button at the top."));
@@ -2325,12 +2658,78 @@ void LauncherDialog::DrawFirstSteps() {
 }
 
 // Ficha de un mod: lo que se sabe de el y lo que se puede hacer, en un solo sitio.
+// Los cambios afectan a la próxima carga. Una casilla nunca indica que el juego ya lo haya cargado.
+static const char* ModsApplyWhen(bool in_game) {
+  return in_game ? i18n::T("Reinicia el juego para aplicar los cambios.", "Restart the game to apply changes.")
+                 : i18n::T("Los cambios se aplican al pulsar JUGAR.", "Changes apply when you press PLAY.");
+}
+
+static bool MatchesModState(int filter, bool on, bool issue, bool conflict) {
+  return filter == 0 || (filter == 1 && on) || (filter == 2 && !on) ||
+         (filter == 3 && issue) || (filter == 4 && conflict);
+}
+
+static bool MatchesNovaState(int filter, bool installed, bool update) {
+  return filter == 0 || (filter == 1 && installed) || (filter == 2 && !installed) ||
+         (filter == 3 && update);
+}
+
+// Solo al pulsar. SetModEnabled no devuelve resultado y puede crear una carpeta que ya no existe.
+// Contrastar antes y después evita aplicar un deshacer obsoleto o anunciar un éxito falso.
+void LauncherDialog::SetSelection(const ModSelection& changes, bool undo, bool stamp) {
+  if (changes.empty() || launching_ || mod_pipeline_.IsRunning()) return;
+  auto read = [] {
+    ModSelection state;
+    for (const auto& m : dbz3::ListMods(false)) state[m.name] = m.enabled;
+    return state;
+  };
+  const auto before = read();
+  auto failed = [&] {
+    mods_status_ = i18n::T("Error al cambiar los mods. Revisa la lista actualizada.",
+                           "Could not change mods. Check the refreshed list.");
+    mods_loaded_ = false;
+    broken_mods_ = -1;
+  };
+  for (const auto& [name, on] : changes) {
+    auto it = before.find(name);
+    if (it == before.end() || it->second == on) {
+      failed();
+      return;
+    }
+  }
+  for (const auto& [name, on] : changes) dbz3::SetModEnabled(name, on);
+  const auto after = read();
+  ModSelection reverse;
+  for (const auto& [name, on] : changes) {
+    auto it = after.find(name);
+    if (it == after.end() || it->second != on) continue;
+    reverse[name] = !on;
+    if (stamp && on)
+      dbz3::StampModVersion(name, dbz3::launcher::CurrentVersion());
+    for (auto& m : mods_cache_) if (m.name == name) m.enabled = on;
+  }
+  const bool complete = reverse.size() == changes.size();
+  if (undo) {
+    for (const auto& [name, on] : reverse) mods_undo_.erase(name);
+  } else if (!reverse.empty()) {
+    mods_undo_ = std::move(reverse);
+  }
+  dbz3::opcional::Refrescar();
+  mods_loaded_ = false;
+  broken_mods_ = -1;
+  if (!complete) failed();
+  else mods_status_.clear();
+}
+
 void LauncherDialog::DrawModCard() {
   if (!mod_card_.empty()) {
     card_mod_ = mod_card_;
     mod_card_.clear();
     ImGui::OpenPopup("###mod_card");
   }
+  const ImVec2 pantalla = ImGui::GetIO().DisplaySize;
+  const float ancho = std::min(640.0f, pantalla.x - 40);
+  ImGui::SetNextWindowSizeConstraints(ImVec2(ancho, 0), ImVec2(ancho, pantalla.y - 40));
   if (!ImGui::BeginPopupModal("###mod_card", nullptr, ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_AlwaysAutoResize))
     return;
   const auto it = std::find_if(mods_cache_.begin(), mods_cache_.end(),
@@ -2341,34 +2740,33 @@ void LauncherDialog::DrawModCard() {
     return;
   }
   dbz3::ModInfo& mod = *it;
-  ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + 600.0f);
+  ImGui::PushTextWrapPos(0.0f);
   {
     ui::FontScope f(ui::GetFonts().h2);
     ImGui::TextUnformatted(mod.display_name.empty() ? mod.name.c_str() : mod.display_name.c_str());
   }
-  ImGui::SameLine(0.0f, 12.0f);
-  DrawBadge(ModTypeLabelText(mod.type), ModTypeColorVec(mod.type));
+  const char* tipo = ModTypeLabelText(mod.type);
+  if (ImGui::GetItemRectSize().x + ImGui::CalcTextSize(tipo).x + 30 < ImGui::GetContentRegionAvail().x)
+    ImGui::SameLine(0.0f, 12.0f);
+  DrawBadge(tipo, ModTypeColorVec(mod.type));
   ui::Hint(("mods/" + mod.name).c_str());
   ImGui::Separator();
   bool on = mod.enabled;
   {
     ui::FontScope b(ui::GetFonts().bold);
-    if (ImGui::Checkbox(i18n::T("Activado", "Enabled"), &on)) {
-      dbz3::SetModEnabled(mod.name, on);
-      if (on) dbz3::StampModVersion(mod.name, dbz3::launcher::CurrentVersion());
-      mod.enabled = on;
-      mods_loaded_ = false;
-      broken_mods_ = -1;
-    }
+    ImGui::BeginDisabled(launching_ || mod_pipeline_.IsRunning());
+    if (ImGui::Checkbox(i18n::T("Activado", "Enabled"), &on)) SetSelection({{mod.name, on}}, false, true);
+    ImGui::EndDisabled();
   }
   ImGui::Spacing();
+  ui::Hint(ModsApplyWhen(in_game_));
   if (!mod.description.empty()) ImGui::TextUnformatted(mod.description.c_str());
   else ui::Hint(i18n::T("Este mod no trae descripcion.", "This mod has no description."));
   ImGui::Spacing();
   auto field = [](const char* label, const std::string& value) {
     if (value.empty()) return;
     ImGui::TextColored(kTextDim, "%s", label);
-    ImGui::SameLine(130.0f);
+    ImGui::SameLine(std::max(130.0f, ImGui::GetCursorPosX() + ImGui::CalcTextSize(label).x + 12));
     ImGui::TextUnformatted(value.c_str());
   };
   field(i18n::T("Autor", "Author"), mod.author);
@@ -2387,14 +2785,18 @@ void LauncherDialog::DrawModCard() {
       broken_mods_ = -1;
     }
   }
+  const auto titulo = [&](const std::string& carpeta) {
+    for (const auto& m : mods_cache_) if (m.name == carpeta && !m.display_name.empty()) return m.display_name;
+    return carpeta;
+  };
   for (const auto& c : mods_conflicts_) {
     if (c.winner == mod.name)
-      ImGui::TextColored(kGold, i18n::T("Tapa a '%s' en %d cosas.", "Covers '%s' in %d items."), c.loser.c_str(),
+      ImGui::TextColored(kGold, i18n::T("Tapa a '%s' en %d cosas.", "Covers '%s' in %d items."), titulo(c.loser).c_str(),
                          c.resources);
     else if (c.loser == mod.name)
       ImGui::TextColored(kGold, i18n::T("'%s' lo tapa en %d cosas: desactiva uno si quieres ver el otro.",
                                         "'%s' covers it in %d items: disable one to see the other."),
-                         c.winner.c_str(), c.resources);
+                         titulo(c.winner).c_str(), c.resources);
   }
   ImGui::PopTextWrapPos();
   ImGui::Spacing();
@@ -2413,8 +2815,95 @@ void LauncherDialog::DrawModCard() {
   ImGui::SameLine();
   if (ImGui::Button(i18n::T("Cerrar", "Close"), ImVec2(120, 0)) || CloseKeyPressed())
     ImGui::CloseCurrentPopup();
+  ImGui::SetItemDefaultFocus();
   ImGui::EndPopup();
 }
+
+namespace {
+// Full-width rows do not have space for the extra icon drawn by ui::Tip.
+void PictureLabel(const char* label) {
+  // SameLine(offset) in a table already adds the column origin. Use screen
+  // coordinates so the second column gets the same available width as the first.
+  const float x = ImGui::GetCursorScreenPos().x;
+  const float width = ImGui::GetContentRegionAvail().x * 0.44f;
+  ImGui::AlignTextToFramePadding();
+  ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + width - 10.0f);
+  ImGui::TextUnformatted(label);
+  ImGui::PopTextWrapPos();
+  ImGui::SameLine(0, 0);
+  ImGui::SetCursorScreenPos(ImVec2(x + width, ImGui::GetCursorScreenPos().y));
+  ImGui::SetNextItemWidth(-1.0f);
+}
+
+void PictureTip(const char* body) {
+  if (ImGui::IsItemHovered(ImGuiHoveredFlags_ForTooltip)) {
+    ImGui::BeginTooltip();
+    ImGui::PushTextWrapPos(ImGui::GetFontSize() * 26.0f);
+    ImGui::TextUnformatted(body);
+    ImGui::PopTextWrapPos();
+    ImGui::EndTooltip();
+  }
+}
+
+void SavePicture(bool in_game) {
+  if (in_game) {
+    // Surface changes belong on the UI thread, outside the presenter paint.
+    DeferUi([] {
+      dbz3::settings::ApplyRuntimeSettingsToSdk(true);
+      dbz3::settings::SaveUserSettings();
+    });
+  } else {
+    dbz3::settings::SaveUserSettings();
+  }
+}
+
+// Same selection, keyboard/gamepad focus and summary in both tabs. The compact
+// layout uses two rows when the translated button labels need more room.
+bool PicturePresets(bool in_game, const dbz3::image::Status& status) {
+  namespace pic = dbz3::image;
+  const auto saved = dbz3::settings::QualityPreset();
+  int selected = pic::PresetIndex(saved);
+  const float available = ImGui::GetContentRegionAvail().x;
+  const float gap = ImGui::GetStyle().ItemSpacing.x;
+  float longest = 0;
+  for (int i = 0; i < 4; ++i)
+    longest = std::max(longest, ImGui::CalcTextSize(pic::PresetName(i)).x);
+  const int count = available >= 4 * (longest + 24) + 3 * gap ? 4 : 2;
+  const float width = std::floor((available - (count - 1) * gap) / count);
+  ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 7.0f);
+  for (int i = 0; i < 4; ++i) {
+    if (i % count) ImGui::SameLine();
+    ImGui::PushID(i);
+    const bool active = i == selected;
+    if (active) {
+      ImGui::PushStyleColor(ImGuiCol_Button, kDragonOrange);
+      ImGui::PushStyleColor(ImGuiCol_ButtonHovered, kDragonOrange);
+      ImGui::PushStyleColor(ImGuiCol_Text, kPanelBg);
+    }
+    if (ImGui::Button(pic::PresetName(i), ImVec2(width, ImGui::GetFrameHeight() + 6)) &&
+        (!active || (i == 3 && saved != "manual"))) {
+      pic::ChangePreset(pic::kPresets[i]);
+      selected = i;
+      SavePicture(in_game);
+    }
+    if (active) ImGui::PopStyleColor(3);
+    if (i != selected) PictureTip(pic::PresetHelp(i));
+    ImGui::PopID();
+  }
+  ImGui::PopStyleVar();
+  ImGui::Spacing();
+  ImGui::TextWrapped("%s", pic::Summary(in_game, status).c_str());
+  const char* help = pic::PresetHelp(selected);
+  if (selected == 3 && saved != "manual")
+    help = saved == "balanced" || saved == "medium" ? dbz3::i18n::T("Se mantienen tus ajustes de Equilibrado.", "Your Balanced settings are kept.") : dbz3::i18n::T("Se mantienen tus ajustes guardados.", "Your saved settings are kept.");
+  ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.88f, 0.90f, 0.94f, 1.0f));
+  ImGui::PushFont(nullptr, std::max(17.0f, ImGui::GetFontSize()));
+  ImGui::TextWrapped("%s", help);
+  ImGui::PopFont();
+  ImGui::PopStyleColor();
+  return selected == 3;
+}
+}  // namespace
 
 void LauncherDialog::DrawVideoTab() {
   // Two side-by-side columns so every control fits in the fixed 1280x720
@@ -2422,7 +2911,7 @@ void LauncherDialog::DrawVideoTab() {
   const float avail_x = ImGui::GetContentRegionAvail().x;
   const float col_w = (avail_x - ImGui::GetStyle().ItemSpacing.x) * 0.5f;
 
-  ImGui::BeginChild("##video_left", ImVec2(col_w, -kFooterHeight), ImGuiChildFlags_AlwaysUseWindowPadding);
+  ImGui::BeginChild("##video_left", ImVec2(col_w, -kFooterHeight), ImGuiChildFlags_AlwaysUseWindowPadding | ImGuiChildFlags_NavFlattened);
   {
     // Focus behaviour, first thing in the first tab: it is what a non-technical
     // user looks for ("what happens if I switch to Discord?"), and it is safe by
@@ -2451,97 +2940,24 @@ void LauncherDialog::DrawVideoTab() {
 
     PushSectionHeader(i18n::T("Calidad de imagen", "Image Quality"));
 
-    // Detected GPU + one-click quality presets. Detection is a cheap DXGI
-    // query and only runs once (cached in settings.cpp).
-    static bool gpu_info_checked = false;
-    static std::string gpu_name;
-    static int gpu_tier = 1;
-    static dbz3::settings::GpuMemoryInfo gpu_mem;
-    if (!gpu_info_checked) {
-      gpu_info_checked = true;
-      gpu_name = dbz3::settings::DetectGpuName();
-      gpu_tier = dbz3::settings::DetectGpuTier();
-      gpu_mem = dbz3::settings::DetectGpuMemory();
-    }
+    const bool advanced = PicturePresets(in_game_, in_game_ ? dbz3::image::ReadStatus() : dbz3::image::Status{});
+    static const std::string gpu_name = dbz3::settings::DetectGpuName();
+    static const auto gpu_mem = dbz3::settings::DetectGpuMemory();
     if (!gpu_name.empty()) {
-      ImGui::TextDisabled(i18n::T("GPU: %s", "GPU: %s"), gpu_name.c_str());
-      ImGui::SameLine();
-      const char* tier_label = gpu_tier == 0 ? i18n::T("Baja", "Low")
-                                             : (gpu_tier == 2 ? i18n::T("Alta", "High")
-                                                              : i18n::T("Media", "Medium"));
-      ImGui::TextColored(kTextDim, " - %s: %s", i18n::T("nivel detectado", "detected tier"),
-                         tier_label);
-      // dsPGPU: la memoria decide si la mejora de texturas se puede usar entera.
-      if (gpu_mem.integrated) {
-        ImGui::TextDisabled("%s", i18n::T("Grafica integrada: comparte la memoria del sistema.",
-                                          "Integrated graphics: shares system memory."));
-      } else if (gpu_mem.dedicated_mb > 0) {
-        ImGui::TextDisabled(i18n::T("Memoria de video: %d MB", "Video memory: %d MB"),
-                            gpu_mem.dedicated_mb);
-      }
-    } else {
-      ImGui::TextDisabled(i18n::T("GPU: no detectado", "GPU: not detected"));
+      ImGui::PushStyleColor(ImGuiCol_Text, kTextDim);
+      ImGui::TextWrapped("%s  ·  %d MB", gpu_name.c_str(), gpu_mem.dedicated_mb);
+      ImGui::PopStyleColor();
     }
-
-    const char* preset_items[] = {
-        i18n::T("Automatico (recomendado)", "Automatic (recommended)"),
-        i18n::T("Rendimiento", "Performance"),
-        i18n::T("Equilibrado", "Balanced"),
-        i18n::T("Calidad", "Quality"),
-        i18n::T("Personalizado", "Custom")};
-    static const char* preset_vals[] = {"auto", "performance", "balanced", "quality", "manual"};
-    int preset_idx = 0;
-    std::string preset = dbz3::settings::QualityPreset();
-    for (int i = 0; i < 5; i++) {
-      if (preset == preset_vals[i]) preset_idx = i;
-    }
-    ui::RowLabel(i18n::T("Modo de calidad", "Quality mode"));
-    if (ImGui::Combo("##DrawVideoTab_1", &preset_idx, preset_items, 5)) {
-      dbz3::settings::SetQualityPreset(preset_vals[preset_idx]);
-      // Apply immediately: named presets persist their values, "auto" detects
-      // the GPU now, "manual" leaves the individual controls untouched.
-      dbz3::settings::ApplyQualityPreset();
-      dbz3::settings::SaveUserSettings();
-    }
-    ui::Tip(i18n::T(
-          "Elige que priorizar. Rendimiento = lo mas fluido en equipos modestos; "
-          "Equilibrado = buena imagen con poco coste; Calidad = la mejor imagen "
-          "sin disparar la GPU. Automatico detecta tu GPU y elige por ti. Ninguno "
-          "sube la escala interna (el supersampling se ajusta aparte, abajo). Las "
-          "opciones de abajo solo se tocan en Personalizado.",
-          "Choose what to prioritize. Performance = smoothest on modest PCs; "
-          "Balanced = good image at low cost; Quality = best image without "
-          "maxing out the GPU. Automatic detects your GPU and picks for you. None "
-          "raises the internal scale (supersampling is set separately, below). The "
-          "controls below are only touched in Custom."));
-    // Visibility for the preset: always show what it currently resolves to, so
-    // "auto" isn't a black box (it applies in-memory and re-evaluates on boot).
-    {
-      const int p_scale = dbz3::settings::ResolutionScale();
-      const bool p_msaa = dbz3::settings::Native2xMsaa();
-      const int p_aniso = dbz3::settings::AnisotropicOverride();
-      const std::string p_eff = dbz3::settings::PresentEffect();
-      static const char* const kAnisoNames[] = {"Off", "1x", "2x", "4x", "8x", "16x"};
-      ImGui::TextColored(kTextDim,
-                         i18n::T("Ahora: escala %dx  ·  bordes MSAA %s  ·  filtrado %s  ·  %s",
-                                 "Now: scale %dx  ·  MSAA edges %s  ·  filtering %s  ·  %s"),
-                         p_scale, p_msaa ? i18n::T("sí", "on") : i18n::T("no", "off"),
-                         kAnisoNames[std::clamp(p_aniso, 0, 5)], EffectDisplayName(p_eff));
-    }
-
-    const char* scale_items[] = {
-        i18n::T("1x (nativa 720p) - recomendado", "1x (native 720p) - recommended"),
-        i18n::T("2x (interna 1440p) - consume mas GPU", "2x (1440p internal) - higher GPU"),
-        i18n::T("3x (interna 2160p) - consume mucho mas GPU", "3x (2160p internal) - much higher GPU"),
-        i18n::T("4x (interna 2880p ~5K) - solo GPUs de gama alta", "4x (2880p internal ~5K) - high-end GPUs only"),
-        i18n::T("6x (interna 4320p = 8K) - experimental, mucha VRAM", "6x (4320p internal = 8K) - experimental, high VRAM")};
+    if (advanced) {
+    const char* scale_items[] = {"1x  ·  720p", "2x  ·  1440p", "3x  ·  2160p", "4x  ·  2880p",
+                                 "5x  ·  3600p", "6x  ·  4320p"};
     int scale = dbz3::settings::ResolutionScale();
-    int scale_idx = scale >= 5 ? 4 : scale - 1;   // 5x (3600p) de un toml viejo se muestra como 6x
-    if (scale_idx < 0) scale_idx = 0;
+    int scale_idx = std::clamp(scale - 1, 0, 5);
     ui::RowLabel(i18n::T("Escala de render interna", "Internal render scale"));
     if (ImGui::Combo("##DrawVideoTab_2", &scale_idx,
-                     scale_items, 5)) {
-      dbz3::settings::SetResolutionScale(scale_idx >= 4 ? 6 : scale_idx + 1);
+                     scale_items, 6)) {
+      dbz3::settings::SetQualityPreset("manual");
+      dbz3::settings::SetResolutionScale(scale_idx + 1);
       // Persist immediately: the user often marks the scale and then launches (or
       // closes) without pressing "Save settings". Saving here guarantees the chosen
       // internal resolution is always applied on the next boot.
@@ -2710,6 +3126,7 @@ void LauncherDialog::DrawVideoTab() {
                              "Texture enhancement (experimental)"));
     if (ImGui::Combo("##DrawVideoTab_3",
                      &hdtex_idx, hdtex_items, 3)) {
+      dbz3::settings::SetQualityPreset("manual");
       dbz3::settings::SetHdTextures(hdtex_idx + 1);
       // Persist immediately (same reason as the render scale: the user may just
       // launch or close without pressing "Save settings").
@@ -2739,7 +3156,7 @@ void LauncherDialog::DrawVideoTab() {
                      dbz3::settings::HdTextures()) {
         ImGui::TextColored(kDragonOrangeDim, "%s",
                            i18n::T("Tu grafica tiene poca memoria de video: este ajuste puede ir a tirones. "
-                                   "Usa el modo Automatico para que se limite solo.",
+                                   "Usa el modo Automatico para que se ajuste solo.",
                                    "Your graphics card has little video memory: this may stutter. "
                                    "Use Automatic mode to limit it for you."));
       }
@@ -2764,6 +3181,7 @@ void LauncherDialog::DrawVideoTab() {
 
     bool msaa = dbz3::settings::Native2xMsaa();
     if (ImGui::Checkbox(i18n::T("Bordes suaves (MSAA 2x)", "Smooth edges (2x MSAA)"), &msaa)) {
+      dbz3::settings::SetQualityPreset("manual");
       dbz3::settings::SetNative2xMsaa(msaa);
     }
     ui::Tip(i18n::T(
@@ -2774,7 +3192,7 @@ void LauncherDialog::DrawVideoTab() {
           "the internal scale at 1x; if you raise the scale, you can turn it off "
           "without losing much quality."));
 
-    static const char* aniso_items[] = {"Off", "1x", "2x", "4x", "8x", "16x"};
+    const char* aniso_items[] = {i18n::T("No", "Off"), "1x", "2x", "4x", "8x", "16x"};
     static const int aniso_values[] = {0, 1, 2, 3, 4, 5};
     int aniso = dbz3::settings::AnisotropicOverride();
     int aniso_idx = 0;
@@ -2784,17 +3202,19 @@ void LauncherDialog::DrawVideoTab() {
     ui::RowLabel(i18n::T("Filtrado anisotropico", "Anisotropic filtering"));
     if (ImGui::Combo("##DrawVideoTab_4", &aniso_idx,
                      aniso_items, 6)) {
+      dbz3::settings::SetQualityPreset("manual");
       dbz3::settings::SetAnisotropicOverride(aniso_values[aniso_idx]);
     }
     ui::Tip(i18n::T("Suelo y paredes nítidos aunque estén lejos. 16x casi no cuesta nada.",
                     "Sharp floors and walls even far away. 16x costs almost nothing."));
 
+    }  // advanced
   }
   ImGui::EndChild();
 
   ImGui::SameLine();
 
-  ImGui::BeginChild("##video_right", ImVec2(0, -kFooterHeight), ImGuiChildFlags_AlwaysUseWindowPadding);
+  ImGui::BeginChild("##video_right", ImVec2(0, -kFooterHeight), ImGuiChildFlags_AlwaysUseWindowPadding | ImGuiChildFlags_NavFlattened);
   {
     PushSectionHeader(i18n::T("Pantalla", "Display"));
 
@@ -2937,182 +3357,142 @@ void LauncherDialog::DrawVideoTab() {
 
 
 void LauncherDialog::DrawUpscaleTab() {
-  ImGui::BeginChild("##upscale_settings", ImVec2(0, -kFooterHeight), ImGuiChildFlags_AlwaysUseWindowPadding);
+  ImGui::BeginChild("##upscale_settings", ImVec2(0, -kFooterHeight), ImGuiChildFlags_AlwaysUseWindowPadding | ImGuiChildFlags_NavFlattened);
 
-  PushSectionHeader(i18n::T("Escalado", "Upscaling"));
-
-  const char* effects[] = {"Bilinear", i18n::T("CAS (nitidez)", "CAS (sharpen)"),
-                           "FSR 1 (FidelityFX)", "AMD FSR 3 (beta)", "NVIDIA DLSS (beta)"};
-  static const char* effect_values[] = {"bilinear", "cas", "fsr", "fsr3", "dlss"};
-  int eff_idx = 0;
-  std::string eff = dbz3::settings::PresentEffect();
-  const int effect_count = REX_PLATFORM_WIN32 ? 5 : 1;  // #82: Linux build only has bilinear
-  for (int i = 0; i < effect_count; i++) {
-    if (eff == effect_values[i]) eff_idx = i;
+  namespace pic = dbz3::image;
+  PushSectionHeader(dbz3::i18n::T("Perfil de imagen", "Picture preset"));
+  // Scale this tab with the client area, including large windows at 100% DPI.
+  const ImVec2 viewport = ImGui::GetIO().DisplaySize;
+  const float size = std::clamp(std::min(viewport.x / 96.0f, viewport.y / 54.0f), 16.0f, 23.0f);
+  ImGui::PushFont(nullptr, size);
+  const auto status = in_game_ ? pic::ReadStatus() : pic::Status{};
+  if (!PicturePresets(in_game_, status)) {
+    ImGui::PopFont();
+    ImGui::EndChild();
+    return;
   }
-  ui::RowLabel(i18n::T("Efecto", "Effect"));
-  if (ImGui::Combo("##DrawUpscaleTab_1", &eff_idx, effects, effect_count)) {
-    dbz3::settings::SetPresentEffect(effect_values[eff_idx]);
-    // Persist immediately so the chosen upscaling effect survives a launch/close
-    // without the user pressing "Save settings".
-    dbz3::settings::SaveUserSettings();
-  }
-
-  eff = dbz3::settings::PresentEffect();
-  if (eff == "fsr" || eff == "fsr3" || eff == "dlss") {
-    if (eff == "fsr") {
-      ImGui::TextWrapped(i18n::T(
-          "FSR escala el render interno al tamano de la pantalla.\n"
-          "Ideal con una escala interna baja (1x) en pantallas 1080p o superiores.",
-          "FSR upscales the internal render to the display size.\n"
-          "Best paired with a low internal scale (1x) on a 1080p+ display."));
-    } else {
-      ImGui::TextWrapped(i18n::T(
-          "Escalado temporal: usa los fotogramas anteriores para suavizar bordes y recuperar "
-          "detalle. En pruebas (beta).\n"
-          "DLSS necesita una grafica NVIDIA RTX y D3D12; si no la hay, se usa FSR 3.",
-          "Temporal upscaling: uses previous frames to smooth edges and recover detail. "
-          "Beta.\n"
-          "DLSS needs an NVIDIA RTX card and D3D12; otherwise FSR 3 is used."));
+  auto commit = [&] {
+    dbz3::settings::SetQualityPreset("manual");
+    SavePicture(in_game_);
+  };
+  ImGui::Spacing();
+  if (ImGui::BeginTable("##picture_controls", 2, ImGuiTableFlags_SizingStretchSame |
+                                               ImGuiTableFlags_BordersInnerV)) {
+    ImGui::TableNextColumn();
+    int target = std::clamp(dbz3::settings::ResolutionScale(), 1, 6);
+    const char* sizes[] = {"720p", "1440p", "2160p", "2880p", "3600p", "4320p"};
+    int index = target - 1;
+    PictureLabel(dbz3::i18n::T("Resolución objetivo", "Target resolution"));
+    if (ImGui::Combo("##image_size", &index, sizes, 6)) {
+      target = index + 1;
+      dbz3::settings::SetResolutionScale(target);
+      commit();
     }
-    ImGui::Spacing();
+    PictureTip(dbz3::i18n::T("Más píxeles dan más detalle y exigen más a la gráfica.", "More pixels give more detail and need more GPU power."));
+    std::string effect = dbz3::settings::PresentEffect();
+#if REX_PLATFORM_WIN32
+    const char* labels[] = {dbz3::i18n::T("Básico", "Basic"), "CAS", "FSR 1", "FSR 3", "DLSS"};
+    constexpr const char* values[] = {"bilinear", "cas", "fsr", "fsr3", "dlss"};
+    int current = effect == "fsr2" ? 3 : 0;
+    for (int i = 0; i < 5; ++i) if (effect == values[i]) current = i;
+    PictureLabel(in_game_ ? dbz3::i18n::T("Filtro guardado", "Saved filter") : dbz3::i18n::T("Filtro de imagen", "Image filter"));
+    if (ImGui::Combo("##filter", &current, labels, 5)) {
+      effect = values[current];
+      dbz3::settings::SetPresentEffect(effect);
+      commit();
+    }
+    PictureTip(dbz3::i18n::T("FSR 1 es ligero. FSR 3 y DLSS usan imágenes anteriores. A igual resolución, DLSS puede suavizar bordes con DLAA.", "FSR 1 is light. FSR 3 and DLSS use previous frames. At native resolution DLSS can smooth edges with DLAA."));
+    if (current >= 2 && target > 1) {
+      const auto saved = dbz3::settings::FsrRender();
+      const auto modes = pic::RenderChoices(target, saved);
+      const std::string shown = std::to_string(pic::InputScale(target, saved) * 720) + "p";
+      PictureLabel(dbz3::i18n::T("Resolución antes del filtro", "Resolution before filtering"));
+      if (ImGui::BeginCombo("##image_input", shown.c_str())) {
+        for (const auto& [mode, label] : modes) {
+          if (ImGui::Selectable(label.c_str(), mode == saved) && mode != saved) {
+            dbz3::settings::SetFsrRender(mode);
+            commit();
+          }
+          if (mode == saved) ImGui::SetItemDefaultFocus();
+        }
+        ImGui::EndCombo();
+      }
+      PictureTip(dbz3::i18n::T("FSR y DLSS amplían esta imagen hasta la pantalla.", "FSR and DLSS scale this picture to the screen."));
+    }
+    if (pic::HasDetailSlider(effect)) {
+      const char* flag = effect == "fsr" ? "dbz3_fsr_sharpness" :
+                         effect == "fsr3" ? "dbz3_fsr3_detail" :
+                         effect == "dlss" ? "dbz3_dlss_detail" : "dbz3_cas_sharpness";
+      const auto sharp = rex::cvar::Query<double>(flag);
+      double percent = effect == "fsr" ? 100 - sharp * 50 : sharp * 100;
+      const char* filter = EffectDisplayName(effect);
+      char caption[192]{};
+      if (in_game_ && (!status.matches || status.selected != filter))
+        std::snprintf(caption, sizeof(caption), dbz3::i18n::T("Nitidez guardada de %s", "Saved %s sharpness"), filter);
+      else
+        std::snprintf(caption, sizeof(caption), "%s %s", dbz3::i18n::T("Nitidez", "Sharpness"), filter);
+      PictureLabel(caption);
+      const double min_pct = 0, max_pct = 100;
+      ImGui::PushID(flag);
+      if (ImGui::SliderScalar("##detail", ImGuiDataType_Double, &percent, &min_pct, &max_pct,
+                              "%.0f %%", ImGuiSliderFlags_AlwaysClamp)) {
+        const double value = effect == "fsr" ? (100 - percent) / 50 : percent / 100;
+        rex::cvar::SetFlagByName(flag, std::to_string(value));
+      }
+      // Avoid rewriting the configuration for every mouse movement.
+      if (ImGui::IsItemDeactivatedAfterEdit()) commit();
+      PictureTip(dbz3::i18n::T("A mayor porcentaje, más nitidez.", "A higher percentage makes the image sharper."));
+      ImGui::PopID();
+    }
+#endif
+    ImGui::TableNextColumn();
+    const char* fxaa_items[] = {i18n::T("Desactivado", "Off"), "FXAA",
+                                i18n::T("FXAA extremo", "FXAA extreme")};
+    static const char* fxaa_vals[] = {"none", "fxaa", "fxaa_extreme"};
+    int fxaa_idx = 0;
+    std::string fxaa = dbz3::settings::Fxaa();
+    for (int i = 0; i < 3; i++) {
+      if (fxaa == fxaa_vals[i]) fxaa_idx = i;
+    }
+    PictureLabel(dbz3::i18n::T("Suavizado de bordes (FXAA)", "Edge smoothing (FXAA)"));
+    if (ImGui::Combo("##DrawUpscaleTab_4",
+                     &fxaa_idx, fxaa_items, 3)) {
+      dbz3::settings::SetFxaa(fxaa_vals[fxaa_idx]);
+      commit();
+    }
+    PictureTip(dbz3::i18n::T("Reduce los dientes de sierra con poco esfuerzo para la gráfica.", "Softens jagged edges with little GPU work."));
+
+    bool dither = dbz3::settings::PresentDither();
+    if (ImGui::Checkbox(dbz3::i18n::T("Tramado de color", "Color dithering"),
+                        &dither)) {
+      dbz3::settings::SetPresentDither(dither);
+      commit();
+    }
+    PictureTip(dbz3::i18n::T("Disimula las franjas en los degradados.", "Hides bands in color gradients."));
+
+#if REX_PLATFORM_WIN32
+    // Experimental relight (SSAO on the 3D scene, runtime dbz3_relight_level).
+    PushSectionHeader(i18n::T("Iluminación (experimental)", "Lighting (experimental)"));
     {
-      const char* render_items[] = {i18n::T("Nativa (maxima calidad)", "Native (best quality)"),
-                                    i18n::T("Calidad", "Quality"), i18n::T("Equilibrado", "Balanced"),
-                                    i18n::T("Rendimiento", "Performance"),
-                                    i18n::T("Ultra rendimiento", "Ultra performance")};
-      static const char* render_vals[] = {"native", "quality", "balanced", "performance",
-                                          "ultra_performance"};
-      int render_idx = 0;
-      const std::string cur = dbz3::settings::FsrRender();
-      for (int i = 0; i < 5; i++) {
-        if (cur == render_vals[i]) render_idx = i;
+      const char* relight_items[] = {i18n::T("No", "Off"), i18n::T("Baja", "Low"),
+                                     i18n::T("Alta", "High")};
+      int relight = dbz3::settings::Relight();
+      PictureLabel(dbz3::i18n::T("Sombras de contacto", "Contact shadows"));
+      if (ImGui::Combo("##relight", &relight, relight_items, 3)) {
+        dbz3::settings::SetRelight(relight);
+        commit();
       }
-      ui::RowLabel(i18n::T("Mas FPS", "More FPS"),
-                   i18n::T("Dibuja a menos resolución y el escalado la recupera: más fluido en equipos justos.",
-                           "Draws at a lower resolution and the upscaler restores it: smoother on modest PCs."));
-      if (ImGui::Combo("##DrawUpscaleTab_render", &render_idx, render_items, 5)) {
-        dbz3::settings::SetFsrRender(render_vals[render_idx]);
-        dbz3::settings::SaveUserSettings();
-      }
-      ui::Tip(i18n::T("Como en los juegos de PC, pero solo hay escalas enteras: a 3x, Calidad "
-                      "renderiza a 2x y se reescala a 3x; a 2x solo Rendimiento baja (a 1x). Da "
-                      "FPS de verdad en equipos justos. Con 1x no hay nada por debajo.",
-                      "Like PC games, but only whole scales exist: at 3x, Quality renders at 2x "
-                      "and is scaled to 3x; at 2x only Performance goes lower (to 1x). Real FPS "
-                      "on modest PCs. At 1x there is nothing below."));
+      PictureTip(dbz3::i18n::T("Oscurece rincones y puntos de contacto con el suelo (SSAO). Solo en Direct3D 12. Bájalo si hay tirones.", "Darkens corners and where objects meet the ground (SSAO). Direct3D 12 only. Lower it if the game stutters."));
     }
-    // DLSS has no sharpening of its own.
-    if (eff != "dlss") {
-      double sharp = dbz3::settings::FsrSharpness();
-      ImGui::SetNextItemWidth(260);
-      ui::RowLabel(i18n::T("Nitidez", "Sharpness"));
-      if (SliderD("##DrawUpscaleTab_2", &sharp, 0.0, 2.0, "%.2f")) {
-        dbz3::settings::SetFsrSharpness(sharp);
-        dbz3::settings::SaveUserSettings();
-      }
-      ImGui::SameLine();
-      ImGui::TextDisabled(i18n::T("0 = mas nitido, 2 = mas suave",
-                                  "0 = sharper, 2 = softer"));
-    }
-  } else if (dbz3::settings::PresentEffect() == "cas") {
-    ImGui::TextWrapped(i18n::T(
-        "CAS aplica nitidez adaptativa al contraste despues del escalado.\n"
-        "Muy bueno con una escala interna alta (2x-3x).",
-        "CAS applies contrast-adaptive sharpening after scaling.\n"
-        "Great with a high internal scale (2x-3x)."));
-    ImGui::Spacing();
-    double sharp = dbz3::settings::CasSharpness();
-    ImGui::SetNextItemWidth(260);
-    ui::RowLabel(i18n::T("Nitidez adicional", "Additional sharpness"));
-    if (SliderD("##DrawUpscaleTab_3", &sharp, 0.0,
-                1.0, "%.2f")) {
-      dbz3::settings::SetCasSharpness(sharp);
-      dbz3::settings::SaveUserSettings();
-    }
-    ImGui::SameLine();
-    ImGui::TextDisabled(i18n::T("0 = solo CAS, 1 = maxima nitidez",
-                                "0 = CAS only, 1 = max sharpness"));
-  } else {
-    ImGui::TextWrapped(i18n::T("Escalado bilineal, el camino mas simple. Sin nitidez.",
-                               "Bilinear upscaling - the simplest path. No sharpening."));
+#endif
+    ImGui::EndTable();
   }
-
-  ImGui::Spacing();
-  PushSectionHeader(i18n::T("Antialiasing y filtros", "Anti-aliasing and filters"));
-
-  const char* fxaa_items[] = {i18n::T("Desactivado", "Off"), "FXAA",
-                              i18n::T("FXAA extremo", "FXAA extreme")};
-  static const char* fxaa_vals[] = {"none", "fxaa", "fxaa_extreme"};
-  int fxaa_idx = 0;
-  std::string fxaa = dbz3::settings::Fxaa();
-  for (int i = 0; i < 3; i++) {
-    if (fxaa == fxaa_vals[i]) fxaa_idx = i;
-  }
-  ui::RowLabel(i18n::T("Suavizado de bordes (FXAA)", "Edge smoothing (FXAA)"));
-  if (ImGui::Combo("##DrawUpscaleTab_4",
-                   &fxaa_idx, fxaa_items, 3)) {
-    dbz3::settings::SetFxaa(fxaa_vals[fxaa_idx]);
-    dbz3::settings::SaveUserSettings();
-  }
-  ui::Tip(i18n::T(
-        "Suaviza los bordes en el ultimo paso. Muy barato: ideal si subir la "
-        "escala interna o el MSAA te cuesta demasiado rendimiento. Se combina "
-        "con FSR/CAS.",
-        "Smooths edges in the final step. Very cheap: ideal if raising the "
-        "internal scale or MSAA costs you too much performance. Composes with "
-        "FSR/CAS."));
-
-  bool dither = dbz3::settings::PresentDither();
-  if (ImGui::Checkbox(i18n::T("Tramado de color (dither)", "Color dithering"),
-                      &dither)) {
-    dbz3::settings::SetPresentDither(dither);
-    dbz3::settings::SaveUserSettings();
-  }
-  ui::Tip(i18n::T(
-        "Aplica tramado a la imagen final: menos bandas en los degradados, a "
-        "cambio de un poco de ruido.",
-        "Dithers the final image: fewer gradient bands, at the cost of a little "
-        "noise."));
-
-  // Experimental relight (SSAO on the 3D scene, runtime dbz3_relight_level).
-  ImGui::Spacing();
-  PushSectionHeader(i18n::T("Iluminación (experimental)", "Lighting (experimental)"));
-  {
-    const char* relight_items[] = {i18n::T("No", "Off"), i18n::T("Baja", "Low"),
-                                   i18n::T("Alta", "High")};
-    int relight = dbz3::settings::Relight();
-    ui::RowLabel(i18n::T("Sombras de contacto (SSAO)", "Contact shadows (SSAO)"));
-    if (ImGui::Combo("##relight", &relight, relight_items, 3)) {
-      dbz3::settings::SetRelight(relight);
-      dbz3::settings::ApplyRuntimeSettingsToSdk(false);
-      dbz3::settings::SaveUserSettings();
-    }
-    ui::Tip(i18n::T(
-        "Oscurece un poco los rincones, los pliegues de la ropa y donde los personajes tocan el "
-        "suelo. Solo en la escena 3D: la interfaz y los menús no cambian. Solo con Direct3D 12. "
-        "Experimental: cuesta rendimiento (Alta, más). Si el juego va a tirones, bájalo o apágalo.",
-        "Slightly darkens corners, clothing folds and where the characters touch the ground. "
-        "Only on the 3D scene: the HUD and the menus don't change. Direct3D 12 only. "
-        "Experimental: costs performance (High, more). If the game stutters, lower it or turn "
-        "it off."));
-    ImGui::SameLine(0.0f, 10.0f);
-    ui::Pill(ICON_WARN, i18n::T("Experimental: cuesta rendimiento", "Experimental: costs performance"),
-             kWarn);
-  }
-
-  ImGui::Spacing();
-  ImGui::TextColored(kTextDim,
-                     i18n::T("Se aplica al momento. En partida tambien puedes cambiarlo con F1 o "
-                             "Back + Start en el mando.",
-                             "Applies right away. In game you can also change it with F1 or Back + "
-                             "Start on the controller."));
-
+  ImGui::PopFont();
   ImGui::EndChild();
 }
 
 void LauncherDialog::DrawAudioTab() {
-  ImGui::BeginChild("##audio_settings", ImVec2(0, -kFooterHeight), ImGuiChildFlags_AlwaysUseWindowPadding);
+  ImGui::BeginChild("##audio_settings", ImVec2(0, -kFooterHeight), ImGuiChildFlags_AlwaysUseWindowPadding | ImGuiChildFlags_NavFlattened);
 
   PushSectionHeader(i18n::T("Volumen", "Volume"));
 
@@ -3137,6 +3517,16 @@ void LauncherDialog::DrawAudioTab() {
         "Silencia el juego por completo (equivale a volumen 0).",
         "Silences the game completely (same as volume 0)."));
 
+#if defined(_WIN32)
+  bool radio = rex::cvar::GetFlagByName("dbz3_radio") == "true";
+  if (ImGui::Checkbox(i18n::T("Radio en Dragon HUB (beta)", "Radio in Dragon HUB (beta)"), &radio)) {
+    rex::cvar::SetFlagByName("dbz3_radio", radio ? "true" : "false");
+    dbz3::settings::SaveUserSettings();
+  }
+  ui::Tip(i18n::T("Escucha las pistas de tu juego y las que añadas con el Kit de Modding.",
+                  "Listen to tracks from your game and ones you add with the Mod Kit."));
+#endif
+
   ImGui::Spacing();
   ImGui::TextWrapped(i18n::T(
       "El juego mezcla todo el sonido en una sola pista, así que aquí solo se ajusta el volumen general. "
@@ -3149,7 +3539,7 @@ void LauncherDialog::DrawAudioTab() {
 }
 
 void LauncherDialog::DrawInputTab() {
-  ImGui::BeginChild("##input_settings", ImVec2(0, -kFooterHeight), ImGuiChildFlags_AlwaysUseWindowPadding);
+  ImGui::BeginChild("##input_settings", ImVec2(0, -kFooterHeight), ImGuiChildFlags_AlwaysUseWindowPadding | ImGuiChildFlags_NavFlattened);
 
   PushSectionHeader(i18n::T("Mando", "Controller"));
 
@@ -3170,20 +3560,26 @@ void LauncherDialog::DrawInputTab() {
         "With an Xbox controller keep the first option. Other controllers (PlayStation, Switch...) also "
         "work on their own; pick the second one if yours is not detected. Restart the game after changing it."));
 
-  const char* glyph_items[] = {"Xbox", "PlayStation", "Nintendo"};
-  static const char* glyph_values[] = {"xbox", "playstation", "switch"};
-  std::string glyphs = dbz3::settings::InputGlyphs();
-  int glyph_idx = glyphs == "playstation" ? 1 : (glyphs == "switch" ? 2 : 0);
+  const char* glyph_items[] = {i18n::T("Automático", "Automatic"), "Xbox", "PlayStation", "Nintendo",
+                               i18n::T("Teclado", "Keyboard")};
+  static const char* glyph_values[] = {"auto", "xbox", "playstation", "switch", "keyboard"};
+  const std::string elegido = dbz3::settings::InputGlyphs();
+  int glyph_idx = 0;
+  for (int i = 1; i < 5; ++i)
+    if (elegido == glyph_values[i]) glyph_idx = i;
   ui::RowLabel(i18n::T("Iconos de botones", "Button icons"));
-  if (ImGui::Combo("##DrawInputTab_2", &glyph_idx, glyph_items, 3)) {
+  // Teclado solo si se juega con teclado (o ya estaba elegido).
+  if (ImGui::Combo("##DrawInputTab_2", &glyph_idx, glyph_items, dbz3::settings::MnkMode() || glyph_idx == 4 ? 5 : 4)) {
     dbz3::settings::SetInputGlyphs(glyph_values[glyph_idx]);
   }
   ui::Tip(i18n::T(
-        "Cambia los iconos de botones que dibujamos nosotros en el juego (minijuegos de botones, ayudas) "
-        "y los nombres del launcher (LT/L2/ZL, ...). Los menús originales de B3 siguen con iconos de Xbox. "
+        "Automático sigue el mando que usas. Con PlayStation también cambian los iconos de los menús originales "
+        "del juego. Con Steam Input o DS4Windows el mando se presenta como Xbox: elige PlayStation a mano. "
         "No cambia qué botón hace qué.",
-        "Changes the button icons we draw in the game (button minigames, help bars) and the launcher "
-        "names (LT/L2/ZL, ...). B3's original menus keep Xbox icons. It does not change the button mapping."));
+        "Automatic follows the controller you use. With PlayStation, the icons in the game's original menus "
+        "change too. With Steam Input or DS4Windows the pad shows up as Xbox: choose PlayStation yourself. "
+        "It does not change the button mapping."));
+  const std::string& glyphs = dbz3::ingame::style::IconosMando();
 
   double deadzone = dbz3::settings::Deadzone();
   ui::RowLabel(i18n::T("Zona muerta de los sticks", "Analog stick deadzone"));
@@ -3246,7 +3642,7 @@ void LauncherDialog::DrawInputTab() {
   if (!kb_listen_.empty()) {
     if (kb_listen_wait_ > 0) {
       --kb_listen_wait_;
-    } else if (ImGui::IsKeyPressed(ImGuiKey_Escape, false) || ImGui::IsMouseClicked(ImGuiMouseButton_Left) ||
+    } else if (CloseKeyPressed() || ImGui::IsMouseClicked(ImGuiMouseButton_Left) ||   // dbz3-mando: cancelar tecla con B
                ImGui::IsMouseClicked(ImGuiMouseButton_Right)) {
       kb_listen_.clear();
     } else {
@@ -3333,8 +3729,8 @@ struct FeatureText {
 };
 constexpr FeatureText kFeatureTexts[] = {
     {"dbz3_fusion_solo_ki", "Fusiones sin límite de tiempo (solo ki)", "No fusion time limit (Ki only)",
-     "La fusión consume ki y termina al agotarse. Solo sin conexión.",
-     "Fusions drain Ki and end when it runs out. Offline only."},
+     "La fusión consume ki y termina al agotarse. También las Potara (Vegito, Kibito Shin), que sin esta opción no acaban. Solo sin conexión.",
+     "Fusions drain Ki and end when it runs out. This includes Potara fusions (Vegito, Kibito Shin), which are permanent without this option. Offline only."},
     {"dbz3_broly_sin_destello", "Broly sin destello", "Broly without flash",
      "Quita el destello blanco de su definitiva en escenarios que se destruyen (solo ese ataque).",
      "Removes the white flash from his ultimate on destructible stages (that attack only).", false},
@@ -3349,16 +3745,23 @@ constexpr FeatureText kFeatureTexts[] = {
     {"dbz3_online_enabled", "Online", "Online",
      "Combates por internet o en red local con un codigo de sala. Entrada ONLINE en el menu Duelo.",
      "Internet or local network fights with a room code. ONLINE entry in the Duel menu.", true},
+    {"dbz3_historia_b1", "Historia de Budokai 1", "Budokai 1 Story",
+     "Los 29 capitulos de la historia de Budokai 1, en la Pasarela del HUB. Necesita tu ISO europea (PAL) de Budokai 1.",
+     "The 29 chapters of the Budokai 1 story, in the HUB Gateway. Needs your European (PAL) Budokai 1 ISO.", true},
+    {"dbz3_rueda_alt", "Rejilla de personajes", "Fighter grid",
+     "Duelo local y Tag Team hasta 5 VS 5. LB/RB: página. X: filtros. START: buscar. Palanca derecha: traje.",
+     "Local Duel and Tag Team up to 5 VS 5. LB/RB: page. X: filters. START: search. Right stick: costume.", false},
+    {"dbz3_escenario_alt", "Selector de escenarios alternativo", "Alternate stage selector",
+     "Desactivado usa el nativo. Si faltaría algún escenario cambia solo. LT/RT salta, arriba/abajo filtra, LB/RB cambia la música.",
+     "Off uses the native selector. Switches automatically if needed. LT/RT jumps, up/down filters, LB/RB changes music.", false},
     {"dbz3_form_select_enabled", "Selector de transformacion", "Transformation selector",
      "LT/RT en la seleccion de personaje: empiezas transformado (con su capsula). En online no se usa.",
      "LT/RT at character select: start transformed (needs its capsule). Not used online.", true},
     // frente escenarios (clima.cpp, gigantes.cpp, cine.cpp): apagados de serie; el jefe gigante es un numero
     // (escala: casilla + deslizador)
     {"dbz3_clima", "Clima vivo", "Living weather",
-     "El cielo del escenario se oscurece poco a poco durante el combate. Solo se ve: no cambia el combate. No se "
-     "usa en el online.",
-     "The stage sky slowly darkens during the fight. Display only: the fight does not change. Not used "
-     "online.", false},
+     "El cielo del escenario cambia durante el combate: atardecer, noche con luna y estrellas, lluvia, nieve, niebla o tormenta. La hora y el tiempo se eligen en F1, «Escenario». Solo se ve: no cambia el combate. No se usa en el online.",
+     "The stage sky changes during the fight: dusk, night with moon and stars, rain, snow, fog or storm. Choose the hour and the weather in F1, Stage. Display only: the fight does not change. Not used online.", false},
     {"dbz3_jefe_gigante", "Jefe gigante", "Giant boss",
      "El rival que controla la consola sale más grande, como un jefe gigante, y la cámara se abre para verlo. "
      "Solo cambia su tamaño en pantalla. No se usa en el online.",
@@ -3380,18 +3783,14 @@ constexpr FeatureText kFeatureTexts[] = {
      "original. Apagada es el juego original. No se usa en el online.",
      "WARNING: changes how the fight looks: the camera sits behind your fighter instead of the original "
      "game camera. Off is the original game. Not used online.", false},
-    {"dbz3_combate_reglas_v0", "Reglas competitivas v0", "Competitive rules v0",
+    {"dbz3_combate_reglas_v0", "Golpes de Goku reforzados", "Stronger Goku hits",
      "AVISO: cambia el dano de 2 golpes de Goku (patada 50 a 70, adelante + punetazo 35 a 50). Apagado es el "
      "juego original. No se usa en el online.",
      "WARNING: changes the damage of 2 Goku hits (kick 50 to 70, forward + punch 35 to 50). Off is the "
      "original game. Not used online.", false},
-    {"dbz3_modo_competitivo", "Modo Competitivo", "Competitive Mode",
-     "AVISO: cambia las reglas del combate, como en Infinite World. L2 es Aura Burst: pide una barra de ki, "
-     "gasta ki mientras dura y no deja cansado al acabar. La definitiva sale con Arriba + Circulo. No hay "
-     "Dragon Rush. Apagado es el juego original. En el online, solo si los dos lo tienen encendido.",
-     "WARNING: changes the fight rules, as in Infinite World. L2 is Aura Burst: needs one ki bar, drains ki "
-     "while active and leaves no fatigue when it ends. The ultimate is Up + Circle. No Dragon Rush. Off is "
-     "the original game. Online, only if both players have it on.", false},
+    {"dbz3_modo_competitivo", "Competitivo", "Competitive",
+     "Solo US. Sin Dragon Rush. Arriba + B: definitiva. Abajo + B: transformación. LB carga ki o persigue. En guardia, LB activa el escudo. LT: Aura Burst (1 barra). Usa RB para cancelar. En línea, ambos deben activarlo.",
+     "US only. No Dragon Rush. Up + B: ultimate. Down + B: transform. LB charges ki or pursues. Hold guard and press LB for a shield. LT: Aura Burst (1 bar). Use RB to cancel. Both players must enable it online.", false},
     {"dbz3_combate_definitiva_directa", "Definitiva directa", "Direct ultimate",
      "La definitiva sin entrar en el modo hiper: su misma entrada, pagando una vez el ki de su capsula. No se "
      "usa en el online.",
@@ -3406,6 +3805,78 @@ constexpr FeatureText kFeatureTexts[] = {
     {"dbz3_combate_sonda", "Sonda del laboratorio", "Lab probe",
      "Guarda cada cuadro y cada golpe del combate en logs/combate_*.csv para medir los golpes (frame data).",
      "Saves every frame and hit of the fight to logs/combate_*.csv to measure moves (frame data).", false},
+    {"dbz3_rueda_sagas", "Rueda por sagas", "Grid by saga",
+     "Agrupa la rejilla de personajes por sagas. LB y RB cambian de saga. Necesita la rejilla de personajes.",
+     "Groups the fighter grid by saga. LB and RB switch saga. Needs the fighter grid.", true},
+    {"dbz3_rueda_sin_topes", "Rueda sin límite de páginas", "Unlimited roster pages",
+     "Muestra todos los personajes añadidos y amplía la lista de escenarios. Reinicia el juego.",
+     "Shows every added fighter and a longer stage list. Restart the game.", false},
+    {"dbz3_sdbh_escenas", "Efectos de Dragon Ball Heroes", "Dragon Ball Heroes effects",
+     "Halos, efectos, sonidos y cámara propios en los personajes de Heroes.",
+     "Own halos, effects, sounds and camera for the Heroes fighters.", true},
+    {"dbz3_sdbh_lente", "Lente en definitivas de Heroes", "Lens in Heroes ultimates",
+     "Las definitivas de Heroes usan el zoom y el giro de cámara de su escena. Algunas solo salen con esto y con «Efectos de Dragon Ball Heroes» encendidos.",
+     "Heroes ultimates use the zoom and camera roll of their scene. Some need both this and Dragon Ball Heroes effects turned on.", true},
+    {"dbz3_rayos_azules", "Rayos azules como en el anime", "Blue lightning like the anime",
+     "Los rayos de Super Saiyan 2, Super Saiyan 3 y Majin Vegeta salen azules en vez de amarillos. Se nota en el siguiente combate.",
+     "Super Saiyan 2, Super Saiyan 3 and Majin Vegeta get blue lightning instead of yellow. Applies from the next battle.", false},
+    {"dbz3_escenarios_repetidos", "Mostrar escenarios repetidos", "Show duplicate stages",
+     "Enseña también los escenarios añadidos que son el mismo lugar que uno del juego.",
+     "Also shows added stages that match a place already in the game.", false},
+    {"dbz3_tablero_hd", "Tableros en HD", "HD boards",
+     "Fondos y paneles panorámicos en los tableros de Budokai 2 e Infinite World.",
+     "Widescreen backgrounds and panels on the Budokai 2 and Infinite World boards.", false},
+    {"dbz3_historias_extra", "Historias extra", "Extra stories",
+     "Añade historias nuevas a Dragon Universe. Reinicia el juego.",
+     "Adds new stories to Dragon Universe. Restart the game.", true},
+    {"dbz3_radio", "Radio", "Radio",
+     "Reproductor de música dentro del HUB.",
+     "Music player inside the HUB.", true},
+    {"dbz3_tag_coop", "Tag Team cooperativo", "Co-op Tag Team",
+     "Dos mandos en el mismo equipo: cada uno lleva a su luchador.",
+     "Two controllers on the same team, one fighter each.", true},
+    {"dbz3_rush_sin_salto", "Dragon Rush sin salto", "Dragon Rush without the jump",
+     "El atacante vuelve a su sitio al acabar el Dragon Rush.",
+     "The attacker returns to their spot when the Dragon Rush ends.", false},
+    {"dbz3_forma_precarga", "Transformaciones más fluidas", "Smoother transformations",
+     "Prepara la forma siguiente antes de que la pidas. Usa algo más de memoria.",
+     "Loads the next form ahead of time. Uses a little more memory.", false},
+    {"dbz3_ultrapanoramico", "Combate en 21:9", "21:9 battles",
+     "Más campo de visión en pantallas ultrapanorámicas. Los menús siguen en 16:9.",
+     "Wider view on ultrawide screens. Menus stay in 16:9.", true},
+    {"dbz3_ui_ultraancho", "Pantallas propias en 21:9", "Own screens in 21:9",
+     "Las pantallas del HUB y los modos nuevos ocupan todo el ancho.",
+     "HUB and new mode screens fill the whole width.", false},
+    {"dbz3_carga_directa", "Entrar directo al menú", "Straight to the main menu",
+     "Al pulsar START en la portada carga tu partida y salta la pantalla de carga. Si no hay partida, sale la normal.",
+     "Press START on the title screen to load your save and skip the load screen. Without a save, the normal one appears.", false},
+    {"dbz3_fundido_cruzado", "Fundido en la intro", "Intro crossfade",
+     "Suaviza el corte entre las dos partes del vídeo inicial.",
+     "Softens the cut between the two parts of the opening.", false},
+    {"dbz3_pantalla_compuesta", "Pantalla completa compatible", "Compatible full screen",
+     "Prueba esto si el juego va lento hasta que pulsas Alt+Tab.",
+     "Try this if the game is slow until you press Alt+Tab.", true},
+    {"dbz3_iw_modelos_b3hd", "Infinite World: modelos de Budokai 3 HD", "Infinite World: Budokai 3 HD models",
+     "Usa los personajes de Budokai 3 HD en los minijuegos.",
+     "Uses the Budokai 3 HD fighters in the minigames.", true},
+    {"dbz3_iw_interfaz_hd", "Infinite World: interfaz HD", "Infinite World: HD interface",
+     "Marcadores y resultado en alta definición.",
+     "HD score display and results screen.", true},
+    {"dbz3_iw_mapa_lienzo", "Infinite World: mapa panorámico", "Infinite World: widescreen map",
+     "Amplía el fondo del mapa sin deformar los marcadores.",
+     "Widens the map background without stretching the markers.", true},
+    {"dbz3_b2_fichas_continuas", "Dragon World: fichas con movimiento", "Dragon World: animated pieces",
+     "Las fichas se mueven y giran entre casillas como en Budokai 2.",
+     "Pieces move and flip between spaces as in Budokai 2.", true},
+    {"dbz3_net_presencia", "Ver jugadores conectados", "Show online players",
+     "Anuncia de forma anónima que estás en línea y muestra cuántos hay.",
+     "Anonymously announces that you are online and shows how many players there are.", true},
+    {"dbz3_net_rapida", "Partida rápida en línea", "Online quick match",
+     "Busca rival sin compartir un código de sala.",
+     "Finds a rival without sharing a room code.", true},
+    {"dbz3_heroe_retos", "Héroe: retos de los maestros", "Hero: master challenges",
+     "Cinco retos con premio por cada maestro. En Elige maestro, pulsa X para verlos.",
+     "Five challenges with rewards for each master. In Choose master, press X to see them.", true},
 };
 
 // Categorias que ya tienen su pestana (Video, Audio...): sus cvars no se repiten en Juego.
@@ -3415,21 +3886,30 @@ bool OwnTabCategory(const std::string& c) {
     if (c == k) return true;
   return c.rfind("DBZ3/", 0) != 0;
 }
-bool TestCategory(const std::string& c) { return c == "DBZ3/Pruebas" || c == "DBZ3/Test" || c == "DBZ3/Tests"; }
+// Lista unica que usa «Restaurar opciones de juego»: aunque una opcion de imagen, sonido o mandos se ensene en la
+// pestana Juego, ese boton no la toca. Lo vigila tools/test_launcher_restaurar.py.
+constexpr bool RestauraConJuego(std::string_view categoria) {
+  return categoria != "DBZ3/Video" && categoria != "DBZ3/Audio" && categoria != "DBZ3/Input";
+}
+static_assert(!RestauraConJuego("DBZ3/Video") && RestauraConJuego("DBZ3/Mods") && RestauraConJuego("DBZ3/Combate"));
 
 struct Feature {
   std::string cvar, name, help;
   std::string def;                   // valor de serie (para «Restaurar valores»)
-  bool beta = false, test = false, restart = false;
+  bool beta = false, test = false, restart = false;   // test: solo con el modo Dev
   std::vector<std::string> values;   // cvar de texto con valores permitidos (un combo); vacio = interruptor
   bool scale = false;                // cvar numerico de escala (0 = apagado): casilla + deslizador 100-250 %
+  bool restaurar = true;             // «Restaurar opciones de juego» la devuelve a su valor de serie
 };
 
-// Lista de funciones registradas. El registro no cambia tras el arranque: se lee una vez por idioma.
+// Lista de funciones registradas. El registro no cambia tras el arranque: se lee una vez por idioma y mando
+// (los textos se guardan ya traducidos: SELECT/BACK y los simbolos).
 const std::vector<Feature>& Features() {
   static std::vector<Feature> list;
-  static std::string lang;
-  if (lang == i18n::LangCode()) return list;
+  static std::string lang, leido;
+  const std::string clave = i18n::LangCode() + (ImGui::GetCurrentContext() ? dbz3::ingame::style::JuegoIconos() : std::string());
+  if (leido == clave) return list;
+  leido = clave;
   lang = i18n::LangCode();
   list.clear();
   const bool es = lang == "es";
@@ -3437,11 +3917,11 @@ const std::vector<Feature>& Features() {
     if (const rex::cvar::FlagEntry* f = rex::cvar::GetFlagInfo(t.cvar)) {
       list.push_back({t.cvar, i18n::T(t.es, t.en), i18n::T(t.help_es, t.help_en), f->default_value, t.beta, false,
                       f->lifecycle == rex::cvar::Lifecycle::kRequiresRestart, {},
-                      f->type == rex::cvar::FlagType::Double});
+                      f->type == rex::cvar::FlagType::Double, RestauraConJuego(f->category)});
     }
   }
   for (const rex::cvar::FlagEntry& f : rex::cvar::GetRegistry()) {
-    if (f.is_debug_only || OwnTabCategory(f.category)) continue;
+    if (f.is_debug_only || OwnTabCategory(f.category) || hero_options::Owns(f.name)) continue;
     if (std::any_of(std::begin(kFeatureTexts), std::end(kFeatureTexts),
                     [&](const FeatureText& t) { return f.name == t.cvar; }))
       continue;
@@ -3450,7 +3930,7 @@ const std::vector<Feature>& Features() {
     Feature x;
     x.cvar = f.name;
     x.def = f.default_value;
-    x.test = TestCategory(f.category);
+    x.test = true;   // interno: sin nombre para el jugador ni traduccion. Para ensenarlo, una fila en kFeatureTexts
     x.restart = f.lifecycle == rex::cvar::Lifecycle::kRequiresRestart;
     if (combo) x.values = f.constraints.allowed_values;
     // "Nombre: ayuda | Name: help" -> la parte del idioma; sin " | ", el texto tal cual
@@ -3673,15 +4153,44 @@ void LauncherDialog::DrawPs2Box() {
       }
       if (dlcb1_done_) ImGui::TextWrapped("%s", dlcb1_done_ == 1
           ? i18n::T("DLC B1: cambios aplicados.", "B1 DLC: changes applied.")
-          : i18n::T("DLC B1: falló. Consulta el registro de Mods.", "B1 DLC failed. Check the Mods log."));
+          : i18n::T("DLC B1: falló. El motivo está aquí debajo; corrígelo y vuelve a intentarlo.",
+                    "B1 DLC failed. The reason is just below; fix it and try again."));
+      if (dlcb1_done_ == 2) DrawToolLog(mod_pipeline_.Output(), output_buf_, sizeof(output_buf_), "dlcb1_out", 120.0f);
     }
+  } else if (!ConversionInstalada()) {
+    ui::SectionTitle(i18n::T("Personajes y escenarios de otros juegos", "Characters and stages from other games"));
+    ui::Hint(i18n::T("Para crearlos con tus ISO, descarga «Herramientas y datos de conversión» en Nova's Mods.",
+                     "To build them from your ISOs, download \"Conversion tools and data\" in Nova's Mods."));
   }
   ImGui::Spacing();
 }
 
 #include "save_unlock.inl"
 
+// Opciones de juego a su valor de serie (tambien la usa «Restablecer» de la barra general). Devuelve cuantas cambia.
+int RestaurarFunciones() {
+  int n = hero_options::Reset() + ki_options::Reset();
+  for (const Feature& f : Features())
+    if (f.restaurar && !f.test && !f.def.empty() && rex::cvar::Query<std::string>(f.cvar) != f.def) {
+      rex::cvar::SetFlagByName(f.cvar, f.def);
+      ++n;
+    }
+  // y las que solo se ensenan en el menu F1 (E7-05)
+  rex::ui::QuickMenuConfig f1;
+  dbz3::ingame::ConfigureQuickMenu(f1, {});
+  for (const auto& seccion : f1.sections)
+    for (const auto& it : seccion.items) {
+      const rex::cvar::FlagEntry* f = it.cvar.empty() ? nullptr : rex::cvar::GetFlagInfo(it.cvar);
+      if (!f || OwnTabCategory(f->category) || hero_options::Owns(f->name) || f->default_value.empty() ||
+          rex::cvar::Query<std::string>(f->name) == f->default_value) continue;
+      rex::cvar::SetFlagByName(f->name, f->default_value);
+      ++n;
+    }
+  return n;
+}
+
 void LauncherDialog::DrawNativeModsTab() {
+  const bool refresh_hero = !saves_loaded_;
   // Guardados: se buscan al abrir la pestana y tras cada accion (antes, en cada frame: el recorrido de
   // user_data costaba ~1 ms por frame y crece con cada copia de seguridad).
   if (!saves_loaded_) {
@@ -3694,9 +4203,10 @@ void LauncherDialog::DrawNativeModsTab() {
   const float avail_x = ImGui::GetContentRegionAvail().x;
   const float col_w = (avail_x - ImGui::GetStyle().ItemSpacing.x) * 0.5f;
 
-  ImGui::BeginChild("##game_left", ImVec2(col_w, -kFooterHeight), ImGuiChildFlags_AlwaysUseWindowPadding);
+  ImGui::BeginChild("##game_left", ImVec2(col_w, -kFooterHeight), ImGuiChildFlags_AlwaysUseWindowPadding | ImGuiChildFlags_NavFlattened);
   TestScroll();
-  DrawPs2Box();   // lo primero: sin estas ISO, varios modos nuevos salen en gris
+  hero_options::DrawHeroOptions(assets_.assets_ready && assets_.sel_region == "us" &&
+                                assets_.xex_status == dbz3::settings::XexStatus::kUs, in_game_, refresh_hero);
   ui::SectionTitle(i18n::T("Modos de juego nuevos", "New game modes"));
   ui::Hint(i18n::T("Vienen activados. Si uno no te interesa, quitalo: su entrada desaparece de los menus del juego.",
                    "They come enabled. If you don't want one, turn it off: its entry disappears from the game menus."));
@@ -3716,14 +4226,10 @@ void LauncherDialog::DrawNativeModsTab() {
     ui::SectionTitle(i18n::T("Reglas de combate local", "Local combat rules"));
     FeatureRow(f);
   }
+  ki_options::Draw(refresh_hero);
   // Issue #83: volver a los valores de serie de las opciones de esta pestana (no toca Video, Audio ni Mandos).
   if (ImGui::Button(i18n::T("Restaurar opciones de juego", "Reset game options"))) {
-    int n = 0;
-    for (const Feature& f : Features())
-      if (!f.test && !f.def.empty() && rex::cvar::Query<std::string>(f.cvar) != f.def) {
-        rex::cvar::SetFlagByName(f.cvar, f.def);
-        ++n;
-      }
+    const int n = RestaurarFunciones();
     dbz3::settings::SaveUserSettings();
     REXLOG_INFO("dbz3 launcher: Restaurar valores originales ({} opciones cambiadas)", n);
   }
@@ -3731,6 +4237,7 @@ void LauncherDialog::DrawNativeModsTab() {
                   "Puts the options in this list back to how they ship. Video, audio and controls are not changed."));
 
   ImGui::Spacing();
+  DrawPs2Box();
   ui::SectionTitle(i18n::T("Arranque y pruebas", "Startup and testing"));
   bool skip = rex::cvar::Query<bool>("dbz3_skip_launcher");
   if (ImGui::Checkbox(i18n::T("Arranque rapido: abrir directamente el juego", "Quick start: open the game directly"),
@@ -3749,18 +4256,17 @@ void LauncherDialog::DrawNativeModsTab() {
   }
   ui::Tip(i18n::T("Un contador pequeno en una esquina (F3 lo muestra u oculta en partida).",
                   "A small counter in a corner (F3 toggles it while playing)."));
-  if (tests) {
+  if (tests && dbz3::settings::DevMode()) {
     for (const Feature& f : Features())
       if (f.test) FeatureRow(f);
   }
   ImGui::EndChild();
 
   ImGui::SameLine();
-  ImGui::BeginChild("##game_right", ImVec2(0, -kFooterHeight), ImGuiChildFlags_AlwaysUseWindowPadding);
+  ImGui::BeginChild("##game_right", ImVec2(0, -kFooterHeight), ImGuiChildFlags_AlwaysUseWindowPadding | ImGuiChildFlags_NavFlattened);
   ui::SectionTitle(i18n::T("Tu partida guardada", "Your save"));
   if (saves_.empty()) {
-    ui::Hint(i18n::T("Aun no hay ninguna partida guardada. Juega y guarda una vez; despues vuelve aqui.",
-                     "There is no save yet. Play and save once, then come back here."));
+    ImGui::TextUnformatted(i18n::T("Aún no hay ninguna partida guardada de Budokai 3.", "You have no Budokai 3 save yet."));
   } else {
     for (size_t i = 0; i < saves_.size(); ++i) {
       const auto& save = saves_[i];
@@ -3776,7 +4282,8 @@ void LauncherDialog::DrawNativeModsTab() {
       } else if (ImGui::SmallButton(i18n::T("Crear copia de seguridad", "Create backup"))) {
         std::filesystem::path backup;
         std::string error;
-        native_mods_status_ = dbz3::BackupNativeSave(save.path, backup, error)
+        save_unlock_ok_ = dbz3::BackupNativeSave(save.path, backup, error);
+        native_mods_status_ = save_unlock_ok_
                                   ? std::string(i18n::T("Copia creada: ", "Backup created: ")) + rex::path_to_utf8(backup)
                                   : std::string(i18n::T("No se pudo crear la copia: ", "Backup failed: ")) + error;
         saves_loaded_ = false;
@@ -3784,8 +4291,7 @@ void LauncherDialog::DrawNativeModsTab() {
       ImGui::PopID();
     }
   }
-  ui::Hint(i18n::T("Para desbloquear todo o restaurar tu partida, pulsa «Desbloquear todo» abajo.",
-                   "To unlock everything or restore your save, press 'Unlock everything' below."));
+  ImGui::TextWrapped("%s", i18n::T("En «Partida al 100%», abajo, puedes desbloquear contenido o recuperar la copia previa al último desbloqueo.", "Use “100% save” below to unlock content or restore the backup from before the last unlock."));
   if (!native_mods_status_.empty()) {
     ImGui::PushTextWrapPos(0.0f);
     ImGui::TextColored(save_unlock_ok_ ? kOk : kWarn, "%s", native_mods_status_.c_str());
@@ -3848,7 +4354,7 @@ void LauncherDialog::DrawIsoPrepBox() {
                        i18n::T("Preparando la ISO para los mods...", "Preparing the ISO for mods..."),
                        iso_prep_->progress.load() / 10);
     ImGui::ProgressBar(float(iso_prep_->progress.load()) / 1000.0f, ImVec2(-1.0f, 6.0f), "");
-  } else if (dbz3::settings::IsoDataCacheValid()) {
+  } else if (IsoReadyForDisplay()) {
     ImGui::TextColored(kOk, "%s %s", ICON_OK, i18n::T(
         "Juegas desde la ISO y tus mods funcionan (sus datos ya estan preparados).",
         "You play from the ISO and your mods work (their data is ready)."));
@@ -3875,18 +4381,17 @@ void LauncherDialog::DrawIsoPrepBox() {
 }
 
 void LauncherDialog::DrawNovasModsTab() {
-  ImGui::BeginChild("##novas_mods", ImVec2(0, -kFooterHeight), ImGuiChildFlags_AlwaysUseWindowPadding);
+  ImGui::BeginChild("##novas_mods", ImVec2(0, -kFooterHeight), ImGuiChildFlags_AlwaysUseWindowPadding | ImGuiChildFlags_NavFlattened);
   StartNovaCatalog();
   ui::SectionTitle("Nova's Mods");
-  ImGui::TextWrapped("%s", i18n::T(
-      "Mods del proyecto listos para jugar: un clic los descarga e instala, y desde aqui se actualizan. "
-      "Despues se activan y desactivan en la pestana Mods como cualquier otro.",
-      "Project mods, ready to play: one click downloads and installs them, and they update from here. "
-      "Then you turn them on and off in the Mods tab like any other mod."));
+  ui::Hint(i18n::T("Instalar activa el mod. Actualizar conserva su estado. Puedes cambiarlo en Mods.",
+                   "Installing enables the mod. Updates keep its state. You can change it in Mods."));
+  ImGui::TextColored(in_game_ ? kGold : kInfo, "%s", ModsApplyWhen(in_game_));
   ImGui::Spacing();
   const std::string status = NovaStatus();
   if (status != nova_last_status_) {   // instalado: la pestana Mods vuelve a leer la carpeta
     nova_last_status_ = status;
+    mods_undo_.clear();
     mods_loaded_ = false; broken_mods_ = -1;
   }
   // El resultado arriba, a la vista (antes salia al final de la lista, debajo de todos los mods) y en
@@ -3908,6 +4413,8 @@ void LauncherDialog::DrawNovasModsTab() {
       if (ImGui::SmallButton(i18n::T("Ver en Mods", "See in Mods"))) request_tab_ = 1;
     }
   }
+  TestScroll();
+  DrawPaquetes();
   DrawVideosHd();
   if (ModPipeline::RosterToolAvailable()) DrawRecetasNova();   // antes que el pack: lee su consulta antes de que el pack lance la suya
   if (ModPipeline::RosterToolAvailable()) DrawPackIW();   // necesita el Kit (importar.py)
@@ -3941,15 +4448,51 @@ void LauncherDialog::DrawNovasModsTab() {
         if (ImGui::Button(kChip[i])) novas_tipo_ = i;
         if (on) ImGui::PopStyleColor();
       }
-      ImGui::SameLine();
-      ImGui::SetNextItemWidth(-1.0f);
+      const char* states[] = {i18n::T("Todos", "All"), i18n::T("Instalados", "Installed mods"),
+                              i18n::T("No instalado", "Not installed"), i18n::T("Actualización", "Update available")};
+      ImGui::SetNextItemWidth(std::max(120.0f, ImGui::GetContentRegionAvail().x - 336.0f));
       ImGui::InputTextWithHint("##novas_filter", i18n::T("Buscar por nombre o autor...", "Search by name or author..."),
                                novas_search_, sizeof(novas_search_));
+      ImGui::SameLine();
+      ImGui::SetNextItemWidth(212);
+      ImGui::Combo("##nova_state", &novas_filter_, states, 4);
+      ImGui::SameLine();
+      if (ImGui::Button(i18n::T("Limpiar", "Clear"))) {
+        novas_filter_ = novas_tipo_ = 0;
+        novas_search_[0] = 0;
+      }
       ImGui::Spacing();
       int shown = 0;
-      for (const NovaMod& m : NovaCatalog()) {
+      const auto catalog = NovaCatalog();
+      auto install = [&](const NovaMod& m) {
+        std::string others;
+        // los packs de texturas grandes borran al final la version que sustituyen: se avisa tambien al actualizar
+        if (const std::string have = NovaInstalledVersion(m.id); m.tipo == "texturas" && !m.partes.empty() && !have.empty())
+          others += "\n" + m.id + " " + have;
+        for (const auto& id : m.excluye) {
+          if (id.empty() || id == m.id || !std::all_of(id.begin(), id.end(),
+              [](unsigned char ch) { return std::isalnum(ch) || ch == '_' || ch == '-'; })) continue;
+          if (!NovaInstalledVersion(id).empty()) others += "\n" + id;
+        }
+        if (others.empty()) {
+          InstallNovaMod(m);
+          return false;
+        }
+        nova_replace_id_ = m.id;
+        nova_replace_text_ = m.name + "\n" + (m.tipo == "texturas" && !m.partes.empty()
+            ? i18n::T("Al terminar se borrarán estas versiones anteriores. ¿Continuar?",
+                      "These previous versions will be deleted when it finishes. Continue?")
+            : i18n::T("Estas versiones se moverán a mods_respaldo. ¿Continuar?",
+                      "These versions will move to mods_respaldo. Continue?")) + others;
+        return true;
+      };
+      bool confirm = false;
+      for (const NovaMod& m : catalog) {
         if (novas_tipo_ > 0 && m.tipo != kTipo[novas_tipo_]) continue;
         if (!IContains(m.name + " " + m.id + " " + m.tipo + " " + m.description + " " + m.autor, novas_search_)) continue;
+        const std::string have = NovaInstalledVersion(m.id);
+        const bool update = !have.empty() && (have == "?" || IsVersionNewer(m.version, have));
+        if (!MatchesNovaState(novas_filter_, !have.empty(), update)) continue;
         ++shown;
         ImGui::PushID(m.id.c_str());
         const char* kind = m.tipo == "personaje" ? i18n::T("Personaje", "Character")
@@ -3960,14 +4503,15 @@ void LauncherDialog::DrawNovasModsTab() {
         // tarjeta: a la izquierda el mod; a la derecha su estado y el boton
         ImGui::PushStyleColor(ImGuiCol_ChildBg, ui::kCard);
         ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, 10.0f);
-        ImGui::BeginChild("##card", ImVec2(0, 0), ImGuiChildFlags_AutoResizeY | ImGuiChildFlags_AlwaysUseWindowPadding);
+        ImGui::BeginChild("##card", ImVec2(0, 0), ImGuiChildFlags_AutoResizeY | ImGuiChildFlags_AlwaysUseWindowPadding | ImGuiChildFlags_NavFlattened);
         const float bw = 200.0f, x_btn = ImGui::GetWindowContentRegionMax().x - bw;
         ImGui::BeginGroup();
         {
           ui::FontScope f(ui::GetFonts().bold);
+          ImGui::PushTextWrapPos(x_btn - 16.0f);
           ImGui::TextColored(kGold, "%s", m.name.c_str());
+          ImGui::PopTextWrapPos();
         }
-        ImGui::SameLine();
         ui::Pill(nullptr, kind, kind_col);
         ImGui::SameLine();
         if (m.size >= 1000000000LL) {   // packs HD: "5,96 GB" (lo que pesa la descarga)
@@ -3978,18 +4522,21 @@ void LauncherDialog::DrawNovasModsTab() {
           ImGui::TextDisabled("v%s  ·  %.1f MB", m.version.c_str(), double(m.size) / (1024.0 * 1024.0));
         }
         ImGui::PushTextWrapPos(x_btn - 16.0f);
-        ImGui::TextWrapped("%s", m.description.c_str());
+        ImGui::TextUnformatted(m.description.c_str());
         ImGui::PopTextWrapPos();
         if (!m.autor.empty()) {
           // credito clicable: cada enlace del catalogo abre las redes del autor en el navegador
+          ImGui::PushTextWrapPos(x_btn - 16.0f);
           ImGui::TextDisabled("%s %s", i18n::T("Autor:", "Author:"), m.autor.c_str());
+          ImGui::PopTextWrapPos();
           for (size_t li = 0; li < m.enlaces.size(); ++li) {
             const std::string& url = m.enlaces[li];
             const bool x = url.find("://x.com/") != std::string::npos || url.find("twitter.com/") != std::string::npos;
             const std::string label = x ? "X / Twitter"
                                         : url.find("linktr.ee/") != std::string::npos ? std::string("Linktree")
                                                                                       : i18n::T("Web", "Website");
-            ImGui::SameLine();
+            if (li && ImGui::GetItemRectMax().x - ImGui::GetWindowPos().x +
+                          ImGui::CalcTextSize(label.c_str()).x + 50 < x_btn) ImGui::SameLine();
             ImGui::PushID(int(li));
             if (ImGui::SmallButton(label.c_str())) OpenUrl(url);
             if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", url.c_str());
@@ -3998,13 +4545,19 @@ void LauncherDialog::DrawNovasModsTab() {
         }
         ImGui::EndGroup();
         const ImVec2 card_top = ImGui::GetItemRectMin();
-        const std::string have = NovaInstalledVersion(m.id);
-        const bool update = !have.empty() && (have == "?" || IsVersionNewer(m.version, have));   // nunca bajar de version
         ImGui::SetCursorScreenPos(ImVec2(ImGui::GetWindowPos().x + x_btn, card_top.y));
         ImGui::BeginGroup();
         if (have.empty()) ui::Pill(nullptr, i18n::T("No instalado", "Not installed"), kTextDim);
         else if (update) ui::Pill(ICON_UPDATE, i18n::T("Actualización", "Update available"), kGold);
         else ui::Pill(ICON_OK, i18n::T("Instalado", "Installed"), kOk);
+        if (!have.empty() && mods_loaded_ && mods_ready_ && !mods_scan_) {
+          auto found = std::find_if(mods_cache_.begin(), mods_cache_.end(),
+                                    [&](const auto& mod) { return mod.name == m.id; });
+          if (found != mods_cache_.end()) {
+            if (found->enabled) ImGui::TextColored(kOk, "%s", i18n::T("ACTIVO", "ON"));
+            else ImGui::TextDisabled("%s", i18n::T("APAGADO", "OFF"));
+          }
+        }
         if (NovaBusy(m.id)) {
           ImGui::BeginDisabled();
           ImGui::Button(i18n::T("Descargando...", "Downloading..."), ImVec2(bw, 40));
@@ -4015,18 +4568,21 @@ void LauncherDialog::DrawNovasModsTab() {
         } else if (have.empty()) {
           ImGui::PushStyleColor(ImGuiCol_Button, ui::kAccentDim);
           if (ImGui::Button((std::string(ICON_DOWNLOAD " ") + i18n::T("Instalar", "Install")).c_str(), ImVec2(bw, 40)))
-            InstallNovaMod(m);
+            confirm = install(m);
           ImGui::PopStyleColor();
           if (ImGui::IsItemHovered())
             ImGui::SetTooltip("%s", i18n::T("Lo descarga y lo deja activado. Se usa al pulsar JUGAR.",
                                             "Downloads it and turns it on. It is used when you press PLAY."));
         } else if (update) {
           if (ImGui::Button((std::string(ICON_UPDATE " ") + i18n::T("Actualizar", "Update")).c_str(), ImVec2(bw, 40)))
-            InstallNovaMod(m);
+            confirm = install(m);
           if (ImGui::IsItemHovered())
             ImGui::SetTooltip("%s", i18n::T("Baja la versión nueva. La anterior se guarda en mods_respaldo.",
                                             "Downloads the new version. The old one is kept in mods_respaldo."));
         } else if (ImGui::Button(i18n::T("Ver en Mods", "See in Mods"), ImVec2(bw, 40))) {
+          mods_pair_a_.clear();
+          mods_filter_ = 0;
+          std::snprintf(mods_search_buf_, sizeof(mods_search_buf_), "%s", m.id.c_str());
           request_tab_ = 1;
         }
         ImGui::EndGroup();
@@ -4036,6 +4592,11 @@ void LauncherDialog::DrawNovasModsTab() {
         ImGui::Spacing();
         ImGui::PopID();
       }
+      if (confirm) ImGui::OpenPopup("###nova_replace");
+      if (ConfirmModal("Nova's Mods###nova_replace", nova_replace_text_.c_str(), i18n::T("Aplicar", "Apply"))) {
+        for (const auto& m : catalog)
+          if (m.id == nova_replace_id_ && !NovaBusy(m.id)) { InstallNovaMod(m); break; }
+      }
       if (!shown) ImGui::TextDisabled("%s", i18n::T("Sin resultados.", "No results."));
       break;
     }
@@ -4044,17 +4605,39 @@ void LauncherDialog::DrawNovasModsTab() {
 }
 
 void LauncherDialog::DrawModsTab() {
-  ImGui::BeginChild("##mods_settings", ImVec2(0, -kFooterHeight), ImGuiChildFlags_AlwaysUseWindowPadding);
+  // D4-08: solo al entrar en la pestana o tras cambiar la lista de mods (nunca por frame).
+  if (g_mod_version_dirty) {
+    g_mod_version_dirty = false;
+    whatif::g_releer = true;
+    try {
+      g_mod_version_warnings = InstalledModVersionWarnings();
+    } catch (const std::exception& e) {
+      g_mod_version_warnings.clear();
+      REXLOG_WARN("dbz3: avisos de version de mods incompletos: {}", e.what());
+    }
+  }
+  ImGui::BeginChild("##mods_settings", ImVec2(0, -kFooterHeight), ImGuiChildFlags_AlwaysUseWindowPadding | ImGuiChildFlags_NavFlattened);
   TestScroll();
 
   ui::SectionTitle(i18n::T("Centro de mods", "Mod center"));
-  ui::Hint(i18n::T(
-      "Tus mods: marca la casilla para activarlo o quítala para desactivarlo (se aplica al pulsar JUGAR). "
-      "Para instalar uno, arrastra su .zip a esta ventana, pulsa «Instalar mod (.zip)...» o descárgalo en "
-      "Nova's Mods. Pulsa el nombre de un mod para ver su ficha.",
-      "Your mods: tick the box to turn one on or untick it to turn it off (it applies when you press PLAY). "
-      "To install one, drag its .zip onto this window, press 'Install mod (.zip)...' or download it from "
-      "Nova's Mods. Click a mod's name to see its card."));
+  ui::Hint(i18n::T("Marca los mods que quieras usar. Pulsa el nombre para ver detalles o arrastra un ZIP para instalar.",
+                   "Tick the mods you want. Click a name for details or drop a ZIP to install."));
+  ImGui::TextColored(in_game_ ? kGold : kInfo, "%s", ModsApplyWhen(in_game_));
+  const bool busy = launching_ || mod_pipeline_.IsRunning();
+
+  // Historias What-If (whatif_panel.inl): aqui arriba, para que tambien se vea sin ningun mod puesto
+  ImGui::Spacing();
+  whatif::Seccion(busy,
+      [this] {
+        std::string picked;
+        if (PickFile(picked, i18n::T("Archivo de mod (.zip)", "Mod zip file (.zip)"), "*.zip", dbz3::ModsRoot().string()) &&
+            !whatif::Recibir(std::filesystem::u8path(picked)))
+          mods_status_ = inicio::Texto("Ese archivo no es una historia What-If o está dañado.",
+              "That file is not a What-If story, or it is damaged.", "Ce fichier n'est pas une histoire What-If ou il est abîmé.",
+              "Diese Datei ist keine What-If-Geschichte oder ist beschädigt.", "Quel file non è una storia What-If o è danneggiato.",
+              "Esse arquivo não é uma história What-If ou está danificado.", "What-If ストーリーではないか、壊れています。");
+      },
+      [this] { mods_loaded_ = false; broken_mods_ = -1; });
 
   // ISO: los mods necesitan la copia de sus .afs (DrawIsoPrepBox; JUGAR tambien la hace sola la primera vez)
   if (dbz3::settings::IsIsoMode()) {
@@ -4065,22 +4648,26 @@ void LauncherDialog::DrawModsTab() {
   // Mods opcionales (encargo 13): los datos de B2/IW (musica, videos, sonidos) que el juego lee de su opcional.toml.
   // Vienen desactivados; la casilla los activa como a cualquier mod (mods.cpp) y cada uno avisa de la ISO que
   // necesita (pasarela::IsoPs2; se elige en la pestana Juego, "Contenido de tus juegos de PS2").
-  {
-    const auto opc = dbz3::opcional::Listar();
-    if (opc && !opc->empty()) {
-      ui::SectionTitle(i18n::T("Mods opcionales (Budokai 2 / Infinite World)",
-                               "Optional mods (Budokai 2 / Infinite World)"));
+  const auto opc = dbz3::opcional::Listar();
+  static double iso_leido = -10;
+  static bool iso_lista[3] = {};
+  std::map<std::string, int> missing_iso;
+  if (opc && !opc->empty()) {
+    if (ImGui::GetTime() - iso_leido > 2.0 || ImGui::GetTime() < iso_leido) {
+      iso_leido = ImGui::GetTime();
+      for (int i = 1; i < 3; ++i) iso_lista[i] = !dbz3::pasarela::IsoPs2(i).empty();
+    }
+    for (const auto& m : *opc) {
+      const int game = m.id.rfind("iw", 0) == 0 ? 2 : 1;
+      if (!iso_lista[game]) missing_iso[m.carpeta] = game;
+    }
+    if (ImGui::CollapsingHeader(i18n::T("Mods opcionales (Budokai 2 / Infinite World)",
+                                       "Optional mods (Budokai 2 / Infinite World)"))) {
       ui::Hint(i18n::T(
           "Añaden música, vídeos y sonidos originales de tus juegos de PS2, apagados hasta que los marques. "
           "Cada uno necesita la ISO del juego que dice (pestaña Juego).",
           "They add original music, videos and sounds from your PS2 games, off until you tick them. "
           "Each one needs the ISO of the game it says (Game tab)."));
-      static double iso_leido = -10;
-      static bool iso_lista[3] = {};
-      if (ImGui::GetTime() - iso_leido > 2.0) {
-        iso_leido = ImGui::GetTime();
-        for (int i = 0; i < 3; ++i) iso_lista[i] = !dbz3::pasarela::IsoPs2(i).empty();
-      }
       const char* const kIdiomaOpc[7] = {"en", "ja", "de", "fr", "es", "it", "pt"};   // el orden de kLanguageIds
       std::string idioma = "en";
       for (int i = 0; i < 7; ++i)
@@ -4091,13 +4678,9 @@ void LauncherDialog::DrawModsTab() {
         const std::string titulo = dbz3::opcional::Nombre(m, idioma);
         ImGui::PushID(m.carpeta.c_str());
         bool on = m.activo;
-        if (ImGui::Checkbox("##opc_on", &on)) {
-          dbz3::SetModEnabled(m.carpeta, on);
-          dbz3::opcional::Refrescar();
-          mods_loaded_ = false; broken_mods_ = -1;
-          mods_status_ = std::string(on ? i18n::T("Mod opcional activado: ", "Optional mod enabled: ")
-                                        : i18n::T("Mod opcional desactivado: ", "Optional mod disabled: ")) + titulo;
-        }
+        ImGui::BeginDisabled(busy);
+        if (ImGui::Checkbox("##opc_on", &on)) SetSelection({{m.carpeta, on}});
+        ImGui::EndDisabled();
         if (ImGui::IsItemHovered())
           ImGui::SetTooltip("%s", m.activo ? i18n::T("Activado: se usa al pulsar JUGAR. Quita la marca para apagarlo.",
                                                      "On: used when you press PLAY. Untick to turn it off.")
@@ -4121,7 +4704,7 @@ void LauncherDialog::DrawModsTab() {
           }
         }
         const std::string desc = dbz3::opcional::Descripcion(m, idioma);
-        if (!desc.empty()) ImGui::TextDisabled("%s", desc.c_str());
+        if (!desc.empty()) ui::Hint(desc.c_str());
         ImGui::PopID();
       }
       ImGui::Separator();
@@ -4162,9 +4745,16 @@ void LauncherDialog::DrawModsTab() {
     ImGui::Spacing();
     // Herramienta de creadores: plegada (antes ocupaba media pestana y la lista de mods quedaba abajo).
     const bool tex_open = ImGui::CollapsingHeader(
-        (std::string(i18n::T("Crear tu propio pack de texturas (PNG)", "Make your own texture pack (PNG)")) +
+        (std::string(inicio::Texto("Herramientas: pack de texturas propio y escenarios de PS2",
+          "Tools: your own texture pack and PS2 stages",
+          "Outils : votre pack de textures et décors PS2",
+          "Werkzeuge: eigenes Texturpaket und PS2-Stages",
+          "Strumenti: il tuo pack di texture e scenari PS2",
+          "Ferramentas: seu pacote de texturas e cenários de PS2",
+          "ツール：自作テクスチャパックとPS2ステージ")) +
          "###tex_easy").c_str(),
-        dbz3::settings::TextureDumpEnabled() ? ImGuiTreeNodeFlags_DefaultOpen : 0);
+        dbz3::settings::TextureDumpEnabled() || mod_pipeline_.StagesReport().failed > 0
+            ? ImGuiTreeNodeFlags_DefaultOpen : 0);
     if (tex_open) {
     ImGui::TextWrapped("%s", i18n::T(
         "1. Activa 'Capturar texturas' y juega hasta ver lo que quieres cambiar.\n"
@@ -4245,219 +4835,7 @@ void LauncherDialog::DrawModsTab() {
                                    "stutter. If that happens, turn them off."));
       }
     }
-    }   // tex_open
-  }
-  ImGui::Separator();
-
-  // --- Search + bulk actions toolbar ---------------------------------------
-  {
-    ImGui::SetNextItemWidth(280);
-    ImGui::InputTextWithHint("##mods_search",
-                             i18n::T("Buscar por nombre, autor, origen...",
-                                     "Search by name, author, source..."),
-                             mods_search_buf_, sizeof(mods_search_buf_));
-    ImGui::SameLine();
-    if (ImGui::Button(i18n::T("Activar todos", "Enable all"), ImVec2(0, 0))) {
-      for (dbz3::ModInfo& m : mods_cache_) {
-        if (!m.enabled) dbz3::SetModEnabled(m.name, true);
-        m.enabled = true;
-      }
-      mods_loaded_ = false; broken_mods_ = -1;
-      mods_status_ =
-          std::string(i18n::T("Todos los mods activados.", "All mods enabled."));
-    }
-    ImGui::SameLine();
-    if (ImGui::Button(i18n::T("Desactivar todos", "Disable all"), ImVec2(0, 0))) {
-      for (dbz3::ModInfo& m : mods_cache_) {
-        if (m.enabled) dbz3::SetModEnabled(m.name, false);
-        m.enabled = false;
-      }
-      mods_loaded_ = false; broken_mods_ = -1;
-      mods_status_ = std::string(i18n::T("Todos los mods desactivados (juego original).",
-                                         "All mods disabled (original game)."));
-    }
-    ImGui::SameLine();
-    if (ImGui::Button(i18n::T("Refrescar", "Refresh"), ImVec2(0, 0))) {
-      mods_loaded_ = false; broken_mods_ = -1;
-      mods_status_ =
-          std::string(i18n::T("Lista de mods actualizada.", "Mod list refreshed."));
-    }
-    ImGui::SameLine();
-    if (ImGui::Button(i18n::T("Abrir carpeta", "Open folder"), ImVec2(0, 0))) {
-      const std::filesystem::path mods_dir = dbz3::ModsRoot();
-      std::error_code ec;
-      std::filesystem::create_directories(mods_dir, ec);
-      OpenFolder(mods_dir);
-    }
-    ImGui::Spacing();
-  }
-
-  // --- Mods center: profiles + install from .zip ---------------------------
-  {
-    const std::vector<std::string> profiles = dbz3::ListProfiles();
-    std::string cur = dbz3::settings::ModProfile();
-    bool cur_valid = (cur == "vanilla");
-    if (!cur_valid) {
-      for (const auto& p : profiles) {
-        if (p == cur) {
-          cur_valid = true;
-          break;
-        }
-      }
-    }
-    if (!cur_valid) {
-      cur = "vanilla";
-    }
-
-    ImGui::Text("%s", i18n::T("Perfil:", "Profile:"));
-    ImGui::SameLine();
-    ImGui::SetNextItemWidth(200);
-    const char* vanilla_label = i18n::T("Original (sin mods)", "Original (no mods)");
-    // "vanilla" con mods activados a mano no es "sin mods": se dice que no hay perfil elegido
-    const char* profile_preview = cur != "vanilla" ? cur.c_str()
-                                  : active_mods_ > 0 ? i18n::T("Ninguno (a mano)", "None (manual)")
-                                                     : vanilla_label;
-    if (ImGui::BeginCombo("##mod_profile", profile_preview)) {
-      ImGui::InputTextWithHint("##profiles_filter", i18n::T("Filtrar perfiles...", "Filter profiles..."),
-                               profiles_search_, sizeof(profiles_search_));
-      if (ImGui::Selectable(vanilla_label, cur == "vanilla")) {
-        if (cur != "vanilla") {
-          dbz3::ApplyProfile("vanilla");
-          dbz3::settings::SetModProfile("vanilla");
-          mods_loaded_ = false; broken_mods_ = -1;
-          mods_status_ = std::string(i18n::T(
-              "Juego original: todos los mods desactivados (no se borra ninguno).",
-              "Original game: all mods turned off (none is deleted)."));
-        }
-      }
-      int profiles_shown = 0;
-      for (const auto& p : profiles) {
-        if (!IContains(p, profiles_search_)) continue;
-        ++profiles_shown;
-        if (ImGui::Selectable(p.c_str(), cur == p)) {
-          dbz3::ApplyProfile(p);
-          dbz3::settings::SetModProfile(p);
-          mods_loaded_ = false; broken_mods_ = -1;
-          mods_status_ =
-              std::string(i18n::T("Perfil aplicado: ", "Profile applied: ")) + p;
-        }
-      }
-      if (!profiles_shown && profiles_search_[0]) ImGui::TextDisabled("%s", i18n::T("Sin resultados.", "No results."));
-      ImGui::EndCombo();
-    }
-    if (ImGui::IsItemHovered()) {
-      ImGui::SetTooltip("%s", i18n::T(
-          "Un perfil guarda qué mods tienes activos para cambiar de golpe (por ejemplo, uno para jugar online). "
-          "«Original (sin mods)» los desactiva todos.",
-          "A profile remembers which mods are on, to switch all at once (for example, one for online). "
-          "'Original (no mods)' turns them all off."));
-    }
-    ImGui::SameLine();
-    if (ImGui::Button(i18n::T("Guardar como...", "Save as..."), ImVec2(0, 0))) {
-      new_profile_buf_[0] = '\0';
-      profile_name_dialog_ = true;
-    }
-    ImGui::SameLine();
-    if (cur != "vanilla") {
-      if (ImGui::Button(i18n::T("Borrar perfil", "Delete profile"), ImVec2(0, 0))) {
-        ImGui::OpenPopup("###confirm_delprofile");
-      }
-      if (ConfirmModal((std::string(i18n::T("Borrar perfil", "Delete profile")) + "###confirm_delprofile").c_str(),
-                       i18n::T("Borrar este perfil? Tus mods no se borran: solo la lista de cuales "
-                               "estan activos.",
-                               "Delete this profile? Your mods are not deleted: only the list of "
-                               "which ones are on."),
-                       i18n::T("Si, borrar", "Yes, delete"))) {
-        dbz3::DeleteProfile(cur);
-        dbz3::settings::SetModProfile("vanilla");
-        mods_loaded_ = false; broken_mods_ = -1;
-        mods_status_ =
-            std::string(i18n::T("Perfil borrado: ", "Profile deleted: ")) + cur;
-      }
-    }
-
-    // Install from zip (right-aligned).
-    ImGui::SameLine();
-    ImGui::SetCursorPosX(ImGui::GetWindowWidth() - 16.0f - 200.0f);
-    if (ImGui::Button(i18n::T("Instalar mod (.zip)...", "Install mod (.zip)..."),
-                      ImVec2(200, 0))) {
-      std::string picked;
-      const std::string mods_dir = dbz3::ModsRoot().string();
-      if (PickFile(picked, i18n::T("Archivo de mod (.zip)", "Mod zip file (.zip)"),
-                   "*.zip", mods_dir)) {
-        std::string modname, err;
-        if (dbz3::InstallModFromZip(picked, modname, err)) {
-          mods_status_ =
-              std::string(i18n::T("Mod instalado: ", "Mod installed: ")) + modname;
-          mods_loaded_ = false; broken_mods_ = -1;
-        } else {
-          mods_status_ =
-              std::string(i18n::T("Error al instalar el mod: ",
-                                  "Error installing mod: ")) + err;
-        }
-      }
-    }
-    if (ImGui::IsItemHovered()) {
-      ImGui::SetTooltip("%s", i18n::T(
-          "Elige el .zip del mod que has descargado: se instala y se activa solo. También puedes "
-          "arrastrar el .zip a esta ventana.",
-          "Pick the .zip of the mod you downloaded: it is installed and turned on by itself. You can also "
-          "drag the .zip onto this window."));
-    }
-
-    // Save-as-profile dialog.
-    if (profile_name_dialog_) {
-      ImGui::Text("%s", i18n::T("Guardar estado actual como perfil:",
-                                "Save current state as profile:"));
-      ImGui::SetNextItemWidth(300);
-      ImGui::InputText("##new_profile", new_profile_buf_, sizeof(new_profile_buf_));
-      ImGui::SameLine();
-      if (ImGui::Button(i18n::T("Guardar", "Save"), ImVec2(0, 0))) {
-        std::string pname = new_profile_buf_;
-        while (!pname.empty() &&
-               (pname.back() == ' ' || pname.back() == '\t')) {
-          pname.pop_back();
-        }
-        static std::string overwrite_warned;   // 2a pulsacion = sustituir
-        const std::vector<std::string> profs = dbz3::ListProfiles();
-        const bool exists = std::find(profs.begin(), profs.end(), pname) != profs.end();
-        if (pname.empty() || pname == "vanilla") {
-          mods_status_ =
-              std::string(i18n::T("Nombre de perfil invalido.",
-                                  "Invalid profile name."));
-        } else if (exists && overwrite_warned != pname) {
-          overwrite_warned = pname;
-          mods_status_ = i18n::T("Ya existe un perfil con ese nombre: pulsa Guardar otra vez para sustituirlo.",
-                                 "A profile with that name exists: press Save again to replace it.");
-        } else {
-          overwrite_warned.clear();
-          std::vector<std::string> enabled;
-          for (const dbz3::ModInfo& m : dbz3::ListMods(false)) {
-            if (m.enabled) enabled.push_back(m.name);
-          }
-          dbz3::SaveProfile(pname, enabled);
-          dbz3::settings::SetModProfile(pname);
-          mods_status_ =
-              std::string(i18n::T("Perfil guardado: ", "Profile saved: ")) + pname;
-          profile_name_dialog_ = false;
-        }
-      }
-      ImGui::SameLine();
-      if (ImGui::Button(i18n::T("Cancelar", "Cancel"), ImVec2(0, 0))) {
-        profile_name_dialog_ = false;
-      }
-    }
-
-    // Transient status line (click to dismiss).
-    if (!mods_status_.empty()) {
-      ImGui::PushTextWrapPos(0.0f);
-      ImGui::TextColored(IsBadStatus(mods_status_) ? kGold : kOk, "%s", mods_status_.c_str());
-      ImGui::PopTextWrapPos();
-      if (ImGui::IsItemClicked()) {
-        mods_status_.clear();
-      }
-    }
-
+    ImGui::Separator();
     // G11: estado del paso de escenarios de PS2, visible sin abrir el registro. La linea se guarda en
     // mods/_escenarios_ps2.txt y sobrevive al reinicio del launcher.
     const ModPipeline::StageReport stages = mod_pipeline_.StagesReport();
@@ -4501,22 +4879,242 @@ void LauncherDialog::DrawModsTab() {
           "Rebuilds the PS2 stages (B1, B2 and Infinite World) from your ISOs. Use it if a stage looks wrong "
           "after updating. The current ones are kept in mods/_respaldo_escenarios."));
     }
+    }   // tex_open
   }
   ImGui::Separator();
 
-  // Apply the search filter over the cached list.
-  std::vector<dbz3::ModInfo> mods;
+  // El lote sigue afectando a toda la biblioteca, incluso con una búsqueda activa.
   {
-    const std::string query = mods_search_buf_;
-    for (const dbz3::ModInfo& m : mods_cache_) {
-      if (IContains(m.name, query) || IContains(m.display_name, query) ||
-          IContains(m.description, query) || IContains(m.author, query) ||
-          IContains(m.source, query) || IContains(m.target, query) ||
-          IContains(dbz3::ModTypeLabel(m.type), query)) {
-        mods.push_back(m);
+    const char* enable = i18n::T("Activar todos", "Enable all");
+    const char* disable = i18n::T("Desactivar todos", "Disable all");
+    ImGui::BeginDisabled(busy || !mods_ready_ || !mods_loaded_ || mods_cache_.empty());
+    if (ImGui::Button(enable)) {
+      mods_bulk_on_ = true;
+      ImGui::OpenPopup("###mods_bulk");
+    }
+    ImGui::SameLine();
+    if (ImGui::Button(disable)) {
+      mods_bulk_on_ = false;
+      ImGui::OpenPopup("###mods_bulk");
+    }
+    const char* action = mods_bulk_on_ ? enable : disable;
+    if (ConfirmModal((std::string(action) + "###mods_bulk").c_str(),
+                     i18n::T("Se cambiarán todos los mods instalados, incluso los ocultos por los filtros. Los perfiles se conservan.",
+                             "This changes all installed mods, including hidden results. Saved profiles are kept."),
+                     action)) {
+      ModSelection changes;
+      for (const auto& m : mods_cache_) if (m.enabled != mods_bulk_on_) changes[m.name] = mods_bulk_on_;
+      SetSelection(changes);
+    }
+    ImGui::SameLine();
+    ImGui::BeginDisabled(mods_undo_.empty());
+    if (ImGui::Button(i18n::T("Deshacer", "Undo"))) SetSelection(mods_undo_, true);
+    ImGui::EndDisabled();
+    ImGui::EndDisabled();
+    if (ImGui::GetWindowWidth() - ImGui::GetItemRectMax().x + ImGui::GetWindowPos().x > 310.0f)
+      ImGui::SameLine();
+    if (ImGui::Button(i18n::T("Refrescar", "Refresh"), ImVec2(0, 0))) {
+      mods_loaded_ = false; broken_mods_ = -1;
+      mods_status_ =
+          std::string(i18n::T("Lista de mods actualizada.", "Mod list refreshed."));
+    }
+    ImGui::SameLine();
+    if (ImGui::Button(i18n::T("Abrir carpeta", "Open folder"), ImVec2(0, 0))) {
+      const std::filesystem::path mods_dir = dbz3::ModsRoot();
+      std::error_code ec;
+      std::filesystem::create_directories(mods_dir, ec);
+      OpenFolder(mods_dir);
+    }
+    ImGui::Spacing();
+  }
+
+  // --- Mods center: profiles + install from .zip ---------------------------
+  {
+    const std::vector<std::string> profiles = dbz3::ListProfiles();
+    std::string cur = dbz3::settings::ModProfile();
+    bool cur_valid = (cur == "vanilla");
+    if (!cur_valid) {
+      for (const auto& p : profiles) {
+        if (p == cur) {
+          cur_valid = true;
+          break;
+        }
+      }
+    }
+    if (!cur_valid) {
+      cur = "vanilla";
+    }
+
+    ImGui::Text("%s", i18n::T("Perfil:", "Profile:"));
+    ImGui::SameLine();
+    ImGui::SetNextItemWidth(180);
+    const char* vanilla_label = i18n::T("Original (sin mods)", "Original (no mods)");
+    // "vanilla" con mods activados a mano no es "sin mods": se dice que no hay perfil elegido
+    const char* profile_preview = cur != "vanilla" ? cur.c_str()
+                                  : active_mods_ > 0 ? i18n::T("Ninguno (a mano)", "None (manual)")
+                                                     : vanilla_label;
+    if (ImGui::BeginCombo("##mod_profile", profile_preview)) {
+      ImGui::InputTextWithHint("##profiles_filter", i18n::T("Filtrar perfiles...", "Filter profiles..."),
+                               profiles_search_, sizeof(profiles_search_));
+      if (ImGui::Selectable(vanilla_label, cur == "vanilla")) {
+        if (cur != "vanilla") {
+          mods_undo_.clear();
+          dbz3::ApplyProfile("vanilla");
+          dbz3::settings::SetModProfile("vanilla");
+          mods_loaded_ = false; broken_mods_ = -1;
+          mods_status_ = std::string(i18n::T(
+              "Juego original: todos los mods desactivados (no se borra ninguno).",
+              "Original game: all mods turned off (none is deleted)."));
+        }
+      }
+      int profiles_shown = 0;
+      for (const auto& p : profiles) {
+        if (!IContains(p, profiles_search_)) continue;
+        ++profiles_shown;
+        if (ImGui::Selectable(p.c_str(), cur == p)) {
+          mods_undo_.clear();
+          dbz3::ApplyProfile(p);
+          dbz3::settings::SetModProfile(p);
+          mods_loaded_ = false; broken_mods_ = -1;
+          mods_status_ =
+              std::string(i18n::T("Perfil aplicado: ", "Profile applied: ")) + p;
+        }
+      }
+      if (!profiles_shown && profiles_search_[0]) ImGui::TextDisabled("%s", i18n::T("Sin resultados.", "No results."));
+      ImGui::EndCombo();
+    }
+    if (ImGui::IsItemHovered()) {
+      ImGui::SetTooltip("%s", i18n::T(
+          "Un perfil guarda qué mods tienes activos para cambiar de golpe (por ejemplo, uno para jugar online). "
+          "«Original (sin mods)» los desactiva todos.",
+          "A profile remembers which mods are on, to switch all at once (for example, one for online). "
+          "'Original (no mods)' turns them all off."));
+    }
+    ImGui::SameLine();
+    if (ImGui::Button(i18n::T("Guardar como...", "Save as..."), ImVec2(0, 0))) {
+      new_profile_buf_[0] = '\0';
+      profile_overwrite_.clear();
+      profile_name_dialog_ = true;
+    }
+    if (cur != "vanilla") {
+      ImGui::SameLine();
+      if (ImGui::Button(i18n::T("Borrar perfil", "Delete profile"), ImVec2(0, 0))) {
+        ImGui::OpenPopup("###confirm_delprofile");
+      }
+      if (ConfirmModal((std::string(i18n::T("Borrar perfil", "Delete profile")) + "###confirm_delprofile").c_str(),
+                       i18n::T("Borrar este perfil? Tus mods no se borran: solo la lista de cuales "
+                               "estan activos.",
+                               "Delete this profile? Your mods are not deleted: only the list of "
+                               "which ones are on."),
+                       i18n::T("Si, borrar", "Yes, delete"))) {
+        if (!dbz3::DeleteProfile(cur)) {
+          mods_status_ = i18n::T("Error al cambiar el perfil. Comprueba los permisos de la carpeta.",
+                                 "Profile change failed. Check folder permissions.");
+        } else {
+          dbz3::settings::SetModProfile("vanilla");
+          mods_loaded_ = false; broken_mods_ = -1;
+          mods_status_ = std::string(i18n::T("Perfil borrado: ", "Profile deleted: ")) + cur;
+        }
+      }
+    }
+
+    if (ImGui::GetWindowWidth() - ImGui::GetItemRectMax().x + ImGui::GetWindowPos().x > 248.0f)
+      ImGui::SameLine(ImGui::GetWindowWidth() - 230.0f);
+    if (ImGui::Button(i18n::T("Instalar mod (.zip)...", "Install mod (.zip)..."),
+                      ImVec2(200, 0))) {
+      std::string picked;
+      const std::string mods_dir = dbz3::ModsRoot().string();
+      if (PickFile(picked, i18n::T("Archivo de mod (.zip)", "Mod zip file (.zip)"),
+                   "*.zip", mods_dir)) {
+        std::string modname, err;
+        if (whatif::Recibir(std::filesystem::u8path(picked))) {
+        } else if (dbz3::InstallModFromZip(picked, modname, err)) {
+          mods_status_ =
+              std::string(i18n::T("Mod instalado: ", "Mod installed: ")) + modname;
+          mods_loaded_ = false; broken_mods_ = -1;
+        } else {
+          mods_status_ =
+              std::string(i18n::T("Error al instalar el mod: ",
+                                  "Error installing mod: ")) + err;
+        }
+      }
+    }
+    if (ImGui::IsItemHovered()) {
+      ImGui::SetTooltip("%s", i18n::T(
+          "Elige el .zip del mod que has descargado: se instala y se activa solo. También puedes "
+          "arrastrar el .zip a esta ventana.",
+          "Pick the .zip of the mod you downloaded: it is installed and turned on by itself. You can also "
+          "drag the .zip onto this window."));
+    }
+
+    // Save-as-profile dialog.
+    if (profile_name_dialog_) {
+      ImGui::Text("%s", i18n::T("Guardar estado actual como perfil:",
+                                "Save current state as profile:"));
+      ImGui::SetNextItemWidth(300);
+      if (ImGui::InputText("##new_profile", new_profile_buf_, sizeof(new_profile_buf_))) profile_overwrite_.clear();
+      ImGui::SameLine();
+      if (ImGui::Button(i18n::T("Guardar", "Save"), ImVec2(0, 0))) {
+        std::string pname = new_profile_buf_;
+        while (!pname.empty() &&
+               (pname.back() == ' ' || pname.back() == '\t')) {
+          pname.pop_back();
+        }
+        const std::vector<std::string> profs = dbz3::ListProfiles();
+        const bool exists = std::find(profs.begin(), profs.end(), pname) != profs.end();
+        if (pname.empty() || pname == "vanilla") {
+          mods_status_ =
+              std::string(i18n::T("Nombre de perfil invalido.",
+                                  "Invalid profile name."));
+        } else if (exists && profile_overwrite_ != pname) {
+          profile_overwrite_ = pname;
+          mods_status_ = i18n::T("Ya existe un perfil con ese nombre: pulsa Guardar otra vez para sustituirlo.",
+                                 "A profile with that name exists: press Save again to replace it.");
+        } else {
+          profile_overwrite_.clear();
+          std::vector<std::string> enabled;
+          for (const dbz3::ModInfo& m : dbz3::ListMods(false)) {
+            if (m.enabled) enabled.push_back(m.name);
+          }
+          // Un perfil vacío no se recupera al leer profiles.txt. No sustituir uno existente.
+          if (enabled.empty()) {
+            mods_status_ = i18n::T("Para jugar sin mods, elige Original. El perfil no se ha guardado.",
+                                   "Choose Original to play without mods. The profile was not saved.");
+          } else if (dbz3::SaveProfile(pname, enabled)) {
+            dbz3::settings::SetModProfile(pname);
+            mods_status_ = std::string(i18n::T("Perfil guardado: ", "Profile saved: ")) + pname;
+            profile_name_dialog_ = false;
+          } else {
+            mods_status_ = i18n::T("Error al cambiar el perfil. Comprueba los permisos de la carpeta.",
+                                   "Profile change failed. Check folder permissions.");
+          }
+        }
+      }
+      ImGui::SameLine();
+      if (ImGui::Button(i18n::T("Cancelar", "Cancel"), ImVec2(0, 0))) {
+        profile_name_dialog_ = false;
+      }
+    }
+
+    // Transient status line (click to dismiss).
+    if (!mods_status_.empty()) {
+      ImGui::PushTextWrapPos(0.0f);
+      const bool error = IsBadStatus(mods_status_) ||
+          mods_status_ == i18n::T("Para jugar sin mods, elige Original. El perfil no se ha guardado.",
+                                   "Choose Original to play without mods. The profile was not saved.") ||
+          mods_status_ == i18n::T("Error al cambiar los mods. Revisa la lista actualizada.",
+                                   "Could not change mods. Check the refreshed list.") ||
+          mods_status_ == i18n::T("Error al cambiar el perfil. Comprueba los permisos de la carpeta.",
+                                   "Profile change failed. Check folder permissions.");
+      ImGui::TextColored(error ? kGold : kOk, "%s", mods_status_.c_str());
+      ImGui::PopTextWrapPos();
+      if (ImGui::IsItemClicked()) {
+        mods_status_.clear();
       }
     }
   }
+  ImGui::Separator();
+
   if (!mods_ready_) {
     ImGui::TextDisabled("%s", i18n::T("Leyendo tus mods...", "Reading your mods..."));
     ImGui::EndChild();
@@ -4544,7 +5142,8 @@ void LauncherDialog::DrawModsTab() {
       if (PickFile(picked, i18n::T("Archivo de mod (.zip)", "Mod zip file (.zip)"),
                    "*.zip", dbz3::ModsRoot().string())) {
         std::string modname, err;
-        if (dbz3::InstallModFromZip(picked, modname, err)) {
+        if (whatif::Recibir(std::filesystem::u8path(picked))) {
+        } else if (dbz3::InstallModFromZip(picked, modname, err)) {
           mods_status_ =
               std::string(i18n::T("Mod instalado: ", "Mod installed: ")) + modname;
           mods_loaded_ = false; broken_mods_ = -1;
@@ -4562,54 +5161,93 @@ void LauncherDialog::DrawModsTab() {
     return;
   }
 
-  if (mods.empty()) {
-    ImGui::TextDisabled(i18n::T("Ningun mod coincide con la busqueda.",
-                                "No mod matches the search."));
-    ImGui::EndChild();
-    return;
+  // La búsqueda no altera los totales ni el orden del escaneo. Las incidencias van en su fila.
+  std::map<std::string, std::string> versions;
+  for (const auto& w : g_mod_version_warnings) versions[w.mod] = mod_version::WarningText(w);
+  std::map<std::string, std::vector<const dbz3::ModConflict*>> conflicts;
+  std::map<std::string, const char*> titles;
+  if (mods_loaded_ && !mods_scan_) {
+    if (!mods_conflicts_.empty())
+      for (const auto& m : mods_cache_)
+        titles[m.name] = m.display_name.empty() ? m.name.c_str() : m.display_name.c_str();
+    for (const auto& c : mods_conflicts_) {
+      if (!titles.count(c.winner) || !titles.count(c.loser)) continue;
+      conflicts[c.winner].push_back(&c);
+      conflicts[c.loser].push_back(&c);
+    }
   }
+  auto reset = [&] {
+    mods_filter_ = 0;
+    mods_search_buf_[0] = 0;
+    mods_pair_a_.clear();
+    mods_pair_b_.clear();
+  };
+  const char* labels[] = {i18n::T("Todos", "All"), i18n::T("Activos", "Enabled mods"),
+                          i18n::T("Inactivos", "Disabled mods"), i18n::T("Con avisos", "With warnings"),
+                          i18n::T("Conflictos", "Conflicts")};
+  ImGui::SetNextItemWidth(std::max(120.0f, ImGui::GetContentRegionAvail().x - 310.0f));
+  if (ImGui::InputTextWithHint("##mods_search", i18n::T("Buscar por nombre, autor, origen...",
+                                                        "Search by name, author, source..."),
+                               mods_search_buf_, sizeof(mods_search_buf_))) mods_pair_a_.clear();
+  ImGui::SameLine();
+  ImGui::SetNextItemWidth(178);
+  if (ImGui::Combo("##mods_state", &mods_filter_, labels, 5)) mods_pair_a_.clear();
+  ImGui::SameLine();
+  if (ImGui::Button(i18n::T("Limpiar", "Clear"))) reset();
 
-  int enabled_count = 0;
-  for (const dbz3::ModInfo& mod : mods) {
-    if (mod.enabled) ++enabled_count;
+  std::vector<const dbz3::ModInfo*> mods;
+  int enabled = 0, issues = 0;
+  const std::string query = mods_search_buf_;
+  const auto runtime = dbz3::launcher::CurrentVersion();
+  for (const auto& m : mods_cache_) {
+    if (m.enabled) ++enabled;
+    const bool conflict = conflicts.count(m.name) != 0;
+    const bool other = !m.made_for.empty() && !runtime.empty() && m.made_for != runtime;
+    const bool issue = conflict || !m.problems.empty() || missing_iso.count(m.name) ||
+                       versions.count(m.name) || other;
+    if (issue) ++issues;
+    if (!mods_pair_a_.empty() && m.name != mods_pair_a_ && m.name != mods_pair_b_) continue;
+    if (!MatchesModState(mods_filter_, m.enabled, issue, conflict)) continue;
+    if (IContains(m.name, query) || IContains(m.display_name, query) ||
+        IContains(m.description, query) || IContains(m.author, query) || IContains(m.source, query) ||
+        IContains(m.target, query) || IContains(dbz3::ModTypeLabel(m.type), query) ||
+        IContains(ModTypeLabelText(m.type), query)) mods.push_back(&m);
   }
-  ImGui::TextColored(ImVec4(0.80f, 0.80f, 0.80f, 1.0f),
-                     i18n::T("Mods: %d  ·  activados: %d", "Mods: %d  ·  enabled: %d"),
-                     static_cast<int>(mods.size()), enabled_count);
-  int broken = 0;
-  for (const dbz3::ModInfo& mod : mods) {
-    if (mod.enabled && !mod.problems.empty()) ++broken;
-  }
-  if (broken) {
-    ImGui::SameLine();
-    ImGui::TextColored(kGold, i18n::T("  -  %d con problemas (en amarillo, abajo)",
-                                      "  -  %d with problems (in yellow, below)"), broken);
-  }
-  if (mods_scan_) {
+  ImGui::Text("%s  %d", i18n::T("Instalados", "Installed mods"), int(mods_cache_.size()));
+  ImGui::SameLine();
+  ImGui::TextColored(kOk, "%s  %d", labels[1], enabled);
+  ImGui::SameLine();
+  ImGui::TextColored(issues ? kGold : kTextDim, "%s  %d", labels[3], issues);
+  if (mods_scan_ || !mods_loaded_) {
     ImGui::SameLine();
     ImGui::TextDisabled("%s", i18n::T("  (actualizando la lista...)", "  (updating the list...)"));
+  } else if (!conflicts.empty()) {
+    ImGui::SameLine();
+    if (ImGui::SmallButton((std::string(labels[4]) + "  " + std::to_string(mods_conflicts_.size())).c_str())) {
+      reset();
+      mods_filter_ = 4;
+    }
   }
-  // A9: dos mods que cambian lo mismo -> se dice cual se ve (el mismo orden que usa el juego)
-  for (const auto& c : mods_conflicts_) {
-    ImGui::TextColored(kGold, i18n::T("Se pisan: se ve '%s' en lugar de '%s' (%d cosas). Desactiva uno si quieres el otro.",
-                                      "Overlap: '%s' is shown instead of '%s' (%d items). Disable one to get the other."),
-                       c.winner.c_str(), c.loser.c_str(), c.resources);
-  }
-  ImGui::Separator();
+  if (!mods_pair_a_.empty()) ui::Hint(i18n::T("Solo se muestran estos dos mods. Pulsa Limpiar para volver.",
+                                              "Only these two mods are shown. Press Clear to go back."));
+  if (mods.empty()) ImGui::TextDisabled("%s", i18n::T("Sin resultados.", "No results."));
+  else if (mods.size() != mods_cache_.size())
+    ImGui::TextDisabled("%d / %d", int(mods.size()), int(mods_cache_.size()));
 
   const float table_w = ImGui::GetContentRegionAvail().x;
-  if (ImGui::BeginTable("##mods_table", 4,
+  if (!mods.empty() && ImGui::BeginTable("##mods_table", 4,
                         ImGuiTableFlags_BordersInnerV | ImGuiTableFlags_RowBg |
                             ImGuiTableFlags_PadOuterX |
                             ImGuiTableFlags_NoHostExtendX)) {
     ImGui::TableSetupColumn("", ImGuiTableColumnFlags_WidthFixed, 28.0f);
     ImGui::TableSetupColumn(i18n::T("Mod", "Mod"), ImGuiTableColumnFlags_WidthStretch);
-    ImGui::TableSetupColumn(i18n::T("Tipo", "Type"), ImGuiTableColumnFlags_WidthFixed,
-                            std::min(130.0f, table_w * 0.18f));
-    ImGui::TableSetupColumn("", ImGuiTableColumnFlags_WidthFixed, 150.0f);
+    ImGui::TableSetupColumn(i18n::T("Estado", "Status"), ImGuiTableColumnFlags_WidthFixed,
+                            std::min(175.0f, table_w * 0.24f));
+    ImGui::TableSetupColumn("", ImGuiTableColumnFlags_WidthFixed, table_w < 800 ? 125.0f : 176.0f);
     ImGui::TableHeadersRow();
 
-    for (const dbz3::ModInfo& mod : mods) {
+    for (const dbz3::ModInfo* item : mods) {
+      const auto& mod = *item;
       ImGui::TableNextRow();
       const float row_h = ImGui::GetFrameHeight() + ImGui::GetStyle().CellPadding.y;
 
@@ -4617,13 +5255,10 @@ void LauncherDialog::DrawModsTab() {
       bool current = mod.enabled;
       ImGui::SetCursorPosY(ImGui::GetCursorPosY() +
                            (row_h - ImGui::GetFrameHeight()) * 0.5f);
-      if (ImGui::Checkbox(("##mod_" + mod.name).c_str(), &current)) {
-        dbz3::SetModEnabled(mod.name, current);
-        if (current) dbz3::StampModVersion(mod.name, dbz3::launcher::CurrentVersion());
-        for (dbz3::ModInfo& c : mods_cache_)
-          if (c.name == mod.name) c.enabled = current;   // se ve ya; la lista nueva llega en segundo plano
-        mods_loaded_ = false; broken_mods_ = -1;
-      }
+      ImGui::BeginDisabled(busy);
+      if (ImGui::Checkbox(("##mod_" + mod.name).c_str(), &current))
+        SetSelection({{mod.name, current}}, false, true);
+      ImGui::EndDisabled();
       if (ImGui::IsItemHovered())
         ImGui::SetTooltip("%s", mod.enabled ? i18n::T("Activado: se usa al pulsar JUGAR. Quita la marca para apagarlo.",
                                                       "On: used when you press PLAY. Untick to turn it off.")
@@ -4633,39 +5268,50 @@ void LauncherDialog::DrawModsTab() {
       ImGui::TableSetColumnIndex(1);
       const std::string& title =
           mod.display_name.empty() ? mod.name : mod.display_name;
-      ImVec4 title_col = mod.enabled ? ImVec4(1.0f, 1.0f, 1.0f, 1.0f)
-                                     : ImVec4(0.55f, 0.55f, 0.55f, 1.0f);
-      ImGui::PushStyleColor(ImGuiCol_Text, title_col);
-      if (ImGui::Selectable((title + "##card_" + mod.name).c_str(), false, 0,
-                            ImVec2(ImGui::CalcTextSize(title.c_str()).x, 0.0f)))
-        mod_card_ = mod.name;
-      ImGui::PopStyleColor();
+      ImGui::PushID(mod.name.c_str());
+      const float width = std::max(1.0f, ImGui::GetContentRegionAvail().x);
+      const auto pos = ImGui::GetCursorScreenPos();
+      const auto size = ImGui::CalcTextSize(title.c_str(), nullptr, false, width);
+      if (ImGui::Selectable("##card", false, 0, ImVec2(width, size.y))) mod_card_ = mod.name;
+      ImGui::GetWindowDrawList()->AddText(ImGui::GetFont(), ImGui::GetFontSize(), pos,
+          ImGui::GetColorU32(mod.enabled ? kTextMain : kTextDim), title.c_str(), nullptr, width);
       if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", i18n::T("Ver la ficha del mod", "See the mod's card"));
-      if (mod.type == "generado") {
-        ImGui::TextDisabled("%s", i18n::T(
-            "Se crea solo con los personajes nuevos activos (pestana Personajes). "
-            "No hace falta tocarlo.",
-            "Built automatically from the enabled new characters (New characters tab). "
-            "No need to touch it."));
-      } else if (mod.type == "personaje") {
-        ImGui::TextDisabled("%s", i18n::T("Personaje nuevo: se edita en la pestana Personajes "
-                                          "(boton Editar de la derecha).",
-                                          "New character: edit it in the New characters tab "
-                                          "(Edit button on the right)."));
+      if (!mod.author.empty()) ui::Hint(mod.author.c_str());
+      if (mod.type == "generado") ui::Hint(i18n::T(
+          "Se crea solo con los personajes nuevos activos (pestana Personajes). No hace falta tocarlo.",
+          "Built automatically from the enabled new characters (New characters tab). No need to touch it."));
+      if (auto it = missing_iso.find(mod.name); it != missing_iso.end()) {
+        ImGui::TextWrapped("%s", it->second == 2 ? i18n::T("Necesita tu ISO de Infinite World.", "Needs your Infinite World ISO.")
+                                                : i18n::T("Necesita tu ISO de Budokai 2.", "Needs your Budokai 2 ISO."));
+        if (ImGui::SmallButton(i18n::T("Elegir ISO", "Pick ISO"))) {
+          dbz3::pasarela::ElegirIsoPs2(it->second);
+          iso_leido = -10;
+        }
       }
-      if (!mod.description.empty()) {
-        ImGui::TextDisabled("%s", mod.description.c_str());
-      } else if (mod.source.empty() && mod.target.empty()) {
-        ImGui::TextDisabled("%s", mod.name.c_str());
+      ImGui::PushTextWrapPos(0.0f);
+      if (auto it = versions.find(mod.name); it != versions.end())
+        ImGui::TextColored(kGold, "%s", it->second.c_str());
+      else if (!mod.made_for.empty() && !runtime.empty() && mod.made_for != runtime)
+        ImGui::TextColored(kGold, i18n::T("Este mod se hizo con la version %s y este juego es la %s.",
+                                          "This mod was made for version %s and this game is %s."),
+                           mod.made_for.c_str(), runtime.c_str());
+      if (auto it = conflicts.find(mod.name); it != conflicts.end()) {
+        for (const auto* c : it->second) {
+          ImGui::PushID(c);
+          ImGui::TextColored(kGold, i18n::T("Tiene prioridad %s sobre %s. Desmarca el que no quieras usar.",
+                                            "%s takes priority over %s. Untick the one you do not want."),
+                             titles.at(c->winner), titles.at(c->loser));
+          if (mods_pair_a_.empty() && ImGui::SmallButton(i18n::T("Ver ambos", "Show both"))) {
+            reset();
+            mods_pair_a_ = c->winner;
+            mods_pair_b_ = c->loser;
+            ImGui::SetScrollY(0);
+          }
+          ImGui::PopID();
+        }
       }
-      if (!mod.source.empty() || !mod.target.empty()) {
-        std::string route = mod.source;
-        if (!route.empty()) route += " -> ";
-        route += mod.target;
-        ImGui::TextDisabled("%s", route.c_str());
-      }
-ImGui::TextDisabled(i18n::T("%d archivo%s", "%d file%s"), mod.file_count,
-                      mod.file_count == 1 ? "" : i18n::T("s", "s"));
+      ImGui::PopTextWrapPos();
+      ImGui::PopID();
       for (const auto& [kind, detail] : mod.problems) {
         ImGui::PushStyleColor(ImGuiCol_Text, kGold);
         ImGui::TextWrapped("! %s", ModProblemText(kind, detail).c_str());
@@ -4681,22 +5327,12 @@ ImGui::TextDisabled(i18n::T("%d archivo%s", "%d file%s"), mod.file_count,
       }
 
       ImGui::TableSetColumnIndex(2);
-      DrawBadge(ModTypeLabelText(mod.type), ModTypeColorVec(mod.type));
-      ImGui::SameLine();
-      {   // D4: el mod se activo con otra version del juego
-        const std::string ahora = dbz3::launcher::CurrentVersion();
-        if (!mod.made_for.empty() && !ahora.empty() && mod.made_for != ahora) {
-          DrawBadge(i18n::T("OTRA VERSION", "OTHER VERSION"), ImVec4(0.55f, 0.38f, 0.10f, 1.0f));
-          if (ImGui::IsItemHovered()) {
-            ImGui::SetTooltip(i18n::T("Este mod se activo con la version %s y ahora corre la %s: si algo falla, desactivalo.",
-                                      "This mod was enabled on version %s and now version %s is running: disable it if something fails."),
-                              mod.made_for.c_str(), ahora.c_str());
-          }
-          ImGui::SameLine();
-        }
-      }
       if (mod.enabled) ImGui::TextColored(kOk, "%s", i18n::T("ACTIVO", "ON"));
       else ImGui::TextDisabled("%s", i18n::T("APAGADO", "OFF"));
+      const char* type_label = ModTypeLabelText(mod.type);
+      if (ImGui::CalcTextSize(type_label).x + 16 <= ImGui::GetContentRegionAvail().x)
+        DrawBadge(type_label, ModTypeColorVec(mod.type));
+      else ui::Hint(type_label);
       if (ImGui::IsItemHovered()) {
         ImGui::SetTooltip(i18n::T("%s\n%s\nAutor: %s\nVersion: %s\nTipo: %s\nOrigen: %s\nDestino: %s",
                                   "%s\n%s\nAuthor: %s\nVersion: %s\nType: %s\nSource: %s\nTarget: %s"),
@@ -4717,7 +5353,8 @@ ImGui::TextDisabled(i18n::T("%d archivo%s", "%d file%s"), mod.file_count,
       if (ImGui::IsItemHovered()) {
         ImGui::SetTooltip("%s", i18n::T("Abrir carpeta del mod", "Open mod folder"));
       }
-      ImGui::SameLine();
+      if (ImGui::GetContentRegionAvail().x > ImGui::GetItemRectSize().x +
+          ImGui::CalcTextSize(i18n::T("Editar", "Edit")).x + 34) ImGui::SameLine();
       if (ImGui::SmallButton((std::string(i18n::T("Editar", "Edit")) + "##edit_" + mod.name).c_str())) {
         editing_mod_ = true;
         edit_mod_name_ = mod.name;
@@ -4744,10 +5381,9 @@ ImGui::TextDisabled(i18n::T("%d archivo%s", "%d file%s"), mod.file_count,
                                         "Change the mod's name, description, author or version"));
       }
       if (mod.type == "personaje") {
-        ImGui::SameLine();
         ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.45f, 0.25f, 0.55f, 1.0f));
         ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.58f, 0.34f, 0.70f, 1.0f));
-        const bool go = ImGui::SmallButton((std::string(i18n::T("Editar", "Edit")) + "##char_" + mod.name).c_str());
+        const bool go = ImGui::SmallButton((std::string(i18n::T("Personaje", "Character")) + "##char_" + mod.name).c_str());
         ImGui::PopStyleColor(2);
         if (go) {
           nc_selected_ = mod.name;
@@ -4811,7 +5447,7 @@ ImGui::TextDisabled(i18n::T("%d archivo%s", "%d file%s"), mod.file_count,
 }
 
 void LauncherDialog::DrawModelSwapTab() {
-  ImGui::BeginChild("##model_swap", ImVec2(0, -kFooterHeight), ImGuiChildFlags_AlwaysUseWindowPadding);
+  ImGui::BeginChild("##model_swap", ImVec2(0, -kFooterHeight), ImGuiChildFlags_AlwaysUseWindowPadding | ImGuiChildFlags_NavFlattened);
 
   ui::SectionTitle(i18n::T("Cambiar el modelo de un personaje", "Change a character's model"));
   ui::Hint(i18n::T(
@@ -4988,7 +5624,7 @@ constexpr DonorEntry kDonors[] = {
     {8, "Trunks", "Trunks"},                 {9, "Trunks (nino)", "Trunks (kid)"},
     {10, "Krilin", "Krillin"},               {11, "Piccolo", "Piccolo"},
     {12, "Ten Shin Han", "Tien"},            {13, "Yamcha", "Yamcha"},
-    {14, "Mr. Satan", "Hercule"},            {15, "Videl", "Videl"},
+    {14, "Mr. Satan", "Mr. Satan"},            {15, "Videl", "Videl"},
     {16, "Kaio-shin", "Supreme Kai"},        {17, "Uub", "Uub"},
     {18, "Raditz", "Raditz"},                {19, "Nappa", "Nappa"},
     {20, "Ginyu", "Ginyu"},                  {21, "Recoome", "Recoome"},
@@ -5177,6 +5813,14 @@ void LiveBanner(const char* name) {
 
 }  // namespace
 
+const char* NombreLuchador(int id) {   // para whatif_panel.inl
+  for (const auto& d : kDonors)
+    if (d.id == id) return d.Name();
+  return "?";
+}
+
+#include "ki_options.inl"
+
 void SetPreviewDrawer(rex::ui::ImmediateDrawer* drawer) { g_preview_drawer = drawer; }
 bool PickFileDialog(std::string& out, const char* filter_desc, const char* filter_ext) {
 #if REX_PLATFORM_WIN32
@@ -5207,6 +5851,7 @@ LauncherDialog::~LauncherDialog() { SetInGame(false); }
 
 void LauncherDialog::SetInGame(bool in_game) {
   in_game_ = in_game;
+  if (in_game && tab_index_ == inicio::kInicio) tab_index_ = 0;
   auto* input = LauncherInput();
   if (!input) return;
   if (in_game && !input_blocked_) {
@@ -5274,31 +5919,32 @@ void LauncherDialog::PollController(ImGuiIO& io) {
   axis(ImGuiKey_GamepadLStickDown, -pad_->ly / 32767.0f);
   axis(ImGuiKey_GamepadLStickLeft, -pad_->lx / 32767.0f);
   axis(ImGuiKey_GamepadLStickRight, pad_->lx / 32767.0f);
-  constexpr int kTabCount = kLauncherTabCount;
-  if (pressed & 0x0100) tab_request_ = (tab_index_ + kTabCount - 1) % kTabCount;  // LB
-  if (pressed & 0x0200) tab_request_ = (tab_index_ + 1) % kTabCount;              // RB
+  if (ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId | ImGuiPopupFlags_AnyPopupLevel)) return;
+  if (pressed & 0x0100) tab_request_ = inicio::Siguiente(tab_index_, true, in_game_);   // LB
+  if (pressed & 0x0200) tab_request_ = inicio::Siguiente(tab_index_, false, in_game_);  // RB
   if (pressed & 0x0010) pad_play_ = true;                                         // START
 }
 
 void LauncherDialog::DrawInputHints() {
   // Keycaps for whatever was used last: the controller's buttons (in the chosen
   // glyph set) or the keyboard's keys.
-  const std::string set = dbz3::settings::InputGlyphs();
+  const std::string& set = dbz3::ingame::style::IconosMando();
   const bool ps = set == "playstation", sw = set == "switch";
   struct Hint {
     const char* key;
     const char* text;
+    const char* icono = nullptr;   // con PlayStation: el simbolo dibujado en vez del nombre
   };
   std::vector<Hint> hints;
   if (pad_mode_) {
-    hints = {{ps ? "Cross" : (sw ? "B" : "A"), i18n::T("Elegir", "Select")},
-             {ps ? "Circle" : (sw ? "A" : "B"), i18n::T("Atras", "Back")},
+    hints = {{ps ? "Cross" : (sw ? "B" : "A"), i18n::T("Elegir", "Select"), ps ? "A" : nullptr},
+             {ps ? "Circle" : (sw ? "A" : "B"), i18n::T("Atras", "Back"), ps ? "B" : nullptr},
              {ps ? "L1 / R1" : (sw ? "L / R" : "LB / RB"), i18n::T("Pestanas", "Tabs")},
-             {ps ? "OPTIONS" : (sw ? "+" : "START"), in_game_ ? i18n::T("Cerrar", "Close") : i18n::T("Jugar", "Play")}};
+             {sw ? "+" : "START", in_game_ ? i18n::T("Cerrar", "Close") : i18n::T("Jugar", "Play")}};
   } else {
     hints = {{"Tab", i18n::T("Moverse", "Move")},
              {"Ctrl + Tab", i18n::T("Pestanas", "Tabs")},
-             {"Enter", in_game_ ? i18n::T("Cerrar", "Close") : i18n::T("Jugar", "Play")}};
+             {in_game_ ? "Enter" : "F5", in_game_ ? i18n::T("Elegir", "Select") : i18n::T("Jugar", "Play")}};
   }
   const ui::Fonts& fonts = ui::GetFonts();
   ui::FontScope f(fonts.sm);
@@ -5306,23 +5952,29 @@ void LauncherDialog::DrawInputHints() {
   const float h = ImGui::GetFontSize() + 6.0f;
   // Right-aligned on the summary row.
   float width = 0.0f;
-  for (const auto& hint : hints) {
-    width += ImGui::CalcTextSize(hint.key).x + 14.0f + 6.0f + ImGui::CalcTextSize(hint.text).x + 18.0f;
-  }
+  const auto tecla = [&](const Hint& hint) {   // ancho de la tecla o del simbolo
+    return hint.icono ? dbz3::ingame::style::Glyph(nullptr, hint.icono, ImVec2(), h * 1.25f)
+                      : ImGui::CalcTextSize(hint.key).x + 14.0f;
+  };
+  for (const auto& hint : hints) width += tecla(hint) + 6.0f + ImGui::CalcTextSize(hint.text).x + 18.0f;
   // A la derecha de la fila del resumen, pegadas a JUGAR (que ocupa las dos filas del pie).
   ImGui::SameLine(0.0f, 16.0f);
   ImVec2 p = ImGui::GetCursorScreenPos();
   const float right = ImGui::GetWindowPos().x + ImGui::GetWindowWidth() - 20.0f - 320.0f - 18.0f;
+  if (right - width < p.x) { ImGui::Dummy(ImVec2(0, 0)); return; }
   if (right - width > p.x) p.x = right - width;
   const float row_h = ImGui::GetFrameHeight();
   ImGui::SetCursorScreenPos(p);
   p.y += (row_h - h) * 0.5f;
   for (const auto& hint : hints) {
-    const ImVec2 ks = ImGui::CalcTextSize(hint.key);
-    const ImVec2 a(p.x, p.y), b(p.x + ks.x + 14.0f, p.y + h);
-    dl->AddRectFilled(a, b, ImGui::GetColorU32(pad_mode_ ? ui::kAccentDim : ui::kFrame), 5.0f);
-    dl->AddRect(a, b, ImGui::GetColorU32(ui::kLine), 5.0f);
-    dl->AddText(ImVec2(a.x + 7.0f, a.y + 3.0f), ImGui::GetColorU32(ui::kText), hint.key);
+    const ImVec2 a(p.x, p.y), b(p.x + tecla(hint), p.y + h);
+    if (hint.icono) {
+      dbz3::ingame::style::Glyph(dl, hint.icono, ImVec2(a.x, a.y + h * 0.5f), h * 1.25f);
+    } else {
+      dl->AddRectFilled(a, b, ImGui::GetColorU32(pad_mode_ ? ui::kAccentDim : ui::kFrame), 5.0f);
+      dl->AddRect(a, b, ImGui::GetColorU32(ui::kLine), 5.0f);
+      dl->AddText(ImVec2(a.x + 7.0f, a.y + 3.0f), ImGui::GetColorU32(ui::kText), hint.key);
+    }
     p.x = b.x + 6.0f;
     dl->AddText(ImVec2(p.x, a.y + 3.0f), ImGui::GetColorU32(ui::kTextDim), hint.text);
     p.x += ImGui::CalcTextSize(hint.text).x + 18.0f;
@@ -5470,20 +6122,27 @@ void LauncherDialog::DrawSlotTable(const std::map<std::string, int>& slots) {
     ImGui::EndTable();
   }
   // Conflictos: plaza pedida ocupada por otro, o sin plaza.
+  int otra_pagina = 0;
   for (const auto& cs : char_sources_) {
     if (!cs.enabled || cs.costume) continue;
     auto it = slots.find(cs.folder);
     const int got = it == slots.end() ? -1 : it->second;
     if (got < 0) {
-      ImGui::TextColored(kWarn, i18n::T("%s va en otra pagina de la rueda (L1/R1 para cambiar).",
-                                        "%s goes on another page of the wheel (L1/R1 to switch)."),
-                         cs.folder.c_str());
+      ++otra_pagina;
     } else if (cs.req_id >= 0 && cs.req_id != got) {
       ImGui::TextColored(kWarn, i18n::T("%s pide la plaza %d (ocupada): usara la %d.",
                                         "%s asks for slot %d (taken): it will use %d."),
-                         cs.folder.c_str(), cs.req_id, got);
+                         cs.name.empty() ? cs.folder.c_str() : cs.name.c_str(), cs.req_id, got);
     }
   }
+  if (otra_pagina)
+    ImGui::TextColored(kWarn, inicio::Texto("Personajes en otras páginas de la rueda: %d (LB/RB para cambiar).",
+          "Characters on other pages of the wheel: %d (LB/RB to switch).",
+          "Personnages sur les autres pages de la roue : %d (LB/RB).",
+          "Figuren auf weiteren Seiten des Rads: %d (LB/RB).",
+          "Personaggi su altre pagine della ruota: %d (LB/RB).",
+          "Personagens em outras páginas da roda: %d (LB/RB).",
+          "ホイールの別ページにいるキャラ：%d（LB/RBで切替）"), otra_pagina);
 }
 
 void LauncherDialog::DrawCharacterEditor(CharacterSource& cs, const std::map<std::string, int>& slots) {
@@ -5497,7 +6156,7 @@ void LauncherDialog::DrawCharacterEditor(CharacterSource& cs, const std::map<std
     if (!std::filesystem::exists(vista / "icono.rgba", ec)) RunCharacterPreview(cs.folder, {});
   }
   ImGui::PushID(cs.folder.c_str());
-  ImGui::BeginChild("##editor", ImVec2(0, 0), ImGuiChildFlags_Borders | ImGuiChildFlags_AutoResizeY);
+  ImGui::BeginChild("##editor", ImVec2(0, 0), ImGuiChildFlags_Borders | ImGuiChildFlags_AutoResizeY | ImGuiChildFlags_NavFlattened);
   ImGui::TextColored(kDragonOrange, "%s", cs.name.empty() ? cs.folder.c_str() : cs.name.c_str());
   ImGui::SameLine();
   if (cs.iw_port) {
@@ -5688,10 +6347,10 @@ void LauncherDialog::DrawCharacterEditor(CharacterSource& cs, const std::map<std
   } else {
     ImGui::TextWrapped("%s", cs.iw_port
         ? i18n::T("Port con moveset propio: sus especiales y su definitiva se ligan, en este orden, "
-                  "a estas capsulas. Su modo hiper (LT / L2) y el Dragon Rush funcionan como en "
+                  "a estas capsulas. Su modo hiper (LT) y el Dragon Rush funcionan como en "
                   "Budokai 3.",
                   "Port with its own moveset: its specials and ultimate are linked, in this order, "
-                  "to these capsules. Its hyper mode (LT / L2) and Dragon Rush work as in Budokai 3.")
+                  "to these capsules. Its hyper mode (LT) and Dragon Rush work as in Budokai 3.")
         : i18n::T("Capsulas propias: salen con su nombre en combate y en la lista de habilidades. "
                   "Las especiales y definitivas sustituyen, en orden, a las del donante; una "
                   "transformacion lleva su propia capsula.",
@@ -5838,6 +6497,254 @@ std::vector<std::string> SplitTabs(const std::string& line);
 
 }  // namespace
 
+// ---- Paquetes aparte: personajes de Heroes y Another Road (paquetes.inl) ----
+static std::string PesoTexto(long long b) {
+  char s[32];
+  if (b >= 1000000000LL) std::snprintf(s, sizeof(s), "%.1f GB", double(b) / 1e9);
+  else std::snprintf(s, sizeof(s), "%.0f MB", std::max(1.0, double(b) / 1e6));
+  return s;
+}
+
+static std::string PesoPaquete(const Paquete& p) {
+  char texto[160];
+  std::snprintf(texto, sizeof(texto), i18n::T("Descarga: %s | en disco: %s", "Download: %s | on disk: %s"),
+                PesoTexto(p.size).c_str(), PesoTexto(p.instalado).c_str());
+  return texto;
+}
+
+// Progreso con Cancelar, o el resultado del ultimo trabajo de esta tarjeta.
+void LauncherDialog::DrawPaquetesTrabajo(bool another_road) {
+  const PaquetesEstado e = GetPaquetes();
+  if (e.another_road != another_road) return;
+  if (e.trabajando) {
+    const float f = e.total > 0 ? float(double(e.hecho) / double(e.total)) : e.n > 0 ? float(e.k) / float(e.n) : 0.0f;
+    std::string t = e.total > 0 ? PesoTexto(e.hecho) + " / " + PesoTexto(e.total) : std::string();
+    if (e.n > 1) t += (t.empty() ? "" : "   ") + std::to_string(std::min(e.k + 1, e.n)) + " / " + std::to_string(e.n);
+    ImGui::ProgressBar(f, ImVec2(-150.0f, 0.0f), t.c_str());
+    ImGui::SameLine();
+    if (e.cancelando) ImGui::BeginDisabled();
+    if (ImGui::Button(i18n::T("Cancelar", "Cancel"), ImVec2(-1.0f, 0.0f))) PaquetesCancelar();
+    if (e.cancelando) ImGui::EndDisabled();
+    ImGui::TextDisabled("%s", e.paso.empty() ? LoadingDots(i18n::T("Trabajando...", "Working...")).c_str() : e.paso.c_str());
+  } else if (!e.mensaje.empty()) {
+    ImGui::PushTextWrapPos(0.0f);
+    ImGui::TextColored(e.ok ? kOk : kGold, "%s %s", e.ok ? ICON_OK : ICON_WARN, e.mensaje.c_str());
+    ImGui::PopTextWrapPos();
+  }
+}
+
+void LauncherDialog::DrawPaquetes() {
+#ifdef _WIN32
+  PaquetesLeerCatalogo();
+  const PaquetesEstado e = GetPaquetes();
+  const auto cat = PaquetesLista();
+  if (e.generacion != paq_gen_) {
+    paq_gen_ = e.generacion;
+    paq_puestos_ = PaquetesInstalados();
+    mods_loaded_ = false; broken_mods_ = -1;
+  }
+  const bool ocupado = e.trabajando || e.leyendo || mod_pipeline_.IsRunning() || launching_;
+  const auto tarjeta = [](const char* id) {
+    ImGui::PushStyleColor(ImGuiCol_ChildBg, ui::kCard);
+    ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, 10.0f);
+    ImGui::BeginChild(id, ImVec2(0, 0), ImGuiChildFlags_AutoResizeY | ImGuiChildFlags_AlwaysUseWindowPadding | ImGuiChildFlags_NavFlattened);
+  };
+  const auto fin = [] {
+    ImGui::EndChild();
+    ImGui::PopStyleVar();
+    ImGui::PopStyleColor();
+    ImGui::Spacing();
+  };
+  const auto titulo = [](const char* t) {
+    ui::FontScope f(ui::GetFonts().bold);
+    ImGui::TextColored(kGold, "%s", t);
+  };
+  const auto sin_lista = [&] {
+    if (e.leyendo) {
+      ImGui::TextDisabled("%s", LoadingDots(i18n::T("Cargando la lista...", "Loading the list...")).c_str());
+      return;
+    }
+    ImGui::TextColored(kGold, "%s", i18n::T("Lista no disponible ahora mismo.", "List not available right now."));
+    ImGui::SameLine();
+    if (ImGui::SmallButton(i18n::T("Reintentar", "Retry"))) PaquetesLeerCatalogo(true);
+  };
+  const auto viejo = [&](const Paquete& p) {   // instalado por el launcher y con version nueva
+    const auto it = paq_puestos_.find(p.id);
+    return it != paq_puestos_.end() && !it->second.empty() && it->second != p.sha256;
+  };
+
+  // --- Another Road ---
+  const Paquete* ar = nullptr;
+  for (const Paquete& p : cat->paquetes) if (p.id == "another_road") ar = &p;
+  const bool ar_puesto = AnotherRoadInstalado();
+  if (ar_puesto) paq_falta_ar_ = false;
+  tarjeta("##paq_another_road");
+  titulo("Another Road");
+  ImGui::SameLine();
+  if (ar_puesto) ui::Pill(ICON_OK, i18n::T("Instalado", "Installed"), kOk);
+  else ui::Pill(nullptr, i18n::T("No instalado", "Not installed"), kTextDim);
+  ImGui::PushTextWrapPos(0.0f);
+  if (paq_falta_ar_)
+    ImGui::TextColored(kGold, "%s %s", ICON_WARN, i18n::T("Para jugar a Another Road hay que descargarlo primero. Pulsa Descargar.",
+                                                          "Another Road has to be downloaded before you can play it. Press Download."));
+  ImGui::TextDisabled("%s", i18n::T(
+      "El modo de campaña táctica con Trunks. Se descarga aparte; sin él, el resto del juego funciona igual.",
+      "The tactical campaign mode with Trunks. It is a separate download; without it, the rest of the game works the same."));
+  ImGui::PopTextWrapPos();
+  if (ar) {
+    ImGui::TextDisabled("%s", PesoPaquete(*ar).c_str());
+    if (ocupado) ImGui::BeginDisabled();
+    const bool nuevo = ar_puesto && viejo(*ar);
+    if ((!ar_puesto || nuevo) && ImGui::Button(nuevo ? i18n::T("Actualizar", "Update") : i18n::T("Descargar", "Download"), ImVec2(160.0f, 34.0f)))
+      PaquetesInstalar({"another_road"});
+    if (nuevo && !in_game_) ImGui::SameLine();
+    if (ar_puesto && !in_game_ && ImGui::Button(i18n::T("Quitar##ar", "Remove##ar"), ImVec2(160.0f, 34.0f))) PaquetesQuitar({"another_road"});
+    if (ocupado) ImGui::EndDisabled();
+  } else if (!ar_puesto) {
+    sin_lista();
+  }
+  DrawPaquetesTrabajo(true);
+  fin();
+  if (paq_ir_ar_) ImGui::SetScrollHereY(1.0f), paq_ir_ar_ = false;
+
+  // --- Personajes de Heroes: una sola seleccion, que se cambia entera, por saga o de uno en uno ---
+  std::vector<const Paquete*> pers;
+  for (const Paquete& p : cat->paquetes) if (!p.saga.empty()) pers.push_back(&p);
+  size_t puestos = 0;
+  for (const Paquete* p : pers) puestos += paq_puestos_.count(p->id);
+  tarjeta("##paq_sdbh");
+  titulo(i18n::T("Personajes de Dragon Ball Heroes", "Dragon Ball Heroes characters"));
+  if (!pers.empty()) {
+    ImGui::SameLine();
+    ui::Pill(puestos ? ICON_OK : nullptr, (std::to_string(puestos) + " / " + std::to_string(pers.size())).c_str(), puestos ? kOk : kTextDim);
+  }
+  ui::Hint(i18n::T("Marca los que quieras: todos, sagas enteras o uno a uno. Puedes quitarlos y volver a ponerlos cuando quieras; "
+                   "tu partida no cambia.",
+                   "Tick the ones you want: all, whole sagas or one by one. You can remove them and add them back at any time; "
+                   "your save does not change."));
+  if (pers.empty()) {
+    sin_lista();
+  } else {
+    if (ocupado) ImGui::BeginDisabled();
+    if (ImGui::Button(i18n::T("Todos", "All"))) paq_no_.clear();
+    ImGui::SameLine();
+    if (ImGui::Button(i18n::T("Ninguno", "None"))) for (const Paquete* p : pers) paq_no_.insert(p->id);
+    const auto casilla_saga = [&](const PaquetesSaga& s) {
+      int marcados = 0, hay = 0;
+      long long peso = 0;
+      for (const Paquete* p : pers) if (p->saga == s.id) ++hay, peso += p->size, marcados += !paq_no_.count(p->id);
+      int f = marcados == hay ? 3 : marcados ? 1 : 0;   // a medias = guion en la casilla
+      const std::string t = std::string(i18n::T(s.es.c_str(), s.en.c_str())) + "  (" + std::to_string(hay) + ", " + PesoTexto(peso) + ")##s_" + s.id;
+      if (ImGui::CheckboxFlags(t.c_str(), &f, 3))
+        for (const Paquete* p : pers) if (p->saga == s.id) f ? (void)paq_no_.erase(p->id) : (void)paq_no_.insert(p->id);
+    };
+    if (ImGui::BeginTable("##paq_sagas", 2, ImGuiTableFlags_SizingStretchSame)) {
+      for (const PaquetesSaga& s : cat->sagas) {
+        if (std::none_of(pers.begin(), pers.end(), [&](const Paquete* p) { return p->saga == s.id; })) continue;
+        ImGui::TableNextColumn();
+        casilla_saga(s);
+      }
+      ImGui::EndTable();
+    }
+    static const bool abre = std::getenv("DBZ3_TEST_PAQUETES_LISTA") != nullptr;
+    if (abre) ImGui::SetNextItemOpen(true, ImGuiCond_Once);
+    if (ImGui::CollapsingHeader(i18n::T("Elegir uno a uno", "Pick one by one"))) {
+      ImGui::BeginChild("##paq_lista", ImVec2(0, 300.0f), ImGuiChildFlags_Borders | ImGuiChildFlags_NavFlattened);
+      for (const PaquetesSaga& s : cat->sagas) {
+        bool cabecera = false, tabla = false;
+        for (const Paquete* p : pers) {
+          if (p->saga != s.id) continue;
+          if (!cabecera) {
+            cabecera = true;
+            ImGui::TextColored(kGold, "%s", i18n::T(s.es.c_str(), s.en.c_str()));
+            tabla = ImGui::BeginTable(("##t_" + s.id).c_str(), 2, ImGuiTableFlags_SizingStretchSame);
+            if (!tabla) break;   // fuera de la vista
+          }
+          ImGui::TableNextColumn();
+          bool quiero = !paq_no_.count(p->id);
+          if (ImGui::Checkbox((p->nombre + "##" + p->id).c_str(), &quiero)) quiero ? (void)paq_no_.erase(p->id) : (void)paq_no_.insert(p->id);
+          ImGui::SameLine();
+          if (viejo(*p)) ImGui::TextColored(kInfo, "%s %s", ICON_DOWNLOAD, i18n::T("actualización", "update"));
+          else if (paq_puestos_.count(p->id)) ImGui::TextColored(kOk, "%s", ICON_OK);
+          else ImGui::TextDisabled("%s", PesoPaquete(*p).c_str());
+        }
+        if (tabla) ImGui::EndTable();
+      }
+      ImGui::EndChild();
+    }
+    std::vector<std::string> poner, quitar;
+    long long baja = 0, disco = 0;
+    for (const Paquete* p : pers) {
+      if (paq_no_.count(p->id)) continue;
+      const bool esta = paq_puestos_.count(p->id) != 0;
+      if (esta) quitar.push_back(p->id);
+      if (!esta || viejo(*p)) poner.push_back(p->id), baja += p->size, disco += PaqueteEnDisco(*p);
+    }
+    ImGui::Text(i18n::T("Marcados: %d.  Falta por bajar: %d (%s).  Ocuparán unos %s.", "Ticked: %d.  To download: %d (%s).  They will take about %s."),
+                int(pers.size() - paq_no_.size()), int(poner.size()), poner.empty() ? "0 MB" : PesoTexto(baja).c_str(),
+                poner.empty() ? "0 MB" : PesoTexto(disco).c_str());
+    if (abre) ImGui::ScrollToItem();   // captura de prueba: la lista y el total a la vista
+    if (in_game_) {   // con la partida en marcha el juego los esta leyendo
+      ImGui::TextColored(kGold, "%s", i18n::T("Para poner o quitar personajes, abre el launcher sin el juego en marcha.",
+                                              "To add or remove characters, open the launcher without the game running."));
+    } else {
+      if (poner.empty()) ImGui::BeginDisabled();
+      if (ImGui::Button((std::string(i18n::T("Descargar", "Download")) + " (" + std::to_string(poner.size()) + ")##paq").c_str(), ImVec2(180.0f, 34.0f)))
+        PaquetesInstalar(poner);
+      if (poner.empty()) ImGui::EndDisabled();
+      ImGui::SameLine();
+      if (quitar.empty()) ImGui::BeginDisabled();
+      if (ImGui::Button((std::string(i18n::T("Quitar marcados", "Remove ticked")) + " (" + std::to_string(quitar.size()) + ")##paq").c_str(), ImVec2(220.0f, 34.0f)))
+        ImGui::OpenPopup("##paq_quitar");
+      if (quitar.empty()) ImGui::EndDisabled();
+      if (ConfirmModal("##paq_quitar", i18n::T("¿Quitar del juego los personajes marcados? Podrás volver a descargarlos.",
+                                               "Remove the ticked characters from the game? You can download them again."),
+                       i18n::T("Quitar", "Remove")))
+        PaquetesQuitar(quitar);
+    }
+    if (ocupado) ImGui::EndDisabled();
+  }
+  if (!in_game_) {
+    if (!pers.empty()) ImGui::SameLine();
+    if (ocupado) ImGui::BeginDisabled();
+    if (ImGui::Button(i18n::T("Instalar desde un archivo...", "Install from a file..."), ImVec2(0.0f, pers.empty() ? 0.0f : 34.0f))) {
+      std::string f;
+      if (PickFileDialog(f, "ZIP", "*.zip")) PaquetesInstalarArchivo(f);
+    }
+    if (ocupado) ImGui::EndDisabled();
+  }
+  if (!e.conversion) DrawPaquetesTrabajo(false);
+  fin();
+
+  // --- Conversores de otros juegos y sus datos: ni el juego ni los modos de Budokai 3 los necesitan ---
+  const Paquete* conv = nullptr;
+  for (const Paquete& p : cat->paquetes) if (p.id == "conversion") conv = &p;
+  const bool conv_puesto = ConversionInstalada();
+  tarjeta("##paq_conversion");
+  titulo(i18n::T("Herramientas y datos de conversión", "Conversion tools and data"));
+  ImGui::SameLine();
+  if (conv_puesto) ui::Pill(ICON_OK, i18n::T("Instalado", "Installed"), kOk);
+  else ui::Pill(nullptr, i18n::T("No instalado", "Not installed"), kTextDim);
+  ImGui::TextWrapped("%s", i18n::T("Para usar la partida completa, descarga este paquete y vuelve a «Partida al 100%».", "To use the complete save, download this package and return to “100% save”."));
+  ui::Hint(i18n::T("También permite importar personajes y escenarios de tus propios juegos (Budokai 1 y 2, Infinite World, Shin Budokai y Xenoverse 2).", "Also import characters and stages from your own games (Budokai 1 and 2, Infinite World, Shin Budokai and Xenoverse 2)."));
+  if (conv) {
+    ImGui::TextDisabled("%s", PesoPaquete(*conv).c_str());
+    if (ocupado) ImGui::BeginDisabled();
+    const bool nuevo = conv_puesto && viejo(*conv);
+    if ((!conv_puesto || nuevo) && ImGui::Button(nuevo ? i18n::T("Actualizar##conv", "Update##conv") : i18n::T("Descargar##conv", "Download##conv"), ImVec2(160.0f, 34.0f)))
+      PaquetesInstalar({"conversion"});
+    if (nuevo && !in_game_) ImGui::SameLine();
+    if (conv_puesto && paq_puestos_.count("conversion") && !in_game_ && ImGui::Button(i18n::T("Quitar##conv", "Remove##conv"), ImVec2(160.0f, 34.0f)))
+      PaquetesQuitar({"conversion"});
+    if (ocupado) ImGui::EndDisabled();
+  } else if (!conv_puesto) {
+    sin_lista();
+  }
+  if (e.conversion) DrawPaquetesTrabajo(false);
+  fin();
+#endif
+}
+
 // Pack de Infinite World: una casilla por personaje de IW con receta oficial (ports_oficiales.toml, fuente iw). Marcar =
 // crearlo con la copia de IW del jugador (importar.py oficial); desmarcar = apartarlo a mods_respaldo/. Sin catalogo:
 // el pack no trae nada del juego, solo las recetas del Kit. Hace falta para cubrir las misiones de IW con personajes
@@ -5850,7 +6757,7 @@ void LauncherDialog::DrawVideosHd() {
   const auto mb = [](long long b) { return (b + (1LL << 19)) >> 20; };
   ImGui::PushStyleColor(ImGuiCol_ChildBg, ui::kCard);
   ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, 10.0f);
-  ImGui::BeginChild("##videos_hd", ImVec2(0, 0), ImGuiChildFlags_AutoResizeY | ImGuiChildFlags_AlwaysUseWindowPadding);
+  ImGui::BeginChild("##videos_hd", ImVec2(0, 0), ImGuiChildFlags_AutoResizeY | ImGuiChildFlags_AlwaysUseWindowPadding | ImGuiChildFlags_NavFlattened);
   {
     ui::FontScope f(ui::GetFonts().bold);
     ImGui::TextColored(kGold, "%s", i18n::T("Vídeos HD: opening y final", "HD videos: opening and ending"));
@@ -5885,6 +6792,11 @@ void LauncherDialog::DrawVideosHd() {
       if (ImGui::Checkbox(i18n::T("Usar los vídeos HD", "Use the HD videos"), &on)) dbz3::settings::SetVideosHd(on);
       ImGui::SameLine();
       if (ImGui::Button(i18n::T("Desinstalar", "Uninstall"))) VideosHdDesinstalar();
+      if (e.hay_nueva) {
+        ImGui::TextColored(kGold, "%s", i18n::T("Hay una versión nueva de los vídeos.", "There is a new version of the videos."));
+        ImGui::SameLine();
+        if (ImGui::Button(i18n::T("Actualizar", "Update"))) VideosHdInstalar();
+      }
     }
     if (e.fallo_lista && !e.instalados) ImGui::TextColored(kGold, "%s", i18n::T("Lista no disponible ahora mismo.", "List not available right now."));
     if (!e.mensaje.empty()) ImGui::TextColored(kGold, "%s %s", ICON_WARN, e.mensaje.c_str());
@@ -5902,7 +6814,7 @@ void LauncherDialog::DrawMusicaT3() {
   const bool iso = !dbz3::pasarela::IsoPs2(5).empty();
   ImGui::PushStyleColor(ImGuiCol_ChildBg, ui::kCard);
   ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, 10.0f);
-  ImGui::BeginChild("##musica_t3", ImVec2(0, 0), ImGuiChildFlags_AutoResizeY | ImGuiChildFlags_AlwaysUseWindowPadding);
+  ImGui::BeginChild("##musica_t3", ImVec2(0, 0), ImGuiChildFlags_AutoResizeY | ImGuiChildFlags_AlwaysUseWindowPadding | ImGuiChildFlags_NavFlattened);
   {
     ui::FontScope f(ui::GetFonts().bold);
     ImGui::TextColored(kGold, "%s", i18n::T("Música de Tenkaichi 3", "Tenkaichi 3 music"));
@@ -5995,7 +6907,7 @@ void LauncherDialog::DrawRecetasNova() {
   }
   ImGui::PushStyleColor(ImGuiCol_ChildBg, ui::kCard);
   ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, 10.0f);
-  ImGui::BeginChild("##recetas_nova", ImVec2(0, 0), ImGuiChildFlags_AutoResizeY | ImGuiChildFlags_AlwaysUseWindowPadding);
+  ImGui::BeginChild("##recetas_nova", ImVec2(0, 0), ImGuiChildFlags_AutoResizeY | ImGuiChildFlags_AlwaysUseWindowPadding | ImGuiChildFlags_NavFlattened);
   {
     ui::FontScope f(ui::GetFonts().bold);
     ImGui::TextColored(kGold, "%s", i18n::T("Con tu copia", "From your copy"));
@@ -6072,7 +6984,7 @@ void LauncherDialog::DrawPackIW() {
   const bool ocupado = trabajo || pack_consulta_;
   ImGui::PushStyleColor(ImGuiCol_ChildBg, ui::kCard);
   ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, 10.0f);
-  ImGui::BeginChild("##pack_iw", ImVec2(0, 0), ImGuiChildFlags_AutoResizeY | ImGuiChildFlags_AlwaysUseWindowPadding);
+  ImGui::BeginChild("##pack_iw", ImVec2(0, 0), ImGuiChildFlags_AutoResizeY | ImGuiChildFlags_AlwaysUseWindowPadding | ImGuiChildFlags_NavFlattened);
   {
     ui::FontScope f(ui::GetFonts().bold);
     ImGui::TextColored(kGold, "%s", i18n::T("Pack Infinite World", "Infinite World pack"));
@@ -6644,8 +7556,8 @@ void LauncherDialog::DrawXv2() {
   if (ImGui::Button(i18n::T("Preparar / actualizar piezas XV2", "Prepare / refresh XV2 parts"))) prepare();
   ImGui::EndDisabled();
   if (!tools) ImGui::TextColored(ui::kWarn, "%s", i18n::T(
-      "Falta el lector de XV2. Copia el Kit de modding completo junto al juego.",
-      "The XV2 reader is missing. Copy the complete Modding Kit next to the game."));
+      "Falta el lector de XV2. Descarga «Herramientas y datos de conversión» en Nova's Mods.",
+      "The XV2 reader is missing. Download \"Conversion tools and data\" in Nova's Mods."));
   if (xv2_preparing_) {
     const float progress = std::max(0.0f, xv2_pipeline_.Progress());
     ImGui::ProgressBar(progress, ImVec2(-1, 0), i18n::T("Preparando piezas locales...", "Preparing local parts..."));
@@ -6669,8 +7581,8 @@ void LauncherDialog::DrawXv2() {
       ImGui::TreePop();
     }
   }
-  bool enabled = found && S::CacXv2Piezas();
-  ImGui::BeginDisabled(!found || xv2_preparing_);
+  bool enabled = found && tools && S::CacXv2Piezas();
+  ImGui::BeginDisabled(!found || !tools || xv2_preparing_);
   if (ImGui::Checkbox(i18n::T("Activar piezas XV2 (experimental)", "Enable XV2 parts (experimental)"), &enabled)) {
     S::SetCacXv2Piezas(enabled);
     S::SaveUserSettings();
@@ -6688,9 +7600,8 @@ void LauncherDialog::DrawXv2() {
 }
 
 void LauncherDialog::DrawNewCharactersTab() {
-  ImGui::BeginChild("##new_chars", ImVec2(0, -kFooterHeight), ImGuiChildFlags_AlwaysUseWindowPadding);
+  ImGui::BeginChild("##new_chars", ImVec2(0, -kFooterHeight), ImGuiChildFlags_AlwaysUseWindowPadding | ImGuiChildFlags_NavFlattened);
   TestScroll();
-  DrawXv2();
   // Plain-language notice for non-technical users: what this tab does, that it
   // is optional and experimental, and how to undo it.
   {
@@ -6700,7 +7611,7 @@ void LauncherDialog::DrawNewCharactersTab() {
     ImGui::PushStyleVar(ImGuiStyleVar_ChildBorderSize, 1.5f);
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(16.0f, 12.0f));
     ImGui::BeginChild("##chars_notice", ImVec2(0, 0),
-                      ImGuiChildFlags_Borders | ImGuiChildFlags_AutoResizeY | ImGuiChildFlags_AlwaysUseWindowPadding);
+                      ImGuiChildFlags_Borders | ImGuiChildFlags_AutoResizeY | ImGuiChildFlags_AlwaysUseWindowPadding | ImGuiChildFlags_NavFlattened);
     {
       ui::FontScope f(ui::GetFonts().bold);
       ImGui::TextColored(ui::kWarn, "%s  %s", ICON_WARN,
@@ -6743,8 +7654,13 @@ void LauncherDialog::DrawNewCharactersTab() {
     ImGui::EndDisabled();
     ImGui::SameLine(0.0f, 12.0f);
     ImGui::AlignTextToFramePadding();
-    ImGui::TextDisabled("%s", i18n::T("Crea trajes, personajes, escenarios y técnicas paso a paso.",
-                                      "Create outfits, characters, stages and techniques step by step."));
+    ImGui::TextDisabled("%s", inicio::Texto("Crea trajes, personajes, escenarios, técnicas e historias What-If paso a paso.",
+          "Create outfits, characters, stages, techniques and What-If stories step by step.",
+          "Créez costumes, personnages, décors, techniques et histoires What-If pas à pas.",
+          "Kostüme, Figuren, Stages, Techniken und What-If-Geschichten Schritt für Schritt erstellen.",
+          "Crea costumi, personaggi, scenari, tecniche e storie What-If passo dopo passo.",
+          "Crie trajes, personagens, cenários, técnicas e histórias What-If passo a passo.",
+          "衣装・キャラ・ステージ・技・What-If ストーリーを手順どおりに作れます。"));
     if (kit != KL::kIdle) {
       ImGui::PushTextWrapPos(0.0f);
       if (kit == KL::kOpening) {
@@ -7062,11 +7978,13 @@ void LauncherDialog::DrawNewCharactersTab() {
     ImGui::TextColored(kGold, "%s", i18n::T("Trabajando...", "Working..."));
   }
   DrawToolLog(mod_pipeline_.Output(), output_buf_, sizeof(output_buf_), "nc_out", 140.0f);
+  ImGui::Dummy(ImVec2(0, 8));
+  DrawXv2();
   ImGui::EndChild();
 }
 
 void LauncherDialog::DrawTexturesTab() {
-  ImGui::BeginChild("##textures", ImVec2(0, -kFooterHeight), ImGuiChildFlags_AlwaysUseWindowPadding);
+  ImGui::BeginChild("##textures", ImVec2(0, -kFooterHeight), ImGuiChildFlags_AlwaysUseWindowPadding | ImGuiChildFlags_NavFlattened);
 
   ui::SectionTitle(i18n::T("Retocar las texturas de un personaje", "Retouch a character's textures"));
   ui::Hint(i18n::T(
@@ -7312,7 +8230,7 @@ void LauncherDialog::DrawTexturesTab() {
 }
 
 void LauncherDialog::DrawDevTab() {
-  ImGui::BeginChild("##dev_settings", ImVec2(0, -kFooterHeight), ImGuiChildFlags_AlwaysUseWindowPadding);
+  ImGui::BeginChild("##dev_settings", ImVec2(0, -kFooterHeight), ImGuiChildFlags_AlwaysUseWindowPadding | ImGuiChildFlags_NavFlattened);
 
   PushSectionHeader(i18n::T("Diagnostico", "Diagnostics"));
   ui::Hint(i18n::T("Para jugar no hace falta tocar nada de aquí: son opciones para buscar fallos o crear mods. "

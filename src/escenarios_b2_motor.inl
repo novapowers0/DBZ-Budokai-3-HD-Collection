@@ -2,6 +2,7 @@
 // desconocida acredita éxito; se conserva el motivo concreto del bloqueo.
 #include "escenarios_b2_anim.inl"
 #include "escenarios_b2_fondo.inl"
+#include "escenarios_b2_agua.inl"
 #include "escenarios_b2_fundido.inl"
 #include "escenarios_b2_solar.inl"
 
@@ -9,6 +10,7 @@ struct B2MotorHD {
   std::unique_ptr<b2::Transicion> escena;
   B2AnimHD anim;
   B2FondoHD fondo;
+  B2AguaHD agua;
   B2FundidoHD fundido;
   B2SolarHD solar;
   uint32_t solar_inicial_gestor=0,solar_inicial_zdd=0;
@@ -22,13 +24,25 @@ struct B2MotorHD {
   PPCContext* contexto=nullptr;
   uint8_t* base=nullptr;
   std::array<float,3> fija_ojo{},fija_obj{};
+  std::array<float,3> fija_offset_ojo{},fija_offset_obj{};
   std::array<float,3> punto_contacto{};
   bool fija=false;
+  bool fija_primera=false;
   std::array<bool,2> visible{true,true};
   std::array<bool,2> aterrizaje_b2{false,false};
   // Aterrizaje PAL de Ciudad (DBZ3_TEST_B2_ATERRIZAJE_15B2=2): ver Paso.
   std::array<uint32_t,2> aterrizaje_f0{0,0};
   std::array<std::array<float,3>,2> aterrizaje_p0{};
+  struct AvanceCiudad {
+    int fase=0;
+    float inicio=0;
+    std::array<float,3> origen{},vel{};
+  } ciudad;
+  struct VueloCiudad {
+    bool activo=false;
+    float inicio=0, suelo=0, umbral=0;
+    std::array<float,3> origen{},vel{};
+  } ciudad_vuelo;
   std::map<int,int> pantallas_fin;
   uint32_t pantallas_dibujadas=0;
   uint16_t vibracion[2][2]{};
@@ -141,6 +155,98 @@ struct B2MotorHD {
     }
     return true;
   }
+  bool CiudadPAL() const { return g_b2.grupo==8&&REXCVAR_GET(dbz3_b2_ciudad_avance_pal); }
+  bool CamaraNievePAL() const {
+    return g_b2.grupo==7&&REXCVAR_GET(dbz3_b2_transicion_nieve)&&REXCVAR_GET(dbz3_b2_nieve_camara_pal);
+  }
+  void CiudadIniciarVuelo(const b2::Orden& o) {
+    const uint32_t x=actor[1];
+    const float alcance=b2vm::Float(o.argumentos[1]);
+    const float vx=LeeFl(x+208), vz=LeeFl(x+216), modulo=std::hypot(vx,vz);
+    const float y=LeeFl(x+68), piso=LeeFl(x+6216);
+    // 1E07B0 -> 1DACA0 -> 1DA7F0: en este tramo de Ciudad la orden 13
+    // lleva una reacción horizontal de módulo 3 y techo inicial a poca
+    // altura. HD añade componente Y; conservar su rumbo horizontal y el
+    // origen real del actor. El siguiente C1 toma el control del vuelo.
+    if(!std::isfinite(modulo)||modulo<.0001f||!std::isfinite(alcance)||alcance<=0||
+       !std::isfinite(piso)||!std::isfinite(y)||y-piso<=2||y-piso>15||
+       !std::isfinite(LeeFl(x+64))||!std::isfinite(LeeFl(x+72)))return;
+    ciudad_vuelo={true,o.cuadro,piso,alcance/3.f,{LeeFl(x+64),y,LeeFl(x+72)},
+                 {3.f*vx/modulo,0.f,3.f*vz/modulo}};
+  }
+  // Sonda F4 aislada. El log de cada corrida conserva sus propios datos.
+  bool cierre18=false;
+  void Inicio18() {
+    for(unsigned i=0;i<2;++i) {
+      const auto x=actor[i];
+      REXLOG_INFO("dbz3 B2-18 actor {} {} {} {} {} {} {} {} {} {} {} {} {} {} {}",
+        i, x==mgr+2096 ? 0 : 1, REX_LOAD_U32(x+64), REX_LOAD_U32(x+68), REX_LOAD_U32(x+72),
+        REX_LOAD_U32(x+208), REX_LOAD_U32(x+212), REX_LOAD_U32(x+216), REX_LOAD_U32(x+6052),
+        REX_LOAD_U32(x+2928), REX_LOAD_U16(x+3244), REX_LOAD_U16(x+3252),
+        REX_LOAD_U32(x+6080), REX_LOAD_U32(x+6100), REX_LOAD_U32(kG+64));
+    }
+  }
+  void Camara18() {
+    // Muestra a la salida de Paso, incluida la correccion del FOV.
+    // Sin clip ni camara fija se lee la camara HD igual que en EstadoFoto.
+    const bool hd=escena->camara<0&&!fija;
+    std::array<float,3> ojo{},obj{};
+    float giro=g_esc_giro,fov=g_esc_fov;
+    if(hd) {
+      uint32_t p=REX_LOAD_U32(mgr+0x264);
+      if(p<0x82000000u||p>=0x83000000u)p=REX_LOAD_U32(mgr+0x260);
+      if(p<0x82000000u||p>=0x83000000u)p=mgr+0x190;
+      for(unsigned j=0;j<3;++j){ojo[j]=LeeFl(p+4*j);obj[j]=LeeFl(p+16+4*j);}
+      giro=LeeFl(p+48);fov=LeeFl(p+52);
+    } else {
+      std::copy_n(g_esc_ojo,3,ojo.begin());
+      std::copy_n(g_esc_obj,3,obj.begin());
+    }
+    REXLOG_INFO("dbz3 B2-18 cam {} {} {} {} {} {} {} {} {} {} {} {} {} {}",
+      escena->reloj.cuadro,escena->camara,hd?1:0,escena->tiempo_camara,REX_LOAD_U32(kG+64),
+      REX_LOAD_U16(mgr+35204),ojo[0],ojo[1],ojo[2],obj[0],obj[1],obj[2],giro,fov);
+  }
+  void CiudadAplicarVuelo(float cuadro) {
+    const uint32_t x=actor[1];
+    const float t=std::max(0.f,cuadro-ciudad_vuelo.inicio);
+    const float r=std::min(1.f,t/ciudad_vuelo.umbral);
+    for(unsigned j=0;j<3;++j) {
+      const float origen=ciudad_vuelo.origen[j], antes=LeeFl(x+64+4*j);
+      const float v=j==1?ciudad_vuelo.suelo+(origen-ciudad_vuelo.suelo)*(1.f-r*r):origen+t*ciudad_vuelo.vel[j];
+      Fl(base,x+64+4*j,v);Fl(base,x+48+4*j,v);
+      Fl(base,x+1616+4*j,LeeFl(x+1616+4*j)+(v-antes));
+    }
+  }
+  void CiudadAplicar(float cuadro) {
+    if(!ciudad.fase)return;
+    // El estado PAL 15 (0x19) avanza hasta 0x13. El estado 20 (1D9F30)
+    // aterriza en su suelo; su intervalo observado en este guion es 15,6.
+    const float dt=std::clamp(cuadro-ciudad.inicio,0.f,ciudad.fase==1?60.f:15.6f);
+    const uint32_t x=actor[1];
+    for(unsigned j=0;j<3;++j) {
+      const float v=ciudad.origen[j]+dt*ciudad.vel[j];
+      Fl(base,x+64+4*j,v);Fl(base,x+48+4*j,v);
+    }
+  }
+  void CiudadIniciar(int fase,float cuadro) {
+    const uint32_t x=actor[1];
+    ciudad={fase,cuadro,{LeeFl(x+64),LeeFl(x+6216),LeeFl(x+72)},
+                       {LeeFl(x+208),0.f,LeeFl(x+216)}};
+    for(float v:ciudad.origen)if(!std::isfinite(v)){ciudad={};return;}
+    for(float v:ciudad.vel)if(!std::isfinite(v)){ciudad={};return;}
+    // Los centros de HD no coinciden con los de PAL al desanclar el AMC o
+    // al tomar la segunda reacción. Conservar Z de la primera orden y
+    // el módulo horizontal de la segunda, orientados por las tangentes
+    // medidas en PAL (estado 15 desde 279.599 y estado 20 desde 295.199).
+    if(ciudad.vel[2]<0) {
+      const float dx=fase==1?.93833f:.349658f,dz=fase==1?-6.93683f:-2.574488f;
+      const float paso=fase==1?ciudad.vel[2]/dz:std::hypot(ciudad.vel[0],ciudad.vel[2])/std::hypot(dx,dz);
+      ciudad.vel[0]=paso*dx;
+      ciudad.vel[2]=paso*dz;
+    }
+    REXLOG_INFO("dbz3 B2 Ciudad PAL: fase={} cuadro={:.1f} origen_xz={:.4f}/{:.4f} velocidad_xz={:.4f}/{:.4f}",
+                fase,cuadro,ciudad.origen[0],ciudad.origen[2],ciudad.vel[0],ciudad.vel[2]);
+  }
   bool Orden(const b2::Orden& o,b2vm::Maquina& vm,b2vm::Tarea& h) {
     const auto& a=o.argumentos;
     auto lado=[&](size_t i){return i<o.cuenta&&a[i]<2;};
@@ -208,9 +314,26 @@ struct B2MotorHD {
         }
         return true;
       }
-      case 0x13: return lado(3)&&OrdenReaccion(o); //1FB650, adaptación optativa del paso PAL18
+      case 0x13: {
+        if(!lado(3))return false;
+        const bool avanza=CiudadPAL()&&a[3]==1&&ciudad.fase==1;
+        if(avanza) {
+          CiudadAplicar(o.cuadro);
+          // 1FB650 calcula el rumbo de los centros, no de la camara.
+          PPCContext c=*contexto;c.r3.u64=actor[1];c.r4.s64=-1;
+          sub_82110AB8(c,base);
+        }
+        if(!OrdenReaccion(o))return false;
+        if(avanza)CiudadIniciar(2,o.cuadro);
+        else if(CiudadPAL()&&escena->entrada==0&&o.cuadro==escena->reloj.delta&&a[3]==1&&a[2]==0)
+          CiudadIniciarVuelo(o);
+        return true;
+      }
       case 0x16: return lado(1)&&Llamar(sub_8211D810,o); // aire y recálculo de postura
-      case 0x19: return lado(2)&&Llamar(sub_8211D000,o); // desplazamiento respecto al rival
+      case 0x19:
+        if(!lado(2)||!Llamar(sub_8211D000,o))return false;
+        if(CiudadPAL()&&a[2]==1&&b2vm::Signo(a[1])==0)CiudadIniciar(1,o.cuadro);
+        return true;
       case 0x1C: {
         if(!lado(1))return false;
         // La firma HD añade FASE entre tiempo y lado. Pasar dos palabras
@@ -265,9 +388,26 @@ struct B2MotorHD {
       }
       case 0x7E:return Llamar(sub_8211F760,o); // alpha=arg1, decremento=arg0; D53F0 / FC5xx dibujan el mismo blanco
       case 0x7F:Fl(base,mgr+35168,-1);return true; // mismo veto alpha>0 que142D8 del original
-      case 0x160:
+      case 0x160: {
         // 21D3C0 y82155EA8 construyen las mismas16palabras para10005/20005.
-        return a[13]<4&&Llamar(sub_82155EA8,o);
+        if(o.cuenta!=14||a[13]>=4)return false;
+        if(static const bool sin=std::getenv("DBZ3_TEST_B2_SIN_160")!=nullptr;sin)return true;
+        if(!Llamar(sub_82155EA8,o))return false;
+        // 21DF10 PAL termina al dar de alta la instancia. 82156A70 US ademas
+        // enciende el postproceso 4. Deshacer solo esa activacion si no hay
+        // otro usuario. Dejar contador y ranura emparejados para 82156560.
+        if(!dbz3::g_guest_eu&&g_b2.grupo==7&&REXCVAR_GET(dbz3_b2_transicion_nieve)&&
+           REXCVAR_GET(dbz3_b2_nieve_160_pal)) {
+          constexpr uint32_t slots=0x824397F0;
+          const uint32_t post=REX_LOAD_U32(0x82386260);
+          if(post&&REX_LOAD_U32(slots+784)==1&&REX_LOAD_U32(slots+4*a[13])) {
+            PPCContext c=*contexto;c.r3.u64=post+156;c.r4.u64=4;c.r5.u64=0;
+            sub_8209CA70(c,base);
+            REXLOG_INFO("dbz3 B2 Nieve 160 PAL: post 4 apagado, emisor {} conservado",a[13]);
+          }
+        }
+        return true;
+      }
       case 0x163: {
         //21D240 instala el callback21D1F0 de paso/dibujo por tarea. También
         // se libera al terminar; no basta con registrar una limpieza final.
@@ -288,6 +428,7 @@ struct B2MotorHD {
         h.r[0]=0;Conservar();return true;
       case 0xC1:
         if(!lado(3))return false;
+        if(a[3]==1)ciudad_vuelo.activo=false;
         if(!trayectoria_nativa)return true; // Camino anterior, sin activar el experimento.
         if(a[2]!=~0u&&(a[2]>28||a[1]>=g_b2.trayectoria.size()))return false;
         return Llamar(sub_8211D6F0,o);
@@ -297,7 +438,15 @@ struct B2MotorHD {
         // 1FA730 y8211E6F8: los dos marcos de cámara pasan de nibbles4/0
         // a20/16 en HD. XYZ y anclaje conservan orden de pila.
         hd.argumentos[6]=((a[6]&0xf0)<<16)|((a[6]&15)<<16);
-        return Llamar(sub_8211E6F8,hd);
+        if(!Llamar(sub_8211E6F8,hd))return false;
+        if((CiudadPAL()||CamaraNievePAL())&&a[6]==0x33&&a[7]==2) {
+          // 1FA730 -> 1CBCD0: las ternas llegan Z,Y,X, relativas a la
+          // víctima. El ojo se captura una vez; el objetivo la sigue.
+          fija_offset_obj={b2vm::Float(a[2]),b2vm::Float(a[1]),b2vm::Float(a[0])};
+          fija_offset_ojo={b2vm::Float(a[5]),b2vm::Float(a[4]),b2vm::Float(a[3])};
+          fija=fija_primera=true;
+        }
+        return true;
       }
       case 0x35:fija=false;return a[5]==2&&a[4]<g_b2.camara.size();
       case 0x95:return a[0]==0; // Banco de cámara explícito del B2TZ, no el del donante.
@@ -351,7 +500,7 @@ struct B2MotorHD {
     if(validar_inicio) {
       // Una orden24 o camara fija de la escena anterior no pertenece al
       // siguiente contacto. Solo se reinicia tras validar gestor/actores.
-      visible={true,true};fija=false;fija_ojo={};fija_obj={};bloqueo.clear();
+      visible={true,true};fija=fija_primera=false;fija_ojo={};fija_obj={};bloqueo.clear();
     }
     punto_contacto=contacto.punto;
     pantallas_dibujadas=0;
@@ -371,10 +520,16 @@ struct B2MotorHD {
     }
     actor[1]=contacto.actor;actor[0]=mgr+2096+(actor[1]==mgr+2096?8240:0);
     anim.cod_golpe=REX_LOAD_U32(actor[0]+2928);
-    if(REXCVAR_GET(dbz3_b2_giro_atacante)) {
-      // POST/B2-P12 Nieve (12/11): en la toma original 17708 el atacante, al tocar la victima la pared, mira a la
-      // victima (giro 14297; atan2 de las posiciones = 14427). La orden 10 coloca al atacante a lo largo de ese giro
-      // y la 13 saca de ahi la direccion de la victima. En HD el giro sale del golpe B3 (medido 11286 y 16667).
+    const bool girar=REXCVAR_GET(dbz3_b2_giro_atacante);
+    const bool eje_lanzamiento=girar&&contacto.entrada==0&&
+        ((g_b2.grupo==7&&REXCVAR_GET(dbz3_b2_transicion_nieve))||
+         (g_b2.grupo==2&&REXCVAR_GET(dbz3_b2_transicion_kami)));
+    // PAL 1E07B0: el golpe frontal lanza segun FAC del rival. Recuperar el eje
+    // ANTES de QuietarLuchadores; al tocar la pared las posiciones ya cambiaron.
+    // Nieve 17708/7617 y Kami 18112: velocidad XZ -> giro exacto en las tres.
+    const double vx=eje_lanzamiento?LeeFl(actor[1]+208):0, vz=eje_lanzamiento?LeeFl(actor[1]+216):0;
+    const uint32_t sesgo=eje_lanzamiento?(REX_LOAD_U32(actor[1]+6204)&0xffffu):0;
+    if(girar&&!eje_lanzamiento) {
       const float dx=LeeFl(actor[1]+64)-LeeFl(actor[0]+64),dz=LeeFl(actor[1]+72)-LeeFl(actor[0]+72);
       if(dx*dx+dz*dz>1e-4f) {
         const uint32_t g=uint32_t(int32_t(std::lround(std::atan2(dx,dz)*65536.0/6.283185307179586)))&0xffffu;
@@ -397,11 +552,30 @@ struct B2MotorHD {
       oculto[i][0]=REX_LOAD_U8(actor[i]+3261);oculto[i][1]=REX_LOAD_U8(actor[i]+4925);}
     QuietarLuchadores();dbz3::combate::OcultarHud(true);
     aterrizaje_b2={false,false};
+    ciudad={};
+    ciudad_vuelo={};
     escena=std::make_unique<b2::Transicion>();
     b2::Puente p;
     p.validar_inicio=validar_inicio;
+    // 1FA600/1CB5E0: reloj de la muestra de AMC, no plazo de la escena.
+    // En el SPX0 de Ciudad el primer campo de clip es 39,6 (fase 1,2)
+    // frente a 40 en HD (fase 1); a +120 son fase 81,6 frente a 82.
+    if(CiudadPAL()&&contacto.entrada==0)p.desfase_muestra_camara=-.4f;
+    // Base/SPX0: la foto +300 conserva el guest posterior al primer paso
+    // de la VM; el AMC PAL muestreado a 299,999 cae antes del corte de 300.
+    else if(g_b2.grupo==0&&contacto.entrada==0&&REXCVAR_GET(dbz3_b2_transicion_base))
+      p.desfase_muestra_camara=-1.f;
     p.ejecutar=[this](const auto& o,auto& m,auto& h){return Orden(o,m,h);};
-    p.observar=[](const auto& o){REXLOG_INFO("dbz3 B2 HD orden: cuadro={:.1f} id={:X} PC={:X} tarea={} args={:X}/{:X}/{:X}/{:X}",o.cuadro,o.id,o.pc,o.tarea,o.argumentos[0],o.argumentos[1],o.argumentos[2],o.argumentos[3]);};
+    const char* medir=std::getenv("DBZ3_TEST_B2_CIERRE18");
+    cierre18=validar_inicio&&!fotos.empty()&&medir&&!std::strcmp(medir,"1");
+    p.observar=[this](const auto& o){
+      REXLOG_INFO("dbz3 B2 HD orden: cuadro={:.1f} id={:X} PC={:X} tarea={} args={:X}/{:X}/{:X}/{:X}",o.cuadro,o.id,o.pc,o.tarea,o.argumentos[0],o.argumentos[1],o.argumentos[2],o.argumentos[3]);
+      if(cierre18) {
+        std::string args;
+        for(size_t i=0;i<o.cuenta;++i)args+=" "+std::to_string(o.argumentos[i]);
+        REXLOG_INFO("dbz3 B2-18 orden {} {} {} {} {}{}",o.cuadro,o.id,o.pc,o.tarea,o.cuenta,args);
+      }
+    };
     // El original ya tiene el solar de la zona inicial antes del evento.
     // La orden79 del guion lo retira;78 crea el de la zona de llegada.
     if(!PrepararSolar(ctx,base)) {
@@ -409,11 +583,22 @@ struct B2MotorHD {
       bloqueo="solar B2 inicial no disponible";return false;
     }
     activo=escena->Iniciar(g_b2,uint32_t(contacto.entrada),std::move(p));
+    if(activo&&eje_lanzamiento&&std::isfinite(vx)&&std::isfinite(vz)&&vx*vx+vz*vz>1e-4) {
+      // Solo frontal: +6204 corresponde al sesgo PAL 9C20. No inferir FAC
+      // de un golpe oblicuo. La primera orden 10 lee el giro en Paso().
+      if(!sesgo) {
+        const uint32_t g=uint32_t(std::lround(std::atan2(vx,vz)*65536.0/6.283185307179586))&0xffffu;
+        REXLOG_INFO("dbz3 B2 giro atacante: {} -> {} eje lanzamiento XZ=({:.9f},{:.9f}) grupo={}",
+                    REX_LOAD_U32(actor[0]+6052),g,vx,vz,g_b2.grupo);
+        REX_STORE_U32(actor[0]+6052,g);
+      }
+    }
     escena->vm.ganchos.terminar=[this](auto&,auto& h) {
       const auto it=pantallas_fin.find(h.ranura);
       if(it!=pantallas_fin.end()){CerrarPantalla(it->second);pantallas_fin.erase(it);}
     };
     origen=REX_LOAD_U32(0x8238D6B4);ultimo=~0u;
+    if(activo&&cierre18)Inicio18();
     if(activo){PrepararTraza();MedirTraza("inicio");}
     if(activo&&validar_inicio)
       REXLOG_INFO("dbz3 B2 HD: inicio validado grupo={} entrada={} ajuste_aislado={}",
@@ -424,7 +609,15 @@ struct B2MotorHD {
     return activo;
   }
   void Terminar(const char* motivo) {
+    agua={}; // Los dos acumuladores HD se restituyen en cada dibujo.
     MedirTraza("terminar");if(traza.is_open())traza.close();
+    if(!fotos.empty()&&activo&&mgr&&REX_LOAD_U32(kMgrPtr)==mgr&&
+       REX_LOAD_U32(mgr+kEstadoCombate)==4&&!std::strcmp(motivo,"guion finalizado")) {
+      // Última lectura dentro de la VM, antes de limpieza, restauración y vuelta al combate.
+      REXLOG_INFO("dbz3 B2 foto: fin VM vida={:08X}/{:08X} ki={:08X}/{:08X}",
+                  REX_LOAD_U32(actor[0]+6080),REX_LOAD_U32(actor[1]+6080),
+                  REX_LOAD_U32(actor[0]+6100),REX_LOAD_U32(actor[1]+6100));
+    }
     if(escena)escena->vm.Parar(); // ejecuta limpiezas de tareas también al bloquearse
     for(unsigned i=0;i<2;++i)(void)Vibrar(i,0xD2,0);
     Conservar();
@@ -456,12 +649,22 @@ struct B2MotorHD {
     EsperarFoto();ultimo=f;
     MedirActores1450("antes_vm");
     if(!escena->Paso(1)) {Terminar("VM bloqueada");return false;}
+    if(g_b2.grupo==2&&REXCVAR_GET(dbz3_b2_kami_agua_pal))agua.Paso(escena->reloj.delta);
     MedirActores1450("despues_vm");
     PasarPantallas();
     Conservar();
     MedirActores1450("antes_trayectoria");
     for(unsigned i=0;i<2;++i) {
       REX_STORE_U8(actor[i]+3261,visible[i]?0:1);REX_STORE_U8(actor[i]+4925,visible[i]?0:1);
+      if(i==1&&ciudad_vuelo.activo) {
+        CiudadAplicarVuelo(escena->reloj.cuadro);
+        continue;
+      }
+      if(i==1&&ciudad.fase&&CiudadPAL()) {
+        // La foto F4 ya proyecta el reloj de la VM de f+1 a f.
+        CiudadAplicar(escena->reloj.cuadro);
+        continue;
+      }
       if(aterrizaje_b2[i]) {
         // Medido en PAL (traza solB2X g8, victima): estado15/codigo137 con
         // vel (0.92,0,-6.94) durante 15.6 relojes y luego estado20/codigo168
@@ -509,11 +712,42 @@ struct B2MotorHD {
       PPCContext c=ctx;c.r3.u64=actor[0]+0x650;c.f1.f64=1.0;sub_820FAF40(c,base);
     }    dbz3::escenarios::b2ik::AplicarMirada(base,actor[0],actor[1],escena->reloj.cuadro); // eB2g: mirada PAL (DBZ3_TEST_B2_MIRADA, apagado)
     for(unsigned i=0;i<2;++i)dbz3::escenarios::b2ik::AplicarActor(base,actor[i]); // eB2f: IK de suelo PAL (DBZ3_TEST_B2_IK_SUELO, apagado)
-    if(escena->camara>=0) {
+    if(fija&&escena->camara<0) {
+      const uint32_t x=actor[1];
+      const float yaw=float(uint16_t(REX_LOAD_U32(x+6052)))*(6.28318530718f/65536.f);
+      const float co=std::cos(yaw),si=std::sin(yaw);
+      const auto relativa=[&](const std::array<float,3>& v) {
+        return std::array<float,3>{LeeFl(x+1616)+co*v[0]+si*v[2],LeeFl(x+1620)+v[1],
+                                   LeeFl(x+1624)-si*v[0]+co*v[2]};
+      };
+      const auto objetivo=relativa(fija_offset_obj);
+      if(fija_primera) {
+        fija_ojo=relativa(fija_offset_ojo);fija_obj=objetivo;fija_primera=false;
+        if(CamaraNievePAL())REXLOG_INFO("dbz3 B2 Nieve camara PAL: 31 ojo={:.3f}/{:.3f}/{:.3f} objetivo={:.3f}/{:.3f}/{:.3f}",
+                                       fija_ojo[0],fija_ojo[1],fija_ojo[2],fija_obj[0],fija_obj[1],fija_obj[2]);
+      }
+      else for(unsigned j=0;j<3;++j)fija_obj[j]=std::lerp(fija_obj[j],objetivo[j],.15f);
+      std::copy(fija_ojo.begin(),fija_ojo.end(),g_esc_ojo);
+      std::copy(fija_obj.begin(),fija_obj.end(),g_esc_obj);
+      g_esc_giro=0;g_esc_fov=.7853981634f;g_esc_cam=true;
+    } else if(escena->camara>=0) {
       std::copy(escena->ojo.begin(),escena->ojo.end(),g_esc_ojo);
       std::copy(escena->objetivo.begin(),escena->objetivo.end(),g_esc_obj);
       g_esc_giro=escena->giro_camara;g_esc_fov=escena->fov;g_esc_cam=true;
     }
+    // 12C150(480) -> 1317A0: en el campo 17733 sigue el foco 579,411
+    // de la orden 31. El factor de salida 512/480 tambien se aplica al AMC.
+    const bool clip_pal=escena->camara>=0&&((g_b2.grupo==8&&REXCVAR_GET(dbz3_b2_transicion_ciudad))||
+        (g_b2.grupo==0&&REXCVAR_GET(dbz3_b2_transicion_base))||
+        (g_b2.grupo==2&&REXCVAR_GET(dbz3_b2_transicion_kami)&&REXCVAR_GET(dbz3_b2_kami_camara_pal)));
+    if(clip_pal||((fija||escena->camara>=0)&&CamaraNievePAL())) {
+      const float original=g_esc_fov;
+      g_esc_fov=2*std::atan(std::tan(original*.5f)*(16.f/15.f));
+      static unsigned nlog=0;
+      if(nlog++%300==0)REXLOG_INFO("dbz3 B2 camara PAL: grupo={} cuadro={:.0f} giro={:.4f} fov {:.4f}->{:.4f}",
+                                    g_b2.grupo,escena->reloj.cuadro,g_esc_giro,original,g_esc_fov);
+    }
+    if(cierre18)Camara18();
     MedirTraza("paso");
     if(!escena->Viva()){Terminar("guion finalizado");return false;}
     EstadoFoto();
@@ -591,7 +825,12 @@ void B2ConsultarLanzamiento(PPCContext& ctx,uint8_t* base,uint32_t actor) {
       REXLOG_INFO("dbz3 B2 filtro: guest={} actor={:X} intento={} registro={} entrada={} NdotV={:.5f} suelo={:.3f} y={:.3f} py={:.3f}",
                   cuadro_diagnostico,actor,intento,hit.registro,hit.entrada,dot,suelo,hit.punto[1],p[1]);
     auto punto=hit.punto;
-    if(punto[1]<suelo+9) punto[1]=suelo+9;
+    if(punto[1]<suelo+9) {
+      // Base 86: al reproyectar a suelo+9, el rayo HD devolvía 9 redondeado
+      // hacia abajo y agotaba el bucle. Dar margen al objetivo, no al filtro
+      // de contacto ni al umbral de arranque. Solo con Base candidata ON.
+      punto[1]=suelo+9+(g_b2.grupo==0&&REXCVAR_GET(dbz3_b2_transicion_base)?0.0001f:0.f);
+    }
     else {
       const uint32_t rival=actor==mgr+2096?mgr+2096+8240:mgr+2096;
       const float dx=hit.punto[0]-LeeFl(rival+1616),dz=hit.punto[2]-LeeFl(rival+1624);
@@ -604,7 +843,7 @@ void B2ConsultarLanzamiento(PPCContext& ctx,uint8_t* base,uint32_t actor) {
         g_b2_contacto={mgr,actor,frame,hit.superficie,hit.entrada,hit.punto,hit.normal};
         REXLOG_INFO("dbz3 B2 consulta REAL: guest={} registro={} superficie={} entrada={} NdotV={:.5f} impacto=({:.3f},{:.3f},{:.3f})",
                     frame,hit.registro,hit.superficie,hit.entrada,dot,hit.punto[0],hit.punto[1],hit.punto[2]);
-        REXLOG_INFO("dbz3 B2 lanzamiento pendiente: accion={} umbral={:.3f} tiempo={:.3f}",REX_LOAD_U16(actor+3244),LeeFl(actor+6192),LeeFl(actor+3256));
+         if(diagnostico)REXLOG_INFO("dbz3 B2 lanzamiento pendiente: accion={} umbral={:.3f} tiempo={:.3f} suelo={:.3f}",REX_LOAD_U16(actor+3244),LeeFl(actor+6192),LeeFl(actor+3256),suelo);
         return;
       }
       punto[1]=p[1]+(dy>0?-tolerancia:tolerancia);
@@ -654,8 +893,11 @@ bool B2PasoMotor(PPCContext& ctx,uint8_t* base) {
    // No lanzar al consultar la pared: esperar el umbral de reacción. HD22
    // compara3256 en821062A8; HD20 avanza6196 en82105CFC y cambia a21
    // antes de la comprobación global (que ya vería el reloj reiniciado).
-   const float tiempo=LeeFl(c.actor+(accion==20?6196:3256));
-   if(!(LeeFl(c.actor+6192)<tiempo))return false;
+    const float tiempo=LeeFl(c.actor+(accion==20?6196:3256));
+    if(!(LeeFl(c.actor+6192)<tiempo))return false;
+   if(std::getenv("DBZ3_TEST_B2_CONSULTA"))
+     REXLOG_INFO("dbz3 B2 disparo: entrada={} accion={} umbral={:.6f} tiempo={:.6f}",
+                 c.entrada,accion,LeeFl(c.actor+6192),tiempo);
   g_b2_contacto={};
   if(g_esc.activa)TerminarEscena("VM B2 toma el control");
   if(!g_b2_motor.Iniciar(ctx,base,c))return false;

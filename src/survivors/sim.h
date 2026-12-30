@@ -50,6 +50,7 @@ class Sim {
   float x[kMax], y[kMax];
   float fase[kMax];   // 0..1: desfase propio del ciclo de andar (presentacion)
   float rad[kMax], vel[kMax];   // radio y velocidad de cada uno (los nuevos salen con kRadio y kVelEnemigo)
+  float frente = 0, frente_a = 0;   // rework: parte de los nuevos que sale por delante del jugador (0 = todo el anillo) y su rumbo
   float celda = kCelda;         // lado de la celda: >= 2 * el radio mayor
   uint64_t pares = 0, contactos = 0;   // del ultimo paso: pares mirados en la rejilla y enemigos tocando al jugador
   uint64_t pasos = 0;

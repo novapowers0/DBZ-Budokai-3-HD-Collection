@@ -10,14 +10,19 @@
 
 #include "ports_guard.h"
 #include "escenarios.h"
+#include "whatif.h"
+#include "rueda_esc.h"
 #include "escenarios_b2_recursos.h"
 #include "b2_transicion.h"
 #include "../tests/iw_ap_prueba.h" // conversor AP0..6 ya usado por anim_iw, mismo formato B2
 #include "b2_colision.h"
 #include "ingame/game_style.h"
+#include "ingame/native_ui.h"
+#include <rex/filesystem/afs.h>
 #include "launcher/launcher_state.h"
 
 #include "clima.h"
+#include "iw_minijuegos.h"   // CamaraDelRenderIw
 #include "cine.h"      // ZB: camara de la escena del cambio de zona
 #include "combate.h"   // ZB: marcador oculto durante la escena
 #include "launcher/settings.h"
@@ -29,8 +34,10 @@
 #include "region.h"     // seguimiento 12c: HostDataRoot() (carpeta con los .afs del jugador)
 #include "suelo_iw.h"   // DS63: altura del terreno para las salpicaduras del clima
 
+#include <set>
 #include <algorithm>
 #include <array>
+#include <bit>
 #include <atomic>
 #include <chrono>
 #include <cmath>
@@ -61,6 +68,7 @@
 #include "generated/dbz3_init.h"
 #include "eu_map.h"
 #include "net/netplay.h"   // frente 12: azar compartido (sin desincronia online)
+#include "heroe_api.h"     // HER-06 v2: escenarios premio del Heroe
 
 // Modo opcional "zonas B de B2" (frente 07): al caer por el borde se pasa a la zona B del escenario
 // (el mod de la zona B lo declara en su stage.toml con `zona_b = <entrada del escenario A>`).
@@ -74,6 +82,10 @@ REXCVAR_DEFINE_BOOL(dbz3_escenarios_b2_tres_provisional, false, "DBZ3/Dev",
 REXCVAR_DEFINE_BOOL(dbz3_b2_transicion_llanura, true, "DBZ3/Dev",
                     "Cambio de zona a mitad de combate en la Llanura B2 (motor B2 cotejado con el original)");
 
+// B2BRILLO 13/12: la salida de video PAL de B2 multiplica TODA la imagen por 0xE5/255 (PMODE ALP sobre negro, FUN_0014aea0
+// b2.c:46660; el VSync lo reescribe en cada cuadro). En el combate en escenarios de B2 no se aplicaba.
+REXCVAR_DEFINE_BOOL(dbz3_b2_combate_alp, false, "DBZ3/Dev", "Escenarios de B2 en combate: brillo de salida PAL (x229/255)");
+
 REXCVAR_DEFINE_BOOL(dbz3_escenarios_zonas_b, true, "DBZ3/Mods",
                     "Al caer por el borde se pasa a la zona B del escenario (si su mod la trae; "
                     "stage.toml `zona_b`; desactivado = el ring out acaba el combate como siempre)");
@@ -83,6 +95,11 @@ REXCVAR_DEFINE_BOOL(dbz3_escenarios_zonas_b, true, "DBZ3/Mods",
 REXCVAR_DEFINE_BOOL(dbz3_escenarios_zona_escena, true, "DBZ3/Mods",
                     "Al pasar de zona en los escenarios de B2, escena de camara del original (stage.toml `zona_escena`); "
                     "apagado = corte directo");
+
+// CAM-INICIO 5/12: camara de presentacion propia de los escenarios AÑADIDOS (cam_inicio.bin del mod, tools/cam_inicio.py).
+// Apagada = la del donante, como siempre. Nunca toca los escenarios de serie.
+REXCVAR_DEFINE_BOOL(dbz3_escenarios_cam_inicio, true, "DBZ3/Mods",
+                    "Camara de presentacion propia en los escenarios anadidos (B1/B2/IW) | Own opening camera for added stages (off = donor camera)");
 
 // solESC2 31/10: reloj verificado en nieve, sin regresion visual frente a la
 // camara parcial anterior. No porta el guion B2 ni habilita escenas online.
@@ -97,6 +114,8 @@ REXCVAR_DEFINE_BOOL(dbz3_nieve_propia, false, "DBZ3/Dev",
 // IW que se convierten no traen clima en el original (sus #AMB no llevan #AME de RAIN/Sand Dust y su montaje de
 // minijuego no pasa por Stage_SetupObjectsWithClimate), asi que estas lineas no aparecen en sus stage.toml; quedan
 // para las altas que si lo declaren (escenarios de combate de IW y mods).
+REXCVAR_DEFINE_BOOL(dbz3_iw_nieve_sin_halo, true, "DBZ3/Mods",
+                    "Copo de nieve sin borde en la ruta sin textura y con profundidad.");
 REXCVAR_DEFINE_BOOL(dbz3_clima_iw, true, "DBZ3/Mods",
                     "Clima de IW de los escenarios que lo declaren en stage.toml (`clima`/`polvo`: lluvia, nieve, polvo)");
 REXCVAR_DEFINE_BOOL(dbz3_destello_iw, true, "DBZ3/Mods",
@@ -150,6 +169,7 @@ REXCVAR_DEFINE_BOOL(dbz3_selector_musica_aislada, true, "DBZ3/Mods",
 REXCVAR_DEFINE_BOOL(dbz3_selector_musica_solo_adx, false, "DBZ3/Mods",
                     "Al aislar la vista previa, calla solo la musica del menu (ADX) y deja los efectos del cursor");
 
+namespace dbz3::hub { bool OwnBattle(); }
 namespace dbz3::net { void InyectarPad(uint32_t usuario, int32_t botones); }   // net/netplay_hooks.cpp (-1 = el mando de verdad)
 
 namespace dbz3::escenarios {
@@ -219,7 +239,11 @@ struct Nube {
   // DIFIERE LUNA_ESCEN2_0 (DS64): el port traduce la traslacion con la camara; la evaluacion UV y la niebla que el
   // original delimita alrededor de este dibujo son del pase GS de PS2 y las lleva B3 (src/clima.cpp sub_820C2058).
   int sigue = 0;
-  float off_x = 0, off_z = 0;
+  float off_x = 0, off_y = 0, off_z = 0;
+  bool en_vb = false;   // guest ya apunta al bufer de vertices que lee la GPU
+  float k = 1;          // escala alrededor de la camara (la cupula y las nubes, al plano lejano del #MCF)
+  bool Cupula() const { return capa == -2; }
+  bool Fondo() const { return sigue || (capa >= 0 && capa < 4); }   // capas 4..7: agua y lava del terreno (0x610)
 };
 // EU 0x1DD590 Anim_StepMaterialAnim: pista de color de material con bucle; claves en cuadros (RGBA8).
 struct MatClave { uint32_t f = 0, rgba = 0; };
@@ -300,8 +324,13 @@ struct MosaicoP {
   uint32_t afs = 0, amb_hijo = 0, amo = 0, amt = 0;
   int variante = 0;
 };
+// Mismo contrato de títulos y atlas de diez texturas de ESCENARIOS29.
+constexpr const char* kTituloIdioma[6] = {"titulo_ja", "titulo_de", "titulo_fr", "titulo_es", "titulo_it", "titulo_pt"};
+int ColumnaIdioma(int idioma) { return idioma >= 2 && idioma <= 6 ? idioma - 2 : idioma == 9 ? 5 : -1; }
 struct Alta {
   std::string mod, nombre, titulo;   // nombre: el del registro (<= 15); titulo: el del rotulo
+  std::string titulos[6];
+  bool repetida = false;
   uint32_t entrada = 0, id_se = 45, menu = 0;   // menu: #AZT con la bola, la vista y el rotulo (selector)
   int tema = 16;
   int variante = -1;   // 12b: registro alternativo al mantener Circle en el selector (-1 = el mismo que `entrada`)
@@ -341,6 +370,13 @@ struct Alta {
 };
 rex::memory::Memory* g_mem = nullptr;
 std::vector<Alta> g_altas;
+// El prefijo sigue siendo exactamente el catálogo público anterior, ocultos incluidos.
+// La cola sólo se direcciona desde el selector local. No amplía HUB, historias ni red.
+size_t g_publicas = 0;
+bool g_exceso = false;
+int TotalLocal() { return kSerie + int(g_altas.size()); }
+std::vector<int> g_azar_local;  // sólo hilo del juego, sobrevive al cierre hasta la revancha
+bool g_elegido_local = false;
 uint32_t g_visibles = 0;   // altas con casilla en el selector: las primeras de g_altas (las ocultas van al final)
 std::atomic<int> g_reg_sel{-1};   // registro que mira el cursor del selector (hilo del juego -> interfaz)
 std::atomic<int> g_pos_sel{0}, g_cuantos{0};   // desplazamiento continuo del selector: posicion y total (0 = no hace falta)
@@ -382,6 +418,10 @@ void Restaurar(uint8_t* base) {
   g_niebla = 0;
   g_activa = -1;
 }
+
+}  // namespace
+bool NieblaPropia() { return g_niebla != 0; }
+namespace {
 
 void MarcarUvAnim(ObjetoUv& o);   // definida con las funciones UV (mas abajo)
 
@@ -462,15 +502,19 @@ void Activar(uint8_t* base, int v) {
     uint32_t ini, fin;
     std::memcpy(&ini, &a.niebla_ini, 4);
     std::memcpy(&fin, &a.niebla_fin, 4);
-    REX_STORE_U32(g_niebla, a.niebla_color);
+    // El toml lo lleva RRGGBB; la entrada de B3 es 0x00BBGGRR, como el #MCF (sin girarlo el turquesa salia amarillo).
+    REX_STORE_U32(g_niebla, (a.niebla_color & 0xFF) << 16 | (a.niebla_color & 0xFF00) | a.niebla_color >> 16);
     REX_STORE_U32(g_niebla + 12, ini);
     REX_STORE_U32(g_niebla + 16, fin);
-    // DS88: +4/+8 no se tocan (se quedan como los del anfitrion, 0/255). IW guarda sus +0x20/+0x24 ya
-    // complementados (FUN_0012c960: 255 - valor) y B3 (sub_820856B8) usa esos dos floats como color de fondo;
-    // copiar el valor crudo del #MCF ponia el fondo/niebla lejana en azul (900: 10/255 -> 0,63,187), que es lo
-    // que se veia como mesetas azules planas en el horizonte. Los mods v22..v24 traen el par en stage.toml: se
-    // ignora aqui para que tambien se arreglen sin regenerar.
+    // +4/+8 = intensidad minima y maxima de la niebla (0..255), las mismas que +0x20/+0x24 del #MCF. La entrada del
+    // anfitrion (la 19) las trae a 0/0: sin escribirlas la niebla de los campos de IW se pedia con intensidad 0.
+    // El par de los stage.toml viejos se ignora: unos lo llevan crudo y otros complementado.
     (void)a.niebla_extra;
+    const float fa = 0.0f, fb = 255.0f;   // el #MCF del 900 pide 10 de 255 al empezar; los demas, 0
+    std::memcpy(&ini, &fa, 4);
+    std::memcpy(&fin, &fb, 4);
+    REX_STORE_U32(g_niebla + 4, ini);
+    REX_STORE_U32(g_niebla + 8, fin);
     REX_STORE_U32(rec + 0x1C + 4, ni);   // variantes 0 y 1
     REX_STORE_U32(rec + 0x3C + 4, ni);
   }
@@ -483,7 +527,12 @@ void Activar(uint8_t* base, int v) {
 // Indice que debe ver el juego: el anfitrion para un alta; de serie tal cual (y el anfitrion vuelve a
 // ser el original si estaba prestado).
 int Traducir(uint8_t* base, int i) {
-  if (i >= kSerie && i < Total()) {
+  // Tanto la carga como id_SE pasan por aqui. La historia sigue guardando el 14.
+  if (i == 14 && !dbz3::net::Session::Get().active() && dbz3::whatif::RecuerdoDeBardock()) {
+    const int nave = dbz3::escenarios::PorMod("Nave de Freezer");
+    if (nave >= kSerie && nave < Total()) i = nave;
+  }
+  if (i >= kSerie && i < (g_elegido_local && !dbz3::net::Session::Get().active() ? TotalLocal() : Total())) {
     Activar(base, i);
     return kAnfitrion;
   }
@@ -498,9 +547,10 @@ void RecordarObj(uint32_t obj) { g_obj_combate = obj; }
 
 // Registro del alta que es la zona B del alta v (su stage.toml lleva `zona_b = entrada de v`), o -1.
 int ZonaBDe(int v) {
-  if (v < kSerie || v >= Total()) return -1;
+  if (v < kSerie || v >= TotalLocal()) return -1;
   const uint32_t entrada = g_altas[size_t(v - kSerie)].entrada;
-  for (size_t k = 0; k < g_altas.size(); ++k)
+  const size_t limite = g_elegido_local && !dbz3::net::Session::Get().active() ? g_altas.size() : g_publicas;
+  for (size_t k = 0; k < limite; ++k)
     if (g_altas[k].zona_b == entrada) return kSerie + int(k);
   return -1;
 }
@@ -575,7 +625,7 @@ bool LeerClips(uint32_t cuantos, std::vector<Clip>& out) {
   if (!base) return false;
   // Los packs nuevos conservan AMBOS AMC con roles explícitos fuera de la
   // lista del donante. Un pack viejo sigue usando el último ACC, como antes.
-  if (g_activa >= kSerie && g_activa < Total()) {
+  if (g_activa >= kSerie && g_activa < TotalLocal()) {
     const Alta& alta = g_altas[size_t(g_activa - kSerie)];
     if (!alta.transicion_b2.empty() && !g_b2_leido) {
       g_b2_leido = true;
@@ -857,7 +907,7 @@ void CambiarZonaMotor(PPCContext& ctx, uint8_t* base) {
   g_zona_motor = true;
   DBZ3_CALL_EU(sub_820CC6C0)(c, base);
   g_zona_motor = false;
-  dbz3::clima::EscenarioPedido();
+  dbz3::clima::EscenarioPedido(true);
 }
 
 void SoltarLuchadores() {
@@ -1039,7 +1089,7 @@ bool ConsumirLanzamientoB2AntesDeReaccion(PPCContext& ctx,uint8_t* base) {
   return B2ConsumirAntesDeReaccion(ctx,base);
 }
 
-int Total() { return kSerie + int(g_altas.size()); }
+int Total() { return kSerie + int(g_publicas); }
 int Visibles() { return int(g_visibles); }
 int Posicion() { return g_pos_sel.load(); }
 int Cuantos() { return g_cuantos.load(); }
@@ -1051,14 +1101,74 @@ std::string Origen(int registro) {
 }
 
 bool AltaActiva() { return g_activa >= 0; }
-std::atomic<int64_t> g_selector_visto{0};   // ms (steady_clock) del ultimo fotograma del selector
+
+// CAM-INICIO 5/12: camara de presentacion propia de cada alta. Los altas usan los 3 clips #ACC del donante 44 (encuadres pensados para
+// su mapa); tools/cam_inicio.py genera `cam_inicio.bin` en la carpeta del mod con los MISMOS cuadros y claves y valores nuevos
+// ("CAMI", n, n f32 LE: clip -> pista -> clave -> valores). Aqui se escriben sobre el primer #ACC del objeto 0 ya cargado. Solo altas.
+static bool g_ci_hecho = false;
+void CamInicioReiniciar() { g_ci_hecho = false; }
+void CamInicioAplicar() {
+  if (g_ci_hecho || !REXCVAR_GET(dbz3_escenarios_cam_inicio)) return;
+  if (g_activa < kSerie || size_t(g_activa - kSerie) >= g_altas.size()) return;
+  uint8_t* base = BaseGuest();
+  if (!base) return;
+  const uint32_t z = REX_LOAD_U32(kG + 32);
+  if (!z) return;
+  const uint32_t ol = Abs(z, REX_LOAD_U32(z + 0x20));
+  const uint32_t ob = ol ? Abs(z, REX_LOAD_U32(ol)) : 0;
+  const uint32_t n_cam = ob ? REX_LOAD_U32(ob + 0xD4) : 0;
+  if (n_cam == 0 || n_cam > 64) return;
+  const uint32_t acc = Abs(z, REX_LOAD_U32(Abs(z, REX_LOAD_U32(ob + 0xD8))));   // el primer bloque: la presentacion
+  if ((REX_LOAD_U32(acc) & 0xFFFFFFu) != 0x414343u) return;                      // "#ACC" / "!ACC"
+  g_ci_hecho = true;                                                             // un intento por carga
+  const Alta& alta = g_altas[size_t(g_activa - kSerie)];
+  std::ifstream f(ModsRoot() / alta.mod / "cam_inicio.bin", std::ios::binary);
+  char cab[8];
+  if (!f.read(cab, 8) || std::memcmp(cab, "CAMI", 4) != 0) return;               // sin fichero: camara del donante
+  uint32_t n = 0;
+  std::memcpy(&n, cab + 4, 4);
+  if (n == 0 || n > 200000) return;
+  std::vector<float> v(n);
+  if (!f.read(reinterpret_cast<char*>(v.data()), std::streamsize(n) * 4)) return;
+  const uint32_t n_clips = REX_LOAD_U32(acc + 0x10), tab = Abs(acc, REX_LOAD_U32(acc + 0x14));
+  if (n_clips == 0 || n_clips > 64) return;
+  std::vector<uint32_t> dir;                                                      // direcciones de los valores, en el orden del fichero
+  for (uint32_t c = 0; c < n_clips; ++c) {
+    const uint32_t cl = Abs(acc, REX_LOAD_U32(tab + 16 * c + 12));
+    for (uint32_t j = 0; j < 4; ++j) {
+      const uint32_t p = Abs(acc, REX_LOAD_U32(cl + 4 * j));
+      const uint32_t nk = p ? REX_LOAD_U32(p + 8) : 0, comp = j < 2 ? 3 : 1;
+      if (nk == 0 || nk > 20000) return;
+      for (uint32_t k = 0; k < nk; ++k)
+        for (uint32_t m = 0; m < comp; ++m) dir.push_back(p + 12 + (j < 2 ? 16 : 8) * k + 4 + 4 * m);
+    }
+  }
+  if (dir.size() != n) {
+    REXLOG_WARN("dbz3 escenarios [{}]: cam_inicio.bin no encaja con el #ACC cargado ({} valores frente a {}): camara del donante", alta.mod,
+                n, dir.size());
+    return;
+  }
+  for (uint32_t i = 0; i < n; ++i) {
+    if (!std::isfinite(v[i])) return;
+  }
+  for (uint32_t i = 0; i < n; ++i) {
+    uint32_t u;
+    std::memcpy(&u, &v[i], 4);
+    REX_STORE_U32(dir[i], u);
+  }
+  REXLOG_INFO("dbz3 escenarios [{}]: camara de presentacion propia aplicada ({} valores, {} clips)", alta.mod, n, n_clips);
+}
+
+std::atomic<int64_t> g_selector_visto{0};   // ms (steady_clock) del ultimo fotograma del selector (lo usa AzarTodos)
+std::atomic<bool> g_selector_activo{false};  // false al confirmar escenario o perder dtar: oculta la barra al instante
 bool SelectorVisible() {
-  return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count() -
+  return g_selector_activo.load() &&
+         std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count() -
              g_selector_visto.load() < 400;
 }
 
 int PorMod(const std::string& mod) {
-  for (size_t i = 0; i < g_altas.size(); ++i)
+  for (size_t i = 0; i < g_publicas; ++i)
     if (g_altas[i].mod == mod) return kSerie + int(i);
   return -1;
 }
@@ -1107,9 +1217,11 @@ std::string Nombre(int registro, int idioma) {
   // BUDO, MIND&TIME, ISLAND, TOWN, ROCK, PLANE, GOKU, NAMEC, CELL, KAIOU, BUU BODY, ISLAND B, TOWN B, EARTH,
   // NAMEC B, KAIOU B, R&R BASE
   static const int kFila[kSerie] = {8, 5, 3, 9, 7, 10, 1, 6, 11, 4, 2, 3, 9, 7, 6, 4, 0};
-  if (registro >= kSerie && registro < Total()) {
+  if (registro >= kSerie && registro < TotalLocal()) {
     const Alta& a = g_altas[size_t(registro - kSerie)];
-    return a.titulo.empty() ? a.nombre : a.titulo;
+    const int c = ColumnaIdioma(idioma);
+    if (c >= 0 && !a.titulos[size_t(c)].empty()) return a.titulos[size_t(c)];
+    return a.titulo.empty() ? a.mod : a.titulo;
   }
   if (registro < 0 || registro >= kSerie) return {};
   static const char* const kPtJa[12][2] = {
@@ -1134,16 +1246,21 @@ std::string Nombre(int registro, int idioma) {
 
 std::string Nombre(int registro) { return Nombre(registro, dbz3::settings::UiLanguage()); }
 
-void CargarDeMods(rex::memory::Memory* memory) {
-  g_altas.clear();
-  g_mem = memory;
-  if (!memory) return;
+static std::vector<Alta> LeerAltas(bool arranque) {
+  std::vector<Alta> altas;
   std::error_code ec;
   for (const auto& info : ListMods(false)) {
     if (!info.enabled) continue;
-    const auto file = ModsRoot() / info.name / "stage.toml";
+    const auto file = ModsRoot() / std::filesystem::u8path(info.name) / "stage.toml";
     if (!std::filesystem::is_regular_file(file, ec)) continue;
     std::ifstream in(file);
+    if (in.peek() == 0xEF) {
+      char bom[3]{};
+      in.read(bom,3);
+      if (std::memcmp(bom,"\xEF\xBB\xBF",3)) { in.clear(); in.seekg(0); }
+    }
+    const auto inicio = altas.size();
+    bool parche = false;
     std::string line;
     Alta* a = nullptr;
     while (std::getline(in, line)) {
@@ -1151,14 +1268,17 @@ void CargarDeMods(rex::memory::Memory* memory) {
       if (line.empty() || line.front() == '#') continue;
       if (line.front() == '[') {
         a = nullptr;
-        if (line == "[[escenario]]" || line == "[escenario]") a = &g_altas.emplace_back(Alta{info.name});
+        if (line == "[[escenario]]" || line == "[escenario]") a = &altas.emplace_back(Alta{info.name});
+        else if (line.find("parche") != std::string::npos) parche = true;
         continue;
       }
       const auto eq = line.find('=');
       if (!a || eq == std::string::npos) continue;
       const std::string k = Limpia(line.substr(0, eq)), v = Valor(line.substr(eq + 1));
       if (k == "nombre") a->nombre = v.substr(0, 15);
-      else if (k == "titulo") a->titulo = v;
+      else if (k == "titulo" || k == "titulo_en") a->titulo = v;
+      else if (auto it = std::find(std::begin(kTituloIdioma), std::end(kTituloIdioma), k); it != std::end(kTituloIdioma))
+        a->titulos[size_t(it - std::begin(kTituloIdioma))] = v;
       else if (k == "entrada") a->entrada = uint32_t(std::strtoul(v.c_str(), nullptr, 10));
       else if (k == "id_se") a->id_se = uint32_t(std::strtoul(v.c_str(), nullptr, 10));
       else if (k == "tema") a->tema = std::atoi(v.c_str());
@@ -1271,7 +1391,7 @@ void CargarDeMods(rex::memory::Memory* memory) {
             if (m.firma == firma) m.claves.push_back(MatClave{f, rgba});
         }
       }
-      else if (k == "niebla") {   // "RRGGBB,ini,fin[,fogA,fogB]" (24 bits de color, como las entradas nativas de B3)
+      else if (k == "niebla") {   // "RRGGBB,ini,fin[,fogA,fogB]" (24 bits de color)
         // Compatibilidad con los stage.toml viejos ("RRGGBBAA"): el color bueno son los 6 primeros digitos.
         const size_t coma = v.find(',');
         const std::string tok = coma == std::string::npos ? v : v.substr(0, coma);
@@ -1288,44 +1408,14 @@ void CargarDeMods(rex::memory::Memory* memory) {
         }
       }
     }
-  }
-  std::erase_if(g_altas, [](const Alta& a) {
-    const bool mal = a.entrada < 5000 || a.tema < 0 || a.tema >= kSerie;
-    if (mal) REXLOG_WARN("dbz3 escenarios [{}]: alta ignorada (entrada {} < 5000 o tema {} fuera de 0..16)", a.mod,
-                         a.entrada, a.tema);
-    return mal;
-  });
-  // Tope por el byte del registro elegido (+30 de 0x824BA110 = 0x824BA12E): el guest lo escribe con `stb`
-  // desde la tabla u16 0x82373384 (generated/dbz3_recomp.40.cpp:16122) y lo lee CON SIGNO en sub_820FFA80
-  // (`lbz` + `extsb`, generated/dbz3_recomp.43.cpp:7595-7598 y 7695-7700). Por tanto el byte vale 0..127 como maximo:
-  // 127-17 = 110 altas (medido por tools/c3_banco.py). Con dbz3_escenarios_238, el gancho de sub_820C26E0 (SinSigno)
-  // deshace el signo y vale el byte entero: 255-17 = 238.
-  constexpr size_t kMaxAltas110 = 110, kMaxAltas238 = 238;
-  static_assert(kMaxAltas110 <= size_t(127) - size_t(kSerie), "el byte +30 se lee con signo: 127-17 = 110 altas");
-  static_assert(kMaxAltas238 <= size_t(255) - size_t(kSerie), "el byte +30 es de 8 bits: 255-17 = 238 altas");
-  const size_t kMaxAltas = REXCVAR_GET(dbz3_escenarios_238) ? kMaxAltas238 : kMaxAltas110;
-  if (g_altas.size() > kMaxAltas) {
-    REXLOG_WARN("dbz3 escenarios: {} escenarios nuevos; se cargan los {} primeros", g_altas.size(), kMaxAltas);
-    g_altas.resize(kMaxAltas);
-  }
-  // Contrato de zona B (frente 07): `zona_b = <entrada del alta A>`. Si no existe esa alta, o apunta a si
-  // misma, se ignora el cambio: ComprobarZonaB nunca debe recargar un registro que no esta cargado.
-  for (auto& a : g_altas) {
-    if (!a.zona_b) continue;
-    const bool existe = std::any_of(g_altas.begin(), g_altas.end(),
-                                    [&](const Alta& b) { return b.entrada == a.zona_b; });
-    if (!existe || a.zona_b == a.entrada) {
-      REXLOG_WARN("dbz3 escenarios [{}]: zona_b={} ignorada (no hay alta con esa entrada o es la misma)", a.mod,
-                  a.zona_b);
-      a.zona_b = 0;
-    }
+    if (!parche && altas.size() == inicio) altas.emplace_back(Alta{info.name});
   }
   // Campos de IW (campos_iw.py): antes se ocultaban todos (el carrusel de 24 no daba para mas). ESC-JUGABLES 12/11: la rueda
   // ya gira sin fin, asi que salen los que se juegan bien (medidos); los que no (interior de la nave, campos en vuelo
   // sobre agua/nubes) estan en res/datos/escenarios_no_jugables.toml. Los minijuegos los buscan por carpeta (CampoIW).
   // Origen (peticion a, 8/11): el juego de la ISO de origen.txt (lo escribe tools/escenarios_convertir.py); si no hay, "Mod".
-  for (auto& a : g_altas) {
-    std::ifstream o(ModsRoot() / a.mod / "origen.txt");
+  for (auto& a : altas) {
+    std::ifstream o(ModsRoot() / std::filesystem::u8path(a.mod) / "origen.txt");
     std::string iso;
     std::getline(o, iso, '|');
     a.origen = iso.find("Infinite") != std::string::npos ? "IW"
@@ -1338,7 +1428,7 @@ void CargarDeMods(rex::memory::Memory* memory) {
   // Repetidos (8/11): los anadidos que son el mismo lugar que uno nativo salen del selector si no se pide verlos.
   // No jugables (12/11, ESC-JUGABLES): los que no sirven de Duelo (medidos con tools/pruebas.py, tabla en
   // studies 5/ENTREGAS/ESCENARIOS_JUGABLES.md). Listas explicitas en res/datos: solo se ocultan; los archivos siguen ahi.
-  const auto ocultar = [](const char* archivo, const char* seccion_ok, const char* motivo) {
+  const auto ocultar = [&](const char* archivo, const char* seccion_ok, const char* motivo) {
     std::ifstream in(rex::filesystem::GetExecutableFolder() / "res" / "datos" / archivo);
     std::string line;
     bool seccion = false;
@@ -1352,10 +1442,11 @@ void CargarDeMods(rex::memory::Memory* memory) {
       const auto eq = line.find('=');
       if (!seccion || eq == std::string::npos) continue;
       const std::string mod = Valor(line.substr(0, eq)), dato = Valor(line.substr(eq + 1));
-      for (auto& a : g_altas)
+      for (auto& a : altas)
         if (a.mod == mod && !a.oculta) {
           a.oculta = true;
-          REXLOG_INFO("dbz3 escenarios: '{}' no sale en el selector: {} '{}' ({})", a.mod, motivo, dato, archivo);
+          a.repetida = std::strcmp(seccion_ok, "[repetidos]") == 0;
+          if (arranque) REXLOG_INFO("dbz3 escenarios: '{}' no sale en el selector: {} '{}' ({})", a.mod, motivo, dato, archivo);
         }
     }
   };
@@ -1363,11 +1454,52 @@ void CargarDeMods(rex::memory::Memory* memory) {
     ocultar("escenarios_repetidos.toml", "[repetidos]", "es el mismo lugar que");
   if (!REXCVAR_GET(dbz3_escenarios_no_jugables))
     ocultar("escenarios_no_jugables.toml", "[no_jugables]", "no es jugable:");
-  std::stable_partition(g_altas.begin(), g_altas.end(), [](const Alta& a) { return !a.oculta; });
-  g_visibles = uint32_t(std::count_if(g_altas.begin(), g_altas.end(), [](const Alta& a) { return !a.oculta; }));
-  // mas de 11: el carrusel del selector se desplaza sin fin por todas (Recolocar); todas cuentan para el azar y el HUB
-  for (auto& a : g_altas)
-    if (!a.menu) a.menu = a.entrada + 100;
+  for (auto& a : altas) if (!a.menu) a.menu = a.entrada + 100;
+  return altas;
+}
+
+void CargarDeMods(rex::memory::Memory* memory) {
+  g_altas.clear();
+  g_publicas = g_visibles = 0;
+  g_exceso = false;
+  g_mem = memory;
+  if (!memory) return;
+  g_altas = LeerAltas(true);
+  std::erase_if(g_altas, [](const Alta& a) {
+    const bool mal = a.entrada < 5000 || a.tema < 0 || a.tema >= kSerie;
+    if (mal) REXLOG_WARN("dbz3 escenarios [{}]: alta no seleccionable (entrada {} < 5000 o tema {} fuera de 0..16)", a.mod,
+                         a.entrada, a.tema);
+    return mal;
+  });
+  // Tope por el byte del registro elegido (+30 de 0x824BA110 = 0x824BA12E): el guest lo escribe con `stb`
+  // desde la tabla u16 0x82373384 (generated/dbz3_recomp.40.cpp:16122) y lo lee CON SIGNO en sub_820FFA80
+  // (`lbz` + `extsb`, generated/dbz3_recomp.43.cpp:7595-7598 y 7695-7700). Por tanto el byte vale 0..127 como maximo:
+  // 127-17 = 110 altas (medido por tools/c3_banco.py). Con dbz3_escenarios_238, el gancho de sub_820C26E0 (SinSigno)
+  // deshace el signo y vale el byte entero: 255-17 = 238.
+  constexpr size_t kMaxAltas110 = 110, kMaxAltas238 = 238;
+  static_assert(kMaxAltas110 <= size_t(127) - size_t(kSerie), "el byte +30 se lee con signo: 127-17 = 110 altas");
+  static_assert(kMaxAltas238 <= size_t(255) - size_t(kSerie), "el byte +30 es de 8 bits: 255-17 = 238 altas");
+  const size_t kMaxAltas = REXCVAR_GET(dbz3_escenarios_238) ? kMaxAltas238 : kMaxAltas110;
+  g_exceso = g_altas.size() > kMaxAltas;
+  g_publicas = dbz3::stages::WideStages() ? g_altas.size() : std::min(g_altas.size(), kMaxAltas);
+  if (g_exceso) REXLOG_INFO("SE30 {} altas, límite {}. Catálogo local completo, sin renumerar el prefijo de {}",
+                            g_altas.size(), kMaxAltas, g_publicas);
+  const auto fin = g_altas.begin() + g_publicas;
+  g_visibles = uint32_t(std::stable_partition(g_altas.begin(), fin,
+                          [](const Alta& a) { return !a.oculta; }) - g_altas.begin());
+  std::stable_partition(fin, g_altas.end(), [](const Alta& a) { return !a.oculta; });
+  // Contrato de zona B (frente 07): `zona_b = <entrada del alta A>`. Si no existe esa alta, o apunta a si
+  // misma, se ignora el cambio: ComprobarZonaB nunca debe recargar un registro que no esta cargado.
+  for (auto& a : g_altas) {
+    if (!a.zona_b) continue;
+    const bool existe = std::any_of(g_altas.begin(), g_altas.end(),
+                                    [&](const Alta& b) { return b.entrada == a.zona_b; });
+    if (!existe || a.zona_b == a.entrada) {
+      REXLOG_WARN("dbz3 escenarios [{}]: zona_b={} ignorada (no hay alta con esa entrada o es la misma)", a.mod,
+                  a.zona_b);
+      a.zona_b = 0;
+    }
+  }
   // las tablas viven en .data: escribibles para prestar el registro anfitrion
   if (auto* heap = memory->LookupHeap(kRecs))
     heap->Protect(kRecs & ~0xFFFu, 0x2000, rex::memory::kMemoryProtectRead | rex::memory::kMemoryProtectWrite);
@@ -1402,6 +1534,8 @@ std::atomic<int> g_azar_fase{0};                         // 0..2 deja ver la cas
 // Indice de registro al azar de las casillas visibles (mismo reparto que hub_menu.cpp Stage(): 0..10 de
 // serie + las altas). Nunca 11..16 (variantes) ni los campos de IW.
 int RegistroAzar(uint32_t azar) {
+  if (g_elegido_local && !g_azar_local.empty() && !dbz3::net::Session::Get().active())
+    return g_azar_local[azar % g_azar_local.size()];
   const int n = 11 + Visibles();
   if (n <= 0) return 0;
   const int k = int(azar % uint32_t(n));
@@ -1413,6 +1547,13 @@ int RegistroAzar(uint32_t azar) {
 // no cambia, se toma el siguiente permitido.
 int g_ultimo_azar = -1;   // SLOTS_ESC-07: escenario del combate anterior del "?": la revancha no lo repite
 int RegistroDistinto(int i, uint32_t azar) {
+  if (g_elegido_local && !g_azar_local.empty() && !dbz3::net::Session::Get().active()) {
+    for (size_t j = 0; j < g_azar_local.size(); ++j) {
+      const int r = RegistroAzar(azar + uint32_t(j));
+      if (r != i && (r != g_ultimo_azar || g_azar_local.size() <= 2)) return r;
+    }
+    return i;
+  }
   int nuevo = RegistroAzar(azar);
   if (nuevo == i) {
     for (uint32_t intento = 1; intento <= 16; ++intento) {
@@ -1436,14 +1577,15 @@ int RevanchaAzar(uint8_t* base, int i) {
     g_aleatorio = false;
     return -1;
   }
-  if (REX_LOAD_U8(kSelDatos + 25) != uint8_t(kSelCasilla)) {   // el combate no vino del "?"
+  // el combate no vino del "?", o no es un Duelo (el byte del selector se queda del ultimo Duelo)
+  if (REX_LOAD_U8(kSelDatos + 25) != uint8_t(kSelCasilla) || REX_LOAD_U8(kSelDatos + 1) != 2 || dbz3::hub::OwnBattle()) {
     g_aleatorio = false;
     return -1;
   }
   if (!g_aleatorio) {   // primera carga del combate aleatorio: se respeta lo que eligio el juego (si cabe en una pagina)
     g_aleatorio = true;
     g_ultimo_azar = i;
-    if (Visibles() <= kCeldas) return -1;   // con paginas, el "?" del juego solo ve la actual: se elige entre todas
+    if ((g_elegido_local && !dbz3::net::Session::Get().active()) || Visibles() <= kCeldas) return -1;   // con paginas, el "?" del juego solo ve la actual: se elige entre todas
   }
   const uint32_t azar = dbz3::net::Session::Get().AzarCompartido(uint32_t(i) * 0x9E3779B9u + 0x1234u);
   const int nuevo = RegistroDistinto(i, azar);
@@ -1456,6 +1598,7 @@ int RevanchaAzar(uint8_t* base, int i) {
 // fotograma hace menos de 8 s; la revancha nativa no pasa por el y repite lo elegido, como el original) y solo con la rueda
 // desplazada: con <= kCeldas altas el "?" del juego ya ve todas. Con la revancha aleatoria encendida, ella ya lo hace.
 int AzarTodos(uint8_t* base, int i) {
+  if (g_elegido_local && !dbz3::net::Session::Get().active()) return -1;  // ya se sorteó al confirmar
   static int64_t usado = -1;   // fotograma del selector ya consumido (una sola vez por paso por el selector)
   const int64_t visto = g_selector_visto.load();
   if (!REXCVAR_GET(dbz3_esc_azar_todos) || REXCVAR_GET(dbz3_escenarios_revancha_aleatoria) || Visibles() <= kCeldas ||
@@ -1570,6 +1713,11 @@ void TickRevanchaUi() {
 // SLOTS_ESC-03: el registro 128..255 llega como -128..-1 (byte +30 leido con signo en sub_820FFA80). Solo con
 // dbz3_escenarios_238 y solo si es un alta que existe; apagado, el indice pasa tal cual (como antes).
 int SinSigno(int i) {
+  if (dbz3::stages::stage_window.active() &&
+      (dbz3::stages::WideStages() || (g_elegido_local && !dbz3::net::Session::Get().active())))
+    return dbz3::stages::stage_window.combat(i);
+  if ((dbz3::stages::WideStages() || (g_elegido_local && !dbz3::net::Session::Get().active())) &&
+      i >= -128 && i < -1 && i + 256 < TotalLocal()) return i + 256;
   return REXCVAR_GET(dbz3_escenarios_238) && i >= -128 && i < 0 && i + 256 < Total() ? i + 256 : i;
 }
 }  // namespace dbz3::escenarios
@@ -1578,25 +1726,29 @@ int SinSigno(int i) {
 DBZ3_HOOK_EU(sub_820C26E0) {
   const uint32_t obj = ctx.r3.u32;
   int i = dbz3::escenarios::SinSigno(int16_t(REX_LOAD_U16(obj + 340)));
+  if (std::getenv("DBZ3_SONDA_ESCENARIO")) REXLOG_INFO("SE30 combate registro={}", i);
   dbz3::escenarios::RecordarObj(obj);   // frente 07: para recargar el escenario al pasar de zona
   if (const int t = dbz3::escenarios::AzarTodos(base, i); t >= 0 && t != i) {   // SLOTS_ESC-04
     i = t;
-    REX_STORE_U16(obj + 340, uint16_t(i));   // la revancha nativa repite este, como el original repite el suyo
+    REX_STORE_U16(obj + 340, uint16_t(dbz3::stages::stage_window.save(i)));   // la revancha nativa repite este, como el original repite el suyo
   }
   if (const int rev = dbz3::escenarios::RevanchaAzar(base, i); rev >= 0 && rev != i) {   // frente 12: revancha aleatoria
     i = rev;
-    REX_STORE_U16(obj + 340, uint16_t(i));   // se queda: la proxima revancha vuelve a barajar
+    REX_STORE_U16(obj + 340, uint16_t(dbz3::stages::stage_window.save(i)));   // se queda: la proxima revancha vuelve a barajar
   }
   const int j = dbz3::escenarios::Traducir(base, i);
   dbz3::clima::EscenarioPedido();
+  dbz3::escenarios::CamInicioReiniciar();
   if (j != i) REX_STORE_U16(obj + 340, uint16_t(j));
   orig(ctx, base);
-  if (j != i) REX_STORE_U16(obj + 340, uint16_t(i));   // "otra vez" vuelve a pedir el alta
+  if (j != i) REX_STORE_U16(obj + 340, uint16_t(dbz3::stages::stage_window.save(i)));   // "otra vez" vuelve a pedir el alta
 }
 
 
-REXCVAR_DEFINE_BOOL(dbz3_b2_nieve_nativa, false, "DBZ3/Dev",
+REXCVAR_DEFINE_BOOL(dbz3_b2_nieve_nativa, true, "DBZ3/Dev",   // ON 4/12: densidad = PAL (35 celdas, 420 copos, IW09 s.3); solo nitidez HD frente al suavizado PS2
                     "Experimental: nevada ambiental PAL de Montanas nevadas con el emisor 3D de B3 HD (al cargar)");
+REXCVAR_DEFINE_BOOL(dbz3_b2_nieve_copos_pal, true, "DBZ3/Dev",
+                    "Montanas nevadas B2: copos PAL (atlas = entrada 0 del banco FX, PAL 1B38F0; quad en tira Xenos)");
 
 DBZ3_EXTERN_EU(dbz3eu_sub_820BD3D8);
 DBZ3_EXTERN_EU(dbz3eu_sub_82155818);
@@ -1645,7 +1797,7 @@ void RestaurarArenaD12(uint8_t* base) {
 bool NieveD12Montada(uint8_t* base) {
   // G+0 es la ranura del motor (16), no el ordinal del mod (17, 20...).
   return REXCVAR_GET(dbz3_b2_nieve_nativa) && !REXCVAR_GET(dbz3_nieve_propia) &&
-         g_activa >= kSerie && g_activa < Total() && g_mem && !dbz3::net::Session::Get().active() &&
+         g_activa >= kSerie && g_activa < TotalLocal() && g_mem && !dbz3::net::Session::Get().active() &&
          g_altas[size_t(g_activa - kSerie)].entrada == kEntradaNieveD12 &&
          REX_LOAD_U32(kG) == kAnfitrion && REX_LOAD_U32(kRecs + kAnfitrion * kRec + 0x10) == kEntradaNieveD12 &&
          REX_LOAD_U32(kG + 64) < 2;
@@ -1668,6 +1820,8 @@ int AltaNieveD12Prueba() {
   return alta;
 }
 }  // namespace dbz3::escenarios
+
+#include "escenarios_b2_horizonte.inl"
 
 // Emitir posición (820A4CB8/EU 820A4910); sin reserva no hay copia,
 // ni cambio del formato ni incremento del contador de vértices.
@@ -1696,6 +1850,52 @@ DBZ3_HOOK(sub_820A4CB8, dbz3eu_sub_820A4910) {
   ctx.lr = retorno;
 }
 
+// BU2/BU4 (22/12): tabla PAL 0x373260, una rutina por escenario. Tras montar la zona enciende (1AFA60) sus piezas
+// EN PIE: los edificios de la Ciudad (1B3AE0: A=2, B=9 y 10), la torre y el suelo rompibles de los demas. La funcion
+// de tema generica de B3 no las conoce y faltaban hasta que el guion de la transicion las quitaba (0 tareas).
+DBZ3_EXTERN_EU(dbz3eu_sub_820C1370);
+DBZ3_EXTERN_EU(dbz3eu_sub_820BD608);
+DBZ3_EXTERN_EU(dbz3eu_sub_820BE1B0);
+DBZ3_EXTERN_EU(dbz3eu_sub_820BD5B8);
+struct PiezaB2 { uint32_t entrada, raices, zona, id; int estado; };   // estado -1 = no lo toca el original
+constexpr PiezaB2 kPiezasB2[] = {
+    {5000, 6, 1, 5, 0},                                             // 1B3070 Base Red Ribbon
+    {5002, 3, 0, 1, 0},                                             // 1B2E30 Templo de Kami
+    {5004, 6, 0, 1, -1}, {5004, 6, 1, 5, 1},                        // 1B2C60 Llanura
+    {5007, 7, 0, 3, -1},                                            // 1B38F0 Montanas nevadas
+    {5008, 11, 0, 2, -1}, {5008, 11, 1, 9, 0}, {5008, 11, 1, 10, 0},  // 1B3AE0 Ciudad
+};
+void PiezasEnPieB2(PPCContext& ctx, uint8_t* base) {
+  using namespace dbz3::escenarios;
+  if (!AltaActiva() || g_activa < kSerie || g_activa >= TotalLocal() || REX_LOAD_U32(kG) != kAnfitrion) return;
+  const uint32_t entrada = g_altas[size_t(g_activa - kSerie)].entrada, zona = REX_LOAD_U32(kG + 64);
+  const uint32_t n = REX_LOAD_U32(kG + 56), regs = REX_LOAD_U32(kG + 60);
+  const auto ok = [](uint32_t p) { return p >= 0x10000000u && p < 0xF0000000u; };
+  for (const auto& p : kPiezasB2) {
+    // Un bin viejo con las raices renumeradas no trae el mismo numero de piezas: no encender otra por error.
+    if (p.entrada != entrada || p.zona != zona || p.raices != n || !ok(regs)) continue;
+    const uint32_t reg = regs + 32 * p.id, est = REX_LOAD_U32(reg + 4), amm = REX_LOAD_U32(reg + 8), uv = REX_LOAD_U32(reg + 12);
+    PPCContext c = ctx;
+    c.r3.u64 = p.id;
+    DBZ3_CALL_EU(sub_820C1390)(c, base);
+    if (p.estado >= 0 && ok(est)) {
+      c = ctx, c.r3.u64 = est, c.r4.u64 = uint32_t(p.estado);
+      DBZ3_CALL_EU(sub_820BD678)(c, base);
+    }
+    if (ok(amm)) {   // quieta en su cuadro 0, como PAL 1B2CD4
+      REX_STORE_U32(amm + 4, 0), REX_STORE_U32(amm + 24, 0);
+      c = ctx, c.r3.u64 = reg;
+      DBZ3_CALL_EU(sub_820BE1D0)(c, base);
+    }
+    if (ok(uv)) {
+      REX_STORE_U32(uv + 4, 0), REX_STORE_U32(uv + 24, 0);
+      c = ctx, c.r3.u64 = reg;
+      DBZ3_CALL_EU(sub_820BD628)(c, base);
+    }
+    REXLOG_INFO("dbz3 B2 piezas: entrada {} zona {} raiz {} en pie (estado {})", entrada, zona, p.id, p.estado);
+  }
+}
+
 // PAL 1B38F0 monta SNOW tanto en A como en B, aparte del 0x96 de las
 // escenas. HD 820C4788/820C4778 contiene el mismo tipo de emisor, pero con
 // otros parametros y efectos colaterales del tema; replicar solo su alta SNOW.
@@ -1704,6 +1904,7 @@ DBZ3_HOOK_EU(sub_820C13A8) {
   using namespace dbz3::escenarios;
   g_nieve_d12_dibujada = false;
   g_medida_d12 = 0;
+  PiezasEnPieB2(ctx, base);
   if (!NieveD12Montada(base)) return;
 
   const uint32_t registro = REX_LOAD_U32(kG + 44);
@@ -1713,7 +1914,16 @@ DBZ3_HOOK_EU(sub_820C13A8) {
   // 640 es el atlas del donante (sin textura ID 8); 639 conserva FXHD[0] de PAL.
   c.r4.u64 = 639;
   DBZ3_CALL_EU(sub_820B0CF8)(c, base);
-  const uint32_t atlas = c.r3.u32;
+  uint32_t atlas = c.r3.u32;
+  // PAL 1B38F0: atlas = 1A6A40(DAT_00373498, 0), la entrada 0 del banco FX del
+  // escenario (FXHD del pack), no el registro del donante. La 639 nunca se
+  // rellena: tomar la misma entrada 0 del banco que usan los efectos B2.
+  if (!atlas && REXCVAR_GET(dbz3_b2_nieve_copos_pal)) {
+    if (!g_b2_leido) { std::vector<Clip> cam; (void)LeerClips(1, cam); }
+    auto& f = g_b2_motor.fondo;
+    if (g_b2.grupo == 7 && f.grupo_fx != 7) { f.banco_fx = f.n_fx = 0; f.grupo_fx = 7; }
+    if (g_b2.grupo == 7 && f.CargarFx(ctx, base, g_b2)) atlas = REX_LOAD_U32(f.banco_fx + 32);
+  }
   constexpr uint32_t tex = kTexNieveD12;
   const uint32_t tabla = atlas ? REX_LOAD_U32(atlas + 20) : 0;
   REXLOG_INFO("dbz3 B2 SNOW diag: registro {:08X} atlas {:08X} tag {:08X} n {} tabla {} tex8 {:08X}", registro, atlas,
@@ -1771,7 +1981,9 @@ DBZ3_HOOK_EU(sub_820C13A8) {
   // Prioridad/flags, callbacks de dibujo/paso y carga de textura: solo el
   // primer nodo de 820C4788/820C4778. La limpieza de zona nativa posee la tarea.
   c = ctx;
-  c.r3.u64 = 0x84000000u;
+  // PAL: nevada 84000000 tras los efectos del guion (1AFC50: 82000000). En HD
+  // esos efectos van a 85000000 (820C1098): ir justo detrás, o la nube tapa los copos.
+  c.r3.u64 = REXCVAR_GET(dbz3_b2_nieve_copos_pal) ? 0x85000001u : 0x84000000u;
   c.r4.u64 = dbz3::GuestAddr(0x8201D600u, 0x8201D5F0u);
   c.r5.u64 = 0;
   c.r6.u64 = dbz3::GuestAddr(0x820C46E0u, 0x820C4670u);
@@ -1846,8 +2058,12 @@ DBZ3_HOOK(sub_82152190, dbz3eu_sub_82152150) {
   RestaurarArenaD12(base);
   const auto lote = g_lote_d12;
   g_lote_d12 = {};
-  if (g_medida_d12 < 2 && lote.copos && std::getenv("DBZ3_TEST_NIEVE_D12")) {
+  // F3A: tambien cuando cambia el numero de celdas (la camara PAL de la prueba llega despues de los 2 primeros cuadros)
+  static uint32_t celdas_dichas = 0, cambios = 0;
+  if (lote.copos && std::getenv("DBZ3_TEST_NIEVE_D12") &&
+      (g_medida_d12 < 2 || (lote.celda != celdas_dichas && cambios++ < 1000))) {
     ++g_medida_d12;
+    celdas_dichas = lote.celda;
     REXLOG_INFO("dbz3 B2 SNOW: scratch zona {}: pico {}/{} B por celda; {} copos en {} draws; "
                 "celdas {} (repuestas {}), celda2==cache {}",
                 REX_LOAD_U32(kG + 64), lote.pico, kArenaD12, lote.copos, lote.dibujos,
@@ -1889,8 +2105,132 @@ DBZ3_HOOK(sub_82085AF0, dbz3eu_sub_82085AF0) {
   orig(ctx, base);
 }
 
+namespace {
+// Contexto del callback de ACE29 en la escena Ciudad USA; no se comparte con otros FX.
+REXCVAR_DEFINE_BOOL(dbz3_b2_ciudad_ace29_z_pal, true, "DBZ3/Dev", "B2-26: GEQUAL de PAL solo durante el dibujo de ACE29 en Ciudad");
+REXCVAR_DEFINE_BOOL(dbz3_b2_ciudad_ace29_vista_pal, true, "DBZ3/Dev", "B2-26: giro PAL en los quads de humo ACE29 de Ciudad (experimental)");
+thread_local int g_ciudad29_foto = 0;
+thread_local bool g_ciudad29_z_siempre = false;
+thread_local bool g_ciudad29_z_pal = false;
+struct ProyeccionCiudad29 {
+  float c, s, origen[3], derecha[3], arriba[3], tx, ty;
+};
+thread_local const ProyeccionCiudad29* g_ciudad29_proyeccion = nullptr;
+thread_local bool g_ciudad29_en_billboard = false;
+
+void SondaCiudadMatriz(uint8_t* base, const char* origen, uint32_t p, unsigned filas) {
+  if (p < 0x10000000u || p >= 0xefffff00u) return;
+  for (unsigned i = 0; i < filas; ++i) {
+    const uint32_t q = p + i*16;
+    REXLOG_INFO("sol_ciudad cuadro={} {} p={:08X} fila={} [{:.9g},{:.9g},{:.9g},{:.9g}]",
+                g_ciudad29_foto, origen, p, i, dbz3::escenarios::LeeFl(q),
+                dbz3::escenarios::LeeFl(q+4), dbz3::escenarios::LeeFl(q+8), dbz3::escenarios::LeeFl(q+12));
+  }
+}
+
+// La vista HD de ACE29 entrega el giro con sentido opuesto al GS PAL.
+// 8214F4F8 consume esta vista para los ejes, pero el VS conserva la
+// proyeccion del escenario. Se compensa esa proyeccion en el DrawUP.
+struct VistaCiudad29 {
+  uint8_t* base;
+  uint32_t p;
+  uint32_t original[4][2]{};
+  VistaCiudad29(uint8_t* b, uint32_t vista, float giro) : base(b), p(vista) {
+    if (!p) return;
+    const float c = std::cos(2.f*giro), s = std::sin(2.f*giro);
+    for (unsigned i = 0; i < 4; ++i) {
+      const uint32_t q = p+16*i;
+      original[i][0] = REX_LOAD_U32(q);
+      original[i][1] = REX_LOAD_U32(q+4);
+      const float x = dbz3::b2vm::Float(original[i][0]), y = dbz3::b2vm::Float(original[i][1]);
+      REX_STORE_U32(q, dbz3::b2vm::Bits(c*x+s*y));
+      REX_STORE_U32(q+4, dbz3::b2vm::Bits(c*y-s*x));
+    }
+  }
+  ~VistaCiudad29() {
+    if (!p) return;
+    for (unsigned i = 0; i < 4; ++i) {
+      REX_STORE_U32(p+16*i, original[i][0]);
+      REX_STORE_U32(p+16*i+4, original[i][1]);
+    }
+  }
+};
+}
+
+// Los dos ejes que consume 821532C8 ya se construyeron en 8214F4F8.
+REX_HOOK_RAW(sub_821532C8) {
+  if (g_ciudad29_foto && REX_LOAD_U32(ctx.r3.u32+76))
+    SondaCiudadMatriz(base, "HD billboard(up,right)", 0x824392d0, 2);
+  const bool anterior = g_ciudad29_en_billboard;
+  g_ciudad29_en_billboard = g_ciudad29_proyeccion != nullptr;
+  __imp__sub_821532C8(ctx, base);
+  g_ciudad29_en_billboard = anterior;
+}
+
+thread_local int g_b2_zdiag_quads = -1;  // sonda DBZ3_TEST_B2_ZDIAG (recurso FX en el cuadro 120)
+// Sonda (solo lectura) del sprite de partícula (tipo 0): r3 = lote, r4 = posición, r5 = tamaño ya escalado por g.
+REX_EXTERN(__imp__sub_82096910);
+REX_HOOK_RAW(sub_82096910) {
+  using namespace dbz3::escenarios;
+  if (g_b2_zdiag_quads >= 0) {
+    static int lineas = 0;
+    if (lineas < 80) {
+      ++lineas;
+      const uint32_t t = ctx.r3.u32, p = ctx.r4.u32, s = ctx.r5.u32;
+      REXLOG_INFO("dbz3 B2 zdiag sprite: recurso={} pos=[{:.2f},{:.2f},{:.2f}] tam=[{:.3f},{:.3f}] K={} g=[{},{}] der=[{:.3f},{:.3f},{:.3f}] arr=[{:.3f},{:.3f},{:.3f}]",
+                  g_b2_zdiag_quads, LeeFl(p), LeeFl(p+4), LeeFl(p+8), LeeFl(s), LeeFl(s+4), LeeFl(0x820007D4u),
+                  LeeFl(0x823EE7F0u), LeeFl(0x823EE7F4u), LeeFl(t+352), LeeFl(t+356), LeeFl(t+360),
+                  LeeFl(t+368), LeeFl(t+372), LeeFl(t+376));
+    }
+  }
+  __imp__sub_82096910(ctx, base);
+}
 DBZ3_HOOK(sub_820A52B8, dbz3eu_sub_820A4F10) {
   using namespace dbz3::escenarios;
+  if (g_b2_zdiag_quads >= 0 && ctx.r7.u32 == 24 && ctx.r6.u32 >= 0x10000000u && ctx.r6.u32 <= 0xefffff00u) {
+    static int lineas = 0;
+    const uint32_t v = ctx.r6.u32;
+    if (lineas < 60) {
+      ++lineas;
+      REXLOG_INFO("dbz3 B2 zdiag quad: recurso={} prim={} n={} [{:.2f},{:.2f},{:.2f}] [{:.2f},{:.2f},{:.2f}] [{:.2f},{:.2f},{:.2f}] [{:.2f},{:.2f},{:.2f}]",
+                  g_b2_zdiag_quads, ctx.r4.u32, ctx.r5.u32, LeeFl(v), LeeFl(v+4), LeeFl(v+8), LeeFl(v+24), LeeFl(v+28), LeeFl(v+32),
+                  LeeFl(v+48), LeeFl(v+52), LeeFl(v+56), LeeFl(v+72), LeeFl(v+76), LeeFl(v+80));
+    }
+  }
+  if ((g_ciudad29_foto || g_ciudad29_en_billboard) && ctx.lr == 0x820A4C88u &&
+      ctx.r4.u32 == 6 && ctx.r5.u32 == 2 && ctx.r7.u32 == 24 &&
+      ctx.r6.u32 >= 0x10000000u && ctx.r6.u32 <= 0xefffff00u) {
+    const uint32_t v = ctx.r6.u32;
+    uint32_t xyz[4][3];
+    if (g_ciudad29_en_billboard) {
+      const auto& p = *g_ciudad29_proyeccion;
+      // Cambio de base alrededor del ojo, perpendicular a la profundidad.
+      for (unsigned j = 0; j < 4; ++j) {
+        float x = p.tx, y = p.ty;
+        for (unsigned k = 0; k < 3; ++k) {
+          xyz[j][k] = REX_LOAD_U32(v+24*j+4*k);
+          const float w = dbz3::b2vm::Float(xyz[j][k])+p.origen[k];
+          x += p.derecha[k]*w;
+          y += p.arriba[k]*w;
+        }
+        const float dx = (p.c-1.f)*x+p.s*y, dy = (p.c-1.f)*y-p.s*x;
+        for (unsigned k = 0; k < 3; ++k)
+          REX_STORE_U32(v+24*j+4*k, dbz3::b2vm::Bits(dbz3::b2vm::Float(xyz[j][k])+dx*p.derecha[k]+dy*p.arriba[k]));
+      }
+    }
+    if (g_ciudad29_foto) REXLOG_INFO("sol9b2 ACE29 quad cuadro={} XYZ+12+UV [{:.5f},{:.5f},{:.7f},{:08X},{:.5f},{:.5f}] [{:.5f},{:.5f},{:.7f},{:08X},{:.5f},{:.5f}] [{:.5f},{:.5f},{:.7f},{:08X},{:.5f},{:.5f}] [{:.5f},{:.5f},{:.7f},{:08X},{:.5f},{:.5f}]",
+                g_ciudad29_foto,
+                LeeFl(v), LeeFl(v+4), LeeFl(v+8), REX_LOAD_U32(v+12), LeeFl(v+16), LeeFl(v+20),
+                LeeFl(v+24), LeeFl(v+28), LeeFl(v+32), REX_LOAD_U32(v+36), LeeFl(v+40), LeeFl(v+44),
+                LeeFl(v+48), LeeFl(v+52), LeeFl(v+56), REX_LOAD_U32(v+60), LeeFl(v+64), LeeFl(v+68),
+                LeeFl(v+72), LeeFl(v+76), LeeFl(v+80), REX_LOAD_U32(v+84), LeeFl(v+88), LeeFl(v+92));
+    if (g_ciudad29_en_billboard) {
+      orig(ctx,base);
+      for (unsigned j = 0; j < 4; ++j)
+        for (unsigned k = 0; k < 3; ++k) REX_STORE_U32(v+24*j+4*k, xyz[j][k]);
+      return;
+    }
+  }
   auto& lote = g_lote_d12;
   if (!lote.arena || ctx.lr != dbz3::GuestAddr(0x820A4C88u, 0x820A48E0u) ||
       ctx.r4.u32 != 6 || ctx.r7.u32 != 24 || ctx.r5.u32 < 2)
@@ -1917,11 +2257,67 @@ DBZ3_HOOK(sub_820A52B8, dbz3eu_sub_820A4F10) {
   }
   // Mismo orden que TriangleFanToList del SDK, incluido el primer vértice.
   constexpr unsigned indices[] = {1, 2, 0, 2, 3, 0};
+  // r4=6 es TRIANGLESTRIP en Xenos/D3D360 (5 = abanico): leído como abanico
+  // falta el triángulo (1,3,centro) y el copo sale como un "comecocos".
+  constexpr unsigned tira[] = {0, 1, 2, 2, 1, 3};
+  const bool pal = REXCVAR_GET(dbz3_b2_nieve_copos_pal);
+  // PAL 137430: cada copo es un sprite de pantalla (siempre de cara). HD
+  // 82152190 lo arma con +-X/+-Y del mundo y de lado se ve como una raya.
+  // La matriz de celda (8238A750) solo traslada (giro identidad, medido), así
+  // que X/Y locales = mundo. Ejes de la cámara vigente del combate (gestor
+  // +264/+260/+190: ojo +0, objetivo +16, como AplicarCamaraB2AntesDelDibujo).
+  // El giro en el plano no importa: el copo es redondo.
+  float der[3] = {}, arr[3] = {};
+  bool cara = false;
+  if (const uint32_t mgr = pal ? REX_LOAD_U32(kMgrPtr) : 0) {
+    uint32_t p = REX_LOAD_U32(mgr + 0x264);
+    if (p < 0x82000000u || p >= 0x83000000u) p = REX_LOAD_U32(mgr + 0x260);
+    if (p < 0x82000000u || p >= 0x83000000u) p = mgr + 0x190;
+    float f[3];
+    for (unsigned k = 0; k < 3; ++k) f[k] = LeeFl(p + 16 + 4 * k) - LeeFl(p + 4 * k);
+    der[0] = -f[2]; der[2] = f[0];  // f x (0,1,0)
+    arr[0] = der[1] * f[2] - der[2] * f[1]; arr[1] = der[2] * f[0] - der[0] * f[2]; arr[2] = der[0] * f[1] - der[1] * f[0];
+    cara = true;
+    for (float* v : {der, arr}) {
+      const float n = std::sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]);
+      cara = cara && std::isfinite(n) && n > 1e-6f;
+      if (cara) for (unsigned k = 0; k < 3; ++k) v[k] /= n;
+    }
+  }
+  if (static std::atomic<int> diag{0}; cara && std::getenv("DBZ3_TEST_B2_COPO_DIAG") && diag.fetch_add(1) % 90 == 0)
+    REXLOG_INFO("dbz3 B2 SNOW diag copo: guest={} der=({:.3f},{:.3f},{:.3f}) arr=({:.3f},{:.3f},{:.3f})",
+                REX_LOAD_U32(0x8238D6B4), der[0], der[1], der[2], arr[0], arr[1], arr[2]);
   for (uint32_t i = copos; i-- > 0;) {
+    if (cara) {
+      const uint32_t q = src + i * 96;
+      // El lote usa la misma base que el cursor y la copia del quad.
+      // Leer XYZ una vez por vertice antes de expandir en el propio buffer.
+      float c[3] = {}, xyz[4][3];
+      for (uint32_t j = 0; j < 4; ++j) {
+        for (unsigned k = 0; k < 3; ++k) {
+          const uint32_t bits = REX_LOAD_U32(q + 24 * j + 4 * k);
+          xyz[j][k] = std::bit_cast<float>(bits);
+          c[k] += xyz[j][k] / 4;
+        }
+      }
+      for (uint32_t j = 0; j < 4; ++j) {
+        const float dx = xyz[j][0] - c[0], dy = xyz[j][1] - c[1];
+        for (unsigned k = 0; k < 3; ++k)
+          REX_STORE_U32(q + 24 * j + 4 * k, dbz3::b2vm::Bits(c[k] + dx * der[k] + dy * arr[k]));
+      }
+    }
     uint8_t quad[96];
     std::memcpy(quad, base + src + i * 96, sizeof(quad));
-    for (uint32_t j = 0; j < 6; ++j)
-      std::memcpy(base + src + i * 144 + j * 24, quad + indices[j] * 24, 24);
+    uint8_t* dst = base + src + i * 144;
+    if (pal) {
+      // La tira empieza por tres vertices contiguos (0, 1, 2).
+      std::memcpy(dst, quad, 72);
+      for (uint32_t j = 3; j < 6; ++j)
+        std::memcpy(dst + j * 24, quad + tira[j] * 24, 24);
+    } else {
+      for (uint32_t j = 0; j < 6; ++j)
+        std::memcpy(dst + j * 24, quad + indices[j] * 24, 24);
+    }
   }
   REX_STORE_U32(lote.arena + 8, cursor + copos * 48);
   // Limitar cada DrawPrimitiveUP inline (128 quads = 4608 dwords).
@@ -1940,6 +2336,30 @@ DBZ3_HOOK(sub_820A52B8, dbz3eu_sub_820A4F10) {
 // Conservar geometria, textura y resto del estado HD; solo el draw D12.
 DBZ3_HOOK(sub_82085890, dbz3eu_sub_82085890) {
   using namespace dbz3::escenarios;
+  // ACE29 contiene tambien sprites. Solo al preparar los billboards US
+  // observados en +308 (218060 PAL), despues del estado propio del emisor.
+  const bool humo_pal = g_ciudad29_z_pal && uint32_t(ctx.lr) == 0x8215356Cu &&
+                        ctx.r6.u32 == 6 && ctx.r7.u32 == 0x44 && ctx.r4.u32 == 0x826;
+  const uint32_t test = humo_pal ? REX_LOAD_U32(0x82310688) : 0;
+  const uint32_t mascara = humo_pal ? REX_LOAD_U32(0x82389414) : 0;
+  if (humo_pal) {
+    REX_STORE_U32(0x82310688, (test & ~0x70000u) | 0x50000u);
+    REX_STORE_U32(0x82389414, 1);
+  }
+  if (g_ciudad29_foto) {
+    REXLOG_INFO("sol9b2 ACE29 estado cuadro={} lr={:08X} tex={} mezcla={:X} flags={:X} ZMSK={} test={:08X} forzar_siempre={}",
+                g_ciudad29_foto, uint32_t(ctx.lr), ctx.r6.u32, ctx.r7.u32, ctx.r4.u32,
+                REX_LOAD_U32(0x82389414), REX_LOAD_U32(0x82310688), g_ciudad29_z_siempre);
+    if (humo_pal)
+      REXLOG_INFO("sol10b2 ACE29 Z PAL cuadro={} TEST={:08X} ZMSK={} antes={:08X}/{}",
+                  g_ciudad29_foto, REX_LOAD_U32(0x82310688), REX_LOAD_U32(0x82389414),test,mascara);
+  }
+  if (humo_pal) {
+    orig(ctx,base);
+    REX_STORE_U32(0x82310688, test);
+    REX_STORE_U32(0x82389414, mascara);
+    return;
+  }
   if (uint32_t(ctx.lr) == dbz3::GuestAddr(0x82152480u, 0x82152440u) &&
       ctx.r6.u32 == kTexNieveD12 && ctx.r7.u32 == 0x44 &&
       g_nieve_d12_base == base && g_nieve_d12_raiz && NieveD12Montada(base) &&
@@ -2015,9 +2435,26 @@ REX_HOOK_RAW(sub_820BC418) {
 REX_HOOK_RAW(sub_820BD998) {
   if (!dbz3::escenarios::B2ActualizarFx(ctx, base)) __imp__sub_820BD998(ctx, base);
 }
+thread_local int g_b2_raiz_dibujo = -1;  // sonda DBZ3_TEST_B2_ZDIAG: raíz B2 que se está pintando
 REX_HOOK_RAW(sub_820C8068) {
   auto& m=dbz3::escenarios::g_b2_motor;
   if(m.solar.Dibujar(ctx,base,m.activo))return;
+  if(static const bool zdiag=std::getenv("DBZ3_TEST_B2_ZDIAG")!=nullptr;zdiag&&m.activo) {
+    const uint32_t reg=REX_LOAD_U32(ctx.r3.u32+16);
+    int id=-1;
+    for(size_t i=0;i<m.fondo.raices.size();++i)if(m.fondo.raices[i].registro&&m.fondo.raices[i].registro==reg)id=int(i);
+    if(id>=0) {
+      // Descarte (DBZ3_TEST_B2_BLOQUE_ZMSK=N): la raíz N se pinta sin escribir Z.
+      static const int sin_z=[]{const char* v=std::getenv("DBZ3_TEST_B2_BLOQUE_ZMSK");return v?std::atoi(v):-1;}();
+      const uint32_t mascara=REX_LOAD_U32(0x82389414);
+      if(id==sin_z)REX_STORE_U32(0x82389414,1);
+      const int antes=g_b2_raiz_dibujo;g_b2_raiz_dibujo=id;
+      if(!m.fondo.DibujarRobot(ctx,base,dbz3::escenarios::g_b2))__imp__sub_820C8068(ctx,base);
+      g_b2_raiz_dibujo=antes;
+      if(id==sin_z)REX_STORE_U32(0x82389414,mascara);
+      return;
+    }
+  }
   if(!m.activo||!m.fondo.DibujarRobot(ctx,base,dbz3::escenarios::g_b2))
     __imp__sub_820C8068(ctx,base);
 }
@@ -2030,9 +2467,190 @@ REX_HOOK_RAW(sub_820C7C68) {
 #include "escenarios_b2_robot_sonda.inl"
 #include "escenarios_b2_actores_sonda.inl"
 #include "escenarios_b2_ik.inl"   // eB2f: IK de suelo B2 (DBZ3_TEST_B2_IK_SUELO, apagado)
+// Sonda (DBZ3_TEST_B2_ZDIAG): estado Z real de cada dibujo de un FX de Kami.
+// 82094720 EU / 82094788 US arma el registro: +44 = ZTE, +48 = ZTST (0 NEVER,
+// 1 ALWAYS, 2 GEQUAL, 3 GREATER, tal cual GS) desde TEST 0x82310688.
+thread_local int g_b2_zdiag_recurso = -1;
+// Agua de los escenarios de B2 (material 0xB6, canal UV 1). El original de HD toma el canal 1 como programa de
+// contorno (byte 53) y el agua salia invisible. Aqui queda como textura normal con su desplazamiento c13
+// (+136/+140). Velocidades por cuadro de 1ACDF0 (ELF PAL 372AE4): Templo V -0.012, Namek U y V +0.001.
+static void B2AguaRegistro(uint8_t* base, uint32_t rec, uint32_t orden) {
+  using namespace dbz3::escenarios;
+  if ((g_activa < 0 && !g_b2_motor.activo) || !base[rec + 53]) return;
+  if (static const bool ver = std::getenv("DBZ3_TEST_B2_AGUA") != nullptr; ver) {
+    static std::array<uint32_t, 16> vistos{};
+    static size_t n = 0;
+    if (n < vistos.size() && std::find(vistos.begin(), vistos.begin() + n, orden) == vistos.begin() + n) {
+      vistos[n++] = orden;
+      REXLOG_INFO("dbz3 B2 agua: canal 1 orden={:08X} registro={:08X}", orden, REX_LOAD_U32(rec));
+    }
+  }
+  // El registro ya no lleva el bit 0x80: se mira la orden. 0x700 = 0 la separa del contorno (0x200).
+  if ((orden & 0x03C0077Fu) != 0x00400036u) return;
+  static uint32_t cuadro = 0, entrada = 0;
+  static float u = 0, v = 0;
+  const uint32_t e = g_activa >= 0 ? g_altas[size_t(g_activa - kSerie)].entrada : 0, f = REX_LOAD_U32(dbz3::GA(0x8238D6B4));
+  if (e != entrada) {
+    entrada = e, cuadro = f, u = v = 0;
+    REXLOG_INFO("dbz3 B2 agua: entrada {} como textura con desplazamiento", e);
+  }
+  if (f != cuadro) {
+    const float dt = float(std::min(f - cuadro, 4u));
+    cuadro = f;
+    if (e == 5003 && (u += .001f * dt) > 1) u = 0;
+    if (e == 5003 && (v += .001f * dt) > 1) v = 0;
+    if (e == 5002 && (v -= .012f * dt) < 0) v = 1;   // PAL reinicia en 1, no conserva el resto
+  }
+  const bool escena = g_b2_motor.activo && g_b2.grupo == 2;
+  base[rec + 53] = 0;
+  REX_STORE_U32(rec + 136, dbz3::b2vm::Bits(escena ? 0 : u));
+  REX_STORE_U32(rec + 140, dbz3::b2vm::Bits(escena ? g_b2_motor.agua.fase : v));
+}
+DBZ3_HOOK(sub_82094788, dbz3eu_sub_82094720) {
+  const uint32_t rec = ctx.r3.u32, lr = uint32_t(ctx.lr), orden = ctx.r4.u32;
+  orig(ctx, base);
+  B2AguaRegistro(base, rec, orden);
+  // Orden real de los dibujos del cuadro 120 (¿el bloque translúcido va antes o después del polvo?).
+  if (static const bool zorden = std::getenv("DBZ3_TEST_B2_ZDIAG") != nullptr; zorden) {
+    const auto& m = dbz3::escenarios::g_b2_motor;
+    static int n = 0;
+    if (m.activo && m.escena && m.escena->reloj.cuadro == 120.f && n < 800)
+      REXLOG_INFO("dbz3 B2 zorden: n={} lr={:08X} TEST={:08X} ZMSK={} recurso={} raiz={} flags={:08X} sesgo={}/{:.6g}/{:.6g} f145={} f148={:.6g}", n++, lr,
+                  REX_LOAD_U32(0x82310688), REX_LOAD_U32(0x82389414), g_b2_zdiag_recurso, g_b2_raiz_dibujo,
+                  REX_LOAD_U32(rec), base[rec + 132], dbz3::escenarios::LeeFl(rec + 136), dbz3::escenarios::LeeFl(rec + 140),
+                  base[rec + 145], dbz3::escenarios::LeeFl(rec + 148));
+  }
+  if (g_b2_zdiag_recurso < 0) return;
+  // Descarte (DBZ3_TEST_B2_POLVO_SINZ): el polvo ignora la prueba Z. Si así se ve sobre el
+  // bloque, lo tapa la Z; si sigue tapado, es el orden de pintado.
+  if (static const bool sinz = std::getenv("DBZ3_TEST_B2_POLVO_SINZ") != nullptr; sinz) REX_STORE_U32(rec + 48, 1);
+  static std::set<uint64_t> vistos;
+  const uint32_t test = REX_LOAD_U32(0x82310688);
+  const uint64_t k = (uint64_t(g_b2_zdiag_recurso) << 40) ^ (uint64_t(test) << 8) ^
+                     base[rec + 44] ^ (uint64_t(REX_LOAD_U32(rec + 48)) << 4) ^ (uint64_t(base[rec + 32]) << 36) ^
+                     (uint64_t(REX_LOAD_U32(0x82389414)) << 38);
+  if (vistos.size() < 64 && vistos.insert(k).second)
+    REXLOG_INFO("dbz3 B2 zdiag: recurso={} TEST={:08X} ZTE={} ZTST={} ZMSK={} ATE={} flags={:08X}", g_b2_zdiag_recurso, test,
+                base[rec + 44], REX_LOAD_U32(rec + 48), REX_LOAD_U32(0x82389414), base[rec + 32], REX_LOAD_U32(rec));
+}
 REX_HOOK_RAW(sub_820BEDE0) {
+  using namespace dbz3::escenarios;
   auto& motor=dbz3::escenarios::g_b2_motor;
-  if(motor.activo&&motor.fondo.tareas_fx.contains(ctx.r3.u32))++motor.fondo.dibujos_fx;
+  if(motor.activo) {
+    auto& fondo=motor.fondo;
+    const uint32_t t=ctx.r3.u32;
+    if(const auto it=fondo.tareas_fx.find(t);it!=fondo.tareas_fx.end()) {
+      // Descarte de la raya superior. Solo el dibujo ACE, nunca el avance ni
+      // la nevada ambiental. Las fotos vecinas conservan todos los pases.
+      // EstadoFoto prepara la captura f cuando el reloj ya alcanzo f+1.
+      if(fondo.grupo_fx==7&&motor.foto_pendiente&&motor.foto_i<motor.fotos.size()&&
+         motor.fotos[motor.foto_i]==300&&REXCVAR_GET(dbz3_b2_nieve_sonda_300)&&
+         REX_LOAD_U32(t+56)==it->second.fx) {
+        REXLOG_INFO("dbz3 B2 Nieve sonda 300: omitido dibujo ACE {} raiz {}",it->second.recurso,it->second.raiz);
+        return;
+      }
+      ++fondo.dibujos_fx;
+      static const bool zdiag=std::getenv("DBZ3_TEST_B2_ZDIAG")!=nullptr;
+      if(zdiag&&(fondo.grupo_fx==2||fondo.grupo_fx==7)) {
+        // Cuadro 120: esquinas de los quads del FX (820A52B8), para ver si miran a la cámara.
+        const bool quads=motor.escena&&motor.escena->reloj.cuadro==120.f;
+        if(quads)g_b2_zdiag_quads=int(it->second.recurso);
+        g_b2_zdiag_recurso=int(it->second.recurso);__imp__sub_820BEDE0(ctx,base);g_b2_zdiag_recurso=-1;
+        g_b2_zdiag_quads=-1;return;
+      }
+      // Ablación: aislar el aporte visual de ACE29 sin cambiar su simulación.
+      static const bool sin_ace29=[] { const char* v=std::getenv("DBZ3_TEST_B2_CIUDAD_SIN_ACE29"); return v&&std::strcmp(v,"1")==0; }();
+      if(fondo.grupo_fx==8&&it->second.recurso==29&&REX_LOAD_U32(t+56)==it->second.fx) {
+        if(sin_ace29)return;
+        static const bool sonda = [] { const char* v = std::getenv("DBZ3_TEST_B2_CIUDAD_QUADS"); return v && std::strcmp(v, "1") == 0; }();
+         static const bool z_siempre = [] { const char* v = std::getenv("DBZ3_TEST_B2_CIUDAD_Z_SIEMPRE"); return v && std::strcmp(v, "1") == 0; }();
+         const bool z_pal = !z_siempre && REXCVAR_GET(dbz3_b2_ciudad_ace29_z_pal);
+         // B2-26: Z de escena justo antes del primer dibujo de ACE29 (SDK, DBZ3_SONDA_Z_DIR).
+         static const bool sonda_z = [] { const char* v = std::getenv("DBZ3_TEST_B2_CIUDAD_SONDA_Z"); return v && std::strcmp(v, "1") == 0; }();
+         const bool vista_pal = REXCVAR_GET(dbz3_b2_ciudad_ace29_vista_pal);
+         if(motor.escena && REXCVAR_GET(dbz3_b2_transicion_ciudad) && REXCVAR_GET(dbz3_b2_ciudad_avance_pal) &&
+             (sonda || z_siempre || z_pal || sonda_z || vista_pal)) {
+           const float f = motor.escena->reloj.cuadro;
+           const int anterior = g_ciudad29_foto;
+           const bool z_anterior = g_ciudad29_z_siempre;
+           const bool z_pal_anterior = g_ciudad29_z_pal;
+           const uint32_t test_anterior = z_siempre ? REX_LOAD_U32(0x82310688) : 0;
+           // OPUS-B2T3: DBZ3_TEST_B2_CIUDAD_SONDA_CUADRO=N anade un cuadro (308 = t de camara 150 del estado PAL 17891).
+           static const int cuadro_extra = [] { const char* v = std::getenv("DBZ3_TEST_B2_CIUDAD_SONDA_CUADRO"); return v ? std::atoi(v) : -1; }();
+           const bool cuadro_sonda = f == 120 || f == 300 || f == float(cuadro_extra);
+           g_ciudad29_foto = sonda && cuadro_sonda ? int(f) : 0;
+           g_ciudad29_z_siempre = z_siempre;
+           g_ciudad29_z_pal = z_pal;
+           if (g_ciudad29_foto) {
+             SondaCiudadMatriz(base, "HD cam+260", REX_LOAD_U32(motor.mgr+0x260), 4);
+             SondaCiudadMatriz(base, "HD cam+264", REX_LOAD_U32(motor.mgr+0x264), 4);
+             SondaCiudadMatriz(base, "HD cam+60", motor.mgr+0x60, 4);
+             REXLOG_INFO("sol9b2 ACE29 matriz cuadro={} xyz=[{:.6f},{:.6f},{:.6f}] [{:.6f},{:.6f},{:.6f}] [{:.6f},{:.6f},{:.6f}] [{:.6f},{:.6f},{:.6f}] tinte={:08X}",
+                        g_ciudad29_foto, LeeFl(t+64), LeeFl(t+68), LeeFl(t+72), LeeFl(t+80), LeeFl(t+84), LeeFl(t+88),
+                        LeeFl(t+96), LeeFl(t+100), LeeFl(t+104), LeeFl(t+112), LeeFl(t+116), LeeFl(t+120), REX_LOAD_U32(0x823EE8A0));
+            // 8214F9D8: lista y tablas de dispatch por clase. No seguir nodos más allá del emisor.
+            uint32_t n = REX_LOAD_U32(it->second.fx + 48);
+            for (unsigned i = 0; i < 16 && n >= 0x10000u && n <= 0xefffff00u; ++i) {
+              const uint32_t p = REX_LOAD_U32(n + 8);
+              if (p < 0x10000u || p > 0xefffff00u) break;
+              const uint32_t d = REX_LOAD_U32(p + 20);
+              if (d < 0x10000u || d > 0xefffff00u) break;
+              const uint32_t tipo = REX_LOAD_U32(d + 4);
+              const uint32_t tabla = tipo >> 16 == 2 ? 0x8234D8A8u : tipo >> 16 == 1 ? 0x8234D838u : 0u;
+              const uint32_t callback = tabla && (tipo & 0xFFFF) < 7 ? REX_LOAD_U32(tabla + 16 * (tipo & 0xFFFF)) : 0u;
+              REXLOG_INFO("sol9b2 ACE29 nodo cuadro={} tipo={:08X} flags={:08X} callback={:08X} particulas={}",
+                          g_ciudad29_foto, tipo, REX_LOAD_U32(d + 8), callback, REX_LOAD_U32(p + 76));
+              // OPUS-B2T4: particulas del nodo (como PAL FUN_00218060: lista p+0x3C hasta p+0x44, posicion +0x10, velocidad +0x20)
+              for (uint32_t q = REX_LOAD_U32(p + 0x3C), k = 0; q != p + 0x44 && q >= 0x10000u && q <= 0xefffff00u && k < 16;
+                   q = REX_LOAD_U32(q), ++k)
+                REXLOG_INFO("sol9b2 ACE29 part cuadro={} pos=({:.2f},{:.2f},{:.2f}) v=({:.2f},{:.2f},{:.2f}) tam={:.2f}*{:.2f}", g_ciudad29_foto,
+                            LeeFl(q + 16), LeeFl(q + 20), LeeFl(q + 24), LeeFl(q + 32), LeeFl(q + 36), LeeFl(q + 40),
+                            LeeFl(q + 80), LeeFl(q + 84));
+              n = REX_LOAD_U32(n);
+            }
+          }
+          // Ablación, no regla PAL de ACE29: un fallo de Z puede ocultar los
+          // quads. Conserva el resto de bits y la máscara de escritura.
+           // 821532C8 preserva TEST cuando el descriptor tiene el bit 24;
+           // 82085538 almacena el modo 1 en 0x20000 (ALWAYS).
+           if (z_siempre) REX_STORE_U32(0x82310688, (test_anterior & ~0x60000u) | 0x20000u);
+            const bool marca_z = sonda_z && cuadro_sonda;
+            const uint32_t sp = ctx.r1.u32;
+            if (marca_z) B2ConstantePS(ctx, base, sp, 240, f, 0, 0, 4343.f);
+            {
+              const float giro = motor.escena->giro_camara;
+              bool ajustar = vista_pal && motor.escena->camara >= 0 && std::isfinite(giro) && giro != 0.f &&
+                             REX_LOAD_U32(kMgrPtr) == motor.mgr;
+              const uint32_t v = motor.mgr+0x60;
+              ProyeccionCiudad29 proy{};
+              if (ajustar) {
+                proy.c=std::cos(2.f*giro); proy.s=std::sin(2.f*giro);
+                proy.tx=LeeFl(v+48); proy.ty=LeeFl(v+52);
+                ajustar = std::isfinite(proy.tx) && std::isfinite(proy.ty);
+                for (unsigned i = 0; i < 3; ++i) {
+                  proy.origen[i]=LeeFl(t+112+4*i);
+                  proy.derecha[i]=LeeFl(v+16*i); proy.arriba[i]=LeeFl(v+16*i+4);
+                  ajustar &= std::isfinite(proy.origen[i]) && std::isfinite(proy.derecha[i]) && std::isfinite(proy.arriba[i]);
+                  for (unsigned j = 0; j < 3; ++j) ajustar &= LeeFl(t+64+16*i+4*j) == (i==j ? 1.f : 0.f);
+                }
+              }
+              const auto* anterior = g_ciudad29_proyeccion;
+              g_ciudad29_proyeccion = ajustar ? &proy : nullptr;
+              VistaCiudad29 vista(base, ajustar ? v : 0u, giro);
+              if (ajustar && g_ciudad29_foto) SondaCiudadMatriz(base, "HD ACE29 vista corregida", v, 4);
+              __imp__sub_820BEDE0(ctx,base);
+              g_ciudad29_proyeccion = anterior;
+            }
+           if (marca_z) B2ConstantePS(ctx, base, sp, 240, 0, 0, 0, 0);
+           if (z_siempre) REX_STORE_U32(0x82310688, test_anterior);
+           g_ciudad29_foto = anterior;
+           g_ciudad29_z_siempre = z_anterior;
+           g_ciudad29_z_pal = z_pal_anterior;
+          return;
+        }
+      }
+    }
+  }
   __imp__sub_820BEDE0(ctx,base);
 }
 REX_HOOK_RAW(sub_820BD328) {
@@ -2102,6 +2720,7 @@ DBZ3_HOOK_EU(sub_820F4678) {
   // dejaba la camara fija tras la presentacion y loca en los agarres. Ahora en los escenarios de serie no se toca nada (camara
   // 100 % original); en los convertidos solo se salta el caso en que el original leeria 0+20 y cerraria el juego.
   const uint32_t cam = ctx.r3.u32;
+  dbz3::escenarios::CamInicioAplicar();   // CAM-INICIO: no hace nada sin la cvar ni en escenarios de serie
   if (static const bool traza = std::getenv("DBZ3_TEST_CAM_TRAZA") != nullptr; traza && cam) {   // CAM: medir los modos
     static std::atomic<int> t{0};
     if (t.fetch_add(1) < 200)
@@ -2235,6 +2854,7 @@ DBZ3_HOOK_EU(sub_820CF580) {
 
 DBZ3_HOOK_EU(sub_820CBC90) {
   const uint32_t zdd = ctx.r3.u32;
+  dbz3::escenarios::HorizonteNieveB2(base, zdd);
   orig(ctx, base);
   static const bool sonda = std::getenv("DBZ3_SONDA_ESCENARIO") != nullptr;
   if (!sonda) return;
@@ -2375,7 +2995,8 @@ struct ClimaIwEstado {
   float t = 0;
 };
 static ClimaIwEstado g_clima_estado;
-// 12/11 POST/F1-CLIMA: alta virtual para los escenarios de B3 (g_activa < 0) con la lluvia/nieve de Clima vivo
+static std::mutex g_clima_mutex;   // las gotas se mueven en el hilo del juego y se pintan en el de la interfaz
+// 12/11 POST/F1-CLIMA: alta virtual para los escenarios sin clima propio con la lluvia/nieve de Clima vivo
 // (dbz3::clima::Precipitacion). Solo lleva `climas`; el resto del sistema de IW la trata como un alta mas.
 static Alta g_alta_nativa;
 static std::atomic<int64_t> g_clima_ms{0};
@@ -2432,6 +3053,7 @@ static void TickClima(const Alta& a, float dt) {
   // esta funcion, que sale antes si el alta no declara `clima`/`polvo`: un setup LensFlare sin clima no lo dibujaba.
   if (a.usa_destello && !a.destellos.empty()) g_destello_ms = AhoraMs();
   if (!REXCVAR_GET(dbz3_clima_iw) || a.climas.empty() || (!a.usa_clima && !a.usa_polvo)) return;
+  std::lock_guard<std::mutex> lg(g_clima_mutex);
   g_clima_ms = AhoraMs();
   g_clima_estado.t += dt;
   uint8_t* base = BaseGuest();
@@ -2449,6 +3071,16 @@ static void TickClima(const Alta& a, float dt) {
     else cx = LeeFl(mgr + 2096 + 64), cz = LeeFl(mgr + 2096 + 72), hay = true;
   }
   if (!hay) return;
+  // Clima vivo: la caja va con la camara, pero las gotas son del mundo (si no, al girar llovia pegado a la pantalla)
+  const bool nativa = &a == &g_alta_nativa;
+  static float ant_x = 0, ant_y = 0, ant_z = 0;
+  float mov[3] = {};
+  if (nativa) {
+    float ojo[3] = {}, mira[3];
+    dbz3::cine::LeerCamara(base, ojo, mira);
+    mov[0] = cx - ant_x, mov[1] = ojo[1] - ant_y, mov[2] = cz - ant_z;
+    ant_x = cx, ant_y = ojo[1], ant_z = cz;
+  }
   for (size_t gi = 0; gi < a.climas.size(); ++gi) {
     const ClimaP& c = a.climas[gi];
     if ((c.tipo == "dust" && !a.usa_polvo) || (c.tipo != "dust" && !a.usa_clima)) continue;
@@ -2462,14 +3094,19 @@ static void TickClima(const Alta& a, float dt) {
       p.x += (vaiv * caida * 0.15f + viento) * dt;
       p.z += std::cos(p.fase * 0.7f) * (c.tipo == "dust" ? 12.0f : 1.5f) * dt;
       p.y -= caida * dt;
+      if (nativa) {
+        p.x -= mov[0] / hx, p.y -= mov[1] / c.alto, p.z -= mov[2] / hz;
+        p.x -= 2 * std::floor((p.x + 1) * 0.5f), p.y -= std::floor(p.y), p.z -= 2 * std::floor((p.z + 1) * 0.5f);
+        continue;
+      }
       // posicion en mundo: centro de la camara + caja normalizada
       const float wx = cx + p.x * hx, wz = cz + p.z * hz;
       const float wy = p.y * c.alto;
       const float suelo = dbz3::suelo_iw::Altura(wx, wz, 0.0f);
       if (wy <= suelo || p.y <= 0.0f) {
         // EU 0x1E1FC0: salpicadura en el punto de impacto (solo lluvia/nieve, no polvo)
-        // (no en los escenarios de B3: su suelo no es el de suelo_iw y los anillos quedaban flotando)
-        if (c.tipo != "dust" && &a != &g_alta_nativa && g_clima_estado.salpicaduras.size() < 400)
+        // (Clima vivo no llega aqui: su suelo no es el de suelo_iw y los anillos quedaban flotando)
+        if (c.tipo != "dust" && g_clima_estado.salpicaduras.size() < 400)
           g_clima_estado.salpicaduras.push_back({wx, suelo + 0.5f, wz, 0.0f, 0.25f});
         p.y += 1.0f;
         p.x = RndClima(g_clima_estado.sem) * 2 - 1;
@@ -2579,17 +3216,29 @@ class ClimaIwPanel : public rex::ui::ImGuiDialog {
   }
 
   void OnDraw(ImGuiIO& io) override {
-    dbz3::clima::PublicarNoche();
     DibujarClima(io);
     g_b2_motor.solar.Pintar(io);
     g_b2_motor.fundido.Pintar(io);
+    // B2-24/B2-26: PMODE ALP 0xE5 sobre negro. El manejador de VSync PAL (b2.c:46335) lo
+    // reescribe en CADA cuadro: tambien en la transicion de Base, no solo en Shenron/tarjeta.
+    const bool transicion = g_b2_motor.activo && g_b2.grupo == 0 && REXCVAR_GET(dbz3_b2_transicion_base) &&
+                            REXCVAR_GET(dbz3_b2_combate_alp);   // B5 22/12: solo con todo el combate atenuado; suelta daba un salto de brillo
+    if (transicion || CombateB2ConAlp(io))
+      ImGui::GetForegroundDrawList()->AddRectFilled(ImVec2(0, 0), io.DisplaySize,
+                                                    IM_COL32(0, 0, 0, 255 - 0xE5));
+  }
+  // Solo con un escenario de B2 (entradas 5000-5008) y la camara de combate viva: menus y escenarios de B3 no cambian.
+  bool CombateB2ConAlp(ImGuiIO& io) {
+    if (!REXCVAR_GET(dbz3_b2_combate_alp) || g_activa < kSerie) return false;
+    const int entrada = g_altas[size_t(g_activa - kSerie)].entrada;
+    uint8_t* base = entrada >= 5000 && entrada <= 5008 ? BaseGuest() : nullptr;
+    return base && ps2::CamaraCombate(base, io.DisplaySize).ok;
   }
   void DibujarClima(ImGuiIO& io) {
     const bool clima = AhoraMs() - g_clima_ms.load() < 250;
     const bool destello = AhoraMs() - g_destello_ms.load() < 250;
     const bool mosaico = AhoraMs() - g_mosaico_ms.load() < 250;
-    const float noche = dbz3::clima::Noche();
-    if (!clima && !destello && !mosaico && noche <= 0.01f) return;
+    if (!clima && !destello && !mosaico) return;
     uint8_t* base = BaseGuest();
     if (!base) return;
     const ps2::Camara cam = ps2::CamaraCombate(base, io.DisplaySize);
@@ -2597,64 +3246,6 @@ class ClimaIwPanel : public rex::ui::ImGuiDialog {
     const Alta& a = g_activa < 0 ? g_alta_nativa : g_altas[size_t(g_activa - kSerie)];
     ImDrawList* fg = ImGui::GetForegroundDrawList();
     ImDrawList* bg = ImGui::GetBackgroundDrawList();
-    // 12/11 CLIMA-NOCHE: estrellas del clima vivo de B3. Ningun escenario nativo trae estrellas ni luna en el cielo
-    // (texturas_escenarios.md), asi que van como puntos lejanos con el z-buffer del juego: el terreno, el decorado y los
-    // luchadores las tapan. ponytail: a distancia fija (kLejos); si el cielo de un mapa escribe z mas cerca, ahi no salen.
-    if (noche > 0.5f) {
-      static bool dicho0 = false;
-      if (!dicho0) {
-        dicho0 = true;
-        REXLOG_INFO("dbz3 clima estrellas: activa {}, za {:.1f}, zb {:.1f}, prof {}", g_activa, cam.za, cam.zb,
-                    ps2::EstadoProfundidad());
-      }
-    }
-    if (noche > 0.01f && g_activa < 0 && cam.za > 0) {   // pedir el z-buffer antes de mirar si ya esta
-      static bool pedido = false;
-      if (!pedido) pedido = rex::cvar::SetFlagByName("dbz3_ui_depth", "true");
-    }
-    if (noche > 0.01f && g_activa < 0 && cam.za > 0 && ps2::EstadoProfundidad() >= 1) {
-      if (!blanca_z_) {
-        pasarela::Imagen im;
-        im.w = im.h = 1;
-        im.rgba = {255, 255, 255, 255};
-        blanca_z_ = ps2::Crear(im, true);
-      }
-      float ojo[3], mira[3];
-      if (blanca_z_ && dbz3::cine::LeerCamara(base, ojo, mira)) {
-        // ponytail: distancia fija; el plano lejano es 65535 y a 0,35 de el (22937) la cupula del cielo las tapaba
-        constexpr float kLejos = 1500.0f;
-        const float dist = std::min(cam.zb * 0.9f, kLejos);
-        static bool dicho = false;
-        if (!dicho) {
-          dicho = true;
-          REXLOG_INFO("dbz3 clima estrellas: noche {:.2f}, cerca {:.1f}, lejos {:.1f}, dist {:.1f}", noche, cam.za, cam.zb, dist);
-        }
-        const float ymin = 0.2f * io.DisplaySize.y;   // franja del HUD de arriba
-        fg->PushClipRect(ImVec2(0, ymin), io.DisplaySize, true);
-        uint32_t s = 0x9E3779B9u;
-        auto rnd = [&s] { s ^= s << 13; s ^= s >> 17; s ^= s << 5; return float(s & 0xFFFFFF) / float(0xFFFFFF); };
-        for (int i = 0; i < 420; ++i) {
-          const float az = rnd() * 6.2831853f, el = 0.05f + rnd() * 1.4f, br = rnd(), tw = rnd();
-          const float d[3] = {std::cos(el) * std::cos(az), std::sin(el), std::cos(el) * std::sin(az)};
-          ImVec2 p;
-          float k = 0;
-          if (!cam.P({ojo[0] + d[0] * dist, ojo[1] + d[1] * dist, ojo[2] + d[2] * dist}, p, k)) continue;
-          const float z = cam.Prof(k);
-          const float r = 0.8f + 1.4f * br * br;
-          const float parpa = 0.75f + 0.25f * std::sin(float(AhoraMs() % 100000) * 0.003f + tw * 40.0f);
-          const int al = int(255 * noche * (0.35f + 0.65f * br) * parpa);
-          const ImVec2 q[4] = {ImVec2(p.x, p.y - r), ImVec2(p.x + r, p.y), ImVec2(p.x, p.y + r), ImVec2(p.x - r, p.y)};
-          const ImVec2 u[4] = {ImVec2(0, 0), ImVec2(1, 0), ImVec2(1, 1), ImVec2(0, 1)};
-          fg->PushTextureID(blanca_z_.id());
-          fg->PrimReserve(6, 4);
-          const unsigned b = fg->_VtxCurrentIdx;
-          for (unsigned j : {0u, 1u, 2u, 0u, 2u, 3u}) fg->PrimWriteIdx(ImDrawIdx(b + j));
-          for (int j = 0; j < 4; ++j) fg->PrimWriteVtx(q[j], ps2::Empaquetar(u[j], z), IM_COL32(235, 240, 255, al));
-          fg->PopTextureID();
-        }
-        fg->PopClipRect();
-      }
-    }
     // EU 0x1E2590 Stage_DrawTiledGround: 47 copias alrededor de la camara cuantizada a 450 (el original:
     // floor(cam/450)*450; cada copia suma su vector de 0x44B5B0).
     if (mosaico && REXCVAR_GET(dbz3_mosaico_iw) && a.mosaico.on) {
@@ -2677,13 +3268,16 @@ class ClimaIwPanel : public rex::ui::ImGuiDialog {
       }
     }
     // EU 0x1E2150 ClimateScript / EU 0x1E1FC0 / EU 0x1E22E0: particulas y salpicaduras.
-    if (clima && REXCVAR_GET(dbz3_clima_iw) && !a.climas.empty()) {
+    const bool nativa = g_activa < 0 || a.climas.empty();   // la lluvia de Clima vivo
+    const std::vector<ClimaP>& climas = nativa ? g_alta_nativa.climas : a.climas;
+    std::lock_guard<std::mutex> lg_clima(g_clima_mutex);
+    if (clima && REXCVAR_GET(dbz3_clima_iw) && !climas.empty()) {
       const uint32_t mgr = REX_LOAD_U32(kMgrPtr);
-      float cx = 0, cz = 0;
+      float cx = 0, cz = 0, suelo_caja = 0;
       bool hay = false;
       if (mgr) {
         float ojo[3], mira[3];
-        if (dbz3::cine::LeerCamara(base, ojo, mira) && (ojo[0] != 0 || ojo[2] != 0)) cx = ojo[0], cz = ojo[2], hay = true;
+        if (dbz3::cine::LeerCamara(base, ojo, mira) && (ojo[0] != 0 || ojo[2] != 0)) cx = ojo[0], cz = ojo[2], suelo_caja = ojo[1], hay = true;
         else cx = LeeFl(mgr + 2096 + 64), cz = LeeFl(mgr + 2096 + 72), hay = true;
       }
       // 12/11 POST/F1-CLIMA-2: con el z-buffer del juego (via R15 de ps2::Escena, como iw_ame.h) las gotas y copos
@@ -2696,6 +3290,14 @@ class ClimaIwPanel : public rex::ui::ImGuiDialog {
         im.w = im.h = 1;
         im.rgba = {255, 255, 255, 255};
         blanca_z_ = ps2::Crear(im, true);
+        im.w = im.h = 32;   // copo: disco con el borde difuminado
+        im.rgba.assign(32 * 32 * 4, 255);
+        for (int i = 0; i < 32 * 32; ++i) {
+          const float x = (float(i % 32) - 15.5f) / 15.5f, y = (float(i / 32) - 15.5f) / 15.5f;
+          const float f = std::clamp((1.0f - std::sqrt(x * x + y * y)) / 0.65f, 0.0f, 1.0f);
+          im.rgba[size_t(i) * 4 + 3] = uint8_t(255.0f * f * f * (3.0f - 2.0f * f));
+        }
+        copo_z_ = ps2::Crear(im, true);
       }
       const float alto_px = io.DisplaySize.y;
       auto hud = [&](float y) {   // 0 en la franja del HUD de B3 (barras y reloj, arriba), 1 por debajo
@@ -2703,7 +3305,8 @@ class ClimaIwPanel : public rex::ui::ImGuiDialog {
         return liso((y / alto_px - 0.18f) / 0.08f);
       };
       // y un recorte duro de esa franja: la gota es una linea larga y su punta se metia en las barras (captura v3)
-      const bool recorte = g_activa < 0;
+      const bool recorte = nativa;
+      const float entra = std::min(1.0f, g_clima_estado.t / 1.5f);   // empieza a llover poco a poco
       auto quad = [&](const ps2::Tex& t, const ImVec2 q[4], float z, ImU32 col) {
         const ImVec2 u[4] = {ImVec2(0, 0), ImVec2(1, 0), ImVec2(1, 1), ImVec2(0, 1)};
         fg->PushTextureID(t.id());
@@ -2715,27 +3318,29 @@ class ClimaIwPanel : public rex::ui::ImGuiDialog {
       };
       if (hay) {
         if (recorte) fg->PushClipRect(ImVec2(0, 0.18f * alto_px), io.DisplaySize, true);
-        for (size_t gi = 0; gi < a.climas.size(); ++gi) {
-          const ClimaP& c = a.climas[gi];
+        for (size_t gi = 0; gi < climas.size(); ++gi) {
+          const ClimaP& c = climas[gi];
           const uint32_t col = c.color;
           const int cr = int((col >> 16) & 0xFF), cg = int((col >> 8) & 0xFF), cb = int(col & 0xFF);
           const float hx = c.area * 0.5f, hz = c.area * 0.5f;
           for (const CopaIw& p : g_clima_estado.copos) {
             if (p.grupo != int(gi)) continue;
-            const float wx = cx + p.x * hx, wy = p.y * c.alto, wz = cz + p.z * hz;
+            const float wx = cx + p.x * hx, wz = cz + p.z * hz;
+            const float wy = nativa ? suelo_caja + (p.y - 0.45f) * c.alto : p.y * c.alto;   // con la camara arriba tambien llueve
             ImVec2 s;
             float k = 0;
             if (!cam.P({wx, wy, wz}, s, k)) continue;
             const float tam = std::clamp(p.tam * c.tam * k, 0.6f, 24.0f);
-            const float vis = g_activa < 0 ? hud(s.y) : 1.0f;   // solo el clima vivo de B3 (las altas de IW, tal cual)
+            const float vis = nativa ? hud(s.y) * entra : 1.0f;   // solo el clima vivo de B3 (las altas de IW, tal cual)
             if (vis <= 0.01f) continue;
-            if (con_z && g_activa < 0) {
+            if (con_z && nativa) {
               const float z = cam.Prof(k);
               const ps2::Tex* tz = TexDe(c.afs, c.hijo_amt, c.tex, true);
               if (c.tipo == "rain" && !(tz && *tz)) {
                 ImVec2 s2;
                 float k2 = 0;
-                if (!cam.P({wx, wy + c.tam * 6.0f, wz}, s2, k2)) continue;
+                const float l3 = c.tam * 6.0f;   // el trazo sigue la caida, inclinada por el viento
+                if (!cam.P({wx - l3 * c.viento * hx / (c.vel * c.alto), wy + l3, wz}, s2, k2)) continue;
                 const float an = std::max(1.0f, tam * 0.25f) * 0.5f;
                 float dx = s2.x - s.x, dy = s2.y - s.y;
                 const float l = std::max(0.001f, std::sqrt(dx * dx + dy * dy));
@@ -2746,15 +3351,16 @@ class ClimaIwPanel : public rex::ui::ImGuiDialog {
               } else {
                 const ImVec2 q[4] = {ImVec2(s.x - tam, s.y - tam), ImVec2(s.x + tam, s.y - tam), ImVec2(s.x + tam, s.y + tam),
                                      ImVec2(s.x - tam, s.y + tam)};
-                // sin textura de IW: copo de 4 lados (el de la textura blanca), algo mas pequeno que el circulo
+                // sin textura de IW: copo redondo y suave
                 if (tz && *tz) quad(*tz, q, z, IM_COL32(cr, cg, cb, int(210 * vis)));
                 else {
                   // POST2: un halo oscuro detras del copo para que se lea tambien sobre cielos claros (Namek)
-                  const float r = tam * 0.7f, h = r * 1.8f;
-                  const ImVec2 o[4] = {ImVec2(s.x, s.y - h), ImVec2(s.x + h, s.y), ImVec2(s.x, s.y + h), ImVec2(s.x - h, s.y)};
-                  quad(blanca_z_, o, z, IM_COL32(20, 30, 60, int(90 * vis)));
-                  const ImVec2 d[4] = {ImVec2(s.x, s.y - r), ImVec2(s.x + r, s.y), ImVec2(s.x, s.y + r), ImVec2(s.x - r, s.y)};
-                  quad(blanca_z_, d, z, IM_COL32(cr, cg, cb, int(235 * vis)));
+                  auto copo = [&](float r, ImU32 color) {
+                    const ImVec2 o[4] = {ImVec2(s.x - r, s.y - r), ImVec2(s.x + r, s.y - r), ImVec2(s.x + r, s.y + r), ImVec2(s.x - r, s.y + r)};
+                    quad(copo_z_, o, z, color);
+                  };
+                  if (c.tipo != "snow" || !REXCVAR_GET(dbz3_iw_nieve_sin_halo)) copo(tam * 1.7f, IM_COL32(20, 30, 60, int(80 * vis)));
+                  copo(tam * 1.05f, IM_COL32(cr, cg, cb, int(240 * vis)));
                 }
               }
               continue;
@@ -2773,7 +3379,7 @@ class ClimaIwPanel : public rex::ui::ImGuiDialog {
               fg->AddLine(s, s2, IM_COL32(cr, cg, cb, int(170 * vis)), std::max(1.0f, tam * 0.25f));
             } else {
               const int alfa = c.tipo == "dust" ? 70 : 190;
-              fg->AddCircleFilled(s, tam, IM_COL32(cr, cg, cb, int(alfa * vis)), 8);
+              fg->AddCircleFilled(s, tam, IM_COL32(cr, cg, cb, int(alfa * vis)));
             }
           }
         }
@@ -2824,7 +3430,7 @@ class ClimaIwPanel : public rex::ui::ImGuiDialog {
   std::vector<ps2::Tex> tex_mosaico_;
   bool tex_intentado_ = false;
   std::map<uint64_t, ps2::Tex> tex_cache_;
-  ps2::Tex blanca_z_;   // 1x1 blanca con prueba de Z (gotas y copos sin textura)
+  ps2::Tex blanca_z_, copo_z_;   // con prueba de Z: 1x1 blanca (gotas) y disco suave (copos sin textura)
 };
 static void CrearClimaPanel() {
   static ClimaIwPanel* panel = nullptr;
@@ -2864,21 +3470,19 @@ static void TickClimaIw(const Alta& a) {
 // (src/iw_minijuegos.cpp AplicarDerivaUv, src/iw_mini_vuelo.cpp AplicarDerivaUvCasa). No se replica la lista PS2.
 // 12/11 POST/F1-CLIMA: lluvia o nieve de Clima vivo en los escenarios de B3, con el mismo emisor de IW (TickClima).
 // Medidas en unidades de IW como las altas; la caida y el viento del emisor van en cajas por segundo.
-static void TickClimaNativo(uint8_t* base) {
-  if (dbz3::clima::Noche() > 0.01f) {   // estrellas: el panel de DibujarClima, aunque no llueva
-    static bool pedido = false;
-    if (!pedido) { pedido = true; dbz3::launcher::DeferUi(&CrearClimaPanel); }
-  }
+static void TickClimaNativo() {
   const int tipo = dbz3::clima::Precipitacion();
-  const uint32_t mgr = REX_LOAD_U32(kMgrPtr);
-  if (!tipo || !mgr || REX_LOAD_U32(mgr + 35128) != 4) return;   // solo en la pelea (estado 4)
+  static int puesto = 0;
+  if (!tipo) { puesto = 0; return; }
   Alta& a = g_alta_nativa;
-  const char* t = tipo == 1 ? "rain" : "snow";
-  if (a.climas.empty() || a.climas[0].tipo != t) {
+  if (tipo != puesto) {
+    puesto = tipo;
     ClimaP c;
-    c.tipo = t;
-    if (tipo == 1) c.n = 700, c.tam = 8.0f, c.vel = 1.6f, c.area = 1600, c.alto = 700, c.color = 0xB4C4DC, c.viento = 0.06f;
-    else c.n = 700, c.tam = 2.8f, c.vel = 0.12f, c.area = 1400, c.alto = 500, c.color = 0xF4F8FF, c.viento = 0.03f;
+    c.tipo = tipo == 2 ? "snow" : "rain";
+    if (tipo == 2) c.n = 700, c.tam = 2.8f, c.vel = 0.12f, c.area = 1400, c.alto = 500, c.color = 0xF4F8FF, c.viento = 0.03f;
+    else if (tipo == 4) c.n = 1150, c.tam = 9.0f, c.vel = 2.3f, c.area = 1600, c.alto = 700, c.color = 0xB8CCE8, c.viento = 0.45f;
+    else c.n = 700, c.tam = 8.0f, c.vel = 1.6f, c.area = 1600, c.alto = 700, c.color = 0xB4C4DC, c.viento = 0.06f;
+    std::lock_guard<std::mutex> lg(g_clima_mutex);
     a.climas.assign(1, c);
     a.usa_clima = true;
     g_clima_estado.zdd = 0;   // TickClima vuelve a montar el emisor
@@ -2890,13 +3494,41 @@ static void TickClimaNativo(uint8_t* base) {
   const float dt = std::min(0.25f, std::chrono::duration<float>(ahora - t_ant).count());
   t_ant = ahora;
   if (dt > 0.f) TickClima(a, dt);
-  (void)base;
 }
 
-static void PasoCapas(uint8_t* base) {
+// Los vertices que lee la GPU estan en el bufer que sube 82080DA8, no en el #ZDD. Grupo del #ZDD: +32 materiales, +40
+// objeto (bufer en +28; metodo +4 abre y +8 cierra), +44 bytes de vertices, +48 fin de los vertices (indices).
+// Devuelve 0 si el bufer aun no existe o no coincide con el #ZDD.
+static uint32_t VerticeEnVb(PPCContext& ctx, uint8_t* base, const std::vector<uint32_t>& grupos, uint32_t v) {
+  auto vale = [](uint32_t p) { return p >= 0x10000000u && p < 0xEFFFFF00u; };
+  for (uint32_t g : grupos) {
+    const uint32_t bytes = REX_LOAD_U32(g + 44), ini = REX_LOAD_U32(g + 48) - bytes;
+    if (v < ini || v >= ini + bytes || (v - ini) % 44) continue;
+    const uint32_t obj = REX_LOAD_U32(g + 40), vb = vale(obj) ? REX_LOAD_U32(obj + 28) : 0;
+    if (!vale(vb)) return 0;
+    auto metodo = [&](uint32_t desplaz) {
+      PPCContext c = ctx;
+      c.r1.u64 = ctx.r1.u32 - 0x200;
+      c.r3.u64 = vb;
+      const uint32_t fn = REX_LOAD_U32(REX_LOAD_U32(vb) + desplaz);
+      [&](PPCContext& ctx) { REX_CALL_INDIRECT_FUNC(fn); }(c);
+      return c.r3.u32;
+    };
+    const uint32_t datos = metodo(4);
+    metodo(8);
+    if (datos < 0x10000000u || datos > 0xFFF00000u) return 0;   // vista fisica: llega hasta 0xFFFFFFFF
+    const uint32_t p = datos + (v - ini);
+    for (uint32_t i = 0; i < 12; i += 4)
+      if (REX_LOAD_U32(p + i) != REX_LOAD_U32(v + i)) return 0;
+    return p;
+  }
+  return 0;
+}
+static void PasoCapas(PPCContext& ctx, uint8_t* base) {
   TickNieve();
-  if (g_activa < 0) { TickClimaNativo(base); return; }
+  if (g_activa < 0) { TickClimaNativo(); return; }
   Alta& a = g_altas[size_t(g_activa - kSerie)];
+  if (a.climas.empty()) TickClimaNativo();
   TickClimaIw(a);   // DS63: deja pedido el panel de clima/destellos/mosaico si el alta los declara
   if (a.nubes.empty() && a.mats.empty() && a.dinamicos.empty() && a.climas.empty() && a.destellos.empty() &&
       a.uvobjetos.empty() && !a.mosaico.on)
@@ -2906,26 +3538,44 @@ static void PasoCapas(uint8_t* base) {
   static int ticks = 0;
   static float pos_x = 0, pos_z = 0;   // posicion de la camara en el cuadro anterior (arrastre de las capas)
   static bool pos_hay = false;
-  static float cam_base_x = 0, cam_base_z = 0;   // sitio de la camara al cargar el #ZDD (0x1E2880: cielo con la camara)
-  static bool cam_base_hay = false;
+  static std::vector<uint32_t> grupos;   // grupos de malla del #ZDD cargado
   const uint32_t zdd = REX_LOAD_U32(kG + 32);
   if (!zdd || zdd < 0x40000000u) return;
   if (zdd != zdd_vista) {   // escenario (re)cargado: se vuelven a buscar las firmas en el #ZDD
     zdd_vista = zdd;
     ticks = 0;
     pos_hay = false;
-    cam_base_hay = false;
     size_t hallados = 0;
+    std::map<std::vector<uint8_t>, const uint8_t*> vistas;   // losetas iguales (mar de 883): van en orden
     for (Nube& nb : a.nubes) {
-      nb.guest = 0; nb.acc_u = nb.acc_v = 0; nb.off_x = nb.off_z = 0;
-      const uint8_t* ini = base + zdd;
-      const uint8_t* fin = ini + nb.tam;
+      nb.guest = 0; nb.acc_u = nb.acc_v = 0; nb.off_x = nb.off_y = nb.off_z = 0; nb.en_vb = false;
+      const uint8_t*& ini = vistas.try_emplace(nb.firma, base + zdd).first->second;
+      const uint8_t* fin = base + zdd + nb.tam;
       const uint8_t* p = std::search(ini, fin, nb.firma.begin(), nb.firma.end());
-      if (p != fin) { nb.guest = uint32_t(p - base); ++hallados; }
+      if (p != fin) { nb.guest = uint32_t(p - base); ini = p + 1; ++hallados; }
     }
+    // El original recorta el mundo en el plano lejano (#MCF +0x14, aqui capa_ex) sobre un fondo dibujado antes; por eso
+    // el degradado de la cupula se ve bajo el horizonte. Con la cupula a esa distancia, tapa el mar que hay detras.
+    float radio[2] = {0, 0};   // [nubes, cupula]
+    for (const Nube& nb : a.nubes)
+      for (uint32_t i = 0; nb.guest && nb.Fondo() && i < nb.n; ++i)
+        radio[nb.Cupula()] = std::max(radio[nb.Cupula()], std::hypot(LeeFl(nb.guest + 44 * i), LeeFl(nb.guest + 44 * i + 8)));
+    const bool encoger = a.capa_ex > 1000.f && radio[1] > a.capa_ex;
+    for (Nube& nb : a.nubes) {
+      const float r = radio[nb.Cupula()];
+      nb.k = encoger && nb.Fondo() && r > a.capa_ex ? a.capa_ex * (nb.Cupula() ? 1.f : 0.97f) / r : 1.f;
+    }
+    if (encoger) REXLOG_INFO("dbz3 escenarios: capas: cupula {:.0f} y nubes {:.0f} al plano lejano {:.0f}", radio[1], radio[0], a.capa_ex);
     size_t mat_hallados = 0;
     uint32_t tam_zdd = 0;   // el #ZDD del alta: el mayor de los tramos que dan las firmas de las nubes
     for (const Nube& nb : a.nubes) tam_zdd = std::max(tam_zdd, nb.tam);
+    grupos.clear();
+    for (uint32_t g = zdd; tam_zdd >= 64 && g < zdd + tam_zdd - 64; g += 4) {
+      const uint32_t bytes = REX_LOAD_U32(g + 44), fin_v = REX_LOAD_U32(g + 48), mats = REX_LOAD_U32(g + 32);
+      if (bytes && bytes % 44 == 0 && bytes < tam_zdd && fin_v > g && fin_v < zdd + tam_zdd && fin_v - g > bytes &&
+          mats > g && mats < fin_v - bytes)
+        grupos.push_back(g);
+    }
     for (Material& m : a.mats) {
       m.guest = 0; m.t = 0;
       if (!tam_zdd) continue;   // sin tamaño del #ZDD no se busca (no se lee fuera de la memoria del guest)
@@ -2991,7 +3641,7 @@ static void PasoCapas(uint8_t* base) {
   // su delta es 0.
   const uint32_t mgr_cam = REX_LOAD_U32(kMgrPtr);
   bool cam_hay = mgr_cam != 0;
-  float cam_x = 0.0f, cam_z = 0.0f;
+  float cam_x = 0.0f, cam_y = 0.0f, cam_z = 0.0f;
   float ojo_cam[3], mira_cam[3];
   // solIWX: candidato apagado. En la intro mgr+0x190 permanece en (0,13,50),
   // pero el dibujo usa la pose local seleccionada por mgr+612 (igual que la
@@ -3013,9 +3663,19 @@ static void PasoCapas(uint8_t* base) {
       }
     }
   }
+  // B5 23/12: mgr+0x190 es la ENTRADA de la mezcla de B3; el vuelo, los minijuegos y la intro dibujan con otra vista.
+  // El original usa la camara del dibujo: ojo = -R^T t de la vista del ultimo cuadro.
+  float vm[16], vfov = 0.0f;
+  if (!pose_intro && cam_hay && dbz3::iwmini::CamaraDelRenderIw(vm, &vfov)) {
+    const float ex = -(vm[12] * vm[0] + vm[13] * vm[1] + vm[14] * vm[2]);
+    const float ey = -(vm[12] * vm[4] + vm[13] * vm[5] + vm[14] * vm[6]);
+    const float ez = -(vm[12] * vm[8] + vm[13] * vm[9] + vm[14] * vm[10]);
+    if (std::isfinite(ex) && std::isfinite(ey) && std::isfinite(ez) && (ex != 0.0f || ey != 0.0f || ez != 0.0f))
+      cam_x = ex, cam_y = ey, cam_z = ez, pose_intro = true;
+  }
   if (!pose_intro && cam_hay && dbz3::cine::LeerCamara(base, ojo_cam, mira_cam) &&
       (ojo_cam[0] != 0.0f || ojo_cam[1] != 0.0f || ojo_cam[2] != 0.0f)) {   // ojo sin inicializar: al respaldo
-    cam_x = ojo_cam[0], cam_z = ojo_cam[2];
+    cam_x = ojo_cam[0], cam_y = ojo_cam[1], cam_z = ojo_cam[2];
   } else if (!pose_intro && cam_hay) {
     cam_x = LeeFl(mgr_cam + 2096 + 64);
     cam_z = LeeFl(mgr_cam + 2096 + 72);
@@ -3043,8 +3703,24 @@ static void PasoCapas(uint8_t* base) {
   // en el alta y los pinta su minijuego (iw_minijuegos.cpp LeerUvMta / iw_mini_vuelo.cpp LeerDerivasMta). El original
   // suma la base una vez por actualizacion con el delta de cuadro fRam004db2c4; aqui se usa el mismo delta del
   // gestor (mgr+0x8b80, 1.0 a 60 Hz), asi el avance es por cuadro del juego y no por segundos del port.
+  size_t pasadas = 0;
   for (Nube& nb : a.nubes) {
     if (!nb.guest) continue;
+    if (!nb.en_vb) {
+      const uint32_t p = VerticeEnVb(ctx, base, grupos, nb.guest);
+      if (!p) {
+        if (ticks == 120) REXLOG_WARN("dbz3 escenarios: capas: una parte de cielo/nubes sin bufer de la GPU: queda quieta");
+        continue;
+      }
+      nb.guest = p;
+      nb.en_vb = true;
+      for (uint32_t i = 0; nb.k != 1.f && i < 3 * nb.n; ++i) {
+        const uint32_t o = p + 44 * (i / 3) + 4 * (i % 3);
+        const float v = LeeFl(o);   // la fila de abajo (y = -1689) cierra la cupula: se hunde para no tapar el mar cercano
+        REX_STORE_U32(o, std::bit_cast<uint32_t>(v * nb.k * (nb.Cupula() && i % 3 == 1 && v < -1000.f ? 10.f : 1.f)));
+      }
+      ++pasadas;
+    }
     float bu = nb.du, bv = nb.dv, px = nb.px, py = nb.py;
     if (nb.capa >= 0 && nb.capa < int(a.capas.size())) {   // capa del #MCF (converter v20)
       const Capa& c = a.capas[size_t(nb.capa)];
@@ -3079,30 +3755,24 @@ static void PasoCapas(uint8_t* base) {
       std::memcpy(&b0, &u, 4); std::memcpy(&b1, &v, 4);
       REX_STORE_U32(o, b0); REX_STORE_U32(o + 4, b1);
     }
-    // EU 0x1E2880 Stage_DrawCameraFollowModel: el cielo se dibuja trasladado a (camara.x, 0, camara.z); si
-    // Battle_GetStateOrInvalid (EU 0x20E290) devuelve 0, la traslacion es nula. Se usa la camara del juego
-    // (dbz3::cine::LeerCamara, mgr+0x190); el original lee el bloque de camara iRam0049ca70+0x244. Las ventanas del
-    // cielo estan en coordenadas del campo (pegadas a su hueso raiz), de modo
-    // que lo que se suma es el movimiento desde el sitio de carga del #ZDD: el cielo queda siempre a la misma
-    // distancia del ojo (en el original su modelo esta centrado en el origen y se dibuja con esa traslacion).
-    if (nb.sigue && cam_hay) {
-      if (!cam_base_hay) { cam_base_x = cam_x; cam_base_z = cam_z; cam_base_hay = true; }
-      const float des_x = cam_x - cam_base_x, des_z = cam_z - cam_base_z;
-      const float ddx = des_x - nb.off_x, ddz = des_z - nb.off_z;
-      if (ddx != 0.0f || ddz != 0.0f) {
+    // EU 0x306320 Node_DrawBackgroundLayers (el dibujo de los minijuegos): las DOS capas de fondo, cielo y nubes, van con
+    // la misma matriz, centradas en la camara: (camara.x, 0, camara.z), y tambien en altura si el #MCF lleva el bit 8.
+    // Sus ventanas estan centradas en el origen del campo, asi que lo que se suma es la camara entera, no lo recorrido
+    // desde la carga: en el vuelo se empieza en (11000, 11000) y las nubes, quietas en el origen, se veian cortadas.
+    if (nb.Fondo() && cam_hay) {
+      const float des_y = (a.capa_flags & 8) ? cam_y : 0.0f;
+      const float ddx = cam_x - nb.off_x, ddy = des_y - nb.off_y, ddz = cam_z - nb.off_z;
+      if (ddx != 0.0f || ddy != 0.0f || ddz != 0.0f) {
         for (uint32_t i = 0; i < nb.n; ++i) {
           const uint32_t o = nb.guest + 44 * i;   // ventana del #AWO: +0 x, +4 y, +8 z
-          float x, z;
-          uint32_t b0 = REX_LOAD_U32(o), b2 = REX_LOAD_U32(o + 8);
-          std::memcpy(&x, &b0, 4); std::memcpy(&z, &b2, 4);
-          x += ddx; z += ddz;
-          std::memcpy(&b0, &x, 4); std::memcpy(&b2, &z, 4);
-          REX_STORE_U32(o, b0); REX_STORE_U32(o + 8, b2);
+          const float dd[3] = {ddx, ddy, ddz};
+          for (uint32_t e = 0; e < 3; ++e) REX_STORE_U32(o + 4 * e, std::bit_cast<uint32_t>(LeeFl(o + 4 * e) + dd[e]));
         }
-        nb.off_x = des_x, nb.off_z = des_z;
+        nb.off_x = cam_x, nb.off_y = des_y, nb.off_z = cam_z;
       }
     }
   }
+  if (pasadas) REXLOG_INFO("dbz3 escenarios: capas: {} partes de cielo/nubes pasan al bufer de la GPU ({} grupos)", pasadas, grupos.size());
   // EU 0x1DD590 Anim_StepMaterialAnim: avanza la pista de material con bucle. El original aplica el cuadro con
   // FUN_0013bdf0, suma `velocidad * fRam004db2c4` (piVar1[5]) y vuelve a 0 al llegar al ultimo cuadro del bloque;
   // EU 0x13BDF0 FUN_0013bdf0 NO es este avance: recorre las entradas de un bloque de animacion y mapea cada indice
@@ -3581,11 +4251,21 @@ void TickMusicaAlta(uint8_t* base) {
 
 void dbz3::escenarios::ComprobarZonaB(PPCContext& ctx, uint8_t* base) {
   TickMusicaAlta(base);   // SLOTS_ESC-09: pista del alta en el combate (cvar apagada de serie)
-  PasoCapas(base);
+  PasoCapas(ctx, base);
   if (B2PasoMotor(ctx, base)) return;
   TickEscena(ctx, base);
   if (!REXCVAR_GET(dbz3_escenarios_zonas_b)) return;
   const uint32_t mgr = REX_LOAD_U32(dbz3::escenarios::kMgrPtr);
+  // Una revancha puede reutilizar la escena sin otra llamada a sub_820C26E0.
+  static const bool sonda_sel = std::getenv("DBZ3_SONDA_ESCENARIO") != nullptr;
+  if (sonda_sel && mgr) {
+    static uint32_t anterior = 0;
+    const auto estado = REX_LOAD_U32(mgr + kEstadoCombate);
+    if (estado == 4 && anterior != 4 && g_elegido_local)
+      REXLOG_INFO("SE30 en pelea registro={} entrada={}", g_activa >= kSerie ? g_activa : int(REX_LOAD_U32(kG)),
+                  g_activa >= kSerie ? REX_LOAD_U32(kRecs + kAnfitrion*kRec + 0x10) : 0u);
+    anterior = estado;
+  }
   // Sonda de nieve: probar el alta/dibujo B por el recambio real del motor,
   // sin depender de que un golpe reproduzca la escena de la avalancha.
   static const bool prueba_b = [] {
@@ -3610,7 +4290,8 @@ void dbz3::escenarios::ComprobarZonaB(PPCContext& ctx, uint8_t* base) {
   // (PasarZonaB) el combate sigue y el lado del jugador, que no tiene mando, acaba KO. Con la prueba activa se deja
   // el aviso al motor para que cierre el combate por ring out (como antes de existir el cambio de zona). Solo cambia
   // el comportamiento con la variable de pruebas puesta; el juego normal hace el cambio de zona de B2.
-  if (std::getenv("DBZ3_TEST_RINGOUT")) return;
+  // V2_KIT: con DBZ3_TEST_ZONAB tambien puesto, el aviso SI se consume y se pasa a la zona B (segunda zona del Kit).
+  if (std::getenv("DBZ3_TEST_RINGOUT") && !std::getenv("DBZ3_TEST_ZONAB")) return;
   // Contrato: solo se cambia con el alta de la zona A cargada (`g_activa`), su `zona_b` existente y el
   // combate en estado 4 (pelea). Sin esto el aviso de ring out sigue su curso normal y acaba el combate.
   if (REX_LOAD_U32(mgr + dbz3::escenarios::kEstadoCombate) == 4 && dbz3::escenarios::PasarZonaB(ctx, base)) {

@@ -285,8 +285,8 @@ void UnlockHeroCollection(const fs::path& backup) {
 bool ApplySave100(std::string& message, bool in_game) {
   if (!SaveWriteAllowed(in_game, message)) return false;
   if (!Save100Available()) {
-    message = i18n::T("Falta la carpeta mods_nativos\\partida_100 junto a dbz3.exe: vuelve a instalar la version.",
-                      "The mods_nativos\\partida_100 folder next to dbz3.exe is missing: reinstall the release.");
+    message = i18n::T("Falta la partida al 100%. Descarga «Herramientas y datos de conversión» en Nova's Mods.",
+                      "The 100% save is missing. Download \"Conversion tools and data\" in Nova's Mods.");
     return false;
   }
   std::error_code ec;
@@ -362,4 +362,39 @@ bool RestoreLastSaveBackup(std::string& message, bool in_game) {
                                 "Save restored. The replaced save was also backed up in: ")) + rex::path_to_utf8(safety);
   REXLOG_INFO("dbz3: save_100 restored: {} (current backed up: {})", rex::path_to_utf8(last), rex::path_to_utf8(safety));
   return true;
+}
+
+void AutoBackupSave() {
+  std::error_code ec;
+  std::vector<fs::path> targets;
+  for (const auto& rel : NativeTargets(settings::UserDataRoot(), ec)) {
+    const auto file = settings::UserDataRoot() / rel;
+    if (!fs::is_regular_file(file, ec)) continue;
+    // Una partida ilegible no debe echar a las copias buenas.
+    if (rel.filename() == "data.bin" && !IsSupportedNativeSave(file)) {
+      REXLOG_WARN("dbz3: copia automatica: {} no se reconoce; se conservan las copias anteriores", rex::path_to_utf8(file));
+      return;
+    }
+    targets.push_back(rel);
+  }
+  if (targets.empty()) return;
+  const auto root = BackupRoot() / "auto";
+  std::vector<fs::path> old;
+  if (fs::exists(root, ec))
+    for (fs::directory_iterator it(root, ec), end; !ec && it != end; it.increment(ec))
+      if (it->path().filename().string().starts_with("v2_") && it->is_directory(ec)) old.push_back(it->path());
+  std::sort(old.begin(), old.end());
+  ec.clear();
+  if (!old.empty() && ValidateSnapshot(old.back(), targets, ec) &&
+      std::all_of(targets.begin(), targets.end(), [&](const fs::path& rel) {
+        return rex::hash_file(settings::UserDataRoot() / rel) == rex::hash_file(old.back() / rel);
+      })) return;
+  ec.clear();
+  const auto dest = SnapshotSave(targets, root, ec);
+  if (ec) {
+    REXLOG_WARN("dbz3: copia automatica de la partida: no se pudo hacer ({})", ec.message());
+    return;
+  }
+  REXLOG_INFO("dbz3: copia automatica de la partida en {}", rex::path_to_utf8(dest));
+  for (size_t i = 0; i + 2 < old.size(); ++i) fs::remove_all(old[i], ec);   // quedan 2 + la nueva
 }

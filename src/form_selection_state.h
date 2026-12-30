@@ -28,13 +28,21 @@ inline void Initialize(const std::filesystem::path& path) {
     preferences_error = e.what(); preferences_blocked = true; // conservar fichero corrupto intacto
   }
 }
+// "...:logical:N:clave:suit:T:forms:F" iguales salvo el traje; un luchador del juego no lleva esa marca (basta su ID).
+inline bool MismoLuchador(const std::string& a, const std::string& b) {
+  const auto base = [](const std::string& s) { const auto p = s.rfind(":suit:"); return p == std::string::npos ? std::string() : s.substr(0, p); };
+  return base(a) == base(b);
+}
 inline void Publish(int side, const Snapshot& snapshot, bool online = false) {
   if (side < 0 || side > 1) return;
   std::lock_guard<std::mutex> lock(state_mutex);
   auto& s = states[size_t(side)];
   if (s.snapshot.identity != snapshot.identity || s.snapshot.id != snapshot.id) {
-    s.requested = 0;
-    if (!online) {
+    // Mismo luchador con otro traje: conserva la forma que se estaba eligiendo.
+    const bool solo_traje = !online && snapshot.id >= 0 && s.snapshot.id == snapshot.id && s.snapshot.suit != snapshot.suit &&
+                            s.snapshot.count == snapshot.count && MismoLuchador(s.snapshot.identity, snapshot.identity);
+    if (!solo_traje) s.requested = 0;
+    if (!online && !solo_traje) {
        const auto it = preferences.find(snapshot.identity);
        if (it != preferences.end() && it->second < snapshot.count) s.requested = it->second;
     }
@@ -76,6 +84,14 @@ inline int MemberSuit(int side, int id, int fallback) {
   const auto& map = members[size_t(side)];
   const auto it = map.find(id);
   return it == map.end() ? fallback : it->second.suit;
+}
+inline void SetMemberSuit(int side, int id, int suit) {
+  std::lock_guard<std::mutex> lock(state_mutex);
+  if (side < 0 || side > 1) return;
+  const auto& s = states[size_t(side)];
+  const auto [it, nuevo] = members[size_t(side)].try_emplace(id);
+  if (nuevo && s.snapshot.id == id) it->second.requested = s.requested;   // apuntar el traje no cambia la forma inicial
+  it->second.suit = suit;
 }
 inline void ForgetMember(int side, int id) {
   std::lock_guard<std::mutex> lock(state_mutex);

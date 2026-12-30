@@ -1,0 +1,120 @@
+# Escenas 3D de whatif_gohan_black. Claves empiezan por whatif_gohan_black.
+# Posiciones, giros y camaras orientativos (sin confirmar en juego: no se ha horneado ni abierto el juego).
+# Regla de WHATIF.md: cada plano en UNA linea; pies sobre el 74 % de la altura; habla = [0, 0] en quien calla.
+# 54 = Mundo de Kaioshin (provisional, el mismo de whatif_broly) y 52 = casa del abuelo Gohan (epilogo).
+# Gohan Black lleva el traje de mod traje_whatif_gohan_black; si falta, sale el Gohan nativo (fid 228).
+# Trunks va con su traje de siempre (390 base / 391 SSJ), el mismo que [traje_companero] = 0 en C5-C7.
+
+# Miniatura del catalogo: Gohan Definitivo y Trunks frente a Gohan Black
+[whatif_gohan_black_mini]
+escenario = 66
+partes = [0, 1, 2]
+gira = 180
+fov = 26
+ojo0 = [0, 7, 58]
+mira0 = [0, 11.2, 0]
+ojo1 = [0, 7, 58]
+mira1 = [0, 11.2, 0]
+fig = [
+  { nat = [4, 0, 3, 234, 1], fid = 227, pos = [-10, 0, 2], giro = 42, clip = 0 },
+  { nat = [8, 0, 1, 399, 2], fid = 391, pos = [-18, 0, -9], giro = 32, clip = 0 },
+  { nat = [4, 1, 0, 234, 0], fid = 228, traje = "traje_whatif_gohan_black", pos = [11, 0, 0], giro = -45, clip = 0 },
+]
+
+# Narrador S1: Freezer ha vuelto y Gohan sale a pararle
+[whatif_gohan_black_invasion]
+escenario = 64
+partes = [0, 1, 2]
+gira = 60
+planos = [
+  { ojo0 = [6, 13, 66], mira0 = [0, 9.0, 0], ojo1 = [-2, 13, 62], mira1 = [0, 9.0, 0], fov = 34, habla = -1 },
+  { ojo0 = [18, 13, -10], mira0 = [-10, 12.0, 2], ojo1 = [16, 13, -8], mira1 = [-10, 12.0, 2], fov = 30, habla = -1 },
+]
+fig = [
+  { nat = [4, 0, 0, 234, 0], fid = 225, pos = [-10, 0, 2], giro = 72, clip = 0, habla = [0, 0] },
+  { fid = 181, nat = [27, 0, 0, 202, 133], pos = [11, 0, 1], giro = -92, clip = 1, habla = [0, 0], cuadro = 67, desde = 43, vaiven = 3 },
+]
+
+# Narrador S1: Gohan con Piccolo; Videl y Pan dependen de el
+[whatif_gohan_black_juramento]
+escenario = 62
+partes = [0, 1, 2]
+gira = 180
+planos = [
+  { ojo0 = [-4, 12, 42], mira0 = [-2, 11.5, 0], ojo1 = [-2, 12, 39], mira1 = [-2, 11.5, 0], fov = 30, habla = -1 },
+]
+fig = [
+  { nat = [4, 0, 0, 234, 0], fid = 225, pos = [-6, 0, 1], giro = 28, clip = 0, habla = [0, 0] },
+  { nat = [11, 0, 0, 358, 0], fid = 350, pos = [8, 0, -2], giro = -32, clip = 0, habla = [0, 0] },
+]
+
+# Narrador S2: Zamasu, desde arriba, elige a Gohan
+[whatif_gohan_black_zamasu_mira]
+escenario = 54
+partes = [0, 1, 2]
+gira = 90
+planos = [
+  { ojo0 = [8, 14, 56], mira0 = [0, 11.0, 0], ojo1 = [4, 14, 52], mira1 = [0, 11.0, 0], fov = 32, habla = -1 },
+  { ojo0 = [-9, 13, 30], mira0 = [0, 12.2, 0], ojo1 = [-7, 13, 28], mira1 = [0, 12.2, 0], fov = 26, habla = -1 },
+]
+fig = [
+  { nat = [16, 0, 0, 343, 0], fid = 339, pos = [0, 0, 0], giro = 18, clip = 0, habla = [0, 0] },
+]
+
+# Narrador S2: nace Gohan Black y, anos despues, Trunks pide auxilio
+[whatif_gohan_black_encuentro]
+escenario = 66
+partes = [0, 1, 2]
+gira = 180
+planos = [
+  { ojo0 = [0, 11, 68], mira0 = [0, 9.5, 0], ojo1 = [-4, 11, 64], mira1 = [0, 9.5, 0], fov = 33, habla = -1 },
+  { ojo0 = [-14, 15, 18], mira0 = [12, 12.0, 0], ojo1 = [-12, 15, 16], mira1 = [12, 12.0, 0], fov = 28, habla = -1 },
+]
+fig = [
+  { nat = [4, 0, 0, 234, 0], fid = 225, pos = [-10, 0, 3], giro = 58, clip = 0, habla = [0, 0] },
+  { nat = [8, 0, 0, 399, 0], fid = 390, pos = [-19, 0, -6], giro = 44, clip = 0, habla = [0, 0] },
+  { nat = [4, 1, 0, 234, 0], fid = 228, traje = "traje_whatif_gohan_black", pos = [12, 0, 0], giro = -65, clip = 0, habla = [0, 0] },
+]
+
+# Narrador S3: Zamasu y Gohan Black se fusionan y huyen al Mundo de los Kaioshin (3 frases, 3 planos)
+[whatif_gohan_black_fusion]
+escenario = 54
+partes = [0, 1, 2]
+gira = 90
+planos = [
+  { ojo0 = [0, 7, 64], mira0 = [0, 12.0, 0], ojo1 = [0, 8, 60], mira1 = [0, 12.0, 0], fov = 33, habla = -1 },
+  { ojo0 = [-14, 13, 24], mira0 = [-10, 12.5, 2], ojo1 = [-12, 13, 22], mira1 = [-10, 12.5, 2], fov = 26, habla = -1 },
+  { ojo0 = [10, 10, 44], mira0 = [4, 14, -4], ojo1 = [9, 10, 41], mira1 = [4, 14, -4], fov = 30, habla = -1 },
+]
+fig = [
+  { nat = [4, 0, 3, 234, 1], fid = 227, pos = [-10, 0, 2], giro = 50, clip = 0, habla = [0, 0] },
+  { nat = [8, 0, 1, 399, 2], fid = 391, pos = [-18, 0, -4], giro = 42, clip = 0, habla = [0, 0] },
+  { nat = [16, 0, 0, 343, 0], fid = 339, pos = [10, 0, -2], giro = -45, clip = 0, habla = [0, 0] },
+]
+
+# Epilogo: Gohan y Trunks se despiden
+[whatif_gohan_black_despedida]
+escenario = 62
+partes = [0, 1, 2]
+gira = 180
+planos = [
+  { ojo0 = [-2, 12, 46], mira0 = [0, 11.2, 0], ojo1 = [0, 12, 43], mira1 = [0, 11.2, 0], fov = 31, habla = -1 },
+  { ojo0 = [8, 12, 40], mira0 = [-4, 11.4, 0], ojo1 = [6, 12, 37], mira1 = [-4, 11.4, 0], fov = 30, habla = -1 },
+]
+fig = [
+  { nat = [4, 0, 0, 234, 0], fid = 225, pos = [-8, 0, 1], giro = 48, clip = 0, habla = [0, 0] },
+  { nat = [8, 0, 0, 399, 0], fid = 390, pos = [9, 0, 1], giro = -48, clip = 0, habla = [0, 0] },
+]
+
+# Epilogo: en casa, junto a Videl
+[whatif_gohan_black_casa]
+escenario = 52
+partes = [0, 1, 2]
+gira = 90
+planos = [
+  { ojo0 = [0, 11, 44], mira0 = [0, 10.6, 0], ojo1 = [2, 11, 41], mira1 = [0, 10.6, 0], fov = 30, habla = -1 },
+]
+fig = [
+  { nat = [4, 0, 0, 234, 0], fid = 225, pos = [-6, 0, 0], giro = 28, clip = 0, habla = [0, 0] },
+  { nat = [15, 0, 0, 414, 0], fid = 410, pos = [6, 0, 2], giro = -28, clip = 0, habla = [0, 0] },
+]

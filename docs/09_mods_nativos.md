@@ -5,8 +5,7 @@ categoria distinta de los mods AFS de modelos, texturas, audio y movesets.
 
 ## Catalogo actual
 
-- `Desbloquear todo`: **disponible**. Instala una partida completa de Xbox 360
-  (personajes, trajes, capsulas y modos) y permite restaurar la partida anterior.
+- **Partida al 100%** instala una partida completa de Xbox 360 y permite recuperar el guardado de Budokai 3 previo al último desbloqueo.
 - `Vida infinita` y `Ki infinito`: **sin codigo encontrado**. No aparecen en el
   launcher actual porque no hay un parche validado para este port.
 
@@ -15,56 +14,23 @@ memoria MIPS de PS2 y no son offsets del save ni del guest PowerPC.
 
 ## Desbloquear todo y restaurar tu partida (jugador)
 
-Con el juego cerrado, pulsa **Desbloquear todo** en la parte inferior del
-launcher y confirma. Instala la partida completa de Budokai 3 para US o EU:
-personajes, trajes, capsulas y modos. **Sustituye tu progreso del juego
-original**, pero antes guarda una copia automatica. El progreso del **Heroe y de
-Tag Team se conserva**.
+1. Cierra el juego y las demás ventanas de `dbz3.exe`. En **Inicio**, al lado de **JUGAR**, pulsa **Partida al 100%**. Si faltan los datos, descarga **Herramientas y datos de conversión** desde **Nova's Mods** cuando estén disponibles.
+2. Lee el aviso y pulsa **Sí, usar la partida completa**. Se sustituye tu progreso de **Budokai 3 original** (USA o Europa) por un guardado con personajes, trajes, cápsulas y modos desbloqueados. El lanzador guarda una copia antes. Se conserva tu progreso de Héroe y Tag Team. En Héroe solo se desbloquean los premios de la colección para jugar sin conexión.
+3. Para volver atrás, abre **Partida al 100% → Restaurar mi partida**. Recuperas el guardado de Budokai 3 anterior al último desbloqueo. Si entonces no había partida, vuelves a ese estado. Antes de restaurar, el lanzador guarda aparte la partida que tenías en ese momento.
 
-Para volver a tu partida anterior, abre el mismo boton, elige **Restaurar mi
-partida** y confirma. La partida que tenias en ese momento tambien se guarda
-aparte antes de sustituirla.
+Las copias de este proceso están en `respaldos_partida/` dentro de la carpeta de datos de usuario que indica el lanzador. La partida sustituida al restaurar queda en `antes_restaurar/`. El botón recupera la copia del desbloqueo, incluso si el cambio quedó interrumpido. Las copias manuales, las automáticas y la copia de `antes_restaurar/` se recuperan aparte. La colección de Héroe sigue desbloqueada al restaurar.
 
-- Las copias estan en `user_data/dbz3/respaldos_partida` (o en la carpeta de
-  datos que indique el launcher). La restauracion guarda la partida sustituida
-  en `antes_restaurar`.
-- Si antes de desbloquear no tenias partida, restaurar deja otra vez la
-  instalacion sin partida.
-- Si falta `mods_nativos\partida_100` junto a `dbz3.exe`, reinstala la version
-  completa.
-- No se puede aplicar ni restaurar con el juego abierto o con otra ventana de
-  `dbz3.exe` de la misma instalacion en marcha.
-- Si el cambio se interrumpe, el launcher pide usar **Restaurar mi partida**
-  antes de volver a desbloquear. Un respaldo danado o no verificable no se
-  restaura; los respaldos antiguos sin checksum quedan para recuperacion manual.
-- Si falta espacio o un programa bloquea los archivos, el launcher lo indica y
-  no deja la partida a medias.
+Si falta espacio o un programa bloquea los archivos, el lanzador avisa. Si el cambio se interrumpió, usa **Restaurar mi partida** antes de volver a desbloquear. Conserva los respaldos antiguos o dañados para su revisión. El lanzador solo restaura respaldos que puede verificar.
 
 ## Unlock everything and restore your save (player guide)
 
-Close the game, click **Unlock everything** at the bottom of the launcher and
-confirm. This installs the complete Budokai 3 save for US or EU: characters,
-costumes, capsules and modes. It **replaces your original-game progress**, but
-an automatic backup is made first. **Hero and Tag Team progress is preserved.**
+1. Close the game and any other `dbz3.exe` windows. From **Home**, open **100% save** beside **PLAY**. If the unlock data is missing, select **Open Nova's Mods** and download **Conversion tools and data** when available.
+2. Read the warning and click **Yes, use the complete save**. Your **original Budokai 3 progress** (US or EU) is replaced with a save with fighters, costumes, capsules and modes unlocked. The launcher backs up your save first. Hero and Tag Team progress is preserved. In Hero Mode this only unlocks Collection rewards for offline play.
+3. To go back, select **100% save → Restore my save**. It restores the Budokai 3 save from before the last unlock. If you did not have a save, it returns to that state. Before restoring, the launcher backs up your current save separately.
 
-To return to your previous save, open the same button, choose **Restore my
-save** and confirm. The save you had at that moment is also backed up before it
-is replaced.
+These backups are in `respaldos_partida/` within the user data folder shown by the launcher. The save replaced during restoration is in `antes_restaurar/`. The button restores the backup from before unlocking, even if the operation was interrupted. Manual backups, automatic backups and the backup in `antes_restaurar/` are recovered separately. The Hero Collection stays unlocked after restoring.
 
-- Backups are stored in `user_data/dbz3/respaldos_partida` (or the data folder
-  shown by the launcher). Restoring also backs up the replaced save in
-  `antes_restaurar`.
-- If you had no save before unlocking, restoring leaves the installation with
-  no save again.
-- If `mods_nativos\partida_100` is missing next to `dbz3.exe`, reinstall the
-  complete release.
-- You cannot apply or restore while the game is running or while another
-  `dbz3.exe` window from the same installation is open.
-- If the change is interrupted, the launcher asks you to use **Restore my save**
-  before unlocking again. A damaged or unverifiable backup is not restored;
-  older backups without checksums are kept for manual recovery.
-- If disk space is low or a program locks the files, the launcher says so and
-  does not leave the save half-written.
+The launcher warns when disk space is low or files are locked. If the change was interrupted, choose **Restore my save** before trying again. Keep older or damaged backups for review. The launcher only restores backups it can verify.
 
 ## Investigacion Xenia
 

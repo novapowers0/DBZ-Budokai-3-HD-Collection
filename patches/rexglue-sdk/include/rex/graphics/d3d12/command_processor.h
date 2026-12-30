@@ -702,6 +702,15 @@ class D3D12CommandProcessor : public CommandProcessor {
   // started, so the HUD and the menus drawn after it are untouched. Nothing is
   // created or run while it is off.
   void Dbz3RelightOnCopy();
+  // DBZ3 B2-26 (game marks a draw with PS c240.w): 4242 = multiplicative
+  // variant of the toon PS 5F27AACEB38B1088 (Base robot); 4343 = scene depth
+  // dump just before the draw (Ciudad ACE29 probe, DBZ3_SONDA_Z_DIR).
+  D3D12Shader* Dbz3ToonMul(D3D12Shader* pixel_shader);
+  void Dbz3SondaZ();
+  D3D12Shader* dbz3_toon_mul_ = nullptr;
+  bool dbz3_toon_mul_failed_ = false;
+  uint32_t dbz3_sonda_z_count_ = 0;
+  Microsoft::WRL::ComPtr<ID3D12Resource> dbz3_sonda_z_;
   bool dbz3_relight_done_ = false;    // Already applied in this frame.
   bool dbz3_relight_failed_ = false;  // Pipelines couldn't be created: stays off.
   // This frame: scene depth copied (last scene depth resolve wins), and the

@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """«Montar y probar»: arranca el juego y dice en palabras llanas si el mod ha cargado.
-- Desarrollo (existe tools/pruebas.py y D:\\DBZ3HD\\smoke_c): copia los mods nuevos + _roster a la copia fija smoke_c,
-  llama a `pruebas.py correr smoke_c menu` y devuelve la copia a como estaba (lo quitado va a D:\\_PARA_BORRAR_CLAUDE\\kit).
+- Desarrollo (existe tools/pruebas.py y <juegos>\\smoke_c): copia los mods nuevos + _roster a la copia fija smoke_c,
+  llama a `pruebas.py correr smoke_c menu` y devuelve la copia a como estaba (lo quitado va a <apartado>\\kit).
 - Jugador: arranca SU juego (carpeta env.game) sin variables DBZ3_TEST_*, sin pulsar nada (solo se queda en el menu
   inicial, no llega a tocar la partida guardada), lee logs/dbz3_*.log y cierra el proceso que ha lanzado.
   python kit/probar.py [carpeta_de_mods] [mod ...]   (prueba suelta)
@@ -18,8 +18,10 @@ import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 RAIZ = os.path.dirname(os.path.dirname(HERE))
-COPIA = r"D:\DBZ3HD\smoke_c"
-RESPALDO = r"D:\_PARA_BORRAR_CLAUDE\kit"
+sys.path.append(os.path.join(RAIZ, "awo_tools"))
+import afs_pair  # noqa: E402,F401  (rutas_locales.ruta de una copia de desarrollo)
+COPIA = os.environ.get("DBZ3_SMOKE", "")
+RESPALDO = os.path.join(RAIZ, "respaldo", "kit")
 LISTO = "quick settings menu ready"
 ERR = re.compile(r"\[(error|critical)\]", re.I)
 
@@ -164,14 +166,18 @@ def _probar_juego(game, say, segundos=120):
         return "", "ocupado"
     env = {k: v for k, v in os.environ.items() if not k.startswith("DBZ3_TEST_")}
     t0 = time.time()
-    proc = subprocess.Popen([exe], cwd=game, env=env)
-    texto = ""
+    # sin lanzador: con el delante el juego no carga personajes ni mods y el resultado era un aviso falso. Puestas
+    # por linea de ordenes, estas dos opciones no se guardan en los ajustes del jugador.
+    proc = subprocess.Popen([exe, "--dbz3_skip_launcher", "--dbz3_reabrir_launcher=false"], cwd=game, env=env)
+    texto, listo = "", 0.0
     try:
         while time.time() - t0 < segundos and proc.poll() is None:
             logs = [f for f in glob.glob(os.path.join(game, "logs", "dbz3_*.log")) if os.path.getmtime(f) >= t0 - 2]
             if logs:
                 texto = _leer(max(logs, key=os.path.getmtime))
-                if LISTO in texto or ERR.search(texto):
+                if LISTO in texto:       # sale al crear la ventana, antes de que el juego lea el reparto
+                    listo = listo or time.time()
+                if ERR.search(texto) or (listo and ("dbz3 roster" in texto or time.time() - listo > 30)):
                     time.sleep(3)                              # deja escribir las ultimas lineas
                     texto = _leer(max(logs, key=os.path.getmtime))
                     break
@@ -230,6 +236,10 @@ def rapido(say):
 
 
 if __name__ == "__main__":
+    if "--selftest" in sys.argv:        # sin abrir el juego
+        sys.exit(0 if rapido(print) else 1)
     md = sys.argv[1] if len(sys.argv) > 1 else os.path.join(RAIZ, "mods")
+    if not os.path.isdir(md):           # un argumento mal escrito abria el juego igualmente
+        sys.exit("No existe la carpeta de mods: %s / Mods folder not found" % md)
     e, f, m = probar(md, RAIZ, sys.argv[2:], say=print)
     print(m, e, f)

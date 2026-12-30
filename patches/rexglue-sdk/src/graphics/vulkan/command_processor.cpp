@@ -3706,6 +3706,21 @@ bool VulkanCommandProcessor::IssueDraw(xenos::PrimitiveType prim_type, uint32_t 
     // when it's kColorDepth here.
     if (edram_mode == xenos::EdramMode::kColorDepth) {
       pixel_shader = static_cast<VulkanShader*>(active_pixel_shader());
+      if (Dbz3ToonMulMarked(pixel_shader)) {
+        // DBZ3 B2-26 Base: multiplicative toon variant (see the D3D12 Dbz3ToonMul).
+        static VulkanShader* toon_mul = nullptr;
+        static bool toon_mul_failed = false;
+        if (!toon_mul && !toon_mul_failed) {
+          std::vector<uint32_t> guest;
+          toon_mul = Dbz3ToonMulUcode(*pixel_shader, guest)
+                         ? pipeline_cache_->LoadShader(xenos::ShaderType::kPixel, guest.data(),
+                                                       uint32_t(guest.size()))
+                         : nullptr;
+          toon_mul_failed = !toon_mul;
+          if (toon_mul) REXGPU_INFO("dbz3 toon mul: variante {:016X}", toon_mul->ucode_data_hash());
+        }
+        if (toon_mul) pixel_shader = toon_mul;
+      }
       if (pixel_shader) {
         pipeline_cache_->AnalyzeShaderUcode(*pixel_shader);
         if (!draw_util::IsPixelShaderNeededWithRasterization(*pixel_shader, regs)) {

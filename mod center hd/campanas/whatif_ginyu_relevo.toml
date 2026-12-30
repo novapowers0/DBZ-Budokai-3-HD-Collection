@@ -1,0 +1,150 @@
+[campana]
+nombre = "La sexta pose"
+mod = "whatif_ginyu_relevo"
+descripcion = "Inspirado en Dragon Ball FighterZ. ¿Y si Ginyu solo pudiera cambiar de cuerpo con permiso?"
+
+[whatif]
+personajes = [20]
+jugador = 20
+orden = 60
+capsulas = [86, 87]
+dificultad = 3
+escena = "whatif_ginyu_relevo_mini"
+titulo_es = "La sexta pose"
+titulo_en = "The Sixth Pose"
+subtitulo_es = "Tres cuerpos, una señal"
+subtitulo_en = "Three bodies, one signal"
+descripcion_es = "Inspirado en Dragon Ball FighterZ. ¿Y si Ginyu solo pudiera cambiar de cuerpo con permiso?"
+descripcion_en = "Inspired by Dragon Ball FighterZ. What if Ginyu could only switch bodies with permission?"
+
+[[capitulo]]
+rival = 21
+escenario = 7
+nivel = 1
+planeta = 1
+jugador = 20
+retratos = [1462, 1461]
+retrato_mapa = 1461
+retrato_llegada = 1461
+imagen_escena = "whatif_ginyu_relevo_toma1"
+es = ["En Namek, Ginyu gritó «¡Cambio!». Recoome dijo que no. Por primera vez el rayo dio media vuelta."]
+en = ["On Namek, Ginyu shouted “Change!” Recoome said no. For the first time, the beam turned back."]
+mapa_es = ["Vegeta sabe quién tiene la llave de la nave. ¡A por él!"]
+mapa_en = ["Vegeta knows who has the ship key. After him!"]
+llegada_es = ["La rana tampoco quiere. Esto es grave."]
+llegada_en = ["The frog said no too. This is serious."]
+dialogo_es = ["¡El señor Freezer me ha dado su puesto, capitán!", "¡Mi puesto, quizá! ¡Mi silbato, jamás!"]
+dialogo_en = ["Lord Frieza just gave me your job, Captain!", "My job, maybe! My whistle, never!"]
+victoria_es = ["También ha ordenado que volemos la enfermería.", "¿Con los heridos dentro? ¡Dame esa orden!"]
+victoria_en = ["He also ordered us to blow up the sick bay.", "With the wounded inside? Give me that order!"]
+
+[[capitulo]]
+rival = 7
+escenario = 7
+nivel = 1
+jugador = 20
+marca = [1, 1, -2800, 11, 2650, 1000]
+retratos = [1436, 1461]
+retrato_mapa = 1461
+retrato_llegada = 1461
+dialogo_es = ["Has venido a robarme el cuerpo.", "No puedo. Te ofrezco el mío a cambio de la llave de la nave."]
+dialogo_en = ["You've come to steal my body.", "I can't. I'm offering you mine for the key to the ship."]
+victoria_es = ["¡Já! Ni regalado. La llave la tiene el terrícola.", "Entonces tendré que pedirle un favor. Qué día."]
+victoria_en = ["Ha! I wouldn't take it for free. The Earthling has the key.", "Then I'll have to ask a favour. What a day."]
+
+[[capitulo]]
+rival = 11
+escenario = 7
+nivel = 2
+planeta = 1
+jugador = 10
+retratos = [1449, 1446]
+retrato_mapa = 1446
+retrato_llegada = 1446
+saga = true
+imagenes = [{ imagen = "whatif_ginyu_relevo_toma2", paginas = 1 }, { imagen = "whatif_ginyu_relevo_toma3", paginas = 1 }]
+es = ["Vegeta rompió la orden de Freezer. Ginyu reconoció el sello de su enfermería.", "Krilin aceptó el cambio por un minuto. Solo la voz del capitán podía abrir las puertas de la enfermería."]
+en = ["Vegeta tore up Frieza’s orders. Ginyu recognised his sick bay's seal.", "Krillin agreed to a one-minute switch. Only the captain's voice could open the sick bay doors."]
+mapa_es = ["¡Recoome está pisando el silbato!"]
+mapa_en = ["Recoome is standing on the whistle!"]
+llegada_es = ["Con estas piernas tan cortas voy a llegar tarde."]
+llegada_en = ["I'll never get there on these little legs."]
+dialogo_es = ["Krilin jamás corre con los puños en las caderas. ¿Quién eres?", "¡El que intenta que tu amigo saque a treinta heridos de una nave!"]
+dialogo_en = ["Krillin never runs with his fists on his hips. Who are you?", "The one helping your friend get thirty patients off a ship!"]
+victoria_es = ["Se te acaba el minuto. ¿Cómo te avisará Krilin?", "Tres pitidos. No oigo el tercero."]
+victoria_en = ["Your minute's up. How will Krillin signal you?", "Three blasts. I can't hear the third."]
+
+[[capitulo]]
+rival = 21
+escenario = 7
+nivel = 2
+jugador = 10
+marca = [1, 1, -2800, 11, 2650, 1000]
+retratos = [1462, 1446]
+retrato_mapa = 1446
+retrato_llegada = 1446
+dialogo_es = ["¡Capitán! Se le ha encogido el uniforme.", "Y a ti te ha crecido un pie. Levántalo."]
+dialogo_en = ["Captain! Your uniform shrank!", "And your foot grew. Lift it."]
+victoria_es = ["Falta una camilla. La mía. Nadie la va a cargar.", "Yo por delante. Tú sujeta el silbato y sopla."]
+victoria_en = ["One stretcher left. Mine. Nobody's carrying that one.", "I'll take the front. You hold the whistle and blow."]
+
+[[capitulo]]
+rival = 20
+escenario = 7
+nivel = 3
+planeta = 1
+jugador = 0
+retratos = [1461, 1416]
+retrato_mapa = 1416
+retrato_llegada = 1416
+saga = true
+imagenes = [{ imagen = "whatif_ginyu_relevo_toma4", paginas = 1 }, { imagen = "whatif_ginyu_relevo_toma5", paginas = 1 }]
+es = ["Al tercer pitido, Krilin volvió a sus zapatos. Ginyu no quiso devolver el silbato.", "Krilin recuperó su cuerpo. Goku prestó el suyo a Ginyu para llevar la última camilla. Nadie avisó a Gohan."]
+en = ["On the third whistle, Krillin was back in his shoes. Ginyu kept the whistle.", "Krillin got his body back. Goku lent his to Ginyu to carry the last stretcher. Nobody told Gohan."]
+mapa_es = ["Goku, te devuelvo tu cuerpo. Freezer es cosa mía."]
+mapa_en = ["Goku, have your body back. Leave Frieza to me."]
+llegada_es = ["¡Ese crío va directo a mi cuerpo!"]
+llegada_en = ["That kid's heading straight for my body!"]
+dialogo_es = ["¡Soy Goku! ¡Dile a Gohan qué señal hemos quedado en hacer!", "¡No te muevas! ¡Voy a enseñarle nuestra postura de rescate!"]
+dialogo_en = ["I'm Goku! Tell Gohan the signal we agreed on!", "Hold still! I'll show him our rescue pose!"]
+victoria_es = ["¡Pero si eso es una sentadilla!", "¡Exacto! Ahora coge el otro extremo y levanta."]
+victoria_en = ["That's just a squat!", "Exactly! Now take the other end and lift."]
+
+[[capitulo]]
+rival = 27
+escenario = 7
+nivel = 4
+jugador = 20
+marca = [1, 1, -2800, 11, 2650, 1000]
+retratos = [1463, 1461]
+retrato_mapa = 1461
+retrato_llegada = 1461
+dialogo_es = ["Con el cuerpo de ese saiyano quizá habrías tenido una oportunidad.", "Se lo prometí por un solo viaje. Ya hemos aterrizado."]
+dialogo_en = ["You might have stood a chance in that Saiyan's body.", "I promised him one trip. We've landed."]
+victoria_es = ["¿Y ahora quién va a obedecerte, capitán?", "Nadie. Por eso han vuelto a buscarme."]
+victoria_en = ["Who will obey you now, Captain?", "Nobody. That's why they came back for me."]
+
+[[punto]]
+saga = 0
+retratos = [1462, 1461]
+dialogo_es = ["¿Qué pongo en el parte de bajas, capitán?", "Deja los nombres a lápiz. Todavía no hemos salido."]
+dialogo_en = ["What goes on the casualty report, Captain?", "Write the names in pencil. We're not out yet."]
+
+[[punto]]
+saga = 1
+retratos = [1449, 1446]
+dialogo_es = ["Hay treinta camas y solo veo veintinueve nombres.", "El último no sabe escribir. Dibuja una estrella."]
+dialogo_en = ["Thirty beds. I count twenty-nine names.", "The last one can't write. Draw a star."]
+
+[[punto]]
+saga = 2
+retratos = [1424, 1416]
+dialogo_es = ["Capitán, ¿se puede aprender esa postura sin cambiar de cuerpo?", "Sí. Primero, dobla las rodillas."]
+dialogo_en = ["Captain, can I learn that pose without switching bodies?", "Yes. First, bend your knees."]
+
+[[capitulo]]
+cierre_imagenes = [{ imagen = "whatif_ginyu_relevo_final", paginas = 2 }, { imagen = "whatif_ginyu_relevo_regreso", paginas = 2 }]
+cierre_es = ["Recoome dibujó una estrella en el parte. Después borró los treinta nombres.", "Ginyu alineó a los supervivientes para una última fotografía.", "A la de tres, todos se agacharon para levantar al capitán.", "Nadie había dado la orden."]
+cierre_en = ["Recoome drew a star on the report. Then he erased all thirty names.", "Ginyu lined up the survivors for one last photograph.", "On three, they all bent down to lift the captain.", "Nobody had given the order."]
+es = ["El informe de Freezer daba a todos por desaparecidos.", "La foto se tituló «La sexta pose»."]
+en = ["Frieza’s report listed everyone as missing.", "They called the photo “The Sixth Pose”."]

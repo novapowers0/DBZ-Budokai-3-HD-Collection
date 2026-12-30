@@ -7,6 +7,9 @@
 #include <chrono>
 #include <cmath>
 #include <cstdint>
+#include <cstdio>
+#include <cstdlib>
+#include <string>
 #include <map>
 #include <memory>
 #include <mutex>
@@ -261,6 +264,30 @@ class Reproductor {
       if(const auto p=proveedor_.load()){const auto a=p();mezcla_.Maestro(a.volumen,a.silencio);}
     }
     mezcla_.Renderizar(salida,cuadros);
+    // Solo pruebas. El volcado del SDK no incluye la salida independiente
+    // WinMM/SDL. Grabar PCM ya mezclado, nunca el microfono ni otros procesos.
+    static const char* destino=std::getenv("DBZ3_SDBH_AUDIO");
+    if (destino && *destino && automatico_) {
+      struct Toma {
+        std::FILE* pcm;
+        std::FILE* idx;
+        uint64_t muestras=0;
+        int64_t marca=0;
+        explicit Toma(const char* ruta):pcm(std::fopen(ruta,"wb")),idx(std::fopen((std::string(ruta)+".idx").c_str(),"w")) {}
+        ~Toma() { if (pcm) std::fclose(pcm); if (idx) std::fclose(idx); }
+      };
+      thread_local Toma toma(destino);
+      if (toma.pcm && toma.idx) {
+        const auto ms=std::chrono::duration_cast<std::chrono::milliseconds>(
+            std::chrono::system_clock::now().time_since_epoch()).count();
+        if (ms-toma.marca>=250) {
+          std::fprintf(toma.idx,"%lld %llu\n",static_cast<long long>(ms),static_cast<unsigned long long>(toma.muestras));
+          std::fflush(toma.idx);
+          toma.marca=ms;
+        }
+        toma.muestras+=std::fwrite(salida,sizeof(int16_t),cuadros*2,toma.pcm);
+      }
+    }
   }
   Handle Enviar(const std::vector<int16_t>& pcm,uint32_t hz,Opciones o={}) {
     std::lock_guard lock(inicio_);const auto h=mezcla_.Iniciar(pcm,hz,std::move(o));

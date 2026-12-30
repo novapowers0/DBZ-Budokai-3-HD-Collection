@@ -1,0 +1,135 @@
+# R21: reglas editables del tablero B2, sin recursos del juego.
+# -1 o campo ausente conserva el estado vivo de la ISO y de las ordenes.
+# No fijar ataque_r=100 para Kid Bu: borraria las subidas de los turnos 8/12/16.
+# Forma y traje son los valores B2 del contrato, no indices visuales intercambiables con B3.
+fuente = "#YDW 387+fase; b2.c FUN_00279050 y FUN_0027EEF0"
+combates = 58
+
+[personajes]
+b2_0 = { b3 = 0 }
+b2_1 = { b3 = 2 }
+b2_2 = { b3 = 3 }
+b2_3 = { b3 = 7 }
+b2_4 = { b3 = 10 }
+b2_5 = { b3 = 8 }
+b2_6 = { b3 = 11 }
+b2_7 = { b3 = 12 }
+b2_8 = { b3 = 13 }
+b2_9 = { b3 = 18 }
+b2_10 = { b3 = 19 }
+b2_11 = { b3 = 20 }
+b2_12 = { b3 = 21 }
+b2_13 = { b3 = 38 }
+b2_14 = { b3 = 19 }
+b2_15 = { b3 = 27 }
+b2_16 = { b3 = 28 }
+b2_17 = { b3 = 29 }
+b2_18 = { b3 = 30 }
+b2_19 = { b3 = 32 }
+b2_20 = { b3 = 33 }
+b2_21 = { b3 = 14 }
+b2_22 = { b3 = 42 }
+b2_23 = { b3 = 43 }
+b2_24 = { b3 = 5 }
+b2_25 = { b3 = 32 }
+b2_26 = { b3 = 6 }
+b2_27 = { b3 = 9 }
+b2_28 = { b3 = 4 }
+b2_29 = { b3 = 34 }
+b2_30 = { b3 = 35 }
+b2_31 = { b3 = 36 }
+b2_32 = { b3 = 37 }
+b2_33 = { b3 = 15 }
+b2_34 = { b3 = 7 }
+b2_35 = { b3 = 16 }
+b2_36 = { b3 = 64 }
+b2_37 = { b3 = 12 }
+b2_38 = { b3 = 72 }
+b2_39 = { b3 = 0 }
+b2_40 = { b3 = 16 }
+b2_41 = { b3 = 72 }
+b2_42 = { b3 = 0 }
+b2_43 = { b3 = 16 }
+b2_44 = { b3 = 16 }
+b2_45 = { b3 = 64 }
+b2_46 = { b3 = 12 }
+b2_47 = { b3 = 35 }
+b2_48 = { b3 = 35 }
+b2_49 = { b3 = 35 }
+b2_50 = { b3 = 35 }
+b2_51 = { b3 = 35 }
+b2_52 = { b3 = 35 }
+
+# Escenario por defecto documental: manda T1 por casilla, salvo override explicito.
+[fase]
+0 = { musica = 0, escenario_iso = 0, mapa_b3 = 64, musica_combate = 17, pista_adx = 265 }
+1 = { musica = 2, escenario_iso = 12, mapa_b3 = 62, musica_combate = 1, pista_adx = 267 }
+2 = { musica = 1, escenario_iso = 7, mapa_b3 = 60, musica_combate = 4, pista_adx = 266 }
+3 = { musica = 3, escenario_iso = 0, mapa_b3 = 50, musica_combate = 6, pista_adx = 268 }
+4 = { musica = 4, escenario_iso = 0, mapa_b3 = 64, musica_combate = 20, pista_adx = 269 }
+5 = { musica = 7, escenario_iso = 6, mapa_b3 = 68, musica_combate = 21, pista_adx = 272 }
+6 = { musica = 6, escenario_iso = 2, mapa_b3 = 58, musica_combate = 7, pista_adx = 271 }
+7 = { musica = 5, escenario_iso = 1, mapa_b3 = 68, musica_combate = 15, pista_adx = 270 }
+8 = { musica = 8, escenario_iso = 8, mapa_b3 = 54, musica_combate = 22, pista_adx = 273 }
+
+# Las estadisticas ya vienen de T2 y cambian durante la partida. Los valores documentados
+# usan sufijo _iso y no se reaplican en cada pelea. Se pueden crear overrides sin sufijo.
+[combate]
+01 = { fase = 0, rival_b2 = 9, nota = "Raditz; casilla no confirmada" }
+02 = { fase = 0, rival_b2 = 10, nota = "Nappa movil" }
+03 = { fase = 0, rival_b2 = 22, nota = "Saibaman: recolor del modo T2+7" }
+04 = { fase = 1, casilla = 10, rival_b2 = 11, nota = "Ginyu" }
+05 = { fase = 1, casilla = 14, rival_b2 = 15, condicion = 2, vida_r_iso = 4000, forma_r_iso = 3 }
+06 = { fase = 1, casilla = 17, rival_b2 = 12, nota = "Recoome; segundo contacto" }
+07 = { fase = 1, casilla = 4, condicion = 1 }
+08 = { fase = 2, casilla = 3, condicion = 3 }
+09 = { fase = 2, casilla = 3, rival_b2 = 15, condicion = 3, vida_r_iso = 4000, forma_r_iso = 3 }
+10 = { fase = 2, casilla = 6, condicion = 2 }
+11 = { fase = 2, casilla = 10, condicion = 5 }
+12 = { fase = 2, casilla = 13, condicion = 0 }
+13 = { fase = 2, casilla = 16, condicion = 4 }
+14 = { fase = 3, rival_b2 = 22 }
+15 = { fase = 3, rival_b2 = 25, nota = "Dr. Gero" }
+16 = { fase = 3, rival_b2 = 16 }
+17 = { fase = 3, rival_b2 = 17 }
+18 = { fase = 3, rival_b2 = 18 }
+19 = { fase = 3, rival_b2 = 23, nota = "Cell Jr.: B3 43" }
+20 = { fase = 3, rival_b2 = 20, forma_r_iso = 2 }
+21 = { fase = 4, casilla = 7, rival_b2 = 35, condicion = 4, com_iso = 5, traje_r_iso = 111 }
+22 = { fase = 4, casilla = 11, rival_b2 = 32, condicion = 3, com_iso = 7, traje_r_iso = 179 }
+23 = { fase = 4, casilla = 16, rival_b2 = 3, condicion = 3, forma_r_iso = 3, traje_r_iso = 3, ki_r_iso = 500, vida_r_iso = 5000, com_iso = 5 }
+24 = { fase = 4, rival_b2 = 15, forma_r_iso = 3, com_iso = 5, vida_r_iso = 5000, nota = "Majin: traje derivado del modo" }
+25 = { fase = 4, rival_b2 = 20, forma_r_iso = 2, com_iso = 5, vida_r_iso = 5000 }
+26 = { fase = 4, rival_b2 = 29, com_iso = 6 }
+27 = { fase = 4, rival_b2 = 40, forma_r_iso = 1, com_iso = 0 }
+28 = { fase = 5, casilla = 10, rival_b2 = 3, condicion = 4, forma_r_iso = 3, com_iso = 5 }
+29 = { fase = 5, casilla = 11, rival_b2 = 15, condicion = 3, forma_r_iso = 3 }
+30 = { fase = 5, casilla = 12, rival_b2 = 20, condicion = 5, forma_r_iso = 2 }
+31 = { fase = 5, casilla = 16, rival_b2 = 29, condicion = 5, vida_r_iso = 5000 }
+32 = { fase = 5, casilla = 17, rival_b2 = 30, condicion = 3 }
+33 = { fase = 5, rival_b2 = 25 }
+34 = { fase = 6, casilla = 22, condicion = 4 }
+35 = { fase = 6, casilla = 24, condicion = 3 }
+36 = { fase = 6, casilla = 25, condicion = 5 }
+37 = { fase = 6, casilla = 29, condicion = 1 }
+38 = { fase = 6, rival_b2 = 20, forma_r_iso = 2, com_iso = 4 }
+39 = { fase = 6, rival_b2 = 15, forma_r_iso = 3, com_iso = 4 }
+40 = { fase = 6, rival_b2 = 29, com_iso = 7, vida_r_iso = 4000 }
+41 = { fase = 6, rival_b2 = 47, com_iso = 6, nota = "Absorcion: conservar traje resuelto" }
+42 = { fase = 7, casilla = 3, condicion = 2 }
+43 = { fase = 7, casilla = 8, condicion = 5 }
+44 = { fase = 7, casilla = 13, condicion = 1 }
+45 = { fase = 7, casilla = 15, rival_b2 = 31, condicion = 4, vida_r_iso = 5000 }
+46 = { fase = 7, rival_b2 = 23, vida_r_iso = 5000 }
+47 = { fase = 7, rival_b2 = 47, vida_r_iso = 5000 }
+48 = { fase = 7, rival_b2 = 48, vida_r_iso = 5000 }
+49 = { fase = 8, casilla = 10, condicion = 1 }
+50 = { fase = 8, casilla = 12, condicion = 2 }
+51 = { fase = 8, casilla = 15, condicion = 3 }
+52 = { fase = 8, casilla = 16, condicion = 5 }
+53 = { fase = 8, casilla = 33, condicion = 4 }
+54 = { fase = 8, rival_b2 = 31, ataque_r_iso = 100, nota = "Ataque vivo: 100/110/120/130 por guion" }
+55 = { fase = 8, rival_b2 = 22 }
+56 = { fase = 8, rival_b2 = 23, nota = "Piezas 23-26 Cell Jr." }
+57 = { fase = 8, rival_b2 = 33, nota = "Videl: indice de pieza no confirmado" }
+58 = { fase = 8, rival_b2 = 11, nota = "Ginyu: indice de pieza no confirmado" }

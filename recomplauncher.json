@@ -1,0 +1,12 @@
+{
+  "$schema": "https://recomplauncher.com/schema/recomplauncher.json",
+  "format": 1,
+  "name": "DBZ Budokai 3 HD Collection",
+  "repo": "novapowers0/DBZ-Budokai-3-HD-Collection",
+  "start": { "program": ["dbz3.exe", "dbz3"] },
+  "saves": [
+    "{install}/user_data/dbz3/B13EBABEBABEBABE",
+    "{install}/user_data/dbz3/*.toml",
+    "{install}/dbz3_user.toml"
+  ]
+}

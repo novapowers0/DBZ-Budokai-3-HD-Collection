@@ -121,6 +121,15 @@ def compartir(mod_dir, destino=None):
     if nombre.endswith(MARCA):
         nombre = nombre[:-len(MARCA)]
     destino = destino or os.path.join(os.path.dirname(os.path.dirname(mod_dir)), "mods_compartidos", nombre + ".zip")
+    if nombre.startswith("whatif_"):
+        # una historia se comparte como paquete (sus textos y dibujos); la carpeta montada lleva material del juego
+        sys.path.insert(0, os.path.dirname(HERE))
+        import whatif_paquete  # noqa: PLC0415
+        if os.path.isfile(os.path.join(whatif_paquete.CAMPANAS, nombre + ".toml")):
+            try:
+                return whatif_paquete.empaquetar(nombre, destino)
+            except whatif_paquete.Fallo as e:
+                raise OSError(e.detalle) from e
     os.makedirs(os.path.dirname(destino), exist_ok=True)
     tmp = destino + ".tmp"
     with zipfile.ZipFile(tmp, "w", zipfile.ZIP_DEFLATED) as z:

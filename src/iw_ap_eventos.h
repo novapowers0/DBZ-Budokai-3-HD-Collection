@@ -108,7 +108,7 @@ inline uint32_t CmnActor(uint32_t id) {
     case 0:return 922;case 2:return 921;case 3:return 920;case 4:return 919;case 6:return 923;case 7:return 931;
     case 8:return 928;case 9:return 927;case 10:return 924;case 11:return 925;
     case 12:return 929;case 13:return 932;case 14:return 926;case 15:return 930;
-    case 33:return 914;
+    case 27:return 918;case 33:return 914;
     default:return 0;
   }
 }
@@ -118,7 +118,9 @@ inline int PerfilAdx(uint32_t cmn) {
     case 922:return 0;case 921:return 1;case 920:return 2;case 919:return 3;
     case 923:return 4;case 931:return 5;case 928:return 6;case 927:return 7;
     case 924:return 8;case 925:return 9;case 929:return 10;case 932:return 11;
-    case 926:return 12;case 930:return 13;case 914:return 15;
+    case 926:return 12;case 930:return 13;
+    // ELF USA 473880, filas 14 y 15: Freezer 918/917 y Cell 914/913.
+    case 918:case 917:return 14;case 914:case 913:return 15;
     case 912:return 16; // BBR actor+B8C=39, EU298380 -> filtro16
     default:return -1;
   }

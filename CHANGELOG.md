@@ -4,7 +4,37 @@ All notable changes to **DBZ Budokai 3 HD Collection** (PC port). Older versions
 are summarized at the end; the full history (in Spanish) is in
 `docs/01_estructura/HISTORICO_RELEASES.md`.
 
-Downloads: [latest release](../../releases/latest).
+Downloads: [latest release](https://github.com/novapowers0/DBZ-Budokai-3-HD-Collection/releases/latest).
+
+## v1.5.8
+
+### Español
+
+- **Rueda clásica en local.** Recorre los luchadores en ambos sentidos sin cambiar de página. La lista se adapta a los personajes activos. Los extras se agrupan por saga y familia. Los que aún no tienen grupo aparecen al final por nombre. La rejilla conserva la búsqueda directa.
+- **Historias What-If compatibles.** Elige Guion para respetar los relevos de cada capítulo o selecciona un luchador disponible. Si falta un personaje obligatorio, la historia indica el requisito.
+- **Another Road (BETA).** 38 misiones con vuelo por el mapa, defensa de ciudades, equipos por misión y recompensas con cartas. Requiere una descarga aparte cuando esté disponible en el lanzador.
+- **Modo Héroe (BETA).** Hasta dos compañeros pueden volar contigo y relevarse en combate. El mapa incorpora cruces y nuevos retos.
+- **Dragon Rogue y Dragon Budokai Survivors (BETA).** Rogue añade desvíos con premios visibles. Survivors amplía la selección, añade pactos con ventajas y dificultades, y conserva el zeni de la tienda al volver a abrir el juego.
+- **Infinite World y Dragon World (EXPERIMENTALES).** Infinite World corrige el fondo de varios campos, la franja del mapa y el bloqueo al terminar la misión 7D9. Dragon World ajusta el humo de Ciudad y la cámara de la Nave de Babidi.
+- **Combate y menús.** Se corrige el cierre en la misión 5 de Misión 100 y se añade **Salir del juego** al menú rápido. La rejilla de luchadores con buscador es opcional (**beta**).
+- **Kit de Modding.** Añade **Colores de imagen** para recolorear modelos y **Voces** para oír y ajustar voces. Los conversores de otros juegos van en **Herramientas y datos de conversión**, una descarga aparte.
+- **Online (BETA).** Requiere la 1.5.8 en ambos equipos. Las partidas entre dos PC siguen pendientes de comprobar.
+
+[Notas e instrucciones de la versión](RELEASE_NOTES_v1.5.8.md#español)
+
+### English
+
+- **Classic wheel in local play.** Scroll through fighters in either direction without changing pages. The list adapts to your active roster. Extra fighters are grouped by saga and family. Unclassified fighters appear at the end by name. You can still search the grid directly.
+- **Compatible What-If stories.** Follow the script to keep each chapter’s fighter changes, or pick an available fighter. Stories that need a missing fighter show the requirement.
+- **Another Road (BETA).** 38 missions with map flight, city defence, per-mission teams and card rewards. Requires a separate download when available in the launcher.
+- **Hero Mode (BETA).** Up to two companions can fly with you and tag in during fights. The map adds crossroads and new challenges.
+- **Dragon Rogue and Dragon Budokai Survivors (BETA).** Rogue adds branches with visible rewards. Survivors expands fighter selection, adds pacts that trade benefits for extra challenges and keeps shop Zeni when you reopen the game.
+- **Infinite World and Dragon World (EXPERIMENTAL).** Infinite World fixes scenery in several stages, the strip across the map and a freeze at the end of mission 7D9. Dragon World adjusts City smoke and Babidi's Ship camera.
+- **Combat and menus.** Fixes the crash in Mission 100's fifth mission and adds **Quit game** to the quick menu. The searchable fighter grid is optional (**beta**).
+- **Modding Kit.** Adds **Image colours** to recolour models and **Voices** to listen to and adjust voices. Converters for other games are in the separate **Conversion tools and data** download.
+- **Online (BETA).** Requires 1.5.8 on both PCs. Matches between two PCs are still unverified.
+
+[Release notes and setup](RELEASE_NOTES_v1.5.8.md#english)
 
 ## v1.5.7.2
 

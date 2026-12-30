@@ -34,6 +34,8 @@
 #include <rex/logging.h>
 #include <rex/runtime.h>
 
+#include "../another_road/entrada.h"
+#include "../combate.h"
 #include "../guest_region.h"
 #include "../launcher/i18n.h"
 #include "../launcher/launcher_state.h"
@@ -41,8 +43,11 @@
 #include "../launcher/ui_kit.h"
 #include "../roster_ext.h"
 #include "../tagteam.h"
+#include "../whatif.h"
 #include "../net/netplay.h"
 #include "game_style.h"
+#include "rueda_alt.h"
+#include "escenario_alt.h"
 #include "color_panel.h"
 #include "hub_panel.h"
 #include "menu_pilot.h"
@@ -55,6 +60,7 @@ int dbz3_select_preview_max_form(int side);   // roster_ext.cpp
 int64_t dbz3_select_browse_ms(int k);
 int64_t dbz3_select_now_ms();
 int dbz3_select_capsule_option(int k);
+namespace dbz3::roster { void DynamicRosterRange(int& first, int& last, int& total); std::string NombreLocalizado(std::string_view nombre); std::string NombreCapsula(uint32_t id); std::vector<uint8_t> WheelNameRGBA(int32_t texture); }   // roster_ext.h; el compilador de capas no la ve por la ruta con ../
 
 namespace dbz3 {
 bool GameDimmed();
@@ -65,6 +71,10 @@ REXCVAR_DEFINE_BOOL(dbz3_form_select_enabled, true, "DBZ3/Mods", "LT/RT starting
 REXCVAR_DEFINE_BOOL(dbz3_tag_coop, false, "DBZ3/Mods",
                     "Tag Team cooperativo: dos mandos en el mismo equipo (cada uno lleva a su luchador) | Tag Team co-op: two controllers on the same team");
 
+namespace dbz3::ingame::style {   // game_style.cpp; aqui y no en game_style.h, que recompila 41 archivos
+void TeamColumn(ImDrawList* dl, ImVec2 p0, float s, bool mirror, int slots, const std::vector<std::string>& names,
+                const std::vector<ImTextureID>& faces, bool active, bool done, float t);
+}
 namespace dbz3::ingame {
 bool Online();
 bool FormSelectOn();
@@ -73,7 +83,7 @@ namespace {
 namespace T = dbz3::i18n;
 namespace S = dbz3::ingame::style;
 
-constexpr int kMainScreen = 5, kDuelScreen = 14, kDuelRow = 1;
+constexpr int kMainScreen = 5, kStoryScreen = 7, kDuelScreen = 14, kDuelRow = 1;
 constexpr uint16_t kUp = 0x0001, kDown = 0x0002, kA = 0x1000, kB = 0x2000, kX = 0x4000, kY = 0x8000;
 constexpr uint16_t kRosterPrevPage = 0x0100, kRosterNextPage = 0x0200;  // L1 / R1
 
@@ -102,8 +112,7 @@ std::array<std::atomic<int>, 2> g_start_form{};     // forma inicial elegida con
 std::array<std::atomic<bool>, 2> g_form_dirty{};    // la vista previa de la rueda se rehace
 std::atomic<bool> g_form_used{false};              // ya empezo un combate con la forma elegida
 std::array<std::array<bool, 2>, 2> g_trig_prev{};  // LT/RT pulsados el tick anterior por mando
-constexpr const char* kFormats[] = {"2 VS 1", "1 VS 2", "2 VS 2", "3 VS 3"};
-constexpr int kNumFormats = 4;
+constexpr const char* kFormats[] = {"2 VS 1", "1 VS 2", "2 VS 2", "3 VS 3", "5 VS 5"};
 // Duelo por puntos (la idea de los DP de Tenkaichi 3, con valores propios): cada luchador cuesta 1-5 segun su fuerza
 // y el equipo no puede pasar del presupuesto (LB/RB en la pantalla TAG TEAM; 0 = libre). Los de mods cuestan 3.
 constexpr int kPresupuestos[] = {0, 6, 9, 12};
@@ -132,6 +141,27 @@ struct Notice {
   double at = -10;
 };
 Notice g_notice;
+
+void ResetPicks() {
+  std::lock_guard<std::mutex> lock(g_mu);
+  for (auto& p : g_picks) p.clear();
+  g_done = {};
+  g_await = {};
+  g_converted = {};
+  g_eat_a = {};
+  g_choice = {};
+  g_skip_caps = {};
+  g_notice = {};
+  dbz3::tag::ClearDynamicTeams();
+}
+
+int FormatoTag(int formato, int fila, int paso, int total) {
+  // En cooperativo el lado de los dos mandos necesita al menos dos miembros.
+  if (formato >= total) formato = 2;
+  formato = (formato + paso + total) % total;
+  if (fila == 3 && formato == 1) return paso < 0 ? 0 : 2;
+  return formato;
+}
 double Now() {
   return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
 }
@@ -145,6 +175,7 @@ int Need(int side) {
     case 0: return side == 0 ? 2 : 1;
     case 1: return side == 0 ? 1 : 2;
     case 2: return 2;
+    case 4: return 5;
     default: return 3;
   }
 }
@@ -152,6 +183,9 @@ int Need(int side) {
 // 25/10 (usuario: "demasiado intrusivo, se mete en todo el medio del personaje"): lo nuestro en el panel de cada lado
 // de la rueda va en una sola linea pequena junto a la tira del equipo (a su derecha si cabe, si no justo debajo) o, sin
 // tira, bajo el nombre; nunca sobre el cuerpo del luchador. Ancho de la tira en unidades del area 1200x900
+// 27/12: con la imagen 16:9 la tira va en columna sobre el marco dorado, fuera del luchador (tapaba la cabeza de
+// Rumsshi, Towa y Vados). Sin marco (imagen estirada a 4:3) sigue en fila bajo el nombre.
+bool EnMarco(const S::Area& a) { return a.p0.x >= 172 * a.s; }
 float StripW(int need) { return need * 84.0f + (need - 1) * 8.0f; }
 // Centro y ancho de esa linea para el lado (unidades del area); la tira empieza en (30 | 1170, 285) y sus casillas van
 // de y 307 a 391 (TeamStrip: pestana 22 + casilla 84)
@@ -171,6 +205,7 @@ void ChipPos(int side, bool team, float& cx, float& cy, float& w) {
 }
 // fondo oscuro translucido de esa linea (el arte se sigue viendo detras)
 void Chip(ImDrawList* dl, ImVec2 p0, ImVec2 p1, float s) {
+  if (S::PlacaCerrada(dl, p0, p1, IM_COL32(210, 225, 255, 235))) return;
   dl->AddRectFilled(p0, p1, IM_COL32(8, 16, 44, 170), 10 * s);
 }
 // DS138: parte `texto` en dos lineas equilibradas que quepan en `max_px` con la letra del menu a `size_px`.
@@ -208,20 +243,6 @@ void PartirEnDos(const char* texto, float size_px, float max_px, std::string& a,
   const std::string todo = a;
   a.assign(todo, 0, pre);
   b.assign(todo, suf, std::string::npos);
-}
-
-// DS142: la pantalla de la rueda tiene dos formas. 1P (Duelo 1P VS COM): una sola rueda y, a su derecha,
-// el panel de estadisticas (Salud/Ki/Ataque/...). 2P: dos ruedas simetricas y ningun panel. El chip de
-// forma solo cabe fuera del retrato en la de 1P, en la banda azul que hay sobre la lista de estadisticas.
-// Se distingue por el segundo jugador: en 2P mueve su rueda en este select (browse_ms[1] cambia); el valor
-// de antes de entrar se congela mientras la rueda no esta viva y se refresca entre selects.
-bool UnaRueda() {
-  static int64_t base1 = 0;
-  if (!dbz3_select_live()) {
-    base1 = dbz3_select_browse_ms(1);
-    return true;
-  }
-  return dbz3_select_browse_ms(1) == base1;
 }
 
 // Nombres de los personajes del juego tal como los rotula su propia rueda en cada idioma (texturas 26-64 del #AZT de
@@ -277,14 +298,10 @@ constexpr Fighter kFighters[] = {
     {43, "Cell Jr.", "Cell Jr.", "Cell Jr.", "Cell Jr.", "Cell Jr."}};
 
 // Personajes anadidos por mods (roster_build.py genera mods/_roster/roster.toml): cada [[personaje]] va tras
-// un comentario "# <Nombre> (mod <carpeta>)" y su "id = N". De ahi el nombre tal cual lo escribio su autor y
-// la carpeta del mod, cuya ui/_vista/hud.png es su cara del marcador (la misma que pone en el juego). No lee
-// memoria del juego: vale igual en US y EU. Hilo de dibujo; se relee si cambia el fichero.
-struct PortInfo {
-  std::string name, folder;
-};
-const std::map<int, PortInfo>& PortRoster() {
-  static std::map<int, PortInfo> roster;
+// un comentario "# <Nombre> (mod <carpeta>)" y su "id = N" (el logico, o la plaza si es fija). De ahi el nombre tal
+// cual lo escribio su autor. No lee memoria del juego: vale igual en US y EU. Hilo de dibujo; se relee si cambia.
+const std::map<int, std::string>& PortRoster() {
+  static std::map<int, std::string> roster;
   static std::filesystem::file_time_type stamp{};
   static double checked = -10;
   if (Now() - checked < 2.0) return roster;
@@ -305,17 +322,17 @@ const std::map<int, PortInfo>& PortRoster() {
   stamp = t;
   roster.clear();
   std::ifstream in(file);
-  PortInfo pending;
+  std::string pending;
   for (std::string line; std::getline(in, line);) {
     if (!line.empty() && line.back() == '\r') line.pop_back();
     if (line.rfind("# ", 0) == 0) {
       const size_t at = line.rfind(" (mod ");
       if (at != std::string::npos && line.size() > at + 7 && line.back() == ')') {
-        pending = {line.substr(2, at - 2), line.substr(at + 6, line.size() - at - 7)};
+        pending = line.substr(2, at - 2);
       }
-    } else if (line.rfind("id = ", 0) == 0 && !pending.folder.empty()) {
+    } else if (line.rfind("id = ", 0) == 0 && !pending.empty()) {
       roster[std::atoi(line.c_str() + 5)] = pending;
-      pending = {};
+      pending.clear();
     }
   }
   return roster;
@@ -327,7 +344,9 @@ std::string Name(int id) {
     const std::string lang = T::LangCode();   // el idioma de los textos del juego (dbz3_language)
     return lang == "es" ? f.es : lang == "fr" ? f.fr : lang == "de" ? f.de : lang == "it" ? f.it : f.en;
   }
-  if (const auto& ports = PortRoster(); ports.count(id) && !ports.at(id).name.empty()) return ports.at(id).name;
+  // en la rueda y en combate llega la plaza; el roster esta por ID logico
+  const int64_t logico = dbz3::roster::LogicalForProxy(id);
+  if (const auto& ports = PortRoster(); ports.count(logico >= 0 ? int(logico) : id)) return dbz3::roster::NombreLocalizado(ports.at(logico >= 0 ? int(logico) : id));
   std::string n = dbz3::roster::InternalName(uint32_t(std::max(id, 0)));
   for (size_t i = 1; i < n.size(); ++i) n[i] = char(std::tolower(uint8_t(n[i])));
   if (!n.empty()) return n;
@@ -336,41 +355,9 @@ std::string Name(int id) {
   return buf;
 }
 
-// Cara del marcador de un personaje de mod: ui/_vista/hud.png de su mod (o su icono de la rueda).
-ImTextureID PortFace(int id) {
-  static std::map<int, std::unique_ptr<rex::ui::ImmediateTexture>> cache;
-  static std::map<int, std::string> tried;   // carpeta probada (si cambia el roster se prueba otra vez)
-  const auto& ports = PortRoster();
-  const auto it = ports.find(id);
-  if (it == ports.end()) return {};
-  auto& tex = cache[id];
-  if (tried[id] == it->second.folder) return tex ? reinterpret_cast<ImTextureID>(tex.get()) : ImTextureID{};
-  auto* drawer = dbz3::launcher::PreviewDrawer();
-  if (!drawer) return {};
-  tried[id] = it->second.folder;
-  tex.reset();
-  const auto dir = dbz3::ModsRoot() / it->second.folder / "ui" / "_vista";
-  for (const char* file : {"hud.png", "icono.png"}) {
-    std::ifstream in(dir / file, std::ios::binary);
-    if (!in) continue;
-    const std::vector<uint8_t> data((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-    int w = 0, h = 0;
-    const std::vector<uint8_t> px = rex::ui::DecodeImageRGBA(data.data(), data.size(), w, h);
-    if (px.empty()) continue;
-    tex = drawer->CreateTexture(uint32_t(w), uint32_t(h), rex::ui::ImmediateTextureFilter::kLinear, false, px.data());
-    REXLOG_INFO("dbz3 tag: cara del id {} desde {} ({}x{})", id, (dir / file).string(), w, h);
-    break;
-  }
-  if (!tex) REXLOG_WARN("dbz3 tag: id {} sin hud.png ni icono.png legibles en {}: sin cara personalizada", id, dir.string());
-  return tex ? reinterpret_cast<ImTextureID>(tex.get()) : ImTextureID{};
-}
-
-// Cara del marcador del personaje: la del juego (native_ui, caras/<ID>) y, para los de mods (IDs 22-26, 31 y
-// 44-63, que antes salian con una letra), la de su mod. Hilo de dibujo.
-ImTextureID FaceOf(int id) {
-  if (const ImTextureID t = S::Img(("caras/" + std::to_string(id)).c_str()).tex) return t;
-  return PortFace(id);
-}
+// Cara del marcador del personaje: la del juego (native_ui) o la montada del anadido (S::Img resuelve la plaza).
+// Hilo de dibujo.
+ImTextureID FaceOf(int id) { return S::Img(("caras/" + std::to_string(id)).c_str()).tex; }
 
 rex::input::InputSystem* Input() {
   auto* rt = rex::Runtime::instance();
@@ -438,6 +425,14 @@ std::atomic<bool> g_native_path{false};   // esta eleccion entro por la via nati
 double g_entering_at = 0;
 constexpr double kGameFade = 10.0 / 60.0;  // sub_821D27B8(10): 10 fotogramas
 
+bool AnotherRoadOpen() {
+#ifdef DBZ3_EU_VARIANT
+  return false;   // La variante EU independiente no enlaza another_road/entrada.cpp.
+#else
+  return another_road::Abierto();
+#endif
+}
+
 }  // namespace
 
 // Para otros modos (frente R1, Fighter's Road de IW, 2026-10-16): el mismo piloto al Duelo y su rueda, y el aviso del
@@ -454,6 +449,7 @@ bool TagTeamGate() { return g_gate.load() != Gate::kNone || g_entering.load(); }
 std::atomic<double> g_opened_at{0};
 // el A que abre la pantalla (desde el menu principal) seguia pulsado y elegia 1P VS COM solo
 void TagTeamOpen() {
+  if (AnotherRoadOpen()) return;   // La campaña conserva el menú también entre duelos.
   if (dbz3::OverlayOpen()) return;   // X con el launcher o el menu rapido encima: no se abre detras
   g_opened_at = Now();
   g_wanted = true;
@@ -471,7 +467,6 @@ bool FormSelectorEnabled() { return FormSelectOn(); }
 // Personaje confirmado en la rueda por el lado `player`: mientras al equipo le falten miembros
 // se anade a su tira y el piloto vuelve a la rueda (Y); el ultimo es la confirmacion del juego.
 bool OnSelectPicked(int player, int id) {
-  forms::Confirm(player, id, Online());
   if (!g_team_mode.load() || player < 0 || player > 1) return false;
   std::lock_guard<std::mutex> lock(g_mu);
   if (g_done[size_t(player)]) return false;
@@ -498,6 +493,7 @@ bool OnSelectPicked(int player, int id) {
     }
     return true;
   }
+  forms::Confirm(player, id, Online());
   picks.push_back(id);
   g_notice = {player, Event::kAdded, Now()};
   g_choice[size_t(player)] = 0;
@@ -506,7 +502,7 @@ bool OnSelectPicked(int player, int id) {
   REXLOG_INFO("dbz3 tag: lado {} miembro {}/{} = id {}", player + 1, picks.size(), Need(player), id);
   if (int(picks.size()) >= Need(player)) {
     g_done[size_t(player)] = true;
-    dbz3::tag::SetDynamicTeam(player, picks);
+    dbz3::tag::SetDynamicTeam(player, picks, false);   // falta confirmar sus capsulas
     return false;
   }
   // como un personaje normal: el juego abre su menu de capsulas (Normal / Custom); A en una de las dos
@@ -546,6 +542,8 @@ void OnCapsuleChoice(int player, bool chosen, int option, const uint16_t* custom
   if (!chosen && !converted) {   // atras de verdad en el menu de capsulas: ese miembro no entra
     // (el ultimo tambien: el juego vuelve a la rueda y el equipo deja de estar completo)
     if ((await || g_done[size_t(player)]) && !picks.empty()) {
+      dbz3::tag::SetDynamicTeam(player, {}, false);
+      dbz3::tag::SetMemberCapsules(player, picks.back(), nullptr);
       forms::ForgetMember(player, picks.back());
       picks.pop_back();
       g_done[size_t(player)] = false;
@@ -555,6 +553,7 @@ void OnCapsuleChoice(int player, bool chosen, int option, const uint16_t* custom
   }
   if (picks.empty()) return;
   if (!g_native_path.load()) option = g_choice[size_t(player)];   // nativo: la opcion que eligio el juego
+  if (!custom && option == 1) option = 0;
   confirm_form(option);
   if (option == 1) {   // Custom: las de la casilla, sin huecos (n + 7, como char96 +80)
     uint16_t caps[8] = {};
@@ -565,6 +564,7 @@ void OnCapsuleChoice(int player, bool chosen, int option, const uint16_t* custom
   } else {
     dbz3::tag::SetMemberCapsules(player, picks.back(), nullptr);
   }
+  if (g_done[size_t(player)]) dbz3::tag::SetDynamicTeam(player, picks);
   REXLOG_INFO("dbz3 tag: lado {} id {}: capsulas {}", player + 1, picks.back(), option == 1 ? "Custom" : "Normal");
 }
 
@@ -585,7 +585,7 @@ uint16_t TeamPickFilter(uint16_t real, int user) {
   // A ya convertida: mientras siga pulsada, Y si el menu sigue abierto y nada si ya volvio a la rueda
   // (sin confirmar otra vez el mismo personaje)
   for (int k = 0; k < 2; ++k) {
-    if (!g_eat_a[size_t(k)]) continue;
+    if ((g_mode.load() == 1 && k != user) || !g_eat_a[size_t(k)]) continue;
     if (!(real & kA)) {
       g_eat_a[size_t(k)] = false;
       continue;
@@ -609,6 +609,7 @@ uint16_t TeamPickFilter(uint16_t real, int user) {
   // solo con la rueda eligiendo: en el menu de capsulas Y es su "atras" (OnCapsuleChoice)
   if (dbz3_select_now_ms() - dbz3_select_browse_ms(side) > 250) return real;
   if (pressed & kY) {
+    dbz3::tag::SetMemberCapsules(side, picks.back(), nullptr);
     forms::ForgetMember(side, picks.back());
     picks.pop_back();
     g_notice = {side, Event::kRemoved, Now()};
@@ -619,7 +620,8 @@ uint16_t TeamPickFilter(uint16_t real, int user) {
 bool Online() { return dbz3::net::Session::Get().link() != dbz3::net::Link::kIdle; }
 
 // Interruptor del launcher. Online se ignora: los dos PCs tienen que contar igual el mando.
-bool FormSelectOn() { return REXCVAR_GET(dbz3_form_select_enabled) && !Online(); }
+// En Universo Dragon (pantalla 7) no: se juega con el personaje y la forma que pone la historia (28/12, usuario).
+bool FormSelectOn() { return REXCVAR_GET(dbz3_form_select_enabled) && !Online() && GameScreen() != kStoryScreen; }
 
 // Lado que maneja este mando en la rueda. Online: el suyo siempre (los dos PCs leen el mismo mando
 // en el mismo tick: misma cuenta sin depender del reloj). Local: el que esta eligiendo (los dos a la
@@ -679,15 +681,20 @@ void DrawFormPick(ImGuiIO& io, bool team) {
     // en fr/de/it) ya no caben en un chip de una linea: se abrevian aqui y en res/ingame_ui/i18n_modos.toml
     // (clave = texto ingles) para fr/de/it/pt/ja; es/en van en estas cadenas.
     char text[160];
+    const auto nombre = [&](int f) -> std::string {   // como la rueda nueva: la capsula de esa forma; sin nombre, el numero
+      if (f <= 0) return T::T("Normal", "Normal");
+      std::string n = f < int(state.snapshot.count) ? roster::NombreCapsula(state.snapshot.forms[size_t(f)].capsule) : std::string();
+      return n.empty() ? std::string(T::T("Forma", "Form")) + " " + std::to_string(f) : n;
+    };
     if (state.requested == 0 && result.applied == 0) {
       std::snprintf(text, sizeof(text), "%s", T::T("Normal", "Normal"));
     } else if (state.requested == result.applied || result.reason == forms::Reason::kCapsule) {
       // canal 11/11 ("missing capsule" al pasar por personajes): en la rueda aun no se ha elegido el juego de
       // capsulas (Normal/Custom va despues) y la lista leida es la de la ficha, que en las plazas de pagina es la
       // de otro personaje. El combate decide con el juego elegido (tagteam_slots.cpp, rec+52): no anunciar "> 0".
-      std::snprintf(text, sizeof(text), "%s %d", T::T("Forma", "Form"), state.requested);
+      std::snprintf(text, sizeof(text), "%s", nombre(state.requested).c_str());
     } else {
-      std::snprintf(text, sizeof(text), "%s %d > %d", T::T("Forma", "Form"), state.requested, result.applied);
+      std::snprintf(text, sizeof(text), "%s > %s", nombre(state.requested).c_str(), nombre(result.applied).c_str());
     }
     // Segunda linea (una sola): el motivo si la forma pedida no se puede poner o, si se puede, el ki. Son
     // excluyentes: forms::Availability devuelve kOk justo cuando no hay motivo.
@@ -705,44 +712,26 @@ void DrawFormPick(ImGuiIO& io, bool team) {
       const int ki = state.snapshot.forms[size_t(state.requested)].required_ki_tenths;
       if (ki >= 0) std::snprintf(info, sizeof(info), "%s %.1f", T::T("Ki", "Ki"), double(ki) / 10.0);
     }
-    // DS142 (usuario: el chip tapaba el retrato y la 2a linea era ilegible): en la pantalla de 1P el rotulo
-    // va FUERA del aro (su interior es el retrato, cielo incluido), en la banda azul sobre la lista de
-    // estadisticas, a la derecha del aro, con la letra del texto pequeno nativo (30 u = 24 px a 720p; "Salud"
-    // y "CPU" miden ~23 px de mayuscula). Una sola linea: la forma y, si la hay, la ayuda corta.
-    if (!team && UnaRueda()) {
-      ImFont* f = dbz3::launcher::ui::GetFonts().menu ? dbz3::launcher::ui::GetFonts().menu : ImGui::GetFont();
-      std::string todo = text;
-      if (info[0]) {
-        todo += " - ";
-        todo += info;
-      }
-      const float gh = 28 * a.s, gw = S::Glyph(nullptr, "LT", ImVec2(), gh);
-      const float pad = 10 * a.s, gap = 8 * a.s;
-      float fs = 34 * a.s;   // 34 u = 27 px a 720p: mayuscula ~20 px, como el texto pequeno del juego (23)
-      float tw = f->CalcTextSizeA(fs, FLT_MAX, 0, todo.c_str()).x;
-      // Duelo (pantalla 14): el titulo nativo «Select Characters» ocupa el centro arriba (y 50..175 u); el chip va
-      // centrado debajo, en el hueco entre las dos ruedas (x 425..775 u), sobre el icono del bicho.
-      const bool duelo = GameScreen() == kDuelScreen;
-      const float max_tw = (duelo ? 340.0f : 1110.0f - 492.0f) * a.s - 2 * (pad + gw + gap);
-      if (tw > max_tw && tw > 0) {   // solo los motivos mas largos (fr/de) se reducen un poco
-        fs *= max_tw / tw;
-        tw = f->CalcTextSizeA(fs, FLT_MAX, 0, todo.c_str()).x;
-      }
-      const float wpx = 2 * (pad + gw + gap) + tw, hpx = std::max(fs * 1.25f, gh) + 16 * a.s;
-      const ImVec2 c = duelo ? a.At(600.0f, 215.0f) : a.At(492.0f, 139.0f);
-      const float x0 = duelo ? c.x - wpx * 0.5f : c.x;
-      const ImVec2 q0(x0, c.y - hpx * 0.5f), q1(x0 + wpx, c.y + hpx * 0.5f);
-      Chip(dl, q0, q1, a.s);
-      dl->AddRect(q0, q1, IM_COL32(150, 230, 240, 80), 10 * a.s, 0, 1.5f * a.s);
-      S::Glyph(dl, "LT", ImVec2(q0.x + pad, c.y), gh);
-      S::Glyph(dl, "RT", ImVec2(q1.x - pad - gw, c.y), gh);
-      S::MenuText(dl, ImVec2((q0.x + q1.x) * 0.5f, c.y), fs, todo.c_str(), result.valid, false, 0);
+    if (dbz3::whatif::Rueda()) continue;   // What-If elige historia, no forma: el catalogo ocupa ese sitio
+    if (!team) {
+      // 28/12 (usuario: el rotulo en medio de la pantalla queda rarisimo): sin placa, bajo el nombre del personaje y solo
+      // si hay algo elegido; los botones estan en la linea de ayuda de abajo (AyudaRueda).
+      if (state.requested == 0 && result.applied == 0) continue;
+      const float cx = side ? 1045.0f : 155.0f;
+      S::MenuTextB3(dl, a.At(cx, 294.0f), 32 * a.s, text, result.valid, false, 290 * a.s);
+      if (info[0]) S::MenuText(dl, a.At(cx, 324.0f), 23 * a.s, info, false, false, 290 * a.s);
       continue;
     }
-    // Con dos ruedas (2P / Tag Team) o con tira de equipo: chip junto a la tira o bajo la franja del nombre,
+    // Con tira de equipo: chip junto a la tira o bajo la franja del nombre,
     // como mucho 2 lineas (la caja no baja de la cabeza del retrato) y las mismas letras cortas.
     float cx = 0, cy = 0, w = 0;
-    ChipPos(side, team, cx, cy, w);
+    if (team && EnMarco(a)) {
+      cx = side == 0 ? -126.0f : 1326.0f;
+      cy = 136.0f;
+      w = 144.0f;
+    } else {
+      ChipPos(side, team, cx, cy, w);
+    }
     const bool dos = w < 180.0f;
     const float h = dos ? 64.0f : 30.0f, fila = 20.0f;   // sin tira: la caja acaba en y 335 (la cabeza, en ~338)
     const int extra = info[0] ? 1 : 0;
@@ -808,14 +797,17 @@ void TagTeamPanel::DrawMenu(ImGuiIO& io, uint16_t pressed) {
     pressed = 0;
   }
   const bool coop_on = REXCVAR_GET(dbz3_tag_coop);
-  const char* rows[] = {"1P VS COM", "1P VS 2P", "COM VS COM", "2P COOP"};
+  const char* rows[] = {"1P VS COM", "1P VS 2P", "COM VS COM", T::T("2P COOPERATIVO", "2P COOP")};
   const char* help[] = {
       T::T("Tu equipo contra el del ordenador. Eliges los dos equipos en la rueda de personajes.",
            "Your team against the computer's. You pick both teams on the character wheel."),
       T::T("Dos jugadores, cada uno elige su equipo en la rueda.", "Two players, each picks a team on the wheel."),
       T::T("Mira un combate entre dos equipos que eliges tu.", "Watch two teams of your choice fight."),
-      T::T("Dos mandos en el mismo equipo contra el ordenador: cada uno lleva a su luchador y SELECT releva.",
-           "Two controllers on the same team against the computer: each one controls their fighter and SELECT switches.")};
+      g_format.load() >= 3   // CoopPad: los miembros se alternan entre los dos mandos
+          ? T::T("Dos mandos en el mismo equipo contra el ordenador: el mando 1 lleva a los luchadores impares y el 2 a los pares.",
+                 "Two controllers on the same team against the computer: controller 1 has the odd fighters, controller 2 the even ones.")
+          : T::T("Dos mandos en el mismo equipo contra el ordenador: cada uno lleva a su luchador y SELECT releva.",
+                 "Two controllers on the same team against the computer: each one controls their fighter and SELECT switches.")};
   const int kRows = coop_on ? 4 : 3;
   constexpr uint16_t kLeft = 0x0004, kRight = 0x0008, kLb = 0x0100, kRb = 0x0200;
   if (row_ >= kRows) row_ = 0;   // el ajuste del coop se puede apagar entre visitas
@@ -823,21 +815,20 @@ void TagTeamPanel::DrawMenu(ImGuiIO& io, uint16_t pressed) {
   if (pressed & kRb) g_presupuesto = (g_presupuesto.load() + 1) % kNumPresupuestos;
   if (pressed & kUp) row_ = (row_ + kRows - 1) % kRows;
   if (pressed & kDown) row_ = (row_ + 1) % kRows;
-  if (pressed & kLeft) g_format = (g_format.load() + kNumFormats - 1) % kNumFormats;
-  if (pressed & kRight) g_format = (g_format.load() + 1) % kNumFormats;
+  // La rejilla se puede alternar en caliente desde la propia selección Tag Team:
+  // el límite de formatos se recalcula cada cuadro y g_format nunca queda fuera
+  // de rango (en plena partida 3 VS 3 / 5 VS 5 se conserva Need() y no se
+  // huérfanan los miembros ya elegidos en g_picks).
+  const int kNumFormats = rueda_alt::Activa() ? 5 : 4;
+  const int paso = int(bool(pressed & kRight)) - int(bool(pressed & kLeft));
+  g_format = FormatoTag(g_format.load(), row_, paso, kNumFormats);
   if (pressed & (kB | kY)) g_wanted = false;
   // 1P VS 2P (y el cooperativo) salen en gris en el Duelo sin mando 2: el piloto pulsaria A sin fin
   const bool no_pad2 = (row_ == 1 || row_ == 3) && !Pad2Connected();
   if (no_pad2) pressed &= uint16_t(~kA);
-  if (pressed & kA) {
+  if ((pressed & kA) && !AnotherRoadOpen()) {
     g_wanted = false;
-    {
-      std::lock_guard<std::mutex> lock(g_mu);
-      for (auto& p : g_picks) p.clear();
-      g_done = {};
-      g_await = {};
-    }
-    dbz3::tag::ClearDynamicTeams();
+    ResetPicks();
     g_mode = row_;
     dbz3::tag::SetComSide(0, row_ == 2);   // 1P VS COM: el lado 2; COM VS COM: los dos
     dbz3::tag::SetComSide(1, row_ != 1 && row_ != 3);
@@ -869,19 +860,19 @@ void TagTeamPanel::DrawMenu(ImGuiIO& io, uint16_t pressed) {
   S::Host(dl, a, "anfitrion_tagteam_b", 800, 540, true);
   S::Sides(dl, a);
   if (S::Img("beta")) S::BannerBeta(dl, a, "Tag Team", "titulo_tagteam");
-  else S::Banner(dl, a, "Tag Team (BETA)");
-  const ImVec2 f0 = a.At(330, 170), f1 = a.At(870, 170 + 82 * kRows + 20);
+  else S::Banner(dl, a, T::T("Por equipos (beta)", "Tag Team (beta)"));
+  const float fila = kRows > 3 ? 70.0f : 82.0f;
+  const ImVec2 f0 = a.At(330, 170), f1 = a.At(870, 170 + fila * kRows + 20);
   S::Frame(dl, f0, f1, a.s);
   // las filas son las del Duelo (data_usi 2055, "filas_vs"): 1P VS COM, 1P VS 2P y COM VS COM
   const S::Pic native_rows = S::Img("filas_vs");
-  constexpr ImVec4 kRowSrc[] = {ImVec4(52, 9, 338, 54), ImVec4(53, 69, 297, 114), ImVec4(3, 189, 339, 234),
-                                ImVec4(53, 69, 297, 114)};   // 2P COOP reusa el rotulo de 1P VS 2P
+  constexpr ImVec4 kRowSrc[] = {ImVec4(52, 9, 338, 54), ImVec4(53, 69, 297, 114), ImVec4(3, 189, 339, 234)};
   for (int i = 0; i < kRows; ++i) {
-    const ImVec2 r0(f0.x, f0.y + (10 + 82 * i) * a.s), r1(f1.x, r0.y + 80 * a.s);
+    const ImVec2 r0(f0.x, f0.y + (10 + fila * i) * a.s), r1(f1.x, r0.y + (fila - 2) * a.s);
     const ImVec2 c((r0.x + r1.x) * 0.5f, (r0.y + r1.y) * 0.5f);
     const bool disabled = (i == 1 || i == 3) && !Pad2Connected();
     if (i == row_ && !disabled) S::Highlight(dl, r0, r1, t);
-    if (native_rows) {
+    if (native_rows && i < 3) {
       const ImVec4 src = kRowSrc[i];
       const float h = 54 * a.s, w = (src.z - src.x) * h / (src.w - src.y);
       S::DrawPic(dl, native_rows, ImVec2(c.x - w * 0.5f, c.y - h * 0.5f), ImVec2(c.x + w * 0.5f, c.y + h * 0.5f), src,
@@ -898,17 +889,17 @@ void TagTeamPanel::DrawMenu(ImGuiIO& io, uint16_t pressed) {
   {   // duelo por puntos (LB/RB), bajo el formato
     const int tope = kPresupuestos[g_presupuesto.load()];
     char pts[96];
-    if (tope > 0) std::snprintf(pts, sizeof(pts), T::T("LB/RB  Puntos por equipo: %d", "LB/RB  Points per team: %d"), tope);
-    else std::snprintf(pts, sizeof(pts), "%s", T::T("LB/RB  Puntos: libre", "LB/RB  Points: free"));
-    S::MenuText(dl, a.At(600, 578), 28 * a.s, pts, tope > 0, tope == 0, 700 * a.s);
+    if (tope > 0) std::snprintf(pts, sizeof(pts), T::T("Puntos por equipo: %d", "Points per team: %d"), tope);
+    else std::snprintf(pts, sizeof(pts), "%s", T::T("Puntos: libre", "Points: free"));
+    S::HelpLine(dl, a.At(600, 580), 40 * a.s, {{"LB", ""}, {"RB", pts}});   // el boton o la tecla del aparato en uso
   }
-  std::string text = no_pad2 ? T::T("Conecta un segundo mando para jugar 1P VS 2P.",
-                                     "Connect a second controller to play 1P VS 2P.")
+  std::string text = no_pad2 ? T::T("Conecta un segundo mando para jugar en este modo.",
+                                     "Connect a second controller to play this mode.")
                              : help[row_];
   text += '\n';
-  text += g_format.load() == 3
-              ? T::T("3 VS 3: SELECT cambia al segundo y SELECT + L al tercero.",
-                     "3 VS 3: SELECT switches to the second, SELECT + L to the third.")
+  text += g_format.load() >= 3
+              ? T::T("SELECT cambia al siguiente luchador y SELECT + L al que va después.",
+                     "SELECT switches to the next fighter, SELECT + L to the one after.")
               : T::T("SELECT cambia al compañero. Izquierda/derecha: formato.",
                      "SELECT switches to your partner. Left/right: format.");
   if (kPresupuestos[g_presupuesto.load()] > 0) {
@@ -951,28 +942,33 @@ void TagTeamPanel::DrawPicking(ImGuiIO& io) {
       faces.push_back(FaceOf(id));
     }
     const bool active = !done[size_t(side)] && (cur < 0 || cur == side);
-    const ImVec2 p0 = side == 0 ? a.At(30, 285) : a.At(1170, 285);
-    S::TeamStrip(dl, p0, a.s, side == 1, need, names, faces, active, done[size_t(side)], t);
+    const bool marco = EnMarco(a);
+    if (marco)
+      S::TeamColumn(dl, side == 0 ? a.At(-168, 215) : a.At(1368, 215), a.s, side == 1, need, names, faces, active,
+                    done[size_t(side)], t);
+    else
+      S::TeamStrip(dl, side == 0 ? a.At(30, 285) : a.At(1170, 285), a.s, side == 1, need, names, faces, active,
+                   done[size_t(side)], t);
     // (25/10, usuario: lo de encima del luchador era demasiado intrusivo) sin rotulo "1P 0/2": las casillas ya dicen
     // cuantos lleva y el "1P"/"COM" lo pone el juego encima del nombre. Con tope de puntos, los puntos en letra pequena
     // tras las pestanas de la tira; el aviso de lo ultimo que paso, 3,5 s sobre la propia tira
     const float sw = StripW(need);
-    const float scx = side == 0 ? 30.0f + sw * 0.5f : 1170.0f - sw * 0.5f;
+    const float lcx = marco ? -126.0f : 30.0f + sw * 0.5f, scx = side == 0 ? lcx : 1200.0f - lcx;
     // rotulo y aviso solo con la rueda de ese lado eligiendo: debajo sale el menu de capsulas del juego
     const bool browsing = dbz3_select_now_ms() - dbz3_select_browse_ms(side) < 300;
     if (const int tope = kPresupuestos[g_presupuesto.load()]; tope > 0 && !done[size_t(side)] && browsing) {
       char pts[64];
       std::snprintf(pts, sizeof(pts), T::T("%d/%d puntos", "%d/%d points"), Puntos(picks[size_t(side)]), tope);
-      const float x0 = 30.0f + sw + 8.0f, x1 = 346.0f;
+      const float x0 = marco ? -196.0f : 30.0f + sw + 8.0f, x1 = marco ? -56.0f : 346.0f;
       const float pcx = side == 0 ? (x0 + x1) * 0.5f : 1200.0f - (x0 + x1) * 0.5f;
-      S::MenuText(dl, a.At(pcx, 296), 18 * a.s, pts, active, !active, (x1 - x0) * a.s);
+      S::MenuText(dl, a.At(pcx, marco ? 200 : 296), 18 * a.s, pts, active, !active, (x1 - x0) * a.s);
     }
     if (browsing && notice.side == side && notice.what != Event::kNone && since < 3.5f) {
       const char* msg = notice.what == Event::kPoints ? T::T("No quedan puntos para ese", "Not enough points for that one")
                         : notice.what == Event::kRepeated ? T::T("Ya esta en el equipo", "Already in the team")
                         : notice.what == Event::kRemoved ? T::T("Quitado", "Removed")
                                                          : T::T("Anadido", "Added");
-      const float mw = std::max(sw, 200.0f);
+      const float mw = marco ? 144.0f : std::max(sw, 200.0f);
       // DS138: "No quedan puntos para ese" mide hasta 35 caracteres (pt); en el chip de 200 u se encogia a
       // ~10 u. Si no cabe, dos lineas (chip mas alto) a 20 u en vez de una linea ilegible.
       std::string n1, n2;
@@ -996,16 +992,43 @@ void TagTeamPanel::DrawPicking(ImGuiIO& io) {
     who = T::T("Cada jugador elige su equipo", "Each player picks a team");
   }
   if (skills) return;
-  if (!who.empty()) S::MenuText(dl, a.At(600, 836), 30 * a.s, who.c_str(), true, false, 500 * a.s);
-  S::HelpLine(dl, a.At(600, 878), 34 * a.s,
-              {{"A", T::T("Anadir", "Add")}, {"Y", T::T("Quitar el ultimo", "Remove last")}});
+  if (!who.empty()) S::MenuText(dl, a.At(600, 563), 26 * a.s, who.c_str(), true, false, 260 * a.s);
+  S::HelpLine(dl, a.At(600, 875), 40 * a.s,
+              {{"A", T::T("Añadir", "Add")}, {"Y", T::T("Quitar el último", "Remove last")}});
+}
+
+// Botones de la rueda clasica en una sola linea al pie, como la ayuda del juego: pagina, forma y rejilla. Nada flotando
+// sobre los retratos (28/12, usuario). Dos ruedas: hueco central bajo el VS; una rueda: bajo el panel de la derecha.
+void AyudaRueda(ImGuiIO& io, bool paginas) {
+  char intervalo[48] = "";
+  std::vector<std::pair<const char*, const char*>> ayuda;
+  if (paginas) {
+    int desde, hasta, total;
+    dbz3::roster::DynamicRosterRange(desde, hasta, total);
+    std::snprintf(intervalo, sizeof(intervalo), "%d–%d / %d", desde, hasta, total);
+    ayuda.push_back({"LB", ""});
+    ayuda.push_back({"RB", intervalo});
+  }
+  const int side = dbz3_select_browse_ms(1) > dbz3_select_browse_ms(0) ? 1 : 0;
+  const auto formas = forms::Copy(side).snapshot;
+  if (FormSelectOn() && forms::CountValid(formas) && formas.count > 1) {
+    ayuda.push_back({"LT", ""});
+    ayuda.push_back({"RT", T::T("Forma", "Form")});
+  }
+  if (rueda_alt::g_ofrece_rejilla) ayuda.push_back({"R3", rueda_alt::EtiquetaRejilla()});
+  if (ayuda.empty()) return;
+  const S::Area area = S::GameArea(io);
+  const bool dos = GameScreen() == kDuelScreen || g_team_mode.load();
+  // con equipo, la fila de abajo es la de Añadir / Quitar
+  const ImVec2 pos = dos ? area.At(600.0f, g_team_mode.load() ? 838.0f : 868.0f) : area.At(896.0f, 878.0f);
+  S::HelpLine(ImGui::GetForegroundDrawList(), pos, 32 * area.s, ayuda);
 }
 
 // Ficha de un compañero con el marco propio (assets_propios/png/tagteam -> res/ingame_ui/tt_*.png; 864x132 =
 // 3x de 288x44, el origen p0 de la ficha cae en (14,2) del marco). Por debajo la cara del marcador del juego
 // (ventana 0..64 x 1..39) y por encima el nombre, la vida (surco 70..248 x 25..34), el boton y el aviso de
 // relevo. Sin los PNG, false (se dibuja la ficha de game_style).
-bool NativeCard(ImDrawList* dl, ImVec2 p0, float s, bool mirror, int id, float hp, bool down, const char* button,
+bool NativeCard(ImDrawList* dl, ImVec2 p0, float s, bool mirror, int id, ImTextureID face, float hp, bool down, const char* button,
                 int swap, float t) {
   const S::Pic frame = S::Img(down ? "tt_ficha_ko" : "tt_ficha");
   if (!frame) return false;
@@ -1015,11 +1038,12 @@ bool NativeCard(ImDrawList* dl, ImVec2 p0, float s, bool mirror, int id, float h
     *b = ImVec2(std::max(X(x0), X(x1)), p0.y + y1 * s);
   };
   ImVec2 a, b;
-  if (const ImTextureID face = FaceOf(id)) {   // recorte 1.6:1 de la cara de 192x120, como la ficha dibujada
-    Box(0, 1, 64, 39, &a, &b);
-    dl->AddImage(face, a, b, ImVec2(mirror ? 0.80f : 0.05f, 0.0f), ImVec2(mirror ? 0.05f : 0.80f, 0.75f),
-                 down ? IM_COL32(110, 110, 120, 255) : IM_COL32_WHITE);
-  }
+  Box(0, 1, 64, 39, &a, &b);
+  // el hueco de la cara es transparente en el PNG: mismo azul (o gris) que el resto del marco
+  const ImU32 f0 = down ? IM_COL32(83, 83, 92, 255) : IM_COL32(58, 98, 183, 255);
+  const ImU32 f1 = down ? IM_COL32(40, 40, 48, 255) : IM_COL32(19, 44, 118, 255);
+  dl->AddRectFilledMultiColor(a, b, f0, f0, f1, f1);
+  S::DibujarCara(dl, face, a, b, mirror, down ? IM_COL32(110, 110, 120, 255) : IM_COL32_WHITE);
   Box(-14, -2, 274, 42, &a, &b);
   S::DrawPic(dl, frame, a, b, ImVec4(0, 0, 0, 0), IM_COL32_WHITE, mirror);
   Box(70, 25, 248, 34, &a, &b);
@@ -1064,21 +1088,26 @@ void DrawTeamHud(ImGuiIO& io) {
   const float t = float(dbz3::RelojT(ImGui::GetTime()));
   for (int p = 0; p < 2; ++p) {
     const dbz3::tag::HudSide h = dbz3::tag::Hud(p);
-    if (h.n < 2 || !h.shown) continue;
+    if (h.n < 2) continue;
+    // la hoja que pone el marcador del juego (traje) y la forma de cada uno. Se piden ya en la presentacion: leerlas
+    // en el primer cuadro del combate daria un tiron
+    std::array<ImTextureID, 5> caras{};
+    for (int k = 0; k < h.n && k < 5; ++k) caras[size_t(k)] = S::CaraHoja(h.cara[k], h.forma[k]).tex;
+    if (!h.shown || !dbz3::combate::HudNativoVisible()) continue;   // Dragon Rush, definitivas...: el juego quita su marcador
     float y = 174;
     int alive_seen = 0;
     for (int s = 1; s < h.n; ++s) {   // en el orden del relevo
       const int k = (h.active + s) % h.n;
-      const char* button = nullptr;
-      const bool next = !h.down[k] && alive_seen == 0;   // el que entra con SELECT
-      if (!h.down[k]) button = alive_seen++ == 0 ? "BACK" : "BACK+LB";   // SELECT del mando = BACK
+      const int orden = h.down[k] ? -1 : alive_seen++;
+      const char* button = !h.manual || h.switching ? nullptr :
+          orden == 0 ? "BACK" : orden == 1 ? "BACK+LB" : nullptr;
       const ImVec2 p0 = p == 0 ? a.At(40, y) : a.At(1160, y);
-      // SELECT rechazado (no libre, enfriamiento, sin pelea): espera; si no, listo
-      const int swap = !next ? 0 : (h.refused || h.switching) ? -1 : 1;
-      if (!NativeCard(dl, p0, a.s, p == 1, h.ids[k], h.hp[k], h.down[k], button, swap, t)) {
+      const int swap = h.switching ? (k == h.target ? -1 : 0) :
+          h.manual && orden == 0 ? (h.refused || !h.ready ? -1 : 1) : 0;
+      if (!NativeCard(dl, p0, a.s, p == 1, h.ids[k], caras[size_t(k)], h.hp[k], h.down[k], button, swap, t)) {
         const bool grey = h.down[k] || (h.refused && std::fmod(t * 8.0f, 2.0f) < 1.0f);
-        S::PartnerCard(dl, p0, a.s, p == 1, Name(h.ids[k]).c_str(), FaceOf(h.ids[k]), h.hp[k], grey, button,
-                       h.switching && s == 1, t);
+        S::PartnerCard(dl, p0, a.s, p == 1, Name(h.ids[k]).c_str(), caras[size_t(k)], h.hp[k], grey, button,
+                       h.switching && k == h.target, t);
       }
       y += 48;
     }
@@ -1086,8 +1115,17 @@ void DrawTeamHud(ImGuiIO& io) {
 }
 
 void TagTeamPanel::OnDraw(ImGuiIO& io) {
-  if (dbz3::GameDimmed() || dbz3::OverlayOpen()) return;   // fuera de la ventana o launcher encima
+  const bool another_road_open = AnotherRoadOpen();
+  if (another_road_open) g_wanted = false;   // Descarta peticiones anteriores al cambio de pantalla.
+  if (dbz3::GameDimmed() || dbz3::OverlayOpen()) {
+    rueda_alt::Tick(io, false);
+    escenario_alt::Tick(io, false);
+    return;
+  }
   const bool battle = dbz3::tag::InBattle();
+  const bool rejilla = rueda_alt::Tick(io, !battle && !Online() &&
+      !g_wanted.load() && !ColorPanelActive());
+  if (escenario_alt::Tick(io, !battle && !Online() && !pilot::Busy() && !g_wanted.load())) return;
   if (battle || !dbz3_select_live()) forms::FlushPreferences();
   const auto preference_error = forms::PreferenceError();
   if (!preference_error.empty() && !battle && dbz3_select_live()) {
@@ -1102,21 +1140,17 @@ void TagTeamPanel::OnDraw(ImGuiIO& io) {
     } else if (GameScreen() == kMainScreen && !dbz3::ingame::pilot::Busy() && !g_entering.load()) {
       g_team_mode = false;                 // fuera del modo Tag Team: el Duelo vuelve a ser normal
       dbz3::tag::NativeEnd();
-      dbz3::tag::ClearDynamicTeams();
+      ResetPicks();
       dbz3::tag::SetComSide(0, false);
       dbz3::tag::SetComSide(1, false);
       dbz3::tag::SetCoop(false);
     } else if (g_after_battle.load() && dbz3_select_live()) {
       g_after_battle = false;              // otra eleccion tras el combate: equipos nuevos
-      std::lock_guard<std::mutex> lock(g_mu);
-      for (auto& p : g_picks) p.clear();
-      g_done = {};
-      g_await = {};
-      dbz3::tag::ClearDynamicTeams();
+      ResetPicks();
     }
-    if (!battle && dbz3_select_live()) DrawPicking(io);
+    if (!rejilla && !battle && dbz3_select_live()) DrawPicking(io);
   }
-  if (!battle && dbz3_select_live() && !dbz3::ingame::pilot::Busy() && FormSelectOn()) DrawFormPick(io, g_team_mode.load());
+  if (!rejilla && !battle && dbz3_select_live() && !dbz3_select_to_stage() && !dbz3::ingame::pilot::Busy() && FormSelectOn()) DrawFormPick(io, g_team_mode.load());
   if (GameScreen() == kMainScreen && !Online()) {   // fuera de los combates (historias incluidas); online lo hace FormPickPad
     g_start_form[0] = 0;
     g_start_form[1] = 0;
@@ -1126,7 +1160,7 @@ void TagTeamPanel::OnDraw(ImGuiIO& io) {
   const auto hub = dbz3::hub::Snapshot();
   const bool hub_screen = hub.menu && hub.open;   // (X no la cierra: sigue abierta detras, 'other')
   if (hub_screen && g_wanted.load() && Now() - g_opened_at.load() > 0.15) g_wanted = false;
-  const bool show = g_wanted.load() && !battle && !dbz3::ingame::pilot::Busy() && !hub_screen;
+  const bool show = g_wanted.load() && !another_road_open && !battle && !dbz3::ingame::pilot::Busy() && !hub_screen;
   auto* in = Input();
   if (show != blocked_ && in) {
     if (show) in->AddUIInputBlocker(); else in->RemoveUIInputBlocker();
@@ -1137,30 +1171,17 @@ void TagTeamPanel::OnDraw(ImGuiIO& io) {
   if (show) {
     DrawMenu(io, Pad());
   } else {   // editor de colores del traje (LB en la rueda): E1, color_panel.cpp
-    const bool sel = !battle && dbz3_select_live() && !Online() && !dbz3::ingame::pilot::Busy();
+    const bool sel = !rejilla && !battle && dbz3_select_live() && !Online() && !dbz3::whatif::Rueda() && !dbz3::ingame::pilot::Busy();
     // online: L1/R1 van por el mando comun y cambian la pagina en los dos PC a la vez (netplay_hooks.cpp); aqui solo el rotulo
-    if (!battle && dbz3_select_live() && Online() && !dbz3::ingame::pilot::Busy() && dbz3::roster::DynamicRosterPageCount() > 1) {
-      char label[96];
-      std::snprintf(label, sizeof(label), "%s %d/%d  L1/R1", T::T("Personajes", "Characters"),
-                    dbz3::roster::DynamicRosterPage() + 1, dbz3::roster::DynamicRosterPageCount());
-      const S::Area area = S::GameArea(io);
-      S::MenuText(ImGui::GetForegroundDrawList(), area.At(600, 215), 18 * area.s, label, false, false, 500 * area.s);
+    if (!battle && dbz3_select_live() && !dbz3_select_to_stage() && Online() && !dbz3::ingame::pilot::Busy() && dbz3::roster::DynamicRosterPageCount() > 1) {
+      AyudaRueda(io, true);
     }
     uint16_t pressed = 0;
     if (sel || ColorPanelActive()) {
       pressed = Pad();
       const int side = dbz3_select_browse_ms(1) > dbz3_select_browse_ms(0) ? 1 : 0;
-      const int pages = sel ? dbz3::roster::DynamicRosterPageCount() : 0;
-      if (pages > 1) {
-        if (pressed & kRosterPrevPage) dbz3::roster::RequestDynamicRosterPage(-1);
-        else if (pressed & kRosterNextPage) dbz3::roster::RequestDynamicRosterPage(1);
-        pressed &= uint16_t(~(kRosterPrevPage | kRosterNextPage));
-        char label[96];
-        std::snprintf(label, sizeof(label), "%s %d/%d  L1/R1", T::T("Personajes", "Characters"),
-                      dbz3::roster::DynamicRosterPage() + 1, pages);
-        const S::Area area = S::GameArea(io);
-        S::MenuText(ImGui::GetForegroundDrawList(), area.At(600, 215), 18 * area.s, label, false, false, 500 * area.s);
-      }
+      // Local: el cursor recorre el elenco completo. R3/Tab conserva el acceso directo.
+      if (sel && !dbz3_select_to_stage()) AyudaRueda(io, false);
       ColorPanelTick(io, pressed, sel, forms::Copy(side).snapshot.id);
     }
   }
@@ -1219,3 +1240,6 @@ std::string TeamFighterName(int id) { return Name(id); }
 ImTextureID TeamFighterFace(int id) { return FaceOf(id); }
 
 }  // namespace dbz3::ingame
+
+#include "rueda_alt.inl"
+#include "escenario_alt.inl"

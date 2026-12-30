@@ -38,7 +38,7 @@ SIN_PROBAR = ("sin probar en el juego", "not tested in the game yet")
 AVISO_PLAZA = ("Necesita una casilla libre en la rueda; con muchos personajes instalados puede no haberla.",
                "It needs a free slot on the wheel; with many characters installed there may be none.")
 MOD_GOGETA = "fusion_gogeta_suelto"
-# personaje.toml del ejemplo PROBADO EN EL JUEGO (E:\DBZ3HD_trabajo\kit_14\mods_b\gogeta_suelto), byte a byte.
+# personaje.toml del ejemplo PROBADO EN EL JUEGO (<trabajo>\kit_14\mods_b\gogeta_suelto), byte a byte.
 PLANTILLA_GOGETA = (b'[personaje]\nficha_nativa = 68    # Gogeta (ficha de combate del juego)\n'
                     b'forma_inicial = 3    # su forma fusionada\nnombre = "Gogeta"\n')
 
