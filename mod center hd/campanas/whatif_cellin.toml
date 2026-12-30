@@ -47,7 +47,7 @@ recompensa_it = "Costume: Cellin"
 recompensa_pt = "Traje: Cellin"
 recompensa_ja = "コスチューム：セルリン"
 
-requiere = [{ traje = 43, nombre = "Cellin" }]
+requiere = [{ traje = 43, paquete = "nova_cellin", nombre = "Cellin" }]
 traje_puesto = true      # con `jugador = 43` (cap. 3): alli lleva el traje premio nova_cellin
 
 # Dibujos propios, en 2D con el estilo de los del juego. nativo = retrato del juego mientras falte

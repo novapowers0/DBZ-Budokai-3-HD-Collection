@@ -16,7 +16,11 @@ busto_catalogo = "ghf_base"
 orden = 40
 dificultad = 4
 escena = "whatif_gohan_futuro_mini"
-requiere = [{ personaje = "GHF", paquete = "GHF", nombre_es = "Gohan del Futuro", nombre_en = "Future Gohan", nombre_fr = "Gohan du Futur", nombre_de = "Future Gohan", nombre_it = "Gohan del Futuro", nombre_pt = "Gohan do Futuro", nombre_ja = "未来の悟飯" }]
+requiere = [{ personaje = "GHF", paquete = "GHF", nombre_es = "Gohan del Futuro", nombre_en = "Future Gohan", nombre_fr = "Gohan du Futur", nombre_de = "Future Gohan", nombre_it = "Gohan del Futuro", nombre_pt = "Gohan do Futuro", nombre_ja = "未来の悟飯" },
+    { paquete = "traje_ghf_01_rit", nombre_es = "Armadura de Gohan del Futuro", nombre_en = "Future Gohan's battle armor" },
+    { paquete = "traje_ghf_02_piccolo", nombre_es = "Traje de Piccolo", nombre_en = "Piccolo outfit" },
+    { paquete = "traje_ghf_03_kaioshin", nombre_es = "Traje de Kaioshin", nombre_en = "Supreme Kai outfit" }
+]
 titulo_es = "La mano en la nuca"
 titulo_en = "The Hand on the Nape"
 titulo_fr = "La main sur la nuque"

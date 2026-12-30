@@ -354,8 +354,8 @@ constexpr int kMover = 2, kAceptar = 3, kAtras = 5, kNoPuede = 6;
 constexpr int kFilas = 4;   // las que caben a la vez
 constexpr uint32_t kElegida = 0x8245F140;   // casilla confirmada en la rueda (US y EU)
 
-// Panel del personaje que falta: se ofrece, esta apagado, no hay descarga, bajando, fallo, puesto (falta reiniciar) o no se pudo reiniciar.
-enum class Pide { No, Ofrece, Apagado, Nada, Baja, Fallo, Puesto, Cerrar };
+// Panel de los recursos que faltan para una historia.
+enum class Pide { No, Busca, Ofrece, Apagado, Nada, Baja, Fallo, Puesto, Cerrar };
 enum class Fase { Cerrado, Entrando, Abierto, Saliendo, Jugando };
 struct Vista_ {   // lo que dibuja el panel; con g_mu
   Fase fase = Fase::Cerrado;
@@ -538,7 +538,7 @@ bool Catalogo(uint8_t* base, Vista_& x, int paso = 0) {
   return true;
 }
 // Que se puede hacer con lo que le falta a la historia elegida.
-void AbrirPide(Vista_& x) {
+void AbrirPide(Vista_& x, bool consultar = false) {
   std::vector<std::string> bajar;
   bool apagado = false;
   for (const Falta& f : x.historias[size_t(x.sel)].faltan) {
@@ -549,7 +549,13 @@ void AbrirPide(Vista_& x) {
   if (bajar.empty()) { x.pide = apagado ? Pide::Apagado : Pide::Puesto; return; }
   const auto lista = dbz3::launcher::DescargasHistoria(bajar);
   for (const auto& p : lista) x.bytes += p.size;
-  x.pide = lista.empty() ? Pide::Nada : Pide::Ofrece;
+  if (!lista.empty()) {
+    x.pide = Pide::Ofrece;
+    return;
+  }
+  if (consultar && dbz3::launcher::PaquetesLista()->paquetes.empty())
+    dbz3::launcher::PaquetesLeerCatalogo(true);
+  x.pide = consultar ? Pide::Busca : Pide::Nada;
 }
 // Hacer lo que ofrece el panel: enciende lo apagado y baja lo que no este.
 void HacerPide(uint8_t* base, Vista_& x) {
@@ -682,6 +688,9 @@ void Rueda(PPCContext& ctx, uint8_t* base, uint32_t obj) {
         if (v.pide == Pide::Puesto) suena(kAceptar);
         else if (!e.codigo.empty()) suena(kNoPuede), v.pide = Pide::Fallo;
       }
+    } else if (v.pide == Pide::Busca) {
+      if (b.pulsado & (kTriangulo | kCirculo)) suena(kAtras), v.pide = Pide::No;
+      else if (!dbz3::launcher::GetPaquetes().leyendo) AbrirPide(v);
     } else if (v.pide != Pide::No) {
       const bool uno = v.pide == Pide::Nada || v.pide == Pide::Cerrar;
       if ((b.pulsado & (kTriangulo | kCirculo)) || ((b.pulsado & (kCruz | kStart)) && (uno || v.boton == 1))) suena(kAtras), v.pide = Pide::No;
@@ -693,7 +702,7 @@ void Rueda(PPCContext& ctx, uint8_t* base, uint32_t obj) {
       else if (v.info) v.info = false;
       else v.fase = Fase::Saliendo, v.desde_ms = Ms(), v.viste = -1;
     } else if (b.pulsado & (kCruz | kStart)) {
-      if (!h.faltan.empty()) suena(kAceptar), AbrirPide(v);
+      if (!h.faltan.empty()) suena(kAceptar), AbrirPide(v, true);
       else if (h.espera) suena(kNoPuede);
       else if (h.a_medias && v.pregunta < 0) suena(kAceptar), v.pregunta = 0, v.info = false;
       else suena(kAceptar), v.fase = Fase::Jugando, g_cuadros = 0, Negro(true);
@@ -1000,6 +1009,7 @@ void DibujarPide(const Lienzo& c, const Vista_& q, const Historia& h) {
   std::string texto;
   Rotulo hacer = rDescargar, no = rVolver;
   switch (q.pide) {
+    case Pide::Busca: texto = R(rPreparando); break;
     case Pide::Ofrece: texto = R(rDescargaAparte); break;
     case Pide::Apagado: texto = R(rApagado), hacer = rActivar; break;
     case Pide::Puesto: texto = R(rPuesto), hacer = rReiniciar, no = rLuego; break;
@@ -1013,6 +1023,7 @@ void DibujarPide(const Lienzo& c, const Vista_& q, const Historia& h) {
   const bool uno = q.pide == Pide::Nada || q.pide == Pide::Cerrar;
   c.Parrafo(934, 410, 32, uno || q.pide == Pide::Fallo ? kAmarillo : kBlanco, texto, 680, q.pide == Pide::Ofrece ? 104 : 140);
   if (q.pide == Pide::Ofrece) c.Letra(934, 522, 29, kCrema, Con(rTamano, mb(q.bytes)), 0, 680);
+  if (q.pide == Pide::Busca) return;
   for (int i = uno ? 1 : 0; i < 2; ++i) {
     const float y = 566 + 78.f * float(i);
     if (uno || i == q.boton) c.Caja(994, y, 560, 70, true);
@@ -1109,7 +1120,7 @@ void DibujarCatalogo(const Lienzo& c, const Vista_& q) {
   c.dl->AddRect(c.P(p0, 975), c.P(p1, 997), IM_COL32(200, 242, 251, 255), 7 * c.s, 0, 2.5f * c.s);
 
   float x = 892;
-  const bool uno = q.pide == Pide::Nada || q.pide == Pide::Cerrar || q.pide == Pide::Baja;
+  const bool uno = q.pide == Pide::Nada || q.pide == Pide::Cerrar || q.pide == Pide::Baja || q.pide == Pide::Busca;
   if (!uno) x += c.Boton(x, 1025, "A", R(q.pregunta >= 0 || q.pide != Pide::No ? rAceptar : !h.faltan.empty() ? rDescargar : rJugar)) + 34;
   x += c.Boton(x, 1025, "B", R(q.pide == Pide::Baja ? rCancelar : rAtras)) + 34;
   if (q.pregunta < 0 && q.pide == Pide::No) c.Boton(x, 1025, "X", R(rInfo));

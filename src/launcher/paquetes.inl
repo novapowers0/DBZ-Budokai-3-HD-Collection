@@ -16,7 +16,7 @@ std::function<void()> g_abrir_launcher;
 
 std::string PaqUrlCatalogo() {
   if (const char* t = std::getenv("DBZ3_TEST_PAQUETES_URL"); t && std::string(t).rfind("http://127.0.0.1:", 0) == 0) return t;
-  return kApiUrl + NovaRepo() + "/contents/paquetes.toml";
+  return NovaContentsUrl("paquetes.toml");
 }
 fs::path PaqTmp() { return ExeDir() / "novas_tmp"; }
 fs::path PaqToml() { return PaqTmp() / "paquetes.toml"; }
@@ -224,9 +224,25 @@ std::string PaqInstalaLista(const std::vector<Paquete>& lista, const std::string
 }
 
 fs::path DescargasToml() { return ExeDir() / "mod center hd" / "campanas" / "descargas.toml"; }
-// Origen y paquetes pedidos; sin paquetes si no hay origen o falta alguno.
-std::pair<std::string, std::vector<Paquete>> Descargas(const std::vector<std::string>& ids) {
-  std::vector<Paquete> todos, lista;
+struct DescargaHistoria {
+  std::string origen;
+  fs::path catalogo;
+  std::vector<Paquete> paquetes;
+};
+
+std::vector<Paquete> ElegirPaquetes(const std::vector<Paquete>& catalogo, const std::vector<std::string>& ids) {
+  std::vector<Paquete> lista;
+  for (const auto& id : ids) {
+    if (std::any_of(lista.begin(), lista.end(), [&](const Paquete& p) { return p.id == id; })) continue;
+    const auto it = std::find_if(catalogo.begin(), catalogo.end(), [&](const Paquete& p) { return p.id == id; });
+    if (it == catalogo.end()) return {};
+    lista.push_back(*it);
+  }
+  return lista;
+}
+
+DescargaHistoria DescargasLocales(const std::vector<std::string>& ids) {
+  std::vector<Paquete> todos;
   std::string origen;
   std::error_code ec;
   if (ids.empty() || !fs::is_regular_file(DescargasToml(), ec)) return {};
@@ -240,10 +256,14 @@ std::pair<std::string, std::vector<Paquete>> Descargas(const std::vector<std::st
   }
   while (!origen.empty() && (origen.back() == '/' || origen.back() == '\\')) origen.pop_back();
   if (origen.empty() || (origen.find("://") != std::string::npos && !VhdUrlValida(origen))) return {};   // http suelto, no
-  for (const Paquete& p : todos)
-    if (std::find(ids.begin(), ids.end(), p.id) != ids.end()) lista.push_back(p);
-  if (lista.size() != ids.size()) return {};
-  return {origen, lista};
+  return {origen, DescargasToml(), ElegirPaquetes(todos, ids)};
+}
+
+DescargaHistoria Descargas(const std::vector<std::string>& ids) {
+  if (ids.empty()) return {};
+  if (auto local = DescargasLocales(ids); !local.paquetes.empty()) return local;
+  const std::string url = PaqUrlCatalogo();
+  return {url.substr(0, url.rfind('/')), PaqToml(), ElegirPaquetes(PaquetesLista()->paquetes, ids)};
 }
 }  // namespace
 
@@ -301,10 +321,12 @@ void PaquetesInstalar(const std::vector<std::string>& ids) {
   }, ids.size() == 1 && ids[0] == "conversion");
 }
 
-std::vector<Paquete> DescargasHistoria(const std::vector<std::string>& ids) { return Descargas(ids).second; }
+std::vector<Paquete> DescargasHistoria(const std::vector<std::string>& ids) { return Descargas(ids).paquetes; }
 void DescargasHistoriaInstalar(const std::vector<std::string>& ids) {
-  if (const auto [origen, lista] = Descargas(ids); !lista.empty())
-    PaqTrabajo(false, [origen, lista] { return PaqInstalaLista(lista, origen, DescargasToml()); });
+  if (auto descarga = Descargas(ids); !descarga.paquetes.empty())
+    PaqTrabajo(false, [descarga = std::move(descarga)] {
+      return PaqInstalaLista(descarga.paquetes, descarga.origen, descarga.catalogo);
+    });
 }
 
 void PaquetesInstalarArchivo(const std::string& zip) {

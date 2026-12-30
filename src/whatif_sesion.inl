@@ -317,14 +317,24 @@ std::vector<Historia> Historias(uint8_t* base) {
           if (const int id = id_de(n); id >= 0 && id < 44) h.casillas.push_back(WheelSlot(base, id));
       if (const auto* a = t["requiere"].as_array())
         for (const auto& n : *a)
-          // { personaje = "..." } pide un personaje de mod; { traje = 43 }, que ese luchador tenga el traje premio de esta historia
-          if (const auto* r = n.as_table(); r && r->get("traje") && dbz3::roster::TrajePremio(uint32_t((*r)["traje"].value_or(-1)), mod) < 0)
-            falta("_", nombre_de(*r));
-          else if (r && r->get("personaje")) {
-            const std::string clave = Texto(*r, "personaje"), paquete = (*r)["paquete"].value_or(clave);
-            if (!clave.empty() && clave == quien) h.nombre = nombre_de(*r);
-            if (PaqueteDesactivado(paquete, mods) || !PersonajeGuionDisponible(id_de(*r->get("personaje")), mods))
-              falta(paquete.find_first_of("/\\:") == std::string::npos ? paquete : std::string("_"), nombre_de(*r));
+          if (const auto* r = n.as_table()) {
+            const auto marcar = [&](std::string paquete) {
+              if (paquete.empty() || paquete.find_first_of("/\\:") != std::string::npos ||
+                  paquete == "." || paquete == "..") paquete = "_";
+              falta(paquete, nombre_de(*r));
+            };
+            const std::string paquete = Texto(*r, "paquete");
+            if (const auto* personaje = r->get("personaje")) {
+              const std::string clave = Texto(*r, "personaje"), id = paquete.empty() ? clave : paquete;
+              if (!clave.empty() && clave == quien) h.nombre = nombre_de(*r);
+              if (PaqueteDesactivado(id, mods) || !PersonajeGuionDisponible(id_de(*personaje), mods)) marcar(id);
+            } else if (r->get("traje")) {
+              if (dbz3::roster::TrajePremio(uint32_t((*r)["traje"].value_or(-1)), mod) < 0) marcar(paquete);
+            } else if (!paquete.empty()) {
+              std::error_code ec;
+              if (!std::filesystem::is_directory(dbz3::ModsRoot() / std::filesystem::u8path(paquete), ec) ||
+                  PaqueteDesactivado(paquete, mods)) marcar(paquete);
+            }
           }
       if (const auto* j = t.get("jugador"))
         if (const int id = id_de(*j); j->is_string() || id < 0 || id >= 44) {   // de un mod, este puesto o no: va en su catalogo, no en el de un nativo

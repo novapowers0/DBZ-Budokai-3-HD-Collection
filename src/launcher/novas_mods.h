@@ -104,8 +104,8 @@ void PaquetesInstalar(const std::vector<std::string>& ids);
 void PaquetesInstalarArchivo(const std::string& zip);      // el paquete unico bajado a mano
 void PaquetesQuitar(const std::vector<std::string>& ids);
 void PaquetesCancelar();
-// Personajes que pide una historia What-If: mod center hd/campanas/descargas.toml, con los [[paquete]] de paquetes.toml y
-// `origen` = https://… o una carpeta de este PC. Vacio = sin origen o falta alguno: aun no se pueden descargar.
+// Recursos de What-If: catálogo de Nova o descargas.toml si la instalación tiene su propio catálogo.
+// Si falta algún recurso en el catálogo, no se ofrece una descarga parcial.
 std::vector<Paquete> DescargasHistoria(const std::vector<std::string>& ids);
 void DescargasHistoriaInstalar(const std::vector<std::string>& ids);   // GetPaquetes cuenta como va
 void CompactarRoster();        // comprime mods/_roster en segundo plano (paquetes.py compactar)

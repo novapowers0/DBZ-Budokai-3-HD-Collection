@@ -957,7 +957,8 @@ void LauncherDialog::HandleDroppedFiles() {
     test_nova = nullptr;
   }
   // DBZ3_TEST_PAQUETES (con DBZ3_TEST_TAB=5 y DBZ3_TEST_PAQUETES_URL): «todos», «saga:<id>» o ids con comas = instalar;
-  // «-id,id» = quitar; «archivo:<ruta>» = paquete unico. DBZ3_TEST_PAQUETES_CORTE=<s>: pulsa Cancelar a los <s> segundos.
+  // «-id,id» = quitar; «archivo:<ruta>» = paquete unico; «historia:id,id» = descargar dependencias de What-If.
+  // DBZ3_TEST_PAQUETES_CORTE=<s>: pulsa Cancelar a los <s> segundos.
   static const char* test_paq = std::getenv("DBZ3_TEST_PAQUETES");
   if (test_paq && *test_paq) {
     const std::string t = test_paq;
@@ -968,11 +969,18 @@ void LauncherDialog::HandleDroppedFiles() {
       test_paq = "";
     } else if (!cat->paquetes.empty() && !GetPaquetes().leyendo) {
       std::vector<std::string> ids;
-      const std::string busca = "," + (t[0] == '-' ? t.substr(1) : t) + ",";
-      for (const Paquete& p : cat->paquetes)
-        if ((t == "todos" && !p.saga.empty()) || t == "saga:" + p.saga || busca.find("," + p.id + ",") != std::string::npos)
-          ids.push_back(p.id);
-      t[0] == '-' ? PaquetesQuitar(ids) : PaquetesInstalar(ids);
+      const bool historia = t.starts_with("historia:");
+      if (historia) {
+        std::istringstream csv(t.substr(9));
+        for (std::string id; std::getline(csv, id, ',');) ids.push_back(std::move(id));
+        DescargasHistoriaInstalar(ids);
+      } else {
+        const std::string busca = "," + (t[0] == '-' ? t.substr(1) : t) + ",";
+        for (const Paquete& p : cat->paquetes)
+          if ((t == "todos" && !p.saga.empty()) || t == "saga:" + p.saga || busca.find("," + p.id + ",") != std::string::npos)
+            ids.push_back(p.id);
+        t[0] == '-' ? PaquetesQuitar(ids) : PaquetesInstalar(ids);
+      }
       test_paq = "";
       if (const char* c = std::getenv("DBZ3_TEST_PAQUETES_CORTE"))
         std::thread([s = std::atof(c)] {
@@ -4421,8 +4429,12 @@ void LauncherDialog::DrawNovasModsTab() {
   if (ModPipeline::RosterToolAvailable()) DrawMusicaT3();
   switch (GetNovaState()) {
     case NovaState::kNoKey:
-      ImGui::TextColored(kDragonOrangeDim, "%s", i18n::T("Llega en la proxima actualizacion del launcher.",
-                                                         "Coming in the next launcher update."));
+      ImGui::TextWrapped("%s", i18n::T("Coloca tu archivo de acceso novas_mods.key junto a dbz3.exe para abrir el catálogo de mods.",
+                                      "Place your novas_mods.key access file next to dbz3.exe to open the mod catalog."));
+      if (ImGui::Button(i18n::T("Reintentar", "Retry"))) {
+        RefreshNovaCatalog();
+        PaquetesLeerCatalogo(true);
+      }
       break;
     case NovaState::kLoading:
       ImGui::TextDisabled("%s", LoadingDots(i18n::T("Cargando la lista...", "Loading the list...")).c_str());
