@@ -1138,9 +1138,10 @@ void SonarPedidos(PPCContext& ctx, uint8_t* base) {
 struct RushSitio { bool dentro = false, atacante = false, guardado = false; float x = 0, z = 0; int vuelta = 0; };
 void RushSinSalto(uint8_t* base) {
   using namespace dbz3::combate;
-  if (!REXCVAR_GET(dbz3_rush_sin_salto) || dbz3::net::Session::Get().active()) return;   // nunca en online
   static RushSitio sitio[2];
-  if (const uint32_t st = BattleState(base); st < 4 || st > 7) {   // entre combates: el sitio de la pelea anterior no vale
+  // Descartar tambien el punto anterior si se apaga la opcion o se entra en una partida online.
+  const bool local = REXCVAR_GET(dbz3_rush_sin_salto) && !dbz3::net::Session::Get().active();
+  if (const uint32_t st = local ? BattleState(base) : 0; st < 4 || st > 7) {
     sitio[0] = sitio[1] = {};
     return;
   }
@@ -1168,9 +1169,13 @@ void RushSinSalto(uint8_t* base) {
     const float px = LoadF(base, x + 48), pz = LoadF(base, x + 56);
     const float dx = px - sitio[k].x, dz = pz - sitio[k].z;
     const float d = std::sqrt(dx * dx + dz * dz);
-    if (d <= 20.0f) continue;
-    StoreF(base, x + 48, sitio[k].x);
-    StoreF(base, x + 56, sitio[k].z);
+    if (!std::isfinite(d) || d <= 20.0f) continue;
+    // Igual que StepSlide, actualizar juntas las tres copias de la posicion.
+    // Si solo se cambia +48, el siguiente paso recupera la posicion del borde.
+    for (const uint32_t o : {48u, 64u, 80u}) {
+      StoreF(base, x + o, sitio[k].x);
+      StoreF(base, x + o + 8, sitio[k].z);
+    }
     static std::atomic<int> avisos{0};
     if (avisos.fetch_add(1) < 4)
       REXLOG_INFO("dbz3 combate: DR01: el lado {} vuelve a su sitio tras el Rush (estaba a {:.1f} u)", k + 1, d);
