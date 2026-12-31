@@ -184,7 +184,13 @@ def recoger(juego):
     """Retira de awo_tools/, mod center hd/ y mods_nativos/ las copias de res/conversion que sigan iguales."""
     base = os.path.join(juego, "res", "conversion")
     for p in archivos(base) if os.path.isdir(base) else ():
-        d = os.path.join(juego, os.path.relpath(p, base))
+        rel = os.path.relpath(p, base)
+        # La plantilla de «Desbloquear todo» pertenece también al juego base.
+        # Quitar o actualizar conversión no debe retirar sus dos archivos.
+        if rel.replace("\\", "/").casefold() in ("mods_nativos/partida_100/data.bin",
+                                                "mods_nativos/partida_100/dbz3.header"):
+            continue
+        d = os.path.join(juego, rel)
         if os.path.isfile(d) and os.path.getsize(d) == os.path.getsize(p) and sha256(d) == sha256(p):
             os.remove(d)
 
