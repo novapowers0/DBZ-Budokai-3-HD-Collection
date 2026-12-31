@@ -1008,7 +1008,7 @@ void SoltarRanuraVoz(PPCContext& ctx, uint8_t* base, uint32_t k) {
 void VocesCuadro(PPCContext& ctx, uint8_t* base) {
   ++g_rv_cuadro;
   const uint32_t g = REX_LOAD_U32(kGestorPtr);
-  const uint64_t pedidas = g_voces_mask.load();
+  const uint64_t pedidas = g_voces_mask.load() | dbz3::tag::VocesReservas();
   if (!g) {   // el gestor ya no existe (fin del combate): todo lo suyo se fue con el
     for (RanuraVoz& r : g_rv) if (r.estado) { if (r.ch >= 0) g_voz_slot[r.ch].store(-1); r = RanuraVoz{}; }
     return;

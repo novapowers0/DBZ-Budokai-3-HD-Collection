@@ -13,6 +13,7 @@ void TeleTecnicaDe(uint32_t id, bool activa);
 void TeleTecnica(PPCContext& ctx, uint8_t* base);
 
 bool InBattle();
+uint64_t VocesReservas();   // miembros que no tienen banco de voz al iniciar el combate local
 // Tiempo de caída del rival de Nave I; -1 si no es el actor que está reviviendo.
 int CaidaNave(uint32_t rival);
 // Muestra de dibujo de la reanimación PAL; unidades de 1/100 de barra.

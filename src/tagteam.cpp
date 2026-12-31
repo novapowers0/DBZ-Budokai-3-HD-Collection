@@ -48,6 +48,7 @@ extern int dbz3_torneo_lado_humano;   // roster_ext.cpp
 #include "tagteam_du.h"
 #include "iw_minijuegos.h"
 #include "tagteam_round.h"
+#include "tagteam_vidas.h"
 #include "form_selection_state.h"
 #include "ingame/tagteam_panel.h"
 #include "competitivo_iw_guardia.h"
@@ -144,6 +145,7 @@ struct Team {
   int active = 0;                  // miembro en combate
   std::array<float, 5> hp{};       // vida guardada de cada miembro
   std::array<float, 5> max_hp{};    // maximo observado con las capsulas de cada miembro
+  VidasGrupo vidas_grupo{};
   std::array<bool, 5> down{};      // caido
   Phase phase = Phase::kIdle;
   int target = -1;                 // miembro que entra
@@ -221,6 +223,7 @@ void RelayResourceChange() {
 // En combate: desde el reinicio de luchadores del inicio del combate (sub_82109638) hasta que
 // vuelve un menu del juego (OnScreen). Fuera de el, los bloques X son de un combate viejo.
 std::atomic<bool> g_in_battle{false};
+std::array<std::atomic<uint64_t>, 2> g_voces_reserva{};
 std::atomic<bool> g_coop{false};              // TAG05: dos mandos en el mismo equipo (el activo usa el suyo)
 std::atomic<uint32_t> g_frame{0};             // ticks del bucle principal
 std::atomic<uint32_t> g_fall_x{0};            // luchador tumbado por KO que aun tiene que salir despedido
@@ -500,6 +503,11 @@ void SwapFace(PPCContext& ctx, uint8_t* base, uint32_t x, Team& t, uint32_t id) 
   const int side = SideOf(base, x);
   const uint32_t hud = REX_LOAD_U32(kHudBase), sel = REX_LOAD_U32(x + kSel);
   if (side < 0 || !hud) return;
+  // El marcador lee el total de su propia copia de la selección (sub_820DB710,
+  // EU 820DB6C8), pero descuenta las vidas según el luchador que está en pantalla.
+  // Si el total se queda en 3, aparece «1/3» incluso con un solo Raditz.
+  if (sel && t.vidas_grupo.Repartidas())
+    REX_STORE_U16(hud + 3888 + 80 * uint32_t(side) + 30, REX_LOAD_U16(sel + 30));
   auto& faces = g_face[size_t(side)];
   if (t.new_face) {
     const uint32_t res = REX_LOAD_U32(t.new_face + 192);
@@ -1123,6 +1131,16 @@ void FinishSwap(PPCContext& ctx, uint8_t* base, uint32_t x, Team& t) {
   REX_STORE_U32(x + kNextForm, 0);
   const uint32_t sel = REX_LOAD_U32(x + kSel);
   if (sel) {
+    // #90. El relevo reutiliza la selección del titular. Si este era un grupo,
+    // sub_8211C098 pedía la reaparición 30 también al caer Raditz, cuyo guion
+    // solo tiene 21 entradas. Guardar el reparto para cuando vuelva el grupo.
+    const uint32_t anterior = REX_LOAD_U16(sel + 16);
+    VidasGrupo vidas{uint16_t(REX_LOAD_U16(sel + 30)), REX_LOAD_U32(sel + 36), REX_LOAD_U32(sel + 40)};
+    if (t.vidas_grupo.Relevo(anterior, id, vidas)) {
+      REX_STORE_U16(sel + 30, vidas.cantidad);
+      REX_STORE_U32(sel + 36, vidas.inicial);
+      REX_STORE_U32(sel + 40, vidas.maxima);
+    }
     REX_STORE_U16(sel + 16, uint16_t(id));
     REX_STORE_U16(sel + 20, 0);
     REX_STORE_U16(sel + 22, 0);
@@ -2362,6 +2380,9 @@ void Tick(PPCContext& ctx, uint8_t* base) {
 }
 
 bool InBattle() { return g_in_battle.load(); }
+uint64_t VocesReservas() {
+  return InBattle() ? (g_voces_reserva[0].load() | g_voces_reserva[1].load()) : 0;
+}
 int CaidaNave(uint32_t rival) {
   if (!rival || g_nave_x.load() != rival) return -1;
   const uint32_t ini = g_nave_ko.load(), ahora = g_frame.load();
@@ -2693,6 +2714,11 @@ DBZ3_HOOK(sub_82109638, dbz3eu_sub_82109738) {
       }
       // ponytail: en un asalto nuevo del mismo combate los efectos guardados se pierden sin soltar (unos
       // nodos del juego); soltarlos aqui si algun dia hay combates de varios asaltos con equipos
+      uint64_t reservas = 0;
+      if (t.ids.size() >= 2 && dbz3::net::Session::Get().link() == dbz3::net::Link::kIdle)
+        for (const int id : t.ids)
+          if (id != now && id >= 0 && id < 44) reservas |= uint64_t{1} << id;
+      dbz3::tag::g_voces_reserva[size_t(p)] = reservas;
       t.tech_owner = t.active;   // la ranura del juego tiene los del que empieza
       if (p == 0 && plan.personal && antes.tech_owner >= 0) t.tech_owner = antes.tech_owner;
       if (t.du && t.active > 0) t.pending = 0;   // vuelve a salir el protagonista (pending_until 0 = cuando pueda)
@@ -2946,6 +2972,7 @@ DBZ3_HOOK_EU(sub_82103908) {
 DBZ3_HOOK_EU(sub_82126A10) {
   orig(ctx, base);
   std::lock_guard<std::mutex> lock(dbz3::tag::g_mu);
+  for (auto& mask : dbz3::tag::g_voces_reserva) mask = 0;
   int freed = 0;
   for (int p = 0; p < 2; ++p) {
     auto& t = dbz3::tag::g_team[size_t(p)];
@@ -3026,8 +3053,32 @@ static bool KeepSlot(uint8_t* base, uint32_t x, uint32_t slot, uint32_t lr, cons
               REX_LOAD_U32(x + 4604), REX_LOAD_U32(x + 7608), REX_LOAD_U32(x + 7636), REX_LOAD_U16(x + 3244));
   return true;
 }
+// sub_82122488 (EU 82122590) acaba de escribir el descriptor de esta voz.
+// Sus bancos 3/4 siguen siendo los de los titulares incluso tras el relevo.
+// Elegir aquí el banco de la reserva ya cargado para que volumen, reproducción
+// y parada compartan el descriptor. No se toca el banco general del combate.
+DBZ3_HOOK(sub_82092398, dbz3eu_sub_820922E0) {
+  if (ctx.lr == dbz3::GuestAddr(0x82122554u, 0x8212265Cu) && dbz3::tag::InBattle()) {
+    const uint32_t d = ctx.r3.u32, banco = REX_LOAD_U32(d);
+    if (banco == 3 || banco == 4) {
+      const auto lado = banco - 3;
+      const uint64_t reservas = dbz3::tag::g_voces_reserva[lado].load();
+      const uint32_t x = reservas ? dbz3::tag::Fighter(base, int(lado)) : 0;
+      const uint32_t id = x ? REX_LOAD_U32(x + dbz3::tag::kId) : 64;
+      if (id < 64 && (reservas & (uint64_t{1} << id))) {
+        if (const int voz = dbz3::combate::SlotVoz(int(id)); voz >= 5 && voz < 16) {
+          REX_STORE_U32(d, uint32_t(voz));
+          if (REXCVAR_GET(dbz3_tag_trace))
+            REXLOG_INFO("dbz3 tag: voz lado {} id {} banco {} sonido {}", lado + 1, id, voz, REX_LOAD_U32(d + 12));
+        }
+      }
+    }
+  }
+  orig(ctx, base);
+}
+
 // #90: al empezar una escena de golpe (sub_820FBB38 -> sub_821093C8) el juego enlaza la animacion a los 8 huecos de modelo.
-// Antes suelta los que no se usan, menos con Super Buu (id 42, guarda sus absorciones): ahi seguia el companero a medio
+// Antes suelta los que no se usan, salvo en el caso observado con Saibaman (id 42). Ahi seguia el companero a medio
 // cargar, aun sin esqueleto (+4 nulo), y el juego se cerraba. Su animacion se enlaza cuando termina la carga (sub_8210E618).
 DBZ3_HOOK_EU(sub_8208D2C8) {
   if (!REX_LOAD_U32(ctx.r3.u32 + 4)) {

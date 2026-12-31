@@ -27,6 +27,8 @@ Durante el juego, **F1** abre los ajustes rápidos y **F3** muestra los FPS.
 2. Extrae el ZIP entero sobre el juego instalado. Conserva los datos de tu disco y sustituye juntos el ejecutable, las DLL y los demás archivos del paquete. Si usas el Kit, extrae después el ZIP del Kit de la misma versión.
 3. En el primer arranque, los ajustes incluidos en la migración solo cambian si seguían en su valor de serie antiguo. Los archivos obsoletos de la lista pasan a `_respaldo_actualizacion/`. Guarda también tu copia manual.
 
+Si te quedaste en el combate 5 de **Misión 100**, vuelve a intentarlo con Super Buu. Al entrar Raditz, el marcador y la voz cambian con él. Derrotarlo ya no activa la reaparición de un Saibaman.
+
 ## What-If y mods
 
 1. Abre **Nova’s Mods** en el lanzador. Para usar el catálogo privado necesitas acceso autorizado. Si ya tienes tu archivo de acceso, coloca `novas_mods.key` junto a `dbz3.exe` y pulsa **Reintentar**. El ZIP del juego no incluye ese archivo.
@@ -66,6 +68,8 @@ Si se interrumpe el cambio, pulsa **Restaurar mi partida** antes de volver a des
 Check **Assets** for Linux amd64 (**beta**, Vulkan) and Apple Silicon (**experimental**) builds. [Linux guide](https://github.com/novapowers0/DBZ-Budokai-3-HD-Collection/blob/master/docs/LINUX.md)
 
 In game, **F1** opens quick settings and **F3** shows FPS.
+
+If you got stuck on fight 5 of **Mission 100**, try the fight with Super Buu again. When Raditz tags in, the life counter and voice now switch with him. Defeating him no longer triggers a Saibaman respawn.
 
 ### What-If stories and mods
 
