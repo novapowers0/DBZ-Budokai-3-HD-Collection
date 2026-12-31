@@ -4446,6 +4446,10 @@ void LauncherDialog::DrawNovasModsTab() {
   if (ModPipeline::RosterToolAvailable()) DrawPackIW();   // necesita el Kit (importar.py)
   if (ModPipeline::RosterToolAvailable()) DrawMusicaT3();
   switch (GetNovaState()) {
+    case NovaState::kInvalidConfig:
+      ImGui::TextWrapped("%s", i18n::T("Revisa novas_mods_publico.toml y reinicia el juego.",
+                                      "Check novas_mods_publico.toml and restart the game."));
+      break;
     case NovaState::kNoKey:
       ImGui::TextWrapped("%s", i18n::T("Coloca tu archivo de acceso novas_mods.key junto a dbz3.exe para abrir el catálogo de mods.",
                                       "Place your novas_mods.key access file next to dbz3.exe to open the mod catalog."));
@@ -4461,7 +4465,10 @@ void LauncherDialog::DrawNovasModsTab() {
       ImGui::TextColored(kDragonOrangeDim, "%s", i18n::T("No se pudo cargar la lista. Comprueba tu conexion.",
                                                          "The list could not be loaded. Check your connection."));
       ImGui::SameLine();
-      if (ImGui::Button(i18n::T("Reintentar", "Retry"))) RefreshNovaCatalog();
+      if (ImGui::Button(i18n::T("Reintentar", "Retry"))) {
+        RefreshNovaCatalog();
+        PaquetesLeerCatalogo(true);
+      }
       if (const std::string why = dbz3::launcher::LastNetworkError(); !why.empty()) {
         ImGui::TextDisabled(i18n::T("Detalle tecnico: %s", "Technical detail: %s"), why.c_str());
       }
@@ -6594,7 +6601,16 @@ void LauncherDialog::DrawPaquetes() {
       ImGui::TextDisabled("%s", LoadingDots(i18n::T("Cargando la lista...", "Loading the list...")).c_str());
       return;
     }
-    ImGui::TextColored(kGold, "%s", i18n::T("Lista no disponible ahora mismo.", "List not available right now."));
+    if (e.catalogo == NovaState::kInvalidConfig) {
+      ImGui::TextWrapped("%s", i18n::T("Revisa novas_mods_publico.toml y reinicia el juego.",
+                                      "Check novas_mods_publico.toml and restart the game."));
+      return;
+    }
+    if (e.catalogo == NovaState::kNoKey)
+      ImGui::TextWrapped("%s", i18n::T("Coloca tu archivo de acceso novas_mods.key junto a dbz3.exe para abrir el catálogo de mods.",
+                                      "Place your novas_mods.key access file next to dbz3.exe to open the mod catalog."));
+    else
+      ImGui::TextColored(kGold, "%s", i18n::T("Lista no disponible ahora mismo.", "List not available right now."));
     ImGui::SameLine();
     if (ImGui::SmallButton(i18n::T("Reintentar", "Retry"))) PaquetesLeerCatalogo(true);
   };

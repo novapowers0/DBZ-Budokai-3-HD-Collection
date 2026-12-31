@@ -218,7 +218,8 @@ int Luchador(uint32_t casilla) {
 
 // Las historias vienen como texto (mod center hd/campanas/whatif_*.toml): el arte del juego que usan se saca de la copia de
 // cada uno al montarlas. Mod montado = su campana.toml es mas nuevo que el texto.
-std::atomic<int> g_preparando{0};   // 1 en marcha, 3 fallo
+std::atomic<int> g_preparando{0};   // 0 sin cambios, 1 en marcha, 2 volver a abrir, 3 fallo
+int EstadoMontaje() { return g_preparando.load(); }
 std::map<std::string, std::filesystem::path> Fuentes() {
   std::map<std::string, std::filesystem::path> out;
   std::error_code ec;
@@ -258,7 +259,7 @@ void Preparar() {
     std::filesystem::create_directories(Ruta("whatif.log").parent_path(), ec);
     const bool ok = dbz3::heroe_ui::CorrerPython(dbz3::ModsRoot().parent_path() / "mod center hd" / "campana.py",
         L"--us \"" + us.wstring() + L"\" --mods \"" + dbz3::ModsRoot().wstring() + L"\" whatifs", Ruta("whatif.log"));
-    g_preparando = ok ? 0 : 3;
+    g_preparando = ok ? 2 : 3;
     if (ok) REXLOG_INFO("dbz3 whatif: historias preparadas; se juegan al reiniciar");
     else REXLOG_WARN("dbz3 whatif: alguna historia no se pudo preparar (detalle en {})", Ruta("whatif.log").string());
   }).detach();

@@ -28,7 +28,7 @@ A native port of *Dragon Ball Z: Budokai 3 HD Collection* (Xbox 360), built with
 
 ## Complete save
 
-From **Home**, open **100% save** beside **PLAY**. Using the complete save **replaces your original Budokai 3 progress**. The launcher backs up your save first. Open the same option and choose **Restore my save** to go back to the save from before the last unlock. Install **Conversion tools and data** from **Nova's Mods** when available if the unlock data is missing. [Unlock and restore guide](RELEASE_README.md#complete-save)
+From **Home**, open **100% save** beside **PLAY**. Using the complete save **replaces your original Budokai 3 progress**. The launcher backs up your save first. Open the same option and choose **Restore my save** to go back to the save from before the last unlock. If the two unlock files are missing, extract `mods_nativos/partida_100` again from the corrected game ZIP. [Unlock and restore guide](RELEASE_README.md#complete-save)
 
 ## What you can play
 

@@ -18,6 +18,9 @@ para actualizar juntos dbz3.exe, las DLL y el resto de archivos del paquete.
 La opción Partida al 100% sustituye tu progreso del Budokai 3 original si
 confirmas el cambio. Consulta «Partida completa» en RELEASE_README.md.
 
+Para descargar a Gohan del Futuro y sus trajes, consulta «What-If y mods»
+en RELEASE_README.md. El catálogo privado requiere acceso a Nova's Mods.
+
 EN | GET STARTED
 
 1. Extract the whole Windows ZIP to a writable folder.
@@ -31,4 +34,7 @@ user data. Extract the whole new ZIP over the game so dbz3.exe, the DLLs and
 the other bundled files are updated together.
 
 Using the complete save replaces your original Budokai 3 progress.
-See «Complete save» in RELEASE_README.md for the download and restore steps.
+See «Complete save» in RELEASE_README.md for the unlock and restore steps.
+
+For Future Gohan and his outfits, see «What-If stories and mods» in
+RELEASE_README.md. The private catalog requires access to Nova's Mods.

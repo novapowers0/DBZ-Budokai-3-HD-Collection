@@ -1,6 +1,6 @@
 # DBZ Budokai 3 HD Collection · Guía de la 1.5.8.1
 
-[Instalar](#instalar-en-windows) · [Actualizar](#actualizar) · [Partida completa](#partida-completa) · [Kit](#kit-de-modding) · [English](#english)
+[Instalar](#instalar-en-windows) · [Actualizar](#actualizar) · [What-If y mods](#what-if-y-mods) · [Partida completa](#partida-completa) · [Kit](#kit-de-modding) · [English](#english)
 
 Necesitas tu propia copia de *Dragon Ball Z: Budokai 3 HD Collection* para Xbox 360. El port admite las versiones USA y europea.
 
@@ -26,6 +26,13 @@ Durante el juego, **F1** abre los ajustes rápidos y **F3** muestra los FPS.
 1. Cierra el juego y el lanzador. Copia a una carpeta de respaldo `dbz3_user.toml`, `mods/` y la carpeta de datos de usuario que indica el lanzador.
 2. Extrae el ZIP entero sobre el juego instalado. Conserva los datos de tu disco y sustituye juntos el ejecutable, las DLL y los demás archivos del paquete. Si usas el Kit, extrae después el ZIP del Kit de la misma versión.
 3. En el primer arranque, los ajustes incluidos en la migración solo cambian si seguían en su valor de serie antiguo. Los archivos obsoletos de la lista pasan a `_respaldo_actualizacion/`. Guarda también tu copia manual.
+
+## What-If y mods
+
+1. Abre **Nova’s Mods** en el lanzador. Para usar el catálogo privado necesitas acceso autorizado. Si ya tienes tu archivo de acceso, coloca `novas_mods.key` junto a `dbz3.exe` y pulsa **Reintentar**. El ZIP del juego no incluye ese archivo.
+2. Con **Historias extra** activado, entra en **Universo Dragón → What-If**. Si aparece **Preparando**, deja el juego abierto. Puede tardar unos minutos. Cuando aparezca **Reinicia el juego**, guarda tu progreso, cierra el juego y vuelve a abrirlo.
+3. Para jugar con **Gohan del Futuro**, abre el catálogo de un personaje y cambia al de Gohan del Futuro con **LB/RB**. En **La mano en la nuca**, elige **Descargar** para obtener el personaje y los trajes que te falten o **Activar** si estaban desactivados. Reinicia cuando se indique y vuelve a la historia.
+4. Si se corta la conexión, comprueba el acceso y pulsa **Reintentar**. Desde **Mods** puedes revisar lo instalado. Guarda dentro de la historia antes de salir para continuarla la próxima vez.
 
 ## Partida completa
 
@@ -59,6 +66,13 @@ Si se interrumpe el cambio, pulsa **Restaurar mi partida** antes de volver a des
 Check **Assets** for Linux amd64 (**beta**, Vulkan) and Apple Silicon (**experimental**) builds. [Linux guide](https://github.com/novapowers0/DBZ-Budokai-3-HD-Collection/blob/master/docs/LINUX.md)
 
 In game, **F1** opens quick settings and **F3** shows FPS.
+
+### What-If stories and mods
+
+1. Open **Nova’s Mods** in the launcher. The private catalog requires authorized access. If you already have your access file, place `novas_mods.key` next to `dbz3.exe` and choose **Retry**. The game ZIP does not include that file.
+2. With **Extra stories** enabled, go to **Dragon Universe → What-If**. If you see **Preparing**, leave the game open for a few minutes. When it shows **Restart needed**, save your progress, close the game and reopen it.
+3. Open a character’s catalog and use **LB/RB** to switch to **Future Gohan**. Select **The Hand on the Nape**. Choose **Download** to get the missing fighter and outfits or **Turn on** if they were disabled. Restart when prompted and return to the story.
+4. If the connection drops, check your access and choose **Try again**. You can review your installations under **Mods**. Save in the story before leaving to continue it next time.
 
 ### Complete save
 

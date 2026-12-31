@@ -36,7 +36,7 @@ struct NovaMod {
                                       // this one moves them to mods_respaldo, so only one is active
 };
 
-enum class NovaState { kNoKey, kLoading, kReady, kFailed };
+enum class NovaState { kNoKey, kLoading, kReady, kFailed, kInvalidConfig };
 
 // Fetches the catalog once (background thread). Safe every frame.
 void StartNovaCatalog();
@@ -83,6 +83,7 @@ struct PaquetesCatalogo {
   std::vector<Paquete> paquetes;   // "another_road" va aqui, sin saga
 };
 struct PaquetesEstado {
+  NovaState catalogo = NovaState::kLoading;
   bool leyendo = false, trabajando = false, cancelando = false;
   bool another_road = false;   // el trabajo (o el ultimo mensaje) es de esa tarjeta
   bool conversion = false;     // muestra el progreso en Herramientas, no en Personajes

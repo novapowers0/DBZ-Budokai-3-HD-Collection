@@ -11,6 +11,7 @@ std::shared_ptr<const PaquetesCatalogo> g_paq_cat = std::make_shared<PaquetesCat
 PaquetesEstado g_paq;                       // con g_paq_mu
 std::atomic<bool> g_paq_busy{false}, g_paq_cancelar{false}, g_paq_leyendo{false}, g_paq_leido{false};
 std::atomic<int> g_paq_gen{1};
+std::atomic<NovaState> g_paq_estado{NovaState::kLoading};
 std::atomic<bool> g_ar_pedido{false};
 std::function<void()> g_abrir_launcher;
 
@@ -274,7 +275,10 @@ void PaquetesLeerCatalogo(bool otra_vez) {
   if ((g_paq_leido && !otra_vez) || g_paq_busy || g_paq_leyendo.exchange(true)) return;
   g_paq_leido = true;
   std::thread([] {
-    if (!PaqLeer()) REXLOG_WARN("dbz3 paquetes: no se pudo leer el catalogo");
+    const auto acceso = PaqUrlCatalogo().starts_with("http://127.0.0.1:") ? NovaState::kReady : CatalogAccess();
+    const auto estado = acceso != NovaState::kReady ? acceso : PaqLeer() ? NovaState::kReady : NovaState::kFailed;
+    if (estado == NovaState::kFailed) REXLOG_WARN("dbz3 paquetes: no se pudo leer el catalogo");
+    g_paq_estado = estado;
     ++g_paq_gen;
     g_paq_leyendo = false;
   }).detach();
@@ -289,6 +293,7 @@ PaquetesEstado GetPaquetes() {
   std::lock_guard<std::mutex> lock(g_paq_mu);
   PaquetesEstado e = g_paq;
   e.leyendo = g_paq_leyendo;
+  e.catalogo = e.leyendo ? NovaState::kLoading : g_paq_estado.load();
   e.trabajando = g_paq_busy;
   e.cancelando = g_paq_cancelar;
   e.generacion = g_paq_gen;

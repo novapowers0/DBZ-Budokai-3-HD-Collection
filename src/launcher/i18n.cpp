@@ -38,6 +38,8 @@ struct Entry {
 // Secciones traducidas en C++ para los cinco idiomas, incluidos PT y JA.
 struct FullEntry { const char *es, *it, *de, *fr, *pt, *ja; };
 static const FullEntry kFullTable[] = {
+    {"Revisa novas_mods_publico.toml y reinicia el juego.", "Controlla novas_mods_publico.toml e riavvia il gioco.", "Prüfe novas_mods_publico.toml und starte das Spiel neu.", "Vérifie novas_mods_publico.toml et relance le jeu.", "Verifique novas_mods_publico.toml e reinicie o jogo.", "novas_mods_publico.toml を確認し、ゲームを再起動してください。"},
+    {"Coloca tu archivo de acceso novas_mods.key junto a dbz3.exe para abrir el catálogo de mods.", "Per aprire il catalogo, metti il tuo file di accesso novas_mods.key accanto a dbz3.exe.", "Lege deine Zugangsdatei novas_mods.key neben dbz3.exe, um den Mod-Katalog zu öffnen.", "Place ton fichier d’accès novas_mods.key à côté de dbz3.exe pour ouvrir le catalogue de mods.", "Para abrir o catálogo de mods, coloque seu arquivo de acesso novas_mods.key ao lado de dbz3.exe.", "MODカタログを開くには、アクセス用の novas_mods.key を dbz3.exe と同じ場所に置いてください。"},
     {"Autoequipar cápsulas", "Equipaggia capsule auto", "Kapseln autom. ausrüsten", "Équiper les capsules auto", "Equipar cápsulas auto", "カプセル自動装備"},
     {"Avisos extra", "Avvisi extra", "Zusatzhinweise", "Alertes supplémentaires", "Avisos extras", "追加通知"},
     {"What-If: equipa automáticamente las cápsulas nuevas.", "What-If: equipaggia automaticamente le nuove capsule.", "What-If: Neue Kapseln automatisch ausrüsten.", "What-If : équipe automatiquement les nouvelles capsules.", "What-If: equipa as novas cápsulas automaticamente.", "What-If：新しいカプセルを自動で装備します。"},

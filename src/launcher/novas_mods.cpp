@@ -81,7 +81,9 @@ const std::string& NovaRepo() {
   static const std::string repo = []() -> std::string {
     const fs::path config = ExeDir() / "novas_mods_publico.toml";
     std::error_code ec;
-    if (!fs::is_regular_file(config, ec)) return kPrivateRepo;
+    // A configured mirror must never fall back to the private repository on error.
+    if (!fs::exists(config, ec)) return ec ? std::string() : kPrivateRepo;
+    if (!fs::is_regular_file(config, ec)) return {};
     try {
       const auto table = toml::parse_file(rex::path_to_utf8(config));
       const std::string name = table["repo"].value_or(std::string());
@@ -94,10 +96,11 @@ const std::string& NovaRepo() {
       };
       if (slash != std::string::npos && slug(std::string_view(name).substr(0, slash)) &&
           slug(std::string_view(name).substr(slash + 1))) return "/repos/" + name;
-    } catch (const std::exception& ex) {
-      REXLOG_WARN("dbz3: configuración de Nova's Mods ilegible ({})", ex.what());
+    } catch (const std::exception&) {
+      // The parser error can contain lines from the local configuration.
     }
-    return kPrivateRepo;
+    REXLOG_WARN("dbz3: configuración de Nova's Mods no válida");
+    return {};
   }();
   return repo;
 }
@@ -119,11 +122,13 @@ const std::string& NovaTestUrl() {
 
 std::string NovaContentsUrl(const std::string& file) {
   if (!NovaTestUrl().empty()) return NovaTestUrl() + "/" + file;
+  if (NovaRepo().empty()) return {};
   return kApiUrl + NovaRepo() + "/contents/" + file;
 }
 
 std::string NovaAssetUrl(long long id) {
   if (!NovaTestUrl().empty()) return NovaTestUrl() + "/assets/" + std::to_string(id);
+  if (NovaRepo().empty()) return {};
   return kApiUrl + NovaRepo() + "/releases/assets/" + std::to_string(id);
 }
 
@@ -165,10 +170,17 @@ std::string Pick(const std::map<std::string, std::string>& m) {
   return {};
 }
 
+NovaState CatalogAccess() {
+  if (!NovaTestUrl().empty()) return NovaState::kReady;
+  if (NovaRepo().empty()) return NovaState::kInvalidConfig;
+  if (NovaRepo() == kPrivateRepo && Token().empty()) return NovaState::kNoKey;
+  return NovaState::kReady;
+}
+
 void Fetch() {
   if (g_inflight.exchange(true)) return;
-  if (NovaTestUrl().empty() && NovaRepo() == kPrivateRepo && Token().empty()) {
-    g_state = NovaState::kNoKey;
+  if (const auto access = CatalogAccess(); access != NovaState::kReady) {
+    g_state = access;
     g_inflight = false;
     return;
   }

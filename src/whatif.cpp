@@ -355,7 +355,7 @@ constexpr int kFilas = 4;   // las que caben a la vez
 constexpr uint32_t kElegida = 0x8245F140;   // casilla confirmada en la rueda (US y EU)
 
 // Panel de los recursos que faltan para una historia.
-enum class Pide { No, Busca, Ofrece, Apagado, Nada, Baja, Fallo, Puesto, Cerrar };
+enum class Pide { No, Busca, Catalogo, Origen, Ofrece, Apagado, Nada, Baja, Fallo, Puesto, Cerrar };
 enum class Fase { Cerrado, Entrando, Abierto, Saliendo, Jugando };
 struct Vista_ {   // lo que dibuja el panel; con g_mu
   Fase fase = Fase::Cerrado;
@@ -555,7 +555,12 @@ void AbrirPide(Vista_& x, bool consultar = false) {
   }
   if (consultar && dbz3::launcher::PaquetesLista()->paquetes.empty())
     dbz3::launcher::PaquetesLeerCatalogo(true);
-  x.pide = consultar ? Pide::Busca : Pide::Nada;
+  if (consultar) x.pide = Pide::Busca;
+  else {
+    const auto estado = dbz3::launcher::GetPaquetes().catalogo;
+    x.pide = estado == dbz3::launcher::NovaState::kReady ? Pide::Nada :
+             estado == dbz3::launcher::NovaState::kInvalidConfig ? Pide::Origen : Pide::Catalogo;
+  }
 }
 // Hacer lo que ofrece el panel: enciende lo apagado y baja lo que no este.
 void HacerPide(uint8_t* base, Vista_& x) {
@@ -692,9 +697,13 @@ void Rueda(PPCContext& ctx, uint8_t* base, uint32_t obj) {
       if (b.pulsado & (kTriangulo | kCirculo)) suena(kAtras), v.pide = Pide::No;
       else if (!dbz3::launcher::GetPaquetes().leyendo) AbrirPide(v);
     } else if (v.pide != Pide::No) {
-      const bool uno = v.pide == Pide::Nada || v.pide == Pide::Cerrar;
+      const bool uno = v.pide == Pide::Nada || v.pide == Pide::Origen || v.pide == Pide::Cerrar;
       if ((b.pulsado & (kTriangulo | kCirculo)) || ((b.pulsado & (kCruz | kStart)) && (uno || v.boton == 1))) suena(kAtras), v.pide = Pide::No;
-      else if (b.pulsado & (kCruz | kStart)) suena(kAceptar), HacerPide(base, v);
+      else if (b.pulsado & (kCruz | kStart)) {
+        suena(kAceptar);
+        if (v.pide == Pide::Catalogo) AbrirPide(v, true);
+        else HacerPide(base, v);
+      }
       else if ((b.repite & (kArriba | kAbajo)) && !uno) suena(kMover), v.boton ^= 1;
     } else if (b.pulsado & (kTriangulo | kCirculo)) {
       suena(kAtras);
@@ -787,10 +796,10 @@ namespace S = dbz3::ingame::style;
 constexpr ImU32 kBlanco = IM_COL32(255, 255, 255, 255), kAmarillo = IM_COL32(255, 214, 40, 255), kTurquesa = IM_COL32(96, 232, 246, 255),
                 kVerde = IM_COL32(96, 232, 104, 255), kGris = IM_COL32(172, 178, 192, 255), kNegro = IM_COL32(0, 0, 0, 255), kCrema = IM_COL32(238, 226, 176, 255), kNaranja = IM_COL32(255, 168, 32, 255);
 
-enum Rotulo { rSelecciona, rCatalogo, rHistorias, rDisponible, rCompletada, rBloqueada, rAMedias, rDificultad, rRecompensa, rProgreso, rJugar,
+enum Rotulo { rSelecciona, rCatalogo, rHistorias, rDisponible, rCompletada, rAMedias, rDificultad, rRecompensa, rProgreso, rJugar,
               rAtras, rInfo, rFalta, rNinguna, rContinuar, rDeNuevo, rPregunta, rAceptar, rPreparando, rReinicia, rFallo, rPuesta, rNoCabe, rGuardada, rJuegasCon,
               rDescargaAparte, rTamano, rDescargar, rVolver, rBajando, rVan, rInstalando, rCancelar, rNoHay, rPuesto, rReiniciar, rLuego, rApagado, rActivar,
-              rRed, rDanado, rEspacio, rSinInstalar, rReintentar, rTotal };
+              rRed, rDanado, rEspacio, rSinInstalar, rReintentar, rEnPreparacion, rAlReiniciar, rErrorPreparar, rConsultando, rSinAcceso, rOrigenInvalido, rSinCatalogo, rTotal };
 // es, en, fr, de, it, pt, ja
 const char* const kTexto[rTotal][7] = {
     {"Selecciona una historia", "Select a story", "Choisis une histoire", "Wähle eine Geschichte", "Scegli una storia", "Escolhe uma história", "物語を選択"},
@@ -798,7 +807,6 @@ const char* const kTexto[rTotal][7] = {
     {"Historias What-If", "What-If Stories", "Histoires What-If", "What-If-Geschichten", "Storie What-If", "Histórias What-If", "IFストーリー"},
     {"Disponible", "Available", "Disponible", "Verfügbar", "Disponibile", "Disponível", "プレイ可能"},
     {"Completada", "Completed", "Terminée", "Abgeschlossen", "Completata", "Concluída", "クリア済み"},
-    {"Bloqueada", "Locked", "Verrouillée", "Gesperrt", "Bloccata", "Bloqueada", "ロック中"},
     {"A medias", "In progress", "En cours", "Begonnen", "In corso", "Em curso", "進行中"},
     {"Dificultad", "Difficulty", "Difficulté", "Schwierigkeit", "Difficoltà", "Dificuldade", "難易度"},
     {"Recompensa: %s", "Reward: %s", "Récompense : %s", "Belohnung: %s", "Ricompensa: %s", "Recompensa: %s", "報酬：%s"},
@@ -812,8 +820,8 @@ const char* const kTexto[rTotal][7] = {
     {"Empezar de nuevo", "Start over", "Recommencer", "Neu beginnen", "Ricomincia", "Começar de novo", "はじめから"},
     {"Esta historia está a medias", "This story is in progress", "Cette histoire est en cours", "Diese Geschichte ist begonnen", "Questa storia è in corso", "Esta história está em curso", "この物語は進行中です"},
     {"Aceptar", "OK", "Valider", "OK", "Conferma", "Aceitar", "決定"},
-    {"El juego la está preparando. Tarda un minuto.", "The game is getting it ready. It takes a minute.", "Le jeu la prépare. Cela prend une minute.", "Das Spiel bereitet sie vor. Das dauert eine Minute.", "Il gioco la sta preparando. Ci vuole un minuto.", "O jogo está a prepará-la. Demora um minuto.", "準備中です。1分ほどお待ちください。"},
-    {"Ya está lista: cierra el juego y vuelve a abrirlo para jugarla.", "It's ready: close the game and open it again to play it.", "Elle est prête : ferme le jeu et relance-le pour y jouer.", "Sie ist bereit: Starte das Spiel neu, um sie zu spielen.", "È pronta: chiudi il gioco e riaprilo per giocarla.", "Está pronta: fecha o jogo e volta a abri-lo para a jogar.", "準備完了。ゲームを再起動すると遊べます。"},
+    {"Preparando historias. Puede tardar varios minutos.", "Preparing stories. This may take several minutes.", "Préparation en cours. Cela peut prendre plusieurs minutes.", "Vorbereitung kann einige Minuten dauern.", "Preparazione in corso. Può richiedere alcuni minuti.", "Preparando histórias. Pode levar alguns minutos.", "ストーリーの準備に数分かかる場合があります。"},
+    {"Cierra el juego y vuelve a abrirlo para jugar esta historia.", "Close and reopen the game to play this story.", "Relance le jeu pour jouer à cette histoire.", "Starte das Spiel neu, um diese Geschichte zu spielen.", "Riavvia il gioco per giocare questa storia.", "Reinicie o jogo para jogar esta história.", "このストーリーを遊ぶには、ゲームを再起動してください。"},
     {"No se ha podido preparar la historia.", "Couldn't prepare this story.", "Impossible de préparer cette histoire.", "Die Geschichte konnte nicht vorbereitet werden.", "Impossibile preparare la storia.", "Não foi possível preparar a história.", "ストーリーを準備できませんでした。"},
     {"Cápsula nueva equipada. Puedes cambiarla en el menú de pausa.", "New capsule equipped. You can swap it in Edit Skills (pause menu).", "Nouvelle capsule équipée. Tu peux la changer dans le menu pause.", "Neue Kapsel ausgerüstet. Im Pausenmenü kannst du sie ändern.", "Nuova capsula equipaggiata. Puoi cambiarla nel menu di pausa.", "Nova cápsula equipada. Podes mudá-la no menu de pausa.", "新しいカプセルを装備した。ポーズメニューで変更できる。"},
     {"Cápsula nueva guardada: no cabe con las que llevas. Cámbialas en el menú de pausa.", "New capsule stored: it doesn't fit your current set. See Edit Skills (pause menu).", "Nouvelle capsule rangée : elle ne tient pas avec les tiennes. Change-les dans le menu pause.", "Neue Kapsel verstaut: Sie passt nicht zu deinen. Ändere sie im Pausenmenü.", "Nuova capsula conservata: non entra con le tue. Cambiale nel menu di pausa.", "Nova cápsula guardada: não cabe com as que levas. Muda-as no menu de pausa.", "新しいカプセルを保管した。今の装備には入らない。ポーズメニューで変更できる。"},
@@ -838,6 +846,13 @@ const char* const kTexto[rTotal][7] = {
     {"No hay espacio en el disco: hacen falta %s MB libres. No se ha instalado nada.", "Not enough disk space: %s MB free needed. Nothing was installed.", "Espace disque insuffisant : il faut %s Mo libres. Rien n'a été installé.", "Zu wenig Speicherplatz: %s MB frei nötig. Es wurde nichts installiert.", "Spazio su disco insufficiente: servono %s MB liberi. Non è stato installato nulla.", "Sem espaço no disco: são precisos %s MB livres. Nada foi instalado.", "空き容量が足りません。%s MB必要です。何もインストールされていません。"},
     {"No se ha podido instalar. Todo sigue como estaba.", "It couldn't be installed. Nothing has changed.", "Installation impossible. Rien n'a changé.", "Installation fehlgeschlagen. Es wurde nichts geändert.", "Installazione non riuscita. Non è cambiato nulla.", "Não foi possível instalar. Nada mudou.", "インストールできませんでした。変更はありません。"},
     {"Reintentar", "Try again", "Réessayer", "Erneut versuchen", "Riprova", "Tentar de novo", "再試行"},
+    {"Preparando", "Preparing", "Préparation", "In Vorbereitung", "Preparazione", "Preparando", "準備中"},
+    {"Reinicia el juego", "Restart needed", "Relance le jeu", "Neustart nötig", "Riavvia il gioco", "Reinicie o jogo", "再起動が必要"},
+    {"Error", "Error", "Erreur", "Fehler", "Errore", "Erro", "エラー"},
+    {"Consultando el catálogo…", "Checking the catalog…", "Consultation du catalogue…", "Katalog wird geprüft…", "Verifica del catalogo…", "Consultando o catálogo…", "カタログを確認中…"},
+    {"Falta el acceso a Nova's Mods. Coloca tu archivo novas_mods.key junto a dbz3.exe y reintenta.", "Nova's Mods needs access. Put your novas_mods.key next to dbz3.exe and try again.", "Accès à Nova's Mods requis. Place ton fichier novas_mods.key à côté de dbz3.exe et réessaie.", "Zugriff auf Nova's Mods fehlt. Lege deine novas_mods.key neben dbz3.exe und versuche es erneut.", "Serve l'accesso a Nova's Mods. Metti il tuo file novas_mods.key accanto a dbz3.exe e riprova.", "Falta o acesso ao Nova's Mods. Coloque seu arquivo novas_mods.key ao lado de dbz3.exe e tente de novo.", "Nova's Mods の利用にはアクセス権が必要です。novas_mods.key を dbz3.exe と同じ場所に置いて再試行してください。"},
+    {"Revisa novas_mods_publico.toml y reinicia el juego.", "Check novas_mods_publico.toml and restart the game.", "Vérifie novas_mods_publico.toml et relance le jeu.", "Prüfe novas_mods_publico.toml und starte das Spiel neu.", "Controlla novas_mods_publico.toml e riavvia il gioco.", "Verifique novas_mods_publico.toml e reinicie o jogo.", "novas_mods_publico.toml を確認し、ゲームを再起動してください。"},
+    {"No se pudo abrir el catálogo. Comprueba tu conexión y el acceso a Nova's Mods.", "Could not load the catalog. Check your connection and Nova's Mods access.", "Catalogue inaccessible. Vérifie ta connexion et ton accès à Nova's Mods.", "Katalog nicht geladen. Prüfe Verbindung und Zugriff auf Nova's Mods.", "Catalogo non disponibile. Controlla la connessione e l'accesso a Nova's Mods.", "Falha ao abrir o catálogo. Verifique a conexão e o acesso ao Nova's Mods.", "カタログを開けません。接続と Nova's Mods のアクセス権を確認してください。"},
 };
 int Idioma() {
   static constexpr const char* k[] = {"es", "en", "fr", "de", "it", "pt", "ja"};
@@ -1009,7 +1024,12 @@ void DibujarPide(const Lienzo& c, const Vista_& q, const Historia& h) {
   std::string texto;
   Rotulo hacer = rDescargar, no = rVolver;
   switch (q.pide) {
-    case Pide::Busca: texto = R(rPreparando); break;
+    case Pide::Busca: texto = R(rConsultando); break;
+    case Pide::Origen: texto = R(rOrigenInvalido); break;
+    case Pide::Catalogo:
+      texto = R(e.catalogo == dbz3::launcher::NovaState::kNoKey ? rSinAcceso : rSinCatalogo);
+      hacer = rReintentar;
+      break;
     case Pide::Ofrece: texto = R(rDescargaAparte); break;
     case Pide::Apagado: texto = R(rApagado), hacer = rActivar; break;
     case Pide::Puesto: texto = R(rPuesto), hacer = rReiniciar, no = rLuego; break;
@@ -1020,8 +1040,9 @@ void DibujarPide(const Lienzo& c, const Vista_& q, const Historia& h) {
       break;
     default: texto = R(rNoHay);
   }
-  const bool uno = q.pide == Pide::Nada || q.pide == Pide::Cerrar;
-  c.Parrafo(934, 410, 32, uno || q.pide == Pide::Fallo ? kAmarillo : kBlanco, texto, 680, q.pide == Pide::Ofrece ? 104 : 140);
+  const bool uno = q.pide == Pide::Nada || q.pide == Pide::Origen || q.pide == Pide::Cerrar;
+  const bool problema = q.pide == Pide::Fallo || q.pide == Pide::Catalogo;
+  c.Parrafo(934, 410, q.pide == Pide::Catalogo ? 28 : 32, uno || problema ? kAmarillo : kBlanco, texto, 680, q.pide == Pide::Ofrece ? 104 : 140);
   if (q.pide == Pide::Ofrece) c.Letra(934, 522, 29, kCrema, Con(rTamano, mb(q.bytes)), 0, 680);
   if (q.pide == Pide::Busca) return;
   for (int i = uno ? 1 : 0; i < 2; ++i) {
@@ -1035,11 +1056,32 @@ void DibujarCatalogo(const Lienzo& c, const Vista_& q) {
   const std::string quien = q.todas ? R(rHistorias) : q.protagonista.empty() ? NombreDeCasilla(q.casilla) : De(q.historias[0].nombre);
   const Historia& h = q.historias[size_t(q.sel)];
   const auto cerrada = [](const Historia& x) { return x.espera || !x.faltan.empty(); };
-  const auto motivo = [](const Historia& x) {
-    const bool puesto = std::all_of(x.faltan.begin(), x.faltan.end(), [](const Falta& f) { return f.estado == 2; });
-    return !x.faltan.empty() ? puesto ? std::string(R(rPuesto)) : Con(rFalta, Unir(x.faltan)) : std::string(R(x.espera == 1 ? rPreparando : x.espera == 2 ? rReinicia : rFallo));
+  // La lista se capturó al abrir el catálogo. Mostrar el avance del montaje sin
+  // recargar sus archivos en esta sesión ni dar por jugable una historia nueva.
+  const int lote = EstadoMontaje();
+  const auto espera = [lote](const Historia& x) {
+    if (x.espera == 1 && lote) return lote;
+    if (x.espera == 2 && lote == 1) return 1;
+    return x.espera;
   };
-  const auto estado = [&](const Historia& x) { return cerrada(x) ? rBloqueada : x.a_medias ? rAMedias : x.completada ? rCompletada : rDisponible; };
+  const auto accion = [](const Historia& x) {
+    if (x.faltan.empty()) return rJugar;
+    for (const Falta& f : x.faltan) if (!f.estado) return rDescargar;
+    for (const Falta& f : x.faltan) if (f.estado == 1) return rActivar;
+    return rReiniciar;
+  };
+  const auto motivo = [&](const Historia& x) {
+    const bool puesto = std::all_of(x.faltan.begin(), x.faltan.end(), [](const Falta& f) { return f.estado == 2; });
+    if (!x.faltan.empty()) return puesto ? std::string(R(rPuesto)) : Con(rFalta, Unir(x.faltan));
+    const int fase = espera(x);
+    return std::string(R(fase == 1 ? rPreparando : fase == 2 ? rReinicia : rFallo));
+  };
+  const auto estado = [&](const Historia& x) {
+    if (!x.faltan.empty()) return accion(x);
+    const int fase = espera(x);
+    if (fase) return fase == 1 ? rEnPreparacion : fase == 2 ? rAlReiniciar : rErrorPreparar;
+    return x.a_medias ? rAMedias : x.completada ? rCompletada : rDisponible;
+  };
   c.Titulo(R(rSelecciona));
   c.Caja(880, 135, 788, 62);
   c.Letra(1274, 147, 37, kBlanco, Con(rCatalogo, quien), .5f, q.hay_mods ? 590 : 750);
@@ -1088,10 +1130,10 @@ void DibujarCatalogo(const Lienzo& c, const Vista_& q) {
       char num[8];
       std::snprintf(num, sizeof num, "%02d", i + 1);
       const auto e = estado(x);
-      const ImU32 ce = e == rCompletada ? kVerde : e == rBloqueada ? kGris : e == rAMedias ? kAmarillo : kTurquesa;
+      const ImU32 ce = e == rCompletada ? kVerde : e == rErrorPreparar ? kGris : (cerrada(x) || e == rAMedias) ? kAmarillo : kTurquesa;
       const float we = c.Letra(der, y + 12, 31, ce, R(e), 1, 300);
       if (x.completada) c.Marca(der - we - 40, y + 12, 30);
-      if (e == rBloqueada) c.Candado(der - we - 38, y + 13, 28);
+      if (e == rErrorPreparar) c.Candado(der - we - 38, y + 13, 28);
       c.Letra(1096, y + 11, 33, kNaranja, num);
       c.Letra(1096, y + 49, 38, cerrada(x) ? kGris : kBlanco, De(x.titulo), 0, der - 1096);
       const float e0 = der - 13 - 4 * 30.f, wd = c.Letra(e0 - 24, y + 97, 28, kCrema, R(rDificultad), 1, 140);
@@ -1120,8 +1162,9 @@ void DibujarCatalogo(const Lienzo& c, const Vista_& q) {
   c.dl->AddRect(c.P(p0, 975), c.P(p1, 997), IM_COL32(200, 242, 251, 255), 7 * c.s, 0, 2.5f * c.s);
 
   float x = 892;
-  const bool uno = q.pide == Pide::Nada || q.pide == Pide::Cerrar || q.pide == Pide::Baja || q.pide == Pide::Busca;
-  if (!uno) x += c.Boton(x, 1025, "A", R(q.pregunta >= 0 || q.pide != Pide::No ? rAceptar : !h.faltan.empty() ? rDescargar : rJugar)) + 34;
+  const bool uno = q.pide == Pide::Nada || q.pide == Pide::Origen || q.pide == Pide::Cerrar || q.pide == Pide::Baja || q.pide == Pide::Busca;
+  if (!uno && (q.pide != Pide::No || !h.espera || !h.faltan.empty()))
+    x += c.Boton(x, 1025, "A", R(q.pregunta >= 0 || q.pide != Pide::No ? rAceptar : accion(h))) + 34;
   x += c.Boton(x, 1025, "B", R(q.pide == Pide::Baja ? rCancelar : rAtras)) + 34;
   if (q.pregunta < 0 && q.pide == Pide::No) c.Boton(x, 1025, "X", R(rInfo));
 

@@ -35,6 +35,7 @@ struct Combate {                           // lo que el [[capitulo]] pide de su 
 };
 
 // campaigns.cpp (whatif_sesion.inl)
+int EstadoMontaje();                                              // estado del lote que se prepara al abrir el juego
 void Preparar();                                                     // al abrir el juego: monta las que falten, en segundo plano
 bool RecuerdoDeBardock();
 bool Activa();                                                       // se esta jugando una
