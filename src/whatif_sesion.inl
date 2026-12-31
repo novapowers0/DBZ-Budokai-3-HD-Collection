@@ -248,7 +248,9 @@ bool SinMontar(const std::string& mod, const std::filesystem::path& fuente) {
   return firma != FirmaBustos(dbz3::ModsRoot() / mod / ".bustos_whatif");
 }
 void Preparar() {
-  if (!dbz3::HeroeRegionHabilitada()) return;
+  // «Jugar sin mods» usa una raíz vacía, también en las partidas en línea.
+  // Montar las campañas aquí duplicaría los datos en mods_vanilla.
+  if (!dbz3::HeroeRegionHabilitada() || dbz3::VanillaSession()) return;
   const auto f = Fuentes();
   if (std::none_of(f.begin(), f.end(), [](const auto& x) { return SinMontar(x.first, x.second); })) return;
   g_preparando = 1;
@@ -266,6 +268,7 @@ void Preparar() {
 }
 
 std::vector<Historia> Historias(uint8_t* base) {
+  if (dbz3::VanillaSession()) return {};
   v1::Marca marca("whatif Historias");
   std::vector<Historia> out;
   std::vector<std::tuple<std::string, std::filesystem::path, int>> lista;   // mod, de donde se lee, espera

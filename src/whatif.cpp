@@ -297,11 +297,11 @@ inline std::vector<int> Orden94(const std::vector<int>& ids) {
 #include "launcher/launcher_state.h"
 #include "launcher/novas_mods.h"
 #include "launcher/ui_kit.h"
+#include "mods.h"
 #include "reloj_prueba.h"
 #include "v1_marcas.h"
 namespace dbz3::modos { void AsegurarPanel(); }   // modos.cpp
 namespace dbz3::heroe_ui { dbz3::ingame::style::Pic Png(const std::filesystem::path& f, double ahora); }   // heroe_ui.cpp
-namespace dbz3 { bool ReiniciarEnHeroe(bool ficha); }   // mods.cpp
 
 DBZ3_EXTERN_EU(dbz3eu_sub_821CFF38);
 DBZ3_EXTERN_EU(dbz3eu_sub_8215C6E8);
@@ -1251,7 +1251,10 @@ void CrearPanel() {
 DBZ3_HOOK(sub_821D1150, dbz3eu_sub_821CFF38) {
   using namespace dbz3::whatif;
   const uint32_t tarea = ctx.r3.u32, menu = REX_LOAD_U32(dbz3::GuestAddr(0x8247A8D0, 0x8247A8C0));
-  if (!dbz3::HeroeRegionHabilitada() || !menu || REX_LOAD_U32(menu + 172) != 4) { orig(ctx, base); return; }
+  if (!dbz3::HeroeRegionHabilitada() || dbz3::VanillaSession() || !menu || REX_LOAD_U32(menu + 172) != 4) {
+    orig(ctx, base);
+    return;
+  }
   AsegurarPanel();
   const int64_t ahora = Ms();
   if (ahora - g_menu_ms.exchange(ahora) > 500) {   // recien abierto: con el cursor donde estaba
