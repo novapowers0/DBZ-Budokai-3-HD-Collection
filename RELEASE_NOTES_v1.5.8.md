@@ -19,13 +19,13 @@ Another Road joins Dragon HUB, Hero Mode gets companions, and the launcher puts 
 
 **Complete save.** This replaces your original Budokai 3 progress. The launcher backs up the save first and can restore it later. [Unlock and restore guide](https://github.com/novapowers0/DBZ-Budokai-3-HD-Collection/blob/master/RELEASE_README.md#complete-save)
 
-**Optional mods.** Look for **What-If Story Portraits** in the launcher’s mod catalogue. When available, install it, start the game to prepare the portraits, then restart when prompted. Stories with a required fighter or costume list the missing add-on in the catalogue.
+**Optional mods.** Look for **What-If Story Portraits** in the launcher’s mod catalogue. Install it, start the game to prepare the portraits, then restart when prompted. In What-If, open **La mano en la nuca** to download Future Gohan and the three costumes it requires. Other stories list any missing fighters or costumes on their own cards.
 
 ### What's new
 
 - **Classic wheel in local play.** Scroll through fighters in either direction without changing pages. The list adapts to your active roster. Extra fighters are grouped by saga and family. Unclassified fighters appear at the end by name. You can still search the grid directly.
 - **Compatible What-If stories.** Follow the script to keep each chapter’s fighter changes, or pick an available fighter. Stories that need a missing fighter show the requirement.
-- **Another Road (BETA).** 38 missions with map flight, city defence, per-mission teams and card rewards. Requires a separate download when available in the launcher.
+- **Another Road (BETA).** 38 missions with map flight, city defence, per-mission teams and card rewards. Install it from the **Another Road** card in the launcher.
 - **Hero Mode (BETA).** Up to two companions can fly with you and tag in during fights. The map adds crossroads and new challenges.
 - **Dragon Rogue and Dragon Budokai Survivors (BETA).** Rogue adds branches with visible rewards. Survivors expands fighter selection, adds pacts that trade benefits for extra challenges and keeps shop Zeni when you reopen the game.
 - **Infinite World and Dragon World (EXPERIMENTAL).** Infinite World fixes scenery in several stages, the strip across the map and a freeze at the end of mission 7D9. Dragon World adjusts City smoke and Babidi's Ship camera.
@@ -55,13 +55,13 @@ Another Road llega a Dragon HUB, el Modo Héroe gana compañeros y el acceso par
 
 **Partida completa.** Sustituye el progreso del Budokai 3 original. El lanzador guarda una copia antes y permite recuperarla. [Guía para desbloquear y restaurar](https://github.com/novapowers0/DBZ-Budokai-3-HD-Collection/blob/master/RELEASE_README.md#partida-completa)
 
-**Mods opcionales.** Busca **Bustos de historias What-If** en el catálogo del lanzador. Cuando esté disponible, instálalo, abre el juego para preparar los retratos y reinicia cuando te lo indique. Si una historia requiere un luchador o traje adicional, el catálogo de historias muestra ese requisito.
+**Mods opcionales.** Busca **Bustos de historias What-If** en el catálogo del lanzador. Instálalo, abre el juego para preparar los retratos y reinicia cuando te lo indique. En What-If, abre **La mano en la nuca** para descargar a Gohan del Futuro y los tres trajes que pide la historia. Las demás historias indican en su ficha qué luchadores o trajes faltan.
 
 ### Novedades
 
 - **Rueda clásica en local.** Recorre los luchadores en ambos sentidos sin cambiar de página. La lista se adapta a los personajes activos. Los extras se agrupan por saga y familia. Los que aún no tienen grupo aparecen al final por nombre. La rejilla conserva la búsqueda directa.
 - **Historias What-If compatibles.** Elige Guion para respetar los relevos de cada capítulo o selecciona un luchador disponible. Si falta un personaje obligatorio, la historia indica el requisito.
-- **Another Road (BETA).** 38 misiones con vuelo por el mapa, defensa de ciudades, equipos por misión y recompensas con cartas. Requiere una descarga aparte cuando esté disponible en el lanzador.
+- **Another Road (BETA).** 38 misiones con vuelo por el mapa, defensa de ciudades, equipos por misión y recompensas con cartas. Instálalo desde la ficha **Another Road** del lanzador.
 - **Modo Héroe (BETA).** Hasta dos compañeros pueden volar contigo y relevarse en combate. El mapa incorpora cruces y nuevos retos.
 - **Dragon Rogue y Dragon Budokai Survivors (BETA).** Rogue añade desvíos con premios visibles. Survivors amplía la selección, añade pactos con ventajas y dificultades, y conserva el zeni de la tienda al volver a abrir el juego.
 - **Infinite World y Dragon World (EXPERIMENTALES).** Infinite World corrige el fondo de varios campos, la franja del mapa y el bloqueo al terminar la misión 7D9. Dragon World ajusta el humo de Ciudad y la cámara de la Nave de Babidi.

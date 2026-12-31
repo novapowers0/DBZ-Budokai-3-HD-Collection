@@ -2,7 +2,7 @@
 [campana]
 nombre = "What-If: Goku nunca perdió la memoria"
 mod = "whatif_goku"
-descripcion = "What-If de Universo Dragon: El conquistador saiyano."
+descripcion = "What-If de Universo Dragon: El conquistador Saiyan."
 
 [whatif]
 capsulas = [400, 389]
@@ -21,7 +21,7 @@ titulo_de = "Goku verlor nie sein Gedächtnis"
 titulo_it = "Goku non perse mai la memoria"
 titulo_pt = "Goku nunca perdeu a memória"
 titulo_ja = "記憶を失わなかった悟空"
-subtitulo_es = "El conquistador saiyano"
+subtitulo_es = "El conquistador Saiyan"
 subtitulo_en = "The Saiyan Conqueror"
 subtitulo_fr = "Le conquérant saiyen"
 subtitulo_de = "Der Eroberer der Saiyajins"
@@ -35,7 +35,7 @@ descripcion_de = "Was, wenn Kakarott sich nie den Kopf gestoßen hätte? Er erin
 descripcion_it = "E se Kakaroth non si fosse mai battuto la testa? Ricorda la sua missione. E anche una promessa."
 descripcion_pt = "E se Kakarotto nunca tivesse batido a cabeça? Lembra-se da sua missão. E também de uma promessa."
 descripcion_ja = "もしカカロットが頭を打たなかったら？使命を覚えている。そして、ある約束も。"
-recompensa_es = "Traje: Goku con armadura de saqueador saiyano"
+recompensa_es = "Traje: Goku con armadura de saqueador Saiyan"
 recompensa_en = "Costume: Goku in Saiyan raider armor"
 recompensa_fr = "Tenue : Goku en armure de pillard saiyen"
 recompensa_de = "Kostüm: Goku in Saiyajin-Plündererrüstung"
@@ -59,7 +59,7 @@ escenario = 2
 fondo_dialogo = 1525    # la isla del maestro
 nivel = 1
 imagenes = [{ imagen = "whatif_goku_barranco", paginas = 2, musica = 4197 }, { imagen = "whatif_goku_abuelo", paginas = 2, musica = 4200 }, { imagen = "whatif_goku_conquista", paginas = 2, musica = 4200 }]
-es = ["En nuestra historia, Goku cayó por un barranco y olvidó que era un saiyano.", "En esta no cayó. Kakarot siempre supo para qué lo enviaron: arrasar la Tierra.", "Se lo contó al viejo Gohan, que lo crio. Y él le puso su plato en la mesa, igual.", "Una noche de luna llena, el abuelo murió. Kakarot nunca ha contado cómo.", "Antes de morir, el abuelo le pidió que cuidara de este mundo.", "Kakarot solo conocía una manera de hacerlo: ser su dueño."]
+es = ["En nuestra historia, Goku cayó por un barranco y olvidó que era un Saiyan.", "En esta no cayó. Kakarot siempre supo para qué lo enviaron: arrasar la Tierra.", "Se lo contó al viejo Gohan, que lo crio. Y él le puso su plato en la mesa, igual.", "Una noche de luna llena, el abuelo murió. Kakarot nunca ha contado cómo.", "Antes de morir, el abuelo le pidió que cuidara de este mundo.", "Kakarot solo conocía una manera de hacerlo: ser su dueño."]
 en = ["In our story, Goku fell down a ravine and forgot he was a Saiyan.", "In this one, he didn't. Kakarot always knew why he was sent: to wipe out Earth.", "He told old Gohan, who raised him. And Gohan still set a plate for him.", "One night, under a full moon, Grandpa died. Kakarot has never said how.", "Before he died, Grandpa asked him to look after this world.", "Kakarot knew only one way to do that: own it."]
 fr = ["Dans notre histoire, Goku tomba d'un ravin et oublia qu'il était un Saiyan.", "Dans celle-ci, il n'est pas tombé. Kakarot a toujours su sa mission : raser la Terre.", "Il l'a dit au vieux Gohan, qui l'a élevé. Et Gohan lui a mis son assiette.", "Une nuit de pleine lune, grand-père mourut. Kakarot n'a jamais dit comment.", "Avant de mourir, grand-père lui a demandé de veiller sur ce monde.", "Kakarot ne connaissait qu'un moyen : en être le maître."]
 de = ["In unserer Geschichte fiel Goku in eine Schlucht und vergaß, ein Saiyajin zu sein.", "Hier fiel er nicht. Kakarott wusste, warum man ihn schickte: die Erde vernichten.", "Er sagte es dem alten Gohan, der ihn aufzog. Der deckte ihm trotzdem einen Teller.", "In einer Vollmondnacht starb der Großvater. Kakarott hat nie erzählt, wie.", "Vor seinem Tod bat ihn der Großvater, auf diese Welt aufzupassen.", "Kakarott kannte nur einen Weg: der Herr dieser Welt zu sein."]
@@ -230,7 +230,7 @@ fondo_dialogo = 1528
 nivel = 3
 companero = 18
 marca = [1, 15, 1419, 39, -3392, 1000]   # la quinta de la saga repetiria el sitio de la primera
-dialogo_es = ["Un saiyano sin cola. ¿Quién te hizo esa vergüenza?", "Me la arranqué yo. Después de una luna llena."]
+dialogo_es = ["Un Saiyan sin cola. ¿Quién te hizo esa vergüenza?", "Me la arranqué yo. Después de una luna llena."]
 dialogo_en = ["A Saiyan with no tail. Who shamed you like that?", "I tore it off myself. After a full moon."]
 dialogo_fr = ["Un Saiyan sans queue. Qui t'a fait cette honte ?", "Je l'ai arrachée moi-même. Après une pleine lune."]
 dialogo_de = ["Ein Saiyajin ohne Schwanz. Wer hat dir diese Schande angetan?", "Ich riss sie mir selbst aus. Nach einer Vollmondnacht."]
