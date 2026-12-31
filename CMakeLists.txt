@@ -374,6 +374,21 @@ if(DBZ3_LIBJUICE AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/third_party/libjuice/CM
 endif()
 
 if(UNIX AND NOT APPLE)
+    # libc++ 18 on the Linux runners gates jthread and stop_token behind
+    # this flag. Keep the SDK and the other standard libraries untouched.
+    if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_CXX_COMPILER_ID STREQUAL "Clang"
+       AND CMAKE_CXX_FLAGS MATCHES "-stdlib=libc[+][+]")
+        include(CheckCXXSourceCompiles)
+        check_cxx_source_compiles("
+            #include <thread>
+            int main() { std::jthread worker([](std::stop_token) {}); }
+        " DBZ3_HAS_JTHREAD)
+        if(NOT DBZ3_HAS_JTHREAD)
+            target_compile_options(dbz3 PRIVATE $<$<COMPILE_LANGUAGE:CXX>:-fexperimental-library>)
+            target_link_options(dbz3 PRIVATE -fexperimental-library)
+        endif()
+    endif()
+
     # Whole-archive linking for kernel hooks
     target_link_options(dbz3 PRIVATE
         -Wl,--whole-archive
