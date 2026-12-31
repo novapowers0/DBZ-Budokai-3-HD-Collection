@@ -19,6 +19,7 @@ namespace dbz3::settings {
 void LoadUserSettings();
 // 22/11: once per version change (unzipped over an older one): stale defaults and leftover files. Call after LoadUserSettings.
 void MigrarTrasActualizar();
+bool MigrationPending();
 
 // Result of the last LoadUserSettings() call, so the launcher can tell the user
 // when their settings file had to be repaired (or was unusable) instead of

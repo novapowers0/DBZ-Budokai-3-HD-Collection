@@ -419,7 +419,8 @@ void MoveLooseFiles(const fs::path& from, const fs::path& to) {
 
 // Publica 'ready' (completa, dentro de mods/) como mods/<name>. Si ya habia uno, va al respaldo
 // y vuelve si la publicacion falla (compensacion del primer paso).
-bool PublishMod(const fs::path& ready, const std::string& name, std::string& err) {
+bool PublishMod(const fs::path& ready, const std::string& name, std::string& err,
+                const CatalogMod* catalog = nullptr) {
   std::error_code ec;
   const fs::path root = ModsRoot(), dest = root / fs::u8path(name);   // nombres UTF-8 (tildes, japones)
   // la version anterior, activa ("X") o desactivada ("X.disabled"), va al respaldo como Nova's Mods
@@ -429,8 +430,52 @@ bool PublishMod(const fs::path& ready, const std::string& name, std::string& err
       if (!RenameRetry(bak, old)) REXLOG_ERROR("dbz3: mod anterior queda en {}", rex::path_to_utf8(bak));
     }
   };
-  for (const fs::path& old : {dest, root / fs::u8path(name + ".disabled")}) {
-    if (!fs::exists(old, ec)) continue;
+  std::vector<fs::path> targets{dest, root / fs::u8path(name + ".disabled")};
+  if (catalog) {
+    // Comprobar todas las carpetas antes de apartar la primera, incluidas las texturas incompatibles.
+    auto invalid = [&] {
+      err = dbz3::i18n::T("Hay dos versiones del mod o una carpeta no está disponible. Revisa mods y vuelve a intentarlo.",
+                          "Two copies of the mod exist or a folder is unavailable. Check mods and try again.");
+      return false;
+    };
+    for (const std::string& other : catalog->excludes) {
+      if (other.empty() || other == name || !std::all_of(other.begin(), other.end(), [](unsigned char ch) {
+            return std::isalnum(ch) || ch == '_' || ch == '-';
+          })) return invalid();
+      targets.push_back(root / other);
+      targets.push_back(root / (other + ".disabled"));
+    }
+    bool disabled = false;
+    for (size_t i = 0; i < targets.size(); i += 2) {
+      const bool normal = fs::exists(targets[i], ec);
+      if (ec) return invalid();
+      const bool off = fs::exists(targets[i + 1], ec);
+      if (ec || (normal && off)) return invalid();
+      if (!normal && !off) continue;
+      const fs::path& old = targets[i + (off ? 1 : 0)];
+      if (!fs::is_directory(old, ec) || ec || fs::is_symlink(old, ec) || ec) return invalid();
+#if REX_PLATFORM_WIN32
+      if (GetFileAttributesW(old.c_str()) & FILE_ATTRIBUTE_REPARSE_POINT) return invalid();
+#endif
+      if (i == 0) {
+        disabled = off || fs::exists(old / ".disabled", ec);
+        if (ec) return invalid();
+      }
+    }
+    if (disabled) {
+      std::ofstream marker(ready / ".disabled", std::ios::binary);
+      marker << "disabled\n";
+      marker.close();
+      if (!marker) return invalid();
+    }
+  }
+  for (const fs::path& old : targets) {
+    if (!fs::exists(old, ec)) {
+      if (!ec) continue;
+      restore();
+      err = dbz3::i18n::T("No se pudo leer la carpeta del mod.", "Could not read the mod folder.");
+      return false;
+    }
     const fs::path bak = root.parent_path() / "mods_respaldo" / fs::u8path(rex::path_to_utf8(old.filename()) + "_" + Stamp());
     fs::create_directories(bak.parent_path(), ec);
     if (!RenameRetry(old, bak)) {
@@ -494,8 +539,29 @@ std::string PublishModsFolder(const fs::path& container, const std::string& labe
 }
 
 bool FinishInstall(const fs::path& staging, const std::string& name, std::string& out_name,
-                   std::string& out_error) {
+                   std::string& out_error, const CatalogMod* catalog) {
   std::error_code ec;
+  if (catalog) {
+    // Solo se admite el formato de Nova: una carpeta de primer nivel con el ID exacto.
+    // Una carpeta mods/ o un segundo mod nunca pasan al instalador de lotes manuales.
+    const fs::path ready = staging / fs::u8path(catalog->id);
+    fs::directory_iterator it(staging, ec), end;
+    bool valid = !ec && name == catalog->id && it != end &&
+                 rex::path_to_utf8(it->path().filename()) == catalog->id &&
+                 it->is_directory(ec) && !ec && !it->is_symlink(ec) && !ec;
+    if (valid) {
+      it.increment(ec);
+      valid = !ec && it == end && !fs::is_empty(ready, ec) && !ec;
+    }
+    it = end;
+    if (!valid)
+      out_error = dbz3::i18n::T("La carpeta del ZIP no coincide con la ficha del mod.",
+                                "The ZIP folder does not match the catalog entry.");
+    const bool ok = valid && PublishMod(ready, name, out_error, catalog);
+    if (ok) out_name = name;
+    fs::remove_all(staging, ec);
+    return ok;
+  }
   if (std::string multi_err, first = PublishModsFolder(staging, name, multi_err); !first.empty()) {
     out_name = first;   // un mod real (SetModEnabled sobre el nombre del zip crearia una carpeta)
     return true;
@@ -913,7 +979,7 @@ bool ExtractZipWin(const std::wstring& zip, const std::filesystem::path& dest) {
 }  // namespace
 
 bool InstallModFromZip(const std::string& zip_path_utf8, std::string& out_name,
-                       std::string& out_error) {
+                       std::string& out_error, const CatalogMod* catalog) {
   namespace fs = std::filesystem;
   std::error_code ec;
   const fs::path mods_root = ModsRoot();
@@ -943,7 +1009,7 @@ bool InstallModFromZip(const std::string& zip_path_utf8, std::string& out_name,
                               "check that there is free disk space.");
     return false;
   }
-  return FinishInstall(temp_dir, base, out_name, out_error);
+  return FinishInstall(temp_dir, base, out_name, out_error, catalog);
 }
 
 #else  // !REX_PLATFORM_WIN32
@@ -981,7 +1047,7 @@ bool ExtractZip(const std::filesystem::path& zip,
 }  // namespace
 
 bool InstallModFromZip(const std::string& zip_path_utf8, std::string& out_name,
-                       std::string& out_error) {
+                       std::string& out_error, const CatalogMod* catalog) {
   namespace fs = std::filesystem;
   std::error_code ec;
   const fs::path mods_root = ModsRoot();
@@ -1004,7 +1070,7 @@ bool InstallModFromZip(const std::string& zip_path_utf8, std::string& out_name,
                               "the .zip could not be extracted: install the 'unzip' package and try again.");
     return false;
   }
-  return FinishInstall(temp_dir, base, out_name, out_error);
+  return FinishInstall(temp_dir, base, out_name, out_error, catalog);
 }
 
 #endif  // REX_PLATFORM_WIN32

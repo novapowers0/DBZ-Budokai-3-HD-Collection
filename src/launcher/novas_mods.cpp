@@ -191,13 +191,12 @@ void Fetch() {
           if (std::string a = (*t)["archivo"].value_or(std::string()); !a.empty()) e.mod.zip = std::move(a);
           e.mod.tipo = (*t)["tipo"].value_or(std::string());
           e.mod.size = (*t)["size"].value_or(0LL);
-          // sha256 opcional (tools/novas_mods.py): un catalogo viejo sin el campo se instala como antes
+          // El catálogo de entrega tiene tamaño y huella tanto para ZIP como para partes.
           e.mod.sha256 = (*t)["sha256"].value_or(std::string());
           std::transform(e.mod.sha256.begin(), e.mod.sha256.end(), e.mod.sha256.begin(),
                          [](unsigned char c) { return char(std::tolower(c)); });
-          if ((!NovaTestUrl().empty() || NovaRepo() != kPrivateRepo) &&
-              (e.mod.size <= 0 || e.mod.sha256.size() != 64 ||
-               e.mod.sha256.find_first_not_of("0123456789abcdef") != std::string::npos)) continue;
+          if (e.mod.size <= 0 || e.mod.sha256.size() != 64 ||
+              e.mod.sha256.find_first_not_of("0123456789abcdef") != std::string::npos) continue;
           e.mod.autor = (*t)["autor"].value_or(std::string());
           if (const toml::array* a = (*t)["enlaces"].as_array()) {
             for (const toml::node& u : *a) {
@@ -304,9 +303,9 @@ std::string Sha256NovasFile(const fs::path& path) {
 }
 
 // El catalogo trae la huella del zip: si no coincide (corrupto o cambiado por el camino) no se instala nada.
-// Sin huella (catalogo viejo) no se comprueba. Si no se pudo leer el zip tampoco coincide.
+// Si falta la huella o no se pudo leer el ZIP, se rechaza la descarga.
 bool BadHash(const NovaMod& mod, const fs::path& zip) {
-  if (mod.sha256.empty()) return false;
+  if (mod.sha256.size() != 64 || mod.size <= 0) return true;
   SetStatus(std::string(i18n::T("Comprobando ", "Checking ")) + mod.name + "...");
   const std::string got = Sha256NovasFile(zip);
   if (got == mod.sha256) return false;
@@ -439,59 +438,17 @@ void InstallNovaMod(const NovaMod& mod) {
                       "the download does not match the catalog (damaged or altered file); not installed");
     }
     if (error.empty()) {
-      // la copia instalada pasa a mods_respaldo y se respeta si estaba desactivada. Ahi se queda, salvo en los packs de
-      // texturas partidos en trozos (6 GB, publicados y con sha256): con el nuevo ya puesto, el viejo se borra
-      const bool borra_viejo = mod.tipo == "texturas" && !mod.partes.empty();
-      bool was_disabled = false;
-      std::vector<std::pair<fs::path, fs::path>> moved;   // (copia apartada, sitio original)
-      for (const std::string& dir : {mod.id, mod.id + ".disabled"}) {
-        const fs::path old = ModsRoot() / dir;
-        if (!fs::is_directory(old, ec)) continue;
-        was_disabled = was_disabled || dir != mod.id || fs::exists(old / ".disabled", ec);
-        const fs::path bak = ExeDir() / "mods_respaldo" / (dir + "_" + Stamp());
-        fs::create_directories(bak.parent_path(), ec);
-        fs::rename(old, bak, ec);
-        if (ec) error = i18n::T("no se pudo apartar la version instalada", "could not move the installed version aside");
-        else moved.emplace_back(bak, old);
-      }
+      // El instalador comprueba el contenido antes de respaldar el mod y sus incompatibles.
+      // El hash del ZIP descargado no demuestra que la carpeta anterior esté sin editar.
+      const CatalogMod catalog{mod.id, mod.excluye};
       std::string name;
-      if (error.empty() && !InstallModFromZip(rex::path_to_utf8(zip), name, error)) {
+      if (!InstallModFromZip(rex::path_to_utf8(zip), name, error, &catalog) && error.empty())
         error = i18n::T("el zip no se pudo instalar", "the zip could not be installed");
-      }
-      if (!error.empty()) {   // fallo: lo copiado a medias se aparta y la version que habia vuelve a su sitio
-        for (const auto& [bak, old] : moved) {
-          if (fs::exists(old, ec)) fs::rename(old, ExeDir() / "mods_respaldo" / (old.filename().string() + "_fallido_" + Stamp()), ec);
-          fs::rename(bak, old, ec);
-          if (ec) REXLOG_WARN("dbz3: Nova's Mods: no se pudo devolver {} (sigue en mods_respaldo)", rex::path_to_utf8(old));
-        }
-      }
       // #72: la ficha compara la version del catalogo con la del manifest.txt del mod; si el zip trae otra (o ninguna),
       // seguia diciendo "Actualizar" despues de instalar. Lo instalado queda marcado con la version que se pidio.
       if (error.empty() && !mod.version.empty() && GetModManifestValue(name, "version") != mod.version) {
         if (!SetModManifestValue(name, "version", mod.version))
           REXLOG_WARN("dbz3: Nova's Mods: no se pudo marcar la version de {}", name);
-      }
-      if (error.empty() && name != mod.id)
-        REXLOG_WARN("dbz3: Nova's Mods: el zip de {} instalo la carpeta '{}' (la ficha busca '{}')", mod.id, name, mod.id);
-      if (error.empty() && was_disabled) SetModEnabled(name, false);
-      // la otra version del mismo mod (pack HD V1 / V2) se aparta: dos a la vez se pisan las texturas
-      for (const std::string& other : error.empty() ? mod.excluye : std::vector<std::string>{}) {
-        const bool plain = !other.empty() && other != mod.id &&
-            std::all_of(other.begin(), other.end(), [](char c) { return std::isalnum(uint8_t(c)) || c == '_' || c == '-'; });
-        for (const std::string& dir : {other, other + ".disabled"}) {
-          if (!plain || !fs::is_directory(ModsRoot() / dir, ec)) continue;
-          fs::create_directories(ExeDir() / "mods_respaldo", ec);
-          const fs::path bak = ExeDir() / "mods_respaldo" / (dir + "_" + Stamp());
-          fs::rename(ModsRoot() / dir, bak, ec);
-          if (!ec) moved.emplace_back(bak, ModsRoot() / dir);
-          REXLOG_INFO("dbz3: Nova's Mods: {} apartado a mods_respaldo ({})", dir, ec ? ec.message() : "ok");
-        }
-      }
-      if (error.empty() && borra_viejo) {
-        for (const auto& [bak, old] : moved) {
-          fs::remove_all(bak, ec);
-          REXLOG_INFO("dbz3: Nova's Mods: version anterior {} borrada ({})", rex::path_to_utf8(old.filename()), ec ? ec.message() : "ok");
-        }
       }
     }
     fs::remove(zip, ec);   // el zip descargado es temporal (lo instalado queda en mods/)

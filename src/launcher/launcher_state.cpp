@@ -1768,6 +1768,18 @@ void LauncherDialog::OnDraw(ImGuiIO& io) {
     ImGui::TextWrapped("%s", compat.c_str());
     ImGui::PopStyleColor();
   }
+  if (dbz3::settings::MigrationPending()) {
+    ImGui::PushTextWrapPos(0.0f);
+    ImGui::TextColored(kError, "%s", inicio::Texto(
+        "No se pudieron apartar todos los archivos antiguos. Comprueba los permisos de la carpeta del juego. Volveremos a intentarlo al abrirlo.",
+        "Some old files could not be moved. Check your game folder permissions. The launcher will try again next time.",
+        "Certains anciens fichiers n’ont pas pu être déplacés. Vérifiez les droits du dossier du jeu. Nouvel essai au prochain démarrage.",
+        "Einige alte Dateien konnten nicht verschoben werden. Prüfe die Rechte des Spielordners. Beim nächsten Start wird es erneut versucht.",
+        "Non è stato possibile spostare alcuni vecchi file. Verifica i permessi della cartella del gioco. Nuovo tentativo al prossimo avvio.",
+        "Não foi possível mover alguns arquivos antigos. Confira as permissões da pasta do jogo. Vamos tentar de novo na próxima inicialização.",
+        "古いファイルの一部を移動できませんでした。ゲームフォルダーの権限を確認してください。次回の起動時に再試行します。"));
+    ImGui::PopTextWrapPos();
+  }
   const auto config_state = dbz3::settings::LastConfigLoadState();
   if (config_state == dbz3::settings::ConfigLoadState::kRepaired) {
     ImGui::TextColored(kOkSoft, "%s",
@@ -6737,7 +6749,11 @@ void LauncherDialog::DrawPaquetes() {
   ImGui::SameLine();
   if (conv_puesto) ui::Pill(ICON_OK, i18n::T("Instalado", "Installed"), kOk);
   else ui::Pill(nullptr, i18n::T("No instalado", "Not installed"), kTextDim);
-  ImGui::TextWrapped("%s", i18n::T("Para usar la partida completa, descarga este paquete y vuelve a «Partida al 100%».", "To use the complete save, download this package and return to “100% save”."));
+  ImGui::TextWrapped("%s", dbz3::Save100Available()
+      ? i18n::T("«Partida al 100%» ya está disponible en Inicio. Estas herramientas son opcionales.",
+                "“100% save” is already available on the home screen. These tools are optional.")
+      : i18n::T("Falta la plantilla de «Partida al 100%». Extrae mods_nativos/partida_100 del ZIP del juego o instala este paquete.",
+                "The “100% save” template is missing. Extract mods_nativos/partida_100 from the game ZIP or install this package."));
   ui::Hint(i18n::T("También permite importar personajes y escenarios de tus propios juegos (Budokai 1 y 2, Infinite World, Shin Budokai y Xenoverse 2).", "Also import characters and stages from your own games (Budokai 1 and 2, Infinite World, Shin Budokai and Xenoverse 2)."));
   if (conv) {
     ImGui::TextDisabled("%s", PesoPaquete(*conv).c_str());

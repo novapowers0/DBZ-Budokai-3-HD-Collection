@@ -79,12 +79,16 @@ const char* ModTypeLabel(const std::string& type);
 // Return a color for a mod type badge (0xRGB packed, negative = dim gray).
 int ModTypeColor(const std::string& type);
 
-// Installs a mod from a .zip file: extracts it (native PowerShell
-// Expand-Archive) and normalizes the layout into mods/<name>/. The name is
-// derived from the zip file (sanitized, suffixed if it already exists).
-// Returns true on success (out_name = final mod folder name).
+// A Nova download must contain exactly the folder declared by the catalog.
+// Manual imports may still contain several mods or a differently named folder.
+struct CatalogMod {
+  std::string id;
+  std::vector<std::string> excludes;
+};
+
+// On success out_name is the installed mod directory name.
 bool InstallModFromZip(const std::string& zip_path_utf8, std::string& out_name,
-                       std::string& out_error);
+                       std::string& out_error, const CatalogMod* catalog = nullptr);
 
 // --- Mod profiles ---------------------------------------------------------
 // A profile is a named set of enabled mods. "vanilla" is the built-in profile

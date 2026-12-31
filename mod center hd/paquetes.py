@@ -17,6 +17,7 @@ mods_respaldo/. Lo instalado queda con la compresion transparente de Windows (LZ
 """
 import argparse
 import ctypes
+from contextlib import ExitStack
 import hashlib
 import json
 import os
@@ -24,6 +25,7 @@ import re
 import shutil
 import sys
 import tarfile
+import tempfile
 import time
 import tomllib
 import zipfile
@@ -32,6 +34,7 @@ from concurrent.futures import ThreadPoolExecutor
 ESTADO = "paquetes_instalados.json"                 # en mods/: {id: {sha256, huella}}
 ID_OK = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,63}")
 RESERVADOS = re.compile(r"(?i)(con|prn|aux|nul|com\d|lpt\d)(\..*)?")
+SHA256_OK = re.compile(r"[0-9a-f]{64}")
 MARGEN = 256 << 20                                   # espacio que se deja libre siempre
 
 
@@ -51,48 +54,82 @@ def sha256(ruta):
     return h.hexdigest()
 
 
+def sin_enlace(ruta):
+    if os.path.islink(ruta) or getattr(os.path, "isjunction", lambda _: False)(ruta):
+        raise Error("enlace", ruta)
+
+
 def archivos(carpeta):
-    for d, ds, fs in os.walk(carpeta):
-        for x in ds:
-            if os.path.isjunction(os.path.join(d, x)) or os.path.islink(os.path.join(d, x)):
-                raise Error("enlace", os.path.join(d, x))
+    def fallo(exc):
+        raise exc
+
+    for d, ds, fs in os.walk(carpeta, onerror=fallo):
+        for x in ds + fs:
+            sin_enlace(os.path.join(d, x))
         for f in fs:
             yield os.path.join(d, f)
 
 
-def huella(carpeta):
-    """Resumen de nombres, tamanos y fechas: dice si el jugador ha tocado algo desde que se instalo."""
+def huella(carpeta, contenido=False):
+    """La firma antigua de tamaños y fechas no detecta ediciones que conserven ambos."""
     r = []
     for p in archivos(carpeta):
         rel = os.path.relpath(p, carpeta).replace("\\", "/")
         if rel != ".disabled":
             s = os.stat(p)
-            r.append("%s|%d|%d" % (rel, s.st_size, int(s.st_mtime)))
+            r.append(rel + "|" + sha256(p) if contenido else "%s|%d|%d" % (rel, s.st_size, int(s.st_mtime)))
     return hashlib.sha256("\n".join(sorted(r)).encode()).hexdigest()
 
 
 def leer_estado(juego):
+    p = os.path.join(juego, "mods", ESTADO)
+    sin_enlace(os.path.dirname(p))
+    sin_enlace(p)
     try:
-        with open(os.path.join(juego, "mods", ESTADO), encoding="utf-8") as f:
-            return json.load(f)
-    except (OSError, ValueError):
+        with open(p, encoding="utf-8") as f:
+            estado = json.load(f)
+        if not isinstance(estado, dict) or any(
+                not ID_OK.fullmatch(k) or not isinstance(v, dict) or
+                not all(isinstance(v.get(c), str) and SHA256_OK.fullmatch(v[c]) for c in ("sha256", "huella"))
+                for k, v in estado.items()):
+            raise ValueError(ESTADO)
+        return estado
+    except FileNotFoundError:
         return {}
+    except (OSError, ValueError) as e:
+        raise Error("estado", ESTADO) from e
 
 
 def guardar_estado(juego, e):
     p = os.path.join(juego, "mods", ESTADO)
     os.makedirs(os.path.dirname(p), exist_ok=True)
-    with open(p + ".tmp", "w", encoding="utf-8") as f:
-        json.dump(e, f, indent=0, sort_keys=True)
-    os.replace(p + ".tmp", p)
+    fd, tmp = tempfile.mkstemp(dir=os.path.dirname(p), prefix=ESTADO + ".")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            json.dump(e, f, indent=0, sort_keys=True)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(tmp, p)
+    except BaseException:
+        os.unlink(tmp)
+        raise
 
 
 def leer_catalogo(datos):
-    cat = {}
+    cat, vistos = {}, set()
     for p in tomllib.loads(datos).get("paquete", []):
-        if not ID_OK.fullmatch(p["id"]) or len(p["sha256"]) != 64:
-            raise Error("catalogo", p["id"])
-        cat[p["id"]] = p
+        if not isinstance(p, dict):
+            raise Error("catalogo", "paquete")
+        pid = p.get("id")
+        if (not isinstance(pid, str) or not ID_OK.fullmatch(pid) or RESERVADOS.fullmatch(pid)
+                or pid.casefold() in vistos or not isinstance(p.get("sha256"), str)
+                or not SHA256_OK.fullmatch(p["sha256"])
+                or not all(type(p.get(k)) is int and p[k] > 0 for k in ("size", "instalado", "archivos"))):
+            raise Error("catalogo", pid)
+        vistos.add(pid.casefold())
+        cat[pid] = p
+    if not cat:
+        raise Error("catalogo", "paquete")
     return cat
 
 
@@ -144,17 +181,37 @@ def renombrar(a, b):
             time.sleep(0.25)
 
 
-def recuperar(juego, pid):
-    """Un corte de luz entre los dos cambios de nombre: la version anterior vuelve a su sitio."""
+def rutas_paquete(juego, pid):
+    """No elegir por el usuario si mantiene dos variantes de la misma instalación."""
+    if not ID_OK.fullmatch(pid) or RESERVADOS.fullmatch(pid):
+        raise Error("ruta", pid)
     base = raiz_de(juego, pid)
-    viejo, nuevo = os.path.join(base, ".anterior_" + pid), os.path.join(base, ".install_" + pid)
-    if os.path.isdir(viejo):
-        if any(os.path.isdir(os.path.join(base, pid + s)) for s in ("", ".disabled")):
-            apartar(juego, viejo, pid)
+    sin_enlace(base)
+    sin_enlace(os.path.join(juego, "mods_respaldo"))
+    activo = os.path.join(base, pid)
+    viejo = os.path.join(base, ".anterior_" + pid)
+    nuevo = os.path.join(base, ".install_" + pid)
+    for ruta in (activo, activo + ".disabled", viejo, viejo + ".disabled", nuevo):
+        sin_enlace(ruta)
+        if os.path.lexists(ruta) and not os.path.isdir(ruta):
+            raise Error("ocupado", ruta)
+    for ruta in (activo, viejo):
+        if os.path.isdir(ruta) and os.path.isdir(ruta + ".disabled"):
+            raise Error("duplicado", pid)
+    return activo, viejo, nuevo
+
+
+def recuperar(juego, pid):
+    """Un corte entre dos cambios de nombre debe respetar también el estado desactivado."""
+    activo, viejo, nuevo = rutas_paquete(juego, pid)
+    sufijo = ".disabled" if os.path.isdir(viejo + ".disabled") else ""
+    if os.path.isdir(viejo + sufijo):
+        if any(os.path.isdir(activo + s) for s in ("", ".disabled")):
+            apartar(juego, viejo + sufijo, pid)
         else:
-            renombrar(viejo, os.path.join(base, pid))
-    if os.path.isdir(nuevo) and not os.path.isjunction(nuevo):
-        shutil.rmtree(nuevo)                         # solo restos de una instalacion cortada: se vuelve a sacar
+            renombrar(viejo + sufijo, activo + sufijo)
+    if os.path.isdir(nuevo):
+        shutil.rmtree(nuevo)                         # solo restos de una extracción incompleta
 
 
 def apartar(juego, ruta, nombre):
@@ -167,64 +224,131 @@ def apartar(juego, ruta, nombre):
     renombrar(ruta, dest + ("_%d" % n if n > 1 else ""))
 
 
-def retirar(juego, ruta, pid, estado):
-    """Lo que salio de un paquete y sigue igual se puede volver a bajar: se borra. Lo cambiado se guarda."""
-    if os.path.isjunction(ruta) or os.path.islink(ruta):
-        raise Error("enlace", ruta)
-    if estado.get(pid, {}).get("huella") == huella(ruta):
-        fuera = ruta if os.path.basename(ruta).startswith(".") else os.path.join(os.path.dirname(ruta), ".install_" + pid)
-        if fuera != ruta:
-            renombrar(ruta, fuera)                   # si algo lo tiene abierto falla aqui, entero
-        shutil.rmtree(fuera)
+def retirar(juego, ruta, pid, estado, entrada):
+    """Solo borrar la carpeta apartada si todos sus bytes están verificados."""
+    sin_enlace(ruta)
+    anterior = estado.get(pid, {})
+    firma = anterior.get("contenido")
+    if not firma and entrada and entrada["sha256"] == anterior.get("sha256"):
+        firma = entrada["contenido"]                 # reinstalación de un paquete antiguo idéntico
+    if firma and anterior.get("huella") == huella(ruta) and firma == huella(ruta, contenido=True):
+        shutil.rmtree(ruta)
     else:
         apartar(juego, ruta, pid)
 
 
-def recoger(juego):
-    """Retira de awo_tools/, mod center hd/ y mods_nativos/ las copias de res/conversion que sigan iguales."""
-    base = os.path.join(juego, "res", "conversion")
-    for p in archivos(base) if os.path.isdir(base) else ():
-        rel = os.path.relpath(p, base)
+def quitar_vacias(raiz):
+    """Tras una reversión, nunca retirar un archivo que no se pudo devolver."""
+    for carpeta, _, _ in os.walk(raiz, topdown=False):
+        try:
+            os.rmdir(carpeta)
+        except OSError:
+            pass
+
+
+def proyecciones(juego, origen):
+    """Solo estas tres carpetas del juego reciben copias de res/conversion."""
+    for p in archivos(origen):
+        rel = os.path.relpath(p, origen)
+        if rel == ".disabled":
+            continue
+        partes = rel.split(os.sep)
+        if partes[0] not in ("awo_tools", "mod center hd", "mods_nativos") or len(partes) < 2:
+            raise Error("ruta", rel)
+        d = juego
+        for nombre in partes:
+            d = os.path.join(d, nombre)
+            sin_enlace(d)
+        yield p, rel, d
+
+
+def recoger(juego, origen, deshacer):
+    """Hasta guardar el estado, una retirada de los conversores se puede deshacer."""
+    luego = None
+    for p, rel, d in proyecciones(juego, origen):
         # La plantilla de «Desbloquear todo» pertenece también al juego base.
-        # Quitar o actualizar conversión no debe retirar sus dos archivos.
         if rel.replace("\\", "/").casefold() in ("mods_nativos/partida_100/data.bin",
                                                 "mods_nativos/partida_100/dbz3.header"):
             continue
-        d = os.path.join(juego, rel)
         if os.path.isfile(d) and os.path.getsize(d) == os.path.getsize(p) and sha256(d) == sha256(p):
-            os.remove(d)
+            if luego is None:
+                luego = tempfile.mkdtemp(prefix=".retiro_conversion_", dir=os.path.dirname(origen))
+                deshacer.callback(quitar_vacias, luego)
+            guardado = os.path.join(luego, rel)
+            os.makedirs(os.path.dirname(guardado), exist_ok=True)
+            renombrar(d, guardado)
+            deshacer.callback(renombrar, guardado, d)
+    return luego
 
 
-def repartir(juego):
-    """Copia res/conversion a su sitio. Lo distinto que hubiera (otra version, cambios del jugador) va a mods_respaldo/."""
-    base = os.path.join(juego, "res", "conversion")
-    resp = os.path.join(juego, "mods_respaldo", "conversion_" + time.strftime("%Y%m%d_%H%M%S"))
-    for p in archivos(base):
-        rel = os.path.relpath(p, base)
-        if rel == ".disabled":
-            continue
-        if rel.replace("\\", "/").split("/")[0] not in ("awo_tools", "mod center hd", "mods_nativos"):
-            raise Error("ruta", rel)
-        d = os.path.join(juego, rel)
+def repartir(juego, origen, deshacer):
+    """Las ediciones del jugador van a un respaldo distinto en cada operación."""
+    resp = None
+    for p, rel, d in proyecciones(juego, origen):
         if os.path.isfile(d):
             if sha256(d) == sha256(p):
                 continue
-            os.makedirs(os.path.dirname(os.path.join(resp, rel)), exist_ok=True)
-            renombrar(d, os.path.join(resp, rel))
+            if resp is None:
+                raiz = os.path.join(juego, "mods_respaldo")
+                os.makedirs(raiz, exist_ok=True)
+                resp = tempfile.mkdtemp(prefix=time.strftime("conversion_%Y%m%d_%H%M%S_"), dir=raiz)
+                deshacer.callback(quitar_vacias, resp)
+            guardado = os.path.join(resp, rel)
+            os.makedirs(os.path.dirname(guardado), exist_ok=True)
+            renombrar(d, guardado)
+            deshacer.callback(renombrar, guardado, d)
         os.makedirs(os.path.dirname(d), exist_ok=True)
-        shutil.copy2(p, d)
+        with open(p, "rb") as src, open(d, "xb") as dst:
+            deshacer.callback(os.remove, d)
+            shutil.copyfileobj(src, dst, 1 << 20)
+        shutil.copystat(p, d)
+
+
+def publicar(juego, pid, estado, entrada=None):
+    """La carpeta anterior sigue recuperable mientras quede alguna escritura pendiente."""
+    activo, viejo, nuevo = rutas_paquete(juego, pid)
+    sufijo = ".disabled" if os.path.isdir(activo + ".disabled") else ""
+    antes, viejo = activo + sufijo, viejo + sufijo
+    existe = os.path.isdir(antes)
+    luego = None
+    cambios = estado.copy()
+    with ExitStack() as deshacer:
+        if existe:
+            if entrada and (sufijo or os.path.exists(os.path.join(antes, ".disabled"))):
+                open(os.path.join(nuevo, ".disabled"), "a").close()
+            renombrar(antes, viejo)
+            deshacer.callback(renombrar, viejo, antes)
+            if pid == "conversion":
+                luego = recoger(juego, viejo, deshacer)
+        if entrada:
+            renombrar(nuevo, activo)
+            deshacer.callback(renombrar, activo, nuevo)
+            if pid == "conversion":
+                repartir(juego, activo, deshacer)
+            cambios[pid] = entrada
+        else:
+            cambios.pop(pid, None)
+        guardar_estado(juego, cambios)
+        deshacer.pop_all()
+    if luego:
+        shutil.rmtree(luego)
+    if existe:
+        retirar(juego, viejo, pid, estado, entrada)
 
 
 def instalar(juego, p, archivo):
     pid = p["id"]
     base = raiz_de(juego, pid)
+    rutas_paquete(juego, pid)
+    estado = leer_estado(juego)
     os.makedirs(base, exist_ok=True)
-    recuperar(juego, pid)
     if os.path.getsize(archivo) != p["size"] or sha256(archivo) != p["sha256"]:
         raise Error("danado", pid)
     if shutil.disk_usage(base).free < p["instalado"] + MARGEN:
         raise Error("espacio", str((p["instalado"] + MARGEN) >> 20))
+    recuperar(juego, pid)
     nuevo = os.path.join(base, ".install_" + pid)
+    os.mkdir(nuevo)
     puestos, total = [], 0
     try:
         with tarfile.open(archivo, "r|xz") as t:
@@ -244,31 +368,8 @@ def instalar(juego, p, archivo):
         if total != p["instalado"] or len(puestos) != p["archivos"]:
             raise Error("danado", pid)
         comprimir(puestos)
-        estado = leer_estado(juego)
-        nueva = huella(nuevo)
-        antes = [os.path.join(base, pid + s) for s in ("", ".disabled") if os.path.isdir(os.path.join(base, pid + s))]
-        apagado = any(a.endswith(".disabled") or os.path.exists(os.path.join(a, ".disabled")) for a in antes)
-        viejo = os.path.join(base, ".anterior_" + pid)
-        if pid == "conversion":
-            recoger(juego)
-        if antes:
-            if os.path.isjunction(antes[0]) or os.path.islink(antes[0]):
-                raise Error("enlace", antes[0])
-            renombrar(antes[0], viejo)
-        try:
-            if apagado:
-                open(os.path.join(nuevo, ".disabled"), "w").close()
-            renombrar(nuevo, os.path.join(base, pid))
-        except BaseException:
-            if antes:
-                renombrar(viejo, antes[0])
-            raise
-        if antes:
-            retirar(juego, viejo, pid, estado)
-        if pid == "conversion":
-            repartir(juego)
-        estado[pid] = {"sha256": p["sha256"], "huella": nueva}
-        guardar_estado(juego, estado)
+        publicar(juego, pid, estado, {"sha256": p["sha256"], "huella": huella(nuevo),
+                                      "contenido": huella(nuevo, contenido=True)})
     except BaseException:
         if os.path.isdir(nuevo):
             shutil.rmtree(nuevo, ignore_errors=True)
@@ -280,12 +381,13 @@ def unico(juego, ruta_zip, ids):
         cat = leer_catalogo(z.read("paquetes.toml").decode("utf-8"))
         ids = ids or list(cat)
         tmp = os.path.join(juego, "novas_tmp")
+        sin_enlace(tmp)
         os.makedirs(tmp, exist_ok=True)
         for i, pid in enumerate(ids):
             print("@progreso %d/%d %s" % (i, len(ids), cat[pid]["nombre"]), flush=True)
-            f = os.path.join(tmp, pid + ".unico")
+            fd, f = tempfile.mkstemp(prefix=pid + ".", suffix=".unico", dir=tmp)
             try:
-                with z.open(pid + ".tar.xz") as a, open(f, "wb") as b:
+                with os.fdopen(fd, "wb") as b, z.open(pid + ".tar.xz") as a:
                     shutil.copyfileobj(a, b, 1 << 20)
                 instalar(juego, cat[pid], f)
             finally:
@@ -297,16 +399,9 @@ def unico(juego, ruta_zip, ids):
 
 def quitar(juego, ids):
     for pid in ids:
-        base = raiz_de(juego, pid)
-        recuperar(juego, pid)
         estado = leer_estado(juego)
-        if pid == "conversion":
-            recoger(juego)
-        for s in ("", ".disabled"):
-            if os.path.isdir(os.path.join(base, pid + s)):
-                retirar(juego, os.path.join(base, pid + s), pid, estado)
-        estado.pop(pid, None)
-        guardar_estado(juego, estado)
+        recuperar(juego, pid)
+        publicar(juego, pid, estado)
         print("@quitado", pid, flush=True)
 
 

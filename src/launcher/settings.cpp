@@ -864,6 +864,54 @@ static std::string NormaCvar(std::string s) {
   return s;
 }
 
+static bool ApartarObsoletos(const std::filesystem::path& datos, const std::string& prev, int& movidos) {
+  namespace fs = std::filesystem;
+  const auto lista = datos / "obsoletos_actualizacion.txt";
+  std::error_code ec;
+  if (!fs::exists(lista, ec)) return !ec;  // Optional on native builds.
+  if (prev.empty() || prev == "." || prev.find("..") != std::string::npos ||
+      prev.find_first_of("/\\:") != std::string::npos) return false;
+  std::ifstream in(lista);
+  if (!in) return false;
+  const fs::path raiz = rex::filesystem::GetExecutableFolder();
+  for (std::string l; std::getline(in, l);) {
+    while (!l.empty() && (l.back() == '\r' || l.back() == ' ')) l.pop_back();
+    if (l.rfind("\xEF\xBB\xBF", 0) == 0) l.erase(0, 3);
+    if (l.empty() || l[0] == '#') continue;
+    const auto rel = fs::u8path(l);
+    if (rel.has_root_path() || l.find("..") != std::string::npos || l.find(':') != std::string::npos) {
+      REXLOG_WARN("dbz3 actualizar: ruta no valida en la lista de obsoletos: {}", l);
+      return false;
+    }
+    const auto src = raiz / rel;
+    const bool exists = fs::exists(src, ec);
+    if (ec) return false;
+    if (!exists) continue;
+    if (fs::exists(raiz / "res" / "conversion" / rel, ec)) continue;
+    if (ec) return false;
+    // Keep every previous backup, including when a partial update is retried.
+    fs::path dst;
+    for (unsigned k = 1; k <= 100; ++k) {
+      const auto version = k == 1 ? prev : prev + "_" + std::to_string(k);
+      dst = raiz / "_respaldo_actualizacion" / version / rel;
+      const bool taken = fs::exists(dst, ec);
+      if (ec || !taken) break;
+      if (k == 100) ec = std::make_error_code(std::errc::file_exists);
+    }
+    if (!ec) fs::create_directories(dst.parent_path(), ec);
+    if (!ec) fs::rename(src, dst, ec);
+    if (ec) {
+      REXLOG_WARN("dbz3 actualizar: no se pudo apartar {} ({})", l, ec.message());
+      return false;
+    }
+    ++movidos;
+  }
+  return !in.bad();
+}
+
+static bool g_migration_pending = false;
+bool MigrationPending() { return g_migration_pending; }
+
 void MigrarTrasActualizar() {   // main.cpp, once, after LoadUserSettings (with the log already open)
   if (g_config_load_state == ConfigLoadState::kMissing) {
     // Fresh install: nothing to migrate. Record the version (saved with the first settings write) or the second start
@@ -882,6 +930,13 @@ void MigrarTrasActualizar() {   // main.cpp, once, after LoadUserSettings (with 
   if (prev.empty()) prev = "1.5.6";
   const auto datos = rex::filesystem::GetExecutableFolder() / "res" / "datos";
   int movidos = 0, ajustes = 0;
+  // Do not advance the version or rewrite defaults on a partial migration.
+  // Already moved entries are absent on the next launch, so retry is safe.
+  g_migration_pending = !ApartarObsoletos(datos, prev, movidos);
+  if (g_migration_pending) {
+    REXLOG_WARN("dbz3 actualizar: migracion pendiente desde {}, se reintentara al iniciar", prev);
+    return;
+  }
   try {
     const auto t = toml::parse_file((datos / "defaults_historial.toml").string());
     if (const auto* tabla = t[prev].as_table()) {
@@ -903,28 +958,6 @@ void MigrarTrasActualizar() {   // main.cpp, once, after LoadUserSettings (with 
   if (HilosUtiles() <= 4 && rex::cvar::GetFlagByName("dbz3_espera_dormir_us") == "0") {
     rex::cvar::ResetToDefault("dbz3_espera_dormir_us");
     ++ajustes;
-  }
-  {
-    namespace fs = std::filesystem;
-    const fs::path raiz = rex::filesystem::GetExecutableFolder();
-    std::ifstream in(datos / "obsoletos_actualizacion.txt");
-    for (std::string l; std::getline(in, l);) {
-      while (!l.empty() && (l.back() == '\r' || l.back() == ' ')) l.pop_back();
-      if (l.rfind("\xEF\xBB\xBF", 0) == 0) l.erase(0, 3);   // BOM (PowerShell 5.1 writes it)
-      if (l.empty() || l[0] == '#' || l.find("..") != std::string::npos) continue;   // only inside the game folder
-      std::error_code ec;
-      const fs::path src = raiz / fs::u8path(l);
-      if (!fs::exists(src, ec)) continue;
-      if (fs::exists(raiz / "res" / "conversion" / fs::u8path(l), ec)) continue;   // belongs to the installed package
-      fs::path dst = raiz / "_respaldo_actualizacion" / prev / fs::u8path(l);
-      // un respaldo anterior no se pisa (y Windows niega mover una carpeta sobre otra)
-      for (int k = 2; fs::exists(dst, ec) && k < 100; ++k)
-        dst = raiz / "_respaldo_actualizacion" / (prev + "_" + std::to_string(k)) / fs::u8path(l);
-      fs::create_directories(dst.parent_path(), ec);
-      fs::rename(src, dst, ec);
-      if (ec) REXLOG_WARN("dbz3 actualizar: no se pudo apartar {} ({})", l, ec.message());
-      else ++movidos;
-    }
   }
   REXLOG_INFO("dbz3 actualizar: {} -> {}: {} ajustes al nuevo valor de serie, {} archivos viejos apartados", prev, cur,
               ajustes, movidos);

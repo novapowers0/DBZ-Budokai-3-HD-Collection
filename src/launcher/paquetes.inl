@@ -41,7 +41,8 @@ bool PaqTabla(const toml::table& t, std::vector<Paquete>& out) {
       p.size = (*e)["size"].value_or(0LL);
       p.instalado = (*e)["instalado"].value_or(0LL);
       p.sha256 = (*e)["sha256"].value_or(std::string());
-      if (!PaqId(p.id) || p.size <= 0 || p.instalado <= 0 || p.sha256.size() != 64 ||
+      if (std::any_of(out.begin(), out.end(), [&](const Paquete& other) { return p.id == other.id; }) ||
+          !PaqId(p.id) || p.size <= 0 || p.instalado <= 0 || p.sha256.size() != 64 ||
           p.sha256.find_first_not_of("0123456789abcdef") != std::string::npos) return false;
       out.push_back(std::move(p));
     }
@@ -98,6 +99,8 @@ std::string PaqError(const std::string& linea) {
                                    (mb ? " (" + det + " MB)" : std::string()), mb ? std::stoll(det) : 0);
   }
   if (cod == "ocupado") return PaqFallo("ocupado", i18n::T("hay archivos en uso; cierra el juego y prueba otra vez", "some files are in use; close the game and try again"));
+  if (cod == "duplicado") return PaqFallo("duplicado", i18n::T("hay dos copias del mod. Revisa las carpetas activa y .disabled", "two copies of the mod exist. Check the active and .disabled folders"));
+  if (cod == "estado") return PaqFallo("estado", i18n::T("no se pudo leer mods/paquetes_instalados.json. Revisa el archivo antes de continuar", "cannot read mods/paquetes_instalados.json. Check the file before continuing"));
   if (cod == "disco") return PaqFallo("disco", i18n::T("no se pudo escribir en el disco", "could not write to the disk"));
   if (cod == "danado" || cod == "ruta" || cod == "enlace" || cod == "catalogo") return PaqDanado();
   return PaqFallo("otro", i18n::T("no se pudo instalar", "could not be installed"));
