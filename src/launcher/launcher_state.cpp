@@ -4448,6 +4448,13 @@ void LauncherDialog::DrawNovasModsTab() {
   ImGui::BeginChild("##novas_mods", ImVec2(0, -kFooterHeight), ImGuiChildFlags_AlwaysUseWindowPadding | ImGuiChildFlags_NavFlattened);
   StartNovaCatalog();
   ui::SectionTitle("Nova's Mods");
+  if (GetNovaState() == NovaState::kUnsupported) {
+    ImGui::TextWrapped("%s", i18n::T("Las descargas de Nova's Mods solo están disponibles en Windows. Puedes gestionar los mods ya instalados en la pestaña Mods.",
+                                     "Nova's Mods downloads are only available on Windows. You can manage installed mods in the Mods tab."));
+    if (ImGui::Button(i18n::T("Ver en Mods", "See in Mods"))) request_tab_ = 1;
+    ImGui::EndChild();
+    return;
+  }
   ui::Hint(i18n::T("Instalar activa el mod. Actualizar conserva su estado. Puedes cambiarlo en Mods.",
                    "Installing enables the mod. Updates keep its state. You can change it in Mods."));
   ImGui::TextColored(in_game_ ? kGold : kInfo, "%s", ModsApplyWhen(in_game_));
@@ -4484,6 +4491,7 @@ void LauncherDialog::DrawNovasModsTab() {
   if (ModPipeline::RosterToolAvailable()) DrawPackIW();   // necesita el Kit (importar.py)
   if (ModPipeline::RosterToolAvailable()) DrawMusicaT3();
   switch (GetNovaState()) {
+    case NovaState::kUnsupported: break;
     case NovaState::kInvalidConfig:
       ImGui::TextWrapped("%s", i18n::T("Revisa novas_mods_publico.toml y reinicia el juego.",
                                       "Check novas_mods_publico.toml and restart the game."));

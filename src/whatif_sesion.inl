@@ -247,12 +247,15 @@ bool SinMontar(const std::string& mod, const std::filesystem::path& fuente) {
       FirmaBustos(paquete / "firmas" / (mod + ".sha256"));
   return firma != FirmaBustos(dbz3::ModsRoot() / mod / ".bustos_whatif");
 }
+bool HayHistoriasPendientes() {
+  const auto fuentes = Fuentes();
+  return std::any_of(fuentes.begin(), fuentes.end(), [](const auto& x) { return SinMontar(x.first, x.second); });
+}
 void Preparar() {
   // «Jugar sin mods» usa una raíz vacía, también en las partidas en línea.
   // Montar las campañas aquí duplicaría los datos en mods_vanilla.
   if (!dbz3::HeroeRegionHabilitada() || dbz3::VanillaSession()) return;
-  const auto f = Fuentes();
-  if (std::none_of(f.begin(), f.end(), [](const auto& x) { return SinMontar(x.first, x.second); })) return;
+  if (!HayHistoriasPendientes()) return;
   g_preparando = 1;
   std::thread([] {
     const auto raiz = dbz3::HostDataRoot();
@@ -260,7 +263,7 @@ void Preparar() {
     std::error_code ec;
     std::filesystem::create_directories(Ruta("whatif.log").parent_path(), ec);
     const bool ok = dbz3::heroe_ui::CorrerPython(dbz3::ModsRoot().parent_path() / "mod center hd" / "campana.py",
-        L"--us \"" + us.wstring() + L"\" --mods \"" + dbz3::ModsRoot().wstring() + L"\" whatifs", Ruta("whatif.log"));
+        L"--us \"" + us.wstring() + L"\" --mods \"" + dbz3::ModsRoot().wstring() + L"\" whatifs", Ruta("whatif.log"), HayHistoriasPendientes);
     g_preparando = ok ? 2 : 3;
     if (ok) REXLOG_INFO("dbz3 whatif: historias preparadas; se juegan al reiniciar");
     else REXLOG_WARN("dbz3 whatif: alguna historia no se pudo preparar (detalle en {})", Ruta("whatif.log").string());

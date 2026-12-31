@@ -547,6 +547,7 @@ void AbrirPide(Vista_& x, bool consultar = false) {
   }
   x.boton = 0, x.bytes = 0, x.info = false;
   if (bajar.empty()) { x.pide = apagado ? Pide::Apagado : Pide::Puesto; return; }
+  if (!dbz3::launcher::kNovaDownloads) { x.pide = Pide::Origen; return; }
   const auto lista = dbz3::launcher::DescargasHistoria(bajar);
   for (const auto& p : lista) x.bytes += p.size;
   if (!lista.empty()) {
@@ -799,7 +800,7 @@ constexpr ImU32 kBlanco = IM_COL32(255, 255, 255, 255), kAmarillo = IM_COL32(255
 enum Rotulo { rSelecciona, rCatalogo, rHistorias, rDisponible, rCompletada, rAMedias, rDificultad, rRecompensa, rProgreso, rJugar,
               rAtras, rInfo, rFalta, rNinguna, rContinuar, rDeNuevo, rPregunta, rAceptar, rPreparando, rReinicia, rFallo, rPuesta, rNoCabe, rGuardada, rJuegasCon,
               rDescargaAparte, rTamano, rDescargar, rVolver, rBajando, rVan, rInstalando, rCancelar, rNoHay, rPuesto, rReiniciar, rLuego, rApagado, rActivar,
-              rRed, rDanado, rEspacio, rSinInstalar, rReintentar, rEnPreparacion, rAlReiniciar, rErrorPreparar, rConsultando, rSinAcceso, rOrigenInvalido, rSinCatalogo, rTotal };
+              rRed, rDanado, rEspacio, rSinInstalar, rReintentar, rEnPreparacion, rAlReiniciar, rErrorPreparar, rConsultando, rSinAcceso, rWindows, rOrigenInvalido, rSinCatalogo, rTotal };
 // es, en, fr, de, it, pt, ja
 const char* const kTexto[rTotal][7] = {
     {"Selecciona una historia", "Select a story", "Choisis une histoire", "Wähle eine Geschichte", "Scegli una storia", "Escolhe uma história", "物語を選択"},
@@ -851,6 +852,7 @@ const char* const kTexto[rTotal][7] = {
     {"Error", "Error", "Erreur", "Fehler", "Errore", "Erro", "エラー"},
     {"Consultando el catálogo…", "Checking the catalog…", "Consultation du catalogue…", "Katalog wird geprüft…", "Verifica del catalogo…", "Consultando o catálogo…", "カタログを確認中…"},
     {"Falta el acceso a Nova's Mods. Coloca tu archivo novas_mods.key junto a dbz3.exe y reintenta.", "Nova's Mods needs access. Put your novas_mods.key next to dbz3.exe and try again.", "Accès à Nova's Mods requis. Place ton fichier novas_mods.key à côté de dbz3.exe et réessaie.", "Zugriff auf Nova's Mods fehlt. Lege deine novas_mods.key neben dbz3.exe und versuche es erneut.", "Serve l'accesso a Nova's Mods. Metti il tuo file novas_mods.key accanto a dbz3.exe e riprova.", "Falta o acesso ao Nova's Mods. Coloque seu arquivo novas_mods.key ao lado de dbz3.exe e tente de novo.", "Nova's Mods の利用にはアクセス権が必要です。novas_mods.key を dbz3.exe と同じ場所に置いて再試行してください。"},
+    {"Las descargas de mods solo están disponibles en Windows.", "Mod downloads are only available on Windows.", "Le téléchargement de mods est réservé à Windows.", "Mod-Downloads sind nur unter Windows verfügbar.", "Il download delle mod è disponibile solo su Windows.", "O download de mods só está disponível no Windows.", "MOD のダウンロードは Windows でのみ利用できます。"},
     {"Revisa novas_mods_publico.toml y reinicia el juego.", "Check novas_mods_publico.toml and restart the game.", "Vérifie novas_mods_publico.toml et relance le jeu.", "Prüfe novas_mods_publico.toml und starte das Spiel neu.", "Controlla novas_mods_publico.toml e riavvia il gioco.", "Verifique novas_mods_publico.toml e reinicie o jogo.", "novas_mods_publico.toml を確認し、ゲームを再起動してください。"},
     {"No se pudo abrir el catálogo. Comprueba tu conexión y el acceso a Nova's Mods.", "Could not load the catalog. Check your connection and Nova's Mods access.", "Catalogue inaccessible. Vérifie ta connexion et ton accès à Nova's Mods.", "Katalog nicht geladen. Prüfe Verbindung und Zugriff auf Nova's Mods.", "Catalogo non disponibile. Controlla la connessione e l'accesso a Nova's Mods.", "Falha ao abrir o catálogo. Verifique a conexão e o acesso ao Nova's Mods.", "カタログを開けません。接続と Nova's Mods のアクセス権を確認してください。"},
 };
@@ -1025,7 +1027,7 @@ void DibujarPide(const Lienzo& c, const Vista_& q, const Historia& h) {
   Rotulo hacer = rDescargar, no = rVolver;
   switch (q.pide) {
     case Pide::Busca: texto = R(rConsultando); break;
-    case Pide::Origen: texto = R(rOrigenInvalido); break;
+    case Pide::Origen: texto = R(dbz3::launcher::kNovaDownloads ? rOrigenInvalido : rWindows); break;
     case Pide::Catalogo:
       texto = R(e.catalogo == dbz3::launcher::NovaState::kNoKey ? rSinAcceso : rSinCatalogo);
       hacer = rReintentar;

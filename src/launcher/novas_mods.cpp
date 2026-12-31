@@ -171,6 +171,7 @@ std::string Pick(const std::map<std::string, std::string>& m) {
 }
 
 NovaState CatalogAccess() {
+  if (!kNovaDownloads) return NovaState::kUnsupported;
   if (!NovaTestUrl().empty()) return NovaState::kReady;
   if (NovaRepo().empty()) return NovaState::kInvalidConfig;
   if (NovaRepo() == kPrivateRepo && Token().empty()) return NovaState::kNoKey;
@@ -404,6 +405,7 @@ std::string NovaStatus() {
 }
 
 void InstallNovaMod(const NovaMod& mod) {
+  if (!kNovaDownloads) return;
   {
     std::lock_guard<std::mutex> lock(g_mu);
     if (!g_busy.insert(mod.id).second) return;

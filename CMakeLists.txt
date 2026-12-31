@@ -319,6 +319,8 @@ add_executable(tagteam_vidas_test EXCLUDE_FROM_ALL tests/tagteam_vidas_test.cpp)
 target_compile_features(tagteam_vidas_test PRIVATE cxx_std_20)
 add_executable(boot_region_test EXCLUDE_FROM_ALL tests/boot_region_test.cpp)
 target_compile_features(boot_region_test PRIVATE cxx_std_20)
+add_executable(registro_montaje_test EXCLUDE_FROM_ALL tests/registro_montaje_test.cpp)
+target_compile_features(registro_montaje_test PRIVATE cxx_std_20)
 
 # Another Road (clean-room MIT): simulacion tactica 60Hz, 38 misiones, 59 nodos y guardado TOML sin el juego ni el SDK.
 add_executable(another_road_sim_test EXCLUDE_FROM_ALL

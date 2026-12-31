@@ -16,6 +16,7 @@ on:
       - 'tests/settings_file_test.cpp'
       - 'tests/tagteam_vidas_test.cpp'
       - 'tests/boot_region_test.cpp'
+      - 'tests/registro_montaje_test.cpp'
       - 'tools/native_package.py'
       - 'res/datos/historia_companeros.toml'
       - 'res/datos/defaults_historial.toml'
@@ -107,11 +108,12 @@ jobs:
 
       - name: Test campaign logic, team swaps and recovery without game assets
         run: |
-          cmake --build out/build/mac-arm64-release --target another_road_sim_test settings_file_test tagteam_vidas_test boot_region_test --parallel
+          cmake --build out/build/mac-arm64-release --target another_road_sim_test settings_file_test tagteam_vidas_test boot_region_test registro_montaje_test --parallel
           out/build/mac-arm64-release/another_road_sim_test
           out/build/mac-arm64-release/settings_file_test
           out/build/mac-arm64-release/tagteam_vidas_test
           out/build/mac-arm64-release/boot_region_test
+          out/build/mac-arm64-release/registro_montaje_test
 
       - name: Show build outputs
         run: |

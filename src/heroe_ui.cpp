@@ -23,6 +23,7 @@ using DWORD = unsigned long;   // Linux: Lanzar va por std::system
 #endif
 
 #include <imgui.h>
+#include "registro_montaje.h"
 #include <functional>
 #include <string_view>
 
@@ -214,7 +215,8 @@ std::set<std::string> g_generando, g_fallidas;   // con g_gen_mu
 enum class ErrorModelo { kPython, kPaquete, kDatos, kEscritura, kGeneracion, kTorsoIncompatible };
 std::map<std::string, ErrorModelo> g_error_modelo;   // con g_gen_mu
 
-bool Lanzar(const std::wstring& cmd, DWORD* code, DWORD limite_ms = 180000, const fs::path& registro = {}) {
+bool Lanzar(const std::wstring& cmd, DWORD* code, DWORD limite_ms = 180000, const fs::path& registro = {},
+            [[maybe_unused]] const RegistroMontaje* exclusivo = nullptr) {
 #if defined(_WIN32)
   STARTUPINFOEXW ex{};
   STARTUPINFOW& si = ex.StartupInfo;
@@ -225,8 +227,9 @@ bool Lanzar(const std::wstring& cmd, DWORD* code, DWORD limite_ms = 180000, cons
   std::vector<unsigned char> atributos;
   if (!registro.empty()) {
     SECURITY_ATTRIBUTES sa{sizeof(sa), nullptr, TRUE};
-    log = CreateFileW(registro.c_str(), GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE, &sa,
-                      CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+    log = exclusivo ? exclusivo->SalidaHeredable()
+                    : CreateFileW(registro.c_str(), GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE,
+                                  &sa, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
     if (log == INVALID_HANDLE_VALUE) return false;
     si.dwFlags |= STARTF_USESTDHANDLES;
     si.hStdOutput = si.hStdError = log;
@@ -6212,10 +6215,23 @@ void VistaTecnicaLanzada() {
 #endif
 }
 
-bool CorrerPython(const std::filesystem::path& script, const std::wstring& opciones, const std::filesystem::path& registro) {
+bool CorrerPython(const std::filesystem::path& script, const std::wstring& opciones,
+                  const std::filesystem::path& registro, bool (*pendiente)()) {
+  RegistroMontaje turno;
+  if (pendiente) {
+    if (registro.empty() || !turno.Abrir(registro, std::chrono::minutes(20))) {
+      REXLOG_WARN("dbz3: no se pudo reservar el registro del montaje");
+      return false;
+    }
+    if (!pendiente()) {
+      REXLOG_INFO("dbz3: montaje completado por la sesión anterior");
+      return true;
+    }
+  }
   for (const std::wstring& py : InterpretesVista()) {
     DWORD code = 1;
-    if (Lanzar(py + L" -X utf8 \"" + script.wstring() + L"\" " + opciones, &code, 1200000, registro) && code == 0) return true;
+    if (Lanzar(py + L" -X utf8 \"" + script.wstring() + L"\" " + opciones, &code, 1200000, registro,
+               pendiente ? &turno : nullptr) && code == 0) return true;
   }
   return false;
 }

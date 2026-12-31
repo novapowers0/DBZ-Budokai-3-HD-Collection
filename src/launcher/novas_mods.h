@@ -5,8 +5,7 @@
 // nombre_<lang>, descripcion_<lang>, and optional autor, enlaces = ["https://..."],
 // partes = [asset ids], sha256 = "<hex>") and the zips. A zip over GitHub's file limits (the HD texture
 // pack) is uploaded as release assets in parts that are downloaded and joined in order.
-// sha256 is the SHA-256 of the whole zip: when present the download is checked against it and not installed
-// on mismatch; a catalog without it installs as before.
+// A download must have a positive size and a matching full-archive SHA-256.
 // A download replaces the installed copy, which is moved to <exe>/mods_respaldo first
 // (never deleted).
 
@@ -36,7 +35,14 @@ struct NovaMod {
                                       // this one moves them to mods_respaldo, so only one is active
 };
 
-enum class NovaState { kNoKey, kLoading, kReady, kFailed, kInvalidConfig };
+enum class NovaState { kNoKey, kLoading, kReady, kFailed, kInvalidConfig, kUnsupported };
+
+// Verification uses BCrypt and the installer shipped in the Windows package.
+#ifdef _WIN32
+inline constexpr bool kNovaDownloads = true;
+#else
+inline constexpr bool kNovaDownloads = false;
+#endif
 
 // Fetches the catalog once (background thread). Safe every frame.
 void StartNovaCatalog();

@@ -19,7 +19,7 @@ Necesitas tu propia copia de *Dragon Ball Z: Budokai 3 HD Collection* para Xbox 
 
 Si tienes las dos ediciones en la misma carpeta, conserva `us/` y `eu/` con sus ejecutables respectivos, por ejemplo `default.xex` de USA y `yae3_xenon_eu.xex` de Europa. Elige la región antes de pulsar **JUGAR**. En Windows, el lanzador vuelve a abrirse si necesita cambiar de ejecutable. En Linux o Mac, guarda los ajustes y vuelve a abrirlo si te lo pide.
 
-Consulta **Assets** para Linux amd64 (**beta**, Vulkan) y Mac con Apple Silicon (**experimental**). Los archivos **Source code** sirven para compilar. [Guía de Linux](https://github.com/novapowers0/DBZ-Budokai-3-HD-Collection/blob/master/docs/LINUX.md)
+Consulta **Assets** para Linux amd64 (**beta**, Vulkan) y Mac con Apple Silicon (**experimental**). La descarga integrada de **Nova’s Mods** requiere Windows. Los archivos **Source code** sirven para compilar. [Guía de Linux](https://github.com/novapowers0/DBZ-Budokai-3-HD-Collection/blob/master/docs/LINUX.md)
 
 Durante el juego, **F1** abre los ajustes rápidos y **F3** muestra los FPS.
 
@@ -34,7 +34,7 @@ Si te quedaste en el combate 5 de **Misión 100**, vuelve a intentarlo con Super
 ## What-If y mods
 
 1. Abre **Nova’s Mods** en el lanzador. Para usar el catálogo privado necesitas acceso autorizado. Si ya tienes tu archivo de acceso, coloca `novas_mods.key` junto a `dbz3.exe` y pulsa **Reintentar**. El ZIP del juego no incluye ese archivo.
-2. Con **Historias extra** activado, entra en **Universo Dragón → What-If**. Si aparece **Preparando**, deja el juego abierto. Puede tardar unos minutos. Cuando aparezca **Reinicia el juego**, guarda tu progreso, cierra el juego y vuelve a abrirlo.
+2. Con **Historias extra** activado, entra en **Universo Dragón → What-If**. Si aparece **Preparando**, deja el juego abierto. Puede tardar unos minutos. Si vuelves a abrir el juego antes de que termine, espera a que se complete la preparación. Cuando aparezca **Reinicia el juego**, guarda tu progreso, cierra el juego y vuelve a abrirlo.
 3. Para jugar con **Gohan del Futuro**, abre el catálogo de un personaje y cambia al de Gohan del Futuro con **LB/RB**. En **La mano en la nuca**, elige **Descargar** para obtener el personaje y los trajes que te falten o **Activar** si estaban desactivados. Reinicia cuando se indique y vuelve a la historia.
 4. Si se corta la conexión, comprueba el acceso y pulsa **Reintentar**. Desde **Mods** puedes revisar lo instalado. Guarda dentro de la historia antes de salir para continuarla la próxima vez.
 
@@ -69,7 +69,7 @@ Si se interrumpe el cambio, pulsa **Restaurar mi partida** antes de volver a des
 
 If both editions share a folder, keep `us/` and `eu/` alongside their respective executables, for example the US `default.xex` and the European `yae3_xenon_eu.xex`. Select the region before pressing **PLAY**. On Windows the launcher restarts when switching executables. On Linux or Mac, save your settings and reopen it if prompted.
 
-Check **Assets** for Linux amd64 (**beta**, Vulkan) and Apple Silicon (**experimental**) builds. [Linux guide](https://github.com/novapowers0/DBZ-Budokai-3-HD-Collection/blob/master/docs/LINUX.md)
+Check **Assets** for Linux amd64 (**beta**, Vulkan) and Apple Silicon (**experimental**) builds. In-game **Nova’s Mods** downloads require Windows. [Linux guide](https://github.com/novapowers0/DBZ-Budokai-3-HD-Collection/blob/master/docs/LINUX.md)
 
 In game, **F1** opens quick settings and **F3** shows FPS.
 
@@ -78,7 +78,7 @@ If you got stuck on fight 5 of **Mission 100**, try the fight with Super Buu aga
 ### What-If stories and mods
 
 1. Open **Nova’s Mods** in the launcher. The private catalog requires authorized access. If you already have your access file, place `novas_mods.key` next to `dbz3.exe` and choose **Retry**. The game ZIP does not include that file.
-2. With **Extra stories** enabled, go to **Dragon Universe → What-If**. If you see **Preparing**, leave the game open for a few minutes. When it shows **Restart needed**, save your progress, close the game and reopen it.
+2. With **Extra stories** enabled, go to **Dragon Universe → What-If**. If you see **Preparing**, leave the game open for a few minutes. If you reopen the game early, allow the previous session to finish preparing the stories. When it shows **Restart needed**, save your progress, close the game and reopen it.
 3. Open a character’s catalog and use **LB/RB** to switch to **Future Gohan**. Select **The Hand on the Nape**. Choose **Download** to get the missing fighter and outfits or **Turn on** if they were disabled. Restart when prompted and return to the story.
 4. If the connection drops, check your access and choose **Try again**. You can review your installations under **Mods**. Save in the story before leaving to continue it next time.
 

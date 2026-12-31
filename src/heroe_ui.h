@@ -77,7 +77,10 @@ void PedirVista(int id, int traje);
 void DibujarAvatarUT(ImDrawList* dl, const dbz3::ingame::style::Area& a);   // G06a: selector con el cuerpo propio
 
 // Ejecuta `script` (de mod center hd) con el Python del juego, sin ventana, y espera a que acabe. Nunca en el hilo de dibujo.
-bool CorrerPython(const std::filesystem::path& script, const std::wstring& opciones, const std::filesystem::path& registro);
+// Al pasar pendiente se reserva el registro hasta que termine el proceso. Se vuelve
+// a consultar antes de lanzar, por si el montaje anterior completó el trabajo.
+bool CorrerPython(const std::filesystem::path& script, const std::wstring& opciones,
+                  const std::filesystem::path& registro, bool (*pendiente)() = nullptr);
 
 // PNG suelto del disco como imagen (se relee si cambia); vacio si no esta. Solo en el hilo de dibujo.
 dbz3::ingame::style::Pic Png(const std::filesystem::path& f, double ahora);

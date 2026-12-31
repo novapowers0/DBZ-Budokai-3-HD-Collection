@@ -264,7 +264,7 @@ DescargaHistoria DescargasLocales(const std::vector<std::string>& ids) {
 }
 
 DescargaHistoria Descargas(const std::vector<std::string>& ids) {
-  if (ids.empty()) return {};
+  if (!kNovaDownloads || ids.empty()) return {};
   if (auto local = DescargasLocales(ids); !local.paquetes.empty()) return local;
   const std::string url = PaqUrlCatalogo();
   return {url.substr(0, url.rfind('/')), PaqToml(), ElegirPaquetes(PaquetesLista()->paquetes, ids)};
@@ -272,6 +272,7 @@ DescargaHistoria Descargas(const std::vector<std::string>& ids) {
 }  // namespace
 
 void PaquetesLeerCatalogo(bool otra_vez) {
+  if (!kNovaDownloads) { g_paq_estado = NovaState::kUnsupported; return; }
   if ((g_paq_leido && !otra_vez) || g_paq_busy || g_paq_leyendo.exchange(true)) return;
   g_paq_leido = true;
   std::thread([] {
@@ -319,7 +320,7 @@ std::map<std::string, std::string> PaquetesInstalados() {
 }
 
 void PaquetesInstalar(const std::vector<std::string>& ids) {
-  if (ids.empty()) return;
+  if (!kNovaDownloads || ids.empty()) return;
   PaqTrabajo(ids.size() == 1 && ids[0] == "another_road", [ids]() -> std::string {
     std::vector<Paquete> lista;
     for (const Paquete& p : PaquetesLista()->paquetes)
