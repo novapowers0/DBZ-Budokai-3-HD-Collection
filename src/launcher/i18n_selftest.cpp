@@ -1,5 +1,5 @@
 // Comprobacion de i18n::T: tildes del espanol y cobertura real de los 7 idiomas
-// (es, en, it, de, fr, pt, ja) en kTable, kXv2 y kNovedadesPtJa. No entra en el build del juego.
+// (es, en, it, de, fr, pt, ja) en kTable, kFullTable y kNovedadesPtJa. No entra en el build del juego.
 //   clang++ -std=c++23 -I. -Isrc -isystem rexglue/include -I rexglue-sdk-0.10/thirdparty/tomlplusplus/include \
 //     -o i18n_selftest.exe src/launcher/i18n_selftest.cpp && i18n_selftest
 #include "i18n.cpp"
@@ -77,11 +77,11 @@ int main() {
       ++bad;
     }
   }
-  for (const auto& e : dbz3::i18n::kXv2) {
+  for (const auto& e : dbz3::i18n::kFullTable) {
     ++filas;
     if (!e.es || !*e.es || !e.it || !*e.it || !e.de || !*e.de || !e.fr || !*e.fr || !e.pt || !*e.pt ||
         !e.ja || !*e.ja) {
-      std::printf("kXv2 incompleta: %s\n", e.es ? e.es : "?");
+      std::printf("kFullTable incompleta: %s\n", e.es ? e.es : "?");
       ++bad;
     }
   }
@@ -138,6 +138,7 @@ int main() {
       {"A otra vez: probar el traje. RB para guardar.", "A again: try it on. RB to save."},
       {"/ RB Página", "/ RB Page"},
       {"Técnicas ", "Skills "},
+      {"No se han guardado los ajustes. Comprueba el espacio libre, los permisos y si otra aplicación usa el archivo.", "Settings were not saved. Check free space, permissions and whether another app is using the file."},
       {"Guarda la partida antes de salir. Se perderá el progreso sin guardar.", "Save your game before quitting. Unsaved progress will be lost."},
       {"Lista", "List"},
   };

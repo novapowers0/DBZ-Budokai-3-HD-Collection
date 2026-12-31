@@ -312,6 +312,10 @@ add_executable(xma_propio_test EXCLUDE_FROM_ALL tests/xma_propio_test.cpp src/xm
 target_compile_definitions(xma_propio_test PRIVATE XMA_PROPIO_TEST=1)
 target_include_directories(xma_propio_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_CURRENT_SOURCE_DIR}/rexglue-sdk-0.10/thirdparty/FFmpeg)
 target_link_libraries(xma_propio_test PRIVATE rex::libavcodec)
+# Lectura y guardado de ajustes sin el juego ni el SDK.
+add_executable(settings_file_test EXCLUDE_FROM_ALL tests/settings_file_test.cpp)
+target_compile_features(settings_file_test PRIVATE cxx_std_20)
+
 # Another Road (clean-room MIT): simulacion tactica 60Hz, 38 misiones, 59 nodos y guardado TOML sin el juego ni el SDK.
 add_executable(another_road_sim_test EXCLUDE_FROM_ALL
     tests/another_road_sim_test.cpp

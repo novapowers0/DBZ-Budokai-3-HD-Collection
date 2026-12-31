@@ -1781,7 +1781,13 @@ void LauncherDialog::OnDraw(ImGuiIO& io) {
     ImGui::PopTextWrapPos();
   }
   const auto config_state = dbz3::settings::LastConfigLoadState();
-  if (config_state == dbz3::settings::ConfigLoadState::kRepaired) {
+  if (dbz3::settings::SettingsWriteFailed()) {
+    ImGui::PushTextWrapPos(0.0f);
+    ImGui::TextColored(kError, "%s",
+                       i18n::T("No se han guardado los ajustes. Comprueba el espacio libre, los permisos y si otra aplicación usa el archivo.",
+                               "Settings were not saved. Check free space, permissions and whether another app is using the file."));
+    ImGui::PopTextWrapPos();
+  } else if (config_state == dbz3::settings::ConfigLoadState::kRepaired) {
     ImGui::TextColored(kOkSoft, "%s",
                        i18n::T("Tus ajustes se han recuperado (el archivo de "
                                "configuracion estaba danado y se ha reparado).",

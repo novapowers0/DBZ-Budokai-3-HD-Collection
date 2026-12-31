@@ -1,6 +1,9 @@
 // dbz3 - User settings layer implementation.
 
 #include "settings.h"
+#include "settings_file.h"
+#include <sstream>
+#include <atomic>
 #include "image_profile.h"
 #include "pantalla.h"
 #include <rex/perf/frame_rate.h>
@@ -546,9 +549,8 @@ namespace {
 // WHOLE file fails to parse on the next start ("unknown escape sequence '\G'"),
 // silently discarding every user setting. Escaping after each save keeps the
 // file loadable (and self-heals files written by older builds).
-bool EscapeTomlStrings(const std::filesystem::path& path) {
-  std::ifstream in(path, std::ios::binary);
-  if (!in) return false;
+std::string NormalizedToml(const std::string& bytes) {
+  std::istringstream in(bytes);
   std::string line;
   std::string out;
   while (std::getline(in, line)) {
@@ -592,49 +594,31 @@ bool EscapeTomlStrings(const std::filesystem::path& path) {
     out += line;
     out += '\n';
   }
-  in.close();
-  // Escritura atomica (bugs.md P2): primero a .tmp y luego se cambia por el bueno; si el juego muere a mitad,
-  // el dbz3_user.toml anterior sigue entero.
-  auto tmp = path;
-  tmp += ".tmp";
-  {
-    std::ofstream os(tmp, std::ios::binary | std::ios::trunc);
-    if (!os) return false;
-    os << out;
-    os.close();
-    if (!os) return false;
-  }
-  std::error_code ec;
-  std::filesystem::rename(tmp, path, ec);
-  if (ec) {   // p. ej. un antivirus con el fichero abierto: se escribe directamente como antes (el .tmp
-              // se queda y se reescribe la proxima vez)
-    std::ofstream os(path, std::ios::binary | std::ios::trunc);
-    if (!os) return false;
-    os << out;
-    return os.good();
-  }
-  return true;
+  return out;
 }
 
-// True when `path` parses as TOML. Used to detect a settings file that an older
-// build wrote with an unescaped Windows path ("unknown escape sequence '\G'"):
-// such a file is silently discarded by the runtime, so the launcher repairs it
-// before loading and tells the user.
-//
-// Reads the bytes and parses the text rather than toml::parse_file(path): the
-// latter takes a UTF-8 path, and std::filesystem::path::string() yields the
-// native ANSI encoding on Windows, so a folder with non-ASCII characters
-// ("Música", "Juegos") would fail to open and look like a corrupt file.
-bool TomlParses(const std::filesystem::path& path) {
-  std::ifstream in(path, std::ios::binary);
-  if (!in) return false;
-  std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+bool ValidToml(const std::string& text) {
   try {
     (void)toml::parse(text);
     return true;
   } catch (const toml::parse_error&) {
     return false;
   }
+}
+
+bool TomlParses(const std::filesystem::path& path) {
+  dbz3::settings_file::Snapshot file;
+  return dbz3::settings_file::Read(path, file) && file.exists && ValidToml(file.bytes);
+}
+
+// Reparación de una ruta de Windows de una versión anterior. Nunca se abre
+// el original para escritura ni se instala una reparación que no se lea.
+bool EscapeTomlStrings(const std::filesystem::path& path) {
+  dbz3::settings_file::Snapshot original;
+  if (!dbz3::settings_file::Read(path, original) || !original.exists) return false;
+  const auto repaired = NormalizedToml(original.bytes);
+  dbz3::settings_file::Transaction txn;
+  return ValidToml(repaired) && txn.Begin(path) && txn.Commit(path, original, repaired);
 }
 
 }  // namespace
@@ -677,15 +661,29 @@ bool g_user_data_portable = true;
 // had to be repaired or is still unusable (see ConfigLoadState).
 ConfigLoadState g_config_load_state = ConfigLoadState::kMissing;
 // Bloqueo de sesión: un fallo de respaldo protege también el auto-guardado.
-bool g_settings_write_blocked = false;
+std::atomic<bool> g_settings_write_blocked{false};
+std::atomic<bool> g_settings_write_failed{false};
+std::filesystem::path g_preserved_path;
+bool HasBackup(const settings_file::Snapshot& original) {
+  settings_file::Snapshot saved;
+  return !g_preserved_path.empty() && settings_file::Read(g_preserved_path, saved) && saved == original;
+}
 bool PreserveSettings(const std::filesystem::path& path) {
+  settings_file::Snapshot original;
+  if (!settings_file::Read(path, original) || !original.exists) return false;
+  if (HasBackup(original)) return true;
   std::error_code ec;
-  auto backup = std::filesystem::path(path.string() + ".backup");
+  auto backup = path;
+  backup += ".backup";
   unsigned suffix = 0;
   while (std::filesystem::exists(backup, ec) && !ec) {
-    backup = path.string() + ".backup." + std::to_string(++suffix);
+    backup = path;
+    backup += ".backup." + std::to_string(++suffix);
   }
-  if (ec || !std::filesystem::copy_file(path, backup, std::filesystem::copy_options::none, ec)) return false;
+  settings_file::Snapshot saved;
+  if (ec || !std::filesystem::copy_file(path, backup, std::filesystem::copy_options::none, ec) ||
+      !settings_file::Read(backup, saved) || saved != original) return false;
+  g_preserved_path = backup;
   REXLOG_INFO("dbz3: ajustes preservados en {}", backup.string());
   return true;
 }
@@ -797,33 +795,13 @@ void LoadUserSettings() {
       return;
     }
     REXLOG_WARN("dbz3: user settings at {} failed to parse; attempting repair", path.string());
-    EscapeTomlStrings(path);
-    if (TomlParses(path)) {
-      g_config_load_state = ConfigLoadState::kRepaired;
-      REXLOG_INFO("dbz3: user settings repaired at {}", path.string());
-    } else {
-      // Still broken (not just an escape problem). Keep a copy of the user's
-      // file BEFORE anything else: the launcher auto-saves on close, which would
-      // otherwise overwrite it with defaults and destroy their setup. The
-      // original stays next to it as dbz3_user.toml.bak and the UI explains it.
-      // (This runs once per boot: LoadUserSettings is called twice.)
-      if (g_config_load_state != ConfigLoadState::kInvalid) {
-        g_config_load_state = ConfigLoadState::kInvalid;
-        std::error_code ec;
-        if (!PreserveSettings(path)) {
-          g_settings_write_blocked = true;
-          ec = std::make_error_code(std::errc::permission_denied);
-        }
-        if (ec) {
-          REXLOG_ERROR("dbz3: user settings at {} are invalid (backup failed: {}); not loaded",
-                       path.string(), ec.message());
-        } else {
-          REXLOG_ERROR("dbz3: user settings at {} are invalid; preserved in unique backup (see log), not loaded",
-                       path.string());
-        }
-      }
+    if (!EscapeTomlStrings(path)) {
+      g_config_load_state = ConfigLoadState::kInvalid;
+      REXLOG_ERROR("dbz3: could not repair the settings, original preserved: {}", path.string());
       return;
     }
+    g_config_load_state = ConfigLoadState::kRepaired;
+    REXLOG_INFO("dbz3: user settings repaired at {}", path.string());
   } else if (g_config_load_state != ConfigLoadState::kRepaired &&
              g_config_load_state != ConfigLoadState::kInvalid) {
     // Keep the "repaired"/"invalid" notice: LoadUserSettings runs twice per boot
@@ -967,10 +945,14 @@ void MigrarTrasActualizar() {   // main.cpp, once, after LoadUserSettings (with 
 
 ConfigLoadState LastConfigLoadState() { return g_config_load_state; }
 
-void SaveUserSettings() {
+bool SettingsWriteFailed() { return g_settings_write_blocked.load() || g_settings_write_failed.load(); }
+
+static bool WriteUserSettings() {
+  static std::mutex writing;
+  std::lock_guard lock(writing);
   if (g_settings_write_blocked) {
     REXLOG_WARN("dbz3: guardado omitido para conservar ajustes sin respaldo");
-    return;
+    return false;
   }
   // Persist the friendly dbz3_* cvars plus the derived SDK cvars the user
   // controls (draw_resolution_scale_x/y). SaveConfig writes all modified
@@ -979,13 +961,33 @@ void SaveUserSettings() {
   rex::cvar::SetFlagByName("draw_resolution_scale_y", std::to_string(EffectiveRenderScale()));
   REXCVAR_SET(dbz3_input_glyphs_v2, true);
   const auto path = UserSettingsPath();
-  rex::cvar::SaveConfig(path);
-  // Escape the quoted values (Windows paths) so the file still parses on the
-  // next start - see EscapeTomlStrings.
-  if (!EscapeTomlStrings(path)) {
-    REXLOG_WARN("dbz3: could not normalise the escaped config at {}", path.string());
+  settings_file::Snapshot original;
+  settings_file::Transaction txn;
+  if (!settings_file::Read(path, original) || !txn.Begin(path)) return false;
+  auto input = original.bytes;
+  if (!ValidToml(input)) {
+    // Solo se puede regenerar el mismo archivo inválido del que se comprobó
+    // el respaldo al arrancar. No descartar una edición ajena sobre la marcha.
+    if (!HasBackup(original)) return false;
+    input.clear();
   }
+  if (input.empty()) input = "# Auto-generated cvar configuration\n";
+  std::string rendered;
+  if (!txn.Render(std::move(input), [](const auto& temp) { rex::cvar::SaveConfig(temp); }, rendered)) return false;
+  const auto normalized = NormalizedToml(rendered);
+  if (!ValidToml(normalized) || !txn.Commit(path, original, normalized)) return false;
   REXLOG_INFO("dbz3: user settings saved to {}", path.string());
+  return true;
+}
+
+static bool TrySaveUserSettings() {
+  const bool saved = WriteUserSettings();
+  g_settings_write_failed = !saved;
+  return saved;
+}
+
+void SaveUserSettings() {
+  if (!TrySaveUserSettings()) REXLOG_ERROR("dbz3: no se pudieron guardar los ajustes, se conserva el original");
 }
 
 std::string RepairInstallation() {
@@ -1037,8 +1039,12 @@ std::string RepairInstallation() {
   }
   if (settings_ok_to_write) {
     g_settings_write_blocked = false;
-    SaveUserSettings();
-    line(std::string(i18n::T("[i] Ajustes guardados en: ", "[i] Settings saved to: ")) + UserSettingsPath().string());
+    if (TrySaveUserSettings()) {
+      line(std::string(i18n::T("[i] Ajustes guardados en: ", "[i] Settings saved to: ")) + settings_path.string());
+    } else {
+      line(i18n::T("No se han guardado los ajustes. Comprueba el espacio libre, los permisos y si otra aplicación usa el archivo.",
+                   "Settings were not saved. Check free space, permissions and whether another app is using the file."));
+    }
   }
 
   // 2. Runtime DLLs next to the executable.

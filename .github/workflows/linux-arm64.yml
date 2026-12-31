@@ -11,6 +11,7 @@ on:
       - 'CMakeLists.txt'
       - 'CMakePresets.json'
       - 'tests/another_road_sim_test.cpp'
+      - 'tests/settings_file_test.cpp'
       - 'patches/**'
       - '.github/workflows/linux-arm64.yml'
 
@@ -89,8 +90,9 @@ jobs:
 
       - name: Test campaign logic and recovery without game assets
         run: |
-          cmake --build out/build/linux-arm64-release --target another_road_sim_test --parallel
+          cmake --build out/build/linux-arm64-release --target another_road_sim_test settings_file_test --parallel
           out/build/linux-arm64-release/another_road_sim_test
+          out/build/linux-arm64-release/settings_file_test
 
       - name: Check ELF is arm64
         run: |

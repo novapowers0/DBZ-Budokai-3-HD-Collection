@@ -32,6 +32,7 @@ enum class ConfigLoadState {
   kInvalid,   // still unparseable after repair: kept on disk, not loaded
 };
 ConfigLoadState LastConfigLoadState();
+bool SettingsWriteFailed();
 
 // Write all user cvars to dbz3_user.toml.
 void SaveUserSettings();
