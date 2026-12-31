@@ -20,6 +20,15 @@ struct NewsBlock {
   int count;
 };
 
+inline constexpr NewsItem kNews1581[] = {
+    {"Universo Dragón", "Dragon Universe",
+     "En la historia original US, activa «Trajes corregidos» para ajustar la ropa a cada época. Puedes usarlo con o sin compañeros.",
+     "In the original US story, enable corrected outfits to match the era. It works with or without companions."},
+    {"Menú rápido", "Quick menu",
+     "Antes de salir con F1, guarda la partida. El menú te recuerda que perderás el progreso sin guardar.",
+     "Save before quitting via F1. The menu reminds you that unsaved progress will be lost."},
+};
+
 inline constexpr NewsItem kNews158[] = {
     {"Another Road (beta)", "Another Road (beta)",
      "Campaña nueva de 38 misiones: vuela por el mapa, defiende ciudades, da órdenes a tus aliados y elige una carta al ganar. Se descarga aparte desde el lanzador.",
@@ -533,6 +542,7 @@ inline constexpr NewsItem kNews145[] = {
 
 // Del mas nuevo al mas antiguo.
 inline constexpr NewsBlock kNewsBlocks[] = {
+    {"1.5.8.1", kNews1581, int(sizeof(kNews1581) / sizeof(kNews1581[0]))},
     {"1.5.8", kNews158, int(sizeof(kNews158) / sizeof(kNews158[0]))},
     {"1.5.7.2", kNews1572, int(sizeof(kNews1572) / sizeof(kNews1572[0]))},
     {"1.5.7.1", kNews1571, int(sizeof(kNews1571) / sizeof(kNews1571[0]))},

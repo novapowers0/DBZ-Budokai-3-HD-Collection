@@ -27,6 +27,7 @@
 #include <atomic>
 #include <rex/assert.h>
 #include <rex/cvar.h>
+#include <rex/dbz3_build.h>
 #include <rex/dbg.h>
 #include <rex/logging.h>
 #include <rex/math.h>
@@ -47,6 +48,12 @@
 #include <rex/ui/flags.h>
 #include <rex/ui/vulkan/presenter.h>
 #include <rex/ui/vulkan/util.h>
+
+// D3D12 registers this stamp on Windows. Vulkan-only packages need it too.
+#if !REX_PLATFORM_WIN32
+REXCVAR_DEFINE_STRING(dbz3_gpu_build, DBZ3_RUNTIME_BUILD, "DBZ3/Dev",
+                      "Build de rexgpu-xenos (lo comprueba el launcher)");
+#endif
 
 // Legacy backend compatibility aliases for shared readback controls.
 REXCVAR_DEFINE_BOOL(vulkan_readback_resolve, false, "GPU/Vulkan",

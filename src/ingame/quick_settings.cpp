@@ -732,7 +732,7 @@ void ConfigureQuickMenu(rex::ui::QuickMenuConfig& menu, std::function<void()> op
     item.kind = Item::Kind::kAction;
     item.label = T::T("Salir del juego", "Quit game");
     item.value_text = "Alt+F4";
-    item.help = T::T("Cierra el juego guardando todo con normalidad.", "Closes the game, saving everything as usual.");
+    item.help = T::T("Guarda la partida antes de salir. Se perderá el progreso sin guardar.", "Save your game before quitting. Unsaved progress will be lost.");
     item.action = g_quit_game;
     quit.items.push_back(std::move(item));
   }

@@ -10,6 +10,11 @@ on:
       - 'generated_eu/**'
       - 'CMakeLists.txt'
       - 'CMakePresets.json'
+      - 'tests/another_road_sim_test.cpp'
+      - 'patches/**'
+      - 'tools/native_package.py'
+      - 'res/datos/historia_companeros.toml'
+      - 'res/datos/defaults_historial.toml'
       - 'tests/linux_unwind_test.cpp'
       - '.github/workflows/linux.yml'
 
@@ -102,6 +107,11 @@ jobs:
             -DCMAKE_PREFIX_PATH="$GITHUB_WORKSPACE/rexglue-linux"
           cmake --build out/build/linux-amd64-release --config Release --parallel
 
+      - name: Test campaign logic and recovery without game assets
+        run: |
+          cmake --build out/build/linux-amd64-release --target another_road_sim_test --parallel
+          out/build/linux-amd64-release/another_road_sim_test
+
       - name: Test Linux environment summary (reads the real /etc/os-release of the runner)
         run: |
           clang++-18 -std=c++20 -stdlib=libc++ -Isrc/launcher tests/linux_env_test.cpp -o linux_env_test
@@ -140,6 +150,7 @@ jobs:
       - name: Package Linux release
         run: |
           mkdir -p package/mods
+          python3 tools/native_package.py stage package
           cp out/build/linux-amd64-release/dbz3 package/dbz3
           # rexruntime is installed by the SDK, not staged beside the game.
           # Copying only the game's *.so files silently produced a package
@@ -185,6 +196,11 @@ jobs:
           readelf -d package/dbz3 | grep -E 'RPATH|RUNPATH' | grep '\$ORIGIN'
           tar -C package -czf "DBZ-Budokai-3-HD-Collection-v${{ steps.version.outputs.version }}-linux-amd64.tar.gz" .
 
+      - name: Check the extracted package and start it without a game dump
+        shell: bash
+        run: |
+          python3 tools/native_package.py verify DBZ-Budokai-3-HD-Collection-v*-linux-amd64.tar.gz
+
       - name: Upload Linux artifact
         uses: actions/upload-artifact@v4
         with:
@@ -192,7 +208,7 @@ jobs:
           path: DBZ-Budokai-3-HD-Collection-v${{ steps.version.outputs.version }}-linux-amd64.tar.gz
 
       - name: Attach Linux package to release
-        if: startsWith(github.ref, 'refs/heads/master')
+        if: github.event_name == 'push' && github.ref == 'refs/heads/master'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |

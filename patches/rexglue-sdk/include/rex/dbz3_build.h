@@ -19,4 +19,4 @@
 
 #pragma once
 
-#define DBZ3_RUNTIME_BUILD "1.5.7"
+#define DBZ3_RUNTIME_BUILD "1.5.8.1"

@@ -5,6 +5,8 @@
 *.py text eol=lf
 *.md text eol=lf
 *.sh text eol=lf
+/res/datos/historia_companeros.toml text eol=lf
+/res/datos/defaults_historial.toml text eol=lf
 *.h text eol=lf
 *.cpp text eol=lf
 

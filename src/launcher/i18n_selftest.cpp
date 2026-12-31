@@ -138,7 +138,7 @@ int main() {
       {"A otra vez: probar el traje. RB para guardar.", "A again: try it on. RB to save."},
       {"/ RB Página", "/ RB Page"},
       {"Técnicas ", "Skills "},
-      {"Cierra el juego guardando todo con normalidad.", "Closes the game, saving everything as usual."},
+      {"Guarda la partida antes de salir. Se perderá el progreso sin guardar.", "Save your game before quitting. Unsaved progress will be lost."},
       {"Lista", "List"},
   };
   for (const Lang& l : langs) {

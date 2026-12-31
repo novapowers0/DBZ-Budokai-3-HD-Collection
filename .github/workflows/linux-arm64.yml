@@ -10,6 +10,8 @@ on:
       - 'src/**'
       - 'CMakeLists.txt'
       - 'CMakePresets.json'
+      - 'tests/another_road_sim_test.cpp'
+      - 'patches/**'
       - '.github/workflows/linux-arm64.yml'
 
 permissions:
@@ -84,6 +86,11 @@ jobs:
             -DCMAKE_CXX_FLAGS="-march=armv8-a -stdlib=libc++ -pthread" \
             -DCMAKE_PREFIX_PATH="$GITHUB_WORKSPACE/rexglue-linux"
           cmake --build out/build/linux-arm64-release --config Release --parallel
+
+      - name: Test campaign logic and recovery without game assets
+        run: |
+          cmake --build out/build/linux-arm64-release --target another_road_sim_test --parallel
+          out/build/linux-arm64-release/another_road_sim_test
 
       - name: Check ELF is arm64
         run: |

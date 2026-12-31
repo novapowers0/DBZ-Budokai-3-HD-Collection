@@ -32,8 +32,7 @@ std::string CurrentVersion();
 // true si `a` es una version estrictamente mas nueva que `b` ("1.2.10" > "1.2.9").
 bool IsVersionNewer(const std::string& a, const std::string& b);
 
-// Same version, in the form the release tags use: "1.2.3", "1.2.4 EX" (a local
-// build number above zero means this is a repack of that release). For display.
+// Show the fourth component when nonzero, so maintenance releases match their tags.
 std::string CurrentVersionLabel();
 // Starts the automatic check. Idempotent: safe to call every frame, only the
 // first call does anything. The HTTP request runs on a detached background

@@ -1019,6 +1019,9 @@ std::string RepairInstallation() {
       {"rexruntime.dll", true},
       {"rexgpu-xenos.dll", true},
       {"amd_fidelityfx_dx12.dll", false},
+#elif defined(__APPLE__)
+      {"librexruntime.dylib", true},
+      {"librexgpu-xenos.dylib", true},
 #else
       {"librexruntime.so", true},
       {"librexgpu-xenos.so", true},

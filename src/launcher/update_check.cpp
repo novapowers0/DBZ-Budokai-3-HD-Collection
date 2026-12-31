@@ -748,7 +748,7 @@ std::string CurrentVersionLabel() {
   const Version v = ParseVersion(raw);
   char buf[64];
   if (v.parts[3] > 0) {
-    std::snprintf(buf, sizeof(buf), "%d.%d.%d EX", v.parts[0], v.parts[1], v.parts[2]);
+    std::snprintf(buf, sizeof(buf), "%d.%d.%d.%d", v.parts[0], v.parts[1], v.parts[2], v.parts[3]);
   } else {
     std::snprintf(buf, sizeof(buf), "%d.%d.%d", v.parts[0], v.parts[1], v.parts[2]);
   }
@@ -979,8 +979,10 @@ const std::vector<InstalledComponent>& InstalledComponents() {
 #endif
   components.push_back({"rexgpu-xenos", rex::cvar::GetFlagByName("dbz3_gpu_build"), true});
   components.push_back({"rexruntime", rex::cvar::GetFlagByName("dbz3_runtime_build"), true});
+#if REX_PLATFORM_WIN32
   components.push_back({"amd_fidelityfx_dx12.dll", DllFileVersion("amd_fidelityfx_dx12.dll"),
                         false});
+#endif
   // Major.minor.patch must match the executable; a repack build number
   // (1.2.4.1 vs 1.2.4.0) is not a mismatch. A component that cannot be
   // identified at all (an older build, which has no stamp) counts as a mismatch

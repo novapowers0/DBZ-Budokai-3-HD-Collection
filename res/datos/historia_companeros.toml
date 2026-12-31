@@ -4,6 +4,9 @@
 #   [companero]        vuela contigo hacia ese combate y, con el ajuste en 2, entra en tu equipo.
 #   [companero_visual] solo vuela, también con el ajuste en 2: duelos que gana el protagonista, combates con condición
 #                      especial (#BPC +0xA0), con escena de derrota, o sucesos del mapa sin combate.
+#   [traje_companero] y [traje_companero2]: traje del primero y del segundo (el de su época); sin fila, el normal (0).
+#   Los trajes solo cuentan con dbz3_historia_trajes encendido.
+#   Al protagonista y al rival ya los viste el juego en cada combate (sucesos 45/46 y #BPC +0x40): aquí no hacen falta.
 #   [companero2] y [companero2_visual]: el segundo compañero, a la izquierda. Solo en filas que ya tienen el primero.
 # "Diálogo" = lo dice el texto del propio juego en ese suceso. "Historia" = manga o serie.
 # Comprobación: python -X utf8 tools/historia_companeros.py
@@ -143,3 +146,60 @@
 # Yamcha
 354746368 = 12   # 5413.0 Saibaman: Ten Shin Han (con Krilin). Historia; condición especial 5
 354746370 = 12   # 5413.2 Saibaman: Ten Shin Han (con Krilin). Historia; condición especial 5
+
+[traje_companero]
+367198220 = 1    # 5603.12: Vegeta
+360906754 = 1    # 5507.2: Gohan niño
+360906760 = 1    # 5507.8: Gohan niño
+361103364 = 1    # 5510.4: Gohan niño
+361168896 = 1    # 5511.0: Gohan niño
+361168898 = 1    # 5511.2: Gohan niño
+361168905 = 1    # 5511.9: Gohan niño
+334364686 = 2    # 5102.14: Krilin
+360579076 = 2    # 5502.4: Krilin
+360906756 = 1    # 5507.4: Gohan niño
+367460356 = 2    # 5607.4: Trunks
+367460358 = 2    # 5607.6: Trunks
+334888964 = 1    # 5110.4: Gohan niño
+361168900 = 1    # 5511.4: Gohan niño
+374276096 = 1    # 5711.0: Krilin con pelo (saga de Buu)
+
+[traje_companero2]
+360906754 = 2    # 5507.2: Krilin
+360906760 = 2    # 5507.8: Krilin
+361103364 = 3    # 5510.4: Vegeta
+361168896 = 2    # 5511.0: Krilin
+361168898 = 2    # 5511.2: Krilin
+361168905 = 2    # 5511.9: Krilin
+334364684 = 3    # 5102.12: Vegeta
+334364688 = 3    # 5102.16: Vegeta
+360579076 = 3    # 5502.4: Vegeta
+360906756 = 2    # 5507.4: Krilin
+334888962 = 3    # 5110.2: Vegeta
+334888963 = 3    # 5110.3: Vegeta
+361168900 = 2    # 5511.4: Krilin
+
+[traje_jugador]
+354353152 = { id = 7, traje = 2 }    # 5407.0 vs Goku (saga Saiyan)
+354353154 = { id = 7, traje = 2 }    # 5407.2 vs Gohan niño (saga Saiyan)
+360906752 = { id = 7, traje = 3 }    # 5507.0 vs Recoome (Namek)
+360906754 = { id = 7, traje = 3 }    # 5507.2 vs Freezer (Namek)
+360906756 = { id = 7, traje = 3 }    # 5507.4 vs Freezer cond. 4 (Namek)
+360906758 = { id = 7, traje = 3 }    # 5507.6 vs Cooler cond. 5 (Namek, mapa 1536/1436)
+360906760 = { id = 7, traje = 3 }    # 5507.8 vs Freezer (Namek)
+367460352 = { id = 7, traje = 1 }    # 5607.0 vs A-17 (Androides/Cell)
+367460354 = { id = 7, traje = 1 }    # 5607.2 vs A-18 (Androides/Cell)
+367460356 = { id = 7, traje = 1 }    # 5607.4 vs Cell imperfecto (Cell)
+367460358 = { id = 7, traje = 1 }    # 5607.6 vs Cell semiperfecto (Cell)
+361103364 = { id = 10, traje = 2 }    # 5510.4 vs Freezer f1 (Namek)
+361103366 = { id = 10, traje = 2 }    # 5510.6 vs Freezer f3 cond. 1 (Namek)
+361103368 = { id = 10, traje = 2 }    # 5510.8 vs Freezer f3 cond. 1 (Namek)
+360579076 = { id = 2, traje = 1 }    # 5502.4 vs Freezer f2 cond. 2 (Namek)
+360579078 = { id = 2, traje = 1 }    # 5502.6 vs Cooler cond. 2 (Namek, mapa 1536/1425)
+373817360 = { id = 4, traje = 1 }    # 5704.16 vs Super Buu (saga Buu)
+373817362 = { id = 4, traje = 1 }    # 5704.18 vs Kid Buu cond. 5 (saga Buu)
+
+[traje_rival]
+353894404 = { id = 7, traje = 2 }    # 5400.4 vs Vegeta (saga Saiyan, mapa 1435)
+354615305 = { id = 7, traje = 2 }    # 5411.9 vs Vegeta (saga Saiyan)
+360448008 = { id = 7, traje = 3 }    # 5500.8 vs Vegeta (Namek, mapa 1536/1436)

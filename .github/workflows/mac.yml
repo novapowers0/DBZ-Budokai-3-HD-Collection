@@ -1,7 +1,7 @@
 name: macOS build (experimental)
 
 # Apple Silicon (arm64) build through MoltenVK. Nobody on the team has a Mac:
-# it is compiled and packaged here, never run. Released as "experimental, untested".
+# CI checks the missing-game prompt. Actual play on Apple Silicon remains experimental.
 on:
   workflow_dispatch:
   push:
@@ -12,6 +12,10 @@ on:
       - 'generated_eu/**'
       - 'CMakeLists.txt'
       - 'CMakePresets.json'
+      - 'tests/another_road_sim_test.cpp'
+      - 'tools/native_package.py'
+      - 'res/datos/historia_companeros.toml'
+      - 'res/datos/defaults_historial.toml'
       - 'patches/**'
       - '.github/workflows/mac.yml'
 
@@ -98,9 +102,15 @@ jobs:
             -DCMAKE_PREFIX_PATH="$GITHUB_WORKSPACE/rexglue-mac"
           cmake --build out/build/mac-arm64-release --parallel -- -k 0
 
+      - name: Test campaign logic and recovery without game assets
+        run: |
+          cmake --build out/build/mac-arm64-release --target another_road_sim_test --parallel
+          out/build/mac-arm64-release/another_road_sim_test
+
       - name: Show build outputs
         run: |
           file out/build/mac-arm64-release/dbz3
+          lipo out/build/mac-arm64-release/dbz3 -verify_arch arm64
           find out/build/mac-arm64-release rexglue-mac -maxdepth 3 \( -name '*.dylib' -o -name '*.json' -o -name 'dbz3' \) | head -40
           otool -L out/build/mac-arm64-release/dbz3
 
@@ -109,6 +119,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p package/mods
+          python3 tools/native_package.py stage package
           cp out/build/mac-arm64-release/dbz3 package/dbz3
           # rexruntime/rexgpu beside the game; the Vulkan loader, MoltenVK and its ICD in vulkan/, the
           # layout the SDK copies after the build and searches at start (vulkan_moltenvk.cpp).
@@ -118,13 +129,18 @@ jobs:
           test -f package/vulkan/lib/libvulkan.1.dylib
           test -f package/vulkan/lib/libMoltenVK.dylib
           test -n "$(find package/vulkan -name 'MoltenVK_icd.json' -print -quit)"
-          install_name_tool -add_rpath @executable_path package/dbz3 || true
+          if ! otool -l package/dbz3 | grep -F 'path @executable_path (offset ' >/dev/null; then
+            install_name_tool -add_rpath @executable_path package/dbz3
+          fi
           # Ad-hoc signature: arm64 binaries must be signed to run at all after install_name_tool.
           codesign --force -s - package/*.dylib package/vulkan/lib/*.dylib package/dbz3
+          for bin in package/*.dylib package/vulkan/lib/*.dylib package/dbz3; do
+            codesign --verify --strict "$bin"
+          done
           cp README.md README_EN.md baserom.md gamecontrollerdb.txt package/
           cat > package/README_MAC.txt <<'EOF'
           EXPERIMENTAL - UNTESTED. This macOS build (Apple Silicon, M1 or newer) is compiled automatically;
-          nobody on the team has a Mac, so it has never been run. Please report what happens on GitHub.
+          CI checks startup without game data. Gameplay on a real Mac still needs testing. Please report issues on GitHub.
 
           1. Put your legally dumped default.xex and us/ or eu/ next to dbz3 (as on Linux).
           2. macOS blocks downloaded programs: open Terminal in this folder and run
@@ -136,6 +152,11 @@ jobs:
           ls -la package
           tar -C package -czf "DBZ-Budokai-3-HD-Collection-v${{ steps.version.outputs.version }}-macos-arm64-EXPERIMENTAL.tar.gz" .
 
+      - name: Check the extracted package and start it without a game dump
+        shell: bash
+        run: |
+          python3 tools/native_package.py verify DBZ-Budokai-3-HD-Collection-v*-macos-arm64-EXPERIMENTAL.tar.gz
+
       - name: Upload macOS artifact
         uses: actions/upload-artifact@v4
         with:
@@ -143,7 +164,7 @@ jobs:
           path: DBZ-Budokai-3-HD-Collection-v${{ steps.version.outputs.version }}-macos-arm64-EXPERIMENTAL.tar.gz
 
       - name: Attach macOS package to release
-        if: startsWith(github.ref, 'refs/heads/master')
+        if: github.event_name == 'push' && github.ref == 'refs/heads/master'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
