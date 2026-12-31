@@ -507,6 +507,7 @@ void ModPipeline::RunAsync(const std::filesystem::path& script,
     std::lock_guard<std::mutex> lock(mutex_);
     output_.clear();
     last_job_stages_ = stages_run_pending_;
+    stages_parsed_ = false;
     stages_run_pending_ = false;
   }
   if (worker_.joinable()) {
@@ -1215,7 +1216,6 @@ void ModPipeline::SetStagesReport(int created, int failed, const std::string& re
   stages_report_ = report;
   stages_report_loaded_ = true;
   stages_parsed_ = true;
-  stages_parsed_output_ = output_;   // que no se reinterpreta una salida vieja del roster/swap
   WriteStagesRegistryLocked(stages_report_);
 }
 
@@ -1269,40 +1269,9 @@ void ModPipeline::LoadStagesRegistryLocked() {
 
 void ModPipeline::ParseStagesOutputLocked() {
   if (running_ || !last_job_stages_) return;
-  if (stages_parsed_ && stages_parsed_output_ == output_) return;
+  if (stages_parsed_) return;
+  stages_report_ = ParseStageReport(output_, CountCompleteStages(), exit_code_.load());
   stages_parsed_ = true;
-  stages_parsed_output_ = output_;
-  StageReport report;
-  report.ran = true;
-  int made = 0;
-  std::istringstream lines(output_);
-  std::string line;
-  while (std::getline(lines, line)) {
-    if (!line.empty() && line.back() == '\r') line.pop_back();
-    constexpr std::string_view prefix = "escenarios: ";
-    if (line.compare(0, prefix.size(), prefix) != 0) continue;
-    const std::string msg = line.substr(prefix.size());
-    if (msg.rfind("creado ", 0) == 0) {
-      ++made;
-    } else if (msg.rfind("fallo ", 0) == 0 || msg.rfind("sin ", 0) == 0) {
-      ++report.failed;
-      if (report.reason.empty()) report.reason = msg;
-    } else if (msg.rfind("al dia", 0) == 0) {
-      report.up_to_date = true;
-    }
-  }
-  report.created = CountCompleteStages();
-  if (made > report.created) report.created = made;
-  if (report.failed == 0 && state_.load() == JobState::kFailed) {
-    report.failed = 1;
-    report.reason = "el conversor termino con error (codigo " + std::to_string(exit_code_.load()) + ")";
-  }
-  if (report.failed == 0 && output_.empty()) {
-    report.failed = 1;
-    report.reason = "sin salida del conversor (revisa el registro)";
-  }
-  if (report.reason.size() > 180) report.reason.resize(180);
-  stages_report_ = std::move(report);
   stages_report_loaded_ = true;
   WriteStagesRegistryLocked(stages_report_);
 }
@@ -1403,6 +1372,10 @@ void ModPipeline::BuildStages(bool force) {
 
 void ModPipeline::Wait() {
   if (worker_.joinable()) worker_.join();
+  // JUGAR puede cerrar el lanzador sin que se vuelva a dibujar la pestaña Mods.
+  // El resultado debe quedar guardado antes de que otro trabajo sustituya la salida.
+  std::lock_guard<std::mutex> lock(mutex_);
+  ParseStagesOutputLocked();
 }
 
 std::filesystem::path ModPipeline::ModsDir() { return ModsOutDir(); }

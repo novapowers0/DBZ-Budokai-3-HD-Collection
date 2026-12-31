@@ -19,6 +19,7 @@
 #include <vector>
 
 #include "i18n.h"
+#include "stage_report.h"
 
 namespace dbz3::launcher {
 
@@ -305,13 +306,7 @@ class ModPipeline {
   void BuildStages(bool force = false);
   // Resultado del ultimo paso de escenarios (visible en la pestana Mods). `created` = escenarios completos en
   // mods/; `failed` = tareas que fallaron en la ultima pasada y `reason` = primer motivo (sin prefijo).
-  struct StageReport {
-    int created = 0;
-    int failed = 0;
-    bool ran = false;          // hay un resultado (de esta sesion o del registro guardado)
-    bool up_to_date = false;   // la ultima pasada dijo "al dia"
-    std::string reason;
-  };
+  using StageReport = dbz3::launcher::StageReport;
   StageReport StagesReport();
   // Registro de la ultima pasada (mods/_escenarios_ps2.txt): sobrevive al reinicio del launcher.
   static std::filesystem::path StagesRegistryPath();
@@ -438,7 +433,6 @@ class ModPipeline {
   bool last_job_stages_ = false;
   bool stages_parsed_ = false;
   bool stages_report_loaded_ = false;
-  std::string stages_parsed_output_;
   StageReport stages_report_;
 };
 

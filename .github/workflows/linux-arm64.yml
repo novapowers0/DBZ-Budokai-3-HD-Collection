@@ -14,6 +14,7 @@ on:
       - 'tests/settings_file_test.cpp'
       - 'tests/tagteam_vidas_test.cpp'
       - 'tests/boot_region_test.cpp'
+      - 'tests/stage_report_test.cpp'
       - 'tests/registro_montaje_test.cpp'
       - 'tests/iconos_sdl_test.cpp'
       - 'patches/**'
@@ -94,11 +95,12 @@ jobs:
 
       - name: Test campaign logic, team swaps and recovery without game assets
         run: |
-          cmake --build out/build/linux-arm64-release --target another_road_sim_test settings_file_test tagteam_vidas_test boot_region_test registro_montaje_test iconos_sdl_test --parallel
+          cmake --build out/build/linux-arm64-release --target another_road_sim_test settings_file_test tagteam_vidas_test boot_region_test stage_report_test registro_montaje_test iconos_sdl_test --parallel
           out/build/linux-arm64-release/another_road_sim_test
           out/build/linux-arm64-release/settings_file_test
           out/build/linux-arm64-release/tagteam_vidas_test
           out/build/linux-arm64-release/boot_region_test
+          out/build/linux-arm64-release/stage_report_test
           out/build/linux-arm64-release/registro_montaje_test
           out/build/linux-arm64-release/iconos_sdl_test
 
