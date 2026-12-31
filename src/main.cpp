@@ -62,6 +62,7 @@ namespace dbz3::survivors { void CrearPrueba(rex::ui::ImGuiDrawer* drawer); bool
 #include "mods.h"
 #include "native_mods.h"
 #include "launcher/settings.h"
+#include "launcher/boot_region.h"
 #if REX_PLATFORM_WIN32
 #include <commdlg.h>
 #include <shobjidl.h>
@@ -586,6 +587,7 @@ public:
     // ranges, so only the active region's mappings may be registered.
     const rex::PPCImageInfo& ResolveImageInfo(const rex::PathConfig& paths) const override {
         const auto status = dbz3::settings::CheckDefaultXex(paths.game_data_root);
+        dbz3::settings::RememberBootImage(status);
         if (status == dbz3::settings::XexStatus::kEu) {
             REXLOG_INFO("dbz3: dual-region core detected EU/PAL default.xex - using EU image config");
             return PPCImageConfigEU;

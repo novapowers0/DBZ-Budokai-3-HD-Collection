@@ -2,6 +2,7 @@
 
 #include "settings.h"
 #include "settings_file.h"
+#include "boot_region.h"
 #include <sstream>
 #include <atomic>
 #include "image_profile.h"
@@ -1710,7 +1711,7 @@ std::filesystem::path EnsureXexCache(const std::filesystem::path& exe,
       have.assign(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
     }
   }
-  if (have != want) {
+  if (have != want || ClassifyXexFile(dst) != ClassifyXexFile(exe)) {
     std::filesystem::create_directories(cache_dir, ec);
     REXLOG_INFO("EnsureXexCache: copying {} -> {}", exe.string(), dst.string());
     std::filesystem::copy_file(exe, dst, std::filesystem::copy_options::overwrite_existing, ec);
@@ -2096,7 +2097,40 @@ bool BootSource::usable() const { return XexIsExpected(status) && !xex.empty(); 
 
 namespace {
 BootSource g_boot_source;
+#if defined(DBZ3_DUAL_REGION)
+XexStatus loaded_image = XexStatus::kMissing;
+std::string loaded_disc;
+
+XexStatus FolderRegion(const std::filesystem::path& root) {
+  if (root.empty()) return XexStatus::kMissing;
+  const auto region = ResolveRegion(root);
+  std::error_code ec;
+  if ((region == "eu" || region == "us") && std::filesystem::is_directory(root / region, ec))
+    return region == "eu" ? XexStatus::kEu : XexStatus::kUs;
+  return XexStatus::kMissing;
+}
+#endif
 }  // namespace
+
+#if defined(DBZ3_DUAL_REGION)
+void RememberBootImage(XexStatus status) {
+  loaded_image = status;
+  loaded_disc = IsIsoMode() ? IsoPath() : "";
+}
+
+LaunchChange CheckLaunchSource(const std::filesystem::path& root) {
+  if (IsIsoMode())
+    return IsoPath() == loaded_disc ? LaunchChange::kReady : LaunchChange::kRestart;
+  const auto requested = FolderRegion(root);
+  auto available = CurrentBootSource().status;
+  if (available != requested && requested != XexStatus::kMissing) {
+    const auto canonical = CheckDefaultXex(root);
+    if (canonical == requested || !RegionalSibling(root, requested, canonical, ClassifyXexFile).xex.empty())
+      available = requested;
+  }
+  return CheckLaunchRegion(loaded_image, requested, available, !loaded_disc.empty());
+}
+#endif
 
 const BootSource& CurrentBootSource() { return g_boot_source; }
 void SetCurrentBootSource(const BootSource& source) { g_boot_source = source; }
@@ -2112,7 +2146,12 @@ BootSource ResolveBootSource(const std::filesystem::path& data_root,
   //    served as-is (the documented layout).
   const auto canonical = data_root / "default.xex";
   const XexStatus canonical_status = ClassifyXexFile(canonical);
-  if (XexIsExpected(canonical_status)) {
+  GameExecutable preferred;
+#if defined(DBZ3_DUAL_REGION)
+  if (!IsIsoMode())
+    preferred = RegionalSibling(data_root, FolderRegion(data_root), canonical_status, ClassifyXexFile);
+#endif
+  if (XexIsExpected(canonical_status) && preferred.xex.empty()) {
     src.xex = canonical;
     src.status = canonical_status;
     src.note = std::string(XexStatusLabel(canonical_status)) + " (default.xex)";
@@ -2132,7 +2171,7 @@ BootSource ResolveBootSource(const std::filesystem::path& data_root,
   for (const auto& extra : extra_roots) {
     roots.push_back(extra);
   }
-  const GameExecutable found = FindGameExecutable(roots);
+  const GameExecutable found = preferred.xex.empty() ? FindGameExecutable(roots) : preferred;
   if (found.usable()) {
     // The drive can serve it directly when it is already named default.xex at
     // the mount root.
@@ -2143,7 +2182,7 @@ BootSource ResolveBootSource(const std::filesystem::path& data_root,
       return src;
     }
     const auto staged = EnsureXexCache(found.xex, cache_dir);
-    if (!staged.empty()) {
+    if (!staged.empty() && ClassifyXexFile(staged) == found.status) {
       src.xex = staged;
       src.status = found.status;
       src.redirect_default_xex = true;

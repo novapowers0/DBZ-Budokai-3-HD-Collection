@@ -17,6 +17,7 @@
 #include "../mods.h"
 #include "../heroe_ui.h"
 #include "settings.h"
+#include "boot_region.h"
 #include "image_profile.h"
 #include "i18n.h"
 #include "pantalla.h"
@@ -1980,6 +1981,7 @@ void LauncherDialog::OnDraw(ImGuiIO& io) {
   ImGui::BeginDisabled(iso_mode);
   if (ImGui::Combo("##region_footer", &region_idx, region_items, 2)) {
     dbz3::settings::SetRegion(region_vals[region_idx]);
+    InvalidateAssets();
   }
   ImGui::EndDisabled();
   ImGui::PopFont();
@@ -2279,9 +2281,45 @@ void LauncherDialog::OnDraw(ImGuiIO& io) {
   const bool libre = !popup && !editing && !kb_busy && !io.WantTextInput && !ImGui::IsAnyItemActive();
   const bool tecla = !in_game_ && ImGui::IsKeyPressed(ImGuiKey_F5, false);
   static bool auto_jugar = dbz3::ReinicioHeroe();   // "Reiniciar ahora" del Modo Heroe: JUGAR se pulsa solo, una vez
-  if (puede_jugar && (auto_jugar || play_pressed || (libre && (pad_play || tecla)))) {
+  bool request_play = puede_jugar && (auto_jugar || play_pressed || (libre && (pad_play || tecla)));
+  if (request_play) {
     auto_jugar = false;
     dbz3::settings::SaveUserSettings();
+#if defined(DBZ3_DUAL_REGION)
+    // The image mappings are fixed before the launcher appears. Do not mount
+    // PAL data under the US image (or vice versa) when changing sources.
+    const auto change = dbz3::settings::CheckLaunchSource(game_root);
+    if (change != dbz3::settings::LaunchChange::kReady) {
+      request_play = false;
+      if (change == dbz3::settings::LaunchChange::kMissingRegion) {
+        repair_report_ = inicio::Texto(
+            "Falta el ejecutable de esta región. Elige la otra región o la carpeta completa de tu disco.",
+            "The executable for this region is missing. Select the other region or the full folder from your disc.",
+            "Le fichier exécutable de cette région est absent. Choisissez l’autre région ou le dossier complet de votre disque.",
+            "Die Startdatei dieser Region fehlt. Wähle die andere Region oder den vollständigen Ordner deiner Disc.",
+            "Manca l’eseguibile di questa regione. Scegli l’altra regione o la cartella completa del disco.",
+            "Falta o executável desta região. Escolhe a outra região ou a pasta completa do disco.",
+            "この地域の実行ファイルがありません。別の地域か、ディスクの全データが入ったフォルダーを選んでください。");
+      } else {
+        REXLOG_INFO("dbz3: el origen seleccionado necesita reiniciar el lanzador");
+        // This path waits for the current process to exit and presses PLAY
+        // once in the new launcher. Never repeat an unsuccessful restart.
+        if (!dbz3::settings::SettingsWriteFailed() && !dbz3::ReinicioHeroe())
+          dbz3::ReiniciarEnHeroe(false);
+        repair_report_ = inicio::Texto(
+            "Guarda los ajustes y vuelve a abrir el lanzador para cambiar de región o de disco.",
+            "Save your settings and reopen the launcher to switch region or disc.",
+            "Enregistrez les réglages et rouvrez le lanceur pour changer de région ou de disque.",
+            "Speichere die Einstellungen und öffne den Launcher erneut, um Region oder Disc zu wechseln.",
+            "Salva le impostazioni e riapri il launcher per cambiare regione o disco.",
+            "Guarda as opções e volta a abrir o lançador para mudar de região ou disco.",
+            "地域やディスクを変更するには、設定を保存してランチャーを開き直してください。");
+      }
+      repair_popup_ = true;
+    }
+#endif
+  }
+  if (request_play) {
     dbz3::settings::ApplyUserSettingsToSdk();
     dbz3::settings::ApplyRuntimeSettingsToSdk(true);
     dbz3::settings::ApplyWindowSizeToSdk();

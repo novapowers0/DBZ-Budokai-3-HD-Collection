@@ -17,6 +17,8 @@ Necesitas tu propia copia de *Dragon Ball Z: Budokai 3 HD Collection* para Xbox 
 
 3. Pulsa **JUGAR**. Si un modo pide datos de PS2, elige la ISO de tu copia del disco en **Juego → Elegir ISO**. [Archivos compatibles](https://github.com/novapowers0/DBZ-Budokai-3-HD-Collection/blob/master/baserom.md)
 
+Si tienes las dos ediciones en la misma carpeta, conserva `us/` y `eu/` con sus ejecutables respectivos, por ejemplo `default.xex` de USA y `yae3_xenon_eu.xex` de Europa. Elige la región antes de pulsar **JUGAR**. En Windows, el lanzador vuelve a abrirse si necesita cambiar de ejecutable. En Linux o Mac, guarda los ajustes y vuelve a abrirlo si te lo pide.
+
 Consulta **Assets** para Linux amd64 (**beta**, Vulkan) y Mac con Apple Silicon (**experimental**). Los archivos **Source code** sirven para compilar. [Guía de Linux](https://github.com/novapowers0/DBZ-Budokai-3-HD-Collection/blob/master/docs/LINUX.md)
 
 Durante el juego, **F1** abre los ajustes rápidos y **F3** muestra los FPS.
@@ -64,6 +66,8 @@ Si se interrumpe el cambio, pulsa **Restaurar mi partida** antes de volver a des
 1. Download `DBZ-Budokai-3-HD-Collection-v1.5.8.1.zip` under **Assets** and extract the whole ZIP to a writable folder. [Downloads](https://github.com/novapowers0/DBZ-Budokai-3-HD-Collection/releases/latest)
 2. Open `dbz3.exe`. Select the full Xbox 360 ISO from your own copy, its intact `DBZ3/` folder, or the extracted Budokai 3 executable with matching `us/` or `eu/` data. Keep the executable and its region folder together next to `dbz3.exe` or inside `assets/`. Press **PLAY**. For PS2 modes that require disc data, use **Game → Choose ISO**. [Required files](https://github.com/novapowers0/DBZ-Budokai-3-HD-Collection/blob/master/baserom.md)
 3. When updating, close the game and launcher. Back up `dbz3_user.toml`, the user data folder shown in the launcher and `mods/`. Extract the whole new ZIP over your installation to update the executable and DLLs together. Keep your own disc data. Listed settings move to new defaults only if they still match the old defaults. Listed obsolete files move to `_respaldo_actualizacion/`.
+
+If both editions share a folder, keep `us/` and `eu/` alongside their respective executables, for example the US `default.xex` and the European `yae3_xenon_eu.xex`. Select the region before pressing **PLAY**. On Windows the launcher restarts when switching executables. On Linux or Mac, save your settings and reopen it if prompted.
 
 Check **Assets** for Linux amd64 (**beta**, Vulkan) and Apple Silicon (**experimental**) builds. [Linux guide](https://github.com/novapowers0/DBZ-Budokai-3-HD-Collection/blob/master/docs/LINUX.md)
 
