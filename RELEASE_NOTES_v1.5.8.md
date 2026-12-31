@@ -2,6 +2,8 @@
 
 [English](#english) · [Español](#español)
 
+**Windows x64 · Another Road · What-If · Modding Kit**
+
 ## English
 
 Another Road joins Dragon HUB, Hero Mode gets companions, and the launcher puts unlocking and restoring your Budokai 3 save next to PLAY.
@@ -10,16 +12,16 @@ Another Road joins Dragon HUB, Hero Mode gets companions, and the launcher puts 
 
 | In **Assets** | Use |
 | --- | --- |
-| `DBZ-Budokai-3-HD-Collection-v1.5.8.zip` | Windows x64 game. Extract the whole ZIP and open `dbz3.exe`. Select the data from your own Xbox 360 copy. |
-| `DBZ3HD-1.5.8-Kit-Modding.zip` | Optional Kit. Extract over the installed game and run `DBZ3_ModKit.bat`. |
-| `SHA256SUMS.txt` | SHA-256 checksums for both Windows ZIPs. |
+| [`DBZ-Budokai-3-HD-Collection-v1.5.8.zip`](https://github.com/novapowers0/DBZ-Budokai-3-HD-Collection/releases/download/v1.5.8/DBZ-Budokai-3-HD-Collection-v1.5.8.zip) | Windows x64 game. Extract the whole ZIP and open `dbz3.exe`. Select the data from your own Xbox 360 copy. |
+| [`DBZ3HD-1.5.8-Kit-Modding.zip`](https://github.com/novapowers0/DBZ-Budokai-3-HD-Collection/releases/download/v1.5.8/DBZ3HD-1.5.8-Kit-Modding.zip) | Optional Kit. Extract over the installed game and run `DBZ3_ModKit.bat`. |
+| [`SHA256SUMS.txt`](https://github.com/novapowers0/DBZ-Budokai-3-HD-Collection/releases/download/v1.5.8/SHA256SUMS.txt) | SHA-256 checksums for both Windows ZIPs. |
 | Linux amd64 or Apple Silicon | Check **Assets** for availability. Linux uses Vulkan (**beta**). The Apple Silicon build is **experimental**. |
 
 **Updating?** Close the game and launcher, back up your saves, settings and mods, and extract the full ZIP over the game. [Installation and update guide](https://github.com/novapowers0/DBZ-Budokai-3-HD-Collection/blob/master/RELEASE_README.md#install-and-update)
 
 **Complete save.** This replaces your original Budokai 3 progress. The launcher backs up the save first and can restore it later. [Unlock and restore guide](https://github.com/novapowers0/DBZ-Budokai-3-HD-Collection/blob/master/RELEASE_README.md#complete-save)
 
-**Optional mods.** Look for **What-If Story Portraits** in the launcher’s mod catalogue. Install it, start the game to prepare the portraits, then restart when prompted. In What-If, open **La mano en la nuca** to download Future Gohan and the three costumes it requires. Other stories list any missing fighters or costumes on their own cards.
+**Mods and What-If.** Open **Nova’s Mods** in the launcher. If prompted, place your read-only access file next to `dbz3.exe`. Look for **What-If Story Portraits** in the catalogue. Install it, start the game to prepare the portraits, then restart when prompted. In What-If, open **La mano en la nuca** to download Future Gohan and the three costumes it requires. Other stories list any missing fighters or costumes on their own cards.
 
 ### What's new
 
@@ -46,16 +48,16 @@ Another Road llega a Dragon HUB, el Modo Héroe gana compañeros y el acceso par
 
 | En **Assets** | Para qué sirve |
 | --- | --- |
-| `DBZ-Budokai-3-HD-Collection-v1.5.8.zip` | Juego para Windows x64. Extrae el ZIP entero y abre `dbz3.exe`. Selecciona los datos de tu propia copia de Xbox 360. |
-| `DBZ3HD-1.5.8-Kit-Modding.zip` | Kit opcional. Extrae sobre el juego instalado y abre `DBZ3_ModKit.bat`. |
-| `SHA256SUMS.txt` | Huellas SHA-256 de los dos ZIP de Windows. |
+| [`DBZ-Budokai-3-HD-Collection-v1.5.8.zip`](https://github.com/novapowers0/DBZ-Budokai-3-HD-Collection/releases/download/v1.5.8/DBZ-Budokai-3-HD-Collection-v1.5.8.zip) | Juego para Windows x64. Extrae el ZIP entero y abre `dbz3.exe`. Selecciona los datos de tu propia copia de Xbox 360. |
+| [`DBZ3HD-1.5.8-Kit-Modding.zip`](https://github.com/novapowers0/DBZ-Budokai-3-HD-Collection/releases/download/v1.5.8/DBZ3HD-1.5.8-Kit-Modding.zip) | Kit opcional. Extrae sobre el juego instalado y abre `DBZ3_ModKit.bat`. |
+| [`SHA256SUMS.txt`](https://github.com/novapowers0/DBZ-Budokai-3-HD-Collection/releases/download/v1.5.8/SHA256SUMS.txt) | Huellas SHA-256 de los dos ZIP de Windows. |
 | Linux amd64 o Apple Silicon | Consulta su disponibilidad en **Assets**. Linux usa Vulkan (**beta**). La compilación de Apple Silicon es **experimental**. |
 
 **¿Actualizas?** Cierra el juego y el lanzador, respalda partidas, ajustes y mods, y extrae el ZIP entero sobre el juego. [Guía de instalación y actualización](https://github.com/novapowers0/DBZ-Budokai-3-HD-Collection/blob/master/RELEASE_README.md#instalar-en-windows)
 
 **Partida completa.** Sustituye el progreso del Budokai 3 original. El lanzador guarda una copia antes y permite recuperarla. [Guía para desbloquear y restaurar](https://github.com/novapowers0/DBZ-Budokai-3-HD-Collection/blob/master/RELEASE_README.md#partida-completa)
 
-**Mods opcionales.** Busca **Bustos de historias What-If** en el catálogo del lanzador. Instálalo, abre el juego para preparar los retratos y reinicia cuando te lo indique. En What-If, abre **La mano en la nuca** para descargar a Gohan del Futuro y los tres trajes que pide la historia. Las demás historias indican en su ficha qué luchadores o trajes faltan.
+**Mods y What-If.** Abre **Nova’s Mods** en el lanzador. Si te lo pide, coloca tu archivo de acceso de solo lectura junto a `dbz3.exe`. Busca **Bustos de historias What-If** en el catálogo. Instálalo, abre el juego para preparar los retratos y reinicia cuando te lo indique. En What-If, abre **La mano en la nuca** para descargar a Gohan del Futuro y los tres trajes que pide la historia. Las demás historias indican en su ficha qué luchadores o trajes faltan.
 
 ### Novedades
 

@@ -2,11 +2,19 @@
 
 # DBZ Budokai 3 HD Collection
 
+<p align="center"><strong>Windows x64 · Historias What-If · Kit de Modding</strong></p>
+
 [English](README.md) · Español
 
 Un port nativo de *Dragon Ball Z: Budokai 3 HD Collection* (Xbox 360), hecho con el [ReXGlue SDK](https://github.com/rexglue/rexglue-sdk). Recompila de forma estática el código PowerPC original y añade un launcher, un sistema de mods y nuevas formas de jugar. Necesitas tu propia copia legal del juego original; sus archivos no se incluyen.
 
-**[Descargar](https://github.com/novapowers0/DBZ-Budokai-3-HD-Collection/releases/latest)** · [Instalar](#instalar-y-actualizar) · [Partida completa](#partida-completa) · [Novedades de la 1.5.8](RELEASE_NOTES_v1.5.8.md#español) · [Vídeo de lanzamiento](https://youtu.be/47XrgFQ8zaQ)
+**[Descargar](https://github.com/novapowers0/DBZ-Budokai-3-HD-Collection/releases/latest)** · [Instalar](#instalar-y-actualizar) · [Partida completa](#partida-completa) · [Novedades de la 1.5.8](RELEASE_NOTES_v1.5.8.md#español)
+
+## Lo más destacado de la 1.5.8
+
+| Juega | Descubre | Crea |
+| --- | --- | --- |
+| Recorre la rueda clásica de luchadores en local y lleva hasta dos compañeros en Modo Héroe. | Prueba Another Road en Dragon HUB y descarga a Gohan del Futuro desde la historia What-If **La mano en la nuca**. | Usa **Colores de imagen** y **Voces** en el Kit de Modding opcional. |
 
 ## Instalar y actualizar
 
@@ -28,7 +36,7 @@ Pasa de la última fila del menú principal para abrir **Dragon HUB**. Ahí est�
 
 ## Mods y Kit de Modding
 
-Usa la pestaña **Mods** para gestionar tus mods. Para crear los tuyos, extrae el Kit opcional de la 1.5.8 sobre el juego ya instalado y abre `DBZ3_ModKit.bat`. Incluye Python portátil. [Guía rápida del Kit](docs/02_mods/KIT_GUIA_RAPIDA.md)
+Abre **Nova’s Mods** en el lanzador para ver las descargas. Si te lo pide, coloca tu archivo de acceso de solo lectura junto a `dbz3.exe`. Desde **Mods** puedes gestionar lo que instales. Para crear los tuyos, extrae el Kit opcional de la 1.5.8 sobre el juego ya instalado y abre `DBZ3_ModKit.bat`. Incluye Python portátil. [Guía rápida del Kit](docs/02_mods/KIT_GUIA_RAPIDA.md)
 
 ## Ayuda y documentación
 

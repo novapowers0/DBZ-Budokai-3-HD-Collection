@@ -2,11 +2,19 @@
 
 # DBZ Budokai 3 HD Collection
 
+<p align="center"><strong>Windows x64 · What-If stories · Modding Kit</strong></p>
+
 English · [Español](README_ES.md)
 
 A native port of *Dragon Ball Z: Budokai 3 HD Collection* (Xbox 360), built with the [ReXGlue SDK](https://github.com/rexglue/rexglue-sdk). It statically recompiles the original PowerPC code and adds a launcher, a mod system and new ways to play. You'll need your own legal copy of the original game; its files are not included.
 
-**[Download](https://github.com/novapowers0/DBZ-Budokai-3-HD-Collection/releases/latest)** · [Install](#install-and-update) · [Complete save](#complete-save) · [What's new in 1.5.8](RELEASE_NOTES_v1.5.8.md) · [Launch video](https://youtu.be/47XrgFQ8zaQ)
+**[Download](https://github.com/novapowers0/DBZ-Budokai-3-HD-Collection/releases/latest)** · [Install](#install-and-update) · [Complete save](#complete-save) · [What's new in 1.5.8](RELEASE_NOTES_v1.5.8.md)
+
+## Highlights in 1.5.8
+
+| Play | Discover | Create |
+| --- | --- | --- |
+| Browse the classic fighter wheel in local matches and bring up to two companions into Hero Mode. | Try Another Road from Dragon HUB and download Future Gohan through the What-If story **La mano en la nuca**. | Use **Image colours** and **Voices** in the optional Modding Kit. |
 
 ## Install and update
 
@@ -28,7 +36,7 @@ Go past the last row of the game's main menu to reach **Dragon HUB**. Find **Sur
 
 ## Mods and Modding Kit
 
-Use the **Mods** tab to manage your mods. To make your own, extract the optional 1.5.8 Kit over the installed game and run `DBZ3_ModKit.bat`. It includes portable Python. [Modding Kit quick guide](docs/02_mods/KIT_GUIA_RAPIDA_EN.md)
+Open **Nova’s Mods** in the launcher to browse downloads. If prompted, place your read-only access file next to `dbz3.exe`. Use the **Mods** tab to manage what you install. To make your own, extract the optional 1.5.8 Kit over the installed game and run `DBZ3_ModKit.bat`. It includes portable Python. [Modding Kit quick guide](docs/02_mods/KIT_GUIA_RAPIDA_EN.md)
 
 ## Help and documentation
 
