@@ -38,6 +38,8 @@ Si te quedaste en el combate 5 de **Misión 100**, vuelve a intentarlo con Super
 3. Para jugar con **Gohan del Futuro**, abre el catálogo de un personaje y cambia al de Gohan del Futuro con **LB/RB**. En **La mano en la nuca**, elige **Descargar** para obtener el personaje y los trajes que te falten o **Activar** si estaban desactivados. Reinicia cuando se indique y vuelve a la historia.
 4. Si se corta la conexión, comprueba el acceso y pulsa **Reintentar**. Desde **Mods** puedes revisar lo instalado. Guarda dentro de la historia antes de salir para continuarla la próxima vez.
 
+**Gohan del Futuro en combate.** El conjunto Original incluye Super Saiyan y Super Saiyan 2. Para alcanzar Potencial liberado, equipa también su cápsula y reúne seis barras de ki. Los tres trajes adicionales se descargan con el personaje y se desbloquean al avanzar en su historia.
+
 ## Partida completa
 
 > [!WARNING]
@@ -81,6 +83,8 @@ If you got stuck on fight 5 of **Mission 100**, try the fight with Super Buu aga
 2. With **Extra stories** enabled, go to **Dragon Universe → What-If**. If you see **Preparing**, leave the game open for a few minutes. If you reopen the game early, allow the previous session to finish preparing the stories. When it shows **Restart needed**, save your progress, close the game and reopen it.
 3. Open a character’s catalog and use **LB/RB** to switch to **Future Gohan**. Select **The Hand on the Nape**. Choose **Download** to get the missing fighter and outfits or **Turn on** if they were disabled. Restart when prompted and return to the story.
 4. If the connection drops, check your access and choose **Try again**. You can review your installations under **Mods**. Save in the story before leaving to continue it next time.
+
+**Future Gohan in battle.** The Original skill set includes Super Saiyan and Super Saiyan 2. To reach Potential Unleashed, also equip its capsule and build up six Ki bars. The three extra outfits download with the fighter and unlock as you progress through his story.
 
 ### Complete save
 

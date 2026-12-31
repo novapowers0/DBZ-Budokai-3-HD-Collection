@@ -48,6 +48,9 @@ void PonerTeclas(const char* (*f)(const char*));   // i18n.cpp
 #include "../roster_ext.h"
 #include "hud_forma.h"
 #include "iconos_mando.h"
+#ifndef _WIN32
+#include "iconos_sdl.h"
+#endif
 #include "iconos_texturas_tabla.h"
 #include "native_ui.h"
 #include <rex/input/input_system.h>
@@ -840,10 +843,10 @@ static const char* ConNintendo(const char* s) { return ConOtroMando(s, dbz3::ico
 // botones del mando apretados en este cuadro, en bits de XInput (LT = 0x10000, RT = 0x20000)
 static unsigned g_apretados = 0;
 
+#ifdef _WIN32
 // Mandos de Sony y Nintendo enchufados: XInput no los ve, se preguntan a Windows por su fabricante.
 static dbz3::iconos::Mandos OtrosMandos() {
   dbz3::iconos::Mandos m;
-#ifdef _WIN32
   // Prueba sin mando fisico (solo tools/pruebas.py): DBZ3_TEST_PADS="sony", "nintendo,xinput"...
   static const char* prueba = std::getenv("DBZ3_TEST_PADS");
   if (prueba) {
@@ -876,13 +879,17 @@ static dbz3::iconos::Mandos OtrosMandos() {
     if (d.hid.dwVendorId == 0x054C) m.sony = true;
     if (d.hid.dwVendorId == 0x057E) m.nintendo = true;
   }
-#endif
   return m;
 }
+#endif
 
 // Lo que el juego recibe de los mandos que no son XInput (backend SDL). Consultarlo puede bombear eventos de SDL:
 // se hace entre pintados y se usa en el cuadro siguiente.
+#ifdef _WIN32
 static std::atomic<bool> g_otro_tocado{false};
+#else
+static std::atomic<dbz3::iconos::LecturaSDL> g_lectura_sdl{};
+#endif
 static std::atomic<unsigned> g_otro_botones{0};
 static void LeerOtroMando() {
   static std::atomic<bool> leyendo{false};
@@ -892,14 +899,19 @@ static void LeerOtroMando() {
     auto* in = rt ? static_cast<rex::input::InputSystem*>(rt->input_system()) : nullptr;
     rex::input::X_INPUT_STATE st{};
     unsigned b = 0;
-    bool toca = false;
+    [[maybe_unused]] bool toca = false;
     if (in && in->GetStateForUI(0, &st) == 0) {
       const auto& g = st.gamepad;
       b = uint16_t(g.buttons) | (g.left_trigger > 30 ? 0x10000u : 0u) | (g.right_trigger > 30 ? 0x20000u : 0u);
       toca = b || std::abs(int(int16_t(g.thumb_lx))) > 12000 || std::abs(int(int16_t(g.thumb_ly))) > 12000;
     }
     g_otro_botones = b;
+#ifdef _WIN32
     g_otro_tocado = toca;
+#else
+    static dbz3::iconos::LectorSDL lector;
+    g_lectura_sdl.store(lector.Leer(SDL_GetTicks()));
+#endif
     leyendo = false;
   });
 }
@@ -913,15 +925,16 @@ static const std::string& Iconos() {
   static std::string set = "xbox";
   static bool teclado = false;
   static int cuadro = -1;
-  static dbz3::iconos::Mandos hay;
   const int ahora = ImGui::GetFrameCount();
   if (ahora == cuadro) return set;
   cuadro = ahora;
-  bool tecla = false, toca_xinput = false;
+  bool tecla = false;
   g_apretados = 0;
   for (int k = ImGuiKey_NamedKey_BEGIN; k < ImGuiKey_GamepadStart; ++k)   // sin F1..F24: atajos, no juegan
     if (!(k >= ImGuiKey_F1 && k <= ImGuiKey_F24)) tecla |= ImGui::IsKeyDown(ImGuiKey(k));
 #ifdef _WIN32
+  static dbz3::iconos::Mandos hay;
+  bool toca_xinput = false;
   static ULONGLONG mirar = 0;
   static DWORD plazas = 0;
   static const auto estado = []() -> decltype(&XInputGetState) {
@@ -950,12 +963,11 @@ static const std::string& Iconos() {
   }
 #endif
   LeerOtroMando();
+#ifdef _WIN32
   static const bool simulado = std::getenv("DBZ3_TEST_PADS");   // pruebas: las teclas del guion no tapan el mando simulado
   if (simulado) tecla = false;
   dbz3::iconos::Mandos todos = hay;
-#ifdef _WIN32
   todos.xinput |= plazas != 0;
-#endif
   // lo de SDL incluye al teclado emulado y al propio XInput: solo cuenta si no es ninguno de los dos
   const bool toca_otro = !tecla && !toca_xinput && g_otro_tocado.load() && (todos.sony || todos.nintendo);
   if (toca_otro) g_apretados |= g_otro_botones.load();
@@ -965,6 +977,12 @@ static const std::string& Iconos() {
   if (mando) teclado = false;
   else if (settings::MnkMode() && (tecla || !hay_mando)) teclado = true;
   else if (!settings::MnkMode()) teclado = false;
+#else
+  const auto lectura = g_lectura_sdl.load();
+  g_real = lectura.Nombre();
+  teclado = lectura.Teclado(teclado, settings::MnkMode(), tecla);
+  if (lectura.tocado && !tecla) g_apretados |= g_otro_botones.load();
+#endif
   const std::string elegido = dbz3::settings::InputGlyphs();
   set = dbz3::iconos::Resolver(elegido, teclado, g_real);
   g_mando = dbz3::iconos::Resolver(elegido, false, g_real);
