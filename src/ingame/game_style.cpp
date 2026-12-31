@@ -913,9 +913,7 @@ static const std::string& Iconos() {
   static std::string set = "xbox";
   static bool teclado = false;
   static int cuadro = -1;
-  static ULONGLONG mirar = 0;
   static dbz3::iconos::Mandos hay;
-  static DWORD plazas = 0;
   const int ahora = ImGui::GetFrameCount();
   if (ahora == cuadro) return set;
   cuadro = ahora;
@@ -924,6 +922,8 @@ static const std::string& Iconos() {
   for (int k = ImGuiKey_NamedKey_BEGIN; k < ImGuiKey_GamepadStart; ++k)   // sin F1..F24: atajos, no juegan
     if (!(k >= ImGuiKey_F1 && k <= ImGuiKey_F24)) tecla |= ImGui::IsKeyDown(ImGuiKey(k));
 #ifdef _WIN32
+  static ULONGLONG mirar = 0;
+  static DWORD plazas = 0;
   static const auto estado = []() -> decltype(&XInputGetState) {
     for (auto nombre : {L"xinput1_4.dll", L"xinput9_1_0.dll"})
       if (HMODULE m = LoadLibraryExW(nombre, nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32))
@@ -953,7 +953,9 @@ static const std::string& Iconos() {
   static const bool simulado = std::getenv("DBZ3_TEST_PADS");   // pruebas: las teclas del guion no tapan el mando simulado
   if (simulado) tecla = false;
   dbz3::iconos::Mandos todos = hay;
+#ifdef _WIN32
   todos.xinput |= plazas != 0;
+#endif
   // lo de SDL incluye al teclado emulado y al propio XInput: solo cuenta si no es ninguno de los dos
   const bool toca_otro = !tecla && !toca_xinput && g_otro_tocado.load() && (todos.sony || todos.nintendo);
   if (toca_otro) g_apretados |= g_otro_botones.load();

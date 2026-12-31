@@ -2653,7 +2653,7 @@ static void CaducarVueloMod(int fid, const std::filesystem::path& malla, const s
   std::error_code ec;
   const auto origen = dbz3::ModsRoot() / "_roster" / "us" / "data_cmn.afs" / std::to_string(fid) / "geom.bin";
   const std::string firma = std::to_string(fs::file_size(origen, ec)) + " " +
-                            std::to_string(fs::last_write_time(origen, ec).time_since_epoch().count());
+                            std::to_string(static_cast<long long>(fs::last_write_time(origen, ec).time_since_epoch().count()));
   auto sello = banco;
   sello += ".origen";
   std::string previa;

@@ -514,7 +514,7 @@ struct Sesion {
       // Si cambia el TOML, la fuente instalada o la versión del modelo no se sirve una malla antigua.
       const auto afs = datos / "data_cmn.afs";
       const std::string fuente = V::Utf8(afs) + "|" + std::to_string(fs::file_size(afs)) + "|" +
-                                 std::to_string(fs::last_write_time(afs).time_since_epoch().count());
+                                 std::to_string(static_cast<long long>(fs::last_write_time(afs).time_since_epoch().count()));
       for (size_t i = 0; i < plazas.size(); ++i) {
         const auto* fila = (*lista)[i].as_table();
         if (!fila) throw std::runtime_error("plaza sin tabla");

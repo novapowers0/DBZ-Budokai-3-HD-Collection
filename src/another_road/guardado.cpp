@@ -59,7 +59,8 @@ void Apartar(const std::filesystem::path& ruta) {
 void ConservarOriginal(const std::filesystem::path& ruta) {
   std::error_code ec;
   auto aparte = ruta;
-  aparte += ".original-" + std::to_string(std::filesystem::last_write_time(ruta, ec).time_since_epoch().count());
+  const auto fecha = std::filesystem::last_write_time(ruta, ec);
+  aparte += ".original-" + std::to_string(static_cast<long long>(fecha.time_since_epoch().count()));
   if (!ec) std::filesystem::copy_file(ruta, aparte, std::filesystem::copy_options::skip_existing, ec);
 }
 
