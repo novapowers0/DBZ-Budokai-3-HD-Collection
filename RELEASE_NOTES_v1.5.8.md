@@ -29,6 +29,7 @@ Another Road joins Dragon HUB, Hero Mode gets companions, and the launcher puts 
 - **Compatible What-If stories.** Follow the script to keep each chapter’s fighter changes, or pick an available fighter. Stories that need a missing fighter show the requirement.
 - **Another Road (BETA).** 38 missions with map flight, city defence, per-mission teams and card rewards. Install it from the **Another Road** card in the launcher.
 - **Hero Mode (BETA).** Up to two companions can fly with you and tag in during fights. The map adds crossroads and new challenges.
+- **Companions in the original Dragon Universe stories (BETA).** Open **Options/Help** with **BACK** in the story menu or on the map. Under **Tag Team in stories**, choose **Visible only** to fly with allies or **Playable** to have them join your team in eligible battles. Some battles support two allies.
 - **Dragon Rogue and Dragon Budokai Survivors (BETA).** Rogue adds branches with visible rewards. Survivors expands fighter selection, adds pacts that trade benefits for extra challenges and keeps shop Zeni when you reopen the game.
 - **Infinite World and Dragon World (EXPERIMENTAL).** Infinite World fixes scenery in several stages, the strip across the map and a freeze at the end of mission 7D9. Dragon World adjusts City smoke and Babidi's Ship camera.
 - **Combat and menus.** Fixes the crash in Mission 100's fifth mission and adds **Quit game** to the quick menu. The searchable fighter grid is optional (**beta**).
@@ -36,6 +37,7 @@ Another Road joins Dragon HUB, Hero Mode gets companions, and the launcher puts 
 
 ### Known limits
 
+- **Corrected outfits in Dragon Universe.** The option is available in **Options/Help**. The outfit assignments for each part of the story are pending in the Windows ZIP.
 - **Another Road (BETA)** was tested in sections. An uninterrupted campaign and full verification in English and on the European version are still pending.
 - **Tag Team and Online (BETA).** For Online, both players need 1.5.8. Testing used two instances on one PC. Internet matches between separate PCs and Windows/Linux compatibility are still unverified.
 - **Survivors** can take over a minute on the first launch while it prepares models. Linux, Steam Deck and Mac have more limited verification.
@@ -64,6 +66,7 @@ Another Road llega a Dragon HUB, el Modo Héroe gana compañeros y el acceso par
 - **Rueda clásica en local.** Recorre los luchadores en ambos sentidos sin cambiar de página. La lista se adapta a los personajes activos. Los extras se agrupan por saga y familia. Los que aún no tienen grupo aparecen al final por nombre. La rejilla conserva la búsqueda directa.
 - **Historias What-If compatibles.** Elige Guion para respetar los relevos de cada capítulo o selecciona un luchador disponible. Si falta un personaje obligatorio, la historia indica el requisito.
 - **Another Road (BETA).** 38 misiones con vuelo por el mapa, defensa de ciudades, equipos por misión y recompensas con cartas. Instálalo desde la ficha **Another Road** del lanzador.
+- **Compañeros en las historias originales de Universo Dragón (BETA).** Abre **Opciones/Ayuda** con **BACK** desde el menú de historias o el mapa. En **Tag Team en las historias**, elige **Solo visible** para que te acompañen en vuelo o **Funcional** para que se unan a tu equipo en los combates compatibles. En algunos pueden acompañarte dos.
 - **Modo Héroe (BETA).** Hasta dos compañeros pueden volar contigo y relevarse en combate. El mapa incorpora cruces y nuevos retos.
 - **Dragon Rogue y Dragon Budokai Survivors (BETA).** Rogue añade desvíos con premios visibles. Survivors amplía la selección, añade pactos con ventajas y dificultades, y conserva el zeni de la tienda al volver a abrir el juego.
 - **Infinite World y Dragon World (EXPERIMENTALES).** Infinite World corrige el fondo de varios campos, la franja del mapa y el bloqueo al terminar la misión 7D9. Dragon World ajusta el humo de Ciudad y la cámara de la Nave de Babidi.
@@ -72,6 +75,7 @@ Another Road llega a Dragon HUB, el Modo Héroe gana compañeros y el acceso par
 
 ### Límites conocidos
 
+- **Trajes corregidos en Universo Dragón.** La opción aparece en **Opciones/Ayuda**. Las asignaciones de vestuario para cada época de la historia están pendientes en el ZIP de Windows.
 - **Another Road (BETA)** se probó por tramos. Queda por comprobar un recorrido seguido y la campaña completa en inglés y en la versión europea.
 - **Tag Team y Online (BETA).** Para Online, ambos jugadores necesitan la 1.5.8. Se probó con dos instancias en un solo PC. Quedan por comprobar las partidas por internet entre dos PC y la compatibilidad Windows/Linux.
 - **Survivors** puede tardar más de un minuto la primera vez mientras prepara los modelos. Las comprobaciones de Linux, Steam Deck y Mac son más limitadas.
