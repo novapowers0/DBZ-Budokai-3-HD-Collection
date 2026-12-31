@@ -28,7 +28,10 @@ param(
 [string]$Version = "",
 [Parameter(Mandatory=$true)][string]$OutDir,
 [string]$UpxPath = "",
-[string]$ProjectRoot = (Split-Path -Parent $PSScriptRoot)
+[string]$ProjectRoot = (Split-Path -Parent $PSScriptRoot),
+[string]$RuntimeDir = "",
+[string]$Save100Dir = "",
+[string]$ConversionArchive = ""
 )
 
 $ErrorActionPreference = "Stop"
@@ -73,6 +76,7 @@ $policy = Join-Path $PSScriptRoot 'release_content.py'
 
 $build   = Join-Path $root "out\build\win-amd64-dual"
 $sdk     = Join-Path $root "rexglue-sdk-0.10\out\win-amd64-baseline"
+if ($RuntimeDir) { $sdk = (Resolve-Path -LiteralPath $RuntimeDir).ProviderPath }
 $modcenter = Join-Path $root "mod center hd"
 
 # --- inputs -------------------------------------------------------------
@@ -114,8 +118,13 @@ if (Test-Path -LiteralPath $ctrldb) {
 # No se distribuyen credenciales, partidas ni caches de un directorio de usuario.
 # EXCEPCION obligatoria: la partida al 100% de Mods nativos (mods_nativos/partida_100). Sin ella el boton
 # Desbloquear todo falla ("falta mods_nativos\partida_100"); la 1.5.7 salio sin ella (issue #74).
-$save100 = Join-Path $root "out\build\win-amd64-release\mods_nativos\partida_100"
-if (-not (Test-Path -LiteralPath (Join-Path $save100 "data.bin"))) { $save100 = Join-Path $root "out\build\win-amd64-dual\mods_nativos\partida_100" }
+$save100 = $Save100Dir
+if (-not $save100) {
+    $save100 = Join-Path $root "mods_nativos\partida_100"
+    if (-not (Test-Path -LiteralPath $save100 -PathType Container)) {
+        $save100 = Join-Path $build "mods_nativos\partida_100"
+    }
+}
 if ((Test-Path -LiteralPath (Join-Path $save100 "data.bin")) -and (Test-Path -LiteralPath (Join-Path $save100 "DBZ3.header"))) {
     $dst100 = Join-Path $OutDir "mods_nativos\partida_100"
     New-Item -ItemType Directory -Force -Path $dst100 | Out-Null
@@ -249,7 +258,7 @@ if (Test-Path -LiteralPath $primer) {
 & $py -B $policy zip $OutDir $zip
 if ($LASTEXITCODE -ne 0) { throw "No se pudo crear el ZIP: $zip" }
 
-& (Join-Path $PSScriptRoot "verify_release.ps1") -Stage $OutDir -Version $Version -ProjectRoot $root
+& (Join-Path $PSScriptRoot "verify_release.ps1") -Stage $OutDir -Version $Version -ProjectRoot $root -RuntimeDir $sdk -ConversionArchive $ConversionArchive
 if ($LASTEXITCODE -ne 0) { throw "verify_release.ps1 rechazo el paquete: $zip" }
 
 Write-Output "Release '$Version' montada en:"

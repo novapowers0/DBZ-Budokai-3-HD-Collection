@@ -10,7 +10,9 @@
 param(
 [Parameter(Mandatory=$true)][string]$Stage,
 [string]$Version = "",
-[string]$ProjectRoot = (Split-Path -Parent $PSScriptRoot)
+[string]$ProjectRoot = (Split-Path -Parent $PSScriptRoot),
+[string]$RuntimeDir = "",
+[string]$ConversionArchive = ""
 )
 
 $ErrorActionPreference = "Stop"
@@ -23,6 +25,7 @@ if ($Version -eq "") {
 if ($Version -notmatch '^v\d+\.\d+\.\d+(?:\.\d+)?(?:-[a-zA-Z0-9-]+)?$') { throw "Version no valida: $Version" }
 
 $baseline = Join-Path $root "rexglue-sdk-0.10\out\win-amd64-baseline"
+if ($RuntimeDir) { $baseline = (Resolve-Path -LiteralPath $RuntimeDir).ProviderPath }
 $canonical = [ordered]@{
     "dbz3.exe"               = Join-Path $root "out\build\win-amd64-dual\dbz3.exe"
     "rexruntime.dll"         = Join-Path $baseline "rexruntime.dll"
@@ -71,6 +74,20 @@ $canonSizes = @{
     "amd_fidelityfx_dx12.dll" = 5413888
 }
 
+# 1.5.8.1 reuses the Windows runtime published with the 1.5.8 game.
+# A local SDK or a different -RuntimeDir cannot silently redefine the reference.
+$pinned = @{}
+if ($Version -match '^v1\.5\.8(?:\.1)?(?:-|$)') {
+    $canonVersion = "1.5.8"
+    $canonSizes["rexruntime.dll"] = 11317760
+    $canonSizes["rexgpu-xenos.dll"] = 6830080
+    $pinned = @{
+        "rexruntime.dll"          = "5815f5f691097952ce90851341d5b50ab7367665819bfbb42928047672a64637"
+        "rexgpu-xenos.dll"        = "f15da1f833f4cdf626cd77b9f3b8da5b7a5d5958d96733dda43300aeb64fe415"
+        "amd_fidelityfx_dx12.dll" = "05bd08801ccece6d59392083b7a3eae3107863b9980effc52e2be16fbb951841"
+    }
+}
+
 if (-not (Test-Path -LiteralPath $Stage -PathType Container)) {
     Write-Error "No existe el stage: $Stage"
     exit 1
@@ -86,6 +103,9 @@ foreach ($name in $canonical.Keys) {
         continue
     }
     $expectedHashes[$name] = Get-BinarySha256 $source
+    if ($pinned.ContainsKey($name) -and $expectedHashes[$name] -ne $pinned[$name]) {
+        $errors += "Referencia de $name distinta del SHA256 publicado en v$canonVersion"
+    }
     if (-not (Test-Path -LiteralPath $staged -PathType Leaf)) {
         $errors += "falta $name en el stage"
     } elseif ((Get-BinarySha256 $staged) -ne $expectedHashes[$name]) {
@@ -111,6 +131,7 @@ if (Test-Path -LiteralPath $exe -PathType Leaf) {
     if ($base_ver -ne "" -and $vi.FileVersion) {
         $want = @($base_ver.Split('.'))
         $have = @($vi.FileVersion.Split('.'))
+        if ($Version -eq 'v1.5.8' -and $vi.FilePrivatePart -ne 0) { $versionMatch = $false }
         if ($want.Count -gt $have.Count) { $versionMatch = $false }
         else {
             for ($i = 0; $i -lt $want.Count; ++$i) {
@@ -178,6 +199,9 @@ if ((Test-Path -LiteralPath $rc) -and (Test-Path -LiteralPath $buildh)) {
         if (-not (Test-Path -LiteralPath $p)) { continue }
         $txt = [System.Text.Encoding]::ASCII.GetString([System.IO.File]::ReadAllBytes($p))
         $needle = if ($dll -eq "rexruntime.dll") { "Build de rexruntime" } else { "Build de rexgpu" }
+        if ($pinned.ContainsKey($dll) -and -not $txt.Contains("$canonVersion`0")) {
+            $errors += "Falta la version $canonVersion en $dll"
+        }
         if ($txt -notmatch $needle) {
             $errors += "$dll no contiene el sello de version ($needle): la deteccion de instalacion mixta no lo vera"
         }
@@ -190,6 +214,20 @@ if ((Test-Path -LiteralPath $rc) -and (Test-Path -LiteralPath $buildh)) {
 foreach ($f in "data.bin", "DBZ3.header") {
     if (Test-Path -LiteralPath (Join-Path $Stage "mods_nativos\partida_100\$f")) { Write-Output "partida_100 OK: $f" }
     else { $errors += "falta mods_nativos\partida_100\$f (Desbloquear todo no funcionaria)" }
+}
+
+if ($Version -match '^v1\.5\.8\.1(?:-|$)') {
+    $tables = @{
+        "historia_companeros.toml" = "bdbd345d01c5e8930555b400518e7d23e1277f391e090dd1cda8c637eb3f4349"
+        "defaults_historial.toml"  = "8d246e2845b14674d38c8546d94519792c69f8ddd983804b004f419836c017c0"
+        "obsoletos_actualizacion.txt" = "8f828122f26bf95159d0282fd5ec141a7444e2a4c0e2b83a0613af7ca8a57d06"
+    }
+    foreach ($table in $tables.Keys) {
+        $path = Join-Path $Stage "res\datos\$table"
+        if (-not (Test-Path -LiteralPath $path -PathType Leaf) -or (Get-BinarySha256 $path) -ne $tables[$table]) {
+            $errors += "Tabla ausente o distinta en $Version - $table"
+        }
+    }
 }
 
 # --- mods/: solo README (vanilla) ----------------------------------------
@@ -232,16 +270,31 @@ if ($Version -ne "" -and (Test-Path -LiteralPath $zip)) {
             }
         }
         # 1.5.1.2: escenarios de PS2 y Modo Heroe sin Kit ni Python instalados
-        foreach ($need in @("python[/\\]python\.exe$", "mod center hd[/\\]campos_iw\.py$", "mod center hd[/\\]escenarios_convertir\.py$",
-                            "mod center hd[/\\]iso\.py$", "mod center hd[/\\]importar\.py$", "mod center hd[/\\]cac[/\\]vista_heroe\.py$", "res[/\\]heroe[/\\]sagas\.toml$", "mod center hd[/\\]heroe_sagas_a_du\.py$", "mod center hd[/\\]xv2[/\\]xv2_cac_b3\.py$","mod center hd[/\\]cac[/\\]nombre_levelup\.py$",
-                            "awo_tools[/\\]amo2awo\.py$", "awo_tools[/\\]ps2hd\.py$", "python[/\\]Lib[/\\]site-packages[/\\]PIL[/\\]Image\.py$",
-                            "python[/\\]Lib[/\\]site-packages[/\\]scipy[/\\]spatial[/\\]__init__\.py$",
-                            "mod center hd[/\\]nova_recetas\.py$", "awo_tools[/\\]xeno_a_b3\.py$", "awo_tools[/\\]xeno_fisica\.py$",
-                            "awo_tools[/\\]dae_lector\.py$", "awo_tools[/\\]dae_a_b3\.py$", "mod center hd[/\\]tactics_manifest\.toml$",
-                            "mod center hd[/\\]tactics_textos\.toml$", "ingame_ui[/\\]i18n_modos\.toml$",
-                            "res[/\\]heroe[/\\]piezas_cac\.toml$", "res[/\\]survivors[/\\]survivors\.toml$",
-                            "res[/\\]mejoras[/\\]ui[/\\]ui_barra_vida_marco\.png$", "res[/\\]survivors[/\\]03_fondos[/\\]llanura[/\\]fondo_llanura_suelo\.png$",
-                            "mods[/\\]README\.md$", "README_PRIMER_ARRANQUE\.txt$", "baserom\.md$", "gamecontrollerdb\.txt$")) {
+        $needs = @(
+            "python[/\\]python\.exe$", "mod center hd[/\\]escenarios_convertir\.py$", "mod center hd[/\\]iso\.py$",
+            "mod center hd[/\\]importar\.py$", "mod center hd[/\\]cac[/\\]vista_heroe\.py$", "res[/\\]heroe[/\\]sagas\.toml$",
+            "mod center hd[/\\]heroe_sagas_a_du\.py$", "mod center hd[/\\]cac[/\\]nombre_levelup\.py$", "awo_tools[/\\]amo2awo\.py$",
+            "awo_tools[/\\]ps2hd\.py$", "python[/\\]Lib[/\\]site-packages[/\\]PIL[/\\]Image\.py$", "python[/\\]Lib[/\\]site-packages[/\\]scipy[/\\]spatial[/\\]__init__\.py$",
+            "mod center hd[/\\]nova_recetas\.py$", "mod center hd[/\\]tactics_manifest\.toml$", "mod center hd[/\\]tactics_textos\.toml$",
+            "ingame_ui[/\\]i18n_modos\.toml$", "res[/\\]heroe[/\\]piezas_cac\.toml$", "res[/\\]survivors[/\\]survivors\.toml$",
+            "res[/\\]mejoras[/\\]ui[/\\]ui_barra_vida_marco\.png$", "res[/\\]survivors[/\\]03_fondos[/\\]llanura[/\\]fondo_llanura_suelo\.png$", "mods[/\\]README\.md$",
+            "README_PRIMER_ARRANQUE\.txt$", "baserom\.md$", "gamecontrollerdb\.txt$"
+        )
+        if ($pinned.Count) {
+            # Six helpers now ship in the pinned Nova archive, not in the Windows ZIP.
+            if (-not $ConversionArchive -or -not (Test-Path -LiteralPath $ConversionArchive -PathType Leaf)) {
+                $errors += 'Falta -ConversionArchive con el paquete conversion.tar.xz de Nova'
+            } else {
+                & $py -B -X utf8 (Join-Path $PSScriptRoot 'release_content.py') conversion $Stage $ConversionArchive
+                if ($LASTEXITCODE -ne 0) { $errors += 'Fallo al comprobar el paquete de conversion de Nova' }
+            }
+        } else {
+            $needs += @(
+            "mod center hd[/\\]campos_iw\.py$", "mod center hd[/\\]xv2[/\\]xv2_cac_b3\.py$", "awo_tools[/\\]xeno_a_b3\.py$",
+            "awo_tools[/\\]xeno_fisica\.py$", "awo_tools[/\\]dae_lector\.py$", "awo_tools[/\\]dae_a_b3\.py$"
+            )
+        }
+        foreach ($need in $needs) {
             if (-not ($z.Entries | Where-Object { $_.FullName -match ('^' + $need) })) { $errors += "el zip no lleva '$need'" }
         }
         if ((Test-Path -LiteralPath (Join-Path $Stage 'nvngx_dlss.dll')) -and

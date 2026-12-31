@@ -7,6 +7,7 @@
 *.sh text eol=lf
 /res/datos/historia_companeros.toml text eol=lf
 /res/datos/defaults_historial.toml text eol=lf
+/res/datos/obsoletos_actualizacion.txt text eol=crlf
 *.h text eol=lf
 *.cpp text eol=lf
 

@@ -6,6 +6,7 @@ from pathlib import Path
 import re
 import shutil
 import stat
+import tarfile
 from zipfile import ZIP_DEFLATED, ZipFile
 
 
@@ -18,6 +19,15 @@ ART_EXT = {'.png', '.jpg', '.jpeg', '.webp', '.gif', '.bmp', '.tga', '.avif', '.
 RESOURCE_EXT = {'.png', '.toml', '.json', '.md', '.txt'}
 
 
+# Only the two public, generic progress files may enter the native save directory.
+# Check the bytes during both creation and verification, before writing the ZIP.
+SAVE100 = {
+    'mods_nativos/partida_100/data.bin': '8b259052608bf436f93f0013b4f1583c002006e5a1c63b23a9275e725bbbba77',
+    'mods_nativos/partida_100/DBZ3.header': '4c4b70b050fedf6b94fa72d8c7e47808e98b1f80284da24de349f75762acf5b9',
+}
+SAVE100_PATHS = {p.casefold() for p in SAVE100}
+
+
 def blocked(name):
     """Accept either separator, reject ambiguous paths before touching their bytes."""
     norm = name.replace('\\', '/').rstrip('/').casefold()
@@ -28,7 +38,7 @@ def blocked(name):
         return 'ruta ambigua'
     # Mandatory exception: the 100% save of Native mods ("Unlock everything" needs it; it's a progress save,
     # not game content). Only these two exact files. 1.5.7 shipped without them because of this rule (issue #74).
-    if norm in {'mods_nativos/partida_100/data.bin', 'mods_nativos/partida_100/dbz3.header'}:
+    if norm in SAVE100_PATHS:
         return None
     if (parts[0] in {'us', 'eu', 'ps2_games'} or {'pack_hub', 'mods_ps2'}.intersection(parts)
             or ext in ASSET_EXT or 'eememory' in leaf):
@@ -59,7 +69,10 @@ def blocked(name):
 def tree(root):
     if root.is_symlink() or root.is_junction():
         raise ValueError(f'Enlace inesperado: {root}')
-    for directory, dirs, files in os.walk(root):
+    def unreadable(exc):
+        raise exc
+
+    for directory, dirs, files in os.walk(root, onerror=unreadable):
         for name in dirs + files:
             path = Path(directory) / name
             rel = path.relative_to(root).as_posix()
@@ -99,6 +112,12 @@ def index(stage):
             raise ValueError(f'{rel}: {reason}')
     if len({name.casefold() for name in entries}) != len(entries):
         raise ValueError('Stage con nombres que colisionan en Windows')
+    for rel, expected in SAVE100.items():
+        if rel not in entries:
+            raise ValueError(f'Falta la plantilla de Desbloquear todo: {rel}')
+        with entries[rel].open('rb') as stream:
+            if digest(stream) != expected:
+                raise ValueError(f'Plantilla de Desbloquear todo distinta de la publicada: {rel}')
     return entries
 
 
@@ -134,14 +153,46 @@ def compare_zip(stage, archive):
     print(f'ZIP OK: {len(seen)} entradas; CRC y SHA-256 de todos los archivos frente al stage')
 
 
+def check_conversion(stage, archive):
+    """These helpers moved from the game to Nova's conversion package in 1.5.8."""
+    expected = '4a35d85123798cdac0617a8d32c41bf68f97594ee422db4059ed430a5efa6840'
+    required = {'mod center hd/campos_iw.py', 'mod center hd/xv2/xv2_cac_b3.py',
+                'awo_tools/xeno_a_b3.py', 'awo_tools/xeno_fisica.py',
+                'awo_tools/dae_lector.py', 'awo_tools/dae_a_b3.py'}
+    if not (stage / 'awo_tools/conversion.py').is_file():
+        raise ValueError('Falta el detector del paquete de conversión en el juego')
+    with archive.open('rb') as raw:
+        if digest(raw) != expected:
+            raise ValueError('El SHA-256 del paquete de conversión no coincide con Nova')
+        raw.seek(0)
+        with tarfile.open(fileobj=raw, mode='r:xz') as tar:
+            checked = set()
+            for item in tar:
+                name = item.name.removeprefix('conversion/')
+                if name not in required and name not in SAVE100:
+                    continue
+                if not item.isfile() or name in checked or item.name != 'conversion/' + name:
+                    raise ValueError(f'Entrada incorrecta o duplicada en conversión: {item.name}')
+                with tar.extractfile(item) as f:
+                    if name in SAVE100:
+                        if digest(f) != SAVE100[name]:
+                            raise ValueError(f'Plantilla de conversión distinta del juego: {name}')
+                    else:
+                        compile(f.read(), item.name, 'exec')
+                checked.add(name)
+    if missing := (required | SAVE100.keys()) - checked:
+        raise ValueError(f'Faltan archivos en conversión: {sorted(missing)}')
+    print('Conversión OK: SHA-256, seis herramientas y las dos plantillas')
+
+
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument('action', choices=('resources', 'zip', 'check'))
+    ap.add_argument('action', choices=('resources', 'zip', 'check', 'conversion'))
     ap.add_argument('first', type=Path)
     ap.add_argument('second', type=Path)
     a = ap.parse_args()
     try:
-        {'resources': copy_resources, 'zip': create_zip, 'check': compare_zip}[a.action](a.first, a.second)
+        {'resources': copy_resources, 'zip': create_zip, 'check': compare_zip, 'conversion': check_conversion}[a.action](a.first, a.second)
     except (OSError, ValueError, RuntimeError) as exc:
         ap.exit(1, f'{exc}\n')
 

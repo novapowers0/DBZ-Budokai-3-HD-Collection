@@ -1,4 +1,4 @@
-# DBZ Budokai 3 HD Collection · Guía de la 1.5.8
+# DBZ Budokai 3 HD Collection · Guía de la 1.5.8.1
 
 [Instalar](#instalar-en-windows) · [Actualizar](#actualizar) · [Partida completa](#partida-completa) · [Kit](#kit-de-modding) · [English](#english)
 
@@ -6,7 +6,7 @@ Necesitas tu propia copia de *Dragon Ball Z: Budokai 3 HD Collection* para Xbox 
 
 ## Instalar en Windows
 
-1. En **Assets**, elige `DBZ-Budokai-3-HD-Collection-v1.5.8.zip` y extrae el ZIP entero a una carpeta donde puedas guardar archivos. [Descargas](https://github.com/novapowers0/DBZ-Budokai-3-HD-Collection/releases/latest)
+1. En **Assets**, elige `DBZ-Budokai-3-HD-Collection-v1.5.8.1.zip` y extrae el ZIP entero a una carpeta donde puedas guardar archivos. [Descargas](https://github.com/novapowers0/DBZ-Budokai-3-HD-Collection/releases/latest)
 2. Abre `dbz3.exe` y selecciona los datos de tu copia.
 
    | Si tienes… | Qué hacer |
@@ -32,7 +32,7 @@ Durante el juego, **F1** abre los ajustes rápidos y **F3** muestra los FPS.
 > [!WARNING]
 > **Usar la partida completa sustituye tu progreso del Budokai 3 original** en USA y Europa. Abre personajes, trajes, cápsulas y modos. El lanzador guarda una copia antes. Se conserva el progreso de Héroe y Tag Team. En Héroe solo se desbloquean los premios de la colección para jugar sin conexión.
 
-1. Abre **Inicio → Partida al 100%**, junto a **JUGAR**. Si el lanzador indica que faltan los datos, pulsa **Ver Nova's Mods** y descarga **Herramientas y datos de conversión** en **Nova's Mods** cuando el paquete esté disponible.
+1. Abre **Inicio → Partida al 100%**, junto a **JUGAR**. El ZIP incluye los dos archivos necesarios. Si faltan, cierra el juego y extrae de nuevo la carpeta `mods_nativos/partida_100` junto al ejecutable, conservando esa estructura.
 2. Con el juego y las demás ventanas de `dbz3.exe` cerrados, lee el aviso y pulsa **Sí, usar la partida completa**.
 3. Para volver atrás, abre **Partida al 100% → Restaurar mi partida** y confirma. Vuelves a la partida de Budokai 3 anterior al último desbloqueo, incluso si entonces todavía no tenías guardado. La partida que tenías justo antes de restaurar se guarda aparte.
 
@@ -52,7 +52,7 @@ Si se interrumpe el cambio, pulsa **Restaurar mi partida** antes de volver a des
 
 ### Install and update
 
-1. Download `DBZ-Budokai-3-HD-Collection-v1.5.8.zip` under **Assets** and extract the whole ZIP to a writable folder. [Downloads](https://github.com/novapowers0/DBZ-Budokai-3-HD-Collection/releases/latest)
+1. Download `DBZ-Budokai-3-HD-Collection-v1.5.8.1.zip` under **Assets** and extract the whole ZIP to a writable folder. [Downloads](https://github.com/novapowers0/DBZ-Budokai-3-HD-Collection/releases/latest)
 2. Open `dbz3.exe`. Select the full Xbox 360 ISO from your own copy, its intact `DBZ3/` folder, or the extracted Budokai 3 executable with matching `us/` or `eu/` data. Keep the executable and its region folder together next to `dbz3.exe` or inside `assets/`. Press **PLAY**. For PS2 modes that require disc data, use **Game → Choose ISO**. [Required files](https://github.com/novapowers0/DBZ-Budokai-3-HD-Collection/blob/master/baserom.md)
 3. When updating, close the game and launcher. Back up `dbz3_user.toml`, the user data folder shown in the launcher and `mods/`. Extract the whole new ZIP over your installation to update the executable and DLLs together. Keep your own disc data. Listed settings move to new defaults only if they still match the old defaults. Listed obsolete files move to `_respaldo_actualizacion/`.
 
@@ -65,7 +65,7 @@ In game, **F1** opens quick settings and **F3** shows FPS.
 > [!WARNING]
 > **Using the complete save replaces your original Budokai 3 progress** for US and EU. It unlocks fighters, costumes, capsules and modes. The launcher backs up your save first. Hero and Tag Team progress is preserved. In Hero Mode this only unlocks Collection rewards for offline play.
 
-1. From **Home**, open **100% save** beside **PLAY**. If the unlock data is missing, select **Open Nova's Mods** and download **Conversion tools and data** when available.
+1. From **Home**, open **100% save** beside **PLAY**. Both files are included in the game ZIP. If either is missing, close the game and extract the `mods_nativos/partida_100` folder again next to the executable, preserving that folder structure.
 2. Close the game and any other `dbz3.exe` windows. Read the warning and confirm **Yes, use the complete save**.
 3. To go back, select **100% save → Restore my save** and confirm. It restores the Budokai 3 save from before the last unlock, including the case where you had no save. The save you had just before restoring is backed up separately.
 

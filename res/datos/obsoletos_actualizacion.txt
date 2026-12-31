@@ -1,0 +1,89 @@
+﻿# Files an earlier version installed and the current one no longer uses (paths relative to the game folder).
+# On update the launcher moves them to _respaldo_actualizacion/<previous version>/ (it never deletes them).
+# Built for each release from the package delta (1.5.7.2 -> 1.5.8; a folder moves whole).
+# Never listed: saves (mods_nativos/partida_100), user keys (novas_mods.key), DLLs the player may still use
+# (nvngx_dlss.dll) and caches that rebuild themselves (shader_cache).
+ingame_ui/hub/anfitrion_gohan_futuro.png
+ingame_ui/hub/anfitrion_paikuhan.png
+ingame_ui/hub/anfitrion_trunks.png
+mod center hd/xv2/test_xv2.py
+SPIRV-Tools-shared.dll
+ingame_ui/hub/guardado.png
+ingame_ui/hub/guardado_128.png
+ingame_ui/hub/guardado_64.png
+ingame_ui/hub/kami_busto_dialogo.png
+ingame_ui/hub/kami_retrato.png
+mod center hd/kit/paginas/pagina_construccion.py
+res/heroe/namek_original
+res/mejoras/rogue/kami_dificultad_1.png
+res/mejoras/rogue/kami_dificultad_2.png
+res/mejoras/rogue/kami_dificultad_3.png
+res/survivors/04_interfaz/hub_ficha_survivors.png
+# 1.5.8 only: these moved to the separate "Conversion tools and data" package. Drop this block for 1.5.9 or later,
+# or the update would move the installed package away.
+awo_tools/b1port.py
+awo_tools/sb_nombres.py
+awo_tools/sb_tablas.py
+awo_tools/sb_tecnicas.py
+awo_tools/sb_amm.py
+awo_tools/sbport.py
+awo_tools/psp_amo.py
+awo_tools/psp_ramp.npy
+awo_tools/sdbh_ataques.py
+awo_tools/sdbh_comprobar_modelo.py
+awo_tools/sdbh_escena.py
+awo_tools/sdbh_excepciones_oraculo.json
+awo_tools/sdbh_fabrica_cine.py
+awo_tools/sdbh_fabrica_cola.py
+awo_tools/sdbh_fabrica_frf_dorado.py
+awo_tools/sdbh_fabrica_gate.py
+awo_tools/sdbh_fabrica_heroes.py
+awo_tools/sdbh_fabrica_motor.py
+awo_tools/sdbh_fabrica_raiz.py
+awo_tools/sdbh_fabrica_reposo.py
+awo_tools/sdbh_fabrica_v2_altura.py
+awo_tools/sdbh_fabrica_v2_director.py
+awo_tools/sdbh_fabrica_v2_moveset.py
+awo_tools/sdbh_guion.py
+awo_tools/definitiva_dm2.py
+awo_tools/definitiva_fases.py
+awo_tools/definitiva_montaje.py
+awo_tools/definitiva_onda.py
+awo_tools/definitiva_pareja.py
+awo_tools/xeno_a_b3.py
+awo_tools/xeno_bcs.py
+awo_tools/xeno_binary.py
+awo_tools/xeno_cpk.py
+awo_tools/xeno_cuerpo.py
+awo_tools/xeno_emm.py
+awo_tools/xeno_fisica.py
+awo_tools/xeno_gestos.py
+awo_tools/xeno_importar.py
+awo_tools/xeno_model.py
+awo_tools/xeno_prueba.py
+awo_tools/xeno_rig.py
+awo_tools/crilayla.py
+mod center hd/campos_iw.py
+mod center hd/final_b1.py
+mod center hd/tactics_andar_iw.py
+mod center hd/cac/ropa_xeno.py
+mod center hd/cac/piezas_xv2.py
+mod center hd/cac/xv2_boca.json
+mod center hd/cac/xv2_boca.py
+mod center hd/cac/xv2_cuerpo_estudio.py
+mod center hd/cac/xv2_cuerpo_validar.py
+mod center hd/cac/xv2_cuerpo_vista.py
+mod center hd/cac/xv2_fisica.json
+mod center hd/cac/xv2_fisica_heroe.py
+mod center hd/cac/xv2_heroe_e2e.py
+mod center hd/cac/xv2_medidas.md
+mod center hd/cac/xv2_piccolo_rr.json
+mod center hd/cac/xv2_piccolo_rr.py
+mod center hd/cac/xv2_proporcion.py
+mod center hd/cac/xv2_prueba.py
+mod center hd/cac/xv2_razas.json
+mod center hd/cac/xv2_razas.py
+mod center hd/cac/xv2_tolerancias.toml
+mod center hd/xv2
+mod center hd/b1_capsulas.txt
+mod center hd/iw_modelos.json
